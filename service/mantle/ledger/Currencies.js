@@ -541,7 +541,7 @@ function importRates(p) {
             ec.message.popErrors()
         }
     }
-    const {importId} = lib.call("create#mantle.ledger.config.CurrencyRateImport", {
+    const {currencyRateImportId: importId} = lib.call("create#mantle.ledger.config.CurrencyRateImport", {
         organizationPartyId: p.organizationPartyId,
         userId: ec.user.userId,
         submittedDate: ec.user.nowTimestamp,
@@ -643,14 +643,14 @@ function proposeRates(p) {
         const earlier = Array.from(
             find(PROPOSAL, {organizationPartyId: org, uomId, toUomId: base, rateDate})
                 .condition("statusId", "in", ["RateProposed", "RateAccepted"])
-                .orderBy("rateProposalId")
+                .orderBy("currencyRateProposalId")
                 .list()
         )[0]
         if (earlier) {
             proposals.push(proposalRow(earlier))
             continue
         }
-        const {rateProposalId} = call("create#" + PROPOSAL, {
+        const {currencyRateProposalId} = call("create#" + PROPOSAL, {
             organizationPartyId: org,
             uomId,
             toUomId: base,
@@ -662,12 +662,13 @@ function proposeRates(p) {
             fetchedDate: ec.user.nowTimestamp,
             fetchedByUserId: ec.user.userId
         })
-        proposals.push(proposalRow(one(PROPOSAL, {rateProposalId})))
+        proposals.push(proposalRow(one(PROPOSAL, {currencyRateProposalId})))
     }
     return {proposals, skippedUomIds: skipped, rateDay: fetched.rateDay}
 }
 function proposalRow(row) {
-    const out = lib.display(row)
+    // the answer keeps rateProposalId, the parameter decide#Proposal takes
+    const out = {...lib.display(row), rateProposalId: row.currencyRateProposalId}
     out.statusText = {RateProposed: "Proposed", RateAccepted: "Accepted", RateRejected: "Rejected"}[row.statusId] || ""
     return out
 }
@@ -677,7 +678,7 @@ function getProposals(p) {
     return {
         proposals: Array.from(
             find(PROPOSAL, {organizationPartyId: scope.organizationPartyId, statusId: "RateProposed"})
-                .orderBy("rateDate,uomId,rateProposalId")
+                .orderBy("rateDate,uomId,currencyRateProposalId")
                 .limit(200)
                 .list()
         ).map(proposalRow)
@@ -745,7 +746,7 @@ function decideProposal(p) {
     const scope = lib.organization(p, "admin")
     if (p.accept) ratesAdmin()
     find("mantle.party.Party", {partyId: scope.organizationPartyId}).forNoKeyUpdate(true).one()
-    const row = find(PROPOSAL, {rateProposalId: p.rateProposalId}).forUpdate(true).one()
+    const row = find(PROPOSAL, {currencyRateProposalId: p.rateProposalId}).forUpdate(true).one()
     if (!row || row.organizationPartyId !== scope.organizationPartyId)
         denied("PROPOSAL_UNAVAILABLE", "The proposed rate is not available")
     if (row.statusId !== "RateProposed") denied("PROPOSAL_DECIDED", "The proposed rate was already decided")
@@ -762,7 +763,7 @@ function decideProposal(p) {
         }).uomConversionId
     }
     call("update#" + PROPOSAL, {
-        rateProposalId: row.rateProposalId,
+        currencyRateProposalId: row.currencyRateProposalId,
         statusId: p.accept ? "RateAccepted" : "RateRejected",
         decidedDate: ec.user.nowTimestamp,
         decidedByUserId: ec.user.userId,

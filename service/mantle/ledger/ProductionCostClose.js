@@ -437,8 +437,8 @@ function weightsOf(lines, policy, currency, quantityOf, explicit) {
     if (method === "PcmFixedShare") {
         let others = zero()
         for (const line of lines.filter(row => row !== primary)) {
-            const share = line.bomItemId
-                ? one("mantle.product.bom.ProductBomItem", {bomItemId: line.bomItemId})?.allocationShare
+            const share = line.productBomItemId
+                ? one("mantle.product.bom.ProductBomItem", {productBomItemId: line.productBomItemId})?.allocationShare
                 : null
             if (share == null)
                 findings.push({
@@ -448,8 +448,8 @@ function weightsOf(lines, policy, currency, quantityOf, explicit) {
             weights.set(line.productionRunLineId, dec(share))
             others = others.add(dec(share))
         }
-        const own = primary?.bomItemId
-            ? one("mantle.product.bom.ProductBomItem", {bomItemId: primary.bomItemId})?.allocationShare
+        const own = primary?.productBomItemId
+            ? one("mantle.product.bom.ProductBomItem", {productBomItemId: primary.productBomItemId})?.allocationShare
             : null
         // a BOM line's share is a fraction of one (Boms.js), so the primary takes what the others leave of one
         if (primary) weights.set(primary.productionRunLineId, own != null ? dec(own) : toDecimal(1).subtract(others))

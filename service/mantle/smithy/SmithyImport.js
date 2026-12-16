@@ -263,9 +263,9 @@ kit => {
     }
     function runFor(p, lock) {
         core.site(p.siteId)
-        const run = typeof p.importId === "string" && p.importId ? one(RUN, {importId: p.importId}, lock) : null
+        const run = typeof p.importId === "string" && p.importId ? one(RUN, {smithyImportRunId: p.importId}, lock) : null
         if (!run || run.siteId !== p.siteId) missing()
-        const g = ownerOf(p.siteId, run.groupId)
+        const g = ownerOf(p.siteId, run.smithyGroupId)
         return {run, g}
     }
     function optionsOf(value) {
@@ -319,7 +319,7 @@ kit => {
             let createdByImport = false
             if (given(p.repositoryId)) {
                 const r = core.repository(p.repositoryId, p.siteId)
-                if (!r.chain.some(group => group.groupId === g.group.groupId))
+                if (!r.chain.some(group => group.smithyGroupId === g.group.smithyGroupId))
                     invalid("repositoryId: The repository is not in this group")
                 core.requireRole(r, "SmrOwner")
                 if (r.git.archivedDate) fail("Conflict", "repositoryArchived: This repository is archived")
@@ -341,7 +341,7 @@ kit => {
                 lockNames(p.siteId)
                 repositoryId = makeRepository({
                     siteId: p.siteId,
-                    groupId: g.group.groupId,
+                    groupId: g.group.smithyGroupId,
                     slug: p.slug,
                     visibility: VISIBILITY_CODES[g.group.visibilityEnumId] || "private",
                     repositoryKind: core.settings(p.siteId).repositoryKind,
@@ -366,9 +366,9 @@ kit => {
                 )
             const importId = ec.entity.sequencedIdPrimary(RUN, 0, 50)
             create(RUN, {
-                importId,
+                smithyImportRunId: importId,
                 siteId: p.siteId,
-                groupId: g.group.groupId,
+                smithyGroupId: g.group.smithyGroupId,
                 repositoryId,
                 sourceEnumId: "SisGithub",
                 sourceRepository: source,
@@ -397,8 +397,8 @@ kit => {
     function runView(run, full) {
         const repo = one(M + "SmithyRepository", {repositoryId: run.repositoryId})
         const view = {
-            importId: run.importId,
-            groupId: run.groupId,
+            importId: run.smithyImportRunId,
+            groupId: run.smithyGroupId,
             repositoryPath: repo?.repositoryPath || null,
             sourceRepository: run.sourceRepository,
             stage: STAGE_CODES[run.statusId] || null,
@@ -422,12 +422,12 @@ kit => {
     methods.findGitHubImports = p => {
         core.site(p.siteId)
         let query = find(RUN, {siteId: p.siteId})
-        if (given(p.groupId)) query = query.condition("groupId", ownerOf(p.siteId, p.groupId).group.groupId)
+        if (given(p.groupId)) query = query.condition("smithyGroupId", ownerOf(p.siteId, p.groupId).group.smithyGroupId)
         else if (!core.siteAccess(p.siteId, core.actor()).operator) denied("Name the group whose imports you own")
         const pg = page(p, "smithyImports:" + JSON.stringify([p.siteId, p.groupId || null]))
         const found = Array.from(
             query
-                .orderBy("-createdDate,-importId")
+                .orderBy("-createdDate,-smithyImportRunId")
                 .offset(pg.offset)
                 .limit(pg.limit + 1)
                 .list()
@@ -534,7 +534,7 @@ kit => {
         }
     }
     function claim(importId) {
-        const run = importId ? one(RUN, {importId}, true) : null
+        const run = importId ? one(RUN, {smithyImportRunId: importId}, true) : null
         if (!run) missing()
         const stage = STAGE_CODES[run.statusId]
         if (ENDED.includes(run.statusId)) return {result: {stage, done: true, requests: 0}}
@@ -546,7 +546,7 @@ kit => {
         const ctx = {
             importId,
             siteId: run.siteId,
-            groupId: run.groupId,
+            groupId: run.smithyGroupId,
             repositoryId: run.repositoryId,
             sourceRepository: run.sourceRepository,
             api: repoApi(run),
@@ -563,7 +563,7 @@ kit => {
         const stop = errorText => end(ctx, "SmiFailed", "run", importId, errorText)
         // what the run writes into must still be there and open to it, and the account that started it must still own
         // the group (an operator owns every group) with a confirmed address; else the run fails (a resume goes on)
-        const g = one(M + "SmithyGroup", {groupId: run.groupId})
+        const g = one(M + "SmithyGroup", {smithyGroupId: run.smithyGroupId})
         const repo = one(M + "SmithyRepository", {repositoryId: run.repositoryId})
         const git = repo ? one("moqui.resource.GitRepository", {repositoryId: run.repositoryId}) : null
         const groupRights = g ? core.groupRights(g, core.actor()) : null
@@ -583,7 +583,7 @@ kit => {
         return {ctx}
     }
     function save(ctx) {
-        const run = one(RUN, {importId: ctx.importId}, true)
+        const run = one(RUN, {smithyImportRunId: ctx.importId}, true)
         if (!run) return
         const cancelled = run.statusId === "SmiCancelled"
         const ended = ENDED.includes(ctx.statusId)
@@ -662,7 +662,7 @@ kit => {
     const canRequest = ctx => ctx.requests < ctx.budget && ctx.waitingUntil == null && ACTIVE.includes(ctx.statusId)
     function advance(ctx) {
         while (ACTIVE.includes(ctx.statusId) && ctx.waitingUntil == null) {
-            const current = one(RUN, {importId: ctx.importId})
+            const current = one(RUN, {smithyImportRunId: ctx.importId})
             if (!current || current.statusId === "SmiCancelled") return
             const before = JSON.stringify([ctx.statusId, ctx.cursor])
             if (ctx.statusId !== "SmiLinks" && ctx.requests >= ctx.budget) return
@@ -789,7 +789,7 @@ kit => {
     function mark(ctx, sourceType, sourceId, fields) {
         const key = {siteId: ctx.siteId, repositoryId: ctx.repositoryId, sourceType, sourceId: text(sourceId)}
         const row = one(MAP, key, true)
-        const values = {importId: ctx.importId, errorText: null, ...fields}
+        const values = {smithyImportRunId: ctx.importId, errorText: null, ...fields}
         return row ? update(row, values) : create(MAP, {...key, ...values})
     }
     const target = (ctx, sourceType, sourceId) => {
@@ -1648,7 +1648,7 @@ kit => {
     /* Ends a run the job cannot step as its account: failed with the reason in its report, its token dropped. */
     function lose(importId, errorText) {
         inNew(() => {
-            const locked = one(RUN, {importId}, true)
+            const locked = one(RUN, {smithyImportRunId: importId}, true)
             if (!locked || !ACTIVE.includes(locked.statusId)) return
             const report = json(locked.reportJson, {items: []})
             report.items = [...(report.items || []), {sourceType: "run", sourceId: importId, errorText}]
@@ -1683,7 +1683,7 @@ kit => {
                     ],
                     "or"
                 ))
-                .orderBy("createdDate,importId")
+                .orderBy("createdDate,smithyImportRunId")
                 .limit(200)
                 .list()
         )
@@ -1700,7 +1700,7 @@ kit => {
             try {
                 const account = rows(ACCOUNT, {partyId: run.startedByPartyId}, 20).find(row => row.disabled !== "Y")
                 if (!account) {
-                    lose(run.importId, "accessLost: The account that started the import is gone")
+                    lose(run.smithyImportRunId, "accessLost: The account that started the import is gone")
                     continue
                 }
                 // as the account that started it, signed in for the step without its own sessions ending (ForumCore.asUser)
@@ -1712,7 +1712,7 @@ kit => {
                             ec.service
                                 .sync()
                                 .name("mantle.smithy.SmithyImportServices.run#Import")
-                                .parameters({importId: run.importId})
+                                .parameters({importId: run.smithyImportRunId})
                                 .call()
                         } finally {
                             ec.message.clearErrors()
@@ -1723,7 +1723,7 @@ kit => {
                     ec.message.clearErrors()
                     if (entered) throw error
                     // the account cannot sign in now (disabled, ended, locked): the run ends
-                    lose(run.importId, "accessLost: The account that started the import cannot sign in")
+                    lose(run.smithyImportRunId, "accessLost: The account that started the import cannot sign in")
                 }
             } catch (error) {
                 ec.message.clearErrors()
@@ -1733,7 +1733,7 @@ kit => {
                 } catch (ignored) {
                     token = ""
                 }
-                ec.logger.error("Smithy import " + run.importId + " was not stepped: " + scrub({token}, firstLine(error)))
+                ec.logger.error("Smithy import " + run.smithyImportRunId + " was not stepped: " + scrub({token}, firstLine(error)))
             }
         }
         return {stepped}

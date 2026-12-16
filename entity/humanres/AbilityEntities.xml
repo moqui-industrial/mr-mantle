@@ -322,7 +322,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="evidence" type="text-long" ai-opt-out="true"/>
         <field name="formId" type="id"/>
         <field name="formResponseId" type="id"/>
-        <field name="invitationId" type="id"/>
+        <field name="formInvitationId" type="id"/>
         <field name="operationKey" type="id-long"/>
         <relationship type="one" related="mantle.humanres.ability.PersonTraining"/>
         <relationship type="one" title="TrainingResult" related="moqui.basic.Enumeration">
@@ -495,7 +495,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="dueDay" type="date"/>
         <field name="formId" type="id"/>
         <field name="formResponseId" type="id"/>
-        <field name="invitationId" type="id"/>
+        <field name="formInvitationId" type="id"/>
         <field name="ratingEnumId" type="id"/>
         <field name="summary" type="text-very-long" ai-opt-out="true"><description>The written assessment or feedback</description></field>
         <field name="submittedDate" type="date-time"/>

@@ -453,7 +453,7 @@ function automationProblems(row) {
     const problems = []
     const campaign = one(CAMPAIGN, {marketingCampaignId: row.marketingCampaignId})
     if (!campaign || !sends().approvedCampaignStatuses.includes(campaign.statusId)) problems.push("its campaign is not approved")
-    const profile = row.sendingProfileId ? one(PROFILE, {sendingProfileId: row.sendingProfileId}) : null
+    const profile = row.messageSendingProfileId ? one(PROFILE, {messageSendingProfileId: row.messageSendingProfileId}) : null
     if (!profile) problems.push("it needs a sending profile")
     else if (profile.purposeEnumId === "MtpTransactional") problems.push("its sending profile is for transactional messages")
     else if (profile.thruDate != null && ms(profile.thruDate) <= nowMs()) problems.push("its sending profile has ended")
@@ -510,7 +510,7 @@ function triggerFor(userScope, p, organizationPartyId) {
     // P12: a Marketing publication of the organization (RECORD_UNAVAILABLE otherwise)
     let formPublicationId = null
     if (triggerEnumId === "AtrFormSubmitted" && !blank(p.formPublicationId)) {
-        const publication = one("mantle.party.FormPublication", {publicationId: text(p.formPublicationId)})
+        const publication = one("mantle.party.FormPublication", {formPublicationId: text(p.formPublicationId)})
         const marketingForms = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingForms.js")
         if (
             !publication ||
@@ -518,7 +518,7 @@ function triggerFor(userScope, p, organizationPartyId) {
             !marketingForms.PUBLICATION_PURPOSES.includes(publication.purposeEnumId)
         )
             denied("RECORD_UNAVAILABLE", "Form publication " + p.formPublicationId + " is not available")
-        formPublicationId = publication.publicationId
+        formPublicationId = publication.formPublicationId
     }
     // P18: an event registration offer of the organization (RECORD_UNAVAILABLE otherwise)
     let eventRegistrationOfferId = null
@@ -556,7 +556,7 @@ function createAutomation(p) {
         channelEnumId,
         contactListId: topic.contactListId,
         purposeEnumId: eligibility.purposeOf(topic),
-        sendingProfileId: profile?.sendingProfileId || null,
+        messageSendingProfileId: profile?.messageSendingProfileId || null,
         triggerEnumId: trigger.triggerEnumId,
         triggerSegmentId: trigger.triggerSegmentId,
         productStoreId: trigger.productStoreId,
@@ -593,9 +593,9 @@ function storeEnrollmentRule(p) {
         material.contactListId = topic.contactListId
         material.purposeEnumId = eligibility.purposeOf(topic)
     }
-    if (p.sendingProfileId != null && text(p.sendingProfileId) !== text(row.sendingProfileId))
-        material.sendingProfileId =
-            s.profileFor(p.sendingProfileId, org, row.channelEnumId || "MdcEmail")?.sendingProfileId || null
+    if (p.sendingProfileId != null && text(p.sendingProfileId) !== text(row.messageSendingProfileId))
+        material.messageSendingProfileId =
+            s.profileFor(p.sendingProfileId, org, row.channelEnumId || "MdcEmail")?.messageSendingProfileId || null
     if (p.triggerEnumId != null) {
         const trigger = triggerFor(userScope, p, org)
         for (const [field, value] of Object.entries(trigger)) if ((row[field] || null) !== value) material[field] = value
@@ -625,7 +625,7 @@ function storeEnrollmentRule(p) {
         const follow = {}
         if (material.contactListId)
             Object.assign(follow, {contactListId: material.contactListId, purposeEnumId: material.purposeEnumId})
-        if (Object.hasOwn(material, "sendingProfileId")) follow.sendingProfileId = material.sendingProfileId
+        if (Object.hasOwn(material, "messageSendingProfileId")) follow.messageSendingProfileId = material.messageSendingProfileId
         if (Object.keys(follow).length) syncStepSends(row.marketingAutomationId, follow)
     } else if (Object.keys(values).length)
         call("update#" + AUTOMATION, Object.assign({marketingAutomationId: row.marketingAutomationId}, values))
@@ -683,7 +683,7 @@ function storeSteps(p) {
     const {newRevision, approvalEnded} = revise(row, {}, "The steps changed")
     const now = ec.user.nowTimestamp
     for (const old of stepsAt(row.marketingAutomationId, now))
-        call("update#" + STEP, {automationStepId: old.automationStepId, thruDate: now})
+        call("update#" + STEP, {marketingAutomationStepId: old.marketingAutomationStepId, thruDate: now})
     const current = one(AUTOMATION, {marketingAutomationId: row.marketingAutomationId})
     const made = []
     checked.forEach((step, index) => {
@@ -700,8 +700,9 @@ function storeSteps(p) {
             values.campaignSendId = s.stepSend({automation: current, template: step.template, stepName: step.stepName})
         } else if (step.kind === "wait") Object.assign(values, {waitAmount: step.waitAmount, waitUnitEnumId: step.waitUnitEnumId})
         else Object.assign(values, {conditionSegmentId: step.conditionSegmentId, conditionFalseEnumId: step.conditionFalseEnumId})
-        const automationStepId = call("create#" + STEP, values).automationStepId
-        if (values.campaignSendId) call("update#" + SEND, {campaignSendId: values.campaignSendId, automationStepId})
+        const automationStepId = call("create#" + STEP, values).marketingAutomationStepId
+        if (values.campaignSendId)
+            call("update#" + SEND, {campaignSendId: values.campaignSendId, marketingAutomationStepId: automationStepId})
         made.push(automationStepId)
     })
     return {marketingAutomationId: row.marketingAutomationId, automationStepIdList: made, approvalEnded}
@@ -746,7 +747,7 @@ function activateAutomation(p) {
         root = ""
     }
     root = root.replace(/\/+$/, "") || row.unsubscribeBaseUrl || ""
-    const profile = one(PROFILE, {sendingProfileId: row.sendingProfileId})
+    const profile = one(PROFILE, {messageSendingProfileId: row.messageSendingProfileId})
     if (!dispatch().unsubscribeLink(row, profile, root).ready)
         denied(
             "NOT_READY",
@@ -952,7 +953,7 @@ function collect(automation) {
         if (!automation.formPublicationId) return 0
         const since = automation.admissionCursorDate || automation.activatedDate || ec.user.nowTimestamp
         const submitted = Array.from(
-            find("mantle.party.FormSubmission", {publicationId: automation.formPublicationId})
+            find("mantle.party.FormSubmission", {formPublicationId: automation.formPublicationId})
                 .condition("submittedDate", "greater-equals", since)
                 .orderBy("submittedDate")
                 .limit(limits.eventsPerRun)
@@ -1000,7 +1001,7 @@ function collect(automation) {
                 filed++
             try {
                 lib.probe("update#mantle.order.StoreCartAccess", {
-                    cartAccessId: cart.cartAccessId,
+                    storeCartAccessId: cart.cartAccessId,
                     recoveryHandledDate: cart.lastActivityDate
                 })
             } catch (error) {
@@ -1029,7 +1030,7 @@ function collectOffer(automation) {
     const found = Array.from(
         query
             .condition(dateField, "greater-equals", since)
-            .orderBy([dateField, "registrationId"])
+            .orderBy([dateField, "eventRegistrationId"])
             .limit(limits.eventsPerRun)
             .list()
     )
@@ -1040,8 +1041,8 @@ function collectOffer(automation) {
         if (!row.attendeePartyId) continue
         if (
             fileEvent(automation, {
-                sourceKey: (attended ? "attended:" : "registered:") + row.registrationId,
-                sourceId: row.registrationId,
+                sourceKey: (attended ? "attended:" : "registered:") + row.eventRegistrationId,
+                sourceId: row.eventRegistrationId,
                 partyId: row.attendeePartyId,
                 eventDate: row[dateField]
             }).created
@@ -1419,7 +1420,10 @@ function stepAsOwner(enrollment, automation) {
         return pauseAutomation("Its campaign is no longer approved: renew the campaign's approval, then resume")
     const steps = stepsAt(automation.marketingAutomationId, enrollment.definitionDate)
     const executions = new Map(
-        rows(EXECUTION, {automationEnrollmentId: enrollment.automationEnrollmentId}).map(row => [row.automationStepId, row])
+        rows(EXECUTION, {automationEnrollmentId: enrollment.automationEnrollmentId}).map(row => [
+            row.marketingAutomationStepId,
+            row
+        ])
     )
     const record = (step, values) => {
         const made = call(
@@ -1428,7 +1432,7 @@ function stepAsOwner(enrollment, automation) {
                 {
                     automationEnrollmentId: enrollment.automationEnrollmentId,
                     marketingAutomationId: enrollment.marketingAutomationId,
-                    automationStepId: step.automationStepId,
+                    marketingAutomationStepId: step.marketingAutomationStepId,
                     sequenceNum: step.sequenceNum,
                     stepKindEnumId: step.stepKindEnumId,
                     executedDate: ec.user.nowTimestamp
@@ -1436,7 +1440,10 @@ function stepAsOwner(enrollment, automation) {
                 values
             )
         )
-        executions.set(step.automationStepId, Object.assign({automationStepExecutionId: made.automationStepExecutionId}, values))
+        executions.set(
+            step.marketingAutomationStepId,
+            Object.assign({automationStepExecutionId: made.automationStepExecutionId}, values)
+        )
     }
     for (let guard = 0; guard <= steps.length + 1; guard++) {
         const step = steps.find(row => Number(row.sequenceNum) >= sequenceNum)
@@ -1446,7 +1453,7 @@ function stepAsOwner(enrollment, automation) {
         }
         if (!step) return end("AenCompleted", "COMPLETED")
         // a step already run (a wait still running, or a restart after its commit) goes on from its record
-        const done = executions.get(step.automationStepId)
+        const done = executions.get(step.marketingAutomationStepId)
         if (done) {
             if (step.stepKindEnumId === stepKinds.wait && done.dueDate != null && ms(done.dueDate) > now) {
                 sequenceNum = Number(step.sequenceNum)
@@ -1493,7 +1500,9 @@ function stepAsOwner(enrollment, automation) {
             continue
         }
         const send = step.campaignSendId ? one(SEND, {campaignSendId: step.campaignSendId}) : null
-        const profile = send?.sendingProfileId ? one(PROFILE, {sendingProfileId: send.sendingProfileId}) : null
+        const profile = send?.messageSendingProfileId
+            ? one(PROFILE, {messageSendingProfileId: send.messageSendingProfileId})
+            : null
         if (
             !send ||
             !profile ||
@@ -1603,7 +1612,7 @@ const masked = address => {
 function automationRow(row, extra = {}) {
     const campaign = one(CAMPAIGN, {marketingCampaignId: row.marketingCampaignId})
     const topic = row.contactListId ? one("mantle.marketing.contact.ContactList", {contactListId: row.contactListId}) : null
-    const profile = row.sendingProfileId ? one(PROFILE, {sendingProfileId: row.sendingProfileId}) : null
+    const profile = row.messageSendingProfileId ? one(PROFILE, {messageSendingProfileId: row.messageSendingProfileId}) : null
     const count = statusId => find(ENROLLMENT, {marketingAutomationId: row.marketingAutomationId, statusId}).count()
     const nextDue = Array.from(
         find(ENROLLMENT, {marketingAutomationId: row.marketingAutomationId, statusId: "AenActive"})
@@ -1626,8 +1635,8 @@ function automationRow(row, extra = {}) {
             channelEnumId: row.channelEnumId || "MdcEmail",
             contactListId: row.contactListId,
             topicName: topic ? topic.contactListName || topic.contactListId : "",
-            sendingProfileId: row.sendingProfileId || null,
-            profileName: profile ? profile.profileName || profile.sendingProfileId : "",
+            sendingProfileId: row.messageSendingProfileId || null,
+            profileName: profile ? profile.profileName || profile.messageSendingProfileId : "",
             triggerEnumId: row.triggerEnumId,
             triggerText: enumText(row.triggerEnumId),
             statusId: row.statusId,
@@ -1677,7 +1686,7 @@ function stepRow(step, automation) {
                   ", else " +
                   enumText(step.conditionFalseEnumId).toLowerCase()
     return {
-        automationStepId: step.automationStepId,
+        automationStepId: step.marketingAutomationStepId,
         sequenceNum: Number(step.sequenceNum),
         position: 0,
         kind,
@@ -1823,7 +1832,7 @@ function previewAutomation(p) {
     const goalMet =
         partyId && row.goalSegmentId ? segmentMatches(row.organizationPartyId, row.goalSegmentId, [partyId]).has(partyId) : false
     if (goalMet) findings.push("The goal is met already: the enrollment would end before its first step")
-    const profile = row.sendingProfileId ? one(PROFILE, {sendingProfileId: row.sendingProfileId}) : null
+    const profile = row.messageSendingProfileId ? one(PROFILE, {messageSendingProfileId: row.messageSendingProfileId}) : null
     let at = startMs
     let skipNext = false
     let ended = false
@@ -1941,9 +1950,11 @@ function getEnrollment(p) {
     )
     const history = executions.map(row => {
         const step =
-            steps.find(item => item.automationStepId === row.automationStepId) ||
-            one(STEP, {automationStepId: row.automationStepId})
-        const delivery = row.messageDeliveryId ? one("mantle.party.MessageDelivery", {deliveryId: row.messageDeliveryId}) : null
+            steps.find(item => item.marketingAutomationStepId === row.marketingAutomationStepId) ||
+            one(STEP, {marketingAutomationStepId: row.marketingAutomationStepId})
+        const delivery = row.messageDeliveryId
+            ? one("mantle.party.MessageDelivery", {messageDeliveryId: row.messageDeliveryId})
+            : null
         return {
             automationStepExecutionId: row.automationStepExecutionId,
             sequenceNum: Number(row.sequenceNum),
@@ -1964,7 +1975,7 @@ function getEnrollment(p) {
             ? steps.filter(
                   step =>
                       Number(step.sequenceNum) >= Number(enrollment.nextSequenceNum || 0) &&
-                      !executions.some(row => row.automationStepId === step.automationStepId)
+                      !executions.some(row => row.marketingAutomationStepId === step.marketingAutomationStepId)
               ).length
             : 0
     const row = enrollmentRows([enrollment], unmasked, label(automation))[0]

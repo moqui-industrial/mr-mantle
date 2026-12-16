@@ -258,7 +258,7 @@ kit => {
         const latest = latestReleases(repositories, 1)[0] || null
         return {
             ...out,
-            pinnedList: methods.findRepositories({siteId: p.siteId, groupId: group.groupId, pinned: true, limit: 12})
+            pinnedList: methods.findRepositories({siteId: p.siteId, groupId: group.smithyGroupId, pinned: true, limit: 12})
                 .repositoryList,
             latestRelease: latest
                 ? {repositoryPath: latest.r.repo.repositoryPath, release: releaseView(latest.r, latest.release)}
@@ -347,7 +347,7 @@ kit => {
         const g = core.group(p.groupId, p.siteId)
         writer(p.siteId)
         core.requireRole(g, "SmrOwner")
-        const group = one(M + "SmithyGroup", {groupId: g.group.groupId}, true)
+        const group = one(M + "SmithyGroup", {smithyGroupId: g.group.smithyGroupId}, true)
         if (Number(p.expectedRevision) !== Number(group.revision || 1)) stale()
         const fields = {}
         if (p.landingRepositoryPath !== undefined || p.landingPath !== undefined) {
@@ -592,15 +592,15 @@ kit => {
     }
     function assetView(asset, repo) {
         return {
-            assetId: asset.assetId,
+            assetId: asset.smithyReleaseAssetId,
             name: asset.name,
             assetKind: asset.assetKindEnumId === "SakImage" ? "image" : "file",
             imageName: asset.imageName || null,
             sizeBytes: asset.sizeBytes == null ? null : Number(asset.sizeBytes),
             sha256: asset.sha256 || null,
             path:
-                asset.contentLocation || asset.artifactId
-                ? repoPath(repo, "/-/release-assets/" + encodeURIComponent(asset.assetId) + "/" + encodeURIComponent(asset.name))
+                asset.contentLocation || asset.gitRunArtifactId
+                ? repoPath(repo, "/-/release-assets/" + encodeURIComponent(asset.smithyReleaseAssetId) + "/" + encodeURIComponent(asset.name))
                 : null
         }
     }
@@ -755,7 +755,7 @@ kit => {
         const locked = one(M + "SmithyRepository", {repositoryId: r.repo.repositoryId}, true)
         // a release is of the repository's project: with issues off, only one the repository or its group has already;
         // no Projects project is made for it
-        const groupProject = locked.groupId ? one(M + "SmithyGroup", {groupId: locked.groupId})?.workEffortId : null
+        const groupProject = locked.smithyGroupId ? one(M + "SmithyGroup", {smithyGroupId: locked.smithyGroupId})?.workEffortId : null
         if (locked.issuesEnabled !== "Y" && !locked.workEffortId && !groupProject)
             invalid("notAvailable: A release belongs to the repository's project; turn its issues on first")
         const projectId = kit.issues.issueProject(locked)
@@ -870,7 +870,7 @@ kit => {
             operationId: "release-" + ec.user.randomString(24).replace(/[^A-Za-z0-9_-]/g, "x")
         })
         create(S + "PublicDiscussionLink", {
-            linkId: forum.id(),
+            publicDiscussionLinkId: forum.id(),
             siteId: r.repo.siteId,
             sourceType: "release",
             sourceId: release.workEffortId,
@@ -934,7 +934,7 @@ kit => {
     function makeAsset(r, release, ref, fields) {
         const assetId = ec.entity.sequencedIdPrimary(M + "SmithyReleaseAsset", 0, 50)
         create(M + "SmithyReleaseAsset", {
-            assetId,
+            smithyReleaseAssetId: assetId,
             siteId: r.repo.siteId,
             repositoryId: r.repo.repositoryId,
             workEffortId: release.workEffortId,
@@ -942,7 +942,7 @@ kit => {
             createdDate: now(),
             ...fields
         })
-        return one(M + "SmithyReleaseAsset", {assetId})
+        return one(M + "SmithyReleaseAsset", {smithyReleaseAssetId: assetId})
     }
     /* The commit a tag names now. */
     const tagCommit = ref => ref.commitId || ref.objectId || null
@@ -980,7 +980,7 @@ kit => {
             name,
             assetKindEnumId: "SakFile",
             pipelineRunId: run.pipelineRunId,
-            artifactId: artifact.artifactId,
+            gitRunArtifactId: artifact.artifactId,
             uploadedByPartyId: partyId,
             sizeBytes: size,
             sha256: row.contentHash || null
@@ -1057,7 +1057,7 @@ kit => {
                 asset = addArtifact(r, release, ref, found.artifact, found.run, name, partyId)
             } else {
                 // a staged upload of the caller's that passed scanning (the forum's stageAttachment, purpose repositoryFile)
-                const attachment = one(F + "ForumAttachment", {attachmentId: text(p.attachmentId)}, true)
+                const attachment = one(F + "ForumAttachment", {forumAttachmentId: text(p.attachmentId)}, true)
                 const usable =
                     attachment &&
                     attachment.siteId === p.siteId &&
@@ -1072,18 +1072,18 @@ kit => {
                 nameFree(r.repo.repositoryId, release.workEffortId, name)
                 roomFor(r.repo, size)
                 asset = makeAsset(r, release, ref, {name, assetKindEnumId: "SakFile", uploadedByPartyId: partyId})
-                const location = assetRoot(p.siteId) + "/" + asset.assetId + "/" + fileNameOf(name)
+                const location = assetRoot(p.siteId) + "/" + asset.smithyReleaseAssetId + "/" + fileNameOf(name)
                 ec.resource.getLocationReference(location).copyFrom(attachment.location)
                 update(asset, {contentLocation: location, sizeBytes: size, sha256: ec.resource.digest(location, "sha256")})
                 try {
                     ec.resource.getLocationReference(attachment.location).delete()
                 } catch (error) {
-                    ec.logger.warn("The staged upload " + attachment.attachmentId + " was not removed: " + error)
+                    ec.logger.warn("The staged upload " + attachment.forumAttachmentId + " was not removed: " + error)
                 }
                 attachment.delete()
             }
             return {
-                assetId: asset.assetId,
+                assetId: asset.smithyReleaseAssetId,
                 sha256: asset.sha256 || null,
                 sizeBytes: asset.sizeBytes == null ? null : Number(asset.sizeBytes)
             }
@@ -1091,11 +1091,11 @@ kit => {
     }
     function dropAsset(asset) {
         // an artifact no other asset names is left to the engine's retention again
-        if (asset.artifactId && !asset.contentLocation) {
-            const others = find(M + "SmithyReleaseAsset", {artifactId: asset.artifactId})
-                .condition("assetId", "not-equals", asset.assetId)
+        if (asset.gitRunArtifactId && !asset.contentLocation) {
+            const others = find(M + "SmithyReleaseAsset", {gitRunArtifactId: asset.gitRunArtifactId})
+                .condition("smithyReleaseAssetId", "not-equals", asset.smithyReleaseAssetId)
                 .count()
-            const artifact = others ? null : one("moqui.resource.GitRunArtifact", {gitRunArtifactId: asset.artifactId})
+            const artifact = others ? null : one("moqui.resource.GitRunArtifact", {gitRunArtifactId: asset.gitRunArtifactId})
             if (artifact && artifact.keep === "Y") update(artifact, {keep: "N"})
         }
         // only a file this site keeps under the content root is removed, never another stored location (SEC-PFS-82)
@@ -1103,13 +1103,13 @@ kit => {
             try {
                 ec.resource.getLocationReference(asset.contentLocation).delete()
             } catch (error) {
-                ec.logger.warn("The file of release asset " + asset.assetId + " was not removed: " + error)
+                ec.logger.warn("The file of release asset " + asset.smithyReleaseAssetId + " was not removed: " + error)
             }
         asset.delete()
     }
     /* An asset of a repository whose release the caller reads, or Not Found. */
     function assetOf(r, assetId) {
-        const asset = given(assetId) ? one(M + "SmithyReleaseAsset", {assetId: text(assetId)}) : null
+        const asset = given(assetId) ? one(M + "SmithyReleaseAsset", {smithyReleaseAssetId: text(assetId)}) : null
         if (!asset || asset.repositoryId !== r.repo.repositoryId) missing()
         const release = one(WORK + "WorkEffort", {workEffortId: asset.workEffortId})
         if (!release || release.statusId === "WeCancelled" || (!isPublished(release) && r.rank < RANK.SmrMaintainer)) missing()
@@ -1132,13 +1132,13 @@ kit => {
         // a run's artifact: sent from the engine's content as this request's response (send#RunArtifact) under the REST
         // servlet; over the PASS gRPC path (no response here) its read-only ci-artifact:// location, which the transport
         // opens as the authority. Never inline.
-        if (!asset.contentLocation && asset.artifactId) {
+        if (!asset.contentLocation && asset.gitRunArtifactId) {
             if (ec.web?.response) {
-                const sent = engine("send#RunArtifact", {artifactId: asset.artifactId, inline: false, includeHidden: true})
+                const sent = engine("send#RunArtifact", {artifactId: asset.gitRunArtifactId, inline: false, includeHidden: true})
                 if (!sent) missing()
                 return {sent: true, file, sha256: asset.sha256 || null}
             }
-            const location = kit.artifactLocation(asset.artifactId, engine)
+            const location = kit.artifactLocation(asset.gitRunArtifactId, engine)
             if (!location) missing()
             return {file, sha256: asset.sha256 || null, location}
         }
@@ -1378,7 +1378,7 @@ kit => {
             const out = methods.findRepositories({
                 siteId: place.siteId,
                 query: place.query,
-                ...(place.group ? {groupId: place.group.group.groupId, includeSubgroups: true} : {}),
+                ...(place.group ? {groupId: place.group.group.smithyGroupId, includeSubgroups: true} : {}),
                 limit: Math.min(place.offset + place.limit, 100)
             }).repositoryList
             return out.slice(place.offset).map(repo => ({
@@ -1411,7 +1411,7 @@ kit => {
             const out = methods.findComponents({
                 siteId: place.siteId,
                 query: place.query,
-                ...(place.group ? {groupId: place.group.group.groupId} : {}),
+                ...(place.group ? {groupId: place.group.group.smithyGroupId} : {}),
                 limit: Math.min(place.offset + place.limit, 100)
             }).componentList
             return out.slice(place.offset).map(c => ({
@@ -1585,7 +1585,7 @@ kit => {
     }
     function redirectView(row) {
         return {
-            redirectId: row.redirectId,
+            redirectId: row.smithyRedirectId,
             oldHost: row.oldHost || null,
             oldPath: row.oldPath,
             targetPath: row.targetPath,
@@ -1688,7 +1688,7 @@ kit => {
                     .list()
             ).find(
                 row =>
-                    row.redirectId !== exceptId &&
+                    row.smithyRedirectId !== exceptId &&
                     key(row.oldPath) === current &&
                     (!row.oldHost || own.has(key(row.oldHost)))
             )
@@ -1706,10 +1706,10 @@ kit => {
         // a target on the site's own hosts is kept as its path; from a host the site replaces it keeps its host
         const checked = siteTarget(siteId, fields.targetPath)
         const targetPath = ownOld ? normalTarget(siteId, checked) : checked
-        if (ownOld && loops(siteId, oldPath, targetPath, existing?.redirectId || null))
+        if (ownOld && loops(siteId, oldPath, targetPath, existing?.smithyRedirectId || null))
             invalid("targetInvalid[targetPath]: A redirect does not lead back to its own old path")
         const holder = redirectAt(siteId, oldHost, oldPath)
-        if (holder && holder.redirectId !== existing?.redirectId) {
+        if (holder && holder.smithyRedirectId !== existing?.smithyRedirectId) {
             if (!replace) invalid("nameTaken[oldPath]: The table has that old path")
             existing = holder
         }
@@ -1722,13 +1722,13 @@ kit => {
         if (fields.sourceEnumId) values.sourceEnumId = fields.sourceEnumId
         if (existing) {
             update(existing, values)
-            return {redirectId: existing.redirectId, created: false}
+            return {redirectId: existing.smithyRedirectId, created: false}
         }
         const redirectId = ec.entity.sequencedIdPrimary(M + "SmithyRedirect", 0, 50)
         create(M + "SmithyRedirect", {
             sourceEnumId: "SrsManual",
             ...values,
-            redirectId,
+            smithyRedirectId: redirectId,
             siteId,
             createdByPartyId: partyId,
             createdDate: now()
@@ -1743,7 +1743,7 @@ kit => {
         // one writer of the table at a time, so an old path is not taken twice
         one(S + "PublicSite", {siteId: p.siteId}, true)
         if (given(p.redirectId)) {
-            const existing = one(M + "SmithyRedirect", {redirectId: text(p.redirectId)})
+            const existing = one(M + "SmithyRedirect", {smithyRedirectId: text(p.redirectId)})
             if (!existing || existing.siteId !== p.siteId) missing()
             return {
                 redirectId: putRedirect(p.siteId, partyId, {...redirectView(existing), ...definedOf(p)}, existing, false)
@@ -1758,7 +1758,7 @@ kit => {
         )
     methods.deleteRedirect = p => {
         siteOwner(p.siteId, true)
-        const existing = given(p.redirectId) ? one(M + "SmithyRedirect", {redirectId: text(p.redirectId)}) : null
+        const existing = given(p.redirectId) ? one(M + "SmithyRedirect", {smithyRedirectId: text(p.redirectId)}) : null
         if (!existing || existing.siteId !== p.siteId) missing()
         existing.delete()
         return {deleted: true}

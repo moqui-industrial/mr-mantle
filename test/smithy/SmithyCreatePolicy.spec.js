@@ -177,7 +177,7 @@ feature(
 feature("a name the forum's rules block is refused", {
     when() {
         lib.make("mantle.forum.ForumRule", {
-            ruleId: "SCP_RULE",
+            forumRuleId: "SCP_RULE",
             siteId: SITE,
             ruleTypeEnumId: "FrtWord",
             pattern: "scpforbidden",

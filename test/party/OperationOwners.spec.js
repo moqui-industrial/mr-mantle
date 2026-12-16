@@ -55,7 +55,7 @@ spec({
             systemMessageRemoteId: ids.remote,
             description: "Owner spec remote",
             productStoreId: ids.store,
-            storeConnectorId: "ChannelOrders",
+            storeChannelConnectorId: "ChannelOrders",
             systemMessageTypeId: "StoreChannelOrders"
         })
         call("create#moqui.service.message.SystemMessage", {

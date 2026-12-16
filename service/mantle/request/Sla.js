@@ -1054,7 +1054,7 @@ function savePolicy(p) {
     })
     // a draft changes in place; a published row is replaced by a new one that names it
     const editDraft = existing && !existing.fromDate
-    const replaces = editDraft ? existing.previousPolicyId || null : existing ? existing.serviceLevelPolicyId : null
+    const replaces = editDraft ? existing.previousServiceLevelPolicyId || null : existing ? existing.serviceLevelPolicyId : null
     if (!draft) {
         const overlapping = currentRows(POLICY, {organizationPartyId}, stamp(fromMs))
             .concat(Array.from(find(POLICY, {organizationPartyId}).condition("fromDate", "greater", stamp(fromMs)).list()))
@@ -1076,7 +1076,10 @@ function savePolicy(p) {
     } else
         serviceLevelPolicyId = call(
             "create#" + POLICY,
-            Object.assign({organizationPartyId, previousPolicyId: replaces, fromDate: stamp(fromMs), thruDate: null}, fields)
+            Object.assign(
+                {organizationPartyId, previousServiceLevelPolicyId: replaces, fromDate: stamp(fromMs), thruDate: null},
+                fields
+            )
         ).serviceLevelPolicyId
     for (const target of targets)
         call("create#" + TARGET, {

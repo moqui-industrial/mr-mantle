@@ -371,7 +371,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="MaintenanceLookupApplicability" package="mantle.work.maintenance" cache="never">
         <description>Where a maintenance lookup value applies, from fromDate to thruDate: equipment of an asset class (classEnumId,
             AssetClass) or of a model (productId), one of the two. A value with no row in effect applies everywhere.</description>
-        <field name="applicabilityId" type="id" is-pk="true"/>
+        <field name="maintenanceLookupApplicabilityId" type="id" is-pk="true"/>
         <field name="enumId" type="id"/>
         <field name="classEnumId" type="id"/>
         <field name="productId" type="id"/>

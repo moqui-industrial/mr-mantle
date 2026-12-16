@@ -62,7 +62,7 @@ const secondLink = quote =>
                 recordId: quote.orderId,
                 scopes: "QuoteView,QuoteRespond",
                 recordRevision: quote.revision,
-                thruDate: one("mantle.sales.quote.SalesQuoteIssue", {issueId: quote.issueId}).validThruDate
+                thruDate: one("mantle.sales.quote.SalesQuoteIssue", {salesQuoteIssueId: quote.issueId}).validThruDate
             }).token
     )
 const acceptance = (quote, more) =>
@@ -169,7 +169,7 @@ feature(
             const print = as(f.users.rep, "get#QuotePrint", {orderId: quote.orderId})
             as(f.users.rep, "revise#Quote", {orderId: quote.orderId, orderRevision: quote.revision, reason: "New terms"})
             const revised = page(null, "get#CustomerQuote", {token: quote.token})
-            const issueRow = one("mantle.sales.quote.SalesQuoteIssue", {issueId: quote.issueId})
+            const issueRow = one("mantle.sales.quote.SalesQuoteIssue", {salesQuoteIssueId: quote.issueId})
             shared.revised = quote.orderId
             // P13 review: a quote link is made only by send#Quote, never by create#AccessCapability (even for a quote sender)
             // (as the rep, with the service's own checks: artifact authorization off as a screen's transition would grant it)
@@ -270,7 +270,7 @@ feature(
             receipt.quote.state == "accepted"
             responses.length == 1
             responses[0].responseSourceEnumId == "SqsPortal" &&
-                responses[0].capabilityId != null &&
+                responses[0].externalAccessCapabilityId != null &&
                 responses[0].recordedByUserId == null
             statusId == "OrderPlaced"
         }
@@ -356,7 +356,7 @@ feature("above the seller's acceptance threshold a bearer link is refused and th
         bearer.kind == "Unprocessable" && bearer.error.includes("ACCEPTANCE_SIGN_IN_REQUIRED")
         contactView.capabilities.canAccept == true
         contact.response.accepted == true
-        response.contactPartyId == "SPT_BUYER" && response.capabilityId == null
+        response.contactPartyId == "SPT_BUYER" && response.externalAccessCapabilityId == null
         statusId == "OrderPlaced"
     }
 })

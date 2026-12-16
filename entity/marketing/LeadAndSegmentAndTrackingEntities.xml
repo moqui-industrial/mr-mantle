@@ -25,7 +25,7 @@ along with this software (see the LICENSE.md file). If not, see
         per source: a change starts a new rule from now and ends the one it replaces (mantle.marketing.MarketingFormServices
         store#LeadRule), so a capture keeps the rule it was made under. Ended, never deleted. -->
     <entity entity-name="MarketingLeadRule" package="mantle.marketing.lead" cache="never">
-        <field name="leadRuleId" type="id" is-pk="true"/>
+        <field name="marketingLeadRuleId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="ruleName" type="text-medium"/>
         <field name="sourceKindEnumId" type="id"/>
@@ -65,7 +65,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" title="Team" related="mantle.party.Party" short-alias="team">
             <key-map field-name="teamPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" title="Replaces" related="mantle.marketing.lead.MarketingLeadRule" short-alias="replaces">
-            <key-map field-name="replacesLeadRuleId" related="leadRuleId"/></relationship>
+            <key-map field-name="replacesLeadRuleId" related="marketingLeadRuleId"/></relationship>
         <index name="MKT_LEAD_RULE_SRC"><index-field name="sourceKindEnumId"/><index-field name="sourceId"/></index>
         <index name="MKT_LEAD_RULE_ORG"><index-field name="organizationPartyId"/></index>
         <seed-data>
@@ -84,12 +84,12 @@ along with this software (see the LICENSE.md file). If not, see
         nextAttemptDate). A failed handoff leaves the answer as it was; nothing here subscribes anyone. Written only by
         MarketingFormServices (MarketingLeads.js). -->
     <entity entity-name="MarketingLeadCapture" package="mantle.marketing.lead" cache="never">
-        <field name="leadCaptureId" type="id" is-pk="true"/>
-        <field name="leadRuleId" type="id"/>
+        <field name="marketingLeadCaptureId" type="id" is-pk="true"/>
+        <field name="marketingLeadRuleId" type="id"/>
         <field name="organizationPartyId" type="id"/>
         <field name="sourceKindEnumId" type="id"/>
         <field name="sourceId" type="id"><description>The source event: a FormSubmission (MlcsFormSubmission)</description></field>
-        <field name="publicationId" type="id"/>
+        <field name="formPublicationId" type="id"/>
         <field name="formResponseId" type="id"/>
         <field name="marketingCampaignId" type="id"/>
         <field name="statusId" type="id"/>
@@ -110,9 +110,9 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="sourceKindEnumId" related="enumId"/></relationship>
         <relationship type="one" title="MarketingLeadCapture" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one-nofk" related="mantle.party.FormPublication" short-alias="publication">
-            <key-map field-name="publicationId"/></relationship>
+            <key-map field-name="formPublicationId"/></relationship>
         <relationship type="one-nofk" related="mantle.sales.opportunity.SalesOpportunity" short-alias="opportunity"/>
-        <index name="MKT_LEAD_CAP_EVENT" unique="true"><index-field name="leadRuleId"/><index-field name="sourceKindEnumId"/>
+        <index name="MKT_LEAD_CAP_EVENT" unique="true"><index-field name="marketingLeadRuleId"/><index-field name="sourceKindEnumId"/>
             <index-field name="sourceId"/></index>
         <index name="MKT_LEAD_CAP_KEY" unique="true"><index-field name="operationKey"/></index>
         <index name="MKT_LEAD_CAP_DUE"><index-field name="statusId"/><index-field name="nextAttemptDate"/></index>
@@ -287,7 +287,7 @@ along with this software (see the LICENSE.md file). If not, see
         (PcpTracking). A fetch is an observation, never a conversion, a consent or a submission. TrackingCodeVisit is written beside it
         when the request has a local visit. -->
     <entity entity-name="MarketingTrackingEvent" package="mantle.marketing.tracking" cache="never">
-        <field name="trackingEventId" type="id" is-pk="true"/>
+        <field name="marketingTrackingEventId" type="id" is-pk="true"/>
         <field name="trackingCodeId" type="id"/>
         <field name="organizationPartyId" type="id"/>
         <field name="marketingCampaignId" type="id"/>
@@ -434,7 +434,7 @@ along with this software (see the LICENSE.md file). If not, see
         supersededByLinkId) and starts its successor with the reason (basis MobStaff). One decision in force an order. The native
         TrackingCodeOrder row (one per order and type) is written beside a decision from a tracking event, never billable. -->
     <entity entity-name="MarketingOutcomeLink" package="mantle.marketing.tracking" cache="never">
-        <field name="outcomeLinkId" type="id" is-pk="true"/>
+        <field name="marketingOutcomeLinkId" type="id" is-pk="true"/>
         <field name="outcomeKindEnumId" type="id"><description>MarketingOutcomeKind: a placed order (MokOrder)</description></field>
         <field name="orderId" type="id"/>
         <field name="organizationPartyId" type="id"><description>The seller (the order's first part's vendor)</description></field>
@@ -442,7 +442,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="basisEnumId" type="id"><description>MarketingAttributionBasis: a tracking event, the source opportunity, a staff
             correction or none</description></field>
         <field name="trackingCodeId" type="id"/>
-        <field name="trackingEventId" type="id"/>
+        <field name="marketingTrackingEventId" type="id"/>
         <field name="salesOpportunityId" type="id"/>
         <field name="evidenceDate" type="date-time"><description>When the evidence happened: the event, the opportunity's creation</description></field>
         <field name="placedDate" type="date-time"/>
@@ -462,7 +462,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="MKT_OUTCOME_ORDER"><index-field name="orderId"/><index-field name="thruDate"/></index>
         <index name="MKT_OUTCOME_CAMPAIGN"><index-field name="marketingCampaignId"/><index-field name="placedDate"/></index>
         <index name="MKT_OUTCOME_ORG"><index-field name="organizationPartyId"/><index-field name="placedDate"/></index>
-        <index name="MKT_OUTCOME_EVENT"><index-field name="trackingEventId"/></index>
+        <index name="MKT_OUTCOME_EVENT"><index-field name="marketingTrackingEventId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Marketing Outcome Kind" enumTypeId="MarketingOutcomeKind"/>
             <moqui.basic.Enumeration description="Placed order" enumId="MokOrder" enumTypeId="MarketingOutcomeKind" sequenceNum="1"/>

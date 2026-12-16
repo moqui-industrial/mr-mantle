@@ -121,7 +121,7 @@ spec({
                 statusId: "EasActive"
             })
             make("mantle.party.MessageSendingProfile", {
-                sendingProfileId: profile,
+                messageSendingProfileId: profile,
                 organizationPartyId: orgA,
                 profileName: "Experiment news",
                 channelEnumId: "MdcEmail",

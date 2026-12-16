@@ -200,7 +200,9 @@ function getPolicy(p) {
             fromDate: criterion.row ? criterion.row.fromDate : null
         })),
         actionRows: actions.map(action =>
-            Object.assign(map(action), {
+            // the answer keeps the former key alone (K3)
+            Object.assign((({supplierScorecardActionId, ...rest}) => rest)(map(action)), {
+                scorecardActionId: action.supplierScorecardActionId,
                 effectText: enumText(action.effectEnumId),
                 severityText: enumText(action.riskSeverityEnumId),
                 scoreBelowText: action.scoreBelow == null ? "" : plain(action.scoreBelow, 0),
@@ -309,7 +311,7 @@ function storeAction(p) {
     lockOrganization(organizationPartyId)
     let existing = null
     if (!blank(p.scorecardActionId)) {
-        existing = one(ACTION, {scorecardActionId: p.scorecardActionId})
+        existing = one(ACTION, {supplierScorecardActionId: p.scorecardActionId})
         if (!existing || existing.organizationPartyId !== organizationPartyId)
             denied("ACTION_UNAVAILABLE", "Response rule " + p.scorecardActionId + " is not available")
         if (ms(existing.thruDate) != null && ms(existing.thruDate) <= now())
@@ -321,7 +323,7 @@ function storeAction(p) {
     if (!Number.isFinite(at) || at < now() - 1000) denied("ACTION_INVALID", "Changes take effect now or later")
     if (existing && (p.end === "Y" || p.end === true)) {
         call("update#" + ACTION, {
-            scorecardActionId: existing.scorecardActionId,
+            supplierScorecardActionId: existing.supplierScorecardActionId,
             thruDate: iso(Math.max(at, ms(existing.fromDate)))
         })
         return getPolicy({organizationPartyId})
@@ -341,7 +343,7 @@ function storeAction(p) {
         denied("ACTION_INVALID", "Choose a risk severity")
     if (existing)
         call("update#" + ACTION, {
-            scorecardActionId: existing.scorecardActionId,
+            supplierScorecardActionId: existing.supplierScorecardActionId,
             thruDate: iso(Math.max(at, ms(existing.fromDate)))
         })
     const created = call("create#" + ACTION, {
@@ -354,7 +356,7 @@ function storeAction(p) {
         description: value("description"),
         changeReason: why
     })
-    return Object.assign(getPolicy({organizationPartyId}), {scorecardActionId: created.scorecardActionId})
+    return Object.assign(getPolicy({organizationPartyId}), {scorecardActionId: created.supplierScorecardActionId})
 }
 
 // ===== risks =====
@@ -803,7 +805,7 @@ function evaluateOne(p) {
         resultEnumId: result.insufficient ? "SsrInsufficient" : "SsrScored",
         score: result.score,
         missingDataText: result.missingDataText,
-        scorecardActionId: response ? response.scorecardActionId : null,
+        supplierScorecardActionId: response ? response.supplierScorecardActionId : null,
         effectEnumId: response ? response.effectEnumId : null,
         previousScorecardId: previous ? previous.supplierScorecardId : null,
         operationKey: blank(p.operationKey) ? null : String(p.operationKey),
@@ -932,7 +934,7 @@ function responseOf(organizationPartyId, supplierPartyId, at) {
         latest &&
         latest.resultEnumId === "SsrScored" &&
         latest.effectEnumId &&
-        actions.some(action => action.scorecardActionId === latest.scorecardActionId)
+        actions.some(action => action.supplierScorecardActionId === latest.supplierScorecardActionId)
     )
         responses.push({
             effectEnumId: latest.effectEnumId,

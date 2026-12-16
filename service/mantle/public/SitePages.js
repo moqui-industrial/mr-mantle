@@ -253,7 +253,7 @@ const scopeSiteIds = s => Array.from(new Set(scopeMounts(s).map(row => row.siteI
 // need of it: {page, site, mount, store, organizationPartyId, s}. A page the user cannot read (another app's or outside their
 // scope) is not available; one they read but may not change is refused for the permission.
 function pageOf(sitePageId, need = null, forUpdate = false) {
-    const page = sitePageId ? find(PAGE, {sitePageId}).forUpdate(forUpdate).one() : null
+    const page = sitePageId ? find(PAGE, {publicSitePageId: sitePageId}).forUpdate(forUpdate).one() : null
     const mount = page?.appMountId ? one(SITE_APP, {siteId: page.siteId, appMountId: page.appMountId}) : null
     const unavailable = () => refuse("RECORD_UNAVAILABLE", "Page " + (sitePageId || "") + " is not available")
     if (!page || !mount || !Object.hasOwn(pageApps, mount.appCode || "")) unavailable()
@@ -416,7 +416,7 @@ function routeTaken(page, siteId, appMountId, routePath, locale) {
     const now = nowMs()
     return rows(PAGE, {siteId, appMountId, routePath}).some(
         other =>
-            other.sitePageId !== page?.sitePageId &&
+            other.publicSitePageId !== page?.publicSitePageId &&
             (other.locale || null) === (locale || null) &&
             !(other.versionName && ms(other.thruDate) != null && ms(other.thruDate) <= now)
     )
@@ -425,11 +425,11 @@ function routeTaken(page, siteId, appMountId, routePath, locale) {
 function menuReferences(siteId, sitePageId) {
     const out = []
     for (const menu of rows(NAV, {siteId})) {
-        const version = activeVersion(menu.navigationId, nowMs())
+        const version = activeVersion(menu.publicSiteNavigationId, nowMs())
         if (!version) continue
         const items = lib.json(version.snapshotText, [])
         if (items.some(item => item.destinationTypeEnumId === "SdtPage" && item.destinationValue === sitePageId))
-            out.push({navigationId: menu.navigationId, menuKey: menu.menuKey, name: menu.name || menu.menuKey})
+            out.push({navigationId: menu.publicSiteNavigationId, menuKey: menu.menuKey, name: menu.name || menu.menuKey})
     }
     return out
 }
@@ -438,14 +438,14 @@ function pageRow(page, site, mount, can) {
     const state = stateOf(page, at)
     const url = page.routePath ? publicApps.pageUrl(page.siteId, mount?.appCode || "shop", "/pages/" + page.routePath) : null
     return {
-        sitePageId: page.sitePageId,
+        sitePageId: page.publicSitePageId,
         siteId: page.siteId,
         siteName: site?.name || page.siteId,
         appMountId: page.appMountId,
         routePath: page.routePath,
         routeText: mountBase(mount || {}) + "/pages/" + (page.routePath || ""),
         locale: page.locale,
-        title: page.title || page.routePath || page.sitePageId,
+        title: page.title || page.routePath || page.publicSitePageId,
         pageRole: roleWord(page),
         roleText: page.pageRoleEnumId ? policyRoles[roleWord(page)] || roleWord(page) : "",
         templateKey: page.templateKey,
@@ -494,7 +494,7 @@ function findSitePages(p) {
     if (p.sitePageId) {
         const {page, site, mount} = pageOf(p.sitePageId)
         const row = pageRow(page, site, mount, appCan(mount.appCode))
-        row.menuReferences = menuReferences(page.siteId, page.sitePageId)
+        row.menuReferences = menuReferences(page.siteId, page.publicSitePageId)
         row.wikiSpaceId = one(WIKI_PAGE, {wikiPageId: page.wikiPageId})?.wikiSpaceId || null
         return {pages: [row], pagesCount: 1}
     }
@@ -598,7 +598,7 @@ function getSitePageHistory(p) {
     const activity = Array.from(
         find("moqui.entity.EntityAuditLog")
             .condition("changedEntityName", PAGE)
-            .condition("pkPrimaryValue", page.sitePageId)
+            .condition("pkPrimaryValue", page.publicSitePageId)
             .orderBy("-changedDate")
             .limit(100)
             .list()
@@ -659,7 +659,7 @@ function storeSitePage(p) {
         // (design §1.1), so it takes COMMERCE_PUBLISH (a landing page MARKETING_CONTENT_EDIT) and the page's publicationRevision as
         // read, and advances it.
         const live = stateOf(page) === "published"
-        const update = {sitePageId: page.sitePageId, changeReason: stores.reason(p, false)}
+        const update = {publicSitePageId: page.publicSitePageId, changeReason: stores.reason(p, false)}
         if (live || page.scheduledFromDate) {
             if (!access.has(pageApps[app].publish))
                 refuse(
@@ -687,9 +687,9 @@ function storeSitePage(p) {
     }
     let saved = null
     if (given(p, "pageText")) saved = savePageText(page, found, p)
-    const after = one(PAGE, {sitePageId: page.sitePageId})
+    const after = one(PAGE, {publicSitePageId: page.publicSitePageId})
     return Object.assign(
-        {sitePageId: page.sitePageId, changed, generation, page: pageRow(after, site, mount, {edit: true})},
+        {sitePageId: page.publicSitePageId, changed, generation, page: pageRow(after, site, mount, {edit: true})},
         saved || {}
     )
 }
@@ -740,7 +740,7 @@ function createSitePage(s, p) {
     call(
         "create#" + PAGE,
         Object.assign(values, {
-            sitePageId,
+            publicSitePageId: sitePageId,
             wikiPageId: written.wikiPageId,
             publicationRevision: 0,
             createdByUserId: ec.user.userId,
@@ -752,7 +752,7 @@ function createSitePage(s, p) {
         sitePageId,
         changed: Object.keys(values),
         versionName: written.versionName || null,
-        page: pageRow(one(PAGE, {sitePageId}), site, mount, {edit: true})
+        page: pageRow(one(PAGE, {publicSitePageId: sitePageId}), site, mount, {edit: true})
     }
 }
 // A new version of a page's text, as the editing user.
@@ -803,13 +803,13 @@ function publishSitePage(p) {
     const action = text(p.publishAction) || "publish"
     if (!["publish", "withdraw", "cancel"].includes(action)) refuse("VALUE_INVALID", "Choose publish, withdraw or cancel")
     const wiki = wikiOf(page)
-    const references = menuReferences(page.siteId, page.sitePageId)
+    const references = menuReferences(page.siteId, page.publicSitePageId)
     const versionName = action === "publish" ? versionOf(wiki, p.versionName) : null
     const fromDate = action === "publish" ? fromDateOf(p.fromDate) : null
     const thruDate = action === "publish" ? thruDateOf(p.thruDate, fromDate) : null
     if (p.previewOnly === true || p.previewOnly === "true")
         return {
-            sitePageId: page.sitePageId,
+            sitePageId: page.publicSitePageId,
             publishAction: action,
             versionName,
             scheduled: fromDate != null && fromDate > nowMs(),
@@ -819,7 +819,7 @@ function publishSitePage(p) {
             nextGeneration: Number(site.generation || 0) + 1
         }
     const op = lib.operation(p, "SitePagePublish", found.organizationPartyId, {
-        sitePageId: page.sitePageId,
+        sitePageId: page.publicSitePageId,
         action,
         versionName,
         fromDate: text(p.fromDate),
@@ -844,7 +844,7 @@ function publishSitePage(p) {
             result = {state: "published", generation}
         } else {
             call("update#" + PAGE, {
-                sitePageId: page.sitePageId,
+                publicSitePageId: page.publicSitePageId,
                 scheduledVersionName: versionName,
                 scheduledFromDate: fromDate,
                 scheduledThruDate: thruDate,
@@ -865,7 +865,7 @@ function publishSitePage(p) {
                 "Menus link to this page: " + references.map(ref => ref.name).join(", ") + "; confirm to withdraw it anyway"
             )
         call("update#" + PAGE, {
-            sitePageId: page.sitePageId,
+            publicSitePageId: page.publicSitePageId,
             thruDate: nowMs(),
             scheduledVersionName: null,
             scheduledFromDate: null,
@@ -878,7 +878,7 @@ function publishSitePage(p) {
     } else {
         if (!page.scheduledFromDate) refuse("NOTHING_SCHEDULED", "No publication of the page is scheduled")
         call("update#" + PAGE, {
-            sitePageId: page.sitePageId,
+            publicSitePageId: page.publicSitePageId,
             scheduledVersionName: null,
             scheduledFromDate: null,
             scheduledThruDate: null,
@@ -892,10 +892,10 @@ function publishSitePage(p) {
         result = {state: stateOf(page), generation: null}
     }
     const out = Object.assign(
-        {sitePageId: page.sitePageId, publishAction: action, versionName, revision, menuReferences: references},
+        {sitePageId: page.publicSitePageId, publishAction: action, versionName, revision, menuReferences: references},
         result
     )
-    lib.complete(op, PAGE, page.sitePageId, out)
+    lib.complete(op, PAGE, page.publicSitePageId, out)
     return out
 }
 // Make a version live: the page's published wiki version and the binding's, with the window; the site's generation.
@@ -905,7 +905,7 @@ function activatePage(page, store, versionName, fromDate, thruDate, userId, reas
         call(WIKI + "set#PublishedVersion", {wikiPageId: wiki.wikiPageId, publishedVersionName: versionName})
     )
     call("update#" + PAGE, {
-        sitePageId: page.sitePageId,
+        publicSitePageId: page.publicSitePageId,
         versionName,
         fromDate,
         thruDate,
@@ -934,7 +934,7 @@ function getSitePage(p) {
     if (!site || site.statusId !== "PsiPublished") missing()
     const at = nowMs()
     let candidates
-    if (p.sitePageId) candidates = rows(PAGE, {sitePageId: p.sitePageId}).filter(row => row.siteId === site.siteId)
+    if (p.sitePageId) candidates = rows(PAGE, {publicSitePageId: p.sitePageId}).filter(row => row.siteId === site.siteId)
     else if (p.pageRole)
         candidates = Object.hasOwn(policyRoles, p.pageRole) ? rows(PAGE, {siteId: site.siteId, pageRoleEnumId: roleId(p.pageRole)}) : []
     else if (p.appMountId && p.routePath) {
@@ -971,7 +971,7 @@ function getSitePage(p) {
     const body = StringUtilities.cleanHtml(ec.resource.markdownHtml(out.pageText || ""))
     return {
         page: {
-            sitePageId: page.sitePageId,
+            sitePageId: page.publicSitePageId,
             pageRole: roleWord(page),
             title: page.title || null,
             seoTitle: page.seoTitle || null,
@@ -1041,7 +1041,7 @@ function checkDestination(ctx, typeEnumId, rawValue, forRedirect = false) {
         return {url: base + "/categories/" + value + "/" + slug(name), label: name}
     }
     if (typeEnumId === "SdtPage") {
-        const page = one(PAGE, {sitePageId: value})
+        const page = one(PAGE, {publicSitePageId: value})
         if (!page || page.siteId !== ctx.site.siteId || !page.appMountId)
             refuse("DESTINATION_INVALID", "Page " + value + " is not a page of the site")
         if (!liveAt(page, nowMs())) refuse("DESTINATION_NOT_PUBLIC", "Page " + (page.title || value) + " is not published")
@@ -1121,13 +1121,13 @@ function treeOrder(items) {
     return out
 }
 function menuOf(ctx, navigationId, forUpdate) {
-    const menu = navigationId ? find(NAV, {navigationId}).forUpdate(forUpdate).one() : null
+    const menu = navigationId ? find(NAV, {publicSiteNavigationId: navigationId}).forUpdate(forUpdate).one() : null
     if (!menu || menu.siteId !== ctx.site.siteId)
         refuse("RECORD_UNAVAILABLE", "Menu " + (navigationId || "") + " is not available")
     return menu
 }
 function activeVersion(navigationId, at) {
-    return rows(NAV_VERSION, {navigationId, publicationStateEnumId: "SpsActive"})
+    return rows(NAV_VERSION, {publicSiteNavigationId: navigationId, publicationStateEnumId: "SpsActive"})
         .filter(row => lib.active(row, at))
         .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0]
 }
@@ -1237,12 +1237,12 @@ function publicationRevision(versions) {
 function menuRow(ctx, menu, check) {
     const at = nowMs()
     const items = itemsOf(menu)
-    const versions = rows(NAV_VERSION, {navigationId: menu.navigationId}).sort((a, b) => ms(b.fromDate) - ms(a.fromDate))
-    const active = activeVersion(menu.navigationId, at)
+    const versions = rows(NAV_VERSION, {publicSiteNavigationId: menu.publicSiteNavigationId}).sort((a, b) => ms(b.fromDate) - ms(a.fromDate))
+    const active = activeVersion(menu.publicSiteNavigationId, at)
     const scheduled = versions.find(row => row.publicationStateEnumId === "SpsScheduled")
     const failed = versions.find(row => row.publicationStateEnumId === "SpsFailed")
     return {
-        navigationId: menu.navigationId,
+        navigationId: menu.publicSiteNavigationId,
         siteId: menu.siteId,
         appMountId: menu.appMountId,
         menuKey: menu.menuKey,
@@ -1261,7 +1261,7 @@ function menuRow(ctx, menu, check) {
 
 // ===== redirects =====
 function redirectOf(ctx, redirectId, forUpdate) {
-    const redirect = redirectId ? find(REDIRECT, {redirectId}).forUpdate(forUpdate).one() : null
+    const redirect = redirectId ? find(REDIRECT, {publicSiteRedirectId: redirectId}).forUpdate(forUpdate).one() : null
     if (!redirect || redirect.siteId !== ctx.site.siteId)
         refuse("RECORD_UNAVAILABLE", "Redirect " + (redirectId || "") + " is not available")
     return redirect
@@ -1296,7 +1296,7 @@ function checkRedirect(ctx, redirect) {
         refuse("PATH_RESERVED", "The old path " + oldPath + " is a group's or an account's name on the site")
     const others = rows(REDIRECT, {siteId: ctx.site.siteId}).filter(
         row =>
-            row.redirectId !== redirect.redirectId &&
+            row.publicSiteRedirectId !== redirect.publicSiteRedirectId &&
             !["SpsWithdrawn", "SpsSuperseded"].includes(row.publicationStateEnumId) &&
             !(ms(row.thruDate) != null && ms(row.thruDate) <= nowMs())
     )
@@ -1318,7 +1318,7 @@ function checkRedirect(ctx, redirect) {
 function redirectRow(row) {
     const at = nowMs()
     return {
-        redirectId: row.redirectId,
+        redirectId: row.publicSiteRedirectId,
         oldPath: row.oldPath,
         destinationTypeEnumId: row.destinationTypeEnumId,
         destinationTypeText: destinationTypes[row.destinationTypeEnumId] || "",
@@ -1386,7 +1386,7 @@ function storeSiteNavigation(p) {
             refuse("MENU_TAKEN", "The site has a " + menuKey + " menu" + (locale ? " in " + locale : "") + " already")
         const navigationId = ec.entity.sequencedIdPrimary(NAV, null, null)
         call("create#" + NAV, {
-            navigationId,
+            publicSiteNavigationId: navigationId,
             siteId: site.siteId,
             appMountId: mount.appMountId,
             menuKey,
@@ -1396,7 +1396,7 @@ function storeSiteNavigation(p) {
             draftRevision: 0,
             lastChangedByUserId: ec.user.userId
         })
-        menu = one(NAV, {navigationId})
+        menu = one(NAV, {publicSiteNavigationId: navigationId})
     } else {
         menu = menuOf(ctx, p.navigationId, true)
         if (
@@ -1442,18 +1442,18 @@ function storeSiteNavigation(p) {
         values.draftText = JSON.stringify(treeOrder(items))
         values.draftRevision = Number(menu.draftRevision || 0) + 1
         values.lastChangedByUserId = ec.user.userId
-        call("update#" + NAV, Object.assign({navigationId: menu.navigationId}, values))
-        menu = one(NAV, {navigationId: menu.navigationId})
+        call("update#" + NAV, Object.assign({publicSiteNavigationId: menu.publicSiteNavigationId}, values))
+        menu = one(NAV, {publicSiteNavigationId: menu.publicSiteNavigationId})
     }
-    return {navigationId: menu.navigationId, draftRevision: Number(menu.draftRevision || 0), menu: menuRow(ctx, menu, false)}
+    return {navigationId: menu.publicSiteNavigationId, draftRevision: Number(menu.draftRevision || 0), menu: menuRow(ctx, menu, false)}
 }
 function storeRedirect(ctx, p) {
     if (p.removeRedirectId) {
         const redirect = redirectOf(ctx, p.removeRedirectId, true)
         if (!["SpsDraft", "SpsFailed"].includes(redirect.publicationStateEnumId))
             refuse("REDIRECT_PUBLISHED", "A published redirect is withdrawn, not removed")
-        call("delete#" + REDIRECT, {redirectId: redirect.redirectId})
-        return {redirectId: redirect.redirectId, removed: true}
+        call("delete#" + REDIRECT, {publicSiteRedirectId: redirect.publicSiteRedirectId})
+        return {redirectId: redirect.publicSiteRedirectId, removed: true}
     }
     const input = p.redirect
     const existing = input.redirectId ? redirectOf(ctx, input.redirectId, true) : null
@@ -1465,7 +1465,7 @@ function storeRedirect(ctx, p) {
     }
     const fromDate = input.fromDate != null && input.fromDate !== "" ? fromDateOf(input.fromDate) : null
     const values = {
-        redirectId: existing?.redirectId,
+        publicSiteRedirectId: existing?.publicSiteRedirectId,
         siteId: ctx.site.siteId,
         appMountId: ctx.mount.appMountId,
         oldPath: text(input.oldPath),
@@ -1486,14 +1486,14 @@ function storeRedirect(ctx, p) {
     })
     if (existing) call("update#" + REDIRECT, values)
     else {
-        values.redirectId = ec.entity.sequencedIdPrimary(REDIRECT, null, null)
+        values.publicSiteRedirectId = ec.entity.sequencedIdPrimary(REDIRECT, null, null)
         call("create#" + REDIRECT, values)
     }
     return {
-        redirectId: values.redirectId,
+        redirectId: values.publicSiteRedirectId,
         revision: values.revision,
         url: checked.url,
-        redirect: redirectRow(one(REDIRECT, {redirectId: values.redirectId}))
+        redirect: redirectRow(one(REDIRECT, {publicSiteRedirectId: values.publicSiteRedirectId}))
     }
 }
 
@@ -1552,7 +1552,7 @@ function publishSiteNavigation(p) {
     if (p.expectedRevision == null || p.expectedRevision === "" || Number(p.expectedRevision) !== revisionNow)
         refuse("REVISION_STALE", "The " + target.kind + " changed; its revision is now " + revisionNow)
     if (target.kind === "menu" && p.publicationRevision != null &&
-        String(p.publicationRevision) !== publicationRevision(rows(NAV_VERSION, {navigationId: target.row.navigationId})))
+        String(p.publicationRevision) !== publicationRevision(rows(NAV_VERSION, {publicSiteNavigationId: target.row.publicSiteNavigationId})))
         refuse("REVISION_STALE", "The published or scheduled menu changed. Reload before publishing")
     const reason = stores.reason(p, false)
     const out =
@@ -1562,7 +1562,7 @@ function publishSiteNavigation(p) {
     lib.complete(
         op,
         target.kind === "menu" ? NAV : REDIRECT,
-        target.kind === "menu" ? target.row.navigationId : target.row.redirectId,
+        target.kind === "menu" ? target.row.publicSiteNavigationId : target.row.publicSiteRedirectId,
         out
     )
     return out
@@ -1586,20 +1586,20 @@ function checkMenu(ctx, items) {
 function publishMenu(ctx, menu, action, fromDate, thruDate, reason) {
     const now = nowMs()
     if (action === "withdraw") {
-        const active = activeVersion(menu.navigationId, now)
+        const active = activeVersion(menu.publicSiteNavigationId, now)
         if (!active) refuse("NOT_PUBLISHED", "The menu is not published")
         call("update#" + NAV_VERSION, {
             publicSiteNavigationVersionId: active.publicSiteNavigationVersionId,
             thruDate: now,
             publicationStateEnumId: "SpsWithdrawn"
         })
-        return {navigationId: menu.navigationId, publicSiteNavigationVersionId: active.publicSiteNavigationVersionId,
+        return {navigationId: menu.publicSiteNavigationId, publicSiteNavigationVersionId: active.publicSiteNavigationVersionId,
             state: "withdrawn", generation: advance(ctx.site.siteId)}
     }
     const items = itemsOf(menu)
     checkMenu(ctx, items)
     // a later schedule replaces one still waiting, and one that failed at its date (which the store's readiness lists)
-    for (const waiting of rows(NAV_VERSION, {navigationId: menu.navigationId}).filter(row =>
+    for (const waiting of rows(NAV_VERSION, {publicSiteNavigationId: menu.publicSiteNavigationId}).filter(row =>
         ["SpsScheduled", "SpsFailed"].includes(row.publicationStateEnumId)
     ))
         call("update#" + NAV_VERSION, {
@@ -1608,7 +1608,7 @@ function publishMenu(ctx, menu, action, fromDate, thruDate, reason) {
         })
     const scheduled = fromDate > now
     const {publicSiteNavigationVersionId} = call("create#" + NAV_VERSION, {
-        navigationId: menu.navigationId,
+        publicSiteNavigationId: menu.publicSiteNavigationId,
         fromDate,
         thruDate,
         draftRevision: Number(menu.draftRevision || 0),
@@ -1618,18 +1618,18 @@ function publishMenu(ctx, menu, action, fromDate, thruDate, reason) {
         publishedDate: now,
         changeReason: reason
     })
-    if (scheduled) return {navigationId: menu.navigationId, publicSiteNavigationVersionId, state: "scheduled", fromDate, generation: null}
+    if (scheduled) return {navigationId: menu.publicSiteNavigationId, publicSiteNavigationVersionId, state: "scheduled", fromDate, generation: null}
     return {
-        navigationId: menu.navigationId,
+        navigationId: menu.publicSiteNavigationId,
         state: "published",
         fromDate,
         publicSiteNavigationVersionId,
-        generation: activateMenuVersion(ctx, menu.navigationId, publicSiteNavigationVersionId, fromDate)
+        generation: activateMenuVersion(ctx, menu.publicSiteNavigationId, publicSiteNavigationVersionId, fromDate)
     }
 }
 // Serialized by the menu lock. A replacement made in the same tick closes the old version at its start.
 function activateMenuVersion(ctx, navigationId, publicSiteNavigationVersionId, fromDate) {
-    const active = rows(NAV_VERSION, {navigationId, publicationStateEnumId: "SpsActive"})
+    const active = rows(NAV_VERSION, {publicSiteNavigationId: navigationId, publicationStateEnumId: "SpsActive"})
     if (active.some(row => ms(row.fromDate) > fromDate))
         refuse("REVISION_STALE", "A later menu is already published")
     for (const row of active)
@@ -1655,21 +1655,21 @@ function publishRedirect(ctx, redirect, action, fromDate, thruDate, reason) {
             refuse("NOT_PUBLISHED", "The redirect is not published")
         // the redirect keeps the reason it was published for; why it was withdrawn is its thruDate's in the audit log (M4)
         call("update#" + REDIRECT, {
-            redirectId: redirect.redirectId,
+            publicSiteRedirectId: redirect.publicSiteRedirectId,
             thruDate: now,
             thruDate_changeReason: reason || null,
             publicationStateEnumId: "SpsWithdrawn",
             publicationStateEnumId_changeReason: reason || null,
             revision
         })
-        return {redirectId: redirect.redirectId, state: "withdrawn", revision, generation: advance(ctx.site.siteId)}
+        return {redirectId: redirect.publicSiteRedirectId, state: "withdrawn", revision, generation: advance(ctx.site.siteId)}
     }
     if (!["SpsDraft", "SpsFailed"].includes(redirect.publicationStateEnumId))
         refuse("ALREADY_PUBLISHED", "The redirect is published already")
     const checked = checkRedirect(ctx, redirect)
     const scheduled = fromDate > now
     call("update#" + REDIRECT, {
-        redirectId: redirect.redirectId,
+        publicSiteRedirectId: redirect.publicSiteRedirectId,
         fromDate,
         thruDate,
         publicationStateEnumId: scheduled ? "SpsScheduled" : "SpsActive",
@@ -1680,7 +1680,7 @@ function publishRedirect(ctx, redirect, action, fromDate, thruDate, reason) {
         failureMessage: null
     })
     return {
-        redirectId: redirect.redirectId,
+        redirectId: redirect.publicSiteRedirectId,
         state: scheduled ? "scheduled" : "published",
         revision,
         url: checked.url,
@@ -1706,7 +1706,7 @@ function liveNavigation(ctx, menuKey, locale) {
     const wanted = text(locale).replace(/-/g, "_")
     const language = wanted.split("_")[0]
     const menu = [wanted, language, null].map(want => menus.find(row => (row.locale || null) === (want || null))).find(Boolean)
-    const version = menu ? activeVersion(menu.navigationId, at) : null
+    const version = menu ? activeVersion(menu.publicSiteNavigationId, at) : null
     if (!version) return []
     const items = (lib.json(version.snapshotText, []) || []).filter(item => item.visible !== "N")
     const build = parentId =>
@@ -1750,7 +1750,7 @@ function runScheduledSitePublications(p) {
             .limit(limit)
             .list()
     ))
-        due.push({kind: "page", id: row.sitePageId})
+        due.push({kind: "page", id: row.publicSitePageId})
     for (const row of Array.from(
         find(NAV_VERSION)
             .condition("publicationStateEnumId", "SpsScheduled")
@@ -1758,7 +1758,7 @@ function runScheduledSitePublications(p) {
             .limit(limit)
             .list()
     ))
-        due.push({kind: "menu", id: row.navigationId, publicSiteNavigationVersionId: row.publicSiteNavigationVersionId,
+        due.push({kind: "menu", id: row.publicSiteNavigationId, publicSiteNavigationVersionId: row.publicSiteNavigationVersionId,
             fromDate: ms(row.fromDate)})
     for (const row of Array.from(
         find(REDIRECT)
@@ -1767,7 +1767,7 @@ function runScheduledSitePublications(p) {
             .limit(limit)
             .list()
     ))
-        due.push({kind: "redirect", id: row.redirectId})
+        due.push({kind: "redirect", id: row.publicSiteRedirectId})
     const results = []
     for (const item of due) {
         try {
@@ -1815,12 +1815,12 @@ function asAuthor(userId, action) {
 // recorded on it (the store's readiness lists it) and leaves what is live as it was.
 function runScheduledSitePublication(p) {
     if (p.kind === "page") {
-        const page = find(PAGE, {sitePageId: p.id}).forUpdate(true).one()
+        const page = find(PAGE, {publicSitePageId: p.id}).forUpdate(true).one()
         if (!page || !page.scheduledFromDate || page.failureCode || ms(page.scheduledFromDate) > nowMs())
             return {result: {ok: true, skipped: true}}
         try {
             const generation = asAuthor(page.scheduledByUserId, () => {
-                const {store} = pageOf(page.sitePageId, "publish")
+                const {store} = pageOf(page.publicSitePageId, "publish")
                 const versionName = versionOf(wikiOf(page), page.scheduledVersionName)
                 if (routeTaken(page, page.siteId, page.appMountId, page.routePath, page.locale))
                     refuse("ROUTE_TAKEN", "Another page of the site has the route " + page.routePath)
@@ -1843,7 +1843,7 @@ function runScheduledSitePublication(p) {
         }
     }
     if (p.kind === "menu") {
-        const menu = find(NAV, {navigationId: p.id}).forUpdate(true).one()
+        const menu = find(NAV, {publicSiteNavigationId: p.id}).forUpdate(true).one()
         const version = menu && scheduledVersion(p)
         if (!version) return {result: {ok: true, skipped: true}}
         try {
@@ -1853,14 +1853,14 @@ function runScheduledSitePublication(p) {
                 const ctx = contextOf(site, mount, store)
                 windowOpen(version.thruDate)
                 checkMenu(ctx, lib.json(version.snapshotText, []) || [])
-                return activateMenuVersion(ctx, menu.navigationId, version.publicSiteNavigationVersionId, ms(version.fromDate))
+                return activateMenuVersion(ctx, menu.publicSiteNavigationId, version.publicSiteNavigationVersionId, ms(version.fromDate))
             })
             return {result: {ok: true, generation}}
         } catch (error) {
             return {result: refused(Object.assign({}, p, {publicSiteNavigationVersionId: version.publicSiteNavigationVersionId}), error)}
         }
     }
-    const redirect = find(REDIRECT, {redirectId: p.id}).forUpdate(true).one()
+    const redirect = find(REDIRECT, {publicSiteRedirectId: p.id}).forUpdate(true).one()
     if (!redirect || redirect.publicationStateEnumId !== "SpsScheduled") return {result: {ok: true, skipped: true}}
     try {
         const generation = asAuthor(redirect.publishedByUserId, () => {
@@ -1869,7 +1869,7 @@ function runScheduledSitePublication(p) {
             const ctx = contextOf(site, mount, store)
             windowOpen(redirect.thruDate)
             checkRedirect(ctx, redirect)
-            call("update#" + REDIRECT, {redirectId: redirect.redirectId, publicationStateEnumId: "SpsActive"})
+            call("update#" + REDIRECT, {publicSiteRedirectId: redirect.publicSiteRedirectId, publicationStateEnumId: "SpsActive"})
             return advance(site.siteId)
         })
         return {result: {ok: true, generation}}
@@ -1894,7 +1894,7 @@ function refused(item, error) {
 }
 // A retry of an obsolete job must not pick a new schedule at the same time. A legacy date alone must be unique.
 function scheduledVersion(item) {
-    const query = find(NAV_VERSION, {navigationId: item.id})
+    const query = find(NAV_VERSION, {publicSiteNavigationId: item.id})
     if (item.publicSiteNavigationVersionId) query.condition("publicSiteNavigationVersionId", item.publicSiteNavigationVersionId)
     else if (item.fromDate == null) return null
     if (item.fromDate != null) query.condition("fromDate", new Date(Number(item.fromDate)).toISOString())
@@ -1907,9 +1907,9 @@ function recordFailure(item, code, message) {
         .replace(/^[A-Z_]+: /, "")
         .slice(0, 255)
     if (item.kind === "page")
-        call("update#" + PAGE, {sitePageId: item.id, failureCode: code, failureMessage, failureDate: nowMs()})
+        call("update#" + PAGE, {publicSitePageId: item.id, failureCode: code, failureMessage, failureDate: nowMs()})
     else if (item.kind === "menu") {
-        find(NAV, {navigationId: item.id}).forUpdate(true).one()
+        find(NAV, {publicSiteNavigationId: item.id}).forUpdate(true).one()
         const version = scheduledVersion(item)
         if (!version) return
         call("update#" + NAV_VERSION, {
@@ -1920,7 +1920,7 @@ function recordFailure(item, code, message) {
         })
     } else
         call("update#" + REDIRECT, {
-            redirectId: item.id,
+            publicSiteRedirectId: item.id,
             publicationStateEnumId: "SpsFailed",
             failureCode: code,
             failureMessage
@@ -1935,15 +1935,15 @@ function failedPublications(siteIds) {
     ))
         out.push({
             kind: "page",
-            id: page.sitePageId,
+            id: page.publicSitePageId,
             label: page.title || page.routePath,
             message: page.failureMessage || page.failureCode
         })
     for (const menu of Array.from(find(NAV).condition("siteId", "in", siteIds).list()))
-        for (const version of rows(NAV_VERSION, {navigationId: menu.navigationId, publicationStateEnumId: "SpsFailed"}))
+        for (const version of rows(NAV_VERSION, {publicSiteNavigationId: menu.publicSiteNavigationId, publicationStateEnumId: "SpsFailed"}))
             out.push({
                 kind: "menu",
-                id: menu.navigationId,
+                id: menu.publicSiteNavigationId,
                 label: menu.name || menu.menuKey,
                 message: version.failureMessage || version.failureCode
             })
@@ -1952,7 +1952,7 @@ function failedPublications(siteIds) {
     ))
         out.push({
             kind: "redirect",
-            id: redirect.redirectId,
+            id: redirect.publicSiteRedirectId,
             label: redirect.oldPath,
             message: redirect.failureMessage || redirect.failureCode
         })

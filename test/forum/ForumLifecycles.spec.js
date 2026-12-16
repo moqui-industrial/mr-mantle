@@ -148,14 +148,14 @@ feature("a forum write of a real row refuses a move outside the flow and keeps t
             senderAddress: "flc@held.test",
             statusId: "FhmDropped",
             createdDate: ec.user.nowTimestamp
-        }).heldId
+        }).forumHeldMailId
         let refusal = null
         try {
-            lib.privileged(() => core().update(lib.row("mantle.forum.ForumHeldMail", {heldId}), {statusId: "FhmHeld"}))
+            lib.privileged(() => core().update(lib.row("mantle.forum.ForumHeldMail", {forumHeldMailId: heldId}), {statusId: "FhmHeld"}))
         } catch (e) {
             refusal = e.moquiErrorKind
         }
-        return {refusal, after: lib.row("mantle.forum.ForumHeldMail", {heldId}).statusId}
+        return {refusal, after: lib.row("mantle.forum.ForumHeldMail", {forumHeldMailId: heldId}).statusId}
     },
     then({refusal, after}) {
         refusal == "Conflict"

@@ -130,7 +130,7 @@ function fileText(location, path, versionName) {
 const rootOf = themeId => "dbresource://mantle/public/theme/" + themeId
 // A theme's package location: always its own root by its id, never the stored packageRoot as written (SEC-PSS-91), so a row
 // changed through a generic editor or an import does not move the reads and writes made as the system elsewhere.
-const packageRootOf = theme => rootOf(theme.themeId)
+const packageRootOf = theme => rootOf(theme.publicThemeId)
 // The binary type of a package path, by its extension.
 const binaryTypeOf = path => binaryTypes[path.slice(path.lastIndexOf(".") + 1).toLowerCase()]
 // The location of a package file, at its version when named.
@@ -154,7 +154,7 @@ function scopeWith(permissions) {
 }
 // A theme of a store in the user's scope; a missing one and one outside are refused alike.
 function themeOf(s, themeId, forUpdate = false) {
-    const theme = themeId ? find(THEME, {themeId}).forUpdate(forUpdate).one() : null
+    const theme = themeId ? find(THEME, {publicThemeId: themeId}).forUpdate(forUpdate).one() : null
     if (!theme) refuse("RECORD_UNAVAILABLE", "Theme " + (themeId || "") + " is not available")
     try {
         stores.storeOf(s, theme.productStoreId)
@@ -243,7 +243,7 @@ function putDraftFiles(theme, changes, note) {
         }
     })
     const draftRevision = Number(theme.draftRevision || 0) + 1
-    call("update#" + THEME, {themeId: theme.themeId, draftRevision})
+    call("update#" + THEME, {publicThemeId: theme.publicThemeId, draftRevision})
     return draftRevision
 }
 // A release's pinned files, each read at its version and checked against its digest: {path: text}. A file whose text no
@@ -251,12 +251,12 @@ function putDraftFiles(theme, changes, note) {
 // adapter's {digest, size, contentType} when the release pins the digest of its bytes (Shop F55); a release published
 // before pins the digest of the base64 text, which is answered as before.
 function releaseFiles(release, paths, byReference = false) {
-    const theme = one(THEME, {themeId: release.themeId})
-    const pinned = rows(RELEASE_FILE, {releaseId: release.releaseId})
+    const theme = one(THEME, {publicThemeId: release.publicThemeId})
+    const pinned = rows(RELEASE_FILE, {publicThemeReleaseId: release.publicThemeReleaseId})
     const wanted = paths ? new Set(paths) : null
     const out = {}
     const damaged = file =>
-        refuse("RELEASE_DAMAGED", "Release " + release.releaseId + " file " + file.filePath + " does not match its digest")
+        refuse("RELEASE_DAMAGED", "Release " + release.publicThemeReleaseId + " file " + file.filePath + " does not match its digest")
     asSystem(() => {
         for (const file of pinned) {
             if (wanted && !wanted.has(file.filePath)) continue
@@ -436,12 +436,12 @@ function createThemeDraft(p) {
         starterKey = null,
         sourceReleaseId = null
     if (p.releaseId) {
-        const release = one(RELEASE, {releaseId: p.releaseId})
-        const source = release ? one(THEME, {themeId: release.themeId}) : null
+        const release = one(RELEASE, {publicThemeReleaseId: p.releaseId})
+        const source = release ? one(THEME, {publicThemeId: release.publicThemeId}) : null
         if (!source || source.productStoreId !== store.productStoreId)
             refuse("RECORD_UNAVAILABLE", "Release " + p.releaseId + " is not available")
         files = releaseFiles(release)
-        sourceReleaseId = release.releaseId
+        sourceReleaseId = release.publicThemeReleaseId
     } else {
         const match = starterPattern.exec(text(p.starter))
         if (!match) refuse("STARTER_REQUIRED", "Choose a starter theme (component/name) or a release")
@@ -463,9 +463,9 @@ function createThemeDraft(p) {
         createdByUserId: ec.user.userId,
         createdDate: ec.user.nowTimestamp
     })
-    const themeId = created.themeId
-    call("update#" + THEME, {themeId, packageRoot: rootOf(themeId)})
-    const theme = one(THEME, {themeId})
+    const themeId = created.publicThemeId
+    call("update#" + THEME, {publicThemeId: themeId, packageRoot: rootOf(themeId)})
+    const theme = one(THEME, {publicThemeId: themeId})
     const draftRevision = putDraftFiles(theme, files, "Copied from " + (starterKey || "release " + sourceReleaseId))
     return {themeId, name, draftRevision, fileCount: Object.keys(files).length}
 }
@@ -477,7 +477,7 @@ function getThemeDraft(p) {
     const files = draftFiles(theme)
     return {
         theme: {
-            themeId: theme.themeId,
+            themeId: theme.publicThemeId,
             productStoreId: theme.productStoreId,
             name: theme.name,
             engine: theme.engineCode,
@@ -497,8 +497,8 @@ function getThemeDraft(p) {
             ok: theme.validationOk === "Y",
             current: theme.validationDigest === packageDigest(files, theme.engineCode)
         },
-        releases: Array.from(find(RELEASE, {themeId: theme.themeId}).orderBy("-releaseSeq").limit(50).list()).map(release => ({
-            releaseId: release.releaseId,
+        releases: Array.from(find(RELEASE, {publicThemeId: theme.publicThemeId}).orderBy("-releaseSeq").limit(50).list()).map(release => ({
+            releaseId: release.publicThemeReleaseId,
             releaseSeq: Number(release.releaseSeq),
             createdDate: release.createdDate
         }))
@@ -516,7 +516,7 @@ function validateTheme(p) {
     const result = validatePackage(files)
     const validationDigest = packageDigest(entries, result.engine)
     call("update#" + THEME, {
-        themeId: theme.themeId,
+        publicThemeId: theme.publicThemeId,
         engineCode: result.engine || null,
         validationDigest,
         validatedRevision: Number(theme.draftRevision || 0),
@@ -549,8 +549,8 @@ function activate(site, mount, held, release, activation) {
     const values = {
         siteId: site.siteId,
         appMountId: mount.appMountId,
-        themeId: release.themeId,
-        releaseId: release.releaseId,
+        publicThemeId: release.publicThemeId,
+        publicThemeReleaseId: release.publicThemeReleaseId,
         activationCode: activation,
         revision: held.revision + 1,
         siteGeneration: generation,
@@ -561,7 +561,7 @@ function activate(site, mount, held, release, activation) {
     return {
         siteId: site.siteId,
         appMountId: mount.appMountId,
-        releaseId: release.releaseId,
+        releaseId: release.publicThemeReleaseId,
         revision: values.revision,
         generation
     }
@@ -584,11 +584,11 @@ function publishTheme(p) {
     if (theme.productStoreId !== store.productStoreId)
         refuse(
             "THEME_STORE_MISMATCH",
-            "Theme " + theme.themeId + " is not a theme of the store site " + site.siteId + " sells",
+            "Theme " + theme.publicThemeId + " is not a theme of the store site " + site.siteId + " sells",
             "Unprocessable"
         )
     const op = operationOf(p, "ThemePublish", store, {
-        themeId: theme.themeId,
+        themeId: theme.publicThemeId,
         siteId: site.siteId,
         validationDigest: text(p.validationDigest),
         expectedActiveRevision: Number(p.expectedActiveRevision)
@@ -615,17 +615,17 @@ function publishTheme(p) {
     const held = lockedBinding(site.siteId, mount.appMountId, p.expectedActiveRevision)
     const release = makeRelease(theme, entries, files, result.engine, validationDigest)
     const activated = activate(site, mount, held, release, "publish")
-    return completed(op, Object.assign(activated, {themeId: theme.themeId, manifestDigest: release.manifestDigest}))
+    return completed(op, Object.assign(activated, {themeId: theme.publicThemeId, manifestDigest: release.manifestDigest}))
 }
 // The immutable release of a draft: its pinned files and its manifest with digest.
 function makeRelease(theme, entries, files, engine, validationDigest) {
-    const last = find(RELEASE, {themeId: theme.themeId}).orderBy("-releaseSeq").limit(1).list()[0]
+    const last = find(RELEASE, {publicThemeId: theme.publicThemeId}).orderBy("-releaseSeq").limit(1).list()[0]
     const releaseSeq = last ? Number(last.releaseSeq || 0) + 1 : 1
     const renderer = renderers[engine]
     const settings = parsed(files["config/settings.json"] || "", {}) || {}
     const {schemas, composition} = compositionOf(files)
     const created = call("create#" + RELEASE, {
-        themeId: theme.themeId,
+        publicThemeId: theme.publicThemeId,
         releaseSeq,
         name: theme.name,
         engineCode: engine,
@@ -636,7 +636,7 @@ function makeRelease(theme, entries, files, engine, validationDigest) {
         createdByUserId: ec.user.userId,
         createdDate: ec.user.nowTimestamp
     })
-    const releaseId = created.releaseId
+    const releaseId = created.publicThemeReleaseId
     // a binary file is pinned by the digest and size of its bytes at its version (Shop F55), read by digest
     const fileRows = entries.map(entry => {
         const binary = isBinaryPath(entry.path)
@@ -652,7 +652,7 @@ function makeRelease(theme, entries, files, engine, validationDigest) {
     })
     for (const file of fileRows)
         call("create#" + RELEASE_FILE, {
-            releaseId,
+            publicThemeReleaseId: releaseId,
             filePath: file.path,
             versionName: file.versionName,
             digest: file.digest,
@@ -662,7 +662,7 @@ function makeRelease(theme, entries, files, engine, validationDigest) {
     const manifest = {
         schemaVersion: 1,
         releaseId,
-        themeId: theme.themeId,
+        themeId: theme.publicThemeId,
         releaseSeq,
         name: theme.name,
         engine,
@@ -677,8 +677,8 @@ function makeRelease(theme, entries, files, engine, validationDigest) {
     }
     const manifestText = JSON.stringify(manifest)
     const manifestDigest = digestOf(manifestText)
-    call("update#" + RELEASE, {releaseId, manifestText, manifestDigest})
-    return {releaseId, themeId: theme.themeId, manifestDigest}
+    call("update#" + RELEASE, {publicThemeReleaseId: releaseId, manifestText, manifestDigest})
+    return {publicThemeReleaseId: releaseId, publicThemeId: theme.publicThemeId, manifestDigest}
 }
 // restore#ThemeRelease: make an earlier release of the store's the active one of a site's Shop mount. Its pinned files
 // must still match their digests (RELEASE_DAMAGED) and validate on this authority's engine (RELEASE_INVALID); the site's
@@ -687,13 +687,13 @@ function makeRelease(theme, entries, files, engine, validationDigest) {
 function restoreThemeRelease(p) {
     const s = scopeWith(["COMMERCE_THEME_PUBLISH"])
     const {site, mount, store} = shopMountOf(s, p.siteId)
-    const release = p.releaseId ? one(RELEASE, {releaseId: p.releaseId}) : null
-    const theme = release ? one(THEME, {themeId: release.themeId}) : null
+    const release = p.releaseId ? one(RELEASE, {publicThemeReleaseId: p.releaseId}) : null
+    const theme = release ? one(THEME, {publicThemeId: release.publicThemeId}) : null
     if (!theme || theme.productStoreId !== store.productStoreId)
         refuse("RECORD_UNAVAILABLE", "Release " + (p.releaseId || "") + " is not available")
     const op = operationOf(p, "ThemeRestore", store, {
         siteId: site.siteId,
-        releaseId: release.releaseId,
+        releaseId: release.publicThemeReleaseId,
         expectedActiveRevision: Number(p.expectedActiveRevision)
     })
     const again = lib.previous(op)
@@ -702,20 +702,20 @@ function restoreThemeRelease(p) {
     const result = validatePackage(files)
     const renderer = renderers[release.engineCode]
     if (!result.ok || !renderer || !renderer.viewApiVersions.includes(Number(release.viewApiVersion)))
-        refuse("RELEASE_INVALID", "Release " + release.releaseId + " does not validate on this renderer", "Unprocessable")
+        refuse("RELEASE_INVALID", "Release " + release.publicThemeReleaseId + " does not validate on this renderer", "Unprocessable")
     const held = lockedBinding(site.siteId, mount.appMountId, p.expectedActiveRevision)
     const activated = activate(site, mount, held, release, "restore")
-    return completed(op, Object.assign(activated, {themeId: theme.themeId, manifestDigest: release.manifestDigest}))
+    return completed(op, Object.assign(activated, {themeId: theme.publicThemeId, manifestDigest: release.manifestDigest}))
 }
 // export#ThemeRelease: a release's manifest (files with versions and digests, schemas, settings, composition, engine,
 // renderer and view API versions, validation digest) and, when asked, its files' text. A package holds no secret: it is
 // what the storefront renders. COMMERCE_THEME_EDIT or COMMERCE_THEME_PUBLISH and the store's scope.
 function exportThemeRelease(p) {
     const s = scopeWith(["COMMERCE_THEME_EDIT", "COMMERCE_THEME_PUBLISH"])
-    const release = p.releaseId ? one(RELEASE, {releaseId: p.releaseId}) : null
+    const release = p.releaseId ? one(RELEASE, {publicThemeReleaseId: p.releaseId}) : null
     if (!release) refuse("RECORD_UNAVAILABLE", "Release " + (p.releaseId || "") + " is not available")
-    themeOf(s, release.themeId)
-    const out = {releaseId: release.releaseId, manifestDigest: release.manifestDigest, manifest: parsed(release.manifestText, {})}
+    themeOf(s, release.publicThemeId)
+    const out = {releaseId: release.publicThemeReleaseId, manifestDigest: release.manifestDigest, manifest: parsed(release.manifestText, {})}
     if (p.includeFiles === true || p.includeFiles === "true") out.files = releaseFiles(release)
     return out
 }
@@ -725,10 +725,10 @@ const shopContext = () => ec.resource.script("component://mr-mantle/service/mant
 // The active release of a site's mount: {releaseId, manifestDigest, engine, viewApiVersion, revision}, or null.
 function activeRelease(siteId, appMountId) {
     const binding = one(BINDING, {siteId, appMountId})
-    const release = binding ? one(RELEASE, {releaseId: binding.releaseId}) : null
+    const release = binding ? one(RELEASE, {publicThemeReleaseId: binding.publicThemeReleaseId}) : null
     if (!release) return null
     return {
-        releaseId: release.releaseId,
+        releaseId: release.publicThemeReleaseId,
         manifestDigest: release.manifestDigest,
         engine: release.engineCode,
         rendererVersion: Number(release.rendererVersion || 0),
@@ -742,12 +742,12 @@ function liveRelease(p) {
     const active = activeRelease(site.siteId, mount.appMountId)
     if (!active || active.releaseId !== text(p.releaseId))
         refuse("RELEASE_NOT_ACTIVE", "This release is not the site's active theme", "NotFound")
-    return one(RELEASE, {releaseId: active.releaseId})
+    return one(RELEASE, {publicThemeReleaseId: active.releaseId})
 }
 // getShopThemeRelease: the active release's manifest text and digest, for a frontend to verify and fetch its files.
 function getShopThemeRelease(p) {
     const release = liveRelease(p)
-    return {releaseId: release.releaseId, manifestDigest: release.manifestDigest, manifestText: release.manifestText}
+    return {releaseId: release.publicThemeReleaseId, manifestDigest: release.manifestDigest, manifestText: release.manifestText}
 }
 // getShopThemeFiles: files of the active release (at most filesPerRead a call): a text file's text with its digest, a
 // binary file by reference, {path, digest, size, contentType}, its bytes read by getShopThemeAsset (Shop F55; a release
@@ -761,7 +761,7 @@ function getShopThemeFiles(p) {
     const missing = paths.filter(path => files[path] == null)
     if (missing.length) refuse("UNKNOWN_FILE", "The release has no " + missing[0], "NotFound")
     return {
-        releaseId: release.releaseId,
+        releaseId: release.publicThemeReleaseId,
         files: paths.map(path =>
             typeof files[path] === "string"
                 ? {path, text: files[path], digest: digestOf(files[path])}
@@ -777,13 +777,13 @@ function getShopThemeAsset(p) {
     const release = liveRelease(p)
     const path = text(p.path)
     const notFound = () => refuse("NOT_AVAILABLE", "This asset is not available", "NotFound")
-    const file = path && isBinaryPath(path) ? one(RELEASE_FILE, {releaseId: release.releaseId, filePath: path}) : null
+    const file = path && isBinaryPath(path) ? one(RELEASE_FILE, {publicThemeReleaseId: release.publicThemeReleaseId, filePath: path}) : null
     if (!file || !text(p.digest) || file.digest !== text(p.digest)) notFound()
-    const theme = one(THEME, {themeId: release.themeId})
+    const theme = one(THEME, {publicThemeId: release.publicThemeId})
     const location = versioned(packageRootOf(theme) + "/" + path, file.versionName)
     if (asSystem(() => bytesDigest(location)) !== file.digest) notFound()
     return {
-        releaseId: release.releaseId,
+        releaseId: release.publicThemeReleaseId,
         file: {
             mimeType: binaryTypeOf(path),
             filename: path.split("/").pop(),
@@ -804,7 +804,7 @@ function getSiteGeneration(p) {
     return {
         siteId: site.siteId,
         generation: Number(site.generation || 0),
-        release: release ? {releaseId: release.releaseId, manifestDigest: release.manifestDigest} : null
+        release: release ? {releaseId: release.publicThemeReleaseId, manifestDigest: release.manifestDigest} : null
     }
 }
 

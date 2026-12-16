@@ -125,7 +125,7 @@ function ownedScopes(siteId, actorPartyId) {
             .conditionDate("fromDate", "thruDate", null)
             .limit(500)
             .list()) {
-            const group = one(M + "SmithyGroup", {groupId: row.groupId})
+            const group = one(M + "SmithyGroup", {smithyGroupId: row.smithyGroupId})
             if (!group) continue
             if (group.contactListId) lists.push(group.contactListId)
             for (const below of find(M + "SmithyGroup", {siteId})
@@ -142,7 +142,7 @@ function ownedScopes(siteId, actorPartyId) {
                         .map(
                             repo =>
                                 repo.contactListId ||
-                                (repo.groupId ? one(M + "SmithyGroup", {groupId: repo.groupId})?.contactListId : account())
+                                (repo.smithyGroupId ? one(M + "SmithyGroup", {smithyGroupId: repo.smithyGroupId})?.contactListId : account())
                         )
                         .filter(id => !!id)
                 )
@@ -185,8 +185,8 @@ function recordOwners(rootCommEventId) {
                     .list()
             )
         for (const row of current(M + "SmithyRepositoryParty", {repositoryId: repo.repositoryId})) owners.add(row.partyId)
-        for (const group of (repo.groupId && core.groupChain(repo.groupId)) || [])
-            for (const row of current(M + "SmithyGroupParty", {groupId: group.groupId})) owners.add(row.partyId)
+        for (const group of (repo.smithyGroupId && core.groupChain(repo.smithyGroupId)) || [])
+            for (const row of current(M + "SmithyGroupParty", {smithyGroupId: group.smithyGroupId})) owners.add(row.partyId)
         return Array.from(owners).sort()
     })
 }
@@ -435,7 +435,7 @@ function decideTarget(targetType, targetId, decision, reason) {
     return privileged(() => {
         const a = core.actorOfParty(me())
         const entity = targetType === "group" ? "SmithyGroup" : "SmithyRepository"
-        const row = one(M + entity, {[targetType + "Id"]: targetId}, true)
+        const row = one(M + entity, {[core.keyField(targetType)]: targetId}, true)
         if (!row) return true
         const r = targetType === "group" ? core.groupRights(row, a) : core.repositoryRights(row, a)
         if (!core.decidesReport(targetType, row, r, a)) forum.fail("Unauthorized", "accessDenied: Deciding this is not yours to do")

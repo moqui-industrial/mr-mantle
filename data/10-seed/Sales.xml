@@ -164,7 +164,7 @@
     <mantle.party.PartySettingType partySettingTypeId="SalesIntakePlusTag" description="Sales intake plus tag"/>
     <mantle.party.PartySettingType partySettingTypeId="SalesIntakeSource" description="Sales intake default lead source"/>
 
-    <mantle.party.contact.ContactProjection projectionId="SalesMyAccounts" title="My accounts"
+    <mantle.party.contact.ContactProjection contactProjectionId="SalesMyAccounts" title="My accounts"
             description="The contacts of the sales accounts you manage or have deals with" sequenceNum="20"
             ownerServiceName="mantle.sales.SalesWorkspaceServices.get#AccountContactProjection"/>
 

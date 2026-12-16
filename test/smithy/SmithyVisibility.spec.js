@@ -20,7 +20,7 @@ spec({
         lib.account(SITE, "SMV_GUEST")
         lib.account(SITE, "SMV_OWNER")
         lib.make("mantle.forum.ForumSanction", {
-            sanctionId: "SMV_SANCTION",
+            forumSanctionId: "SMV_SANCTION",
             siteId: SITE,
             partyId: "SMV_SUSPENDED",
             sanctionTypeEnumId: "FstSuspend",
@@ -184,7 +184,7 @@ feature("a hidden repository is Not Found to all but its Owners and the site's s
 
 feature("a group that is not active is Not Found to all but its requester and the operators", {
     when() {
-        lib.set("mantle.smithy.SmithyGroup", {groupId: ids.group}, {statusId: "SmgRequested", requestedByPartyId: "SMV_OWNER"})
+        lib.set("mantle.smithy.SmithyGroup", {smithyGroupId: ids.group}, {statusId: "SmgRequested", requestedByPartyId: "SMV_OWNER"})
         return {
             anonymous: lib.op(null, SITE, "getGroup", {groupId: ids.group}),
             repository: view(null, ids.public),
@@ -199,7 +199,7 @@ feature("a group that is not active is Not Found to all but its requester and th
         operator.group.status == "requested"
     },
     cleanup() {
-        lib.set("mantle.smithy.SmithyGroup", {groupId: ids.group}, {statusId: "SmgActive"})
+        lib.set("mantle.smithy.SmithyGroup", {smithyGroupId: ids.group}, {statusId: "SmgActive"})
     }
 })
 

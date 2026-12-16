@@ -140,10 +140,10 @@ kit => {
        {contactListId, enabled}. o: enabled (none: as it is), contactListId (a category to link). */
     function applyForum(siteId, r, row, isGroup, o) {
         // the category above: the parent group's, a repository's group's; none for a top-level group and a personal repository
-        const aboveGroupId = isGroup ? row.parentGroupId : row.groupId
+        const aboveGroupId = isGroup ? row.parentGroupId : row.smithyGroupId
         const above = aboveGroupId ? core.ensureGroupCategory(aboveGroupId) : null
         // the scope's own category: a group always has one; a repository gets one when its forum is first turned on
-        const own = isGroup ? core.ensureGroupCategory(row.groupId) : row.contactListId || null
+        const own = isGroup ? core.ensureGroupCategory(row.smithyGroupId) : row.contactListId || null
         let contactListId = own
         let linked = false
         const was = isGroup ? published(own) : row.forumEnabled === "Y" && published(own)
@@ -191,7 +191,7 @@ kit => {
         writer(p.siteId)
         core.requireRole(r, "SmrOwner")
         const row = isGroup
-            ? one(M + "SmithyGroup", {groupId: r.group.groupId}, true)
+            ? one(M + "SmithyGroup", {smithyGroupId: r.group.smithyGroupId}, true)
             : one(M + "SmithyRepository", {repositoryId: r.repo.repositoryId}, true)
         const before = revisionOf(row)
         fresh(before, p.expectedRevision)
@@ -201,7 +201,7 @@ kit => {
             p.siteId,
             contactListId,
             isGroup ? "group" : "repository",
-            isGroup ? row.groupId : row.repositoryId,
+            isGroup ? row.smithyGroupId : row.repositoryId,
             enabled ? "forumOn" : "forumOff",
             isGroup ? row.groupPath : row.repositoryPath,
             before,
@@ -236,7 +236,7 @@ kit => {
         const repo = route ? one(M + "SmithyRepository", {repositoryId: route.targetId}) : null
         return route
             ? {
-                  routeId: route.routeId,
+                  routeId: route.forumMailRouteId,
                   address: route.address,
                   enabled: route.enabled === "Y",
                   repositoryPath: repo?.repositoryPath || null,
@@ -256,7 +256,7 @@ kit => {
         const held = core.targetRights(p.siteId, p.targetType, p.targetId, a)
         if (!held || !(held.r.canView || (staffToo && held.r.access.staff))) missing()
         const entity = p.targetType === "group" ? "SmithyGroup" : "SmithyRepository"
-        return {a, r: held.r, row: one(M + entity, {[p.targetType + "Id"]: p.targetId}, true)}
+        return {a, r: held.r, row: one(M + entity, {[core.keyField(p.targetType)]: p.targetId}, true)}
     }
     methods.reportSmithyTarget = p => {
         const {row} = target(p)
@@ -280,9 +280,9 @@ kit => {
             one(S + "PublicSite", {siteId: p.siteId}, true)
             // one item waits for a target, whoever reports it; each report is kept
             const item = review(p.siteId, core.scopeAbove(p.targetType, row), p.targetType, p.targetId, 1, "flag")
-            if (!one(F + "ForumReviewReport", {reviewId: item.reviewId, reporterPartyId: partyId}))
+            if (!one(F + "ForumReviewReport", {forumReviewItemId: item.forumReviewItemId, reporterPartyId: partyId}))
                 create(F + "ForumReviewReport", {
-                    reviewId: item.reviewId,
+                    forumReviewItemId: item.forumReviewItemId,
                     reporterPartyId: partyId,
                     reason,
                     evidence: (p.targetType === "group" ? row.groupPath : row.repositoryPath) + (note ? "\n\n" + note : ""),
@@ -378,7 +378,7 @@ kit => {
             })
             // the topic stays, and shows its issue to who may read the issue (getTopicLinks); the issue shows its topic
             create(S + "PublicDiscussionLink", {
-                linkId: id(),
+                publicDiscussionLinkId: id(),
                 siteId: p.siteId,
                 sourceType: "issue",
                 sourceId: filed.workEffortId,
@@ -407,7 +407,7 @@ kit => {
         const r = core.group(p.groupId, p.siteId)
         const {access} = writer(p.siteId)
         core.requireRole(r, "SmrOwner")
-        const group = one(M + "SmithyGroup", {groupId: r.group.groupId}, true)
+        const group = one(M + "SmithyGroup", {smithyGroupId: r.group.smithyGroupId}, true)
         const repositoryId = given(p.repositoryId) ? text(p.repositoryId) : group.issueRepositoryId
         const repo = repositoryId ? one(M + "SmithyRepository", {repositoryId}) : null
         if (
@@ -418,12 +418,12 @@ kit => {
         )
             invalid("repositoryId names no repository of this group with issues on")
         const address = forum.routeAddress(p.address)
-        const contactListId = core.ensureGroupCategory(group.groupId)
+        const contactListId = core.ensureGroupCategory(group.smithyGroupId)
         const route = rows(F + "ForumMailRoute", {siteId: p.siteId, targetTypeCode: "issue", contactListId}, 1)[0] || null
         const before = Number(route?.revision || 0)
         fresh(before, given(p.expectedRevision) ? p.expectedRevision : route ? null : 0)
         const taken = one(F + "ForumMailRoute", {address})
-        if (taken && taken.routeId !== route?.routeId) invalid("nameTaken[address]: That address is already routed")
+        if (taken && taken.forumMailRouteId !== route?.forumMailRouteId) invalid("nameTaken[address]: That address is already routed")
         const enable = flag(p.enabled)
         // an Owner names the address; the site's staff turn it on, and on again when what it does changes
         const same = route?.enabled === "Y" && route.address === address && route.targetId === repositoryId
@@ -436,9 +436,9 @@ kit => {
             enabled: enable ? "Y" : "N",
             revision: before + 1
         }
-        const routeId = route?.routeId || id()
-        if (route) update(one(F + "ForumMailRoute", {routeId}, true), fields)
-        else create(F + "ForumMailRoute", {routeId, siteId: p.siteId, createdDate: now(), ...fields})
+        const routeId = route?.forumMailRouteId || id()
+        if (route) update(one(F + "ForumMailRoute", {forumMailRouteId: routeId}, true), fields)
+        else create(F + "ForumMailRoute", {forumMailRouteId: routeId, siteId: p.siteId, createdDate: now(), ...fields})
         audit(p.siteId, contactListId, "route", routeId, "store", address + (enable ? "" : " (off)"), before, before + 1)
         return {routeId, revision: before + 1}
     }
@@ -468,7 +468,7 @@ kit => {
     }
     /* file#MailReport (the forum's mail in, for a report address): as the account whose confirmed address sent it. */
     function fileMailReport(p) {
-        const route = one(F + "ForumMailRoute", {routeId: p.routeId})
+        const route = one(F + "ForumMailRoute", {forumMailRouteId: p.routeId})
         if (!route || route.targetTypeCode !== "issue" || route.enabled !== "Y") invalid("This address takes no reports now")
         // as the sender's account, and then as who was signed in again (a request's own user is never signed out)
         return forum.asUser(p.username, () =>

@@ -117,13 +117,13 @@ feature("a suppressed destination is refused at the ledger's attempt, however it
             ),
             blocked,
             open,
-            attempt: row("mantle.party.MessageDeliveryAttempt", {deliveryId: blocked.deliveryId}),
+            attempt: row("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: blocked.deliveryId}),
             sent: capture.count()
         }
     },
     then({added, again, blocked, open, attempt, sent}) {
         added.created == true
-        row("mantle.party.MessageSuppression", {suppressionId: blockId}).destinationKey == "blocked@suppress.example.test"
+        row("mantle.party.MessageSuppression", {messageSuppressionId: blockId}).destinationKey == "blocked@suppress.example.test"
         again.created == false && again.suppressionId == blockId
         blocked.stateEnumId == "MdsSuppressed"
         attempt.outcome == "suppressed"
@@ -165,8 +165,8 @@ feature("a new subscription does not end a suppression; ending needs the review 
         ended.refusal == "" && ended.ended == true
         Array.from(after.suppressed).length == 0
         // the row and its source stay, with the reviewer's evidence
-        row("mantle.party.MessageSuppression", {suppressionId: blockId}).sourceRef == "spec-dsn-1"
-        !!row("mantle.party.MessageSuppression", {suppressionId: blockId}).endEvidenceText
+        row("mantle.party.MessageSuppression", {messageSuppressionId: blockId}).sourceRef == "spec-dsn-1"
+        !!row("mantle.party.MessageSuppression", {messageSuppressionId: blockId}).endEvidenceText
     }
 })
 
@@ -277,6 +277,6 @@ feature("a complaint or staff block stops promotional deliveries only; a transac
         openPromo == "MdsSent"
         Array.from(checkNotice.suppressed).length == 0
         Array.from(checkPromo.suppressed).length == 1
-        dated.refusal == "" && row("mantle.party.MessageSuppression", {suppressionId: dated.suppressionId}).thruDate == null
+        dated.refusal == "" && row("mantle.party.MessageSuppression", {messageSuppressionId: dated.suppressionId}).thruDate == null
     }
 })

@@ -153,7 +153,7 @@ spec({
                 statusId: "EasActive"
             })
             make("mantle.party.MessageSendingProfile", {
-                sendingProfileId: profile,
+                messageSendingProfileId: profile,
                 organizationPartyId: orgA,
                 profileName: "Forms news",
                 channelEnumId: "MdcEmail",
@@ -295,7 +295,7 @@ feature("an invitation needs promotional eligibility: only the consenting member
         system(() => run(D + "dispatch#Send", {campaignSendId}))
         const annMail = mailTo(addressOf("Ann"))[0] || {}
         const token = /SubmitForm\?token=([A-Za-z0-9_%-]+)/.exec(String(annMail.body || ""))?.[1]
-        const invitations = rows("mantle.party.FormInvitation", {publicationId: invited.publicationId})
+        const invitations = rows("mantle.party.FormInvitation", {formPublicationId: invited.publicationId})
         const page = visitor("get#Form", {siteId: site, token: token ? decodeURIComponent(token) : ""})
         const answer = values =>
             visitor("submit#Form", {siteId: site, token: token ? decodeURIComponent(token) : "", values, operationId: key()})
@@ -303,7 +303,7 @@ feature("an invitation needs promotional eligibility: only the consenting member
         const second = answer({rating: "poor"})
         const afterPage = visitor("get#Form", {siteId: site, token: token ? decodeURIComponent(token) : ""})
         const byId = visitor("get#Form", {siteId: site, publicationId: invited.publicationId})
-        const submissions = rows("mantle.party.FormSubmission", {publicationId: invited.publicationId})
+        const submissions = rows("mantle.party.FormSubmission", {formPublicationId: invited.publicationId})
         const detail = as(users.author, M + "get#Publication", {publicationId: invited.publicationId})
         return {
             made,

@@ -446,7 +446,7 @@ feature(
     {
         when() {
             call("create#mantle.party.ExternalAccessCapability", {
-                capabilityId: prefix + "_CAP_C",
+                externalAccessCapabilityId: prefix + "_CAP_C",
                 organizationPartyId: org,
                 partyId: supplierC,
                 recordType: "Order",
@@ -487,7 +487,7 @@ feature(
                 cancelled: [state.quoteC, state.quoteD, state.quoteE].every(
                     orderId => one("mantle.order.OrderHeader", {orderId}).statusId == "OrderCancelled"
                 ),
-                capability: one("mantle.party.ExternalAccessCapability", {capabilityId: prefix + "_CAP_C"})
+                capability: one("mantle.party.ExternalAccessCapability", {externalAccessCapabilityId: prefix + "_CAP_C"})
             }
         },
         then({

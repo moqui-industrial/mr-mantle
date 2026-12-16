@@ -42,7 +42,7 @@ along with this software (see the LICENSE.md file). If not, see
                 account.</description>
         </field>
         <relationship type="one" title="Opening" related="mantle.ledger.config.AccountingSetupRun">
-            <key-map field-name="openingSetupRunId" related="setupRunId"/>
+            <key-map field-name="openingSetupRunId" related="accountingSetupRunId"/>
         </relationship>
         <index name="INVOICE_OPENING_RUN">
             <index-field name="openingSetupRunId"/>

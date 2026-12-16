@@ -343,3 +343,56 @@ feature("a template is never placed, reserved, counted as an order or offered as
         r.visible.repEnded == false && r.visible.managerEnded == true
     }
 })
+
+// K3: a quote from a template keeps the list and the rule that price each line now (OrderItem.productPriceListId,
+// productPriceRuleId): a line the template had no price for is priced on the quote by the seller's published list
+feature("a quote from a template keeps the price list and rule that price its line", {
+    when() {
+        const S = "mantle.product.PriceServices."
+        const productId = f.prefix + "_LISTED_LATER"
+        system(() => make("mantle.product.Product", {productId, productName: "Listed later", productTypeEnumId: "PtService"}))
+        const created = as(t.manager, Q + "store#QuoteTemplate", {
+            organizationPartyId: f.orgA,
+            orderName: "Listed service",
+            templateValidityDays: "14"
+        })
+        const templateId = created.orderId
+        as(t.manager, Q + "store#QuoteLine", {orderId: templateId, orderRevision: revision(templateId), productId, quantity: 1})
+        as(t.manager, Q + "publish#QuoteTemplate", {orderId: templateId, orderRevision: revision(templateId)})
+        // the seller's list for the product, published after the template was made
+        const listed = system(() => {
+            const priceListId = call(S + "store#ProductPriceList", {
+                listName: "Template list",
+                organizationPartyId: f.orgA,
+                direction: "sales",
+                priceUomId: "USD",
+                priority: 5,
+                fromDate: 0,
+                changeReason: "Spec list"
+            }).priceListId
+            const priceRuleId = call(S + "store#ProductPriceRule", {
+                priceListId,
+                sequenceNum: 10,
+                selector: "product",
+                productId,
+                fromDate: 0,
+                baseType: "fixed",
+                fixedPrice: 33,
+                percentChange: 0,
+                amountChange: 0,
+                changeReason: "Spec rule"
+            }).priceRuleId
+            const preview = call(S + "get#ProductPriceListPublication", {priceListId})
+            call(S + "publish#ProductPriceList", {priceListId, publicationToken: preview.publicationToken, changeReason: "Spec"})
+            return {priceListId, priceRuleId}
+        })
+        const quote = as(f.users.rep, Q + "create#Quote", {customerPartyId: f.accounts.a, templateOrderId: templateId})
+        return {listed, quote, templateLine: productLine(templateId, productId), line: productLine(quote.orderId, productId)}
+    },
+    then({listed, quote, templateLine, line}) {
+        quote.refused == ""
+        templateLine.productPriceListId == null
+        line.productPriceListId == listed.priceListId && line.productPriceRuleId == listed.priceRuleId
+        num(line.unitAmount) == 33 && line.priceSource == "price-list"
+    }
+})

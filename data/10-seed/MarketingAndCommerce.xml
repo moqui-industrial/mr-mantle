@@ -276,7 +276,7 @@
         collectionId projected-MarketingCampaigns, read only, a device write refused), answered by its owner service as the user:
         the campaign windows, scheduled sends, automation milestones, publication dates and events of their organizations, for a
         holder of MARKETING_VIEW -->
-    <mantle.work.calendar.CalendarProjection projectionId="MarketingCampaigns" title="Campaign calendar"
+    <mantle.work.calendar.CalendarProjection calendarProjectionId="MarketingCampaigns" title="Campaign calendar"
             description="The campaign windows, scheduled sends, automation milestones, publication dates and events of your organizations"
             sequenceNum="30" ownerServiceName="mantle.marketing.MarketingWorkspaceServices.get#CampaignCalendar"/>
     <!-- ===== end of Marketing P21 ===== -->
@@ -294,12 +294,12 @@
             receiveServiceName="mantle.product.StoreChannelServices.refuse#ChannelImportPost"/>
     <!-- the order intake of a marketplace or other channel over the API (/rest/sm/StoreChannelOrders/{remote}) and
         ChannelImport's files: the canonical channel order (StoreChannels.js canonicalOrder) -->
-    <mantle.product.store.StoreChannelConnector connectorId="ChannelOrders" description="Channel orders (API and import)"
+    <mantle.product.store.StoreChannelConnector storeChannelConnectorId="ChannelOrders" description="Channel orders (API and import)"
             systemMessageTypeId="StoreChannelOrders" messageKind="ChannelOrder" direction="in" mappingVersion="1"/>
     <!-- an EDI trading partner (an ScEdi store's partner remote, plan/payments-shipping-edi.md E1): the connection, profile
         and transport are the EDI administrator's; Commerce lists its rejected and quarantined transactions and retries
         them with their identity -->
-    <mantle.product.store.StoreChannelConnector connectorId="EdiX12" description="EDI trading partner (X12)"
+    <mantle.product.store.StoreChannelConnector storeChannelConnectorId="EdiX12" description="EDI trading partner (X12)"
             systemMessageTypeId="EdiX12" messageKind="EdiX12" direction="both" mappingVersion="1" managedBy="edi"/>
 
     <!-- Store channel messages as a registered operational recovery (the framework's moqui.server.RecoveryDescriptor;

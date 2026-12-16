@@ -142,7 +142,10 @@ function itemWriter(caseRelationId, toRequestId) {
     let seq = 0
     return fields => {
         seq++
-        call("create#" + ITEM, Object.assign({caseRelationId, itemSeqId: String(seq).padStart(3, "0"), toRequestId}, fields))
+        call(
+            "create#" + ITEM,
+            Object.assign({caseRelationId, caseRelationItemSeqId: String(seq).padStart(3, "0"), toRequestId}, fields)
+        )
     }
 }
 function linkMessage(requestId, communicationEventId) {

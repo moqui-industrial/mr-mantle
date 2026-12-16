@@ -323,7 +323,7 @@ function getShopPage(p) {
     const release = themes.activeRelease(site.siteId, mount.appMountId)
     let manifest = null
     if (release) {
-        const row = lib.one("mantle.public.PublicThemeRelease", {releaseId: release.releaseId})
+        const row = lib.one("mantle.public.PublicThemeRelease", {publicThemeReleaseId: release.releaseId})
         manifest = lib.json(row && row.manifestText, null)
     }
     // Commerce P5 (F77): the page's own projection, read once; a page that names an alternate template the active release

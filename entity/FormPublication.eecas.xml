@@ -34,13 +34,13 @@ along with this software (see the LICENSE.md file). If not, see
             run-on-error="false" get-entire-entity="true" get-original-value="true">
         <condition><expression>originalValue != null &amp;&amp; originalValue.formResponseId</expression></condition>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/FormPublication.js')
-            .guardInvitation(invitationId, formResponseId, originalValue.formResponseId)</script></actions>
+            .guardInvitation(formInvitationId, formResponseId, originalValue.formResponseId)</script></actions>
     </eeca>
     <eeca id="AnsweredFormInvitationNotDeleted" entity="mantle.party.FormInvitation" on-delete="true" run-before="true"
             run-on-error="false" get-entire-entity="true">
         <condition><expression>formResponseId</expression></condition>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/FormPublication.js')
-            .guardInvitation(invitationId, null, formResponseId, true)</script></actions>
+            .guardInvitation(formInvitationId, null, formResponseId, true)</script></actions>
     </eeca>
     <!-- IronStone Customer Service (impl-customer-service P13, CS-FEEDBACK): a case resolved (its status set Completed from
         any path) is offered for feedback after the commit (mantle.request.CaseFeedbackServices.queue#Invitation): an

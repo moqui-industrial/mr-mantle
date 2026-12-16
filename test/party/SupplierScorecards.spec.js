@@ -393,6 +393,8 @@ feature(
                 effectEnumId: "SseBlock",
                 changeReason: "High risks"
             })
+            // the policy's answer names each response rule by its former key alone (K3)
+            const actionRows = svc(S + "get#ScorecardPolicy", {organizationPartyId: org}).actionRows
             login(users.evaluator)
             svc(
                 S + "evaluate#SupplierScorecard",
@@ -454,9 +456,11 @@ feature(
                 changeReason: "Done"
             })
             login("john.doe")
-            return {before, warned, insufficient, blocked, otherSupplierRisk, noReasonEnd, ended, noneRisk, warnEnded}
+            return {before, warned, insufficient, blocked, otherSupplierRisk, noReasonEnd, ended, noneRisk, warnEnded, actionRows, warnRule}
         },
-        then({before, warned, insufficient, blocked, otherSupplierRisk, noReasonEnd, ended, noneRisk, warnEnded}) {
+        then({before, warned, insufficient, blocked, otherSupplierRisk, noReasonEnd, ended, noneRisk, warnEnded, actionRows, warnRule}) {
+            actionRows.some(row => row.scorecardActionId === warnRule.scorecardActionId)
+            actionRows.every(row => row.scorecardActionId && !("supplierScorecardActionId" in row))
             before.result == "OK"
             warned.result == "WARN"
             warned.reasonCode == "SUPPLIER_SCORE_WARNING"

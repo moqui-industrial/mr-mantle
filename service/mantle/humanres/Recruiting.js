@@ -790,7 +790,7 @@ function scorecardRows(invitationRows, access, partyId) {
             answers = response ? forms().answersOf(row.formId, response.responseDate, responseMap) : []
         }
         return {
-            invitationId: row.invitationId,
+            invitationId: row.formInvitationId,
             formId: row.formId,
             workEffortId: row.contextRecordId,
             reviewerPartyId: row.partyId,
@@ -1086,7 +1086,7 @@ function scheduleInterview(p) {
                 statusEnumId: "FinSent",
                 sentDate: now,
                 createdDate: now
-            }).invitationId
+            }).formInvitationId
     )
     if (room) rooms().place(workEffortId, room.facilityId, false)
     if (["EaReceived", "EaScreening"].includes(application.statusId))
@@ -1257,7 +1257,7 @@ function closeCallLink(callLinkId) {
 // not available), once (ALREADY_ANSWERED), the values checked against the form as of now (FORM_VALUES_INVALID).
 function submitScorecard(p) {
     const userScope = people.scopeOf()
-    const invitation = blank(p.invitationId) ? null : one(INVITATION, {invitationId: text(p.invitationId)})
+    const invitation = blank(p.invitationId) ? null : one(INVITATION, {formInvitationId: text(p.invitationId)})
     if (
         !invitation ||
         invitation.recordEntityName !== APPLICATION ||
@@ -1269,12 +1269,12 @@ function submitScorecard(p) {
     const values = typeof p.values === "string" ? lib.json(p.values, {}) : Object.assign({}, p.values || {})
     const formResponseId = forms().recordAnswer(invitation.formId, values)
     call("update#" + INVITATION, {
-        invitationId: invitation.invitationId,
+        formInvitationId: invitation.formInvitationId,
         formResponseId,
         responseDate: ec.user.nowTimestamp,
         statusEnumId: "FinResponded"
     })
-    return {invitationId: invitation.invitationId, formResponseId}
+    return {invitationId: invitation.formInvitationId, formResponseId}
 }
 // The interviews a user sees between two instants: those they are on the panel of, and for a recruiter those of the employers
 // in scope; each with its application's opening and, for a recruiter or the panel, the applicant's name.

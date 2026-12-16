@@ -593,7 +593,7 @@ function amendExecution(p) {
     const hash = requestHash([root.workEffortId, reason, JSON.stringify(changes)])
     if (!preview) {
         const earlier = earlierUnderKey(AMENDMENT, operationKey, hash)
-        if (earlier) return Object.assign(lib.json(earlier.changeText, {}), {executionAmendmentId: earlier.executionAmendmentId, repeated: true})
+        if (earlier) return Object.assign(lib.json(earlier.changeText, {}), {executionAmendmentId: earlier.workEffortExecutionAmendmentId, repeated: true})
     }
     const ex = executionOf(root.workEffortId)
     const treeIds = new Set(ex.nodes.map(node => node.workEffortId))
@@ -736,7 +736,7 @@ function amendExecution(p) {
         changeText: JSON.stringify(answer),
         operationKey,
         operationHash: operationKey ? hash : null
-    }).executionAmendmentId
+    }).workEffortExecutionAmendmentId
     for (const plan of planned) {
         if (plan.changed.length) {
             const before = workProcesses.stepPolicyOf(plan.stepId, at)
@@ -759,9 +759,9 @@ function amendExecution(p) {
     for (const row of invalidated) {
         for (const checkId of row.checkIds)
             call("update#" + CHECK, {workEffortCheckId: checkId, checkStatusEnumId: "WcsInvalidated", invalidatedDate: stamp(at),
-                executionAmendmentId: amendmentId})
+                workEffortExecutionAmendmentId: amendmentId})
         for (const waiverId of row.waiverIds)
-            call("update#" + WAIVER, {workEffortWaiverId: waiverId, thruDate: stamp(at), executionAmendmentId: amendmentId})
+            call("update#" + WAIVER, {workEffortWaiverId: waiverId, thruDate: stamp(at), workEffortExecutionAmendmentId: amendmentId})
         if (!added.some(item => item.parentId === row.workEffortId)) {
             setStatus(row.workEffortId, "WeInProgress")
             rollUp(root.workEffortId, row.workEffortId)
@@ -999,7 +999,7 @@ function getExecution(p) {
             active: !row.thruDate
         })),
         amendmentList: amendments.map(row => ({
-            executionAmendmentId: row.executionAmendmentId,
+            executionAmendmentId: row.workEffortExecutionAmendmentId,
             reason: row.reason || "",
             amendedText: dateText(row.amendedDate),
             byName: row.userId || "",

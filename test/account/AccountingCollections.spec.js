@@ -13,7 +13,7 @@ const noticeRows = key =>
         Object.assign(helper().lib.map(notice), {
             invoiceIds: rows("mantle.account.invoice.DunningNoticeInvoice", {
                 dunningRunId: notice.dunningRunId,
-                noticeSeqId: notice.noticeSeqId
+                dunningNoticeSeqId: notice.dunningNoticeSeqId
             })
                 .map(row => row.invoiceId)
                 .sort()
@@ -65,7 +65,7 @@ function overdue(customerPartyId, amount, daysAgo, fixture = f) {
     for (const row of rows("mantle.account.invoice.InvoiceDueSchedule", {invoiceId: made.invoiceId}))
         svc("update#mantle.account.invoice.InvoiceDueSchedule", {
             invoiceId: made.invoiceId,
-            scheduleSeqId: row.scheduleSeqId,
+            dueScheduleSeqId: row.dueScheduleSeqId,
             dueDate: day(-daysAgo)
         })
     return made.invoiceId
@@ -304,7 +304,7 @@ feature("a failed recipient does not stop the others, and sending again sends on
         const failed = noticeRows({dunningRunId: runId, customerPartyId: second})[0]
         svc("update#mantle.account.invoice.DunningNotice", {
             dunningRunId: runId,
-            noticeSeqId: failed.noticeSeqId,
+            dunningNoticeSeqId: failed.dunningNoticeSeqId,
             toAddresses: "billing@second.example"
         })
         login(f.users.ar)
@@ -379,12 +379,12 @@ feature("an instalment past due is reminded for its portion, and the credit chec
         const invoiceId = overdue(fourth, "200", -20)
         login("john.doe")
         for (const row of rows("mantle.account.invoice.InvoiceDueSchedule", {invoiceId}))
-            svc("delete#mantle.account.invoice.InvoiceDueSchedule", {invoiceId, scheduleSeqId: row.scheduleSeqId})
-        for (const [scheduleSeqId, offset] of [
+            svc("delete#mantle.account.invoice.InvoiceDueSchedule", {invoiceId, dueScheduleSeqId: row.dueScheduleSeqId})
+        for (const [dueScheduleSeqId, offset] of [
             ["01", -10],
             ["02", 20]
         ])
-            svc("create#mantle.account.invoice.InvoiceDueSchedule", {invoiceId, scheduleSeqId, dueDate: day(offset), amount: 100})
+            svc("create#mantle.account.invoice.InvoiceDueSchedule", {invoiceId, dueScheduleSeqId, dueDate: day(offset), amount: 100})
         login(f.users.ar)
         const preview = collections("preview#Dunning", {organizationPartyId: f.org})
         const notice = noticeRows({
@@ -433,7 +433,9 @@ feature("a notice left sending is settled by AR as failed or sent with a note; a
         // the instalment's notice, its email's outcome unknown (as after an exception during the email call)
         const fourth = prefix + "_FOURTH"
         const notice = noticeRows({customerPartyId: fourth})[0]
-        const key = {dunningRunId: notice.dunningRunId, noticeSeqId: notice.noticeSeqId}
+        // the row is keyed by dunningNoticeSeqId; resolve#DunningNotice keeps its noticeSeqId parameter
+        const key = {dunningRunId: notice.dunningRunId, dunningNoticeSeqId: notice.dunningNoticeSeqId}
+        const params = {dunningRunId: key.dunningRunId, noticeSeqId: key.dunningNoticeSeqId}
         const resolve = "mantle.account.CollectionServices.resolve#DunningNotice"
         const sending = () => {
             login("john.doe")
@@ -442,15 +444,15 @@ feature("a notice left sending is settled by AR as failed or sent with a note; a
         }
         sending()
         login(f.users.read)
-        const reader = refused(resolve, Object.assign({statusId: "DntSent", note: "Customer confirmed"}, key))
+        const reader = refused(resolve, Object.assign({statusId: "DntSent", note: "Customer confirmed"}, params))
         login(f.users.ar)
-        const noNote = refused(resolve, Object.assign({statusId: "DntSent", note: " "}, key))
-        const failed = collections("resolve#DunningNotice", Object.assign({statusId: "DntFailed", note: "Bounced"}, key))
+        const noNote = refused(resolve, Object.assign({statusId: "DntSent", note: " "}, params))
+        const failed = collections("resolve#DunningNotice", Object.assign({statusId: "DntFailed", note: "Bounced"}, params))
         const failedNotice = one("mantle.account.invoice.DunningNotice", key)
         const partial = one("mantle.account.invoice.DunningRun", {dunningRunId: key.dunningRunId}).statusId
-        const notSending = refused(resolve, Object.assign({statusId: "DntSent", note: "Again"}, key))
+        const notSending = refused(resolve, Object.assign({statusId: "DntSent", note: "Again"}, params))
         sending()
-        collections("resolve#DunningNotice", Object.assign({statusId: "DntSent", note: "Customer confirmed"}, key))
+        collections("resolve#DunningNotice", Object.assign({statusId: "DntSent", note: "Customer confirmed"}, params))
         return {
             reader,
             noNote,

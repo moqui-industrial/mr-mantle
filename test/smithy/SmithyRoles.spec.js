@@ -58,7 +58,7 @@ spec({
         ])
             lib.role(SITE, target, partyId, roleEnumId, more)
         lib.make("mantle.forum.ForumSanction", {
-            sanctionId: "SMR_SANCTION",
+            forumSanctionId: "SMR_SANCTION",
             siteId: SITE,
             partyId: "SMR_SUSPENDED",
             sanctionTypeEnumId: "FstSuspend",

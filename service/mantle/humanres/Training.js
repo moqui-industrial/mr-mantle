@@ -1113,7 +1113,7 @@ function completeTraining(p) {
             formResponseId,
             responseDate: now,
             createdDate: now
-        }).invitationId
+        }).formInvitationId
     }
     const passed = outcome === "pass"
     const resultId = call("create#" + RESULT, {
@@ -1126,7 +1126,7 @@ function completeTraining(p) {
         evidence: text(p.evidence) || null,
         formId,
         formResponseId,
-        invitationId,
+        formInvitationId: invitationId,
         operationKey
     }).personTrainingResultId
     const result = one(RESULT, {personTrainingResultId: resultId})

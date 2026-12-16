@@ -820,7 +820,7 @@ along with this software (see the LICENSE.md file). If not, see
             content: batchKey, unique, makes a file replayed answer this batch), the totals its sender signed off (expected count,
             gross and net, compared at reconciliation), its state (previewed, reconciled at a revision, executed), its counts, the
             manifest (an export's source identities and totals; an import's reconciliation), and what it made: the export's record
-            (transferId, the framework's TransferBatch) and stored file, or the results' pay run.</description>
+            (transferBatchId, the framework's TransferBatch) and stored file, or the results' pay run.</description>
         <field name="payrollExchangeBatchId" type="id" is-pk="true"/>
         <field name="exchangeKindEnumId" type="id"><description>PayrollExchangeKind</description></field>
         <field name="organizationPartyId" type="id"><description>The employer</description></field>
@@ -844,7 +844,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="manifestJson" type="text-very-long" ai-opt-out="true"/>
         <field name="reconcileRevision" type="text-medium"><description>What the reconciliation saw (each row's outcome, the totals):
             an execution at another is refused</description></field>
-        <field name="transferId" type="id-long"><description>An export's record kept by the framework (moqui.server.TransferBatch)</description></field>
+        <field name="transferBatchId" type="id-long"><description>An export's record kept by the framework (moqui.server.TransferBatch)</description></field>
         <field name="contentLocation" type="text-medium"><description>An export's file, stored</description></field>
         <field name="manifestLocation" type="text-medium"><description>An export's manifest, stored</description></field>
         <field name="payrollRunId" type="id"><description>The pay run results were imported into</description></field>
@@ -858,6 +858,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollGroup" short-alias="group"/>
         <relationship type="one-nofk" related="mantle.party.time.TimePeriod" short-alias="period"/>
+        <relationship type="one-nofk" related="moqui.server.TransferBatch" short-alias="transfer"/>
         <relationship type="one" title="PayrollExchangeKind" related="moqui.basic.Enumeration" short-alias="kind">
             <key-map field-name="exchangeKindEnumId" related="enumId"/></relationship>
         <relationship type="one" related="moqui.basic.StatusItem" short-alias="status"/>

@@ -156,14 +156,14 @@ function offerOf(contactListId, siteId, organizationPartyId, withText = false) {
     )
         return null
     const policy = audience.currentPolicy(list.contactListId)
-    if (!policy || policy.publicSiteId !== siteId || !audience.offerState(policy).offered) return null
+    if (!policy || policy.siteId !== siteId || !audience.offerState(policy).offered) return null
     return {list, policy}
 }
 // The lists offered on a site for its organization, by name (of email only, unless withText).
 function offersOf(siteId, organizationPartyId, withText = false) {
     const ids = [
         ...new Set(
-            Array.from(find(POLICY, {publicSiteId: siteId, publicOffer: "Y"}).list())
+            Array.from(find(POLICY, {siteId, publicOffer: "Y"}).list())
                 .filter(row => lib.active(row))
                 .map(row => row.contactListId)
         )
@@ -247,7 +247,7 @@ function profileFor(organizationPartyId) {
                     lib.active(row) &&
                     profiles().readinessOf(row).ready
             )
-            .sort((a, b) => String(a.sendingProfileId).localeCompare(String(b.sendingProfileId)))[0] || null
+            .sort((a, b) => String(a.messageSendingProfileId).localeCompare(String(b.messageSendingProfileId)))[0] || null
     )
 }
 // The published confirmation template a policy names: its EmailTemplate's Comms template of the organization, in use, with a
@@ -290,7 +290,7 @@ function queueVerification(group, rowsOfGroup, organizationPartyId, address) {
         templateKey: confirmation.template.emailTemplateId,
         siteId: rowsOfGroup[0].siteId || null,
         organizationPartyId,
-        sendingProfileId: profile.sendingProfileId,
+        sendingProfileId: profile.messageSendingProfileId,
         transactional: true
     })
     if (queued.deliveryId && queued.created)
@@ -304,19 +304,19 @@ function queueVerification(group, rowsOfGroup, organizationPartyId, address) {
 // attempt#VerificationDelivery (after a request commits, on a service worker): one attempt of a verification delivery; a later
 // one is the ledger's job (run#Deliveries). Any other delivery is left alone.
 function attemptVerification(p) {
-    const delivery = one("mantle.party.MessageDelivery", {deliveryId: text(p.deliveryId)})
+    const delivery = one("mantle.party.MessageDelivery", {messageDeliveryId: text(p.deliveryId)})
     if (!delivery || delivery.sourceEnumId !== SOURCE) return {}
     ec.message.pushErrors()
     try {
         ec.service
             .sync()
             .name("mantle.party.MessageServices.attempt#Delivery")
-            .parameters({deliveryId: delivery.deliveryId})
+            .parameters({deliveryId: delivery.messageDeliveryId})
             .disableAuthz()
             .requireNewTransaction(true)
             .call()
         if (ec.message.hasError())
-            ec.logger.error("Verification delivery " + delivery.deliveryId + " attempt failed: " + ec.message.getErrorsString())
+            ec.logger.error("Verification delivery " + delivery.messageDeliveryId + " attempt failed: " + ec.message.getErrorsString())
     } finally {
         ec.message.clearErrors()
         ec.message.popErrors()
@@ -327,7 +327,7 @@ function attemptVerification(p) {
 // variables' fallbacks and the topics' names; nothing the visitor typed), with the confirmation link this attempt makes; a
 // request decided or expired is suppressed.
 function buildVerification(p) {
-    const delivery = one("mantle.party.MessageDelivery", {deliveryId: text(p.deliveryId)})
+    const delivery = one("mantle.party.MessageDelivery", {messageDeliveryId: text(p.deliveryId)})
     const group = delivery ? String(delivery.eventKey || "").replace(/^mkt-verify:/, "") : null
     const rowsOfGroup = group ? rows(REQUEST, {requestGroupId: group}) : []
     if (!rowsOfGroup.length) return {suppress: "The subscription request is gone"}
@@ -605,11 +605,11 @@ function publicationOfPage(p, organizationPartyId) {
             if (error?.moquiErrorKind !== "NotFound") throw error
             unavailable()
         }
-        invitation = one("mantle.party.FormInvitation", {invitationId: checked.recordId})
-        row = invitation ? one(PUBLICATION, {publicationId: invitation.publicationId}) : null
+        invitation = one("mantle.party.FormInvitation", {formInvitationId: checked.recordId})
+        row = invitation ? one(PUBLICATION, {formPublicationId: invitation.formPublicationId}) : null
         if (!row || row.accessEnumId !== "FpaInvited") unavailable()
     } else {
-        row = blank(p.publicationId) ? null : one(PUBLICATION, {publicationId: text(p.publicationId)})
+        row = blank(p.publicationId) ? null : one(PUBLICATION, {formPublicationId: text(p.publicationId)})
         if (!row || !["FpaAnonymous", "FpaAccount"].includes(row.accessEnumId)) unavailable()
     }
     if (
@@ -644,11 +644,11 @@ function getForm(p) {
         (row.accessEnumId === "FpaAccount" &&
             row.repeatEnumId === "FprOnce" &&
             !!accountPartyId &&
-            find("mantle.party.FormSubmission", {publicationId: row.publicationId, partyId: accountPartyId}).count() > 0)
+            find("mantle.party.FormSubmission", {formPublicationId: row.formPublicationId, partyId: accountPartyId}).count() > 0)
     const offer = subscriptionOffer(row, organizationPartyId)
     return {
         form: {
-            publicationId: row.accessEnumId === "FpaInvited" ? null : row.publicationId,
+            publicationId: row.accessEnumId === "FpaInvited" ? null : row.formPublicationId,
             title: row.titleText || form.description || "",
             intro: row.introText || "",
             organizationName: organizationName(organizationPartyId),
@@ -659,7 +659,7 @@ function getForm(p) {
             subscription:
                 offer && !answered ? {name: offer.list.contactListName || "", consentText: topicView(offer).consentText} : null,
             // P13: a lead form's notice of the follow-up (its current rule's words)
-            notice: row.purposeEnumId === "FppLead" && !answered ? leads().noticeOf(row.publicationId) : null
+            notice: row.purposeEnumId === "FppLead" && !answered ? leads().noticeOf(row.formPublicationId) : null
         },
         receipt: answered ? formReceipt(row).receipt : null
     }
@@ -696,10 +696,10 @@ function submitForm(p) {
     try {
         // Commons' accept#Submission's rule, in this operation's transaction
         accepted = publications().acceptSubmission({
-            publicationId: row.publicationId,
+            publicationId: row.formPublicationId,
             values,
             requestKey: operationId,
-            invitationId: invitation?.invitationId || null,
+            invitationId: invitation?.formInvitationId || null,
             partyId: row.accessEnumId === "FpaAccount" ? accountPartyId : null,
             siteId: p.siteId
         })
@@ -757,7 +757,7 @@ function applySubmissionEffects(row, formSubmissionId, organizationPartyId, p) {
                     evidenceText: (list, policy) =>
                         (policy.evidenceText || "Subscribe to " + (list.contactListName || list.contactListId)) +
                         " (the subscription choice beside form " +
-                        row.publicationId +
+                        row.formPublicationId +
                         " on site " +
                         (site?.name || row.siteId) +
                         ", ticked)"
@@ -953,19 +953,19 @@ const jsonOf = value =>
 // (EventRegistrationClaims.js, SEC-PSS-61), by the token or by the reservation's reference, as Shop claims guest purchases.
 const claims = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrationClaims.js")
 // a reservation of this site's offers, claimed by the signed-in account when it may
-function claimOn(reservationId, siteId, organizationPartyId) {
-    if (!ec.user.userAccount || !reservationId) return
-    const found = one(RESERVATION, {reservationId})
+function claimOn(eventReservationId, siteId, organizationPartyId) {
+    if (!ec.user.userAccount || !eventReservationId) return
+    const found = one(RESERVATION, {eventReservationId})
     const offer = found ? one(OFFER, {eventRegistrationOfferId: found.eventRegistrationOfferId}) : null
-    if (offer && offer.siteId === siteId && offer.organizationPartyId === organizationPartyId) claims().claim(reservationId)
+    if (offer && offer.siteId === siteId && offer.organizationPartyId === organizationPartyId) claims().claim(eventReservationId)
 }
 function reach(p, scope = "RegistrationView") {
     const organizationPartyId = served(p.siteId)
-    let reservationId = null,
+    let eventReservationId = null,
         via = null
     if (!blank(p.token)) {
         try {
-            reservationId = access().check({token: p.token, scope, recordType: "EventRegistration", organizationPartyId}).recordId
+            eventReservationId = access().check({token: p.token, scope, recordType: "EventRegistration", organizationPartyId}).recordId
         } catch (error) {
             if (error?.moquiErrorKind !== "NotFound") throw error
             unavailable()
@@ -973,19 +973,19 @@ function reach(p, scope = "RegistrationView") {
         via = "token"
     } else if (!blank(p.reference) && !blank(p.key)) {
         throttleLookup()
-        const row = one(RESERVATION, {reservationId: text(p.reference)})
+        const row = one(RESERVATION, {eventReservationId: text(p.reference)})
         if (!row || !row.returnKeyDigest || row.returnKeyDigest !== ec.user.singleUseCodeHash(String(p.key))) unavailable()
         // the return reads while the payment is pending or for a day after it settled, as Billing's does (SEC-PSS-94)
         const attempt = row.paymentId ? one("mantle.account.payment.PortalPaymentAttempt", {paymentId: row.paymentId}) : null
         if (attempt?.settledDate && nowMs() - Number(ms(attempt.settledDate)) > DAY) unavailable()
-        reservationId = row.reservationId
+        eventReservationId = row.eventReservationId
         via = "return"
     } else if (!blank(p.reservationId) && ec.user.userAccount) {
         // the signed-in buyer's calls count against the requester as a capability's do (SEC-PSS-89): each may ask the gateway
         throttleLookup()
         claimOn(text(p.reservationId), p.siteId, organizationPartyId)
         try {
-            reservationId = access().check({
+            eventReservationId = access().check({
                 recordType: "EventRegistration",
                 recordId: text(p.reservationId),
                 scope,
@@ -997,8 +997,8 @@ function reach(p, scope = "RegistrationView") {
         }
         via = "account"
     } else unavailable()
-    if (via === "token") claimOn(reservationId, p.siteId, organizationPartyId)
-    const reservation = one(RESERVATION, {reservationId})
+    if (via === "token") claimOn(eventReservationId, p.siteId, organizationPartyId)
+    const reservation = one(RESERVATION, {eventReservationId})
     const offer = reservation ? one(OFFER, {eventRegistrationOfferId: reservation.eventRegistrationOfferId}) : null
     if (!offer || offer.siteId !== p.siteId || offer.organizationPartyId !== organizationPartyId) unavailable()
     return {reservation, offer, via, organizationPartyId}
@@ -1011,7 +1011,7 @@ function registrationView(reservation, offer, via, extra = {}) {
     const facts = registrations().publicFacts(offer)
     const state = P.stateOfReservation(reservation, offer)
     const base = {
-        reference: reservation.reservationId,
+        reference: reservation.eventReservationId,
         title: facts.title,
         whenText: facts.whenText,
         state: state.state,
@@ -1030,7 +1030,7 @@ function registrationView(reservation, offer, via, extra = {}) {
                 expired: "The hold ended"
             }[state.state] || state.state
         ),
-        payment: payments().paymentView(reservation.reservationId)
+        payment: payments().paymentView(reservation.eventReservationId)
     }
     // the provider's return reads the reservation's state alone: no date, amount or payment page (SEC-PSS-94)
     if (via === "return")
@@ -1038,14 +1038,14 @@ function registrationView(reservation, offer, via, extra = {}) {
             {reference: base.reference, title: base.title, state: base.state, stateText: base.stateText, limited: true},
             extra
         )
-    const all = P.placesOf(reservation.reservationId)
+    const all = P.placesOf(reservation.eventReservationId)
     const workEffort = one("mantle.work.effort.WorkEffort", {workEffortId: offer.workEffortId})
     const confirmedAny = all.some(row => row.statusId === "EvrConfirmed")
     const publication = !state.completed ? P.questionsOf(offer) : null
     const occurrenceStarted = (facts.startMs ?? Infinity) <= nowMs()
     // what the accepted terms' cancellation rule allows each live place now (follow-up 1)
     const cancelTerms = new Map(
-        all.filter(row => P.LIVE_STATES.includes(row.statusId)).map(row => [row.registrationId, P.cancelTermsOf(row, offer)])
+        all.filter(row => P.LIVE_STATES.includes(row.statusId)).map(row => [row.eventRegistrationId, P.cancelTermsOf(row, offer)])
     )
     const terms =
         reservation.termsRevision != null
@@ -1065,21 +1065,21 @@ function registrationView(reservation, offer, via, extra = {}) {
             // what is due before Pay (the tickets' prices now, before tax) and its key, which Pay sends back (P17 review)
             ...(state.paymentDue
                 ? (() => {
-                      const quote = payments().quoteOf(reservation.reservationId, offer)
+                      const quote = payments().quoteOf(reservation.eventReservationId, offer)
                       return {amountDueText: payments().quoteText(quote), priceKey: quote ? quote.priceKey : ""}
                   })()
                 : {amountDueText: "", priceKey: ""}),
             holdEndsText:
                 state.holdEndsMs != null && Number.isFinite(state.holdEndsMs) ? lib.dateText(new Date(state.holdEndsMs)) : "",
             places: all.map(row => ({
-                registrationId: row.registrationId,
+                registrationId: row.eventRegistrationId,
                 // the name typed, never the stored name of the party an address matched (SEC-PSS-41, SEC-PSS-61)
                 attendeeName: row.attendeeName || "",
-                ticketName: P.ticketName(row.ticketTypeId),
+                ticketName: P.ticketName(row.eventTicketTypeId),
                 statusId: row.statusId,
                 stateText: L(P.stateTexts[row.statusId] || row.statusId),
                 canShowCode: row.statusId === "EvrConfirmed",
-                canCancel: !!cancelTerms.get(row.registrationId)?.allowed,
+                canCancel: !!cancelTerms.get(row.eventRegistrationId)?.allowed,
                 refundText: row.refundStatusEnumId
                     ? L(
                           {
@@ -1180,14 +1180,14 @@ function reserveRegistration(p) {
             siteId: p.siteId
         })
     )
-    const reservation = one(RESERVATION, {reservationId: out.reservationId})
+    const reservation = one(RESERVATION, {eventReservationId: out.reservationId})
     const offer = one(OFFER, {eventRegistrationOfferId: offerId})
     // the capability once, to the request that made the reservation (a repeat gets none: the first page keeps it)
     const made = out.replay
         ? null
         : access().create({
               recordType: "EventRegistration",
-              recordId: reservation.reservationId,
+              recordId: reservation.eventReservationId,
               scopes: ["RegistrationView", "RegistrationCancel"],
               validDays: 366
           })
@@ -1231,7 +1231,7 @@ function completeRegistration(p) {
             typedAddresses: true
         })
     )
-    return {registration: registrationView(one(RESERVATION, {reservationId: reservation.reservationId}), offer, via)}
+    return {registration: registrationView(one(RESERVATION, {eventReservationId: reservation.eventReservationId}), offer, via)}
 }
 // startRegistrationPayment: the hosted payment step for a completed reservation's held places (the provider's page or form); a
 // repeat answers the same attempt, never a second charge or seat.
@@ -1242,10 +1242,10 @@ function startRegistrationPayment(p) {
     const priceKey = String(p.priceKey || "")
     if (!/^[A-Za-z0-9]{8,64}$/.test(priceKey)) fail("Unprocessable", "Reload the page and try again")
     // follow-up 5: the frontend's visitor key, whose digest the ticket order keeps only where Marketing allows it
-    const out = asPage(() => payments().startPayment(reservation.reservationId, priceKey, p.visitorKey))
+    const out = asPage(() => payments().startPayment(reservation.eventReservationId, priceKey, p.visitorKey))
     delete out.returnKey
     return {
-        registration: registrationView(one(RESERVATION, {reservationId: reservation.reservationId}), offer, via),
+        registration: registrationView(one(RESERVATION, {eventReservationId: reservation.eventReservationId}), offer, via),
         payment: out
     }
 }
@@ -1256,7 +1256,7 @@ function startRegistrationPayment(p) {
 function getRegistrationPaymentForm(p) {
     const {reservation, offer, via} = reach(p)
     if (via === "return") unavailable()
-    const form = asPage(() => payments().paymentForm(reservation.reservationId, organizationName(offer.organizationPartyId)))
+    const form = asPage(() => payments().paymentForm(reservation.eventReservationId, organizationName(offer.organizationPartyId)))
     return {form}
 }
 // getRegistration: the reservation's state with its payment looked up (bounded) and its order placed once paid; showTicket (with a
@@ -1268,7 +1268,7 @@ function getRegistration(p) {
     // read (SEC-PSS-89), as Shop's return is
     if (reservation.paymentId) {
         const looked = Number(one("mantle.account.payment.PortalPaymentAttempt", {paymentId: reservation.paymentId})?.checkCount || 0)
-        payments().refresh(reservation.reservationId, yes(p.returned) && looked === 0 ? "return" : "page")
+        payments().refresh(reservation.eventReservationId, yes(p.returned) && looked === 0 ? "return" : "page")
     }
     // the receipt's link of a free registration held for its buyer's address (RegistrationConfirm, mailed only there) lets its
     // reader confirm it, by an explicit confirm the page posts ("Confirm my places"), never by opening it: a mail scanner that
@@ -1282,26 +1282,26 @@ function getRegistration(p) {
             if (error?.moquiErrorKind !== "NotFound") throw error
             ec.message.clearErrors()
         }
-        if (mayConfirm && yes(p.confirm)) asPage(() => placesOf().confirmFree(reservation.reservationId))
+        if (mayConfirm && yes(p.confirm)) asPage(() => placesOf().confirmFree(reservation.eventReservationId))
     }
-    const fresh = one(RESERVATION, {reservationId: reservation.reservationId})
+    const fresh = one(RESERVATION, {eventReservationId: reservation.eventReservationId})
     let ticket = null
     if (!blank(p.showTicket) && via !== "return") {
         const operationId = String(p.operationId || "")
         if (!/^[A-Za-z0-9_-]{8,64}$/.test(operationId)) fail("Unprocessable", "Reload the page and try again")
-        const row = one("mantle.work.registration.EventRegistration", {registrationId: text(p.showTicket)})
-        if (!row || row.reservationId !== fresh.reservationId || row.statusId !== "EvrConfirmed") unavailable()
+        const row = one("mantle.work.registration.EventRegistration", {eventRegistrationId: text(p.showTicket)})
+        if (!row || row.eventReservationId !== fresh.eventReservationId || row.statusId !== "EvrConfirmed") unavailable()
         if (
             find("mantle.work.registration.EventRegistrationAction", {
-                registrationId: row.registrationId,
+                eventRegistrationId: row.eventRegistrationId,
                 operationKey: operationId
             }).count()
         )
             fail("Unprocessable", "Reload the page to show the code again")
-        const issued = placesOf().issueCode(row.registrationId, "EraTicketShown", operationId)
+        const issued = placesOf().issueCode(row.eventRegistrationId, "EraTicketShown", operationId)
         if (issued)
             ticket = {
-                registrationId: row.registrationId,
+                registrationId: row.eventRegistrationId,
                 code: issued.code,
                 qrSvg: ec.resource.barcodeSvg("QR", issued.code, {moduleWidth: 1.2}) || ""
             }
@@ -1325,24 +1325,24 @@ function cancelRegistrationPublic(p) {
         fail("Conflict", "CANCELLATION_CLOSED: The event has started; contact the organizer")
     const named = listOf(p.registrationIds)
     const live = placesOf()
-        .placesOf(reservation.reservationId)
-        .filter(row => placesOf().LIVE_STATES.includes(row.statusId) && (!named.length || named.includes(row.registrationId)))
+        .placesOf(reservation.eventReservationId)
+        .filter(row => placesOf().LIVE_STATES.includes(row.statusId) && (!named.length || named.includes(row.eventRegistrationId)))
     const reason = String(p.reason || "")
         .trim()
         .slice(0, 200)
-    const decisions = new Map(live.map(row => [row.registrationId, placesOf().cancelTermsOf(row, offer)]))
-    const allowed = live.filter(row => decisions.get(row.registrationId).allowed)
+    const decisions = new Map(live.map(row => [row.eventRegistrationId, placesOf().cancelTermsOf(row, offer)]))
+    const allowed = live.filter(row => decisions.get(row.eventRegistrationId).allowed)
     if (live.length && (!allowed.length || (named.length && allowed.length < live.length)))
         fail("Conflict", "CANCELLATION_CLOSED: The cancellation deadline has passed; contact the organizer")
     if (allowed.length)
         placesOf().cancelPlaces(
-            allowed.map(row => row.registrationId),
+            allowed.map(row => row.eventRegistrationId),
             "Cancelled by the buyer" + (reason ? ": " + reason : ""),
             null,
             // the percentage the rule gave when the buyer asked (decided before the lock, at the same moment)
-            row => decisions.get(row.registrationId)?.refundPercent ?? 100
+            row => decisions.get(row.eventRegistrationId)?.refundPercent ?? 100
         )
-    return {registration: registrationView(one(RESERVATION, {reservationId: reservation.reservationId}), offer, via)}
+    return {registration: registrationView(one(RESERVATION, {eventReservationId: reservation.eventReservationId}), offer, via)}
 }
 
 // The landing pages live on a site's marketing mount now (readiness).

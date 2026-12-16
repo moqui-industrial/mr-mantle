@@ -397,7 +397,7 @@ function release(p) {
     for (const item of rows("mantle.product.bom.ProductBomItem", {state: "released"}).filter(
         r => removed.includes(r.operationWorkEffortId) && (ms(r.thruDate) ?? Infinity) > ms(date)
     ))
-        throw new Error("Operation is referenced by released BOM line " + item.bomItemId)
+        throw new Error("Operation is referenced by released BOM line " + item.productBomItemId)
     const id = "mrd-" + ec.user.randomString(24),
         refs = {header: policy().capture(W, g.routing.workEffortId, names), operations: {}},
         stamped = []

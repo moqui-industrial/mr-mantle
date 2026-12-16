@@ -19,7 +19,7 @@ along with this software (see the LICENSE.md file). If not, see
             membership: whether assignment rules may pick them, the most open cases they hold, the agent who takes their turn
             when they are out, and the calendar of their working hours (else their own schedule calendar, else the team's).
             Saved by mantle.request.SupportCaseServices.save#ServiceTeamMember.</description>
-        <field name="participationId" type="id" is-pk="true"/>
+        <field name="serviceTeamParticipationId" type="id" is-pk="true"/>
         <field name="teamPartyId" type="id"/>
         <field name="partyId" type="id"/>
         <field name="assignmentEligible" type="text-indicator" enable-audit-log="true"/>
@@ -49,12 +49,12 @@ along with this software (see the LICENSE.md file). If not, see
             (ServiceAssignmentCondition rows, all must hold), the distribution (manual leaves the case for an agent to take;
             round robin; least open), who is eligible (the team, the queue's by default, and optionally only some of its
             members), whether their working hours count, the most open cases an agent may hold, and the fallback assignee.
-            A draft has no from date; a change of a published rule is a new row naming the one it replaces (previousRuleId),
-            which it ends; rootRuleId is the first row's id, which the cursor is kept by. Saved by
+            A draft has no from date; a change of a published rule is a new row naming the one it replaces (previousAssignmentRuleId),
+            which it ends; rootAssignmentRuleId is the first row's id, which the cursor is kept by. Saved by
             mantle.request.SupportCaseServices.save#AssignmentRule.</description>
         <field name="assignmentRuleId" type="id" is-pk="true"/>
-        <field name="rootRuleId" type="id"/>
-        <field name="previousRuleId" type="id"/>
+        <field name="rootAssignmentRuleId" type="id"/>
+        <field name="previousAssignmentRuleId" type="id"/>
         <field name="organizationPartyId" type="id"/>
         <field name="requestCategoryId" type="id" enable-audit-log="true"/>
         <field name="ruleName" type="text-medium" enable-audit-log="true"/>
@@ -100,7 +100,7 @@ along with this software (see the LICENSE.md file). If not, see
             an operator that field takes and a value of its type, checked by save#AssignmentRule. A rule's conditions are
             its row's: a change of a published rule copies them onto its new row.</description>
         <field name="assignmentRuleId" type="id" is-pk="true"/>
-        <field name="conditionSeqId" type="id" is-pk="true"/>
+        <field name="assignmentConditionSeqId" type="id" is-pk="true"/>
         <field name="fieldEnumId" type="id"/>
         <field name="operatorEnumId" type="id"/>
         <field name="conditionValue" type="text-medium"/>
@@ -130,9 +130,9 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="ServiceAssignmentCursor" package="mantle.request.support" cache="never">
         <description>The distribution state of an assignment rule (design AssignmentRules: a record of its own, locked with the
-            assignment so two intakes cannot take the same slot), kept by the rule's first row (rootRuleId) across its
+            assignment so two intakes cannot take the same slot), kept by the rule's first row (rootAssignmentRuleId) across its
             changes: the agent round robin gave the last case, and the last result for the rule list.</description>
-        <field name="rootRuleId" type="id" is-pk="true"/>
+        <field name="rootAssignmentRuleId" type="id" is-pk="true"/>
         <field name="lastPartyId" type="id"/>
         <field name="lastRequestId" type="id"/>
         <field name="lastOutcomeEnumId" type="id"/>
@@ -488,7 +488,7 @@ along with this software (see the LICENSE.md file). If not, see
             days the link works, the reminders (how many, how many days apart), the score at or below which a follow-up is
             made, the team that follows up and in how many days. An invitation keeps the row it was made under. Saved by
             mantle.request.CaseFeedbackServices.save#InvitationPolicy.</description>
-        <field name="feedbackPolicyId" type="id" is-pk="true"/>
+        <field name="feedbackDeliveryPolicyId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="formId" type="id" enable-audit-log="true"/>
         <field name="requestTypeEnumIds" type="text-medium" enable-audit-log="true"/>
@@ -529,8 +529,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The follow-up of a low score (design ResponseDetail FeedbackFollowUp): the invitation and response, the
             case and its organization, the score, the team and the person it is assigned to, when it is due, what was done
             (an action and a note) and its state (open, acknowledged, done). The response itself is never changed.</description>
-        <field name="followUpId" type="id" is-pk="true"/>
-        <field name="invitationId" type="id"/>
+        <field name="feedbackFollowUpId" type="id" is-pk="true"/>
+        <field name="formInvitationId" type="id"/>
         <field name="formResponseId" type="id"/>
         <field name="requestId" type="id"/>
         <field name="organizationPartyId" type="id"/>
@@ -554,7 +554,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="actionEnumId" related="enumId"/></relationship>
         <relationship type="one" title="FeedbackFollowUpStatus" related="moqui.basic.Enumeration" short-alias="status">
             <key-map field-name="statusEnumId" related="enumId"/></relationship>
-        <index name="FEEDBACK_FU_INV"><index-field name="invitationId"/></index>
+        <index name="FEEDBACK_FU_INV"><index-field name="formInvitationId"/></index>
         <index name="FEEDBACK_FU_ORG"><index-field name="organizationPartyId"/><index-field name="statusEnumId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Feedback Follow-up Status" enumTypeId="FeedbackFollowUpStatus"/>
@@ -834,7 +834,7 @@ along with this software (see the LICENSE.md file). If not, see
             case the item was referenced on, so the rules on that case know a referenced message is no new reply or
             response.</description>
         <field name="caseRelationId" type="id" is-pk="true"/>
-        <field name="itemSeqId" type="id" is-pk="true"/>
+        <field name="caseRelationItemSeqId" type="id" is-pk="true"/>
         <field name="toRequestId" type="id"/>
         <field name="itemTypeEnumId" type="id"/>
         <field name="communicationEventId" type="id"/>
@@ -879,7 +879,7 @@ along with this software (see the LICENSE.md file). If not, see
             internal hold pauses resolution, the longest pause before a warning, and what a reopen does. The most specific
             policy whose conditions all hold applies (agreement, then customer, then queue, then type, then the default;
             impl-customer-service §4); two published rows with the same conditions over the same dates are refused. A row
-            replacing another names it (previousPolicyId). Saved by mantle.request.SlaServices.save#Policy.</description>
+            replacing another names it (previousServiceLevelPolicyId). Saved by mantle.request.SlaServices.save#Policy.</description>
         <field name="serviceLevelPolicyId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="policyName" type="text-medium" enable-audit-log="true"/>
@@ -895,7 +895,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="maxPauseMinutes" type="number-integer" enable-audit-log="true"><description>A pause longer than this
             (business minutes) warns; never a successful resolution</description></field>
         <field name="reopenEnumId" type="id" enable-audit-log="true"/>
-        <field name="previousPolicyId" type="id"/>
+        <field name="previousServiceLevelPolicyId" type="id"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>

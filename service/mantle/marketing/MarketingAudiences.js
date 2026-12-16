@@ -120,7 +120,7 @@ function offerSites(organizationPartyId) {
 function offerState(policy) {
     if (policy?.publicOffer !== "Y") return {offered: false, stateText: "Not offered"}
     // a P3 offer names no site: it is offered nowhere until one is chosen
-    if (!policy.publicSiteId) return {offered: false, stateText: "Offered on no site yet"}
+    if (!policy.siteId) return {offered: false, stateText: "Offered on no site yet"}
     const at = nowMs()
     if (policy.offerFromDate != null && lib.ms(policy.offerFromDate) > at)
         return {offered: false, stateText: "Opens " + lib.dateText(policy.offerFromDate)}
@@ -326,7 +326,7 @@ function getList(p) {
             thruText: lib.dateText(row.thruDate),
             current: lib.active(row),
             publicOfferText:
-                row.publicOffer === "Y" ? "Offered" + (row.publicSiteId ? " on " + row.publicSiteId : "") : "Not offered",
+                row.publicOffer === "Y" ? "Offered" + (row.siteId ? " on " + row.siteId : "") : "Not offered",
             confirmationText: row.confirmationRequired === "N" ? "Accepted with evidence" : "Confirmation required",
             purposeText: enumText(purposeOf(list, row)),
             evidenceText: row.evidenceText || "",
@@ -370,7 +370,7 @@ function getList(p) {
                   confirmEmailTemplateId: policy.confirmEmailTemplateId || null,
                   noticeEmailTemplateId: policy.noticeEmailTemplateId || null,
                   wikiPageCategoryId: policy.wikiPageCategoryId || null,
-                  publicSiteId: policy.publicSiteId || null,
+                  publicSiteId: policy.siteId || null,
                   offerFromDate: policy.offerFromDate || null,
                   offerThruDate: policy.offerThruDate || null,
                   offerText: offerState(policy).stateText,
@@ -416,7 +416,7 @@ function publishPolicy({list, policy, now, thruDate}, changes) {
     const fields = {}
     if (policy) {
         for (const field of [
-            "publicOffer", "publicSiteId", "offerFromDate", "offerThruDate", "confirmationRequired", "purposeEnumId",
+            "publicOffer", "siteId", "offerFromDate", "offerThruDate", "confirmationRequired", "purposeEnumId",
             "evidenceText", "confirmEmailTemplateId", "unsubscribeConfirmationRequired", "wikiPageCategoryId",
             ...Object.values(templateFields)
         ]) fields[field] = policy[field]
@@ -430,7 +430,8 @@ function publishPolicy({list, policy, now, thruDate}, changes) {
 function storeSubscriptionPolicy(p) {
     const edit = policyForEdit(p)
     const {list, policy} = edit
-    p = lib.keepUnsent(p, policy, [
+    // the parameter publicSiteId is the policy's siteId
+    p = lib.keepUnsent(p, policy && {...policy, publicSiteId: policy.siteId}, [
         "publicOffer",
         "publicSiteId",
         "offerFromDate",
@@ -463,7 +464,7 @@ function storeSubscriptionPolicy(p) {
         denied("OFFER_INTERVAL_INVALID", "The offer closes after it opens")
     return publishPolicy(edit, {
         publicOffer,
-        publicSiteId,
+        siteId: publicSiteId,
         offerFromDate: offerFromMs == null ? null : new Date(offerFromMs),
         offerThruDate: offerThruMs == null ? null : new Date(offerThruMs),
         confirmationRequired: p.confirmationRequired === "N" || p.confirmationRequired === false ? "N" : "Y",

@@ -502,7 +502,7 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="ForumDraft" package="mantle.forum">
-    <field name="draftId" type="id" is-pk="true"/>
+    <field name="forumDraftId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="partyId" type="id"/>
     <field name="postId" type="id"/>
@@ -525,16 +525,16 @@ along with this software (see the LICENSE.md file). If not, see
       <index-field name="siteId"/>
       <index-field name="partyId"/>
       <index-field name="updatedDate"/>
-      <index-field name="draftId"/>
+      <index-field name="forumDraftId"/>
     </index>
   </entity>
 
   <entity entity-name="ForumAttachment" package="mantle.forum">
-    <field name="attachmentId" type="id" is-pk="true"/>
+    <field name="forumAttachmentId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="purposeCode" type="id"/>
     <field name="ownerPartyId" type="id"/>
-    <field name="draftId" type="id"/>
+    <field name="forumDraftId" type="id"/>
     <field name="communicationEventId" type="id"/>
     <field name="location" type="text-long"/>
     <field name="filename" type="text-medium"/>
@@ -549,7 +549,7 @@ along with this software (see the LICENSE.md file). If not, see
       <index-field name="communicationEventId"/>
     </index>
     <index name="FORUM_ATTACH_DRAFT">
-      <index-field name="draftId"/>
+      <index-field name="forumDraftId"/>
     </index>
     <relationship type="one" title="ForumAttachmentScan" related="moqui.basic.StatusItem">
       <key-map field-name="statusId"/>
@@ -557,7 +557,7 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="ForumReviewItem" package="mantle.forum">
-    <field name="reviewId" type="id" is-pk="true"/>
+    <field name="forumReviewItemId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="contactListId" type="id"/>
     <field name="targetTypeCode" type="id"/>
@@ -594,7 +594,7 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="ForumReviewReport" package="mantle.forum">
-    <field name="reviewId" type="id" is-pk="true"/>
+    <field name="forumReviewItemId" type="id" is-pk="true"/>
     <field name="reporterPartyId" type="id" is-pk="true"/>
     <field name="reason" type="text-long"/>
     <field name="evidence" type="text-very-long"/>
@@ -603,21 +603,21 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="ForumReviewNote" package="mantle.forum">
-    <field name="noteId" type="id" is-pk="true"/>
-    <field name="reviewId" type="id"/>
+    <field name="forumReviewNoteId" type="id" is-pk="true"/>
+    <field name="forumReviewItemId" type="id"/>
     <field name="staffPartyId" type="id"/>
     <field name="noteText" type="text-long"/>
     <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.forum.ForumReviewItem"/>
     <index name="FORUM_NOTE_REVIEW">
-      <index-field name="reviewId"/>
+      <index-field name="forumReviewItemId"/>
       <index-field name="createdDate"/>
-      <index-field name="noteId"/>
+      <index-field name="forumReviewNoteId"/>
     </index>
   </entity>
 
   <entity entity-name="ForumModerationAction" package="mantle.forum">
-    <field name="actionId" type="id" is-pk="true"/>
+    <field name="forumModerationActionId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="contactListId" type="id"/>
     <field name="staffPartyId" type="id"/>
@@ -665,7 +665,7 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="ForumSanction" package="mantle.forum">
-    <field name="sanctionId" type="id" is-pk="true"/>
+    <field name="forumSanctionId" type="id" is-pk="true"/>
     <field name="revision" type="number-integer"/>
     <field name="siteId" type="id"/>
     <field name="contactListId" type="id"/>
@@ -699,7 +699,7 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="ForumOutbox" package="mantle.forum">
-    <field name="outboxId" type="id" is-pk="true"/>
+    <field name="forumOutboxId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="communicationEventId" type="id"/>
     <field name="eventTypeCode" type="id"/>
@@ -721,10 +721,10 @@ along with this software (see the LICENSE.md file). If not, see
     forum's email and digests are the ledger's MessageDelivery rows (sources MdsrcForumNotice, MdsrcForumDigest; decision R11),
     queued by the same fan-out. -->
   <entity entity-name="ForumDelivery" package="mantle.forum">
-    <field name="deliveryId" type="id" is-pk="true"/>
+    <field name="forumDeliveryId" type="id" is-pk="true"/>
     <field name="revision" type="number-integer"/>
     <field name="startedDate" type="date-time"/>
-    <field name="outboxId" type="id"/>
+    <field name="forumOutboxId" type="id"/>
     <field name="siteId" type="id"/>
     <field name="partyId" type="id"/>
     <field name="channelCode" type="id"/>
@@ -736,7 +736,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.party.Party"/>
     <index name="FORUM_DELIVERY_EVENT" unique="true">
-      <index-field name="outboxId"/>
+      <index-field name="forumOutboxId"/>
       <index-field name="partyId"/>
       <index-field name="channelCode"/>
     </index>
@@ -792,7 +792,7 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="ForumJobRun" package="mantle.forum">
-    <field name="runId" type="id" is-pk="true"/>
+    <field name="forumJobRunId" type="id" is-pk="true"/>
     <field name="partyId" type="id"/>
     <field name="siteId" type="id"/>
     <field name="jobTypeCode" type="id"/>
@@ -806,7 +806,7 @@ along with this software (see the LICENSE.md file). If not, see
       <index-field name="jobTypeCode"/>
       <index-field name="statusId"/>
       <index-field name="createdDate"/>
-      <index-field name="runId"/>
+      <index-field name="forumJobRunId"/>
     </index>
     <relationship type="one" title="ForumJobRun" related="moqui.basic.StatusItem">
       <key-map field-name="statusId"/>
@@ -814,7 +814,7 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="ForumJobItem" package="mantle.forum">
-    <field name="runId" type="id" is-pk="true"/>
+    <field name="forumJobRunId" type="id" is-pk="true"/>
     <field name="itemId" type="id" is-pk="true"/>
     <field name="statusId" type="id"/>
     <field name="errorText" type="text-long"/>
@@ -826,7 +826,7 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="ForumMailRoute" package="mantle.forum">
-    <field name="routeId" type="id" is-pk="true"/>
+    <field name="forumMailRouteId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="address" type="text-medium"/>
     <field name="contactListId" type="id"/>
@@ -854,9 +854,9 @@ along with this software (see the LICENSE.md file). If not, see
       until the sender confirms the address with an account and claims it (the token of the one reply the sender got),
       or until expiresAt, when its text is removed. The sender's address is never shown to anyone but those who read
       the review item.</description>
-    <field name="heldId" type="id" is-pk="true"/>
+    <field name="forumHeldMailId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
-    <field name="routeId" type="id"/>
+    <field name="forumMailRouteId" type="id"/>
     <field name="contactListId" type="id"><description>The scope whose moderators see it</description></field>
     <field name="targetTypeCode" type="id"><description>category (a list's message) or issue (a report)</description></field>
     <field name="targetId" type="id"><description>The category, or the repository of the report</description></field>
@@ -866,7 +866,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="body" type="text-very-long"><description>The message's new text as cleaned HTML; removed when dropped</description></field>
     <field name="messageId" type="text-medium"/>
     <field name="tokenHash" type="text-medium"/>
-    <field name="reviewId" type="id"/>
+    <field name="forumReviewItemId" type="id"/>
     <field name="statusId" type="id"><description>held, claimed (posted or filed as resultId) or dropped</description></field>
     <field name="noticeSentDate" type="date-time"><description>When the sender was answered: one reply an address a day</description></field>
     <field name="resultId" type="id"><description>The post, or the issue's topic</description></field>
@@ -892,7 +892,7 @@ along with this software (see the LICENSE.md file). If not, see
   <entity entity-name="ForumReplyToken" package="mantle.forum">
     <field name="tokenHash" type="text-medium" is-pk="true"/>
     <field name="siteId" type="id"/>
-    <field name="routeId" type="id"/>
+    <field name="forumMailRouteId" type="id"/>
     <field name="rootCommEventId" type="id"/>
     <field name="communicationEventId" type="id"><description>The post the mail was about, when known: a reply by mail to a
       staff post of a record is posted as a staff post, or not at all.</description></field>
@@ -908,7 +908,7 @@ along with this software (see the LICENSE.md file). If not, see
   <entity entity-name="ForumInboundReceipt" package="mantle.forum">
     <field name="receiptId" type="text-medium" is-pk="true"/>
     <field name="siteId" type="id"/>
-    <field name="routeId" type="id"/>
+    <field name="forumMailRouteId" type="id"/>
     <field name="messageId" type="text-medium"/>
     <field name="senderAddress" type="text-medium"/>
     <field name="fingerprint" type="text-medium"/>
@@ -972,7 +972,7 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="ForumRule" package="mantle.forum">
-    <field name="ruleId" type="id" is-pk="true"/>
+    <field name="forumRuleId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="contactListId" type="id"/>
     <field name="ruleTypeEnumId" type="id"/>
@@ -997,7 +997,7 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="ForumTopicTimer" package="mantle.forum">
-    <field name="timerId" type="id" is-pk="true"/>
+    <field name="forumTopicTimerId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="rootCommEventId" type="id"/>
     <field name="contactListId" type="id"/>
@@ -1025,12 +1025,12 @@ along with this software (see the LICENSE.md file). If not, see
   <entity entity-name="ForumExport" package="mantle.forum">
     <description>A generated download: a site archive, a member's personal data archive or a staff report. The download
       rechecks the requester's current authority and the expiry; cleanup removes the file after it expires.</description>
-    <field name="exportId" type="id" is-pk="true"/>
+    <field name="forumExportId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="partyId" type="id"/>
     <field name="kindCode" type="id"/>
     <field name="contactListId" type="id"/>
-    <field name="runId" type="id"/>
+    <field name="forumJobRunId" type="id"/>
     <field name="location" type="text-medium"/>
     <field name="filename" type="text-medium"/>
     <field name="mimeType" type="text-short"/>
@@ -1057,7 +1057,7 @@ along with this software (see the LICENSE.md file). If not, see
   <entity entity-name="ForumDataRequest" package="mantle.forum">
     <description>A member's request to export their data (run at once) or to erase their profile (decided by a site owner,
       then run as a job that anonymizes rather than deletes).</description>
-    <field name="requestId" type="id" is-pk="true"/>
+    <field name="forumDataRequestId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="partyId" type="id"/>
     <field name="requestTypeEnumId" type="id"/>
@@ -1066,8 +1066,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="decisionReason" type="text-medium"/>
     <field name="decidedByPartyId" type="id"/>
     <field name="decidedDate" type="date-time"/>
-    <field name="runId" type="id"/>
-    <field name="exportId" type="id"/>
+    <field name="forumJobRunId" type="id"/>
+    <field name="forumExportId" type="id"/>
     <field name="createdDate" type="date-time"/>
     <field name="revision" type="number-integer"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
@@ -1102,7 +1102,7 @@ along with this software (see the LICENSE.md file). If not, see
     <description>A Discourse import into a disabled staging site: the operator-supplied archive and its checksum, the stage
       reached (registered, staged, imported, reconciled, active or cancelled), the preflight and reconciliation reports and
       the operator and site-owner approvals of one reconciliation revision.</description>
-    <field name="importId" type="id" is-pk="true"/>
+    <field name="forumImportRunId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="sourceName" type="text-medium"/>
     <field name="archiveName" type="text-medium"/>
@@ -1136,7 +1136,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="siteId" type="id" is-pk="true"/>
     <field name="sourceTypeCode" type="id" is-pk="true"/>
     <field name="sourceId" type="id" is-pk="true"/>
-    <field name="importId" type="id"/>
+    <field name="forumImportRunId" type="id"/>
     <field name="payload" type="text-very-long"/>
     <field name="checksum" type="text-short"/>
     <field name="changedPayload" type="text-very-long"/>
@@ -1157,7 +1157,7 @@ along with this software (see the LICENSE.md file). If not, see
   <entity entity-name="ForumImportMapping" package="mantle.forum">
     <description>An operator decision for one source identity, group, staff member or feature: map, create, inactive, grant,
       snapshot, deny, a site role, preserve or defer.</description>
-    <field name="importId" type="id" is-pk="true"/>
+    <field name="forumImportRunId" type="id" is-pk="true"/>
     <field name="mappingTypeCode" type="id" is-pk="true"/>
     <field name="sourceId" type="id" is-pk="true"/>
     <field name="decisionCode" type="id"/>
@@ -1174,7 +1174,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="sourcePath" type="text-medium" is-pk="true"/>
     <field name="targetTypeCode" type="id"/>
     <field name="targetId" type="id"/>
-    <field name="importId" type="id"/>
+    <field name="forumImportRunId" type="id"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
   </entity>
 
@@ -1187,7 +1187,7 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="ForumTag" package="mantle.forum">
-    <field name="tagId" type="id" is-pk="true"/>
+    <field name="forumTagId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="name" type="text-medium"/>
     <field name="normalizedName" type="text-medium"/>
@@ -1204,12 +1204,12 @@ along with this software (see the LICENSE.md file). If not, see
 
   <entity entity-name="ForumTopicTag" package="mantle.forum">
     <field name="rootCommEventId" type="id" is-pk="true"/>
-    <field name="tagId" type="id" is-pk="true"/>
+    <field name="forumTagId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <relationship type="one" related="mantle.forum.ForumTopic"/>
     <relationship type="one" related="mantle.forum.ForumTag"/>
     <index name="FORUM_TOPIC_TAG_TAG">
-      <index-field name="tagId"/>
+      <index-field name="forumTagId"/>
       <index-field name="rootCommEventId"/>
     </index>
   </entity>
@@ -1217,7 +1217,7 @@ along with this software (see the LICENSE.md file). If not, see
   <entity entity-name="ForumTagAlias" package="mantle.forum">
     <field name="siteId" type="id" is-pk="true"/>
     <field name="normalizedName" type="text-medium" is-pk="true"/>
-    <field name="tagId" type="id"/>
+    <field name="forumTagId" type="id"/>
     <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.forum.ForumTag"/>
@@ -1234,7 +1234,7 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="ForumBookmark" package="mantle.forum">
-    <field name="bookmarkId" type="id" is-pk="true"/>
+    <field name="forumBookmarkId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="partyId" type="id"/>
     <field name="rootCommEventId" type="id"/>
@@ -1262,7 +1262,7 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="ForumPoll" package="mantle.forum">
-    <field name="pollId" type="id" is-pk="true"/>
+    <field name="forumPollId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="communicationEventId" type="id"/>
     <field name="rootCommEventId" type="id"/>
@@ -1284,8 +1284,8 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="ForumPollOption" package="mantle.forum">
-    <field name="pollId" type="id" is-pk="true"/>
-    <field name="optionId" type="id" is-pk="true"/>
+    <field name="forumPollId" type="id" is-pk="true"/>
+    <field name="forumPollOptionId" type="id" is-pk="true"/>
     <field name="sequenceNum" type="number-integer"/>
     <field name="label" type="text-medium"/>
     <field name="voteCount" type="number-integer"/>
@@ -1293,16 +1293,16 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="ForumPollVote" package="mantle.forum">
-    <field name="pollId" type="id" is-pk="true"/>
+    <field name="forumPollId" type="id" is-pk="true"/>
     <field name="partyId" type="id" is-pk="true"/>
-    <field name="optionId" type="id" is-pk="true"/>
+    <field name="forumPollOptionId" type="id" is-pk="true"/>
     <field name="votedDate" type="date-time"/>
     <relationship type="one" related="mantle.forum.ForumPoll"/>
     <relationship type="one" related="mantle.party.Party"/>
   </entity>
 
   <entity entity-name="ForumCursor" package="mantle.forum">
-    <field name="cursorId" type="id" is-pk="true"/>
+    <field name="forumCursorId" type="id" is-pk="true"/>
     <field name="actorKey" type="id-long"/>
     <field name="scopeHash" type="text-medium"/>
     <field name="position" type="number-integer"/>

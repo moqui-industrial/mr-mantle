@@ -271,9 +271,14 @@ feature("a new delivery policy keeps what is not given and clears what is given 
     when() {
         const save = parameters =>
             run(state.admin, F + "save#InvitationPolicy", Object.assign({organizationPartyId: org}, parameters)).feedbackPolicyId
-        const cleared = one("mantle.request.support.FeedbackDeliveryPolicy", {feedbackPolicyId: save({lowScoreThreshold: ""})})
+        const cleared = one("mantle.request.support.FeedbackDeliveryPolicy", {
+            feedbackDeliveryPolicyId: save({lowScoreThreshold: ""})
+        })
         state.policyId = save({lowScoreThreshold: 2})
-        return {cleared, restored: one("mantle.request.support.FeedbackDeliveryPolicy", {feedbackPolicyId: state.policyId})}
+        return {
+            cleared,
+            restored: one("mantle.request.support.FeedbackDeliveryPolicy", {feedbackDeliveryPolicyId: state.policyId})
+        }
     },
     then({cleared, restored}) {
         cleared.lowScoreThreshold == null && cleared.formId == state.formId && cleared.followUpTeamPartyId == state.team
@@ -286,7 +291,7 @@ feature("a resolved case is invited once after the commit; an organization with 
     when() {
         const requestId = (state.requestId = resolvedCase())
         const invitation = waitFor(() => invitationOf(requestId))
-        state.invitationId = invitation?.invitationId
+        state.invitationId = invitation?.formInvitationId
         const again = run("john.doe", F + "create#Invitation", {requestId})
         const otherCase = resolvedCase(otherOrg, otherCustomer, state.otherAgent)
         const none = run("john.doe", F + "create#Invitation", {requestId: otherCase})
@@ -299,7 +304,7 @@ feature("a resolved case is invited once after the commit; an organization with 
         invitation.policyId == state.policyId
         invitation.formId == state.formId
         again.reason == "ALREADY_INVITED"
-        again.invitationId == invitation.invitationId
+        again.invitationId == invitation.formInvitationId
         none.reason == "NO_POLICY"
         otherInvited == null
     }
@@ -313,13 +318,13 @@ feature("the job sends the invitation once with its Support link, and a rerun se
         const first = run("john.doe", F + "send#Invitations", {invitationIds: state.invitationId})
         // the mail is a delivery of the outbound ledger, attempted once the send commits (M7, #41): its attempt makes the link
         assert(ec.factory.waitWorkerPoolEmpty(50), "Feedback mail worker pool did not drain")
-        const sent = one(INVITATION, {invitationId: state.invitationId})
+        const sent = one(INVITATION, {formInvitationId: state.invitationId})
         const links = rows(CAPABILITY, {recordType: "FormInvitation", recordId: state.invitationId})
         const rerun = run("john.doe", F + "send#Invitations", {invitationIds: state.invitationId})
         assert(ec.factory.waitWorkerPoolEmpty(50), "Feedback mail worker pool did not drain")
         const deliveries = rows("mantle.party.MessageDelivery", {recordEntityName: INVITATION, recordId: state.invitationId})
         const attempt = deliveries.length
-            ? rows("mantle.party.MessageDeliveryAttempt", {deliveryId: deliveries[0].deliveryId})[0]
+            ? rows("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: deliveries[0].messageDeliveryId})[0]
             : null
         // the link is the message's token: no stored message keeps it, so the captured one is read
         const message =
@@ -363,13 +368,13 @@ feature("the Feedback page reads the form and the customer's label, refuses a fo
             values: JSON.stringify({rating: "2", reason: "speed", comment: "It took a week", contactOk: "Y", requestId: "X"})
         })
         const repeat = page(F + "submit#CaseFeedback", {siteId, token, values: {rating: "5"}})
-        const invitation = one(INVITATION, {invitationId: state.invitationId})
+        const invitation = one(INVITATION, {formInvitationId: state.invitationId})
         state.formResponseId = invitation.formResponseId
         const answers = rows("moqui.screen.form.FormResponseAnswer", {formResponseId: invitation.formResponseId})
-        const followUp = rows(FOLLOW_UP, {invitationId: state.invitationId})[0]
-        state.followUpId = followUp?.followUpId
+        const followUp = rows(FOLLOW_UP, {formInvitationId: state.invitationId})[0]
+        state.followUpId = followUp?.feedbackFollowUpId
         const notice = rows("moqui.security.user.NotificationMessage", {topic: "CaseFeedbackFollowUp"}).find(row =>
-            String(row.messageJson).includes(followUp?.followUpId)
+            String(row.messageJson).includes(followUp?.feedbackFollowUpId)
         )
         const after = page(F + "get#Invitation", {siteId, token})
         return {read, forged, noRating, outOfScale, submitted, repeat, invitation, answers, followUp, notice, after}
@@ -410,14 +415,14 @@ feature("the follow-up is the manager's or its team's; the framework services ca
             statusEnumId: "FfsDone"
         })
         const refusedAgent = code(run(state.otherAgent, F + "record#FeedbackFollowUp", {followUpId: state.followUpId, note: "x"}))
-        const followUp = one(FOLLOW_UP, {followUpId: state.followUpId})
+        const followUp = one(FOLLOW_UP, {feedbackFollowUpId: state.followUpId})
         const update = code(
             run("john.doe", D + "update#FormResponse", {formResponseId: state.formResponseId, responseMap: {rating: "5"}})
         )
         const remove = code(run("john.doe", D + "delete#FormResponse", {formResponseId: state.formResponseId}))
         // nor unlink the response from its invitation, or delete the invitation
-        const unlink = code(run("john.doe", "update#" + INVITATION, {invitationId: state.invitationId, formResponseId: null}))
-        const dropInvitation = code(run("john.doe", "delete#" + INVITATION, {invitationId: state.invitationId}))
+        const unlink = code(run("john.doe", "update#" + INVITATION, {formInvitationId: state.invitationId, formResponseId: null}))
+        const dropInvitation = code(run("john.doe", "delete#" + INVITATION, {formInvitationId: state.invitationId}))
         const kept = rows("moqui.screen.form.FormResponseAnswer", {formResponseId: state.formResponseId})
         // a response with no invitation: the framework services work as before
         const plain = run("john.doe", D + "create#FormResponse", {
@@ -457,6 +462,8 @@ feature("the follow-up is the manager's or its team's; the framework services ca
         plainGone
     }) {
         !recorded.error
+        // the answer keeps followUpId; the row's key is feedbackFollowUpId (K3)
+        recorded.followUpId == followUp.feedbackFollowUpId
         refusedAgent == "RECORD_UNAVAILABLE"
         followUp.statusEnumId == "FfsDone"
         followUp.closedDate != null
@@ -465,7 +472,7 @@ feature("the follow-up is the manager's or its team's; the framework services ca
         remove == "RESPONSE_LOCKED"
         unlink == "RESPONSE_LOCKED"
         dropInvitation == "RESPONSE_LOCKED"
-        one(INVITATION, {invitationId: state.invitationId}).formResponseId == state.formResponseId
+        one(INVITATION, {formInvitationId: state.invitationId}).formResponseId == state.formResponseId
         kept.find(row => row.fieldName == "rating").valueText == "2"
         !plainUpdate.error
         plainValue == "3"
@@ -481,27 +488,27 @@ feature("a reminder's link ends the first, and the replaced send's retry is supp
         capture.enable()
         try {
             const requestId = resolvedCase()
-            const invitationId = waitFor(() => invitationOf(requestId))?.invitationId
+            const invitationId = waitFor(() => invitationOf(requestId))?.formInvitationId
             run("john.doe", F + "send#Invitations", {invitationIds: invitationId})
             assert(ec.factory.waitWorkerPoolEmpty(50), "Feedback mail worker pool did not drain")
             ec.artifactExecution.disableAuthz()
-            call("update#" + INVITATION, {invitationId, nextReminderDate: new Date(Date.now() - 60000)})
+            call("update#" + INVITATION, {formInvitationId: invitationId, nextReminderDate: new Date(Date.now() - 60000)})
             const reminded = run("john.doe", F + "send#Invitations", {invitationIds: invitationId})
             assert(ec.factory.waitWorkerPoolEmpty(50), "Feedback mail worker pool did not drain")
             const links = rows(CAPABILITY, {recordType: "FormInvitation", recordId: invitationId})
             const deliveries = rows("mantle.party.MessageDelivery", {recordEntityName: INVITATION, recordId: invitationId})
             const firstSend = deliveries.find(row => row.eventKey.endsWith(":0"))
             call("update#mantle.party.MessageDelivery", {
-                deliveryId: firstSend.deliveryId,
+                messageDeliveryId: firstSend.messageDeliveryId,
                 stateEnumId: "MdsRetry",
                 nextAttemptDate: new Date()
             })
-            call("mantle.party.MessageServices.attempt#Delivery", {deliveryId: firstSend.deliveryId})
+            call("mantle.party.MessageServices.attempt#Delivery", {deliveryId: firstSend.messageDeliveryId})
             return {
                 reminded,
                 links,
                 deliveries,
-                retried: rows("mantle.party.MessageDelivery", {deliveryId: firstSend.deliveryId})[0],
+                retried: rows("mantle.party.MessageDelivery", {messageDeliveryId: firstSend.messageDeliveryId})[0],
                 linksAfter: rows(CAPABILITY, {recordType: "FormInvitation", recordId: invitationId})
             }
         } finally {

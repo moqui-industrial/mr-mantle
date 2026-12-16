@@ -31,7 +31,7 @@ const code = out => out.reasonCode || (out.error ? /[A-Z][A-Z0-9_]{3,}(?=:)/.exe
 const rows = (entity, conditions) => Array.from(ec.entity.find(entity).condition(conditions).disableAuthz().list())
 const one = (entity, conditions) => ec.entity.find(entity).condition(conditions).disableAuthz().one()
 const steps = operationId =>
-    rows("mantle.party.UserLifecycleOperationStep", {operationId})
+    rows("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: operationId})
         .sort((a, b) => a.stepSeqId.localeCompare(b.stepSeqId))
         .map(
             step =>
@@ -183,7 +183,7 @@ feature(
                 Object.assign({employmentChangeId: changeId}, proposal)
             )
             out.once = [first.error, first.retried, again.retried, again.operationId === first.operationId]
-            const operation = one("mantle.party.UserLifecycleOperation", {operationId: first.operationId})
+            const operation = one("mantle.party.UserLifecycleOperation", {userLifecycleOperationId: first.operationId})
             out.operation = [
                 operation.kindEnumId,
                 operation.organizationPartyId === state.orgA,
@@ -217,7 +217,7 @@ feature(
             out.operations = rows("mantle.party.UserLifecycleOperation", {sourceReference: "EmploymentChange:" + changeId}).length
             // the identity operator runs the invitation as themselves, under Admin's delegation rules
             const invite = rows("mantle.party.UserLifecycleOperationStep", {
-                operationId: first.operationId,
+                userLifecycleOperationId: first.operationId,
                 stepKind: "invite"
             })[0]
             const retried = as(state.operator.username, S + "retry#LifecycleStep", {
@@ -282,7 +282,7 @@ feature(
             const ended = as(state.operator.username, S + "request#AccessEnd", {employmentChangeId: fromA})
             out.fromA = [ended.error, steps(ended.operationId)]
             out.reason =
-                rows("mantle.party.UserLifecycleOperationStep", {operationId: ended.operationId, stepKind: "endMemberships"})[0]
+                rows("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: ended.operationId, stepKind: "endMemberships"})[0]
                     ?.reason || ""
             out.kept = rows("moqui.security.UserGroupMember", {userId: both.userId, userGroupId: prefix + "_STAFF"}).filter(
                 row => row.thruDate == null
@@ -308,7 +308,7 @@ feature(
                 userGroupId: prefix + "_STAFF"
             }).filter(row => row.thruDate == null).length
             const memberships = rows("mantle.party.UserLifecycleOperationStep", {
-                operationId: waiting.operationId,
+                userLifecycleOperationId: waiting.operationId,
                 stepKind: "endMemberships"
             })[0]
             const done = as(state.operator.username, S + "retry#LifecycleStep", {

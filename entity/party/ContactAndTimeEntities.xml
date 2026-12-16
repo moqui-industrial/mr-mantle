@@ -19,11 +19,11 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <entity entity-name="ContactProjection" package="mantle.party.contact" cache="never">
         <description>A projected CardDAV address book (mantle.party.ContactDavServices; CX-SYNC, impl-sales P5, F29), the contacts
-            counterpart of mantle.work.calendar.CalendarProjection: a read-only collection, collectionId projected-{projectionId},
+            counterpart of mantle.work.calendar.CalendarProjection: a read-only collection, collectionId projected-{contactProjectionId},
             whose cards are the parties its owner's service answers (ownerServiceName, implementing
             mantle.party.ContactDavServices.define#ProjectionOwner) as the user, computed per request; no ContactBook row is
             copied. A device's write is refused. Seeded by the owner's component; disabled Y leaves it out.</description>
-        <field name="projectionId" type="id" is-pk="true"/>
+        <field name="contactProjectionId" type="id" is-pk="true"/>
         <field name="title" type="text-medium"/>
         <field name="description" type="text-medium"/>
         <field name="ownerServiceName" type="text-medium"/>

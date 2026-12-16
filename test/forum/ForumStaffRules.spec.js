@@ -234,7 +234,7 @@ feature("SEC-PFS-98: GET tags counts at most 50 topics of a tag, and says when t
             normalizedName: "fsrcrowded",
             revision: 1,
             createdDate: ec.user.nowTimestamp
-        }).tagId
+        }).forumTagId
         for (let i = 0; i < 51; i++) {
             const rootCommEventId = lib.make("mantle.party.communication.CommunicationEvent", {
                 communicationEventTypeId: "Message",
@@ -242,7 +242,7 @@ feature("SEC-PFS-98: GET tags counts at most 50 topics of a tag, and says when t
                 entryDate: ec.user.nowTimestamp
             }).communicationEventId
             lib.make("mantle.forum.ForumTopic", {rootCommEventId, siteId: SITE, kindCode: "category", contactListId: ids.general, revision: 1, nextOrdinal: 2})
-            lib.make("mantle.forum.ForumTopicTag", {rootCommEventId, tagId, siteId: SITE})
+            lib.make("mantle.forum.ForumTopicTag", {rootCommEventId, forumTagId: tagId, siteId: SITE})
         }
         const found = op(null, "findTags", {query: "fsrcrowded"})
         return {tag: (found.tagList || []).find(row => row.tagId == tagId)}
@@ -250,6 +250,28 @@ feature("SEC-PFS-98: GET tags counts at most 50 topics of a tag, and says when t
     then({tag}) {
         tag.topicCountMore == true
         tag.topicCount <= 50
+    }
+})
+feature("K3: a tag's key is forumTagId on its row, and the API still takes and answers tagId", {
+    when() {
+        const stored = op("FSR_OWNER", "storeTag", {name: "fsrkeyed", reason: "K3", operationId: operationId()})
+        const name = lib.row("mantle.forum.ForumTag", {forumTagId: stored.tagId})?.name
+        const changed = op("FSR_OWNER", "storeTag", {
+            tagId: stored.tagId,
+            name: "fsrkeyed-two",
+            expectedRevision: 1,
+            reason: "K3",
+            operationId: operationId()
+        })
+        const listed = (op(null, "findTags", {query: "fsrkeyed"}).tagList || []).map(row => row.tagId)
+        return {stored, name, changed, listed}
+    },
+    then({stored, name, changed, listed}) {
+        stored.tagId != null
+        stored.forumTagId == null
+        name == "fsrkeyed"
+        changed.tagId == stored.tagId
+        listed == [stored.tagId]
     }
 })
 feature("SEC-PFS-104: a bulk review decision answers each item's failure as the authority's envelope does", {
@@ -336,7 +358,7 @@ feature("SEC-PFS-92: a draft is a member's, within the post's length and the mem
         const old = Array.from(
             ec.entity.find("mantle.forum.ForumDraft").condition({siteId: SITE, partyId: "FSR_BEN"}).disableAuthz().list()
         )[0]
-        lib.set("mantle.forum.ForumDraft", {draftId: old.draftId}, {
+        lib.set("mantle.forum.ForumDraft", {forumDraftId: old.forumDraftId}, {
             updatedDate: new Date(ec.user.timestampMillis(ec.user.nowTimestamp) - 2 * 86400000)
         })
         // 0 keeps every draft; 1 removes the one untouched for two days
@@ -384,7 +406,7 @@ feature("SEC-PFS-93: the dispatcher takes each site's oldest pending run in turn
         const at = ec.user.timestampMillis(ec.user.nowTimestamp)
         const run = (siteId, n, createdDate) =>
             lib.make("mantle.forum.ForumJobRun", {
-                runId: siteId + "_" + n,
+                forumJobRunId: siteId + "_" + n,
                 siteId,
                 jobTypeCode: "op-rebuild-counters",
                 statusId: "FjrPending",
@@ -399,9 +421,9 @@ feature("SEC-PFS-93: the dispatcher takes each site's oldest pending run in turn
         run("FSR_QUIET", 0, new Date(at))
         const taken = lib.privileged(() => forum().fairRuns(50)).map(row => row.siteId)
         for (const row of Array.from(
-            ec.entity.find("mantle.forum.ForumJobRun").condition("runId", "like", "FSR_%").disableAuthz().list()
+            ec.entity.find("mantle.forum.ForumJobRun").condition("forumJobRunId", "like", "FSR_%").disableAuthz().list()
         ))
-            lib.set("mantle.forum.ForumJobRun", {runId: row.runId}, {statusId: "FjrComplete"})
+            lib.set("mantle.forum.ForumJobRun", {forumJobRunId: row.forumJobRunId}, {statusId: "FjrComplete"})
         return {taken}
     },
     then({taken}) {

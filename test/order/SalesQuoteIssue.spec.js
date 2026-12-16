@@ -86,7 +86,7 @@ feature("a send issues the quote at its revision with its PDF; a file, a note an
             operationKey: key("send")
         })
         attempt(sent.issueId)
-        const issue = one("mantle.sales.quote.SalesQuoteIssue", {issueId: sent.issueId})
+        const issue = one("mantle.sales.quote.SalesQuoteIssue", {salesQuoteIssueId: sent.issueId})
         const content = one("mantle.order.OrderContent", {orderContentId: issue.orderContentId})
         const pdf = system(() => ec.resource.getLocationReference(issue.contentLocation).getExists())
         const states = Object.fromEntries(deliveries(sent.issueId).map(row => [row.recipientPartyId, row.stateEnumId]))
@@ -151,7 +151,7 @@ feature("a second send retries only the failed recipient and keeps the one issue
         })
         attempt(third.issueId)
         // a change to the stored file after issue reaches no send: the issued bytes are kept apart
-        const issue = one("mantle.sales.quote.SalesQuoteIssue", {issueId: third.issueId})
+        const issue = one("mantle.sales.quote.SalesQuoteIssue", {salesQuoteIssueId: third.issueId})
         system(() => ec.resource.getLocationReference(issue.contentLocation).putBytes(new Uint8Array([102, 111, 114, 103, 101, 100])))
         const issued = system(() => ec.resource.digestBytes(
             ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuoteIssues.js").issuedPdf(issue)))
@@ -227,7 +227,7 @@ feature("revise ends the issue and keeps its PDF; the revised quote is issued an
         })
         const reproposed = as(f.users.rep, quoteService + "propose#Quote", {orderId, orderRevision: revision(orderId)})
         const resent = as(f.users.rep, "send#Quote", {orderId, orderRevision: revision(orderId), operationKey: key("resent")})
-        const ended = one("mantle.sales.quote.SalesQuoteIssue", {issueId: firstIssue})
+        const ended = one("mantle.sales.quote.SalesQuoteIssue", {salesQuoteIssueId: firstIssue})
         const pdfKept = system(() => ec.resource.getLocationReference(ended.contentLocation).getExists())
         // a line changed under the issue (the native order entry, outside Sales) ends it: a later revision
         const item = one("mantle.order.OrderItem", {orderId, itemTypeEnumId: "ItemProduct"})
@@ -292,7 +292,7 @@ feature(
             // reminders: none while the organization has no reminder days, one once it has
             system(() =>
                 fx.call("update#mantle.sales.quote.SalesQuoteIssue", {
-                    issueId: sent.issueId,
+                    salesQuoteIssueId: sent.issueId,
                     issuedDate: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000)
                 })
             )

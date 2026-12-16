@@ -139,7 +139,7 @@ feature("a site moderator who may not view a private repository does not moderat
         const read = username => lib.op(username, SITE, "getReview", {reviewId: flagged.reviewId})
         return {
             flagged,
-            item: lib.row("mantle.forum.ForumReviewItem", {reviewId: flagged.reviewId}),
+            item: lib.row("mantle.forum.ForumReviewItem", {forumReviewItemId: flagged.reviewId}),
             moderator: read("RTX_MOD"),
             moderatorTopic: refusal("RTX_MOD", "getTopic", {rootCommEventId: root}),
             owner: read("RTX_OWNER")
@@ -148,7 +148,7 @@ feature("a site moderator who may not view a private repository does not moderat
     then({flagged, item, moderator, moderatorTopic, owner}) {
         flagged.state == "pending"
         // the item is in the scope's category: the private group's own
-        item.contactListId == lib.row("mantle.smithy.SmithyGroup", {groupId: ids.privateGroup}).contactListId
+        item.contactListId == lib.row("mantle.smithy.SmithyGroup", {smithyGroupId: ids.privateGroup}).contactListId
         moderator.kind == "Unauthorized"
         moderatorTopic == "NotFound"
         owner.post.title == "Inside"

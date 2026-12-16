@@ -890,7 +890,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="ProductCatalogImportKind" package="mantle.product" use="configuration">
         <description>Import adapters registered by owning domains. Every adapter must validate and store through a guarded Mantle service.</description>
-        <field name="kindId" type="id" is-pk="true"/>
+        <field name="catalogImportKindId" type="id" is-pk="true"/>
         <field name="description" type="text-medium"/>
         <field name="permissionId" type="id"/>
         <field name="readPermissionId" type="id"/>
@@ -922,7 +922,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductPriceList" package="mantle.product">
-        <field name="priceListId" type="id" is-pk="true"/>
+        <field name="productPriceListId" type="id" is-pk="true"/>
         <field name="listName" type="text-medium" enable-audit-log="true"/>
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="direction" type="text-short" enable-audit-log="true"/>
@@ -943,7 +943,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="ProductPriceListParty" package="mantle.product">
         <description>Each role belongs to the complete price list version. Change roles by creating a successor.</description>
-        <field name="priceListId" type="id" is-pk="true"/>
+        <field name="productPriceListId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true" enable-audit-log="true"/>
         <field name="roleTypeId" type="id" is-pk="true" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
@@ -951,7 +951,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
         <index name="PRICE_LIST_ROLE" unique="true">
-            <index-field name="priceListId"/><index-field name="roleTypeId"/>
+            <index-field name="productPriceListId"/><index-field name="roleTypeId"/>
         </index>
         <index name="PRICE_LISTS_BY_PARTY">
             <index-field name="partyId"/><index-field name="roleTypeId"/>
@@ -959,8 +959,8 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductPriceRule" package="mantle.product">
-        <field name="priceRuleId" type="id" is-pk="true"/>
-        <field name="priceListId" type="id" enable-audit-log="true"/>
+        <field name="productPriceRuleId" type="id" is-pk="true"/>
+        <field name="productPriceListId" type="id" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer" enable-audit-log="true"/>
         <field name="selector" type="text-short" enable-audit-log="true"/>
         <field name="productId" type="id" enable-audit-log="true"/>
@@ -991,7 +991,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <field name="defaultPriceListId" type="id" enable-audit-log="true"/>
+        <field name="defaultProductPriceListId" type="id" enable-audit-log="true"/>
         <field name="defaultCurrencyUomId" type="id" enable-audit-log="true"/>
         <field name="defaultPurposeEnumId" type="id" enable-audit-log="true"/>
         <field name="roundingIncrement" type="number-decimal" enable-audit-log="true"/>

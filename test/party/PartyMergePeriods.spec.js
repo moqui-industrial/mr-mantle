@@ -254,24 +254,24 @@ feature("a price list keeps its counterparty through a merge, published or not, 
         const P = "mantle.product.ProductPriceList"
         for (const state of ["draft", "published"]) {
             const priceListId = "PMP_" + state
-            call("create#" + P, {priceListId, organizationPartyId: org, direction: "sales", state: "draft", fromDate: now})
+            call("create#" + P, {productPriceListId: priceListId, organizationPartyId: org, direction: "sales", state: "draft", fromDate: now})
             call("create#" + P + "Party", {
-                priceListId,
+                productPriceListId: priceListId,
                 partyId: parties.fromPartyId,
                 roleTypeId: "Customer",
                 changeReason: "First customer"
             })
-            call("update#" + P, {priceListId, state})
+            call("update#" + P, {productPriceListId: priceListId, state})
         }
-        const key = {priceListId: "PMP_published", partyId: parties.fromPartyId, roleTypeId: "Customer"}
+        const key = {productPriceListId: "PMP_published", partyId: parties.fromPartyId, roleTypeId: "Customer"}
         const removed = refused("delete#" + P + "Party", key)
         const added = refused("create#" + P + "Party", {...key, roleTypeId: "Vendor"})
         const error = merge(parties)
         const rows = Array.from(
             ec.entity
                 .find(P + "Party")
-                .condition("priceListId", "in", ["PMP_draft", "PMP_published"])
-                .orderBy("priceListId")
+                .condition("productPriceListId", "in", ["PMP_draft", "PMP_published"])
+                .orderBy("productPriceListId")
                 .list()
         )
         return {removed, added, error, rows}

@@ -312,7 +312,7 @@ along with this software (see the LICENSE.md file). If not, see
             authorization), the restocking fee rule and its cap, and the instructions the customer gets. The most specific
             policy whose conditions hold applies (category, then customer group, then store, then the default); two published
             rows with the same conditions over the same dates are refused. A row replacing another names it
-            (previousPolicyId). Saved by mantle.order.ReturnPolicyServices.save#Policy.</description>
+            (previousReturnPolicyId). Saved by mantle.order.ReturnPolicyServices.save#Policy.</description>
         <field name="returnPolicyId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="policyName" type="text-medium" enable-audit-log="true"/>
@@ -339,7 +339,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="restockFeePercent" type="number-decimal" enable-audit-log="true"/>
         <field name="restockFeeCap" type="currency-amount" enable-audit-log="true"/>
         <field name="instructions" type="text-long" enable-audit-log="true"/>
-        <field name="previousPolicyId" type="id"/>
+        <field name="previousReturnPolicyId" type="id"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>

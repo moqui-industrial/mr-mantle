@@ -300,10 +300,11 @@ function postingRequest(op) {
     }
 }
 // Authorization and the historical posting lookup precede this call. Keep each preview, its domain
-// locks, its first-use checks and its result shape. A committed projection still serves older readers.
+// locks, its first-use checks and its result shape. A committed projection still serves older readers. The preview's id
+// is op.previewId: each preview entity names its key for itself (K3).
 function confirmPosting(op, preview, recalculate, post, errors) {
     const outcome = receipts.confirm(
-        {...postingRequest(op), previewId: preview.previewId, fingerprint: op.fingerprint},
+        {...postingRequest(op), previewId: op.previewId, fingerprint: op.fingerprint},
         {
             authorized: () => preview.userId === ec.user.userId && preview.organizationPartyId === op.organizationPartyId,
             lockPreview: () => ({

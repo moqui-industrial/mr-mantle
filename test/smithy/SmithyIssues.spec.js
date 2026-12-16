@@ -221,12 +221,12 @@ feature("a first post is held: the issue is its author's and its moderators' unt
         lib.run("mantle.forum.DeliveryWorkerServices.dispatch#Outbox", {})
         const box = lib.row("mantle.forum.ForumOutbox", {communicationEventId: mention.postId, eventTypeCode: "post"})
         before.told = Array.from(
-            ec.entity.find("mantle.forum.ForumDelivery").condition("outboxId", box.outboxId).disableAuthz().list()
+            ec.entity.find("mantle.forum.ForumDelivery").condition("forumOutboxId", box.forumOutboxId).disableAuthz().list()
         ).map(row => row.partyId)
         const item = lib.row("mantle.forum.ForumReviewItem", {siteId: SITE, targetTypeCode: "post", targetId: held.rootCommEventId})
         const decide = username =>
             lib.op(username, SITE, "decideReview", {
-                reviewId: item.reviewId,
+                reviewId: item.forumReviewItemId,
                 decision: "approved",
                 reason: "Fine",
                 expectedRevision: Number(item.revision)
@@ -245,7 +245,7 @@ feature("a first post is held: the issue is its author's and its moderators' unt
         before.listed == 0
         before.mine == 1
         // the review item is in the scope's category, and a Maintainer is no moderator of it
-        item.contactListId == lib.row("mantle.smithy.SmithyGroup", {groupId: ids.groupId}).contactListId
+        item.contactListId == lib.row("mantle.smithy.SmithyGroup", {smithyGroupId: ids.groupId}).contactListId
         item.reasonEnumId == "FrrFirstPost"
         byMaintainer.kind == "Unauthorized"
         byOwner.state == "approved"
@@ -326,7 +326,7 @@ feature("an edit is counted and ruled as a new post is; an archived repository a
         const posted = lib.comment("SMI_STRANGER", SITE, root, "Plain at first")
         const edit = body => lib.op("SMI_STRANGER", SITE, "updatePost", {postId: posted.postId, body, expectedRevision: 1})
         lib.make("mantle.forum.ForumRule", {
-            ruleId: "SMI_HOLD",
+            forumRuleId: "SMI_HOLD",
             siteId: SITE,
             ruleTypeEnumId: "FrtWord",
             pattern: "smiholdword",
@@ -372,7 +372,7 @@ feature("an edit is counted and ruled as a new post is; an archived repository a
 feature("a label and a milestone are their repository's: a sibling of the same project neither lists nor changes them", {
     when() {
         // a second repository of the group that shares the first one's project
-        lib.set("mantle.smithy.SmithyGroup", {groupId: ids.groupId}, {workEffortId: ids.projectId})
+        lib.set("mantle.smithy.SmithyGroup", {smithyGroupId: ids.groupId}, {workEffortId: ids.projectId})
         const sibling = lib.createRepository(lib.OPERATOR, {
             siteId: SITE,
             groupId: ids.groupId,

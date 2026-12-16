@@ -2,7 +2,7 @@
 // registered connectors, their messages with safe summaries, retry with the message's identity, and ChannelImport's batches
 // through the same connector path as the API's intake. (Feeds and channel health, P14, are in a module of their own.)
 //
-// A binding is a SystemMessageRemote with the store (productStoreId) and a registered connector (storeConnectorId, a
+// A binding is a SystemMessageRemote with the store (productStoreId) and a registered connector (storeChannelConnectorId, a
 // StoreChannelConnector row with a handler in `connectors` below) with its mapping version and typed parameters. Its
 // transport, authentication and credentials are the operator's, set in the System tools: no service here takes, changes or
 // returns them; a binding says only whether credentials are set. A new binding starts with its intake stopped, and is enabled
@@ -139,14 +139,14 @@ const unavailable = (kind, id) => denied("RECORD_UNAVAILABLE", kind + " " + (id 
 function bindingOf(remote) {
     const connection = remote ? one(EDI_CONNECTION, {systemMessageRemoteId: remote.systemMessageRemoteId}) : null
     const productStoreId = remote?.productStoreId || connection?.productStoreId || null
-    const connectorId = remote?.storeConnectorId || (connection ? "EdiX12" : null)
+    const connectorId = remote?.storeChannelConnectorId || (connection ? "EdiX12" : null)
     return {remote, connection, productStoreId, connectorId, handler: connectors[connectorId] || null}
 }
 // The bindings of the user's stores (or one of them): remotes with a store and a connector, and EDI partners' remotes.
 function storeBindings(s, storeIds) {
     if (!storeIds.length) return []
     const remotes = Array.from(
-        find(REMOTE).condition("productStoreId", "in", storeIds).condition("storeConnectorId", "is-not-null", null).list()
+        find(REMOTE).condition("productStoreId", "in", storeIds).condition("storeChannelConnectorId", "is-not-null", null).list()
     )
     const ediIds = rowsIn(EDI_CONNECTION, "productStoreId", storeIds).map(row => row.systemMessageRemoteId)
     const have = new Set(remotes.map(row => row.systemMessageRemoteId))
@@ -179,7 +179,7 @@ function messageIn(s, systemMessageId) {
     return {message, binding: b}
 }
 const registered = connectorId => {
-    const row = connectorId ? one(CONNECTOR, {connectorId}) : null
+    const row = connectorId ? one(CONNECTOR, {storeChannelConnectorId: connectorId}) : null
     return row && row.disabled !== "Y" && connectors[connectorId] ? row : null
 }
 function credentialsSet(remote) {
@@ -345,7 +345,7 @@ function healthOf(b, facts, enabled, credentials) {
 function bindingRow(b) {
     const remote = b.remote
     const facts = bindingFacts(b)
-    const registry = one(CONNECTOR, {connectorId: b.connectorId})
+    const registry = one(CONNECTOR, {storeChannelConnectorId: b.connectorId})
     // an EDI partner is enabled when its connection is (the EDI administrator's); another binding unless its intake is stopped
     const enabled = b.handler?.managed ? !!b.connection : remote.storeDisabled !== "Y" && registry?.disabled !== "Y"
     const credentials = b.handler?.managed ? true : credentialsSet(remote)
@@ -398,8 +398,8 @@ function findStoreIntegrations(p) {
 // The connectors a store's channel operator may bind (registered, enabled, with a handler, not the EDI administrator's).
 function connectorOptions() {
     return Array.from(find(CONNECTOR).orderBy("description").list())
-        .filter(row => row.disabled !== "Y" && connectors[row.connectorId] && !connectors[row.connectorId].managed)
-        .map(row => ({value: row.connectorId, label: row.description || row.connectorId}))
+        .filter(row => row.disabled !== "Y" && connectors[row.storeChannelConnectorId] && !connectors[row.storeChannelConnectorId].managed)
+        .map(row => ({value: row.storeChannelConnectorId, label: row.description || row.storeChannelConnectorId}))
 }
 
 // get#StoreIntegration: one binding with its mapping fields and, for an EDI partner, its rejected and quarantined transactions.
@@ -520,7 +520,7 @@ function storeStoreIntegration(p) {
         const created = call("create#" + REMOTE, {
             description,
             productStoreId: store.productStoreId,
-            storeConnectorId: p.connectorId,
+            storeChannelConnectorId: p.connectorId,
             systemMessageTypeId: registry.systemMessageTypeId,
             storeMappingVersion: version,
             storeMappingJson: JSON.stringify(values),

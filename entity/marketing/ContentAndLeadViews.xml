@@ -31,12 +31,12 @@ along with this software (see the LICENSE.md file). If not, see
         selected (a rule, a campaign, the state, a joined lead), for Marketing's own records, never Sales'. -->
     <view-entity entity-name="MarketingLeadCaptureCount" package="mantle.marketing.lead">
         <member-entity entity-alias="CAP" entity-name="mantle.marketing.lead.MarketingLeadCapture"/>
-        <alias name="leadRuleId" entity-alias="CAP"/>
+        <alias name="marketingLeadRuleId" entity-alias="CAP"/>
         <alias name="organizationPartyId" entity-alias="CAP"/>
-        <alias name="publicationId" entity-alias="CAP"/>
+        <alias name="formPublicationId" entity-alias="CAP"/>
         <alias name="marketingCampaignId" entity-alias="CAP"/>
         <alias name="statusId" entity-alias="CAP"/>
         <alias name="duplicate" entity-alias="CAP"/>
-        <alias name="captureCount" entity-alias="CAP" field="leadCaptureId" function="count" type="number-integer"/>
+        <alias name="captureCount" entity-alias="CAP" field="marketingLeadCaptureId" function="count" type="number-integer"/>
     </view-entity>
 </entities>

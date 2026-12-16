@@ -174,7 +174,7 @@ function claimGuestPurchases(shop, partyId) {
 // only cart it has, with no account, no relationship, no role but Customer, and no order but that cart's. A party staff
 // merged with a guest (a customer of the organization's own, another account's, a colleague's) is never claimed by email.
 function anonymousGuest(guestPartyId, checkout) {
-    const cart = one("mantle.order.StoreCartAccess", {cartAccessId: checkout.cartAccessId})
+    const cart = one("mantle.order.StoreCartAccess", {storeCartAccessId: checkout.storeCartAccessId})
     if (!ownership.matches(cart, checkout) || cart.guestPartyId !== guestPartyId || cart.orderId !== checkout.orderId) return false
     if (find("mantle.order.StoreCartAccess", {guestPartyId}).count() !== 1) return false
     if (find("mantle.order.StoreCartAccess", {customerPartyId: guestPartyId}).count() > 0) return false
@@ -698,7 +698,7 @@ function contractsOf(paymentMethodId) {
     const shopContracts = rows("mantle.product.subscription.StoreRecurringContract", {paymentMethodId})
         .filter(row => ["ScsActive", "ScsPastDue"].includes(row.stateEnumId) && row.autoRenew === "Y")
         .map(row => ({
-            contractId: row.contractId,
+            contractId: row.storeRecurringContractId,
             orderId: row.baseOrderId || null,
             name: (one("mantle.product.Product", {productId: row.productId})?.productName || row.productId) + " subscription"
         }))
@@ -824,9 +824,9 @@ function endPaymentMethod(p) {
     // customer to choose another card (ChangeMethod), never charging the ended one;
     // the contract's revision moves on, so a form shown before the change is refused as stale (Shop F114)
     for (const contract of contracts.filter(row => row.contractId)) {
-        const row = one("mantle.product.subscription.StoreRecurringContract", {contractId: contract.contractId})
+        const row = one("mantle.product.subscription.StoreRecurringContract", {storeRecurringContractId: contract.contractId})
         call("update#mantle.product.subscription.StoreRecurringContract", {
-            contractId: contract.contractId,
+            storeRecurringContractId: contract.contractId,
             consentDate: null,
             consentMethodId: null,
             consentEndedReason: "METHOD_ENDED",

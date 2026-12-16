@@ -53,13 +53,13 @@ spec({
         // a quote declined after a revision; the withdrawn quote was never issued (withdraw#Quote of a proposed quote no issue
         // stood for): no issue tells it, its never being placed and not declined does
         make("mantle.sales.quote.SalesQuoteIssue", {
-            issueId: "STLBL_I1",
+            salesQuoteIssueId: "STLBL_I1",
             orderId: ids.declined,
             endReasonEnumId: "SqeRevised",
             endedDate: past
         })
         make("mantle.sales.quote.SalesQuoteIssue", {
-            issueId: "STLBL_I2",
+            salesQuoteIssueId: "STLBL_I2",
             orderId: ids.declined,
             endReasonEnumId: "SqeDeclined",
             endedDate: new Date()

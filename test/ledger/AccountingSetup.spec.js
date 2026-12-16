@@ -17,7 +17,7 @@ const noticeRows = key =>
         Object.assign(helper().lib.map(notice), {
             invoiceIds: rows("mantle.account.invoice.DunningNoticeInvoice", {
                 dunningRunId: notice.dunningRunId,
-                noticeSeqId: notice.noticeSeqId
+                dunningNoticeSeqId: notice.dunningNoticeSeqId
             })
                 .map(row => row.invoiceId)
                 .sort()

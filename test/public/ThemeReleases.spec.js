@@ -121,14 +121,14 @@ function packageFiles(heading) {
 // A new theme of a store with a draft of these files, as Commerce P5's editors write one (Themes.putDraftFiles).
 function draft(productStoreId, files) {
     return system(() => {
-        const themeId = call("create#mantle.public.PublicTheme", {productStoreId, name: "Spec", draftRevision: 0}).themeId
-        call("update#mantle.public.PublicTheme", {themeId, packageRoot: "dbresource://mantle/public/theme/" + themeId})
-        themes().putDraftFiles(one("mantle.public.PublicTheme", {themeId}), files, "spec")
+        const themeId = call("create#mantle.public.PublicTheme", {productStoreId, name: "Spec", draftRevision: 0}).publicThemeId
+        call("update#mantle.public.PublicTheme", {publicThemeId: themeId, packageRoot: "dbresource://mantle/public/theme/" + themeId})
+        themes().putDraftFiles(one("mantle.public.PublicTheme", {publicThemeId: themeId}), files, "spec")
         return themeId
     })
 }
 const change = (themeId, files) =>
-    system(() => themes().putDraftFiles(one("mantle.public.PublicTheme", {themeId}), files, "spec"))
+    system(() => themes().putDraftFiles(one("mantle.public.PublicTheme", {publicThemeId: themeId}), files, "spec"))
 
 spec({
     setupSpec() {
@@ -240,8 +240,8 @@ feature("publish pins the files and advances the revision and generation; restor
             expectedActiveRevision: 0
         })
         const afterFirst = generation()
-        const release = one("mantle.public.PublicThemeRelease", {releaseId: first.releaseId})
-        const pinned = list("mantle.public.PublicThemeReleaseFile", {releaseId: first.releaseId})
+        const release = one("mantle.public.PublicThemeRelease", {publicThemeReleaseId: first.releaseId})
+        const pinned = list("mantle.public.PublicThemeReleaseFile", {publicThemeReleaseId: first.releaseId})
         change(state.themeId, {
             "templates/home.json": JSON.stringify({sections: {main: {type: "main", settings: {heading: "Second"}}}})
         })
@@ -504,7 +504,7 @@ feature("a release's image is read by digest, immutable; a release published bef
         // as publish pinned before: the digest of the image's base64 text
         system(() =>
             call("update#mantle.public.PublicThemeReleaseFile", {
-                releaseId,
+                publicThemeReleaseId: releaseId,
                 filePath: "assets/hero.png",
                 digest: ec.resource.digestText(png, "sha256")
             })

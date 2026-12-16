@@ -504,8 +504,8 @@ const associationKinds = {
     CakForm: {
         name: "Form",
         organization: sourceId => {
-            const publication = one("mantle.party.FormPublication", {publicationId: sourceId})
-            return publication ? {owner: publication.organizationPartyId, label: publication.publicationId} : null
+            const publication = one("mantle.party.FormPublication", {formPublicationId: sourceId})
+            return publication ? {owner: publication.organizationPartyId, label: publication.formPublicationId} : null
         }
     },
     CakEvent: {

@@ -241,7 +241,7 @@ function getFeedbackForm(p) {
     template.policies = cases
         .currentRows(POLICY, {organizationPartyId: form.ownerPartyId})
         .filter(row => row.formId === form.formId)
-        .map(row => row.feedbackPolicyId)
+        .map(row => row.feedbackDeliveryPolicyId)
     return {form: template}
 }
 
@@ -255,11 +255,11 @@ function saveInvitationPolicy(p) {
         const current = policyAt(organizationPartyId)
         if (!current) denied("POLICY_UNAVAILABLE", "The organization invites no feedback")
         call("update#" + POLICY, {
-            feedbackPolicyId: current.feedbackPolicyId,
+            feedbackDeliveryPolicyId: current.feedbackDeliveryPolicyId,
             thruDate: now(),
             thruDate_changeReason: text(p.changeReason)
         })
-        return {feedbackPolicyId: current.feedbackPolicyId, ended: true}
+        return {feedbackPolicyId: current.feedbackDeliveryPolicyId, ended: true}
     }
     p = lib.keepUnsent(p, policyAt(organizationPartyId, p.fromDate || now()), [
         "formId",
@@ -309,7 +309,9 @@ function saveInvitationPolicy(p) {
         followUpDays: intIn(p.followUpDays, 1, 30, 2, "The follow-up days"),
         changeReason: text(p.changeReason)
     }
-    const feedbackPolicyId = cases.startRow(POLICY, "feedbackPolicyId", {organizationPartyId}, values, {fromDate: p.fromDate})
+    const feedbackPolicyId = cases.startRow(POLICY, "feedbackDeliveryPolicyId", {organizationPartyId}, values, {
+        fromDate: p.fromDate
+    })
     return {feedbackPolicyId}
 }
 
@@ -406,11 +408,11 @@ function createInvitation(p) {
     const resolution = episode ? episode.caseSlaEpisodeId : String(ms(request.lastUpdatedStamp) || nowMs())
     const invitationKey = "case:" + requestId + (policy.frequencyEnumId === "FdfPerResolution" ? ":resolution:" + resolution : "")
     const earlier = one(INVITATION, {invitationKey})
-    if (earlier) return {created: false, reason: "ALREADY_INVITED", invitationId: earlier.invitationId}
+    if (earlier) return {created: false, reason: "ALREADY_INVITED", invitationId: earlier.formInvitationId}
     const publicationId = publications.publicationFor(organizationPartyId, policy.formId, PUBLICATION_PURPOSE, L("Case feedback"))
     const scheduledMs = nowMs() + Number(policy.delayMinutes || 0) * 60000
     const invitationId = call("create#" + INVITATION, {
-        publicationId,
+        formPublicationId: publicationId,
         formId: policy.formId,
         organizationPartyId,
         partyId: customerPartyId,
@@ -420,7 +422,7 @@ function createInvitation(p) {
         contextRecordId: episode ? episode.caseSlaEpisodeId : requestId,
         recordEntityName: REQUEST,
         recordId: requestId,
-        policyId: policy.feedbackPolicyId,
+        policyId: policy.feedbackDeliveryPolicyId,
         invitationKey,
         statusEnumId: "FinScheduled",
         scheduledDate: stamp(scheduledMs),
@@ -428,7 +430,7 @@ function createInvitation(p) {
         reminderCount: 0,
         attemptCount: 0,
         createdDate: now()
-    }).invitationId
+    }).formInvitationId
     return {created: true, invitationId}
 }
 // The address the invitation is sent from: the organization's email, else its first shared mailbox, else no-reply at the
@@ -454,7 +456,7 @@ const encode = value =>
 const SOURCE = "MdsrcFormInvitation"
 function queueMail(invitation, sendNumber, reminder) {
     const queued = call("mantle.party.MessageServices.queue#Delivery", {
-        eventKey: "FormInvitation:" + invitation.invitationId + ":" + sendNumber,
+        eventKey: "FormInvitation:" + invitation.formInvitationId + ":" + sendNumber,
         sourceEnumId: SOURCE,
         recipientPartyId: invitation.contactPartyId || invitation.partyId,
         toAddress: invitation.emailAddress,
@@ -462,9 +464,9 @@ function queueMail(invitation, sendNumber, reminder) {
         organizationPartyId: invitation.organizationPartyId,
         transactional: true,
         recordEntityName: INVITATION,
-        recordId: invitation.invitationId,
+        recordId: invitation.formInvitationId,
         inTransaction: true,
-        bodyParameters: {invitationId: invitation.invitationId, sendNumber: Number(sendNumber), reminder: !!reminder}
+        bodyParameters: {invitationId: invitation.formInvitationId, sendNumber: Number(sendNumber), reminder: !!reminder}
     })
     ec.service
         .special()
@@ -478,19 +480,19 @@ function queueMail(invitation, sendNumber, reminder) {
 // the invitation's earlier ones (one link in force), and the message from the organization, which no stored message keeps (its
 // token is the link).
 function buildMessage(p) {
-    const delivery = one("mantle.party.MessageDelivery", {deliveryId: p.deliveryId})
+    const delivery = one("mantle.party.MessageDelivery", {messageDeliveryId: p.deliveryId})
     const queued = lib.json(delivery?.parametersJson, {}) || {}
-    const invitation = queued.invitationId ? one(INVITATION, {invitationId: queued.invitationId}) : null
+    const invitation = queued.invitationId ? one(INVITATION, {formInvitationId: queued.invitationId}) : null
     if (!invitation) return {suppress: "The invitation is gone"}
     if (invitation.formResponseId || invitation.statusEnumId !== "FinSent")
         return {suppress: "The invitation is " + (invitation.formResponseId ? "answered" : "no longer open")}
     if (Number(ms(invitation.expireDate)) <= nowMs()) return {suppress: "The invitation expired"}
     if (Number(invitation.reminderCount || 0) !== Number(queued.sendNumber ?? 0))
         return {suppress: "A later send of the invitation replaced this one"}
-    externalAccess().revokeActive(RECORD_TYPE, invitation.invitationId, SCOPE)
+    externalAccess().revokeActive(RECORD_TYPE, invitation.formInvitationId, SCOPE)
     const issued = externalAccess().create({
         recordType: RECORD_TYPE,
-        recordId: invitation.invitationId,
+        recordId: invitation.formInvitationId,
         scopes: SCOPE,
         thruDate: invitation.expireDate
     })
@@ -535,7 +537,7 @@ const hasSupportSite = organizationPartyId =>
 // send#Invitation: one invitation, locked, in the job's new transaction: a scheduled one due is sent (a case reopened since
 // is not), a sent one due a reminder is reminded; anything else is left as it is, so a rerun sends nothing twice.
 function sendInvitation(p) {
-    const invitation = find(INVITATION, {invitationId: p.invitationId}).forUpdate(true).one()
+    const invitation = find(INVITATION, {formInvitationId: p.invitationId}).forUpdate(true).one()
     if (!invitation) return {done: "missing"}
     const at = nowMs()
     const reminder = invitation.statusEnumId === "FinSent"
@@ -573,7 +575,7 @@ function sendInvitation(p) {
     // the link is made by each attempt of the mail; no site to open it: tried again on the next runs
     if (!hasSupportSite(invitation.organizationPartyId))
         return notSent(L("The organization has no published site with the Support app"))
-    const policy = one(POLICY, {feedbackPolicyId: invitation.policyId})
+    const policy = one(POLICY, {feedbackDeliveryPolicyId: invitation.policyId})
     const reminders = Number(invitation.reminderCount || 0) + (reminder ? 1 : 0)
     const nextMs = at + Number(policy?.reminderDays || 3) * dayMs
     set({
@@ -592,7 +594,7 @@ function sendInvitation(p) {
 // expire#Invitation: one sent, unanswered invitation past its expiry, locked in the job's new transaction, marked expired;
 // anything else is left as it is.
 function expireInvitation(p) {
-    const invitation = find(INVITATION, {invitationId: p.invitationId}).forUpdate(true).one()
+    const invitation = find(INVITATION, {formInvitationId: p.invitationId}).forUpdate(true).one()
     if (!invitation || invitation.statusEnumId !== "FinSent" || Number(ms(invitation.expireDate)) > nowMs())
         return {done: "notDue"}
     invitation.set("statusEnumId", "FinExpired")
@@ -608,8 +610,8 @@ function sendInvitations(p) {
     const scope = listOf(p.invitationIds)
     const due = (status, dateField) => {
         let query = find(INVITATION, {statusEnumId: status}).condition(dateField, "less-equals", now())
-        if (scope.length) query = query.condition("invitationId", "in", scope)
-        return Array.from(query.orderBy(dateField).limit(limit).list()).map(row => row.invitationId)
+        if (scope.length) query = query.condition("formInvitationId", "in", scope)
+        return Array.from(query.orderBy(dateField).limit(limit).list()).map(row => row.formInvitationId)
     }
     const counts = {sent: 0, reminded: 0, expired: 0, suppressed: 0, failed: 0}
     const failedList = []
@@ -639,7 +641,7 @@ function sendInvitations(p) {
     }
     // the sent ones past their expiry, unanswered
     let expiring = find(INVITATION, {statusEnumId: "FinSent"}).condition("expireDate", "less-equals", now())
-    if (scope.length) expiring = expiring.condition("invitationId", "in", scope)
+    if (scope.length) expiring = expiring.condition("formInvitationId", "in", scope)
     for (const row of Array.from(expiring.limit(limit).list())) {
         ec.message.pushErrors()
         try {
@@ -647,16 +649,16 @@ function sendInvitations(p) {
                 ec.service
                     .sync()
                     .name("mantle.request.CaseFeedbackServices.expire#Invitation")
-                    .parameters({invitationId: row.invitationId})
+                    .parameters({invitationId: row.formInvitationId})
                     .requireNewTransaction(true)
                     .disableAuthz()
                     .call() || {}
             if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
             if (out.done === "expired") counts.expired++
         } catch (error) {
-            ec.logger.error("Feedback invitation " + row.invitationId + " was not marked expired: " + error.message)
+            ec.logger.error("Feedback invitation " + row.formInvitationId + " was not marked expired: " + error.message)
             counts.failed++
-            failedList.push({invitationId: row.invitationId, message: error.message})
+            failedList.push({invitationId: row.formInvitationId, message: error.message})
         } finally {
             ec.message.clearErrors()
             ec.message.popErrors()
@@ -692,7 +694,7 @@ function invitationFor(p) {
     const organizationPartyId = served(p.siteId)
     if (blank(p.token)) unavailable()
     const checked = externalAccess().check({token: p.token, scope: SCOPE, recordType: RECORD_TYPE, organizationPartyId})
-    const invitation = one(INVITATION, {invitationId: checked.recordId})
+    const invitation = one(INVITATION, {formInvitationId: checked.recordId})
     if (!invitation) unavailable()
     return invitation
 }
@@ -766,7 +768,7 @@ function valuesOf(value) {
 function submitCaseFeedback(p) {
     throttle()
     const found = invitationFor(p)
-    const invitation = find(INVITATION, {invitationId: found.invitationId}).forUpdate(true).one()
+    const invitation = find(INVITATION, {formInvitationId: found.formInvitationId}).forUpdate(true).one()
     if (invitation.formResponseId) return {receipt: receiptOf(invitation), alreadyApplied: true}
     const checked = templates.checkValues(invitation.formId, valuesOf(p.values), "customer", null, false)
     if (!checked.valid) fail("Unprocessable", checked.errors.map(error => error.message).join("; "))
@@ -786,7 +788,7 @@ function submitCaseFeedback(p) {
     invitation.set("statusEnumId", "FinResponded")
     invitation.set("nextReminderDate", null)
     invitation.update()
-    const policy = one(POLICY, {feedbackPolicyId: invitation.policyId})
+    const policy = one(POLICY, {feedbackDeliveryPolicyId: invitation.policyId})
     if (score != null && policy?.lowScoreThreshold != null && score <= Number(policy.lowScoreThreshold))
         followUp(invitation, score, policy, rating)
     return {receipt: receiptOf(invitation), alreadyApplied: false}
@@ -812,7 +814,7 @@ function followUp(invitation, score, policy, rating) {
         policy.followUpTeamPartyId || cases.queueOf(request?.requestCategoryId)?.queue?.responsibleTeamPartyId || null
     const managers = managersOf(teamPartyId)
     const followUpId = call("create#" + FOLLOW_UP, {
-        invitationId: invitation.invitationId,
+        formInvitationId: invitation.formInvitationId,
         formResponseId: invitation.formResponseId,
         requestId: invitation.recordId,
         organizationPartyId: invitation.organizationPartyId,
@@ -828,7 +830,7 @@ function followUp(invitation, score, policy, rating) {
         ),
         statusEnumId: "FfsOpen",
         createdDate: now()
-    }).followUpId
+    }).feedbackFollowUpId
     try {
         const partyIds = managers.length ? managers : cases.teamMembers(teamPartyId).map(row => row.fromPartyId)
         const userIds = partyIds.length
@@ -861,7 +863,7 @@ function followUp(invitation, score, policy, rating) {
 // record#FeedbackFollowUp: the follow-up's assignee, due date, action, note and state, by a service manager, or an agent of
 // its team; the response is never changed.
 function recordFollowUp(p) {
-    const row = blank(p.followUpId) ? null : find(FOLLOW_UP, {followUpId: p.followUpId}).forUpdate(true).one()
+    const row = blank(p.followUpId) ? null : find(FOLLOW_UP, {feedbackFollowUpId: p.followUpId}).forUpdate(true).one()
     if (!row) denied("RECORD_UNAVAILABLE", "Follow-up " + (p.followUpId || "") + " is not available")
     try {
         cases.requireOrganization(row.organizationPartyId)
@@ -905,7 +907,7 @@ function recordFollowUp(p) {
     }
     for (const [name, value] of Object.entries(changes)) row.set(name, value)
     row.update()
-    return {followUpId: row.followUpId}
+    return {followUpId: row.feedbackFollowUpId}
 }
 
 // ===== the Support app's readiness =====

@@ -758,7 +758,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>policy.account(organizationPartyId, migrationGlAccountId, openingStamp)</script>
             <if condition="setupRun">
                 <entity-find-count entity-name="mantle.account.invoice.Invoice" count-field="openItemCount" disable-authz="true">
-                    <econdition field-name="openingSetupRunId" from="setupRun.setupRunId"/>
+                    <econdition field-name="openingSetupRunId" from="setupRun.accountingSetupRunId"/>
                 </entity-find-count>
                 <if condition="openItemCount &gt; 0 &amp;&amp; (openingDay !== policy.calendarDateText(setupRun.openingDate)
                         || migrationGlAccountId !== setupRun.migrationGlAccountId)">
@@ -778,14 +778,14 @@ along with this software (see the LICENSE.md file). If not, see
                                 sourcePartyId:(initialized ? sourcePartyId : null), openingDate:openingDay,
                                 migrationGlAccountId:migrationGlAccountId, runVersion:1, createdByUserId:ec.user.userId,
                                 createdDate:ec.user.nowTimestamp}"/>
-                    <set field="setupRunId" from="createdRun.setupRunId"/>
+                    <set field="setupRunId" from="createdRun.accountingSetupRunId"/>
                     <set field="runVersion" from="1"/>
                 </then>
                 <else>
-                    <set field="setupRunId" from="setupRun.setupRunId"/>
+                    <set field="setupRunId" from="setupRun.accountingSetupRunId"/>
                     <set field="runVersion" from="Number(setupRun.runVersion || 0) + 1"/>
                     <service-call name="update#mantle.ledger.config.AccountingSetupRun" disable-authz="true"
-                            in-map="{setupRunId:setupRunId, openingDate:openingDay, migrationGlAccountId:migrationGlAccountId,
+                            in-map="{accountingSetupRunId:setupRunId, openingDate:openingDay, migrationGlAccountId:migrationGlAccountId,
                                 runVersion:runVersion}"/>
                 </else>
             </if>
@@ -797,12 +797,12 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="balances != null">
                 <entity-find entity-name="mantle.ledger.config.AccountingSetupBalance" list="oldLines" disable-authz="true">
-                    <econdition field-name="setupRunId"/>
+                    <econdition field-name="accountingSetupRunId" from="setupRunId"/>
                     <order-by field-name="glAccountId"/>
                 </entity-find>
                 <iterate list="oldLines" entry="oldLine">
                     <service-call name="delete#mantle.ledger.config.AccountingSetupBalance" disable-authz="true"
-                            in-map="{setupRunId:setupRunId, glAccountId:oldLine.glAccountId}"/>
+                            in-map="{accountingSetupRunId:setupRunId, glAccountId:oldLine.glAccountId}"/>
                 </iterate>
                 <set field="savedAccounts" from="[]"/>
                 <iterate list="balances" entry="line">
@@ -813,7 +813,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <script>savedAccounts.push(checked.glAccountId)</script>
                     <if condition="!checked.empty">
                         <service-call name="create#mantle.ledger.config.AccountingSetupBalance" disable-authz="true"
-                                in-map="{setupRunId:setupRunId, glAccountId:checked.glAccountId,
+                                in-map="{accountingSetupRunId:setupRunId, glAccountId:checked.glAccountId,
                                     debitAmount:checked.debitAmount, creditAmount:checked.creditAmount}"/>
                     </if>
                 </iterate>
@@ -822,18 +822,18 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="checked" from="activation.execute('balanceLine', Object.assign({line:balanceLine}, lineContext))"/>
                 <entity-find-one entity-name="mantle.ledger.config.AccountingSetupBalance" value-field="oldLine"
                         for-update="true" disable-authz="true">
-                    <field-map field-name="setupRunId"/>
+                    <field-map field-name="accountingSetupRunId" from="setupRunId"/>
                     <field-map field-name="glAccountId" from="checked.glAccountId"/>
                 </entity-find-one>
                 <if condition="checked.empty">
                     <then>
                         <if condition="oldLine">
                             <service-call name="delete#mantle.ledger.config.AccountingSetupBalance" disable-authz="true"
-                                    in-map="{setupRunId:setupRunId, glAccountId:checked.glAccountId}"/>
+                                    in-map="{accountingSetupRunId:setupRunId, glAccountId:checked.glAccountId}"/>
                         </if>
                     </then>
                     <else>
-                        <set field="lineValues" from="{setupRunId:setupRunId, glAccountId:checked.glAccountId,
+                        <set field="lineValues" from="{accountingSetupRunId:setupRunId, glAccountId:checked.glAccountId,
                                 debitAmount:checked.debitAmount, creditAmount:checked.creditAmount}"/>
                         <if condition="oldLine">
                             <then>
@@ -1052,7 +1052,7 @@ along with this software (see the LICENSE.md file). If not, see
                         invoiceDate:activation.dayStamp(documentDay, organizationPartyId), dueDate:activation.dayStamp(dueDay, organizationPartyId),
                         currencyUomId:currencyUomId, referenceNumber:documentNumber,
                         description:(description || 'Opening balance ' + documentNumber),
-                        openingSetupRunId:setupRun.setupRunId}"/>
+                        openingSetupRunId:setupRun.accountingSetupRunId}"/>
             <set field="invoiceId" from="created.invoiceId"/>
             <!-- booked on the opening day, so its posting is dated then; a bill carries its importer's approval -->
             <service-call name="update#mantle.account.invoice.Invoice" disable-authz="true"
@@ -1087,7 +1087,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="${refusal}"/>
             </if>
             <service-call name="update#mantle.ledger.config.AccountingSetupRun" disable-authz="true"
-                    in-map="{setupRunId:setupRun.setupRunId, runVersion:Number(setupRun.runVersion || 0) + 1}"/>
+                    in-map="{accountingSetupRunId:setupRun.accountingSetupRunId, runVersion:Number(setupRun.runVersion || 0) + 1}"/>
             <set field="result" value="created"/>
         </actions>
     </service>
@@ -1152,7 +1152,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!setupRun">
                 <return error="true" message="SETUP_RUN_REQUIRED: Save the setup basis first"/>
             </if>
-            <set field="setupRunId" from="setupRun.setupRunId"/>
+            <set field="setupRunId" from="setupRun.accountingSetupRunId"/>
             <!-- a retry with the same key answers the first result, before any other check -->
             <set field="operation" from="policy.lib.operation(context, 'AccountingActivation', organizationPartyId,
                     {setupRunId:setupRunId, runVersion:Number(runVersion)}, false)"/>
@@ -1208,7 +1208,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </if>
             <service-call name="update#mantle.ledger.config.AccountingSetupRun" disable-authz="true"
-                    in-map="{setupRunId:setupRunId, statusId:'AsrActivated', activatedAcctgTransId:acctgTransId,
+                    in-map="{accountingSetupRunId:setupRunId, statusId:'AsrActivated', activatedAcctgTransId:acctgTransId,
                         activatedDate:ec.user.nowTimestamp, activatedByUserId:ec.user.userId}"/>
             <set field="statusId" value="AsrActivated"/>
             <set field="alreadyActivated" from="false"/>

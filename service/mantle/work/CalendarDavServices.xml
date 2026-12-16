@@ -200,9 +200,9 @@ along with this software (see the LICENSE.md file). If not, see
                 return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0')
             }
             const projectionId = String(collectionId).startsWith('projected-') ? String(collectionId).substring(10) : ''
-            const row = projectionId ? ec.entity.find('mantle.work.calendar.CalendarProjection').condition('projectionId', projectionId).disableAuthz().one() : null
+            const row = projectionId ? ec.entity.find('mantle.work.calendar.CalendarProjection').condition('calendarProjectionId', projectionId).disableAuthz().one() : null
             if (row == null || row.disabled === 'Y' || !row.ownerServiceName) return
-            projection = {projectionId: row.projectionId, title: row.title, description: row.description ?? null, sequenceNum: row.sequenceNum ?? null}
+            projection = {projectionId: row.calendarProjectionId, title: row.title, description: row.description ?? null, sequenceNum: row.sequenceNum ?? null}
             let out = null
             ec.message.pushErrors()
             try {
@@ -255,14 +255,14 @@ along with this software (see the LICENSE.md file). If not, see
             }
             // the projected collections (P12): each whose owner admits the user, read only
             if (!collectionId || String(collectionId).startsWith('projected-')) {
-                const projections = Array.from(ec.entity.find('mantle.work.calendar.CalendarProjection').orderBy(['sequenceNum', 'projectionId']).disableAuthz().list())
-                        .filter((row) => row.disabled !== 'Y' && (!collectionId || collectionId === `projected-${row.projectionId}`))
+                const projections = Array.from(ec.entity.find('mantle.work.calendar.CalendarProjection').orderBy(['sequenceNum', 'calendarProjectionId']).disableAuthz().list())
+                        .filter((row) => row.disabled !== 'Y' && (!collectionId || collectionId === `projected-${row.calendarProjectionId}`))
                 let extra = order + 1
                 for (const row of projections) {
-                    const found = ec.service.sync().name('mantle.work.CalendarDavServices.get#ProjectionObjects').parameters({collectionId: `projected-${row.projectionId}`}).call()
+                    const found = ec.service.sync().name('mantle.work.CalendarDavServices.get#ProjectionObjects').parameters({collectionId: `projected-${row.calendarProjectionId}`}).call()
                     if (!found?.admitted) continue
                     extra++
-                    collectionList.push({collectionId: `projected-${row.projectionId}`, name: ec.l10n.localize(row.title || row.projectionId),
+                    collectionList.push({collectionId: `projected-${row.calendarProjectionId}`, name: ec.l10n.localize(row.title || row.calendarProjectionId),
                         description: row.description ? ec.l10n.localize(row.description) : null, order: extra, components: 'VEVENT', ctag: found.ctag, readOnly: true})
                 }
             }

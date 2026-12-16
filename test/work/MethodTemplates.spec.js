@@ -303,7 +303,7 @@ feature("a BOM consumes at the second operation; validation names a cycle and an
             })
             return invoke(S + "validate#BomDraft", {productBomId: engineer.sub.productBomId})
         })
-        const lineRow = one("mantle.product.bom.ProductBomItem", {bomItemId: engineer.line.bomItemId})
+        const lineRow = one("mantle.product.bom.ProductBomItem", {productBomItemId: engineer.line.bomItemId})
         return {engineer, first, sub, cycle, scheduled, overlap, lineRow, secondOp: ops[1].workEffortId}
     },
     then({engineer, first, sub, cycle, scheduled, overlap, lineRow, secondOp}) {
@@ -347,7 +347,7 @@ feature("a clone copies the released method as drafts; CSV imports apply the goo
             const line = list("mantle.product.bom.ProductBomItem", {productBomId: originalId})[0]
             invoke(S + "store#BomItem", {
                 productBomId: originalId,
-                bomItemId: line.bomItemId,
+                bomItemId: line.productBomItemId,
                 quantity: 5,
                 changeReason: "Adjust draft"
             })

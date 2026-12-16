@@ -89,7 +89,7 @@ function registrationsOf(context) {
     const byId = new Map()
     for (const field of ["attendeePartyId", "buyerPartyId"])
         for (const row of rows("mantle.work.registration.EventRegistration", {[field]: context.partyId}))
-            byId.set(row.registrationId, row)
+            byId.set(row.eventRegistrationId, row)
     const places = Array.from(byId.values())
     const offers = Object.fromEntries(
         rowsIn(
@@ -112,21 +112,20 @@ function submissionsOf(context) {
     if (context.submissions) return context.submissions
     const found = rows("mantle.party.FormSubmission", {partyId: context.partyId})
     const publications = Object.fromEntries(
-        rowsIn("mantle.party.FormPublication", "publicationId", unique(found.map(row => row.publicationId)), {}).map(row => [
-            row.publicationId,
-            row
-        ])
+        rowsIn("mantle.party.FormPublication", "formPublicationId", unique(found.map(row => row.formPublicationId)), {}).map(
+            row => [row.formPublicationId, row]
+        )
     )
     context.submissions = found
         .filter(row => {
-            const publication = publications[row.publicationId]
+            const publication = publications[row.formPublicationId]
             return (
                 publication &&
                 marketingPurposes.includes(publication.purposeEnumId) &&
                 context.covers(publication.organizationPartyId)
             )
         })
-        .map(row => ({submission: row, publication: publications[row.publicationId]}))
+        .map(row => ({submission: row, publication: publications[row.formPublicationId]}))
         .sort((a, b) => (lib.ms(b.submission.submittedDate) ?? 0) - (lib.ms(a.submission.submittedDate) ?? 0))
     return context.submissions
 }
@@ -214,9 +213,11 @@ function memberships(context) {
 function sends(context) {
     const found = recipientsOf(context).slice(0, rowLimit)
     const deliveries = Object.fromEntries(
-        rowsIn("mantle.party.MessageDelivery", "deliveryId", unique(found.map(({recipient}) => recipient.messageDeliveryId))).map(
-            row => [row.deliveryId, row]
-        )
+        rowsIn(
+            "mantle.party.MessageDelivery",
+            "messageDeliveryId",
+            unique(found.map(({recipient}) => recipient.messageDeliveryId))
+        ).map(row => [row.messageDeliveryId, row])
     )
     return found.map(({recipient, send}) => {
         const delivery = deliveries[recipient.messageDeliveryId]
@@ -262,8 +263,8 @@ function submissions(context) {
         .slice(0, rowLimit)
         .map(({submission, publication}) => ({
             formSubmissionId: submission.formSubmissionId,
-            publicationId: publication.publicationId,
-            title: publication.titleText || publication.description || publication.publicationId,
+            publicationId: publication.formPublicationId,
+            title: publication.titleText || publication.description || publication.formPublicationId,
             purposeText: enumText(publication.purposeEnumId),
             organizationName: organizationName(publication.organizationPartyId),
             submittedDateText: dateText(submission.submittedDate)
@@ -274,19 +275,19 @@ function registrations(context) {
     const attended = new Set(
         rowsIn(
             "mantle.work.registration.EventAttendance",
-            "registrationId",
-            found.map(({registration}) => registration.registrationId)
-        ).map(row => row.registrationId)
+            "eventRegistrationId",
+            found.map(({registration}) => registration.eventRegistrationId)
+        ).map(row => row.eventRegistrationId)
     )
     return found.map(({registration, offer}) => ({
-        registrationId: registration.registrationId,
+        registrationId: registration.eventRegistrationId,
         title: offer.publicTitle || offer.eventRegistrationOfferId,
         whenText: dateText(offer.occurrenceStart),
         organizationName: organizationName(offer.organizationPartyId),
         roleText: registration.attendeePartyId === context.partyId ? "Attendee" : "Buyer",
         statusText: statusText(registration.statusId),
-        attended: attended.has(registration.registrationId),
-        attendedText: attended.has(registration.registrationId) ? "Checked in" : ""
+        attended: attended.has(registration.eventRegistrationId),
+        attendedText: attended.has(registration.eventRegistrationId) ? "Checked in" : ""
     }))
 }
 function promotionUse(context) {

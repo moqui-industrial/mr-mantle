@@ -40,7 +40,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- A rate a provider proposed (refresh#Rates); it is active only when a finance user accepts it (store#Rate). -->
     <entity entity-name="CurrencyRateProposal" package="mantle.ledger.config" cache="never">
-        <field name="rateProposalId" type="id" is-pk="true"/>
+        <field name="currencyRateProposalId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="uomId" type="id"/>
         <field name="toUomId" type="id"/>
@@ -79,7 +79,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="CurrencyRateImport" package="mantle.ledger.config" cache="never">
-        <field name="importId" type="id" is-pk="true"/>
+        <field name="currencyRateImportId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="userId" type="id"/>
         <field name="submittedDate" type="date-time"/>
@@ -619,7 +619,7 @@ along with this software (see the LICENSE.md file). If not, see
             migration clearing account the opening items and balances post against, and its version, which each change
             to its basis, balances or open items raises. Activation posts the opening balances once and records the
             transaction; an activated run is not changed again.</description>
-        <field name="setupRunId" type="id" is-pk="true"/>
+        <field name="accountingSetupRunId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="sourcePartyId" type="id" enable-audit-log="true">
@@ -672,7 +672,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A line of a setup run's opening trial balance: an account's debit or credit balance on the opening
             day, in the base currency. A line on a receivable or payable control account is carried by the open items,
             and activation posts it against the migration clearing account.</description>
-        <field name="setupRunId" type="id" is-pk="true"/>
+        <field name="accountingSetupRunId" type="id" is-pk="true"/>
         <field name="glAccountId" type="id" is-pk="true"/>
         <field name="debitAmount" type="currency-amount" enable-audit-log="true"/>
         <field name="creditAmount" type="currency-amount" enable-audit-log="true"/>

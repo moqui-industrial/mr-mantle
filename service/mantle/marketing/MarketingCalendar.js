@@ -285,10 +285,10 @@ const calendarSources = [
                     )
                     item.stateText = publishMs <= ms(ec.user.nowTimestamp) ? L("Published") : L("Scheduled")
                     items.push(item)
-                } else if (link.contentKindEnumId === "CckSitePage" && link.sitePageId) {
-                    const page = one("mantle.public.PublicSitePage", {sitePageId: link.sitePageId})
+                } else if (link.contentKindEnumId === "CckSitePage" && link.publicSitePageId) {
+                    const page = one("mantle.public.PublicSitePage", {publicSitePageId: link.publicSitePageId})
                     if (!page) continue
-                    const name = L("Landing page") + ": " + (page.title || page.routePath || page.sitePageId)
+                    const name = L("Landing page") + ": " + (page.title || page.routePath || page.publicSitePageId)
                     const liveMs = page.versionName ? ms(page.fromDate) : null
                     if (between(liveMs, range)) {
                         const item = allDayItem(fields(name, "live"), dayOf(liveMs), dayOf(liveMs))

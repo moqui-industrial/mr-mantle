@@ -253,7 +253,7 @@ feature("changed operation requests and stale previews are refused", {
         const stale = native("JournalServices.get#Preview", {acctgTransId: draft, previewId: before.previewId})
         const expiry = native("JournalServices.preview#Entry", {acctgTransId: draft})
         lib().call("update#mantle.ledger.transaction.JournalPreview", {
-            previewId: expiry.previewId,
+            journalPreviewId: expiry.previewId,
             expireDate: new Date(Number(ec.user.nowTimestamp) - 1000).toISOString(),
         })
         const expired = native("JournalServices.get#Preview", {acctgTransId: draft, previewId: expiry.previewId})
@@ -1969,7 +1969,7 @@ feature("draft documents, journal previews, corrections and deletes go through t
         native("JournalServices.delete#TemplateLine", {
             organizationPartyId: org,
             acctgTransTemplateId: templateId,
-            entrySeqId: templateLine.entrySeqId,
+            entrySeqId: templateLine.templateEntrySeqId,
             lastUpdatedStamp: templateLine.lastUpdatedStamp,
         })
         const templateLinesLeft = lib().rows("mantle.ledger.transaction.AcctgTransTemplateEntry", {

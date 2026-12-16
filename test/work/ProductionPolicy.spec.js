@@ -544,3 +544,50 @@ feature("correct a scheduled classification and inherit it in a later partial ed
         after.history[0].productionReasonId != upcoming.productionReasonId
     }
 })
+
+feature("a run on a routing without the BOM line's consuming operation is refused, naming the line", {
+    when() {
+        // a second released routing of the plant, with an operation of its own: not the one the BOM line is consumed at
+        const otherRoutingId = as("ppl_method", () => {
+            const route = call(R + "store#Routing", {
+                organizationPartyId: org,
+                workEffortName: "Other routing",
+                changeReason: "Spec"
+            })
+            const routeId = route.routing.workEffortId
+            call(R + "store#RoutingOperation", {
+                workEffortId: routeId,
+                workEffortName: "Pack",
+                sequenceNum: 10,
+                estimatedWorkTime: 2,
+                timeUomId: "TF_min",
+                methodBatchQuantity: 1,
+                methodQuantityUomId: "OTH_ea",
+                methodWorkCenterId: plant,
+                changeReason: "Spec operation"
+            })
+            const routing = call(R + "get#RoutingDetail", {workEffortId: routeId})
+            methods().release(R + "release#RoutingDraft", {
+                workEffortId: routeId,
+                expectedRevision: routing.expectedRevision,
+                changeReason: "Spec"
+            })
+            return routeId
+        })
+        const created = run("ppl_planner", P + "create#ProductionOrder", {
+            operationKey: key(),
+            organizationPartyId: org,
+            productId: "PPL_FIN",
+            quantity: 1,
+            facilityId: plant,
+            routingWorkEffortId: otherRoutingId
+        })
+        const bomLine = rows("mantle.product.bom.ProductBomItem", {productId: "PPL_RM"}).find(row => row.operationWorkEffortId)
+        return {created, bomLine, otherRoutingId}
+    },
+    then({created, bomLine, otherRoutingId}) {
+        created.error.includes("METHOD_INVALID")
+        // the explosion row's line id (K3: the line is a ProductBomItem, its row still answers bomItemId)
+        created.error.includes("BOM line " + bomLine.productBomItemId + "'s operation is not in routing " + otherRoutingId)
+    }
+})

@@ -575,7 +575,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="paymentId" type="id" is-pk="true"/>
         <field name="invoiceId" type="id"/>
         <field name="siteId" type="id"/>
-        <field name="capabilityId" type="id"/>
+        <field name="externalAccessCapabilityId" type="id"/>
         <field name="contactPartyId" type="id"/>
         <field name="returnKeyDigest" type="text-medium"/>
         <field name="createdDate" type="date-time"/>
@@ -587,8 +587,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="purposeEnumId" type="id"><description>PaymentAttemptPurpose: PapInvoice (Billing, also when empty),
             PapShopCheckout, PapShopRenewal, PapEventRegistration.</description></field>
         <field name="orderId" type="id"/>
-        <field name="checkoutId" type="id"/>
-        <field name="occurrenceId" type="id"/>
+        <field name="storeCheckoutId" type="id"/>
+        <field name="storeRenewalOccurrenceId" type="id"/>
         <field name="productStoreId" type="id"/>
         <field name="snapshotHash" type="text-medium"><description>The hash of what the attempt charges (the caller's
             frozen snapshot).</description></field>
@@ -609,7 +609,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PORTAL_PAY_OPEN"><index-field name="settledDate"/><index-field name="createdDate"/></index>
         <index name="PORTAL_PAY_PURPOSE"><index-field name="purposeEnumId"/><index-field name="settledDate"/>
             <index-field name="nextCheckDate"/></index>
-        <index name="PORTAL_PAY_CHECKOUT"><index-field name="checkoutId"/></index>
+        <index name="PORTAL_PAY_CHECKOUT"><index-field name="storeCheckoutId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Payment Attempt Purpose" enumTypeId="PaymentAttemptPurpose"/>
             <moqui.basic.Enumeration description="Invoice payment (Billing)" enumId="PapInvoice" enumTypeId="PaymentAttemptPurpose" sequenceNum="1"/>
@@ -652,7 +652,7 @@ along with this software (see the LICENSE.md file). If not, see
             unapplication, gateway action, refund or internal transfer (previewKindEnumId), or a settlement draft. The
             request is what confirming plans again, the payload what the user reviewed, and the result what confirming
             returned; a retry with the same operation key answers the result.</description>
-        <field name="previewId" type="id" is-pk="true"/>
+        <field name="paymentReviewId" type="id" is-pk="true"/>
         <field name="previewKindEnumId" type="id"/>
         <field name="statusId" type="id"/>
         <field name="organizationPartyId" type="id"/>

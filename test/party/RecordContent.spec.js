@@ -287,7 +287,7 @@ feature("an organization's retention dates each protected use; what is past its 
             audience: "internal"}, ORG).contentUseId
         const eca = ec.artifactExecution.disableEntityEca()
         try {
-            call("create#mantle.sales.quote.SalesQuoteIssue", {issueId: "RC_HELD_ISSUE", contentUseId: heldUse})
+            call("create#mantle.sales.quote.SalesQuoteIssue", {salesQuoteIssueId: "RC_HELD_ISSUE", contentUseId: heldUse})
         } finally {
             if (!eca) ec.artifactExecution.enableEntityEca()
         }

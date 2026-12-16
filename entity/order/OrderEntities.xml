@@ -345,8 +345,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="externalItemSeqId" type="id"/>
         <field name="fromAssetId" type="id"><description>Order for a particular Asset, not just any associated with the Product.</description></field>
         <field name="productPriceId" type="id" enable-audit-log="true"/>
-        <field name="priceListId" type="id" enable-audit-log="true"/>
-        <field name="priceRuleId" type="id" enable-audit-log="true"/>
+        <field name="productPriceListId" type="id" enable-audit-log="true"/>
+        <field name="productPriceRuleId" type="id" enable-audit-log="true"/>
         <field name="productCategoryId" type="id"/>
         <field name="isPromo" type="text-indicator"/>
         <field name="promoQuantity" type="number-decimal"><description>For promo items. The quantity of the parent order item
@@ -699,7 +699,7 @@ along with this software (see the LICENSE.md file). If not, see
       last shopper activity and the expiry it extends, and retirement (revokedDate with its reason, and the cart a merge
       moved it into). merge#Parties moves customerPartyId and guestPartyId with the party; nothing moves a cart on an email
       address.</description>
-    <field name="cartAccessId" type="id" is-pk="true"/>
+    <field name="storeCartAccessId" type="id" is-pk="true"/>
     <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
     <field name="orderId" type="id" create-only="true"/>
     <field name="siteId" type="id"/>
@@ -721,7 +721,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="rotatedDate" type="date-time"/>
     <field name="revokedDate" type="date-time"/>
     <field name="revokeReasonEnumId" type="id"/>
-    <field name="mergedToCartAccessId" type="id"/>
+    <field name="mergedToStoreCartAccessId" type="id"/>
     <field name="createdDate" type="date-time"/>
     <relationship type="one" title="Organization" related="mantle.party.Party">
         <key-map field-name="organizationPartyId" related="partyId"/></relationship>
@@ -737,7 +737,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="StoreCartRevokeReason" related="moqui.basic.Enumeration">
       <key-map field-name="revokeReasonEnumId" related="enumId"/>
     </relationship>
-    <index name="ST_CART_ACCESS_ORG"><index-field name="organizationPartyId"/><index-field name="cartAccessId"/></index>
+    <index name="ST_CART_ACCESS_ORG"><index-field name="organizationPartyId"/><index-field name="storeCartAccessId"/></index>
     <index name="STORE_CART_DIGEST" unique="true">
       <index-field name="capabilityDigest"/>
     </index>
@@ -774,9 +774,9 @@ along with this software (see the LICENSE.md file). If not, see
       attempt, the return reference's key digest (the narrow capability a provider's return and a refreshed frontend use),
       the placement's intent and outcome, and the guest's order capability. One unresolved submission per frozen
       revision.</description>
-    <field name="checkoutId" type="id" is-pk="true"/>
+    <field name="storeCheckoutId" type="id" is-pk="true"/>
     <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
-    <field name="cartAccessId" type="id" create-only="true"/>
+    <field name="storeCartAccessId" type="id" create-only="true"/>
     <field name="orderId" type="id" create-only="true"/>
     <field name="siteId" type="id"/>
     <field name="appMountId" type="id"/>
@@ -842,9 +842,9 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="StoreCheckout" related="moqui.basic.StatusItem">
       <key-map field-name="statusId"/>
     </relationship>
-    <index name="ST_CHECKOUT_ORG"><index-field name="organizationPartyId"/><index-field name="checkoutId"/></index>
+    <index name="ST_CHECKOUT_ORG"><index-field name="organizationPartyId"/><index-field name="storeCheckoutId"/></index>
     <index name="STORE_CHECKOUT_CART">
-      <index-field name="cartAccessId"/>
+      <index-field name="storeCartAccessId"/>
       <index-field name="statusId"/>
     </index>
     <index name="STORE_CHECKOUT_ORDER">
@@ -905,14 +905,14 @@ along with this software (see the LICENSE.md file). If not, see
             quote response's private draft (state draft) and the receipt of what was submitted (state submitted), an
             acknowledgement's or a drop-ship delivery report's receipt. A repeat of the operation, or a second submission
             of the same revision, answers its receipt.</description>
-        <field name="responseId" type="id" is-pk="true"/>
+        <field name="supplierPortalResponseId" type="id" is-pk="true"/>
         <field name="orderId" type="id"/>
         <field name="responseKind" type="id"><description>QuoteResponse, OrderAcknowledgement or DeliveryReport</description></field>
         <field name="recordRevision" type="number-integer"><description>The quote's RFQ revision (its time in
             milliseconds), or the purchase order's orderRevision, the response answers</description></field>
         <field name="state" type="id"><description>draft or submitted</description></field>
         <field name="operationId" type="id"/>
-        <field name="capabilityId" type="id"/>
+        <field name="externalAccessCapabilityId" type="id"/>
         <field name="contactPartyId" type="id"><description>The signed-in contact's party, for a response with no
             token</description></field>
         <field name="supplierPartyId" type="id"/>

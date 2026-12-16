@@ -43,8 +43,8 @@ kit => {
         })
         if (repo.agreementEnumId && repo.agreementEnumId !== "SmaInherit") return of(repo, null)
         // changed: a group's row as it was just written, which the chain read before does not have
-        for (const read of (repo.groupId && core.groupChain(repo.groupId)) || []) {
-            const group = changed && changed.groupId === read.groupId ? changed : read
+        for (const read of (repo.smithyGroupId && core.groupChain(repo.smithyGroupId)) || []) {
+            const group = changed && changed.smithyGroupId === read.smithyGroupId ? changed : read
             if (group.agreementEnumId && group.agreementEnumId !== "SmaInherit") return of(group, group.groupPath)
         }
         return {required: false, path: DEFAULT_PATH, inheritedFromPath: null}
@@ -1001,7 +1001,7 @@ kit => {
             return {r, row: r.repo, entity: M + "SmithyRepository", key: {repositoryId: r.repo.repositoryId}}
         }
         const r = core.group(p.groupId, p.siteId)
-        return {r, row: r.group, entity: M + "SmithyGroup", key: {groupId: r.group.groupId}}
+        return {r, row: r.group, entity: M + "SmithyGroup", key: {smithyGroupId: r.group.smithyGroupId}}
     }
     methods.getAgreement = p => {
         const {r, row} = settingOf(p)
@@ -1101,7 +1101,7 @@ kit => {
         )
         const required = p.repositoryId
             ? effective(row).required
-            : effectiveOfGroup([row].concat((core.groupChain(row.groupId) || []).slice(1))).required
+            : effectiveOfGroup([row].concat((core.groupChain(row.smithyGroupId) || []).slice(1))).required
         return {effective: required ? "required" : "off", changedRuleCount, revision: before + 1}
     }
 

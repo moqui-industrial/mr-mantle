@@ -90,7 +90,7 @@ const key = () => prefix + "-" + Math.random().toString(36).slice(2, 12)
 const generation = () => Number(one("mantle.public.PublicSite", {siteId: ids.site}).generation || 0)
 // the live page as a visitor reads it (SiteServices' input map)
 const live = input => run(null, SS + "get#SitePage", {input: Object.assign({siteId: ids.site}, input)})
-const page = sitePageId => one("mantle.public.PublicSitePage", {sitePageId})
+const page = sitePageId => one("mantle.public.PublicSitePage", {publicSitePageId: sitePageId})
 const publish = (username, sitePageId, extra = {}) =>
     run(username, SS + "publish#SitePage", {
         input: Object.assign(
@@ -195,7 +195,7 @@ feature("the Forum's guidelines page binds and reads by its role as before, and 
                 .one()
         )
         const listed = run(users.designer, T + "find#SitePages", {siteId: ids.site})
-        const edit = run(users.designer, T + "store#SitePage", {sitePageId: row.sitePageId, title: "Changed"})
+        const edit = run(users.designer, T + "store#SitePage", {sitePageId: row.publicSitePageId, title: "Changed"})
         const role = run(users.designer, T + "store#SitePage", {
             siteId: ids.site,
             title: "About",
@@ -209,9 +209,9 @@ feature("the Forum's guidelines page binds and reads by its role as before, and 
         bound.result.revision == 1
         read.result.page.body.includes("Be kind")
         read.result.page.pageRole == "guidelines"
-        !!row.sitePageId
+        !!row.publicSitePageId
         row.appMountId == null
-        !listed.pages.some(p => p.sitePageId == row.sitePageId)
+        !listed.pages.some(p => p.sitePageId == row.publicSitePageId)
         code(edit) == "RECORD_UNAVAILABLE"
         code(role) == "ROLE_RESERVED"
     }
@@ -378,7 +378,7 @@ feature(
             const waiting = live({pageRole: "returns"})
             const due = () =>
                 system(() =>
-                    call("update#mantle.public.PublicSitePage", {sitePageId: state.pageId, scheduledFromDate: Date.now() - 1000})
+                    call("update#mantle.public.PublicSitePage", {publicSitePageId: state.pageId, scheduledFromDate: Date.now() - 1000})
                 )
             due()
             const before = generation()
@@ -617,11 +617,11 @@ feature("a scheduled redirect whose author can no longer sign in fails at its da
             operationKey: key()
         })
         const account = disabled => system(() => call("update#moqui.security.UserAccount", {userId: users.publisher, disabled}))
-        system(() => call("update#mantle.public.PublicSiteRedirect", {redirectId: saved.redirectId, fromDate: Date.now() - 1000}))
+        system(() => call("update#mantle.public.PublicSiteRedirect", {publicSiteRedirectId: saved.redirectId, fromDate: Date.now() - 1000}))
         account("Y")
         const job = run("john.doe", T + "run#ScheduledSitePublications", {})
         account("N")
-        const failed = one("mantle.public.PublicSiteRedirect", {redirectId: saved.redirectId})
+        const failed = one("mantle.public.PublicSiteRedirect", {publicSiteRedirectId: saved.redirectId})
         // its from date has passed: published again it is live from now
         const again = run(users.publisher, T + "publish#SiteNavigation", {
             siteId: ids.site,
@@ -630,9 +630,12 @@ feature("a scheduled redirect whose author can no longer sign in fails at its da
             operationKey: key()
         })
         const resolved = run(null, SS + "resolve#SiteRedirect", {input: {siteId: ids.site, path: "/old-d"}})
-        return {scheduled, job, failed, again, resolved}
+        return {saved, scheduled, job, failed, again, resolved}
     },
     then(r) {
+        // the parameter and the answer keep redirectId; the row is keyed by publicSiteRedirectId (K3)
+        r.failed.publicSiteRedirectId == r.saved.redirectId
+        r.again.redirectId == r.saved.redirectId
         r.scheduled.state == "scheduled"
         r.job.error == ""
         r.failed.publicationStateEnumId == "SpsFailed"
@@ -650,7 +653,7 @@ feature(
             const version = (fromDate, thruDate, publicationStateEnumId = "SpsScheduled") =>
                 system(() =>
                     make("mantle.public.PublicSiteNavigationVersion", {
-                        navigationId: state.navigationId,
+                        publicSiteNavigationId: state.navigationId,
                         fromDate,
                         thruDate,
                         draftRevision: 4,
@@ -682,7 +685,7 @@ feature(
             })
             system(() =>
                 call("update#mantle.public.PublicSiteRedirect", {
-                    redirectId: saved.redirectId,
+                    publicSiteRedirectId: saved.redirectId,
                     fromDate: past,
                     thruDate: past + 1000
                 })
@@ -690,7 +693,7 @@ feature(
             const job = run("john.doe", T + "run#ScheduledSitePublications", {})
             const savedVersion = row => one("mantle.public.PublicSiteNavigationVersion",
                 {publicSiteNavigationVersionId: row.publicSiteNavigationVersionId})
-            const redirect = one("mantle.public.PublicSiteRedirect", {redirectId: saved.redirectId})
+            const redirect = one("mantle.public.PublicSiteRedirect", {publicSiteRedirectId: saved.redirectId})
             return {job, passed: savedVersion(expired), due: savedVersion(pending), old: savedVersion(replaced), retry, ambiguous, redirect}
         },
         then(r) {

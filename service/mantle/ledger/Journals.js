@@ -142,7 +142,7 @@ function move(p) {
 function preview(p) {
     const tx = transaction(p, false),
         out = guard.validate({acctgTransId: tx.acctgTransId})
-    const {previewId} = call("create#" + P, {
+    const {journalPreviewId: previewId} = call("create#" + P, {
         organizationPartyId: tx.organizationPartyId,
         acctgTransId: tx.acctgTransId,
         userId: ec.user.userId,
@@ -188,7 +188,7 @@ function post(p) {
             valid: true
         }
     }
-    const reviewed = find(P, {previewId: p.previewId}).forUpdate(true).one()
+    const reviewed = find(P, {journalPreviewId: p.previewId}).forUpdate(true).one()
     if (
         !reviewed ||
         reviewed.acctgTransId !== tx.acctgTransId ||
@@ -200,7 +200,7 @@ function post(p) {
     return operations.confirmPosting(
         {
             operationType: "JournalPost", operationKey: p.operationKey, organizationPartyId: tx.organizationPartyId,
-            requestHash, fingerprint: p.inputFingerprint
+            requestHash, fingerprint: p.inputFingerprint, previewId: p.previewId
         },
         reviewed,
         () => {
@@ -392,7 +392,7 @@ function validateBatch(p) {
             ec.message.popErrors()
         }
     }
-    const {previewId} = call("create#" + P, {
+    const {journalPreviewId: previewId} = call("create#" + P, {
         organizationPartyId: s.organizationPartyId,
         userId: ec.user.userId,
         glJournalId: journal?.glJournalId,
@@ -415,7 +415,7 @@ function postBatch(p) {
               false
           )
         : null
-    const reviewed = one(P, {previewId: p.previewId})
+    const reviewed = one(P, {journalPreviewId: p.previewId})
     if (
         !reviewed ||
         (reviewed.glJournalId || null) !== (journal?.glJournalId || null) ||
@@ -482,7 +482,7 @@ function postBatch(p) {
                 isPosted: "N"
             }).count())
     call("update#" + P, {
-        previewId: reviewed.previewId,
+        journalPreviewId: reviewed.journalPreviewId,
         resultJson: JSON.stringify(results)
     })
     // the batch is posted with its last entry (the entity's own update: update#GlJournal leaves isPosted out)
@@ -538,7 +538,7 @@ function template(p) {
                 "create#" + L,
                 Object.assign(
                     pick(map(source), [
-                        "entrySeqId",
+                        "templateEntrySeqId",
                         "glAccountId",
                         "debitCreditFlag",
                         "amount",
@@ -602,7 +602,7 @@ function templateLines(p) {
     }))
         call("delete#" + L, {
             acctgTransTemplateId: header.acctgTransTemplateId,
-            entrySeqId: old.entrySeqId
+            templateEntrySeqId: old.templateEntrySeqId
         })
     for (const [i, line] of p.lines.entries())
         call(
@@ -621,7 +621,7 @@ function templateLines(p) {
                 ]),
                 {
                     acctgTransTemplateId: header.acctgTransTemplateId,
-                    entrySeqId: String(i + 1).padStart(3, "0")
+                    templateEntrySeqId: String(i + 1).padStart(3, "0")
                 }
             )
         )
@@ -711,7 +711,7 @@ function templateLine(p) {
     const old = p.entrySeqId
         ? one(L, {
               acctgTransTemplateId: header.acctgTransTemplateId,
-              entrySeqId: p.entrySeqId
+              templateEntrySeqId: p.entrySeqId
           })
         : null
     if (p.entrySeqId && !old) throw new Error("Template line is not available")
@@ -721,12 +721,12 @@ function templateLine(p) {
         {acctgTransTemplateId: header.acctgTransTemplateId}
     )
     if (!p.amountParameter) values.amount = ec.l10n.roundCurrency(toDecimal(p.amount), header.amountUomId)
-    values.entrySeqId =
-        old?.entrySeqId ||
+    values.templateEntrySeqId =
+        old?.templateEntrySeqId ||
         String(
             rows(L, {
                 acctgTransTemplateId: header.acctgTransTemplateId
-            }).reduce((n, r) => Math.max(n, Number(r.entrySeqId) || 0), 0) + 1
+            }).reduce((n, r) => Math.max(n, Number(r.templateEntrySeqId) || 0), 0) + 1
         ).padStart(3, "0")
     call((old ? "update#" : "create#") + L, values)
     call("update#" + H, {

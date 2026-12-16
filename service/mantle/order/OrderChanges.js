@@ -477,7 +477,7 @@ function checkLines(ch, lineRows, strict) {
             if (need > 0)
                 conflict("STOCK_CHANGED", "Line " + orderItemSeqId + " has " + quantityText(need) + " issued outside a package")
         } else if (item.changeActionEnumId === "OclSubstitute") {
-            const exception = item.pickExceptionId ? one(EXCEPTION, {exceptionId: item.pickExceptionId}) : null
+            const exception = item.pickExceptionId ? one(EXCEPTION, {shipmentPickExceptionId: item.pickExceptionId}) : null
             const source = exception ? one(SOURCE, {shipmentItemSourceId: exception.shipmentItemSourceId}) : null
             if (!exception || !source || source.orderId !== so.orderId || source.orderItemSeqId !== orderItemSeqId) {
                 conflict("SUBSTITUTE_INVALID", "Line " + orderItemSeqId + " has no short pick " + (item.pickExceptionId || ""))
@@ -496,7 +496,7 @@ function checkLines(ch, lineRows, strict) {
             if (!usable.usable)
                 conflict("PRODUCT_NOT_USABLE", productText(item.productId) + " cannot be sold now: " + (usable.reason || ""))
             if (exception.resolutionEnumId === "SpresSubstitute" && ch.request.statusId === "ReqCompleted")
-                conflict("CHANGE_CLOSED", "Short pick " + exception.exceptionId + " is already substituted")
+                conflict("CHANGE_CLOSED", "Short pick " + exception.shipmentPickExceptionId + " is already substituted")
             entry.cancelQuantity = Math.min(number(exception.quantityShort), facts.open)
             entry.substitute = {exception, shipment, productId: item.productId, quantity}
         }
@@ -1015,7 +1015,7 @@ function applyChange(ch, p, options) {
                 productId: line.substitute.productId,
                 quantity: line.substitute.quantity
             })
-            call("update#" + EXCEPTION, {exceptionId: line.substitute.exception.exceptionId, resolutionEnumId: "SpresSubstitute"})
+            call("update#" + EXCEPTION, {shipmentPickExceptionId: line.substitute.exception.shipmentPickExceptionId, resolutionEnumId: "SpresSubstitute"})
         }
         if (line.cancelQuantity > 0) {
             call("mantle.order.OrderServices.cancel#OrderItem", {

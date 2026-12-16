@@ -180,7 +180,7 @@ function changeCode(link, orderId) {
         delivery,
         built,
         code: /: ([0-9]{8})/.exec(String(built.bodyText || ""))?.[1] || null,
-        capability: () => one("mantle.party.ExternalAccessCapability", {capabilityId})
+        capability: () => one("mantle.party.ExternalAccessCapability", {externalAccessCapabilityId: capabilityId})
     }
 }
 
@@ -1028,7 +1028,7 @@ feature("an order link's cancel, return and case need the code emailed to the or
         // a code past its 15 minutes
         const late = changeCode(link, orderId)
         svc("update#mantle.party.ExternalAccessCapability", {
-            capabilityId: late.capability().capabilityId,
+            externalAccessCapabilityId: late.capability().externalAccessCapabilityId,
             thruDate: new Date(Date.now() - 1000)
         })
         const expired = cancel(late.code)

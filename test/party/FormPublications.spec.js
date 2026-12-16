@@ -193,13 +193,13 @@ feature("a publication opens only a published form by an access kind its purpose
 feature("an unknown field, and an answer to a question its rules hide, are refused; a valid answer is kept", {
     when() {
         const publicationId = state.publicationId
-        const before = count("mantle.party.FormSubmission", {publicationId})
+        const before = count("mantle.party.FormSubmission", {formPublicationId: publicationId})
         const unknown = code(
             visitor({publicationId, requestKey: key(), values: {liked: "yes", what: "The garden", injected: "x"}})
         )
         const hidden = code(visitor({publicationId, requestKey: key(), values: {liked: "no", what: "Sneaked in"}}))
         const missing = code(visitor({publicationId, requestKey: key(), values: {}}))
-        const after = count("mantle.party.FormSubmission", {publicationId})
+        const after = count("mantle.party.FormSubmission", {formPublicationId: publicationId})
         const good = visitor({publicationId, requestKey: key(), values: {liked: "yes", what: "The garden"}})
         const submission = one("mantle.party.FormSubmission", {formSubmissionId: good.formSubmissionId})
         const answers = Array.from(
@@ -225,7 +225,7 @@ feature("an unknown field, and an answer to a question its rules hide, are refus
         r.missing === "FORM_VALUES_INVALID"
         r.after === r.before
         r.good.error === "" && r.good.alreadyApplied === false
-        r.submission.statusEnumId === "FsbAccepted" && r.submission.partyId == null && r.submission.invitationId == null
+        r.submission.statusEnumId === "FsbAccepted" && r.submission.partyId == null && r.submission.formInvitationId == null
         r.answers.length === 2
         r.locked === "RESPONSE_LOCKED"
     }
@@ -338,7 +338,7 @@ feature("an invitation answers once: a second answer from the same invitation is
         const second = code(
             visitor({publicationId: invited.publicationId, invitationId, requestKey: key(), values: {liked: "no"}})
         )
-        const invitation = one("mantle.party.FormInvitation", {invitationId})
+        const invitation = one("mantle.party.FormInvitation", {formInvitationId: invitationId})
         const submission = one("mantle.party.FormSubmission", {formSubmissionId: first.formSubmissionId})
         return {made, repeated, withoutInvitation, first, second, invitation, submission, incomplete, mismatch, missingType}
     },

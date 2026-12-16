@@ -107,7 +107,7 @@ const notStaff = (cf) =>
     )
 /* An attachment in the API's words: scanState pending, clean or quarantined. */
 const attachmentView = (v) => ({
-    ...pick(v, 'attachmentId filename mimeType byteSize altText'),
+    ...pick(v, 'attachmentId=forumAttachmentId filename mimeType byteSize altText'),
     scanState: wordOf('attachmentScan', v?.statusId),
 })
 const capabilities = (a) =>
@@ -196,7 +196,7 @@ function postProjection(state, event, a, t, shownHeld = null) {
             ? null
             : one(F + 'ForumPoll', {
                   communicationEventId: event.communicationEventId,
-              })?.pollId || null,
+              })?.forumPollId || null,
         capabilities: {
             ...capabilities(a),
             canEdit: canEditPost(state, event, a),
@@ -225,7 +225,7 @@ function postProjection(state, event, a, t, shownHeld = null) {
                   },
                   100,
               ).map((v) =>
-                  pick(v, 'attachmentId filename mimeType byteSize altText'),
+                  pick(v, 'attachmentId=forumAttachmentId filename mimeType byteSize altText'),
               ),
     }
 }
@@ -693,7 +693,7 @@ methods.storeProfile = (p) => {
     if (avatarId && avatarId !== old?.avatarId) {
         const attachment = one(
             F + 'ForumAttachment',
-            { attachmentId: avatarId },
+            { forumAttachmentId: avatarId },
             true,
         )
         if (
@@ -708,12 +708,12 @@ methods.storeProfile = (p) => {
             millis(attachment.expireDate) <= millis(now())
         )
             invalid('Avatar is unavailable or has not passed scanning')
-        update(attachment, { expireDate: null, draftId: null })
+        update(attachment, { expireDate: null, forumDraftId: null })
     }
     if (old?.avatarId && old.avatarId !== avatarId) {
         const abandoned = one(
             F + 'ForumAttachment',
-            { attachmentId: old.avatarId },
+            { forumAttachmentId: old.avatarId },
             true,
         )
         if (abandoned)
@@ -1050,7 +1050,7 @@ methods.findTopics = (p) =>
                     ':' +
                     (p.authorHandle || '') +
                     ':' +
-                    (tag?.tagId || '') +
+                    (tag?.forumTagId || '') +
                     ':' +
                     (p.solved || '') +
                     ':' +
@@ -1067,7 +1067,7 @@ methods.findTopics = (p) =>
                 siteId: p.siteId,
                 kindCode: 'category',
                 ...(p.contactListId ? { contactListId: p.contactListId } : {}),
-                ...(tag ? { tagId: tag.tagId } : {}),
+                ...(tag ? { forumTagId: tag.forumTagId } : {}),
             })
             if (scope && !p.contactListId)
                 q = q.condition('contactListId', 'in', [...scope])
@@ -1204,7 +1204,7 @@ methods.getTopic = (p) => {
                       { rootCommEventId: t.rootCommEventId, statusId: 'FttPending' },
                       10,
                   ).map((v) => ({
-                      timerId: v.timerId,
+                      timerId: v.forumTopicTimerId,
                       action: v.actionCode,
                       dueDate: v.dueDate,
                       reason: v.reason,
@@ -1376,7 +1376,7 @@ function draftLength(p) {
 methods.storeDraft = (p) => {
     site(p.siteId)
     const partyId = requireUser(),
-        old = p.draftId ? one(F + 'ForumDraft', { draftId: p.draftId }) : null
+        old = p.draftId ? one(F + 'ForumDraft', { forumDraftId: p.draftId }) : null
     if (old && (old.siteId !== p.siteId || old.partyId !== partyId)) missing()
     if (p.draftId && !/^[A-Za-z0-9_-]{8,40}$/.test(p.draftId))
         invalid('Invalid draft ID')
@@ -1408,7 +1408,7 @@ methods.storeDraft = (p) => {
             ['reply', 'edit'].includes(p.mode),
         )
     const fields = {
-        draftId: old?.draftId || p.draftId || id(),
+        forumDraftId: old?.forumDraftId || p.draftId || id(),
         siteId: p.siteId,
         partyId,
         draftModeCode: p.mode || 'new',
@@ -1427,14 +1427,14 @@ methods.storeDraft = (p) => {
         updatedDate: now(),
     }
     old ? update(old, fields) : create(F + 'ForumDraft', fields)
-    return { draftId: fields.draftId, revision: fields.revision }
+    return { draftId: fields.forumDraftId, revision: fields.revision }
 }
 methods.findDrafts = (p) => {
     site(p.siteId)
     const pg = page(p, 'drafts:' + p.siteId)
     const list = Array.from(
         find(F + 'ForumDraft', { siteId: p.siteId, partyId: requireUser() })
-            .orderBy('-updatedDate,draftId')
+            .orderBy('-updatedDate,forumDraftId')
             .offset(pg.offset)
             .limit(pg.limit + 1)
             .list(),
@@ -1443,7 +1443,7 @@ methods.findDrafts = (p) => {
         draftList: list.slice(0, pg.limit).map((d) => ({
             ...pick(
                 d,
-                'draftId contactListId rootCommEventId parentCommEventId postId postRevision title revision updatedDate',
+                'draftId=forumDraftId contactListId rootCommEventId parentCommEventId postId postRevision title revision updatedDate',
             ),
             mode: d.draftModeCode,
         })),
@@ -1454,7 +1454,7 @@ methods.findDrafts = (p) => {
 methods.discardDraft = (p) => {
     site(p.siteId)
     const d = one(F + 'ForumDraft', {
-        draftId: p.draftId,
+        forumDraftId: p.draftId,
         siteId: p.siteId,
         partyId: requireUser(),
     })
@@ -1485,7 +1485,7 @@ methods.publishPost = (p) => {
                 'Mailbox conversion must reconcile before new posts',
             )
         const savedDraft = p.draftId
-            ? one(F + 'ForumDraft', { draftId: p.draftId }, true)
+            ? one(F + 'ForumDraft', { forumDraftId: p.draftId }, true)
             : null
         if (
             savedDraft &&
@@ -1681,7 +1681,7 @@ methods.publishPost = (p) => {
             else if (!isRecord)
                 allocateInternal(postId, a.category.contactListId, me())
             create(F + 'ForumOutbox', {
-                outboxId: id(),
+                forumOutboxId: id(),
                 siteId: p.siteId,
                 communicationEventId: postId,
                 eventTypeCode: 'post',
@@ -1743,7 +1743,7 @@ function attachToPost(siteId, postId, attachmentIds) {
                 ' attachments',
         )
     for (const attachmentId of attachmentIds || []) {
-        const att = one(F + 'ForumAttachment', { attachmentId }, true)
+        const att = one(F + 'ForumAttachment', { forumAttachmentId: attachmentId }, true)
         const usable =
             att &&
             att.siteId === siteId &&
@@ -1756,7 +1756,7 @@ function attachToPost(siteId, postId, attachmentIds) {
             invalid('Attachment is unavailable or has not passed scanning')
         update(att, {
             communicationEventId: postId,
-            draftId: null,
+            forumDraftId: null,
             expireDate: null,
         })
     }
@@ -1854,7 +1854,7 @@ methods.updatePost = (p) => {
             { siteId: p.siteId, communicationEventId: p.postId },
             100,
         )) {
-            if (!p.attachmentIds.includes(existing.attachmentId))
+            if (!p.attachmentIds.includes(existing.forumAttachmentId))
                 update(existing, {
                     communicationEventId: null,
                     expireDate: millis(now()) + 7 * 86400000,
@@ -1892,7 +1892,7 @@ methods.updatePost = (p) => {
     bump(p.siteId)
     if (p.draftId) {
         const draft = one(F + 'ForumDraft', {
-            draftId: p.draftId,
+            forumDraftId: p.draftId,
             siteId: p.siteId,
             partyId: me(),
         })
@@ -2042,7 +2042,7 @@ const mailFind = (siteId) =>
         worker().FORUM_SOURCES,
     )
 const mailRow = (v) => ({
-    deliveryId: v.deliveryId,
+    deliveryId: v.messageDeliveryId,
     outboxId: v.recordId,
     channel: v.sourceEnumId === worker().SOURCES.digest ? 'digest' : 'email',
     state: MAIL_STATES[v.stateEnumId] || v.stateEnumId,
@@ -2056,7 +2056,7 @@ methods.findDeliveries = (p) => {
     const pg = page(p, 'deliveries:' + p.siteId),
         list = Array.from(
             mailFind(p.siteId)
-                .orderBy('-createdDate,deliveryId')
+                .orderBy('-createdDate,messageDeliveryId')
                 .offset(pg.offset)
                 .limit(pg.limit + 1)
                 .list(),
@@ -2550,7 +2550,7 @@ methods.createInvitation = (p) => {
         if (millis(expireDate) <= millis(now()))
             invalid('Expiry must be in the future')
         create(S + 'PublicSiteInvitation', {
-            invitationId,
+            publicSiteInvitationId: invitationId,
             siteId: p.siteId,
             tokenHash: hash(token),
             emailHash: hash(p.emailAddress.trim().toLowerCase()),
@@ -2634,7 +2634,7 @@ methods.redeemInvitation = (p) => {
 methods.revokeInvitation = (p) => {
     site(p.siteId, true)
     const v = one(S + 'PublicSiteInvitation', {
-        invitationId: p.invitationId,
+        publicSiteInvitationId: p.invitationId,
         siteId: p.siteId,
     })
     if (!v) missing()
@@ -2648,7 +2648,7 @@ methods.resolveDelivery = (p) => {
     site(p.siteId, true)
     const delivery = one(
         'mantle.party.MessageDelivery',
-        { deliveryId: p.deliveryId },
+        { messageDeliveryId: p.deliveryId },
         true,
     )
     if (
@@ -2666,7 +2666,7 @@ methods.resolveDelivery = (p) => {
             .sync()
             .throwOnError(true)
             .name('mantle.party.MessageServices.requeue#DeliveryStep')
-            .parameters({ deliveryId: delivery.deliveryId })
+            .parameters({ deliveryId: delivery.messageDeliveryId })
             .disableAuthz()
             .call()
     else if (
@@ -2679,14 +2679,14 @@ methods.resolveDelivery = (p) => {
                 'component://mr-mantle/service/mantle/party/MessageDeliveries.js',
             )
             .execute('resolveDelivery', {
-                deliveryId: delivery.deliveryId,
+                deliveryId: delivery.messageDeliveryId,
                 outcome: p.decision === 'confirmed-sent' ? 'sent' : 'retry',
                 note: p.reason,
                 checkReach: false,
             })
     else fail('Conflict', 'Reconcile only a failed or uncertain delivery')
     const after = one('mantle.party.MessageDelivery', {
-        deliveryId: delivery.deliveryId,
+        messageDeliveryId: delivery.messageDeliveryId,
     })
     const next = millis(after.lastUpdatedStamp)
     audit(
@@ -2834,7 +2834,7 @@ methods.stageAttachment = (p) => {
     const partyId = requireUser(),
         file = p.file
     if (p.draftId) {
-        const draft = one(F + 'ForumDraft', { draftId: p.draftId })
+        const draft = one(F + 'ForumDraft', { forumDraftId: p.draftId })
         if (draft && (draft.partyId !== partyId || draft.siteId !== p.siteId))
             missing()
     }
@@ -2880,11 +2880,11 @@ methods.stageAttachment = (p) => {
         location = String(root).replace(/\/$/, '') + '/' + attachmentId
     file.write(location)
     create(F + 'ForumAttachment', {
-        attachmentId,
+        forumAttachmentId: attachmentId,
         siteId: p.siteId,
         purposeCode: p.purpose || 'post',
         ownerPartyId: partyId,
-        draftId: p.draftId,
+        forumDraftId: p.draftId,
         location,
         filename: core.attachmentName(file.name),
         mimeType: type,
@@ -2909,14 +2909,14 @@ methods.stageAttachment = (p) => {
                 ' could not be scanned; held in quarantine',
         )
     }
-    const att = one(F + 'ForumAttachment', { attachmentId })
+    const att = one(F + 'ForumAttachment', { forumAttachmentId: attachmentId })
     update(att, { statusId: result.clean === true ? 'FasClean' : 'FasQuarantined' })
     return { attachment: attachmentView(att) }
 }
 methods.removeStagedAttachment = (p) => {
     site(p.siteId)
     const v = one(F + 'ForumAttachment', {
-        attachmentId: p.attachmentId,
+        forumAttachmentId: p.attachmentId,
         siteId: p.siteId,
         ownerPartyId: requireUser(),
     })
@@ -2936,7 +2936,7 @@ methods.removeStagedAttachment = (p) => {
 methods.getAttachment = (p) => {
     site(p.siteId)
     const v = one(F + 'ForumAttachment', {
-        attachmentId: p.attachmentId,
+        forumAttachmentId: p.attachmentId,
         siteId: p.siteId,
     })
     if (!v || v.statusId !== 'FasClean') missing()
@@ -2988,7 +2988,7 @@ methods.getAttachment = (p) => {
         }
         return {
             attachment: {
-                attachmentId: v.attachmentId,
+                attachmentId: v.forumAttachmentId,
                 filename: 'thumbnail.png',
                 mimeType: 'image/png',
                 variant: 'thumbnail',
@@ -2997,7 +2997,7 @@ methods.getAttachment = (p) => {
         }
     }
     return {
-        attachment: pick(v, 'attachmentId filename mimeType byteSize'),
+        attachment: pick(v, 'attachmentId=forumAttachmentId filename mimeType byteSize'),
         location: v.location,
     }
 }
@@ -3018,14 +3018,14 @@ methods.findNotifications = (p) => {
                     'in',
                     p.view === 'unread' ? ['FdlSent'] : ['FdlSent', 'FdlRead'],
                 )
-                .orderBy('-dueDate,deliveryId')
+                .orderBy('-dueDate,forumDeliveryId')
                 .offset(pg.offset)
                 .limit(pg.limit + 1)
                 .list(),
         ),
         visible = []
     for (const item of list.slice(0, pg.limit)) {
-        const box = one(F + 'ForumOutbox', { outboxId: item.outboxId }),
+        const box = one(F + 'ForumOutbox', { forumOutboxId: item.forumOutboxId }),
             st = box
                 ? one(F + 'ForumPostState', {
                       communicationEventId: box.communicationEventId,
@@ -3046,7 +3046,7 @@ methods.findNotifications = (p) => {
             )
                 continue
             visible.push({
-                deliveryId: item.deliveryId,
+                deliveryId: item.forumDeliveryId,
                 reason:
                     box.eventTypeCode === 'reminder' ? 'reminder' : item.reasonCode,
                 postId: st.communicationEventId,
@@ -3072,7 +3072,7 @@ methods.markNotifications = (p) => {
         const v = one(F + 'ForumDelivery', {
             siteId: p.siteId,
             partyId,
-            deliveryId,
+            forumDeliveryId: deliveryId,
             channelCode: 'in-app',
         })
         if (v?.statusId === 'FdlSent') update(v, { statusId: 'FdlRead' })
@@ -3377,7 +3377,7 @@ methods.getDraft = (p) => {
     site(p.siteId)
     const d = one(F + 'ForumDraft', {
         siteId: p.siteId,
-        draftId: p.draftId,
+        forumDraftId: p.draftId,
         partyId: requireUser(),
     })
     if (!d) missing()
@@ -3387,7 +3387,7 @@ methods.getDraft = (p) => {
         draft: {
             ...pick(
                 d,
-                'draftId rootCommEventId parentCommEventId contactListId postId postRevision title revision',
+                'draftId=forumDraftId rootCommEventId parentCommEventId contactListId postId postRevision title revision',
             ),
             mode: d.draftModeCode,
             tags: json(d.tagsJson, []),
@@ -3404,7 +3404,7 @@ methods.getDraft = (p) => {
                 {
                     siteId: p.siteId,
                     ownerPartyId: me(),
-                    draftId: d.draftId,
+                    forumDraftId: d.forumDraftId,
                     communicationEventId: null,
                 },
                 100,
@@ -3591,7 +3591,7 @@ methods.bindMailbox = (p) => {
         })
         const runId = id()
         create(F + 'ForumJobRun', {
-            runId,
+            forumJobRunId: runId,
             siteId: p.siteId,
             jobTypeCode: 'bootstrap',
             statusId: 'FjrPending',
@@ -3653,12 +3653,12 @@ methods.publishSitePage = (p) => {
         versionName: p.versionName,
         publicationRevision: Number(old?.publicationRevision || 0) + 1,
     }
-    // a new binding takes its sequenced key (PublicSitePage is keyed by sitePageId since Commerce P4)
+    // a new binding takes its sequenced key (PublicSitePage is keyed by publicSitePageId since Commerce P4)
     old
         ? update(old, values)
         : create(S + 'PublicSitePage', {
               ...values,
-              sitePageId: ec.entity.sequencedIdPrimary(
+              publicSitePageId: ec.entity.sequencedIdPrimary(
                   S + 'PublicSitePage',
                   null,
                   null,
@@ -4052,7 +4052,7 @@ function resolveTag(siteId, name) {
                 siteId,
                 normalizedName: key,
             })
-            return alias ? one(F + 'ForumTag', { tagId: alias.tagId }) : null
+            return alias ? one(F + 'ForumTag', { forumTagId: alias.forumTagId }) : null
         })()
     if (!tag || !tagDiscoverable(tag)) missing()
     return tag
@@ -4070,7 +4070,7 @@ function tagDiscoverable(tag) {
 }
 const topicTags = (root) =>
     rows(F + 'ForumTopicTag', { rootCommEventId: root }, 10)
-        .map((v) => one(F + 'ForumTag', { tagId: v.tagId })?.name)
+        .map((v) => one(F + 'ForumTag', { forumTagId: v.forumTagId })?.name)
         .filter(Boolean)
         .sort()
 function setTopicTags(siteId, root, a, names) {
@@ -4085,11 +4085,11 @@ function setTopicTags(siteId, root, a, names) {
         const allowed = json(tag.allowedCategories, [])
         if (allowed.length && !allowed.includes(a.category.contactListId))
             invalid('Tag ' + tag.name + ' is not used in this category')
-        if (seen.has(tag.tagId)) continue
-        seen.add(tag.tagId)
+        if (seen.has(tag.forumTagId)) continue
+        seen.add(tag.forumTagId)
         create(F + 'ForumTopicTag', {
             rootCommEventId: root,
-            tagId: tag.tagId,
+            forumTagId: tag.forumTagId,
             siteId,
         })
     }
@@ -4124,7 +4124,7 @@ methods.findTags = (p) =>
             )
         const candidates = Array.from(
             q
-                .orderBy('normalizedName,tagId')
+                .orderBy('normalizedName,forumTagId')
                 .offset(pg.offset)
                 .limit(pg.limit + 1)
                 .list(),
@@ -4147,7 +4147,7 @@ methods.findTags = (p) =>
             // Count only topics this reader may see; the inspected window is bounded.
             let count = 0
             const window = Math.max(0, Math.min(50, budget))
-            const tagged = window ? rows(F + 'ForumTopicTag', { tagId: tag.tagId }, window + 1) : []
+            const tagged = window ? rows(F + 'ForumTopicTag', { forumTagId: tag.forumTagId }, window + 1) : []
             const more = tagged.length > window
             budget -= Math.min(tagged.length, window)
             for (const tt of tagged.slice(0, window))
@@ -4159,7 +4159,7 @@ methods.findTags = (p) =>
                     if (e.moquiErrorKind !== 'NotFound') throw e
                 }
             list.push({
-                ...pick(tag, 'tagId name description revision'),
+                ...pick(tag, 'tagId=forumTagId name description revision'),
                 allowedCategories: json(tag.allowedCategories, []),
                 topicCount: count,
                 topicCountMore: more || !window,
@@ -4184,13 +4184,13 @@ methods.storeTag = (p) =>
         if (!Array.isArray(allowed) || allowed.length > 50)
             invalid('Invalid category list')
         for (const id of allowed) category(id, p.siteId)
-        let tag = p.tagId ? one(F + 'ForumTag', { tagId: p.tagId }, true) : null
+        let tag = p.tagId ? one(F + 'ForumTag', { forumTagId: p.tagId }, true) : null
         if (p.tagId && (!tag || tag.siteId !== p.siteId)) missing()
         if (tag) revision(tag, p.expectedRevision)
         const clash =
             one(F + 'ForumTag', { siteId: p.siteId, normalizedName: key }) ||
             one(F + 'ForumTagAlias', { siteId: p.siteId, normalizedName: key })
-        if (clash && clash.tagId !== tag?.tagId)
+        if (clash && clash.forumTagId !== tag?.forumTagId)
             fail('Conflict', 'That tag name is already used')
         const fields = {
             name: String(p.name).trim(),
@@ -4202,7 +4202,7 @@ methods.storeTag = (p) =>
         tag = tag
             ? update(tag, fields)
             : create(F + 'ForumTag', {
-                  tagId: id(),
+                  forumTagId: id(),
                   siteId: p.siteId,
                   createdDate: now(),
                   ...fields,
@@ -4211,28 +4211,28 @@ methods.storeTag = (p) =>
             p.siteId,
             null,
             'tag',
-            tag.tagId,
+            tag.forumTagId,
             'store',
             p.reason || '',
             fields.revision - 1,
             fields.revision,
         )
         bump(p.siteId)
-        return { tagId: tag.tagId, revision: fields.revision }
+        return { tagId: tag.forumTagId, revision: fields.revision }
     })
 /* Merging moves every topic to the target and keeps the old name as an alias, so old tag links still resolve. */
 methods.mergeTag = (p) =>
     receipt(p, 'mergeTag', () => {
         site(p.siteId)
         staff(p.siteId)
-        const source = one(F + 'ForumTag', { tagId: p.tagId }, true),
-            target = one(F + 'ForumTag', { tagId: p.targetTagId }, true)
+        const source = one(F + 'ForumTag', { forumTagId: p.tagId }, true),
+            target = one(F + 'ForumTag', { forumTagId: p.targetTagId }, true)
         if (
             !source ||
             !target ||
             source.siteId !== p.siteId ||
             target.siteId !== p.siteId ||
-            source.tagId === target.tagId
+            source.forumTagId === target.forumTagId
         )
             missing()
         revision(source, p.expectedRevision)
@@ -4241,19 +4241,19 @@ methods.mergeTag = (p) =>
         for (;;) {
             const batch = rows(
                 F + 'ForumTopicTag',
-                { tagId: source.tagId },
+                { forumTagId: source.forumTagId },
                 200,
             )
             for (const tt of batch) {
                 if (
                     !one(F + 'ForumTopicTag', {
                         rootCommEventId: tt.rootCommEventId,
-                        tagId: target.tagId,
+                        forumTagId: target.forumTagId,
                     })
                 )
                     create(F + 'ForumTopicTag', {
                         rootCommEventId: tt.rootCommEventId,
-                        tagId: target.tagId,
+                        forumTagId: target.forumTagId,
                         siteId: p.siteId,
                     })
                 tt.delete()
@@ -4263,14 +4263,14 @@ methods.mergeTag = (p) =>
         }
         for (const alias of rows(
             F + 'ForumTagAlias',
-            { tagId: source.tagId },
+            { forumTagId: source.forumTagId },
             1000,
         ))
-            update(alias, { tagId: target.tagId })
+            update(alias, { forumTagId: target.forumTagId })
         create(F + 'ForumTagAlias', {
             siteId: p.siteId,
             normalizedName: source.normalizedName,
-            tagId: target.tagId,
+            forumTagId: target.forumTagId,
             createdDate: now(),
         })
         source.delete()
@@ -4279,14 +4279,14 @@ methods.mergeTag = (p) =>
             p.siteId,
             null,
             'tag',
-            target.tagId,
+            target.forumTagId,
             'merge',
             p.reason,
             null,
             Number(target.revision),
         )
         bump(p.siteId)
-        return { tagId: target.tagId, movedTopics: moved }
+        return { tagId: target.forumTagId, movedTopics: moved }
     })
 /* The desired state for one reaction: repeating it changes nothing. Counts are kept on the post under its lock. */
 methods.setReaction = (p) => {
@@ -4422,7 +4422,7 @@ function createPoll(siteId, root, postId, input) {
     const poll = validPoll(input),
         pollId = id()
     create(F + 'ForumPoll', {
-        pollId,
+        forumPollId: pollId,
         siteId,
         communicationEventId: postId,
         rootCommEventId: root,
@@ -4437,8 +4437,8 @@ function createPoll(siteId, root, postId, input) {
     })
     poll.options.forEach((label, index) =>
         create(F + 'ForumPollOption', {
-            pollId,
-            optionId: String(index + 1),
+            forumPollId: pollId,
+            forumPollOptionId: String(index + 1),
             sequenceNum: index + 1,
             label,
             voteCount: 0,
@@ -4447,7 +4447,7 @@ function createPoll(siteId, root, postId, input) {
     return pollId
 }
 function pollAccess(p, lock) {
-    const poll = one(F + 'ForumPoll', { pollId: p.pollId }, lock)
+    const poll = one(F + 'ForumPoll', { forumPollId: p.pollId }, lock)
     if (!poll || poll.siteId !== p.siteId) missing()
     const st = one(F + 'ForumPostState', {
             communicationEventId: poll.communicationEventId,
@@ -4466,9 +4466,9 @@ methods.getPoll = (p) => {
         mine = partyId
             ? rows(
                   F + 'ForumPollVote',
-                  { pollId: poll.pollId, partyId },
+                  { forumPollId: poll.forumPollId, partyId },
                   20,
-              ).map((v) => v.optionId)
+              ).map((v) => v.forumPollOptionId)
             : [],
         closed = !!poll.closeDate && millis(poll.closeDate) <= millis(now())
     const showResults =
@@ -4477,18 +4477,18 @@ methods.getPoll = (p) => {
         (poll.resultsPolicyEnumId === 'FpolVoted' && mine.length > 0) ||
         a.canModerate
     const options = Array.from(
-        find(F + 'ForumPollOption', { pollId: poll.pollId })
+        find(F + 'ForumPollOption', { forumPollId: poll.forumPollId })
             .orderBy('sequenceNum')
             .list(),
     ).map((o) => ({
-        optionId: o.optionId,
+        optionId: o.forumPollOptionId,
         label: o.label,
         voteCount: showResults ? Number(o.voteCount || 0) : null,
         voters:
             showResults && poll.revealVoters === 'Y'
                 ? rows(
                       F + 'ForumPollVote',
-                      { pollId: poll.pollId, optionId: o.optionId },
+                      { forumPollId: poll.forumPollId, forumPollOptionId: o.forumPollOptionId },
                       100,
                   )
                       .map(
@@ -4505,7 +4505,7 @@ methods.getPoll = (p) => {
         poll: {
             ...pick(
                 poll,
-                'pollId question maxChoices closeDate revealVoters allowChange revision',
+                'pollId=forumPollId question maxChoices closeDate revealVoters allowChange revision',
             ),
             resultsPolicy: wordOf('pollResults', poll.resultsPolicyEnumId),
             postId: poll.communicationEventId,
@@ -4533,17 +4533,17 @@ methods.votePoll = (p) => {
     if (!choices.length || choices.length > Number(poll.maxChoices))
         invalid('Choose from 1 to ' + poll.maxChoices + ' options')
     const options = new Map(
-        rows(F + 'ForumPollOption', { pollId: poll.pollId }, 20).map((o) => [
-            o.optionId,
+        rows(F + 'ForumPollOption', { forumPollId: poll.forumPollId }, 20).map((o) => [
+            o.forumPollOptionId,
             o,
         ]),
     )
     if (choices.some((c) => !options.has(c))) invalid('Unknown choice')
-    const old = rows(F + 'ForumPollVote', { pollId: poll.pollId, partyId }, 20)
+    const old = rows(F + 'ForumPollVote', { forumPollId: poll.forumPollId, partyId }, 20)
     if (old.length && poll.allowChange !== 'Y')
         fail('Conflict', 'Votes in this poll cannot be changed')
     for (const v of old) {
-        const o = options.get(v.optionId)
+        const o = options.get(v.forumPollOptionId)
         update(o, { voteCount: Math.max(0, Number(o.voteCount || 0) - 1) })
         v.delete()
     }
@@ -4551,9 +4551,9 @@ methods.votePoll = (p) => {
         const o = options.get(optionId)
         update(o, { voteCount: Number(o.voteCount || 0) + 1 })
         create(F + 'ForumPollVote', {
-            pollId: poll.pollId,
+            forumPollId: poll.forumPollId,
             partyId,
-            optionId,
+            forumPollOptionId: optionId,
             votedDate: now(),
         })
     }
@@ -4561,7 +4561,7 @@ methods.votePoll = (p) => {
         voterCount: Number(poll.voterCount || 0) + (old.length ? 0 : 1),
         revision: Number(poll.revision) + 1,
     })
-    return methods.getPoll({ siteId: p.siteId, pollId: poll.pollId })
+    return methods.getPoll({ siteId: p.siteId, pollId: poll.forumPollId })
 }
 /* Bookmarks are personal and never reveal a target the owner can no longer read. */
 function bookmarkTarget(siteId, postId) {
@@ -4580,7 +4580,7 @@ methods.storeBookmark = (p) => {
     if (p.remindDate != null && !(millis(p.remindDate) > millis(now())))
         invalid('A reminder is in the future')
     let b = p.bookmarkId
-        ? one(F + 'ForumBookmark', { bookmarkId: p.bookmarkId }, true)
+        ? one(F + 'ForumBookmark', { forumBookmarkId: p.bookmarkId }, true)
         : one(
               F + 'ForumBookmark',
               { partyId, communicationEventId: p.postId },
@@ -4602,7 +4602,7 @@ methods.storeBookmark = (p) => {
     b = b
         ? update(b, fields)
         : create(F + 'ForumBookmark', {
-              bookmarkId: id(),
+              forumBookmarkId: id(),
               siteId: p.siteId,
               partyId,
               rootCommEventId: st.rootCommEventId,
@@ -4610,12 +4610,12 @@ methods.storeBookmark = (p) => {
               createdDate: now(),
               ...fields,
           })
-    return { bookmarkId: b.bookmarkId, revision: fields.revision }
+    return { bookmarkId: b.forumBookmarkId, revision: fields.revision }
 }
 methods.removeBookmark = (p) => {
     const partyId = requireUser()
     site(p.siteId)
-    const b = one(F + 'ForumBookmark', { bookmarkId: p.bookmarkId })
+    const b = one(F + 'ForumBookmark', { forumBookmarkId: p.bookmarkId })
     if (!b || b.partyId !== partyId || b.siteId !== p.siteId) missing()
     b.delete()
     return { removed: true }
@@ -4627,7 +4627,7 @@ methods.findBookmarks = (p) =>
             pg = page(p, 'bookmarks:' + p.siteId)
         const list = Array.from(
             find(F + 'ForumBookmark', { siteId: p.siteId, partyId })
-                .orderBy('-createdDate,bookmarkId')
+                .orderBy('-createdDate,forumBookmarkId')
                 .offset(pg.offset)
                 .limit(pg.limit + 1)
                 .list(),
@@ -4636,7 +4636,7 @@ methods.findBookmarks = (p) =>
             bookmarkList: list.slice(0, pg.limit).map((b) => {
                 const base = pick(
                     b,
-                    'bookmarkId note remindDate createdDate revision',
+                    'bookmarkId=forumBookmarkId note remindDate createdDate revision',
                 )
                 try {
                     const { root } = bookmarkTarget(
@@ -4679,14 +4679,14 @@ function remindBookmarks() {
                 .requireNewTransaction(true)
                 .throwOnError(true)
                 .name('mantle.forum.ForumServices.remind#Bookmark')
-                .parameters({ bookmarkId: b.bookmarkId })
+                .parameters({ bookmarkId: b.forumBookmarkId })
                 .call()
             sent++
         } catch (e) {
             failed++
             ec.logger.error(
                 'Bookmark reminder ' +
-                    b.bookmarkId +
+                    b.forumBookmarkId +
                     ' failed: ' +
                     String(e?.message || e).split('\n')[0],
             )
@@ -4694,13 +4694,13 @@ function remindBookmarks() {
     return { sent, failed }
 }
 function remindBookmark(bookmarkId) {
-    const b = one(F + 'ForumBookmark', { bookmarkId }, true)
+    const b = one(F + 'ForumBookmark', { forumBookmarkId: bookmarkId }, true)
     if (!b || b.remindedDate || !b.remindDate) return { sent: false }
     update(b, { remindedDate: now() })
     // The reminder notice resolves its post again when listed, so a lost permission hides it.
     const outboxId = id()
     create(F + 'ForumOutbox', {
-        outboxId,
+        forumOutboxId: outboxId,
         siteId: b.siteId,
         communicationEventId: b.communicationEventId,
         eventTypeCode: 'reminder',
@@ -4708,9 +4708,9 @@ function remindBookmark(bookmarkId) {
         createdDate: now(),
     })
     create(F + 'ForumDelivery', {
-        deliveryId: id(),
+        forumDeliveryId: id(),
         revision: 1,
-        outboxId,
+        forumOutboxId: outboxId,
         siteId: b.siteId,
         partyId: b.partyId,
         channelCode: 'in-app',
@@ -4880,7 +4880,7 @@ methods.releaseHeldMessage = (p) => {
     })
     allocatePrivate(p.postId, t.rootCommEventId, event.fromPartyId)
     create(F + 'ForumOutbox', {
-        outboxId: id(),
+        forumOutboxId: id(),
         siteId: p.siteId,
         communicationEventId: p.postId,
         eventTypeCode: 'post',
@@ -5289,7 +5289,7 @@ methods.storeRoute = (p) =>
             if (!c || c.siteId !== p.siteId) missing()
         }
         let r = p.routeId
-            ? one(F + 'ForumMailRoute', { routeId: p.routeId }, true)
+            ? one(F + 'ForumMailRoute', { forumMailRouteId: p.routeId }, true)
             : null
         if (p.routeId && (!r || r.siteId !== p.siteId)) missing()
         // a report address is its app's to change (Smithy's storeIssueMailRoute)
@@ -5297,7 +5297,7 @@ methods.storeRoute = (p) =>
             invalid('This address is a report address; change it where it was made')
         if (r) revision(r, p.expectedRevision)
         const clash = one(F + 'ForumMailRoute', { address })
-        if (clash && clash.routeId !== r?.routeId)
+        if (clash && clash.forumMailRouteId !== r?.forumMailRouteId)
             fail('Conflict', 'That address is already routed')
         const fields = {
             address,
@@ -5308,7 +5308,7 @@ methods.storeRoute = (p) =>
         r = r
             ? update(r, fields)
             : create(F + 'ForumMailRoute', {
-                  routeId: id(),
+                  forumMailRouteId: id(),
                   siteId: p.siteId,
                   createdDate: now(),
                   ...fields,
@@ -5317,13 +5317,13 @@ methods.storeRoute = (p) =>
             p.siteId,
             fields.contactListId,
             'route',
-            r.routeId,
+            r.forumMailRouteId,
             'store',
             address,
             fields.revision - 1,
             fields.revision,
         )
-        return { routeId: r.routeId, revision: fields.revision }
+        return { routeId: r.forumMailRouteId, revision: fields.revision }
     })
 methods.findRoutes = (p) => {
     site(p.siteId, true)
@@ -5332,7 +5332,7 @@ methods.findRoutes = (p) => {
             (r) => ({
                 ...pick(
                     r,
-                    'routeId address contactListId enabled revision targetId',
+                    'routeId=forumMailRouteId address contactListId enabled revision targetId',
                 ),
                 targetType: r.targetTypeCode ?? null,
             }),
@@ -5354,7 +5354,7 @@ methods.findInboundReceipts = (p) => {
         receiptList: list.slice(0, pg.limit).map((r) => ({
             ...pick(
                 r,
-                'receiptId routeId reason postId attempts createdDate revision',
+                'receiptId routeId=forumMailRouteId reason postId attempts createdDate revision',
             ),
             result: r.resultCode ?? null,
             sender: String(r.senderAddress || '').replace(
@@ -5369,7 +5369,7 @@ methods.findInboundReceipts = (p) => {
 /* A bounded test: one notice to the actor's own verified address, replying to the route. */
 methods.testRoute = (p) => {
     site(p.siteId, true)
-    const r = one(F + 'ForumMailRoute', { routeId: p.routeId })
+    const r = one(F + 'ForumMailRoute', { forumMailRouteId: p.routeId })
     if (!r || r.siteId !== p.siteId) missing()
     const settings = core.mailSettings(p.siteId),
         ua = ec.user.userAccount
@@ -5408,7 +5408,7 @@ function replyAddress(
     const first = (fields) =>
         Array.from(
             find(F + 'ForumMailRoute', { siteId, enabled: 'Y', ...fields })
-                .orderBy('createdDate,routeId')
+                .orderBy('createdDate,forumMailRouteId')
                 .limit(1)
                 .list(),
         )[0]
@@ -5420,7 +5420,7 @@ function replyAddress(
     create(F + 'ForumReplyToken', {
         tokenHash: hash(token),
         siteId,
-        routeId: route.routeId,
+        forumMailRouteId: route.forumMailRouteId,
         rootCommEventId,
         communicationEventId,
         partyId,
@@ -5655,7 +5655,7 @@ function processInbound(ctx) {
     const record = (result, reason, postId) => {
         const values = {
             siteId,
-            routeId: route.routeId,
+            forumMailRouteId: route.forumMailRouteId,
             messageId: String(messageId).slice(0, 250),
             senderAddress: sender.slice(0, 250),
             fingerprint,
@@ -5790,7 +5790,7 @@ function processInbound(ctx) {
                     .list(),
             )[0]
             const box = d?.recordId
-                ? one(F + 'ForumOutbox', { outboxId: d.recordId })
+                ? one(F + 'ForumOutbox', { forumOutboxId: d.recordId })
                 : null
             const st = box
                 ? one(F + 'ForumPostState', {
@@ -5831,7 +5831,7 @@ function processInbound(ctx) {
                 .throwOnError(true)
                 .name(serviceName)
                 .parameters({
-                    routeId: route.routeId,
+                    routeId: route.forumMailRouteId,
                     username: ua.username,
                     title,
                     body: textHtml(body),
@@ -6038,15 +6038,15 @@ function bounce(siteId, parts) {
                 .list(),
         )[0]
         if (!d) continue
-        if (!permanent) return 'Temporary delivery report for ' + d.deliveryId
+        if (!permanent) return 'Temporary delivery report for ' + d.messageDeliveryId
         if (
             !one('mantle.party.MessageDeliveryReceipt', {
-                deliveryId: d.deliveryId,
+                messageDeliveryId: d.messageDeliveryId,
                 receiptEnumId: 'MdrHardBounce',
             })
         ) {
             create('mantle.party.MessageDeliveryReceipt', {
-                deliveryId: d.deliveryId,
+                messageDeliveryId: d.messageDeliveryId,
                 receiptEnumId: 'MdrHardBounce',
                 receiptDate: now(),
                 detail: 'Hard bounce reported to the forum',
@@ -6056,7 +6056,7 @@ function bounce(siteId, parts) {
                 !d.receiptEnumId ||
                 ['MdrDelivered', 'MdrSoftBounce'].includes(d.receiptEnumId)
             )
-                update(one(D, { deliveryId: d.deliveryId }, true), {
+                update(one(D, { messageDeliveryId: d.messageDeliveryId }, true), {
                     receiptEnumId: 'MdrHardBounce',
                     receiptDate: now(),
                 })
@@ -6074,7 +6074,7 @@ function bounce(siteId, parts) {
         if (reported < BOUNCES_TO_SUPPRESS)
             return (
                 'Hard bounce for delivery ' +
-                d.deliveryId +
+                d.messageDeliveryId +
                 ' (' +
                 reported +
                 ' of ' +
@@ -6100,13 +6100,13 @@ function bounce(siteId, parts) {
                 .addFromIntake({
                     destination: address,
                     reasonEnumId: 'MsrHardBounce',
-                    sourceRef: 'forum delivery ' + d.deliveryId,
+                    sourceRef: 'forum delivery ' + d.messageDeliveryId,
                     evidenceText:
                         'Forum delivery reports: ' +
                         BOUNCES_TO_SUPPRESS +
                         " hard bounces of the member's mail",
                 })
-        return 'Hard bounce for delivery ' + d.deliveryId
+        return 'Hard bounce for delivery ' + d.messageDeliveryId
     }
     return null
 }

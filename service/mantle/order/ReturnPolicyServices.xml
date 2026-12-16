@@ -48,7 +48,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="save" noun="Policy" allow-remote="false">
         <description>A return policy row (ReturnPolicyEdit): new, from a date (now when not given) or as a draft (no from
-            date); a draft changed or published; a published row replaced from a date (the new row names it, previousPolicyId,
+            date); a draft changed or published; a published row replaced from a date (the new row names it, previousReturnPolicyId,
             and it ends there); or ended (end). Its conditions: a store of the organization (STORE_UNAVAILABLE), a customer
             group (CLASSIFICATION_UNKNOWN), a product category (CATEGORY_UNKNOWN); its destination one of the organization's
             facilities (FACILITY_UNAVAILABLE); its reasons, remedies and window start of their types and its days whole numbers

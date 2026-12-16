@@ -37,10 +37,18 @@ function partyName(partyId) {
 
 // ===== the policy fields =====
 // Each field: its group (the PurchasePolicy form: defaults or controls), label, kind and built-in default, Mantle's behavior
-// with no row. The flags that change an existing Mantle service (the approval gate) default to N (impl-purchasing §2).
+// with no row. The flags that change an existing Mantle service (the approval gate) default to N (impl-purchasing §2). A
+// field whose column has another name (column) keeps its name in the policy, the parameters and the answers (K3).
 const fields = [
     {name: "currencyUomId", group: "defaults", label: "Currency", kind: "currency", default: null},
-    {name: "priceListId", group: "defaults", label: "Purchase price list", kind: "priceList", default: null},
+    {
+        name: "priceListId",
+        column: "productPriceListId",
+        group: "defaults",
+        label: "Purchase price list",
+        kind: "priceList",
+        default: null
+    },
     {name: "facilityId", group: "defaults", label: "Receiving facility", kind: "facility", default: null},
     {name: "buyerPartyId", group: "defaults", label: "Default buyer", kind: "buyer", default: null},
     {name: "settlementTermId", group: "defaults", label: "Payment term", kind: "term", default: null},
@@ -79,6 +87,11 @@ const fields = [
     {name: "planBuyToRequest", group: "controls", label: "Plan buys go to purchase requests", kind: "indicator", default: "N"}
 ]
 const fieldNames = fields.map(field => field.name)
+const columnOf = field => field.column || field.name
+const valueOf = (row, field) => row[columnOf(field)]
+// A policy row as the services answer it: the columns, and each renamed one under its field's name too.
+const rowView = row =>
+    Object.assign(map(row), Object.fromEntries(fields.filter(field => field.column).map(field => [field.name, valueOf(row, field)])))
 const groupLabels = {defaults: "Buying defaults", controls: "Purchase controls"}
 
 function valueText(field, value) {
@@ -86,7 +99,7 @@ function valueText(field, value) {
     if (field.kind === "indicator") return yesNo(value)
     if (field.kind === "days") return String(value) + (Number(String(value)) === 1 ? " day" : " days")
     if (field.kind === "currency") return one("moqui.basic.Uom", {uomId: value})?.description || value
-    if (field.kind === "priceList") return one("mantle.product.ProductPriceList", {priceListId: value})?.listName || value
+    if (field.kind === "priceList") return one("mantle.product.ProductPriceList", {productPriceListId: value})?.listName || value
     if (field.kind === "facility") return one("mantle.facility.Facility", {facilityId: value})?.facilityName || value
     if (field.kind === "buyer") return partyName(value)
     if (field.kind === "term")
@@ -134,16 +147,16 @@ function effective(organizationPartyId, at) {
     const policy = Object.fromEntries(fields.map(field => [field.name, field.default]))
     if (!organizationPartyId) return {policy, row: null}
     const row = lib.rowInEffect(rows(POLICY, {organizationPartyId}), when)
-    if (row) for (const name of fieldNames) if (row[name] != null && row[name] !== "") policy[name] = row[name]
+    if (row) for (const field of fields) if (valueOf(row, field) != null && valueOf(row, field) !== "") policy[field.name] = valueOf(row, field)
     return {policy, row}
 }
 function historyRow(row, at) {
-    const set = fields.filter(field => row[field.name] != null && row[field.name] !== "")
-    return Object.assign(map(row), {
+    const set = fields.filter(field => valueOf(row, field) != null && valueOf(row, field) !== "")
+    return Object.assign(rowView(row), {
         fromDateText: lib.dateText(row.fromDate),
         thruDateText: lib.dateText(row.thruDate),
         inEffect: current(row, at),
-        summary: set.length ? set.map(field => field.label + " " + valueText(field, row[field.name])).join(", ") : "Nothing set"
+        summary: set.length ? set.map(field => field.label + " " + valueText(field, valueOf(row, field))).join(", ") : "Nothing set"
     })
 }
 // get#PurchasePolicy: the policy in effect at the date with each value's source, the row in effect (the one a document
@@ -156,7 +169,7 @@ function resolve(p) {
     const all = rows(POLICY, {organizationPartyId: scope.organizationPartyId}).sort((a, b) => ms(b.fromDate) - ms(a.fromDate))
     const row = resolved.row
     const traceRows = fields.map(field => {
-        const set = !!row && row[field.name] != null && row[field.name] !== ""
+        const set = !!row && valueOf(row, field) != null && valueOf(row, field) !== ""
         return {
             field: field.name,
             group: field.group,
@@ -179,7 +192,7 @@ function resolve(p) {
         policy: resolved.policy,
         ...periods.tokens(all, "purchasePolicyId", row),
         traceRows,
-        configuredPolicy: row ? map(row) : {},
+        configuredPolicy: row ? rowView(row) : {},
         history: all.map(each => historyRow(each, at)),
         canEdit: scope.canEdit
     }
@@ -200,7 +213,7 @@ function validate(data, organizationPartyId) {
         } else if (field.kind === "currency") {
             if (one("moqui.basic.Uom", {uomId: value})?.uomTypeEnumId !== "UT_CURRENCY_MEASURE") invalid()
         } else if (field.kind === "priceList") {
-            const list = one("mantle.product.ProductPriceList", {priceListId: value})
+            const list = one("mantle.product.ProductPriceList", {productPriceListId: value})
             if (
                 !list ||
                 list.direction !== "purchase" ||
@@ -233,16 +246,18 @@ function store(p) {
     const key = {organizationPartyId: scope.organizationPartyId}
     const edit = periods.edit(p, POLICY, "purchasePolicyId", key, "Buying")
     const before = edit.before
-    const data = Object.fromEntries(fieldNames.map(name => [name, before ? (before[name] ?? null) : null]))
+    const data = Object.fromEntries(fields.map(field => [field.name, before ? (valueOf(before, field) ?? null) : null]))
     // with a policy group (one PurchasePolicy form) only that group's fields change
     if (!blank(p.policyGroup) && !Object.hasOwn(groupLabels, p.policyGroup)) denied("POLICY_INVALID", "Unknown policy group")
     const changing = fields.filter(field => blank(p.policyGroup) || field.group === p.policyGroup).map(field => field.name)
     for (const name of changing) if (Object.keys(p).includes(name)) data[name] = blank(p[name]) ? null : String(p[name])
     validate(data, scope.organizationPartyId)
     ec.context.putAll(
-        Object.fromEntries(["fromDate", "thruDate", ...fieldNames, "changeReason"].map(name => [name + "_changeReason", why]))
+        Object.fromEntries(
+            ["fromDate", "thruDate", ...fields.map(columnOf), "changeReason"].map(name => [name + "_changeReason", why])
+        )
     )
-    edit.save({...data, changeReason: why})
+    edit.save({...Object.fromEntries(fields.map(field => [columnOf(field), data[field.name]])), changeReason: why})
     return resolve({organizationPartyId: scope.organizationPartyId, asOfDate: edit.fromDate})
 }
 

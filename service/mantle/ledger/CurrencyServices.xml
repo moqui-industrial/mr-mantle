@@ -374,7 +374,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .organization(context, 'admin')"/>
             <entity-find-one entity-name="mantle.ledger.config.CurrencyRateImport" value-field="rateImport"
                     disable-authz="true">
-                <field-map field-name="importId"/>
+                <field-map field-name="currencyRateImportId" from="importId"/>
             </entity-find-one>
             <set field="ownImport" from="rateImport?.organizationPartyId === scope.organizationPartyId &amp;&amp;
                     rateImport?.userId === ec.user.userId"/>

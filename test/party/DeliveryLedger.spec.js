@@ -100,8 +100,8 @@ feature("a marketing message is sent only with its consent, which its snapshot k
             )
         )
         return {
-            without: one("mantle.party.MessageDelivery", {deliveryId: without.deliveryId}),
-            granted: one("mantle.party.MessageDelivery", {deliveryId: granted.deliveryId})
+            without: one("mantle.party.MessageDelivery", {messageDeliveryId: without.deliveryId}),
+            granted: one("mantle.party.MessageDelivery", {messageDeliveryId: granted.deliveryId})
         }
     },
     then({without, granted}) {
@@ -123,7 +123,7 @@ feature("a retryable outcome waits for the job; an uncertain one is kept for rev
             sendNow: true
         })
         capture.enable()
-        const waiting = one("mantle.party.MessageDelivery", {deliveryId: retry.deliveryId})
+        const waiting = one("mantle.party.MessageDelivery", {messageDeliveryId: retry.deliveryId})
         // a sent notice the provider later reports it cannot confirm
         const sent = queue({
             eventKey: "spec:order-3",
@@ -137,7 +137,7 @@ feature("a retryable outcome waits for the job; an uncertain one is kept for rev
         })
         capture.clear()
         const job = call(M + "run#Deliveries", {limit: 50})
-        const uncertain = one("mantle.party.MessageDelivery", {deliveryId: sent.deliveryId})
+        const uncertain = one("mantle.party.MessageDelivery", {messageDeliveryId: sent.deliveryId})
         const resolved = call(M + "resolve#Delivery", {
             deliveryId: sent.deliveryId,
             outcome: "sent",
@@ -149,7 +149,7 @@ feature("a retryable outcome waits for the job; an uncertain one is kept for rev
             uncertain,
             resent: capture.count(),
             resolved,
-            attempts: list("mantle.party.MessageDeliveryAttempt", {deliveryId: sent.deliveryId})
+            attempts: list("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: sent.deliveryId})
         }
     },
     then({waiting, job, uncertain, resent, resolved, attempts}) {
@@ -179,11 +179,11 @@ feature("the mail queue leaves the ledger's messages to the ledger, and reconcil
         })
         capture.enable()
         capture.clear()
-        const attempt = one("mantle.party.MessageDeliveryAttempt", {deliveryId: waiting.deliveryId, attemptSeqId: "001"})
+        const attempt = one("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: waiting.deliveryId, attemptSeqId: "001"})
         const listed = outcome(attempt.emailMessageId)
         const retried = call(O + "retry#MailOutcome", {emailMessageId: attempt.emailMessageId, expectedRevision: listed.revision})
         // the same hand-off lost part way: the delivery and its message are uncertain
-        call("update#mantle.party.MessageDelivery", {deliveryId: waiting.deliveryId, stateEnumId: "MdsUncertain"})
+        call("update#mantle.party.MessageDelivery", {messageDeliveryId: waiting.deliveryId, stateEnumId: "MdsUncertain"})
         call("update#moqui.basic.email.EmailMessage", {emailMessageId: attempt.emailMessageId, sendOutcome: "uncertain"})
         const uncertain = outcome(attempt.emailMessageId)
         const again = call(O + "retry#MailOutcome", {
@@ -206,14 +206,14 @@ feature("the mail queue leaves the ledger's messages to the ledger, and reconcil
             settled,
             forumOwner,
             sends: capture.count(),
-            delivery: one("mantle.party.MessageDelivery", {deliveryId: waiting.deliveryId}),
+            delivery: one("mantle.party.MessageDelivery", {messageDeliveryId: waiting.deliveryId}),
             message: one("moqui.basic.email.EmailMessage", {emailMessageId: attempt.emailMessageId})
         }
     },
     then(r) {
         r.listed.ownerKind === "registered"
         r.listed.ownerKey === "mantleDeliveryLedger"
-        r.listed.ownerRef === r.delivery.deliveryId
+        r.listed.ownerRef === r.delivery.messageDeliveryId
         r.listed.state === "retryable"
         r.listed.retryEligible === false
         r.listed.abandonEligible === false
@@ -275,7 +275,7 @@ feature("a source's own subject, body and text go out as given; a promotional de
             Array.from(m.toList || []).includes("buyer@ledger.example.test")
         )
         call("create#mantle.party.MessageSendingProfile", {
-            sendingProfileId: "MDL_NOTICES",
+            messageSendingProfileId: "MDL_NOTICES",
             organizationPartyId: "MDL_ORG",
             channelEnumId: "MdcEmail",
             emailServerId: "MDL_SMTP",
@@ -357,7 +357,7 @@ feature("a topic's delivery within an organization reads the organization's cons
         const granted = topicDelivery("spec:topic-org-1", "MDL_GRANTED", true)
         const withdrawn = topicDelivery("spec:topic-org-2", "MDL_WITHDRAWN", true)
         const legacy = topicDelivery("spec:topic-list-1", "MDL_GRANTED", false)
-        const row = one("mantle.party.MessageDelivery", {deliveryId: granted.deliveryId})
+        const row = one("mantle.party.MessageDelivery", {messageDeliveryId: granted.deliveryId})
         return {granted, withdrawn, legacy, row, consent: JSON.parse(row.consentJson || "{}")}
     },
     then({granted, withdrawn, legacy, row, consent}) {
@@ -396,7 +396,7 @@ feature("a message refused before it is sent is a failed delivery with the reaso
         capture.clear()
         const send = (eventKey, templateKey) =>
             one("mantle.party.MessageDelivery", {
-                deliveryId: queue({
+                messageDeliveryId: queue({
                     eventKey,
                     templateKey,
                     recipientPartyId: ids.buyer,
@@ -436,7 +436,7 @@ feature(
                 const claimed = ledger.execute("claim", {deliveryId: queued.deliveryId})
                 return Object.assign({deliveryId: queued.deliveryId}, claimed)
             }
-            const expire = deliveryId => call("update#" + D, {deliveryId, leaseExpireDate: new Date(Date.now() - 60000)})
+            const expire = deliveryId => call("update#" + D, {messageDeliveryId: deliveryId, leaseExpireDate: new Date(Date.now() - 60000)})
             const handOff = claimed =>
                 call("org.moqui.mail.EmailServices.send#EmailTemplate", {
                     emailTemplateId: ids.sent,
@@ -447,8 +447,8 @@ feature(
             capture.clear()
             // accepted by the provider, the answer never recorded
             const accepted = claimOf("spec:lost-1")
-            const sending = one(D, {deliveryId: accepted.deliveryId})
-            const pending = one("mantle.party.MessageDeliveryAttempt", {deliveryId: accepted.deliveryId, attemptSeqId: "001"})
+            const sending = one(D, {messageDeliveryId: accepted.deliveryId})
+            const pending = one("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: accepted.deliveryId, attemptSeqId: "001"})
             const handed = handOff(accepted)
             // the hand-off began, its acceptance unknown (the stored message ready, no outcome)
             const unknown = claimOf("spec:lost-2")
@@ -464,7 +464,7 @@ feature(
             const never = claimOf("spec:lost-3")
             // a run before the lease ends leaves them
             const early = call(M + "run#Deliveries", {limit: 50})
-            const stillSending = one(D, {deliveryId: accepted.deliveryId}).stateEnumId
+            const stillSending = one(D, {messageDeliveryId: accepted.deliveryId}).stateEnumId
             for (const row of [accepted, unknown, never]) expire(row.deliveryId)
             const sendsBefore = capture.count()
             const run = call(M + "run#Deliveries", {limit: 50})
@@ -476,10 +476,10 @@ feature(
                 early,
                 stillSending,
                 run,
-                sentRow: one(D, {deliveryId: accepted.deliveryId}),
-                unknownRow: one(D, {deliveryId: unknown.deliveryId}),
-                neverRow: one(D, {deliveryId: never.deliveryId}),
-                neverAttempts: list("mantle.party.MessageDeliveryAttempt", {deliveryId: never.deliveryId}),
+                sentRow: one(D, {messageDeliveryId: accepted.deliveryId}),
+                unknownRow: one(D, {messageDeliveryId: unknown.deliveryId}),
+                neverRow: one(D, {messageDeliveryId: never.deliveryId}),
+                neverAttempts: list("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: never.deliveryId}),
                 resent: capture.count() - sendsBefore
             }
         },
@@ -519,7 +519,7 @@ feature("a temporary refusal backs off; a run takes each organization's due deli
             sendNow: true
         })
         capture.enable()
-        const waiting = one("mantle.party.MessageDelivery", {deliveryId: refused.deliveryId})
+        const waiting = one("mantle.party.MessageDelivery", {messageDeliveryId: refused.deliveryId})
         for (const partyId of ["MDL_BUSY", "MDL_QUIET"])
             call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
         // the busy organization's backlog is older than the quiet one's single delivery
@@ -541,21 +541,21 @@ feature("a temporary refusal backs off; a run takes each organization's due deli
         }).deliveryId
         // everything else due is set aside for this run
         const others = list("mantle.party.MessageDelivery", {stateEnumId: "MdsQueued"}).filter(
-            row => !backlog.includes(row.deliveryId) && row.deliveryId !== quiet
+            row => !backlog.includes(row.messageDeliveryId) && row.messageDeliveryId !== quiet
         )
         for (const row of others)
             call("update#mantle.party.MessageDelivery", {
-                deliveryId: row.deliveryId,
+                messageDeliveryId: row.messageDeliveryId,
                 nextAttemptDate: new Date(Date.now() + 86400000)
             })
         for (const deliveryId of backlog)
-            call("update#mantle.party.MessageDelivery", {deliveryId, nextAttemptDate: new Date(Date.now() - 3600000)})
+            call("update#mantle.party.MessageDelivery", {messageDeliveryId: deliveryId, nextAttemptDate: new Date(Date.now() - 3600000)})
         call(M + "run#Deliveries", {limit: 2})
         return {
             before,
             waiting,
-            quiet: one("mantle.party.MessageDelivery", {deliveryId: quiet}).stateEnumId,
-            busySent: backlog.filter(id => one("mantle.party.MessageDelivery", {deliveryId: id}).stateEnumId === "MdsSent").length
+            quiet: one("mantle.party.MessageDelivery", {messageDeliveryId: quiet}).stateEnumId,
+            busySent: backlog.filter(id => one("mantle.party.MessageDelivery", {messageDeliveryId: id}).stateEnumId === "MdsSent").length
         }
     },
     then({before, waiting, quiet, busySent}) {
@@ -587,19 +587,19 @@ feature("an uncertain attempt keeps its stored message, which the mail queue kno
         // in flight: the attempt has not recorded the message, its key names it
         const pending = outcome("MDL_OWNED_1")
         call("update#mantle.party.MessageDelivery", {
-            deliveryId: queued.deliveryId,
+            messageDeliveryId: queued.deliveryId,
             leaseExpireDate: new Date(Date.now() - 60000)
         })
         call(M + "run#Deliveries", {limit: 50})
         return {
             pending,
             settled: outcome("MDL_OWNED_1"),
-            delivery: one("mantle.party.MessageDelivery", {deliveryId: queued.deliveryId}),
-            attempt: one("mantle.party.MessageDeliveryAttempt", {deliveryId: queued.deliveryId, attemptSeqId: "001"})
+            delivery: one("mantle.party.MessageDelivery", {messageDeliveryId: queued.deliveryId}),
+            attempt: one("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: queued.deliveryId, attemptSeqId: "001"})
         }
     },
     then({pending, settled, delivery, attempt}) {
-        pending.ownerKind === "registered" && pending.ownerRef === delivery.deliveryId
+        pending.ownerKind === "registered" && pending.ownerRef === delivery.messageDeliveryId
         pending.retryEligible === false && pending.reconcileEligible === false
         delivery.stateEnumId == "MdsUncertain"
         attempt.outcome == "uncertain" && attempt.emailMessageId == "MDL_OWNED_1"
@@ -620,7 +620,7 @@ feature("a stalled first attempt that resumes after reconciliation does not send
         const fence = Object.assign({deliveryId: queued.deliveryId}, stalled)
         const beforeExpiry = ledger.execute("mayHandOff", fence)
         call("update#mantle.party.MessageDelivery", {
-            deliveryId: queued.deliveryId,
+            messageDeliveryId: queued.deliveryId,
             leaseExpireDate: new Date(Date.now() - 60000)
         })
         const expired = ledger.execute("mayHandOff", fence)
@@ -631,8 +631,8 @@ feature("a stalled first attempt that resumes after reconciliation does not send
             expired,
             woke,
             sent: sentTo(),
-            delivery: one("mantle.party.MessageDelivery", {deliveryId: queued.deliveryId}),
-            first: one("mantle.party.MessageDeliveryAttempt", {deliveryId: queued.deliveryId, attemptSeqId: "001"})
+            delivery: one("mantle.party.MessageDelivery", {messageDeliveryId: queued.deliveryId}),
+            first: one("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: queued.deliveryId, attemptSeqId: "001"})
         }
     },
     then({beforeExpiry, expired, woke, sent, delivery, first}) {

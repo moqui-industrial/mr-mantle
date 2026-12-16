@@ -163,7 +163,7 @@ feature("a profile is not ready without its bounce account and says why; ready w
         notReady.ready == false
         const bounce = Array.from(notReady.checkList).find(check => check.checkKey == "bounce")
         bounce.state == "blocked" && bounce.message.includes("bounces@" + domain) && bounce.fixRoute == "mailAccount"
-        row("mantle.party.MessageSendingProfile", {sendingProfileId: profileId}).lastCheckReady == "N"
+        row("mantle.party.MessageSendingProfile", {messageSendingProfileId: profileId}).lastCheckReady == "N"
         ready.ready == true
         found.profileList.length == 1 && found.profileList[0].ready == true && found.profileList[0].relayId == ids.relay
         got.relayOptions.some(option => option.value == ids.relay) && !got.relayOptions.some(option => option.value == ids.owned)
@@ -198,13 +198,13 @@ feature("a delivery naming the profile goes out with its relay, sender and bounc
         const viaProfile = capture.last()
         const plain = queue("spec:profile-2", null)
         const viaTemplate = capture.last()
-        const attempt = row("mantle.party.MessageDeliveryAttempt", {deliveryId: profiled.deliveryId})
+        const attempt = row("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: profiled.deliveryId})
         return {profiled, viaProfile, plain, viaTemplate, attempt}
     },
     then({profiled, viaProfile, plain, viaTemplate, attempt}) {
         profiled.stateEnumId == "MdsSent"
-        const delivery = row("mantle.party.MessageDelivery", {deliveryId: profiled.deliveryId})
-        delivery.sendingProfileId == profileId && delivery.organizationPartyId == orgA
+        const delivery = row("mantle.party.MessageDelivery", {messageDeliveryId: profiled.deliveryId})
+        delivery.messageSendingProfileId == profileId && delivery.organizationPartyId == orgA
         viaProfile.fromAddress == "news@profiles.example.test" && viaProfile.fromName == "Retail news"
         Array.from(viaProfile.replyToList) == ["reply@profiles.example.test"]
         // VERP with the delivery's random key (P6 review)
@@ -219,7 +219,7 @@ feature("a delivery naming the profile goes out with its relay, sender and bounc
 feature("the profile's quiet hours make a delivery wait, untried; a stale change is refused", {
     when() {
         const hhmm = offsetMinutes => ec.l10n.format(new Date(Date.now() + offsetMinutes * 60000), "HH:mm", null, "UTC")
-        const revision = () => ms(row("mantle.party.MessageSendingProfile", {sendingProfileId: profileId}).lastUpdatedStamp)
+        const revision = () => ms(row("mantle.party.MessageSendingProfile", {messageSendingProfileId: profileId}).lastUpdatedStamp)
         const quiet = as(users.configurer, M + "store#SendingProfile", {
             sendingProfileId: profileId,
             expectedRevision: revision(),
@@ -251,9 +251,9 @@ feature("the profile's quiet hours make a delivery wait, untried; a stale change
         quiet.refusal == ""
         waiting.stateEnumId == "MdsQueued"
         sent == 0
-        const delivery = row("mantle.party.MessageDelivery", {deliveryId: waiting.deliveryId})
+        const delivery = row("mantle.party.MessageDelivery", {messageDeliveryId: waiting.deliveryId})
         Number(delivery.attemptCount || 0) == 0 && ms(delivery.nextAttemptDate) > Date.now() + 30 * 60000
-        rows("mantle.party.MessageDeliveryAttempt", {deliveryId: waiting.deliveryId}).length == 0
+        rows("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: waiting.deliveryId}).length == 0
         stale.refusal.includes("STALE_RECORD")
     }
 })

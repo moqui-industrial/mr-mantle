@@ -246,11 +246,11 @@ function writeShort(sh, source, plan, p, op) {
         recount = call("mantle.product.InventoryCountServices.request#Count", {
             facilityId: sh.facilityId,
             countSourceEnumId: "CntSrcShortPick",
-            sourceReference: "Short pick " + created.exceptionId + " on " + sh.shipmentId,
+            sourceReference: "Short pick " + created.shipmentPickExceptionId + " on " + sh.shipmentId,
             assetIds: plan.asset ? [plan.asset.assetId] : null,
             scopeLocationSeqId: plan.asset ? null : plan.locationSeqId
         })
-        call("update#" + EXCEPTION, {exceptionId: created.exceptionId, physicalInventoryId: recount.physicalInventoryId})
+        call("update#" + EXCEPTION, {shipmentPickExceptionId: created.shipmentPickExceptionId, physicalInventoryId: recount.physicalInventoryId})
     }
     try {
         ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js").execute("notify", {
@@ -265,14 +265,14 @@ function writeShort(sh, source, plan, p, op) {
                 productId: source.productId,
                 quantityShort: text(plan.quantity),
                 locationSeqId: plan.locationSeqId,
-                exceptionId: created.exceptionId,
+                exceptionId: created.shipmentPickExceptionId,
                 facilityId: sh.facilityId
             }
         })
     } catch (error) {
         ec.logger.error("Short pick notice for " + sh.shipmentId + " failed: " + error.message)
     }
-    return {exceptionId: created.exceptionId, physicalInventoryId: recount.physicalInventoryId || null, recountExisting: !!recount.existing}
+    return {exceptionId: created.shipmentPickExceptionId, physicalInventoryId: recount.physicalInventoryId || null, recountExisting: !!recount.existing}
 }
 
 // ===== put back =====
@@ -450,7 +450,7 @@ function backorder(sh, lines) {
             quantity: Math.max(0, number(item?.quantity) - line.outstanding)
         })
         for (const exception of rows(EXCEPTION, {shipmentItemSourceId: line.shipmentItemSourceId}))
-            call("update#" + EXCEPTION, {exceptionId: exception.exceptionId, resolutionEnumId: "SpresBackorder"})
+            call("update#" + EXCEPTION, {shipmentPickExceptionId: exception.shipmentPickExceptionId, resolutionEnumId: "SpresBackorder"})
         done.push({shipmentItemSourceId: line.shipmentItemSourceId, productId: line.productId, quantity: text(line.outstanding)})
     }
     return done

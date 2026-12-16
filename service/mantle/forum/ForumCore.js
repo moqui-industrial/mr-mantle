@@ -175,8 +175,15 @@ const update = (v, fields) => {
     v.update()
     return v
 }
+/* The named fields of a row as the API's words: 'name' is the field of that name, 'name=field' the API's name for a field
+   named otherwise (a key named for its entity, K3, keeps the API's name). */
 const pick = (v, names) =>
-    Object.fromEntries(names.split(' ').map((k) => [k, v?.[k] ?? null]))
+    Object.fromEntries(
+        names.split(' ').map((k) => {
+            const [name, field = name] = k.split('=')
+            return [name, v?.[field] ?? null]
+        }),
+    )
 function fail(kind, message) {
     const e = new Error(message)
     e.moquiErrorKind = kind
@@ -484,7 +491,10 @@ function evaluateCategoryAccess(contactListId, actor, seen) {
         site: s,
         isOwner: owner,
         entitlement: grant
-            ? pick(grant, 'grantId targetType sourceType fromDate thruDate')
+            ? {
+                  grantId: grant.publicAccessGrantId,
+                  ...pick(grant, 'targetType sourceType fromDate thruDate'),
+              }
             : null,
         canDiscover: read,
         canRead: read,
@@ -639,7 +649,7 @@ function page(p, scope) {
             !/^[A-Za-z0-9_-]{32}$/.test(p.cursor)
         )
             invalid('Invalid cursor')
-        const cursor = one(F + 'ForumCursor', { cursorId: p.cursor })
+        const cursor = one(F + 'ForumCursor', { forumCursorId: p.cursor })
         if (
             !cursor ||
             cursor.actorKey !== actorKey ||
@@ -655,16 +665,16 @@ function page(p, scope) {
         next: (position) => {
             const prior = Array.from(
                 find(F + 'ForumCursor', { actorKey, scopeHash, position })
-                    .orderBy('-expireDate,cursorId')
+                    .orderBy('-expireDate,forumCursorId')
                     .limit(1)
                     .list(),
             )[0]
             if (prior && millis(prior.expireDate) > millis(now()))
-                return prior.cursorId
+                return prior.forumCursorId
             if (prior) prior.delete()
             const cursorId = id()
             create(F + 'ForumCursor', {
-                cursorId,
+                forumCursorId: cursorId,
                 actorKey,
                 scopeHash,
                 position,
@@ -768,7 +778,7 @@ function review(
         })
     if (!r)
         r = create(F + 'ForumReviewItem', {
-            reviewId: id(),
+            forumReviewItemId: id(),
             siteId,
             contactListId,
             targetTypeCode: targetType,
@@ -792,7 +802,7 @@ function audit(
     after,
 ) {
     create(F + 'ForumModerationAction', {
-        actionId: id(),
+        forumModerationActionId: id(),
         siteId,
         contactListId,
         staffPartyId: requireUser(),
@@ -816,7 +826,7 @@ function systemAudit(
     staffPartyId,
 ) {
     create(F + 'ForumModerationAction', {
-        actionId: id(),
+        forumModerationActionId: id(),
         siteId,
         contactListId,
         staffPartyId: staffPartyId || null,
@@ -1434,7 +1444,7 @@ function queueClassification(siteId, postId) {
     )
         return
     create(F + 'ForumOutbox', {
-        outboxId: id(),
+        forumOutboxId: id(),
         siteId,
         communicationEventId: postId,
         eventTypeCode: 'classify',
@@ -1699,7 +1709,7 @@ function scopeAnswer(name, ...args) {
 }
 const heldMail = (r) =>
     r.targetTypeCode === 'mail'
-        ? one(F + 'ForumHeldMail', { heldId: r.targetId })
+        ? one(F + 'ForumHeldMail', { forumHeldMailId: r.targetId })
         : null
 /* Whether the caller reads and decides a review item of an app's target or of a held message: true or false; null for an
    item that is the forum's own, whose staff decide it. A report on a repository or a group is its scope's Owners' above
@@ -1911,7 +1921,7 @@ function applyRules(siteId, contactListId, html) {
         out = { block: null, approve: false, flag: false, body: html }
     for (const r of Array.from(
         find(F + 'ForumRule', { siteId, enabled: 'Y' })
-            .orderBy('priority,ruleId')
+            .orderBy('priority,forumRuleId')
             .limit(200)
             .list(),
     )) {
@@ -1923,7 +1933,7 @@ function applyRules(siteId, contactListId, html) {
             // a rule stored before the linear matcher (SEC-PFS-90) may hold look-around or back references, which it does
             // not take: named here, and answered as invalid in the rule list (findRules), until its owner edits it
             ec.logger.error(
-                'Forum rule ' + r.ruleId + ' of site ' + siteId + ' is not a pattern the rule matcher takes (look-around ' +
+                'Forum rule ' + r.forumRuleId + ' of site ' + siteId + ' is not a pattern the rule matcher takes (look-around ' +
                     'and back references are not), so it is skipped: ' + String(e?.message || e).split('\n')[0],
             )
             continue

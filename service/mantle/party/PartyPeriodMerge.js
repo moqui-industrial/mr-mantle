@@ -159,7 +159,7 @@ function move(toPartyId, fromPartyId) {
 // A price list's parties have the party in their key and one party a role, so a row is deleted and then made again for the
 // surviving party. Two parties never hold one role of a list, so there is nothing to check.
 function movePriceLists(toPartyId, fromPartyId) {
-    const rows = Array.from(find(PRICE_LIST_PARTY, {partyId: fromPartyId}).useCache(false).orderBy("priceListId").list())
+    const rows = Array.from(find(PRICE_LIST_PARTY, {partyId: fromPartyId}).useCache(false).orderBy("productPriceListId").list())
     for (const row of rows) {
         const moved = row.cloneValue()
         moved.set("partyId", toPartyId)

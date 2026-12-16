@@ -13,7 +13,7 @@ const CONTENT = "mantle.record.RecordContent"
 const RELEASE = "mantle.record.Evidence.release"
 // the records other than attachments that keep a use as their evidence, which a release refuses while they are there
 const HOLDERS = [
-    ["mantle.sales.quote.SalesQuoteIssue", "quote issue", "issueId"],
+    ["mantle.sales.quote.SalesQuoteIssue", "quote issue", "salesQuoteIssueId"],
     ["mantle.humanres.expense.ExpenseClaimReceiptEvidence", "claim receipt", "receiptEvidenceId"]
 ]
 

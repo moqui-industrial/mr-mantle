@@ -357,7 +357,7 @@ feature("a run is created from the released BOM with its own lines; no PatMfgBom
         lineOf(created.workEffortId, "WPD_RM_D") == null
         lineOf(created.workEffortId, "WPD_PH") == null
         lineOf(created.workEffortId, "WPD_RM_C").routingOperationWorkEffortId == state.phantomRoute.ids[0]
-        !!lineOf(created.workEffortId, "WPD_RM_A").bomItemId
+        !!lineOf(created.workEffortId, "WPD_RM_A").productBomItemId
         // the planning aggregate, and nothing of the legacy BOM
         const products = rows("mantle.work.effort.WorkEffortProduct", {workEffortId: created.workEffortId})
         products.filter(row => row.typeEnumId === "WeptConsume").length == 4

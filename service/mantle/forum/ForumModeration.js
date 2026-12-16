@@ -104,12 +104,12 @@
             )
             if (
                 !one(F + 'ForumReviewReport', {
-                    reviewId: r.reviewId,
+                    forumReviewItemId: r.forumReviewItemId,
                     reporterPartyId: requireUser(),
                 })
             )
                 create(F + 'ForumReviewReport', {
-                    reviewId: r.reviewId,
+                    forumReviewItemId: r.forumReviewItemId,
                     reporterPartyId: me(),
                     reason: p.reason,
                     evidence: event.body,
@@ -124,10 +124,10 @@
                 p.siteId,
                 lockedState,
                 event,
-                r.reviewId,
+                r.forumReviewItemId,
             )
             return {
-                reviewId: r.reviewId,
+                reviewId: r.forumReviewItemId,
                 state: core.wordOf('reviewStatus', r.statusId),
                 hidden,
             }
@@ -247,7 +247,7 @@
             )
         }
         const fields =
-            'reviewId targetId targetRevision revision claimedByPartyId claimExpireDate createdDate linkedReviewId'
+            'reviewId=forumReviewItemId targetId targetRevision revision claimedByPartyId claimExpireDate createdDate linkedReviewId'
         const query = () => {
             let q = find(F + 'ForumReviewItem', {
                 siteId: p.siteId,
@@ -255,7 +255,7 @@
             }).condition('statusId', 'in', ['FriPending', 'FriClaimed'])
             if (own) q = q.condition('contactListId', 'in', own)
             else if (scope) q = q.condition('contactListId', 'in', [...scope])
-            return q.orderBy('createdDate,reviewId')
+            return q.orderBy('createdDate,forumReviewItemId')
         }
         if (own) {
             // each row is decided before it counts toward the page; the cursor is the place to go on from
@@ -297,7 +297,7 @@
     }
     methods.getReview = (p) => {
         const r = one(F + 'ForumReviewItem', {
-            reviewId: p.reviewId,
+            forumReviewItemId: p.reviewId,
             siteId: p.siteId,
         })
         if (!r) missing()
@@ -305,7 +305,7 @@
         return {
             review: reviewView(
                 r,
-                'reviewId targetId targetRevision revision claimedByPartyId claimExpireDate createdDate decisionReason linkedReviewId detail',
+                'reviewId=forumReviewItemId targetId targetRevision revision claimedByPartyId claimExpireDate createdDate decisionReason linkedReviewId detail',
             ),
             post:
                 r.targetTypeCode === 'post'
@@ -364,9 +364,9 @@
             })(),
             notes: rows(
                 F + 'ForumReviewNote',
-                { reviewId: r.reviewId },
+                { forumReviewItemId: r.forumReviewItemId },
                 30,
-            ).map((v) => pick(v, 'noteId staffPartyId noteText createdDate')),
+            ).map((v) => pick(v, 'noteId=forumReviewNoteId staffPartyId noteText createdDate')),
             reports: reportsShown(p.siteId, r),
         }
     }
@@ -374,7 +374,7 @@
        than the site's staff (a moderator of the scope above, who is no Owner of the target), and they are not told who
        reported it: no reporter, and the reporter's handle and name taken out of the evidence. */
     function reportsShown(siteId, r) {
-        const list = rows(F + 'ForumReviewReport', { reviewId: r.reviewId })
+        const list = rows(F + 'ForumReviewReport', { forumReviewItemId: r.forumReviewItemId })
         const siteStaff = (() => {
             try {
                 staff(siteId, null)
@@ -411,7 +411,7 @@
         receipt(p, 'addReviewNote', () => {
             const r = one(F + 'ForumReviewItem', {
                 siteId: p.siteId,
-                reviewId: p.reviewId,
+                forumReviewItemId: p.reviewId,
             })
             if (!r) missing()
             core.reviewStaff(p.siteId, r)
@@ -419,8 +419,8 @@
                 invalid('A note of at most 10000 characters is required')
             const noteId = id()
             create(F + 'ForumReviewNote', {
-                noteId,
-                reviewId: r.reviewId,
+                forumReviewNoteId: noteId,
+                forumReviewItemId: r.forumReviewItemId,
                 staffPartyId: requireUser(),
                 noteText: p.body,
                 createdDate: now(),
@@ -429,7 +429,7 @@
                 p.siteId,
                 r.contactListId,
                 'review',
-                r.reviewId,
+                r.forumReviewItemId,
                 'note',
                 'Staff note recorded',
                 r.revision,
@@ -443,7 +443,7 @@
         one(S + 'PublicSite', { siteId: p.siteId }, true)
         const r = one(
             F + 'ForumReviewItem',
-            { reviewId: p.reviewId, siteId: p.siteId },
+            { forumReviewItemId: p.reviewId, siteId: p.siteId },
             true,
         )
         if (!r) missing()
@@ -471,7 +471,7 @@
         one(S + 'PublicSite', { siteId: p.siteId }, true)
         const r = one(
             F + 'ForumReviewItem',
-            { reviewId: p.reviewId, siteId: p.siteId },
+            { forumReviewItemId: p.reviewId, siteId: p.siteId },
             true,
         )
         if (!r) missing()
@@ -548,7 +548,7 @@
                         event.fromPartyId,
                     )
                 create(F + 'ForumOutbox', {
-                    outboxId: id(),
+                    forumOutboxId: id(),
                     siteId: p.siteId,
                     communicationEventId: r.targetId,
                     eventTypeCode: 'post',
@@ -762,7 +762,7 @@
                 if (!(millis(p.dueDate) > millis(now())))
                     invalid('A timer is due in the future')
                 create(F + 'ForumTopicTimer', {
-                    timerId: id(),
+                    forumTopicTimerId: id(),
                     siteId: p.siteId,
                     rootCommEventId: t.rootCommEventId,
                     contactListId: event.contactListId,
@@ -876,7 +876,7 @@
         if (scope) actions = actions.condition('contactListId', 'in', [...scope])
         const candidates = Array.from(
             actions
-                .orderBy('-createdDate,actionId')
+                .orderBy('-createdDate,forumModerationActionId')
                 .offset(pg.offset)
                 .limit(pg.limit + 1)
                 .list(),
@@ -895,7 +895,7 @@
                         const review =
                             v.targetTypeCode === 'review'
                                 ? one(F + 'ForumReviewItem', {
-                                      reviewId: v.targetId,
+                                      forumReviewItemId: v.targetId,
                                   })
                                 : null
                         const state =
@@ -923,7 +923,7 @@
                 .map((v) => ({
                     ...pick(
                         v,
-                        'actionId contactListId staffPartyId targetId reason beforeRevision afterRevision createdDate',
+                        'actionId=forumModerationActionId contactListId staffPartyId targetId reason beforeRevision afterRevision createdDate',
                     ),
                     targetType: v.targetTypeCode ?? null,
                     action: v.actionCode ?? null,
@@ -932,7 +932,7 @@
     }
     /* A sanction as the API answers it: its kind as a word. */
     const sanctionView = (s) => ({
-        ...pick(s, 'sanctionId revision contactListId fromDate thruDate reason'),
+        ...pick(s, 'sanctionId=forumSanctionId revision contactListId fromDate thruDate reason'),
         kind: core.wordOf('sanctionType', s.sanctionTypeEnumId),
     })
     /* Staff act only on lower-ranked parties: operator > site owner > site moderator > list owner > list moderator > member. */
@@ -980,7 +980,7 @@
                 invalid('Sanction kind and reason required')
             const sanctionId = id()
             create(F + 'ForumSanction', {
-                sanctionId,
+                forumSanctionId: sanctionId,
                 revision: 1,
                 siteId: p.siteId,
                 contactListId: p.contactListId,
@@ -1007,13 +1007,13 @@
     methods.endSanction = (p) => {
         site(p.siteId)
         // the caller's right first, then the locks, so a refused call holds none (SEC-PFS-105)
-        const seen = one(F + 'ForumSanction', { siteId: p.siteId, sanctionId: p.sanctionId })
+        const seen = one(F + 'ForumSanction', { siteId: p.siteId, forumSanctionId: p.sanctionId })
         if (!seen) missing()
         staff(p.siteId, seen.contactListId)
         one(S + 'PublicSite', { siteId: p.siteId }, true)
         const sanction = one(
             F + 'ForumSanction',
-            { siteId: p.siteId, sanctionId: p.sanctionId },
+            { siteId: p.siteId, forumSanctionId: p.sanctionId },
             true,
         )
         if (!sanction) missing()
@@ -1076,7 +1076,7 @@
                             .limit(20)
                             .list(),
                     ).map((v) => ({
-                        ...pick(v, 'actionId contactListId reason createdDate'),
+                        ...pick(v, 'actionId=forumModerationActionId contactListId reason createdDate'),
                         action: v.actionCode ?? null,
                     })),
                 },
@@ -1201,7 +1201,7 @@
         const pg = page(p, 'runs:' + p.siteId),
             list = Array.from(
                 find(F + 'ForumJobRun', { siteId: p.siteId })
-                    .orderBy('-createdDate,runId')
+                    .orderBy('-createdDate,forumJobRunId')
                     .offset(pg.offset)
                     .limit(pg.limit + 1)
                     .list(),
@@ -1212,7 +1212,7 @@
                 .map((v) => ({
                     ...pick(
                         v,
-                        'runId checkpoint successCount failedCount createdDate',
+                        'runId=forumJobRunId checkpoint successCount failedCount createdDate',
                     ),
                     jobType: v.jobTypeCode ?? null,
                     state: core.wordOf('jobRunStatus', v.statusId),
@@ -1223,7 +1223,7 @@
     }
     methods.manageRun = (p) => {
         site(p.siteId, true)
-        const run = one(F + 'ForumJobRun', { runId: p.runId }, true)
+        const run = one(F + 'ForumJobRun', { forumJobRunId: p.runId }, true)
         if (!run || (run.siteId !== p.siteId && !(isOperator() && !run.siteId)))
             missing()
         if (!p.reason) invalid('A recovery reason is required')
@@ -1234,7 +1234,7 @@
             ['FjrFailed', 'FjrCancelled'].includes(run.statusId)
         ) {
             find(F + 'ForumJobItem', {
-                runId: p.runId,
+                forumJobRunId: p.runId,
                 statusId: 'FjiFailed',
             }).updateAll({ statusId: 'FjiPending' })
             const config = JSON.parse(run.checkpoint)
@@ -1259,7 +1259,7 @@
             })
         } else fail('Conflict', 'Job state changed')
         // A member's export or erasure request follows its run, so a cancelled one can be asked for again.
-        for (const r of rows(F + 'ForumDataRequest', { runId: p.runId }))
+        for (const r of rows(F + 'ForumDataRequest', { forumJobRunId: p.runId }))
             update(r, {
                 statusId: p.action === 'cancel' ? 'FdrCancelled' : 'FdrRunning',
                 revision: Number(r.revision || 1) + 1,
@@ -1375,7 +1375,7 @@
                 invalid('Invalid rule action')
             if (p.contactListId) category(p.contactListId, p.siteId)
             let r = p.ruleId
-                ? one(F + 'ForumRule', { ruleId: p.ruleId }, true)
+                ? one(F + 'ForumRule', { forumRuleId: p.ruleId }, true)
                 : null
             if (p.ruleId && (!r || r.siteId !== p.siteId)) missing()
             if (r) revision(r, p.expectedRevision)
@@ -1391,7 +1391,7 @@
             r = r
                 ? update(r, fields)
                 : create(F + 'ForumRule', {
-                      ruleId: id(),
+                      forumRuleId: id(),
                       siteId: p.siteId,
                       createdDate: now(),
                       ...fields,
@@ -1400,25 +1400,25 @@
                 p.siteId,
                 fields.contactListId,
                 'rule',
-                r.ruleId,
+                r.forumRuleId,
                 'store',
                 p.reason || '',
                 fields.revision - 1,
                 fields.revision,
             )
-            return { ruleId: r.ruleId, revision: fields.revision }
+            return { ruleId: r.forumRuleId, revision: fields.revision }
         })
     methods.findRules = (p) => {
         site(p.siteId, true)
         return {
             ruleList: Array.from(
                 find(F + 'ForumRule', { siteId: p.siteId })
-                    .orderBy('priority,ruleId')
+                    .orderBy('priority,forumRuleId')
                     .limit(200)
                     .list(),
             ).map((r) => {
                 const row = {
-                    ...pick(r, 'ruleId contactListId pattern enabled priority revision'),
+                    ...pick(r, 'ruleId=forumRuleId contactListId pattern enabled priority revision'),
                     ruleType: core.wordOf('ruleType', r.ruleTypeEnumId),
                     action: core.wordOf('ruleAction', r.actionEnumId),
                 }
@@ -1517,9 +1517,9 @@
     }
     function recomputeTrust() {
         const run =
-            one(F + 'ForumJobRun', { runId: 'TRUST_SCAN' }, true) ||
+            one(F + 'ForumJobRun', { forumJobRunId: 'TRUST_SCAN' }, true) ||
             create(F + 'ForumJobRun', {
-                runId: 'TRUST_SCAN',
+                forumJobRunId: 'TRUST_SCAN',
                 jobTypeCode: 'trust',
                 statusId: 'FjrRunning',
                 checkpoint: '',
@@ -1622,7 +1622,7 @@
         const pol = policy(siteId)
         const reporters = rows(
             F + 'ForumReviewReport',
-            { reviewId },
+            { forumReviewItemId: reviewId },
             100,
         ).filter(
             (r) =>
@@ -1656,7 +1656,7 @@
         return true
     }
     function classifyPost(outboxId) {
-        const box = one(F + 'ForumOutbox', { outboxId }, true)
+        const box = one(F + 'ForumOutbox', { forumOutboxId: outboxId }, true)
         if (!box || box.statusId !== 'FobClassify') return { classified: false }
         const service = ec.factory.getConfValue('pass@classifier-service')
         const st = one(F + 'ForumPostState', {
@@ -1737,7 +1737,7 @@
             failed = 0
         for (const box of Array.from(
             find(F + 'ForumOutbox', { statusId: 'FobClassify' })
-                .orderBy('createdDate,outboxId')
+                .orderBy('createdDate,forumOutboxId')
                 .limit(100)
                 .list(),
         ))
@@ -1747,7 +1747,7 @@
                     .requireNewTransaction(true)
                     .throwOnError(true)
                     .name('mantle.forum.ModerationWorkerServices.classify#Post')
-                    .parameters({ outboxId: box.outboxId })
+                    .parameters({ outboxId: box.forumOutboxId })
                     .call()
                 done++
             } catch (e) {
@@ -1755,7 +1755,7 @@
                 failed++
                 ec.logger.error(
                     'Forum classification ' +
-                        box.outboxId +
+                        box.forumOutboxId +
                         ' failed: ' +
                         String(e?.message || e).split('\n')[0],
                 )
@@ -1773,7 +1773,7 @@
             // Each decision is its own transaction with its own checks; one refusal does not undo the others.
             try {
                 const r = one(F + 'ForumReviewItem', {
-                    reviewId,
+                    forumReviewItemId: reviewId,
                     siteId: p.siteId,
                 })
                 if (!r) missing()
@@ -1815,7 +1815,7 @@
         receipt(p, 'appealReview', () => {
             site(p.siteId)
             const r = one(F + 'ForumReviewItem', {
-                reviewId: p.reviewId,
+                forumReviewItemId: p.reviewId,
                 siteId: p.siteId,
             })
             if (!r || r.targetTypeCode !== 'post') missing()
@@ -1837,9 +1837,9 @@
                 r.targetRevision,
                 'appeal',
             )
-            update(appeal, { linkedReviewId: r.reviewId, detail: p.reason })
+            update(appeal, { linkedReviewId: r.forumReviewItemId, detail: p.reason })
             return {
-                reviewId: appeal.reviewId,
+                reviewId: appeal.forumReviewItemId,
                 state: core.wordOf('reviewStatus', appeal.statusId),
             }
         })
@@ -1873,10 +1873,10 @@
             const appeal = decided.find(
                 (r) =>
                     r.reasonEnumId === 'FrrAppeal' &&
-                    r.linkedReviewId === rejected.reviewId,
+                    r.linkedReviewId === rejected.forumReviewItemId,
             )
             list.push({
-                reviewId: rejected.reviewId,
+                reviewId: rejected.forumReviewItemId,
                 postId: st.communicationEventId,
                 title: st.subject,
                 decisionReason: rejected.decisionReason,
@@ -2134,7 +2134,7 @@
         return { rootCommEventId: target.rootCommEventId, moved: states.length }
     }
     function fireTimer(timerId) {
-        const timer = one(F + 'ForumTopicTimer', { timerId }, true)
+        const timer = one(F + 'ForumTopicTimer', { forumTopicTimerId: timerId }, true)
         if (!timer || timer.statusId !== 'FttPending') return { fired: false }
         const t = one(
             F + 'ForumTopic',
@@ -2192,7 +2192,7 @@
         for (const timer of Array.from(
             find(F + 'ForumTopicTimer', { statusId: 'FttPending' })
                 .condition('dueDate', 'less-equals', now())
-                .orderBy('dueDate,timerId')
+                .orderBy('dueDate,forumTopicTimerId')
                 .limit(100)
                 .list(),
         ))
@@ -2204,7 +2204,7 @@
                     .name(
                         'mantle.forum.ModerationWorkerServices.fire#TopicTimer',
                     )
-                    .parameters({ timerId: timer.timerId })
+                    .parameters({ timerId: timer.forumTopicTimerId })
                     .call()
                 fired++
             } catch (e) {
@@ -2212,7 +2212,7 @@
                 failed++
                 ec.logger.error(
                     'Forum topic timer ' +
-                        timer.timerId +
+                        timer.forumTopicTimerId +
                         ' failed: ' +
                         String(e?.message || e).split('\n')[0],
                 )
@@ -2243,7 +2243,7 @@
             r.siteId,
             null,
             'review',
-            r.reviewId,
+            r.forumReviewItemId,
             'private-evidence-view',
             span > 1
                 ? 'Escalated context'
@@ -2261,7 +2261,7 @@
         site(p.siteId)
         const r = one(
             F + 'ForumReviewItem',
-            { reviewId: p.reviewId, siteId: p.siteId },
+            { forumReviewItemId: p.reviewId, siteId: p.siteId },
             true,
         )
         if (!r || r.targetTypeCode !== 'post') missing()
@@ -2298,7 +2298,7 @@
             p.siteId,
             r.contactListId,
             'review',
-            r.reviewId,
+            r.forumReviewItemId,
             p.active === true ? 'escalation-approved' : 'escalation-requested',
             p.reason,
             Number(r.revision) - 1,

@@ -1438,7 +1438,7 @@ along with this software (see the LICENSE.md file). If not, see
                         .disableAuthz().limit(1).list())[0]
                 const queued = delivery?.consentJson ? (() => { try { return JSON.parse(delivery.consentJson) } catch (e) { return {} } })() : {}
                 const recipient = delivery ? Array.from(ec.entity.find('mantle.marketing.campaign.CampaignRecipient')
-                        .condition('messageDeliveryId', delivery.deliveryId).disableAuthz().limit(1).list())[0] : null
+                        .condition('messageDeliveryId', delivery.messageDeliveryId).disableAuthz().limit(1).list())[0] : null
                 const send = recipient ? ec.entity.find('mantle.marketing.campaign.CampaignSend')
                         .condition('campaignSendId', recipient.campaignSendId).disableAuthz().one() : null
                 // else the token a list send (send#ContactListEmail) gave the message, else a ContactListCommStatus of the history

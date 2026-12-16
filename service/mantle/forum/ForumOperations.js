@@ -63,11 +63,11 @@
         invitationDays: 'v',
     }
     const RETENTION_KEYS = {
-        deliveryDays: 'deliveryId',
+        deliveryDays: 'forumDeliveryId',
         inboundDays: 'receiptId',
         deletedPostDays: 'communicationEventId',
-        jobDays: 'runId',
-        invitationDays: 'invitationId',
+        jobDays: 'forumJobRunId',
+        invitationDays: 'publicSiteInvitationId',
     }
     const PERSONAL_SECTIONS = [
         'profile',
@@ -263,7 +263,7 @@
     function startRun(siteId, jobType, config) {
         const runId = id()
         create(F + 'ForumJobRun', {
-            runId,
+            forumJobRunId: runId,
             siteId,
             partyId: me(),
             jobTypeCode: jobType,
@@ -321,7 +321,7 @@
                     dryRun: true,
                     counts,
                 })
-                update(one(F + 'ForumJobRun', { runId }), { statusId: 'FjrComplete' })
+                update(one(F + 'ForumJobRun', { forumJobRunId: runId }), { statusId: 'FjrComplete' })
                 audit(
                     p.siteId,
                     null,
@@ -389,7 +389,7 @@
             case 'op-retry-deliveries':
                 return after(
                     mailFind(run.siteId).condition('stateEnumId', 'MdsFailed'),
-                    'deliveryId',
+                    'messageDeliveryId',
                 )
             case 'op-retention':
                 while (config.classIndex < config.classes.length) {
@@ -420,7 +420,7 @@
     function runItem(runId, itemId) {
         const was = ec.artifactExecution.disableAuthz()
         try {
-            const run = one(F + 'ForumJobRun', { runId })
+            const run = one(F + 'ForumJobRun', { forumJobRunId: runId })
             if (!run) missing()
             const config = JSON.parse(run.checkpoint || '{}')
             if (handlers[run.jobTypeCode])
@@ -437,7 +437,7 @@
                 }
                 case 'op-retry-deliveries': {
                     // a failed forum mail of the site queued again on the ledger
-                    const d = one(MAIL, { deliveryId: itemId })
+                    const d = one(MAIL, { messageDeliveryId: itemId })
                     if (
                         d?.siteId === run.siteId &&
                         MAIL_SOURCES.includes(d.sourceEnumId) &&
@@ -475,7 +475,7 @@
             ),
             key = itemId.slice(at + 1)
         if (cls === 'deliveryDays')
-            find(F + 'ForumDelivery', { siteId, deliveryId: key }).deleteAll()
+            find(F + 'ForumDelivery', { siteId, forumDeliveryId: key }).deleteAll()
         else if (cls === 'inboundDays')
             find(F + 'ForumInboundReceipt', {
                 siteId,
@@ -484,11 +484,11 @@
         else if (cls === 'invitationDays')
             find(S + 'PublicSiteInvitation', {
                 siteId,
-                invitationId: key,
+                publicSiteInvitationId: key,
             }).deleteAll()
         else if (cls === 'jobDays') {
-            find(F + 'ForumJobItem', { runId: key }).deleteAll()
-            find(F + 'ForumJobRun', { siteId, runId: key }).deleteAll()
+            find(F + 'ForumJobItem', { forumJobRunId: key }).deleteAll()
+            find(F + 'ForumJobRun', { siteId, forumJobRunId: key }).deleteAll()
         } else if (cls === 'deletedPostDays') {
             // The text goes; the post, its revision numbers, reply structure and the audit stay.
             const st = one(
@@ -526,7 +526,7 @@
     function pendingExport(siteId, kind, contactListId) {
         const exportId = id()
         create(F + 'ForumExport', {
-            exportId,
+            forumExportId: exportId,
             siteId,
             partyId: requireUser(),
             kindCode: kind,
@@ -595,7 +595,7 @@
                         communicationEventId: st.communicationEventId,
                     }).list(),
                 ).map((a) =>
-                    pick(a, 'attachmentId filename mimeType byteSize altText'),
+                    pick(a, 'attachmentId=forumAttachmentId filename mimeType byteSize altText'),
                 ),
             }
         })
@@ -609,7 +609,7 @@
                 title: root?.subject || '',
                 closed: root?.statusId === 'CeResolved',
                 tags: Array.from(find(F + 'ForumTopicTag', { rootCommEventId }).list()).map(
-                    (v) => v.tagId,
+                    (v) => v.forumTagId,
                 ),
                 posts,
             },
@@ -658,7 +658,7 @@
             rows(F + 'ForumTag', { siteId }, 5000).map((t) =>
                 pick(
                     t,
-                    'tagId name normalizedName description allowedCategories',
+                    'tagId=forumTagId name normalizedName description allowedCategories',
                 ),
             ),
         )
@@ -670,7 +670,7 @@
                         !r.contactListId ||
                         startedModerates(run, config, r.contactListId),
                 )
-                .map((r) => pick(r, 'routeId address contactListId enabled')),
+                .map((r) => pick(r, 'routeId=forumMailRouteId address contactListId enabled')),
         )
         // The effective policy, without credentials: policy sections hold limits and rules only.
         writeJson(dir + '/policy.json', core.policy(siteId))
@@ -705,7 +705,7 @@
         ec.resource.writeZip(location, files)
         const ref = ec.resource.getLocationReference(location)
         const fields = {
-            runId: run.runId,
+            forumJobRunId: run.forumJobRunId,
             location,
             filename,
             mimeType: 'application/zip',
@@ -715,11 +715,11 @@
             statusId: 'FexComplete',
             expireDate: stamp(millis(now()) + EXPORT_DAYS * DAY),
         }
-        const pending = one(F + 'ForumExport', { exportId }, true)
+        const pending = one(F + 'ForumExport', { forumExportId: exportId }, true)
         if (pending) update(pending, fields)
         else
             create(F + 'ForumExport', {
-                exportId,
+                forumExportId: exportId,
                 siteId: run.siteId,
                 partyId: run.partyId,
                 kindCode: kind,
@@ -801,15 +801,15 @@
                 body: v.body || '',
             }))
         else if (section === 'drafts')
-            value = pagedRows(() => find(F + 'ForumDraft', { siteId, partyId }), 'draftId').map((d) => ({
-                ...pick(d, 'draftId rootCommEventId contactListId title sourceText'),
+            value = pagedRows(() => find(F + 'ForumDraft', { siteId, partyId }), 'forumDraftId').map((d) => ({
+                ...pick(d, 'draftId=forumDraftId rootCommEventId contactListId title sourceText'),
                 mode: d.draftModeCode ?? null,
                 sourceFormat: d.sourceFormatCode ?? null,
             }))
         else if (section === 'bookmarks')
-            value = pagedRows(() => find(F + 'ForumBookmark', { siteId, partyId }), 'bookmarkId').map(
+            value = pagedRows(() => find(F + 'ForumBookmark', { siteId, partyId }), 'forumBookmarkId').map(
                 (b) => ({
-                    ...pick(b, 'bookmarkId rootCommEventId communicationEventId note'),
+                    ...pick(b, 'bookmarkId=forumBookmarkId rootCommEventId communicationEventId note'),
                     remindAt: b.remindDate ?? null,
                     createdAt: b.createdDate ?? null,
                 }),
@@ -966,7 +966,7 @@
             )
         const requestId = id()
         const fields = {
-            requestId,
+            forumDataRequestId: requestId,
             siteId: p.siteId,
             partyId,
             requestTypeEnumId: core.idOf('dataRequestType', p.kind),
@@ -985,8 +985,8 @@
             create(F + 'ForumDataRequest', {
                 ...fields,
                 statusId: 'FdrRunning',
-                runId,
-                exportId,
+                forumJobRunId: runId,
+                forumExportId: exportId,
             })
             return { requestId, runId, state: 'running' }
         }
@@ -1013,7 +1013,7 @@
                 siteId: p.siteId,
                 ...(owner ? {} : { partyId }),
             })
-                .orderBy('-createdDate,requestId')
+                .orderBy('-createdDate,forumDataRequestId')
                 .offset(pg.offset)
                 .limit(pg.limit + 1)
                 .list(),
@@ -1022,7 +1022,7 @@
             requestList: list.slice(0, pg.limit).map((r) => ({
                 ...pick(
                     r,
-                    'requestId reason decisionReason createdDate decidedDate exportId revision',
+                    'requestId=forumDataRequestId reason decisionReason createdDate decidedDate exportId=forumExportId revision',
                 ),
                 kind: core.wordOf('dataRequestType', r.requestTypeEnumId),
                 state: core.wordOf('dataRequestStatus', r.statusId),
@@ -1037,7 +1037,7 @@
         site(p.siteId, true)
         const r = one(
             F + 'ForumDataRequest',
-            { siteId: p.siteId, requestId: p.requestId },
+            { siteId: p.siteId, forumDataRequestId: p.requestId },
             true,
         )
         if (!r || r.requestTypeEnumId !== 'FdkErasure') missing()
@@ -1056,11 +1056,11 @@
             const m = member(p.siteId, r.partyId)
             if (m?.roleEnumId === 'PsroOwner') protectOwner(p.siteId, r.partyId)
             const runId = startRun(p.siteId, 'op-erasure', {
-                requestId: r.requestId,
+                requestId: r.forumDataRequestId,
                 partyId: r.partyId,
                 after: null,
             })
-            update(r, { ...fields, statusId: 'FdrRunning', runId })
+            update(r, { ...fields, statusId: 'FdrRunning', forumJobRunId: runId })
         } else update(r, { ...fields, statusId: 'FdrRejected' })
         audit(
             p.siteId,
@@ -1107,7 +1107,7 @@
         if (['op-export-personal', 'op-erasure'].includes(run.jobTypeCode)) {
             const r = one(
                 F + 'ForumDataRequest',
-                { requestId: config.requestId },
+                { forumDataRequestId: config.requestId },
                 true,
             )
             if (r)
@@ -1121,7 +1121,7 @@
     function advance(runId, budget) {
         let done = 0
         while (done < budget) {
-            const run = one(F + 'ForumJobRun', { runId }, true)
+            const run = one(F + 'ForumJobRun', { forumJobRunId: runId }, true)
             // A cancel between items stops the run where it is; it can be resumed.
             if (!run || run.statusId !== 'FjrPending') break
             const config = JSON.parse(run.checkpoint || '{}')
@@ -1138,7 +1138,7 @@
                             firstLine(error),
                     )
                     update(run, { statusId: 'FjrFailed' })
-                    for (const r of rows(F + 'ForumDataRequest', { runId }))
+                    for (const r of rows(F + 'ForumDataRequest', { forumJobRunId: runId }))
                         update(r, { statusId: 'FdrFailed', revision: Number(r.revision || 1) + 1 })
                 }
                 break
@@ -1167,7 +1167,7 @@
                         error,
                 )
             }
-            const item = one(F + 'ForumJobItem', { runId, itemId: next })
+            const item = one(F + 'ForumJobItem', { forumJobRunId: runId, itemId: next })
             const itemFields = {
                 statusId: error ? 'FjiFailed' : 'FjiComplete',
                 errorText: error,
@@ -1176,7 +1176,7 @@
             if (item) update(item, itemFields)
             else
                 create(F + 'ForumJobItem', {
-                    runId,
+                    forumJobRunId: runId,
                     itemId: next,
                     ...itemFields,
                 })
@@ -1227,7 +1227,7 @@
             if (!queue.runs.length && !queue.done) {
                 queue.runs = Array.from(
                     pending({ siteId: queue.siteId })
-                        .orderBy('createdDate,runId')
+                        .orderBy('createdDate,forumJobRunId')
                         .offset(queue.read)
                         .limit(chunk)
                         .list(),
@@ -1273,7 +1273,7 @@
                                 .sync()
                                 .throwOnError(true)
                                 .name('mantle.forum.OperationServices.advance#Run')
-                                .parameters({ runId: run.runId, budget: chunk })
+                                .parameters({ runId: run.forumJobRunId, budget: chunk })
                                 .requireNewTransaction(true)
                                 .call().processed || 0
                         processed += n
@@ -1284,7 +1284,7 @@
                     ec.message.clearErrors()
                     ec.logger.error(
                         'Forum operation run ' +
-                            run.runId +
+                            run.forumJobRunId +
                             ' failed: ' +
                             firstLine(error) +
                             (error?.stack ? '\n' + error.stack : ''),
@@ -1303,7 +1303,7 @@
             for (const x of Array.from(
                 find(F + 'ForumExport', {})
                     .condition('expireDate', 'less', now())
-                    .orderBy('expireDate,exportId')
+                    .orderBy('expireDate,forumExportId')
                     .limit(200)
                     .list(),
             )) {
@@ -1316,13 +1316,13 @@
                         if (ref.exists) deleteTree(ref)
                     }
                     find(F + 'ForumExport', {
-                        exportId: x.exportId,
+                        forumExportId: x.forumExportId,
                     }).deleteAll()
                 } catch (error) {
                     ec.message.clearErrors()
                     ec.logger.error(
                         'Forum export cleanup failed for ' +
-                            x.exportId +
+                            x.forumExportId +
                             ': ' +
                             firstLine(error),
                     )
@@ -1359,7 +1359,7 @@
             ).map((x) => ({
                 ...pick(
                     x,
-                    'exportId filename byteSize checksum createdDate expireDate',
+                    'exportId=forumExportId filename byteSize checksum createdDate expireDate',
                 ),
                 kind: x.kindCode ?? null,
             })),
@@ -1370,7 +1370,7 @@
         site(p.siteId)
         const x = one(F + 'ForumExport', {
             siteId: p.siteId,
-            exportId: p.exportId,
+            forumExportId: p.exportId,
         })
         if (!x || x.partyId !== requireUser() || x.statusId !== 'FexComplete')
             missing()
@@ -1378,7 +1378,7 @@
         if (x.kindCode === 'site') site(p.siteId, true)
         else if (x.kindCode !== 'personal') staff(p.siteId, x.contactListId || null)
         return {
-            export: pick(x, 'exportId filename mimeType byteSize checksum'),
+            export: pick(x, 'exportId=forumExportId filename mimeType byteSize checksum'),
             location: x.location,
         }
     }
@@ -1682,7 +1682,7 @@
                     .list(),
             ).map((d) => [
                 d.dueDate ? new Date(millis(d.dueDate)).toISOString() : '',
-                d.deliveryId,
+                d.forumDeliveryId,
                 d.channelCode,
                 core.wordOf('deliveryStatus', d.statusId),
                 d.reasonCode,
@@ -1699,7 +1699,7 @@
                     m.createdDate
                         ? new Date(millis(m.createdDate)).toISOString()
                         : '',
-                    m.deliveryId,
+                    m.messageDeliveryId,
                     m.sourceEnumId === 'MdsrcForumDigest' ? 'digest' : 'email',
                     MAIL_STATES[m.stateEnumId] || m.stateEnumId,
                     (() => {
@@ -1720,7 +1720,7 @@
         ec.resource.getLocationReference(location).putText(csv(header, lines))
         const byteSize = Number(ec.resource.getLocationReference(location).size ?? 0)
         create(F + 'ForumExport', {
-            exportId,
+            forumExportId: exportId,
             siteId: p.siteId,
             partyId: requireUser(),
             kindCode: 'report-' + p.report,

@@ -282,7 +282,7 @@ feature("an internal customer's order is settled in its seller's book by the ser
         for (const [entity, key] of [["OrderHeader", {orderId: ticket.orderId}],
             ["OrderPart", {orderId: ticket.orderId, orderPartSeqId: ticket.orderPartSeqId}]])
             one("mantle.order." + entity, key).set("statusId", "OrderApproved").update()
-        ec.entity.makeValue("mantle.work.registration.EventRegistration").setAll({registrationId: "BILL_PLACE", orderId: ticket.orderId,
+        ec.entity.makeValue("mantle.work.registration.EventRegistration").setAll({eventRegistrationId: "BILL_PLACE", orderId: ticket.orderId,
             orderItemSeqId: "01", paymentId: ticket.paymentId, statusId: "EvrConfirmed", organizationPartyId: seller.org}).create()
         const {invoiceIds} = call("mantle.work.EventRegistrationServices.invoice#RegistrationOrder", {orderId: ticket.orderId})
         return {subscribed, subscriptions: rows("mantle.product.subscription.Subscription", {orderId: access.orderId}).length,

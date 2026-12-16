@@ -1176,7 +1176,7 @@ feature("merge#Parties keeps either party's withdrawals and refuses an active en
                 partyId: fromId, sourceKey: "staff:1", statusId: "AenActive" })
         call("create#mantle.work.registration.EventRegistrationOffer", { eventRegistrationOfferId: "CBK_MKT_OFFER",
                 occurrenceStart: new Date(effectiveTime + dayMillis), occurrenceEnd: new Date(effectiveTime + dayMillis + 3600000) })
-        call("create#mantle.work.registration.EventRegistration", { registrationId: "CBK_MKT_REG", eventRegistrationOfferId: "CBK_MKT_OFFER",
+        call("create#mantle.work.registration.EventRegistration", { eventRegistrationId: "CBK_MKT_REG", eventRegistrationOfferId: "CBK_MKT_OFFER",
                 attendeePartyId: fromId, statusId: "EvrConfirmed" })
         at(43)
         const merge = () => errorOf("mantle.party.DuplicateServices.merge#Parties", { toPartyId: toId, fromPartyId: fromId })
@@ -1210,7 +1210,7 @@ feature("merge#Parties keeps either party's withdrawals and refuses an active en
                     .condition("partyId", toId).orderBy("fromDate").list()).map(row => [row.memberKindEnumId, row.marketSegmentPartyId,
                         (Number(row.fromDate) - effectiveTime) / minute, row.thruDate ? (Number(row.thruDate) - effectiveTime) / minute : null]),
             enrollment: ec.entity.find("mantle.marketing.automation.AutomationEnrollment").condition("automationEnrollmentId", "CBK_MKT_ENR").one().partyId == toId,
-            registration: ec.entity.find("mantle.work.registration.EventRegistration").condition("registrationId", "CBK_MKT_REG").one().attendeePartyId == toId,
+            registration: ec.entity.find("mantle.work.registration.EventRegistration").condition("eventRegistrationId", "CBK_MKT_REG").one().attendeePartyId == toId,
         }
     },
     then({ enrolled, registered, waiting, merged, memberships, atBoundary, left, kept, emailWithdrawn, trackingWithdrawn, smsWithdrawn, segment, enrollment,

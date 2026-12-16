@@ -276,14 +276,14 @@ feature(
             ana[0].lastName == "López"
             ana[0].message == "Welcome\naboard"
             Math.round((Number(ana[0].expireDate) - Number(ana[0].lastUpdatedStamp ?? Date.now())) / dayMillis) <= 3
-            rowOf(out.applied, 1).resultRecordId == ana[0].invitationId
+            rowOf(out.applied, 1).resultRecordId == ana[0].userInvitationId
             invitationsOf("ben").length == 1
             ;["sealed", "admin", "unknown", "other", "expr"].every(key => invitationsOf(key).length === 0)
             rows("mantle.party.UserInvitation", {emailAddress: "sinvi.existing." + run + "@example.com"}).length == 0
             // the resumed row answers the invitation it made: applied, and not invited again
             out.resumed.appliedCount == 2
             rowOf(out.resumed, 1).result == "applied"
-            rowOf(out.resumed, 1).resultRecordId == ana[0].invitationId
+            rowOf(out.resumed, 1).resultRecordId == ana[0].userInvitationId
             invitationsOf("ana").length == 1
             has(out.outsider.read.error, /not available/)
             has(out.outsider.report.error, /not available/)

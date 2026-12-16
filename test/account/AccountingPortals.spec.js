@@ -118,7 +118,7 @@ feature("AR issues an invoice's capability in its organization; AP, another orga
         login(other.users.ar)
         const otherRefused = rejected("create#AccessCapability", {recordType: "Invoice", recordId: invoiceId, scopes: "InvoicePay"})
         login("john.doe")
-        const row = one("mantle.party.ExternalAccessCapability", {capabilityId: issued.capabilityId})
+        const row = one("mantle.party.ExternalAccessCapability", {externalAccessCapabilityId: issued.capabilityId})
         return {issued, row, draftRefused, scopeRefused, apRefused, otherRefused, check: access("check#AccessToken", {token: issued.token})}
     },
     then({issued, row, draftRefused, scopeRefused, apRefused, otherRefused, check}) {
@@ -183,7 +183,7 @@ feature("a pay link shows only its invoice's public fields; another invoice, ano
         const forged = portal("get#Invoice", {siteId: site, token: "x".repeat(48)})
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        settlement().call("update#mantle.party.ExternalAccessCapability", {capabilityId: expiring.capabilityId, thruDate: new Date(Date.now() - 1000)})
+        settlement().call("update#mantle.party.ExternalAccessCapability", {externalAccessCapabilityId: expiring.capabilityId, thruDate: new Date(Date.now() - 1000)})
         login(f.users.ar)
         access("revoke#AccessCapability", {capabilityId: issued.capabilityId})
         logout()
@@ -649,7 +649,7 @@ feature("a new pay link ends the invoice's earlier ones, an expiry is capped at 
         const revoked = access("revoke#AccessCapability", {capabilityId: far.capabilityId})
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        const row = id => one("mantle.party.ExternalAccessCapability", {capabilityId: id})
+        const row = id => one("mantle.party.ExternalAccessCapability", {externalAccessCapabilityId: id})
         return {first: row(first.capabilityId), second: row(second.capabilityId), far: row(far.capabilityId), revoked}
     },
     then({first, second, far, revoked}) {
@@ -743,7 +743,7 @@ feature("a contact's shared pay link never ends the organization's emailed link;
         const revoked = id => {
             login("john.doe")
             ec.artifactExecution.disableAuthz()
-            return one("mantle.party.ExternalAccessCapability", {capabilityId: id}).revokedDate != null
+            return one("mantle.party.ExternalAccessCapability", {externalAccessCapabilityId: id}).revokedDate != null
         }
         const emailedAfterShares = revoked(emailed.capabilityId)
         login(f.users.ar)

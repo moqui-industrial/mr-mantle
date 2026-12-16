@@ -76,9 +76,10 @@
     }
     /* Staff see the source kind and period, never the subscription or order behind it. */
     const grantProjection = (g) => ({
+        grantId: g.publicAccessGrantId,
         ...pick(
             g,
-            'grantId targetType targetId sourceType fromDate thruDate revokedDate reason revision',
+            'targetType targetId sourceType fromDate thruDate revokedDate reason revision',
         ),
         active: grantActive(g),
         handle:
@@ -123,7 +124,7 @@
             const g = old
                 ? update(old, fields)
                 : create(S + 'PublicAccessGrant', {
-                      grantId: id(),
+                      publicAccessGrantId: id(),
                       createdDate: now(),
                       ...key,
                       ...fields,
@@ -132,20 +133,20 @@
                 p.siteId,
                 scopeList(target),
                 'grant',
-                g.grantId,
+                g.publicAccessGrantId,
                 'grant',
                 p.reason,
                 before,
                 fields.revision,
             )
             bump(p.siteId)
-            return { grantId: g.grantId, revision: fields.revision }
+            return { grantId: g.publicAccessGrantId, revision: fields.revision }
         })
     methods.endAccessGrant = (p) => {
         site(p.siteId)
         const g = one(
             S + 'PublicAccessGrant',
-            { siteId: p.siteId, grantId: p.grantId },
+            { siteId: p.siteId, publicAccessGrantId: p.grantId },
             true,
         )
         if (!g) missing()
@@ -163,7 +164,7 @@
             p.siteId,
             g.targetType === 'category' ? g.targetId : null,
             'grant',
-            g.grantId,
+            g.publicAccessGrantId,
             'end-grant',
             p.reason,
             next - 1,
@@ -192,7 +193,7 @@
             ),
             list = Array.from(
                 find(S + 'PublicAccessGrant', fields)
-                    .orderBy('-createdDate,grantId')
+                    .orderBy('-createdDate,publicAccessGrantId')
                     .offset(pg.offset)
                     .limit(pg.limit + 1)
                     .list(),
@@ -280,7 +281,7 @@
         if (!partyId) return []
         return Array.from(
             find(S + 'PublicAccessGrant', { siteId, partyId })
-                .orderBy('-thruDate,grantId')
+                .orderBy('-thruDate,publicAccessGrantId')
                 .limit(50)
                 .list(),
         ).map((g) => ({
@@ -335,7 +336,7 @@
                 g = old
                     ? update(old, fields)
                     : create(S + 'PublicAccessGrant', {
-                          grantId: id(),
+                          publicAccessGrantId: id(),
                           createdDate: now(),
                           reason: 'Subscription',
                           ...key,
@@ -351,7 +352,7 @@
                 binding.siteId,
                 binding.targetType === 'category' ? binding.targetId : null,
                 'grant',
-                g.grantId,
+                g.publicAccessGrantId,
                 'subscription-' + action,
                 'Subscription ' + action,
                 null,
@@ -445,7 +446,7 @@
                 )
                     continue
                 cards.push({
-                    linkId: link.linkId,
+                    linkId: link.publicDiscussionLinkId,
                     sourceType: 'product',
                     sourceId: link.sourceId,
                     title:
@@ -468,7 +469,7 @@
                 )
                     continue
                 cards.push({
-                    linkId: link.linkId,
+                    linkId: link.publicDiscussionLinkId,
                     sourceType: 'article',
                     sourceId: link.sourceId,
                     title: page.pagePath || '',
@@ -482,7 +483,7 @@
                 const card = core.scopeAnswer('linkCard', link)
                 if (card)
                     cards.push({
-                        linkId: link.linkId,
+                        linkId: link.publicDiscussionLinkId,
                         sourceType: link.sourceType,
                         title: card.title,
                         path: card.path,
@@ -493,7 +494,7 @@
                 })
                 if (request)
                     cards.push({
-                        linkId: link.linkId,
+                        linkId: link.publicDiscussionLinkId,
                         sourceType: 'case',
                         sourceId: link.sourceId,
                         title: request.requestName || '',
@@ -629,7 +630,7 @@
             })
             const linkId = id()
             create(S + 'PublicDiscussionLink', {
-                linkId,
+                publicDiscussionLinkId: linkId,
                 siteId: p.siteId,
                 sourceType: 'case',
                 sourceId: created.requestId,
@@ -787,11 +788,11 @@
             if (existing) {
                 if (existing.rootCommEventId !== t.rootCommEventId)
                     fail('Conflict', 'This source already has a discussion')
-                return { linkId: existing.linkId }
+                return { linkId: existing.publicDiscussionLinkId }
             }
             const linkId = id()
             create(S + 'PublicDiscussionLink', {
-                linkId,
+                publicDiscussionLinkId: linkId,
                 siteId: p.siteId,
                 sourceType: p.sourceType,
                 sourceId: p.sourceId,
@@ -829,7 +830,7 @@
         site(p.siteId, true)
         const link = one(
             S + 'PublicDiscussionLink',
-            { siteId: p.siteId, linkId: p.linkId },
+            { siteId: p.siteId, publicDiscussionLinkId: p.linkId },
             true,
         )
         if (!link || link.detachedDate) missing()
@@ -853,7 +854,7 @@
             null,
         )
         bump(p.siteId)
-        return { linkId: link.linkId }
+        return { linkId: link.publicDiscussionLinkId }
     }
     /* An editorial draft in the site's publishing wiki space: the wiki checks the staff member's own space access,
        the page has no published version, and a named internal reviewer is asked to review it. */
@@ -932,7 +933,7 @@
             // The topic is the article's source, not its comment thread: a provenance link, no gate, and the article
             // can still get its own discussion.
             create(S + 'PublicDiscussionLink', {
-                linkId,
+                publicDiscussionLinkId: linkId,
                 siteId: p.siteId,
                 sourceType: 'article-source',
                 sourceId: page.wikiPageId,

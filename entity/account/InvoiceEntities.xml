@@ -794,7 +794,7 @@ along with this software (see the LICENSE.md file). If not, see
             DntExcluded names invoices left out and why (disputed, held by a promise, covered by credits, sent
             recently).</description>
         <field name="dunningRunId" type="id" is-pk="true"/>
-        <field name="noticeSeqId" type="id" is-pk="true"/>
+        <field name="dunningNoticeSeqId" type="id" is-pk="true"/>
         <field name="customerPartyId" type="id"/>
         <field name="currencyUomId" type="id"/>
         <field name="dunningLevelId" type="id"/>
@@ -813,7 +813,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="DunningNotice" related="moqui.basic.StatusItem">
             <key-map field-name="statusId"/></relationship>
         <relationship type="many" related="mantle.account.invoice.DunningNoticeInvoice" short-alias="invoices">
-            <key-map field-name="dunningRunId"/><key-map field-name="noticeSeqId"/></relationship>
+            <key-map field-name="dunningRunId"/><key-map field-name="dunningNoticeSeqId"/></relationship>
         <index name="DUNNING_NOTICE_KEY"><index-field name="noticeKey"/><index-field name="statusId"/></index>
         <index name="DUNNING_NOTICE_CUSTOMER"><index-field name="customerPartyId"/></index>
         <seed-data>
@@ -851,7 +851,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="DunningNoticeInvoice" package="mantle.account.invoice" cache="never">
         <description>An overdue invoice a reminder names: as previewed, then those it was sent for.</description>
         <field name="dunningRunId" type="id" is-pk="true"/>
-        <field name="noticeSeqId" type="id" is-pk="true"/>
+        <field name="dunningNoticeSeqId" type="id" is-pk="true"/>
         <field name="invoiceId" type="id" is-pk="true"/>
         <relationship type="one" related="mantle.account.invoice.DunningNotice"/>
         <relationship type="one-nofk" related="mantle.account.invoice.Invoice"/>
@@ -1011,7 +1011,7 @@ along with this software (see the LICENSE.md file). If not, see
             written once at issue and removed only when the invoice goes back for changes (Resume Changes), both recorded
             in the invoice's own status audit log.</description>
         <field name="invoiceId" type="id" is-pk="true"/>
-        <field name="scheduleSeqId" type="id" is-pk="true"/>
+        <field name="dueScheduleSeqId" type="id" is-pk="true"/>
         <field name="dueDate" type="date"><description>A calendar day: the invoice's book day and the
             portion's days.</description></field>
         <field name="amount" type="currency-amount"/>
@@ -1031,11 +1031,11 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A supplier's bill submitted from a public page (submit#SupplierBill): its order, reference and the
             incoming draft bill it made or found. A repeat of the operation, or of the supplier's reference, answers this
             row. The file is scanned before the bill is made, and its name and size are kept here.</description>
-        <field name="submissionId" type="id" is-pk="true"/>
+        <field name="supplierBillSubmissionId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="supplierPartyId" type="id"/>
         <field name="orderId" type="id"/>
-        <field name="capabilityId" type="id"/>
+        <field name="externalAccessCapabilityId" type="id"/>
         <field name="operationId" type="text-short"/>
         <field name="referenceNumber" type="text-medium"/>
         <field name="invoiceId" type="id"/>

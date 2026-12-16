@@ -67,7 +67,7 @@ function team(kind, organizationPartyId) {
 const leadEmail = name => name.toLowerCase() + "@buyer.mkl.example.test"
 const capturesOf = formSubmissionId => rows(CAPTURE, {sourceId: formSubmissionId})
 const submissionOf = operationId =>
-    rows("mantle.party.FormSubmission", {publicationId: ids.publication}).filter(
+    rows("mantle.party.FormSubmission", {formPublicationId: ids.publication}).filter(
         row => row.requestKey === ec.user.singleUseCodeHash("form-submission:" + ids.publication + ":" + operationId)
     )
 
@@ -310,7 +310,7 @@ feature(
             // a second answer with the same email: its own capture, joining the lead
             const second = answer({fullName: "Pat Buyer", email: leadEmail("Pat"), interest: "demo"})
             settle()
-            const allCaptures = rows(CAPTURE, {leadRuleId: ids.rule})
+            const allCaptures = rows(CAPTURE, {marketingLeadRuleId: ids.rule})
             const counts = as(users.reader, M + "get#LeadHandoffs", {marketingCampaignId: ids.campaign})
             const readerCaptures = as(users.reader, M + "find#LeadCaptures", {leadRuleId: ids.rule})
             const countsB = as(users.authorB, M + "get#LeadHandoffs", {marketingCampaignId: ids.campaign})
@@ -356,6 +356,18 @@ feature(
             r.counts.handoffs.newLeads === 1 && r.counts.handoffs.joined === 1 && r.counts.handoffs.failed === 0
             // a reader without Sales sees the handoffs, never the lead
             r.readerCaptures.captureList.length === 2 && r.readerCaptures.captureList.every(c => c.salesOpportunityId == null)
+            // the answer keeps the former key names; the rows are named for their entities (K3)
+            r.readerCaptures.captureList.every(
+                c => c.leadRuleId === r.allCaptures[0].marketingLeadRuleId && c.marketingLeadRuleId === undefined
+            )
+            r.allCaptures
+                .map(c => c.marketingLeadCaptureId)
+                .sort()
+                .join() ===
+                r.readerCaptures.captureList
+                    .map(c => c.leadCaptureId)
+                    .sort()
+                    .join()
             r.countsB.refusal.includes("RECORD_UNAVAILABLE")
             r.requests === 0 && r.consents === 0 && r.mech.length === 0
         }
@@ -383,22 +395,25 @@ feature(
             system(() => run("update#mantle.party.PartyRelationship", {partyRelationshipId: relationship, thruDate: null}))
             // its time comes: the job hands it off
             system(() =>
-                run("update#" + CAPTURE, {leadCaptureId: failed[0].leadCaptureId, nextAttemptDate: new Date(Date.now() - 1000)})
+                run("update#" + CAPTURE, {
+                    marketingLeadCaptureId: failed[0].marketingLeadCaptureId,
+                    nextAttemptDate: new Date(Date.now() - 1000)
+                })
             )
             const retried = runJob()
             const after = capturesOf(submission.formSubmissionId)
             const intakes = rows(INTAKE, {sourceId: submission.formResponseId})
             const byReader = as(users.reader, M + "process#LeadCaptures", {
-                leadCaptureIds: [failed[0].leadCaptureId],
+                leadCaptureIds: [failed[0].marketingLeadCaptureId],
                 reason: "Team back"
             })
-            const noReason = as(users.author, M + "process#LeadCaptures", {leadCaptureIds: [failed[0].leadCaptureId]})
+            const noReason = as(users.author, M + "process#LeadCaptures", {leadCaptureIds: [failed[0].marketingLeadCaptureId]})
             const again = as(users.author, M + "process#LeadCaptures", {
-                leadCaptureIds: [failed[0].leadCaptureId],
+                leadCaptureIds: [failed[0].marketingLeadCaptureId],
                 reason: "Team back"
             })
             const byOther = as(users.authorB, M + "process#LeadCaptures", {
-                leadCaptureIds: [failed[0].leadCaptureId],
+                leadCaptureIds: [failed[0].marketingLeadCaptureId],
                 reason: "Mine"
             })
             return {failed, response, notDue, retried, after, intakes, byReader, noReason, again, byOther}
@@ -484,7 +499,7 @@ feature("an event's attended rule hands each attendance to Sales once; a reader 
                 fromDate: new Date(Date.now() - 86400000)
             })
             make("mantle.work.registration.EventRegistration", {
-                registrationId,
+                eventRegistrationId: registrationId,
                 eventRegistrationOfferId: offer,
                 attendeePartyId: prefix + "_ROSA",
                 buyerPartyId: prefix + "_ROSA",
@@ -506,7 +521,7 @@ feature("an event's attended rule hands each attendance to Sales once; a reader 
         // checked in after the rule began: the job captures it once, however often it runs
         system(() =>
             make("mantle.work.registration.EventAttendance", {
-                registrationId,
+                eventRegistrationId: registrationId,
                 eventRegistrationOfferId: offer,
                 organizationPartyId: orgA,
                 attendeePartyId: prefix + "_ROSA",
@@ -525,7 +540,7 @@ feature("an event's attended rule hands each attendance to Sales once; a reader 
             firstRun,
             secondRun,
             detail,
-            captures: rows(CAPTURE, {leadRuleId: made.leadRuleId}),
+            captures: rows(CAPTURE, {marketingLeadRuleId: made.leadRuleId}),
             intakes: rows(INTAKE, {sourceKindEnumId: "SlisEventAttendance", sourceId: registrationId})
         }
     },

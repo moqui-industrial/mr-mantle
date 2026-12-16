@@ -692,9 +692,14 @@ feature("a replacement at authorization where the organization does not settle s
         // the policy changed from now to allow an advance replacement
         const changed = run(users.admin, P + "save#Policy", {returnPolicyId: ids.policyId, advanceReplacement: "Y"})
         const authorized = run(users.authorizer, P + "authorize#Return", {operationKey: key(), returnId: submitted.returnId})
-        return {refused, refusedItem, refusedStatus, changed, authorized, item: items(submitted.returnId)[0]}
+        // the replacing row names the one it replaces as previousReturnPolicyId (K3); find#Policies keeps previousPolicyId
+        const replacing = one("mantle.order.return.ReturnPolicy", {returnPolicyId: changed.returnPolicyId})
+        const shown = run(users.authorizer, P + "find#Policies", {organizationPartyId: org, returnPolicyId: changed.returnPolicyId})
+        return {refused, refusedItem, refusedStatus, changed, authorized, item: items(submitted.returnId)[0], replacing, shown}
     },
-    then({refused, refusedItem, refusedStatus, changed, authorized, item}) {
+    then({refused, refusedItem, refusedStatus, changed, authorized, item, replacing, shown}) {
+        replacing.previousReturnPolicyId == ids.policyId
+        shown.policies[0].previousPolicyId == ids.policyId
         code(refused) == "REPLACEMENT_AFTER_RECEIPT"
         !refusedItem.replacementOrderId
         refusedStatus == "ReturnRequested"

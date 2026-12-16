@@ -93,8 +93,8 @@ feature("a decline needs its reason and cancels the quote through Cancel Quote, 
             reason: "Too expensive",
             operationKey: key("d1")
         })
-        const issue = one("mantle.sales.quote.SalesQuoteIssue", {issueId: quote.issueId})
-        const response = one("mantle.sales.quote.SalesQuoteResponse", {responseId: declined.responseId})
+        const issue = one("mantle.sales.quote.SalesQuoteIssue", {salesQuoteIssueId: quote.issueId})
+        const response = one("mantle.sales.quote.SalesQuoteResponse", {salesQuoteResponseId: declined.responseId})
         return {noReason, declined, issue, response, statusId: status(quote.orderId)}
     },
     then({noReason, declined, issue, response, statusId}) {
@@ -112,7 +112,7 @@ feature("an expired issue and a withdrawn one are refused, and so is another org
         // the issue's validity passed (the part's own validity is a commercial term; the issue keeps what it offered)
         system(() =>
             fx.call("update#mantle.sales.quote.SalesQuoteIssue", {
-                issueId: expiring.issueId,
+                salesQuoteIssueId: expiring.issueId,
                 validThruDate: new Date(Date.now() - 60 * 60 * 1000)
             })
         )
@@ -147,7 +147,7 @@ feature("an expired issue and a withdrawn one are refused, and so is another org
             noReason,
             withdrawn,
             revoked,
-            issue: one("mantle.sales.quote.SalesQuoteIssue", {issueId: withdrawing.issueId})
+            issue: one("mantle.sales.quote.SalesQuoteIssue", {salesQuoteIssueId: withdrawing.issueId})
         }
     },
     then({expired, other, noReason, withdrawn, revoked, issue}) {

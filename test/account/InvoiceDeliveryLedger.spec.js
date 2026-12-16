@@ -14,7 +14,7 @@ const drained = () => assert(ec.factory.waitWorkerPoolEmpty(50), "Invoice mail w
 const sentTo = addresses =>
     Array.from(capture.getMessages()).filter(message => Array.from(message.toList || []).some(to => addresses.includes(to)))
         .length
-const delivery = deliveryId => helper().lib.one(D, {deliveryId})
+const delivery = deliveryId => helper().lib.one(D, {messageDeliveryId: deliveryId})
 const ofInvoice = invoiceId => helper().lib.rows(D, {recordEntityName: "mantle.account.invoice.Invoice", recordId: invoiceId})
 let f
 const sendOf = (invoice, key, toAddresses) => ({
@@ -120,7 +120,7 @@ feature(
             const replay = native("send#Invoice", parameters)
             // the backoff has passed: the job sends what is due, each once
             for (const row of waiting)
-                helper().call("update#" + D, {deliveryId: row.deliveryId, nextAttemptDate: new Date(Date.now() - 1000)})
+                helper().call("update#" + D, {messageDeliveryId: row.messageDeliveryId, nextAttemptDate: new Date(Date.now() - 1000)})
             capture.clear()
             helper().call("mantle.party.MessageServices.run#Deliveries", {limit: 200})
             const shown = native("get#InvoiceFinanceDetail", {invoiceId: invoice.invoiceId})
@@ -203,7 +203,7 @@ feature("a worker that stopped after the hand-off: each destination settled by i
         })
         // c: never handed off
         for (const deliveryId of [a, b, c])
-            helper().call("update#" + D, {deliveryId, leaseExpireDate: new Date(Date.now() - 60000)})
+            helper().call("update#" + D, {messageDeliveryId: deliveryId, leaseExpireDate: new Date(Date.now() - 60000)})
         const lost = ["lost-a@example.com", "lost-b@example.com", "lost-c@example.com"]
         const before = sentTo(lost)
         helper().call("mantle.party.MessageServices.run#Deliveries", {limit: 200})
@@ -232,10 +232,10 @@ feature("a worker that stopped after the hand-off: each destination settled by i
         // c never reached the transport: sent once by the same run
         r.c.stateEnumId == "MdsSent"
         r.resent == 1
-        r.listed.find(row => row.deliveryId == r.b.deliveryId).uncertain == true
-        r.listed.find(row => row.deliveryId == r.b.deliveryId).stateText.startsWith("Uncertain")
+        r.listed.find(row => row.deliveryId == r.b.messageDeliveryId).uncertain == true
+        r.listed.find(row => row.deliveryId == r.b.messageDeliveryId).stateText.startsWith("Uncertain")
         // a reader of the invoice is told why in words of the state, never the provider's own text
-        r.listed.find(row => row.deliveryId == r.b.deliveryId).lastError.startsWith("Whether it went out is not known")
+        r.listed.find(row => row.deliveryId == r.b.messageDeliveryId).lastError.startsWith("Whether it went out is not known")
         // the sent messages are the invoice's emails
         r.emails.some(row => row.emailMessageId == r.taken.emailMessageId)
     }

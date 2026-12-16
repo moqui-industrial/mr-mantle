@@ -954,12 +954,12 @@ function postAssetPeriod(p) {
     return {acctgTransId: out.acctgTransId}
 }
 function postRun(p) {
-    const run = one("mantle.ledger.transaction.AccountingPeriodRun", {periodRunId: p.periodRunId})
+    const run = one("mantle.ledger.transaction.AccountingPeriodRun", {accountingPeriodRunId: p.periodRunId})
     const transactionDate = stamp(lib.calendarDateText(run.effectiveDate), run.organizationPartyId)
     let postedCount = 0,
         failedCount = 0
     for (const result of rows("mantle.ledger.transaction.AccountingPeriodRunResult", {
-        periodRunId: p.periodRunId,
+        accountingPeriodRunId: p.periodRunId,
         statusId: "PrrReady"
     })) {
         let acctgTransId = null,
@@ -982,7 +982,7 @@ function postRun(p) {
             if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
             acctgTransId = out.acctgTransId || null
         } catch (error) {
-            ec.logger.error("Depreciation run " + run.periodRunId + " asset " + result.recordId + ": " + error.message)
+            ec.logger.error("Depreciation run " + run.accountingPeriodRunId + " asset " + result.recordId + ": " + error.message)
             failure = String(error.message)
         } finally {
             ec.message.clearErrors()
@@ -991,8 +991,8 @@ function postRun(p) {
         if (acctgTransId) postedCount++
         else failedCount++
         call("update#mantle.ledger.transaction.AccountingPeriodRunResult", {
-            periodRunId: result.periodRunId,
-            resultSeqId: result.resultSeqId,
+            accountingPeriodRunId: result.accountingPeriodRunId,
+            periodRunResultSeqId: result.periodRunResultSeqId,
             statusId: acctgTransId ? "PrrPosted" : "PrrFailed",
             acctgTransId,
             failureCode: acctgTransId ? null : /\b([A-Z][A-Z0-9]*_[A-Z0-9_]+):/.exec(failure || "")?.[1] || "POSTING_FAILED",
@@ -1046,7 +1046,7 @@ function depreciationPreview(p) {
     return {run: found.run, results}
 }
 function postDepreciation(p) {
-    const run = one("mantle.ledger.transaction.AccountingPeriodRun", {periodRunId: p.periodRunId})
+    const run = one("mantle.ledger.transaction.AccountingPeriodRun", {accountingPeriodRunId: p.periodRunId})
     if (!run || run.runKindEnumId !== "PrkDepreciation") denied("RUN_KIND_INVALID", "This is not a depreciation run")
     return call("mantle.ledger.PeriodRunServices.post#Run", {
         periodRunId: p.periodRunId,

@@ -43,10 +43,17 @@ const lifecycles = [
         "AseBaseline",
         "AseRefused"
     ],
-    ["mantle.marketing.lead.MarketingLeadCapture", "leadCaptureId", "MarketingLeadCapture", "MlcHandedOff", "MlcPending", null],
     [
         "mantle.marketing.lead.MarketingLeadCapture",
-        "leadCaptureId",
+        "marketingLeadCaptureId",
+        "MarketingLeadCapture",
+        "MlcHandedOff",
+        "MlcPending",
+        null
+    ],
+    [
+        "mantle.marketing.lead.MarketingLeadCapture",
+        "marketingLeadCaptureId",
         "MarketingLeadCapture",
         "MlcFailed",
         "MlcPending",

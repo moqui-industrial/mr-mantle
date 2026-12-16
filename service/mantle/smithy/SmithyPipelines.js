@@ -93,7 +93,7 @@ kit => {
     /* What getQuotaUsage shows of runner minutes: {limit, used}. */
     function groupMinutes(chain, s) {
         const top = chain[chain.length - 1]
-        return {limit: groupMinutesLimit(top, s), used: usageOf(groupKey(top.groupId))}
+        return {limit: groupMinutesLimit(top, s), used: usageOf(groupKey(top.smithyGroupId))}
     }
     function accountMinutes(siteId, partyId, s) {
         return {limit: kit.quota.accountLimits(siteId, partyId, s).runnerMinutes, used: usageOf(accountKey(siteId, partyId))}
@@ -109,13 +109,13 @@ kit => {
                 limit: kit.quota.accountLimits(repo.siteId, repo.ownerPartyId, s).runnerMinutes,
                 chain: []
             }
-        const chain = repo.groupId ? core.groupChain(repo.groupId) : null
+        const chain = repo.smithyGroupId ? core.groupChain(repo.smithyGroupId) : null
         if (!chain || !chain.length) return null
         return groupOwner(chain, s)
     }
     function groupOwner(chain, s) {
         const top = chain[chain.length - 1]
-        return {kind: "group", ownerId: groupKey(top.groupId), label: top.groupPath, limit: groupMinutesLimit(top, s), chain}
+        return {kind: "group", ownerId: groupKey(top.smithyGroupId), label: top.groupPath, limit: groupMinutesLimit(top, s), chain}
     }
     /* The minutes a run of jobCount jobs holds back while it has not ended. */
     const runNeed = jobCount => (jobCount > 0 ? Math.min(jobCount * JOB_MINUTES, RUN_RESERVE_MINUTES) : 0)
@@ -980,7 +980,7 @@ kit => {
         if (r.chain.length !== 1) invalid("A group's environments are its top-level group's")
         if (write) writer(p.siteId)
         core.requireRole(r, "SmrOwner")
-        return {ownerId: groupKey(r.group.groupId), r}
+        return {ownerId: groupKey(r.group.smithyGroupId), r}
     }
     const ownerEnvironments = ownerId => Array.from(engineMove("find#CiEnvironments", {ownerId}).environmentList || [])
     /* An environment as Smithy answers it: the vault of its token to a Maintainer (maintains) only. */
@@ -1481,7 +1481,7 @@ kit => {
         }
         const pick = field => {
             const [value, from] = nearest(owner.chain, field)
-            return {value: value || null, from: from && from.groupId !== group?.groupId ? from.groupPath : null}
+            return {value: value || null, from: from && from.smithyGroupId !== group?.smithyGroupId ? from.groupPath : null}
         }
         const trusted = pick("runnerPoolId")
         const outside = pick("outsideRunnerPoolId")
@@ -1519,7 +1519,7 @@ kit => {
                 periodKey: used ? used.periodKey : null
             },
             pipelineList,
-            groupId: group?.groupId || null,
+            groupId: group?.smithyGroupId || null,
             canStore: !!group && ownerRank >= RANK.SmrOwner && !!me() && core.confirmedNow(),
             revision: group ? Number(group.revision || 1) : null
         }
@@ -1528,7 +1528,7 @@ kit => {
         const r = core.group(p.groupId, p.siteId)
         writer(p.siteId)
         core.requireRole(r, "SmrOwner")
-        const group = one(M + "SmithyGroup", {groupId: r.group.groupId}, true)
+        const group = one(M + "SmithyGroup", {smithyGroupId: r.group.smithyGroupId}, true)
         const before = Number(group.revision || 1)
         if (p.expectedRevision == null || p.expectedRevision === "" || Number(p.expectedRevision) !== before)
             fail("Conflict", "staleRevision: This changed since you read it; reload and try again")
@@ -1560,7 +1560,7 @@ kit => {
         update(group, {...fields, revision: before + 1})
         // the audit names the settings as the operation does
         const changed = Object.keys(fields).map(field => (field === "outsideRunApprovalEnumId" ? "outsideRunApproval" : field))
-        audit(p.siteId, null, "group", group.groupId, "storePipelineSettings", changed.join(" "), before, before + 1)
+        audit(p.siteId, null, "group", group.smithyGroupId, "storePipelineSettings", changed.join(" "), before, before + 1)
         return {revision: before + 1}
     }
 

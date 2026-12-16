@@ -625,7 +625,7 @@ function writeAllocation(req, row, fields, operationKey) {
         operationKey,
         allocatedByUserId: ec.user.userId,
         allocatedDate: ec.user.nowTimestamp
-    }, fields)).allocationId
+    }, fields)).inventoryRequestAllocationId
 }
 
 ;({

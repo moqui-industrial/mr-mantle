@@ -150,7 +150,7 @@ feature("an approve rule holds a category's post, never a private reply; a reply
         // a participant who may not reply (silenced) does not release it
         lib.sanction(SITE, "PMR_ANN", "silence")
         const silenced = lib.op("PMR_ANN", SITE, "releaseHeldMessage", {postId: spam.postId, expectedRevision: 1})
-        lib.set("mantle.forum.ForumSanction", {sanctionId: SITE + "_PMR_ANN_silence"}, {
+        lib.set("mantle.forum.ForumSanction", {forumSanctionId: SITE + "_PMR_ANN_silence"}, {
             thruDate: ec.user.timestampMillis(ec.user.nowTimestamp) - 1
         })
         // the site's owner is no participant: staff do not release, nor read, a private message without a report
@@ -224,7 +224,7 @@ feature("a site owner's regex rule matches in linear time, and look-around is no
         const lookAround = test("foo(?=bar)", "foobar")
         // a rule stored before the linear matcher with look-around is listed as invalid (and skipped on posts, logged)
         lib.make("mantle.forum.ForumRule", {
-            ruleId: "PMR_OLD_RULE",
+            forumRuleId: "PMR_OLD_RULE",
             siteId: SITE,
             ruleTypeEnumId: "FrtRegex",
             pattern: "pmrold(?=x)",

@@ -52,9 +52,9 @@
     <actions>
       <script><![CDATA[
     const old=ec.artifactExecution.disableAuthz()
-    try{for(const row of ec.entity.find('mantle.forum.ForumCursor').condition('expireDate','less',ec.user.nowTimestamp).orderBy('expireDate,cursorId').limit(1000).list()){
-        try{ec.service.sync().throwOnError(true).name('delete#mantle.forum.ForumCursor').parameters({cursorId:row.cursorId}).requireNewTransaction(true).call()}
-        catch(error){ec.message.clearErrors();ec.logger.error('Forum cursor cleanup failed for '+row.cursorId)}
+    try{for(const row of ec.entity.find('mantle.forum.ForumCursor').condition('expireDate','less',ec.user.nowTimestamp).orderBy('expireDate,forumCursorId').limit(1000).list()){
+        try{ec.service.sync().throwOnError(true).name('delete#mantle.forum.ForumCursor').parameters({forumCursorId:row.forumCursorId}).requireNewTransaction(true).call()}
+        catch(error){ec.message.clearErrors();ec.logger.error('Forum cursor cleanup failed for '+row.forumCursorId)}
     }
     // Expired export downloads and their files, each isolated.
     try{ec.resource.script('component://mr-mantle/service/mantle/forum/Forum.js').cleanupExports()}

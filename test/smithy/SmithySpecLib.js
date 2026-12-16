@@ -97,10 +97,10 @@ function account(siteId, id, options = {}) {
     }
     return id
 }
-/* A role row on a group (groupId) or a repository (repositoryId). */
+/* A role row on a group (groupId, the row's smithyGroupId) or a repository (repositoryId). */
 function role(siteId, target, partyId, roleEnumId, more = {}) {
     make("mantle.smithy." + (target.groupId ? "SmithyGroupParty" : "SmithyRepositoryParty"), {
-        ...target,
+        ...(target.groupId ? {smithyGroupId: target.groupId} : target),
         partyId,
         siteId,
         roleEnumId,
@@ -184,7 +184,7 @@ function settings(siteId, fields) {
 /* A sanction of the forum on a party in a site: kind suspend or silence. */
 const sanction = (siteId, partyId, kind) =>
     make("mantle.forum.ForumSanction", {
-        sanctionId: siteId + "_" + partyId + "_" + kind,
+        forumSanctionId: siteId + "_" + partyId + "_" + kind,
         siteId,
         partyId,
         sanctionTypeEnumId: kind === "suspend" ? "FstSuspend" : "FstSilence",
@@ -320,7 +320,7 @@ function siteIds() {
     const group = row("mantle.smithy.SmithyGroup", {siteId: SITE7, groupPath: "sstgroup"})
     return {
         siteId: SITE7,
-        groupId: group.groupId,
+        groupId: group.smithyGroupId,
         repositoryId: row("mantle.smithy.SmithyRepository", {repositoryPath: "sstgroup/site"}).repositoryId,
         secretId: row("mantle.smithy.SmithyRepository", {repositoryPath: "sstgroup/secret"}).repositoryId,
         newsId: Array.from(ec.entity.find("mantle.forum.ForumCategory").condition({siteId: SITE7}).disableAuthz().list())

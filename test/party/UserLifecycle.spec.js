@@ -58,7 +58,7 @@ const rows = (entityName, conditions) => Array.from(ec.entity.find(entityName).c
 const one = (entityName, conditions) => rows(entityName, conditions)[0]
 const operator = () => "ulc.operator." + run
 const steps = operationId =>
-    rows("mantle.party.UserLifecycleOperationStep", {operationId}).sort((a, b) => a.stepSeqId.localeCompare(b.stepSeqId))
+    rows("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: operationId}).sort((a, b) => a.stepSeqId.localeCompare(b.stepSeqId))
 const make = (entityName, fields) => {
     const row = ec.entity.makeValue(entityName)
     row.setFields(fields, true, null, null)
@@ -357,7 +357,7 @@ feature(
                     operationId: started.operationId,
                     stepSeqId: pause.stepSeqId
                 })
-                const afterRefusal = one("mantle.party.UserLifecycleOperation", {operationId: started.operationId}).statusId
+                const afterRefusal = one("mantle.party.UserLifecycleOperation", {userLifecycleOperationId: started.operationId}).statusId
                 // nor to the operator moving it, nor to an outside user
                 const selfRetry = result(S + "retry#LifecycleStep", {
                     operationId: started.operationId,

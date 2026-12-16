@@ -784,7 +784,7 @@ function queueRequests(p) {
             if (row.orderId && row.orderItemSeqId) lines.push({orderId: row.orderId, orderItemSeqId: row.orderItemSeqId})
     if (text(p.orderId) && text(p.orderItemSeqId)) lines.push({orderId: text(p.orderId), orderItemSeqId: text(p.orderItemSeqId)})
     if (text(p.downloadGrantId)) {
-        const grant = one("mantle.product.store.StoreDownloadGrant", {downloadGrantId: text(p.downloadGrantId)})
+        const grant = one("mantle.product.store.StoreDownloadGrant", {storeDownloadGrantId: text(p.downloadGrantId)})
         if (grant) lines.push({orderId: grant.orderId, orderItemSeqId: grant.orderItemSeqId})
     }
     let queued = 0

@@ -97,9 +97,9 @@ feature("a handle takes no group path or reserved word, a group path no handle, 
 feature("a refused group's path is free, and the next group of that path takes over its row", {
     when() {
         const first = group("smnagain")
-        lib.set("mantle.smithy.SmithyGroup", {groupId: first.groupId}, {statusId: "SmgRefused", decisionReason: "No"})
+        lib.set("mantle.smithy.SmithyGroup", {smithyGroupId: first.groupId}, {statusId: "SmgRefused", decisionReason: "No"})
         const second = lib.createGroup("SMN_OWNER", {siteId: SITE, pathSegment: "smnagain", name: "Again", visibility: "public"})
-        return {first, second, row: lib.row("mantle.smithy.SmithyGroup", {groupId: first.groupId}), third: group("smnagain")}
+        return {first, second, row: lib.row("mantle.smithy.SmithyGroup", {smithyGroupId: first.groupId}), third: group("smnagain")}
     },
     then({first, second, row, third}) {
         second.groupId == first.groupId
@@ -107,8 +107,8 @@ feature("a refused group's path is free, and the next group of that path takes o
         row.name == "Again"
         row.decisionReason == null
         // its one Owner is who made it now
-        lib.row("mantle.smithy.SmithyGroupParty", {groupId: first.groupId, partyId: "SMN_OWNER"}).roleEnumId == "SmrOwner"
-        lib.row("mantle.smithy.SmithyGroupParty", {groupId: first.groupId, partyId: "EX_JOHN_DOE"}) == null
+        lib.row("mantle.smithy.SmithyGroupParty", {smithyGroupId: first.groupId, partyId: "SMN_OWNER"}).roleEnumId == "SmrOwner"
+        lib.row("mantle.smithy.SmithyGroupParty", {smithyGroupId: first.groupId, partyId: "EX_JOHN_DOE"}) == null
         third.reason == "nameTaken"
     }
 })

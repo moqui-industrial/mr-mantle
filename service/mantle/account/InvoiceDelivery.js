@@ -59,7 +59,7 @@ function issuedBytes(invoiceId, file) {
 // build#InvoiceMessage (the ledger's MdsrcInvoice, each attempt): the message as issued with its files; suppressed once the
 // invoice is cancelled or gone.
 function buildMessage(p) {
-    const delivery = one(D, {deliveryId: p.deliveryId})
+    const delivery = one(D, {messageDeliveryId: p.deliveryId})
     const queued = lib.json(delivery?.parametersJson, {}) || {}
     const invoice = queued.invoiceId ? one(INVOICE, {invoiceId: queued.invoiceId}) : null
     if (!invoice) return {suppress: "The invoice is gone"}
@@ -87,7 +87,7 @@ function buildMessage(p) {
 // build#InvoiceStoreMessage (MdsrcInvoiceStoreEmail): the store template's parameters as queued, with the message's type;
 // suppressed once the invoice is cancelled or gone.
 function buildStoreMessage(p) {
-    const delivery = one(D, {deliveryId: p.deliveryId})
+    const delivery = one(D, {messageDeliveryId: p.deliveryId})
     const queued = lib.json(delivery?.parametersJson, {}) || {}
     const invoice = queued.invoiceId ? one(INVOICE, {invoiceId: queued.invoiceId}) : null
     if (!invoice) return {suppress: "The invoice is gone"}
@@ -143,7 +143,7 @@ function findDeliveries(p) {
     const rows = Array.from(
         find(D, {recordEntityName: INVOICE, recordId: scope.invoice.invoiceId})
             .orderBy("-createdDate")
-            .orderBy("-deliveryId")
+            .orderBy("-messageDeliveryId")
             .limit(500)
             .list()
     ).filter(row => !row.organizationPartyId || row.organizationPartyId === scope.organizationPartyId)
@@ -156,7 +156,7 @@ function findDeliveries(p) {
     }
     return {
         deliveryList: rows.map(row => ({
-            deliveryId: row.deliveryId,
+            deliveryId: row.messageDeliveryId,
             toAddress: row.toAddress || "",
             sourceEnumId: row.sourceEnumId,
             kind: row.sourceEnumId === "MdsrcInvoiceStoreEmail" ? "Store notice" : "Invoice",
@@ -184,7 +184,7 @@ function findDeliveries(p) {
 function linkMessage(p) {
     const emailMessageId = text(p.emailMessageId)
     if (!emailMessageId) return {}
-    const delivery = one(D, {deliveryId: p.deliveryId})
+    const delivery = one(D, {messageDeliveryId: p.deliveryId})
     if (delivery?.recordEntityName !== INVOICE || !delivery.recordId) return {}
     if (one("mantle.account.invoice.InvoiceEmailMessage", {invoiceId: delivery.recordId, emailMessageId})) return {}
     call("create#mantle.account.invoice.InvoiceEmailMessage", {

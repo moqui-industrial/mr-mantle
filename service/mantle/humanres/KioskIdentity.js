@@ -466,7 +466,7 @@ function deviceEmployers() {
 // a refused attempt at the device (by its id), or with none a wrong PIN in self-service
 const recordAttempt = (deviceId, reasonCode, kioskBadgeId) =>
     call("create#" + ATTEMPT, {
-        deviceId: deviceId || null,
+        deviceCredentialId: deviceId || null,
         kioskBadgeId: kioskBadgeId || null,
         attemptDate: ec.user.nowTimestamp,
         reasonCode
@@ -475,7 +475,7 @@ const recordAttempt = (deviceId, reasonCode, kioskBadgeId) =>
 function recentRefusals(device, at) {
     const recent = () =>
         find(ATTEMPT)
-            .condition("deviceId", device.deviceCredentialId)
+            .condition("deviceCredentialId", device.deviceCredentialId)
             .condition("attemptDate", "greater-equals", stamp(at - deviceWindowMs))
     const count = recent().count()
     const last = count ? first(recent().orderBy("-attemptDate")) : null
@@ -555,10 +555,10 @@ function noticeBurst(device, at) {
         const {count} = recentRefusals(device, at)
         if (count < noticeAt) return
         ec.transaction.runRequireNew(null, "Telling HR of a clocking kiosk's refused attempts", () => {
-            const row = find(NOTICE, {deviceId: device.deviceCredentialId}).forUpdate(true).one()
+            const row = find(NOTICE, {deviceCredentialId: device.deviceCredentialId}).forUpdate(true).one()
             if (row && ms(row.lastNoticeDate) > at - noticeEveryMs) return
             call((row ? "update#" : "create#") + NOTICE, {
-                deviceId: device.deviceCredentialId,
+                deviceCredentialId: device.deviceCredentialId,
                 lastNoticeDate: ec.user.nowTimestamp,
                 lastRefusalCount: count
             })

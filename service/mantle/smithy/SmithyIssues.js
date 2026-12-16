@@ -79,7 +79,7 @@ kit => {
        WorkEffortGitRepository link, which is what a commit's references and its completion read. The project is made as
        rows: the project service would make the caller its manager, which is a role in Projects and in Smithy. */
     function issueProject(repo) {
-        let projectId = repo.workEffortId || (repo.groupId ? one(M + "SmithyGroup", {groupId: repo.groupId})?.workEffortId : null)
+        let projectId = repo.workEffortId || (repo.smithyGroupId ? one(M + "SmithyGroup", {smithyGroupId: repo.smithyGroupId})?.workEffortId : null)
         if (!projectId) {
             projectId = call("create#" + WORK + "WorkEffort", {
                 workEffortTypeEnumId: "WetProject",
@@ -105,8 +105,8 @@ kit => {
                     .list()
             )
         for (const row of current(M + "SmithyRepositoryParty", {repositoryId: repo.repositoryId})) owners.add(row.partyId)
-        for (const group of (repo.groupId && core.groupChain(repo.groupId)) || [])
-            for (const row of current(M + "SmithyGroupParty", {groupId: group.groupId})) owners.add(row.partyId)
+        for (const group of (repo.smithyGroupId && core.groupChain(repo.smithyGroupId)) || [])
+            for (const row of current(M + "SmithyGroupParty", {smithyGroupId: group.smithyGroupId})) owners.add(row.partyId)
         return owners
     }
     /* The companion project of a repository's confidential issues (§8.3), made on first need. A confidential issue's
@@ -506,7 +506,7 @@ kit => {
         if (ids.length > forum.policy(siteId).mediaFilesPerPost)
             invalid("A post has at most " + forum.policy(siteId).mediaFilesPerPost + " attachments")
         for (const attachmentId of ids) {
-            const attachment = one(F + "ForumAttachment", {attachmentId}, true)
+            const attachment = one(F + "ForumAttachment", {forumAttachmentId: attachmentId}, true)
             const usable =
                 attachment &&
                 attachment.siteId === siteId &&
@@ -516,7 +516,7 @@ kit => {
                 attachment.statusId === "FasClean" &&
                 !(attachment.expireDate && millis(attachment.expireDate) <= millis(now()))
             if (!usable) invalid("Attachment is unavailable or has not passed scanning")
-            update(attachment, {communicationEventId: postId, draftId: null, expireDate: null})
+            update(attachment, {communicationEventId: postId, forumDraftId: null, expireDate: null})
         }
     }
     /* Files an issue after its caller's own checks. o: r (the repository's rights), partyId (the author), title, source
@@ -638,7 +638,7 @@ kit => {
         else {
             if (gated.flag) review(siteId, scopeContactListId, "post", postId, 1, "rule")
             create(F + "ForumOutbox", {
-                outboxId: forum.id(),
+                forumOutboxId: forum.id(),
                 siteId,
                 communicationEventId: postId,
                 eventTypeCode: "post",
@@ -652,7 +652,7 @@ kit => {
         if (!one(F + "ForumPreference", tracking))
             create(F + "ForumPreference", {...tracking, watchLevelEnumId: "FwlTracking", revision: 1})
         if (o.draftId) {
-            const draft = one(F + "ForumDraft", {draftId: o.draftId, siteId, partyId: o.partyId})
+            const draft = one(F + "ForumDraft", {forumDraftId: o.draftId, siteId, partyId: o.partyId})
             if (draft) draft.delete()
         }
         return {issueNumber, rootCommEventId: postId, workEffortId, state: pending ? "pending" : "published"}
@@ -1229,7 +1229,7 @@ kit => {
             Array.from(find(entity, fields).conditionDate("fromDate", "thruDate", null).limit(500).list())
         for (const row of current(M + "SmithyRepositoryParty", {repositoryId: r.repo.repositoryId})) partyIds.add(row.partyId)
         for (const group of r.chain)
-            for (const row of current(M + "SmithyGroupParty", {groupId: group.groupId})) partyIds.add(row.partyId)
+            for (const row of current(M + "SmithyGroupParty", {smithyGroupId: group.smithyGroupId})) partyIds.add(row.partyId)
         const query = text(p.query).toLowerCase()
         return {
             handleList: Array.from(partyIds)

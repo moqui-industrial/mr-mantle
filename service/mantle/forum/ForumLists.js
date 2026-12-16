@@ -74,7 +74,7 @@
         return (
             Array.from(
                 find(F + "ForumMailRoute", {siteId, contactListId, enabled: "Y"})
-                    .orderBy("createdDate,routeId")
+                    .orderBy("createdDate,forumMailRouteId")
                     .limit(20)
                     .list()
             ).find(route => !route.targetTypeCode || route.targetTypeCode === "category") || null
@@ -460,7 +460,7 @@
         return partyId
     }
     const mboxImport = (siteId, importId, lock) => {
-        const imp = one(F + "ForumImportRun", {importId}, lock)
+        const imp = one(F + "ForumImportRun", {forumImportRunId: importId}, lock)
         if (!imp || imp.siteId !== siteId || !String(imp.statusId).startsWith("FirMbox")) missing()
         return imp
     }
@@ -514,10 +514,10 @@
                 row => String(row.statusId).startsWith("FirMbox") && json(row.preflightJson, {}).contactListId === p.contactListId
             ) || null
         if (imp?.statusId === "FirMboxImporting") {
-            const run = one(F + "ForumJobRun", {runId: imp.importRunId})
+            const run = one(F + "ForumJobRun", {forumJobRunId: imp.importRunId})
             if (run?.statusId === "FjrPending") fail("Conflict", "This archive is being imported")
         }
-        const importId = imp?.importId || id()
+        const importId = imp?.forumImportRunId || id()
         const runId = operations.startRun(p.siteId, "op-mbox", {
             importId,
             location,
@@ -529,7 +529,7 @@
         if (imp) update(imp, {...fields, revision: Number(imp.revision || 1) + 1})
         else
             imp = create(F + "ForumImportRun", {
-                importId,
+                forumImportRunId: importId,
                 siteId: p.siteId,
                 sourceName: String(p.sourceName || name).slice(0, 250),
                 archiveName: name,
@@ -548,11 +548,11 @@
         const imp = mboxImport(p.siteId, p.importId)
         const contactListId = json(imp.preflightJson, {}).contactListId
         listStaff({siteId: p.siteId, contactListId})
-        const run = imp.importRunId ? one(F + "ForumJobRun", {runId: imp.importRunId}) : null
-        const live = run ? countsOf({siteId: imp.siteId, runId: run.runId}) : null
+        const run = imp.importRunId ? one(F + "ForumJobRun", {forumJobRunId: imp.importRunId}) : null
+        const live = run ? countsOf({siteId: imp.siteId, forumJobRunId: run.forumJobRunId}) : null
         return {
             import: {
-                importId: imp.importId,
+                importId: imp.forumImportRunId,
                 sourceName: imp.sourceName,
                 archiveName: imp.archiveName,
                 contactListId,
@@ -569,7 +569,7 @@
     /* What a run has counted, kept in a row of its own (by the run's id) that each item adds to in its own transaction:
        an item does not see the checkpoint of the items before it in the same pass, and what a failed item counted is
        rolled back with it. */
-    const countKey = run => ({siteId: run.siteId, sourceTypeCode: "mbox-count", sourceId: run.runId})
+    const countKey = run => ({siteId: run.siteId, sourceTypeCode: "mbox-count", sourceId: run.forumJobRunId})
     const countsOf = run => json(one(MAP, countKey(run))?.payload, {})
     function addCounts(run, counts) {
         if (!Object.keys(counts).length) return
@@ -614,7 +614,7 @@
             siteId: run.siteId,
             sourceTypeCode: "mbox",
             sourceId,
-            importId: config.importId,
+            forumImportRunId: config.importId,
             statusId: "FimStaged",
             payload: JSON.stringify({
                 contactListId: config.contactListId,
@@ -629,7 +629,7 @@
             siteId: run.siteId,
             sourceTypeCode: "mbox-order",
             sourceId: String(date).padStart(13, "0") + "-" + sourceId,
-            importId: config.importId,
+            forumImportRunId: config.importId,
             targetId: sourceId,
             statusId: "FimStaged"
         })
@@ -866,20 +866,20 @@
                 })
             )
             if (!one(MAP, bySubject))
-                create(MAP, {...bySubject, importId: map.importId, targetId: postId, statusId: "FimIndex"})
+                create(MAP, {...bySubject, forumImportRunId: map.forumImportRunId, targetId: postId, statusId: "FimIndex"})
             bump(counts, "topics")
         }
         update(map, {statusId: "FimImported", targetId: postId, errorText: null})
         return postId
     }
     const orderRows = (run, config) =>
-        find(MAP, {siteId: run.siteId, sourceTypeCode: "mbox-order", importId: config.importId}).condition("statusId", "in", [
+        find(MAP, {siteId: run.siteId, sourceTypeCode: "mbox-order", forumImportRunId: config.importId}).condition("statusId", "in", [
             "FimStaged",
             "FimFailed"
         ])
     operations.registerJob("op-mbox", {
         next(run, config) {
-            const imp = one(F + "ForumImportRun", {importId: config.importId})
+            const imp = one(F + "ForumImportRun", {forumImportRunId: config.importId})
             if (!imp || imp.statusId !== "FirMboxImporting") return null
             // r: a piece read from an offset; s: a line longer than a window passed from there
             if (config.phase === "read") return (config.skipLine ? "s" : "r") + (config.offset || 0)
@@ -913,7 +913,7 @@
             return {after: itemId.slice(1)}
         },
         finish(run, config, failed) {
-            const imp = one(F + "ForumImportRun", {importId: config.importId}, true)
+            const imp = one(F + "ForumImportRun", {forumImportRunId: config.importId}, true)
             if (!imp || imp.statusId !== "FirMboxImporting") return
             update(imp, {
                 statusId: failed ? "FirMboxFailed" : "FirMboxImported",
@@ -1092,7 +1092,7 @@
             for (const {emailAddress, emailHash} of fresh.slice(0, allowed)) {
                 const token = id() + id()
                 create(S + "PublicSiteInvitation", {
-                    invitationId: id(),
+                    publicSiteInvitationId: id(),
                     siteId: p.siteId,
                     tokenHash: hash(token),
                     emailHash,
@@ -1150,7 +1150,7 @@
         const waiting = find(HELD, {senderAddress: m.sender, statusId: "FhmHeld"}).count()
         if (waiting >= HELD_PER_ADDRESS) return null
         // and an address takes no more a day than its moderators could read, whoever sends
-        const today = find(HELD, {routeId: route.routeId})
+        const today = find(HELD, {forumMailRouteId: route.forumMailRouteId})
             .condition("createdDate", "greater-equals", stamp(millis(now()) - 86400000))
             .count()
         if (today >= HELD_PER_ROUTE_DAY) return null
@@ -1160,7 +1160,7 @@
         const token = id() + id()
         const reviewId = id()
         create(F + "ForumReviewItem", {
-            reviewId,
+            forumReviewItemId: reviewId,
             siteId,
             contactListId,
             targetTypeCode: "mail",
@@ -1187,9 +1187,9 @@
                 .condition("noticeSentDate", "greater-equals", stamp(millis(now()) - 86400000))
                 .count() > 0
         create(HELD, {
-            heldId,
+            forumHeldMailId: heldId,
             siteId,
-            routeId: route.routeId,
+            forumMailRouteId: route.forumMailRouteId,
             contactListId,
             targetTypeCode: issue ? "issue" : "category",
             targetId: issue ? route.targetId : route.contactListId,
@@ -1199,7 +1199,7 @@
             body: m.html,
             messageId: String(m.messageId || "").slice(0, 250),
             tokenHash: hash(token),
-            reviewId,
+            forumReviewItemId: reviewId,
             statusId: "FhmHeld",
             noticeSentDate: answered ? null : now(),
             createdDate: now(),
@@ -1240,7 +1240,7 @@
        ends. */
     function settle(held, state, resultId, reason) {
         update(held, {statusId: core.idOf("heldMailStatus", state), resultId: resultId || null, body: null})
-        const r = held.reviewId ? one(F + "ForumReviewItem", {reviewId: held.reviewId}, true) : null
+        const r = held.forumReviewItemId ? one(F + "ForumReviewItem", {forumReviewItemId: held.forumReviewItemId}, true) : null
         if (r && ["FriPending", "FriClaimed"].includes(r.statusId))
             update(r, {
                 statusId: "FriDismissed",
@@ -1258,7 +1258,7 @@
             contactListId: held.targetId,
             title: String(held.subject || "").replace(/^((re|fwd?|aw):\s*)+/i, "") || "Message by email",
             body: held.body,
-            operationId: ("held-" + held.heldId).slice(0, 60)
+            operationId: ("held-" + held.forumHeldMailId).slice(0, 60)
         })
         settle(held, "claimed", out.postId, "Posted by its sender")
         return out
@@ -1281,7 +1281,7 @@
         const sender = lower(account.emailAddress)
         const waiting = Array.from(
             find(HELD, {senderAddress: sender, statusId: "FhmHeld", targetTypeCode: "category"})
-                .orderBy("createdDate,heldId")
+                .orderBy("createdDate,forumHeldMailId")
                 .limit(HELD_PER_ADDRESS)
                 .list()
         ).filter(held => millis(held.expireDate) > millis(now()))
@@ -1295,12 +1295,12 @@
                         .requireNewTransaction(true)
                         .throwOnError(true)
                         .name("mantle.forum.DeliveryServices.release#HeldMail")
-                        .parameters({heldId: held.heldId})
+                        .parameters({heldId: held.forumHeldMailId})
                         .call()
                     posted++
                 } catch (error) {
                     ec.message.clearErrors()
-                    ec.logger.info("Held mail " + held.heldId + " stays held: " + firstLine(error))
+                    ec.logger.info("Held mail " + held.forumHeldMailId + " stays held: " + firstLine(error))
                 }
         }
         try {
@@ -1313,7 +1313,7 @@
     }
     /* release#HeldMail: one held list message posted as the signed-in sender, in a transaction of its own. */
     function releaseOne(heldId) {
-        const held = one(HELD, {heldId}, true)
+        const held = one(HELD, {forumHeldMailId: heldId}, true)
         if (!held || held.statusId !== "FhmHeld" || held.targetTypeCode !== "category") return {}
         requireSender(held)
         return {postId: postHeld(held).postId}
@@ -1370,7 +1370,7 @@
     /* A moderator's decision on a held message: nothing is posted for an address that is no account's, so the only
        decisions are to leave it or to drop it. */
     function decideHeld(r, decision) {
-        const held = one(HELD, {heldId: r.targetId}, true)
+        const held = one(HELD, {forumHeldMailId: r.targetId}, true)
         if (decision === "approved") invalid("A held message is posted by its sender, with an account; reject it to drop it")
         if (held && held.statusId === "FhmHeld") update(held, {statusId: "FhmDropped", body: null})
         update(r, {detail: null})

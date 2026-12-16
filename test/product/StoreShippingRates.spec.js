@@ -410,7 +410,10 @@ feature("a change of a rate in effect ends it and starts its successor; an ended
         }
     },
     then(r) {
+        // the answer keeps shippingRateId and previousRateId; the row is named for its entity (K3)
         r.changed.previousRateId == r.first.shippingRateId
+        r.rows.find(row => row.productStoreShippingRateId == r.changed.shippingRateId).previousProductStoreShippingRateId ==
+            r.first.shippingRateId
         r.unreasoned == "REASON_REQUIRED"
         r.charged.total == 4.5
         r.ended == ""
@@ -418,8 +421,8 @@ feature("a change of a rate in effect ends it and starts its successor; an ended
         r.rows.length == 2
         r.rows.every(row => row.thruDate != null)
         // each keeps the reason it started for; why it ended is the audit log's and the store's History
-        r.rows.find(row => row.shippingRateId == r.first.shippingRateId).changeReason == null
-        r.rows.find(row => row.shippingRateId == r.changed.shippingRateId).changeReason == "Carrier price rise"
+        r.rows.find(row => row.productStoreShippingRateId == r.first.shippingRateId).changeReason == null
+        r.rows.find(row => row.productStoreShippingRateId == r.changed.shippingRateId).changeReason == "Carrier price rise"
         r.audit.some(row => row.changeReason == "Carrier price rise")
         r.history.some(
             row =>

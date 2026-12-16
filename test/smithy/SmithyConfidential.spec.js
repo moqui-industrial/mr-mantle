@@ -16,7 +16,7 @@ const posts = (username, rootCommEventId) =>
 const told = postId => {
     const box = lib.row("mantle.forum.ForumOutbox", {communicationEventId: postId, eventTypeCode: "post"})
     return Array.from(
-        ec.entity.find("mantle.forum.ForumDelivery").condition({outboxId: box.outboxId, channelCode: "in-app"}).disableAuthz().list()
+        ec.entity.find("mantle.forum.ForumDelivery").condition({forumOutboxId: box.forumOutboxId, channelCode: "in-app"}).disableAuthz().list()
     )
         .map(row => row.partyId)
         .sort()
@@ -174,16 +174,16 @@ feature("a held post of a confidential issue is in its Owners' queue only, and i
         return {
             held,
             item,
-            moderator: {queue: queue("SMC_MOD"), read: lib.op("SMC_MOD", SITE, "getReview", {reviewId: item.reviewId})},
-            owner: {queue: queue("SMC_OWNER"), read: lib.op("SMC_OWNER", SITE, "getReview", {reviewId: item.reviewId})},
+            moderator: {queue: queue("SMC_MOD"), read: lib.op("SMC_MOD", SITE, "getReview", {reviewId: item.forumReviewItemId})},
+            owner: {queue: queue("SMC_OWNER"), read: lib.op("SMC_OWNER", SITE, "getReview", {reviewId: item.forumReviewItemId})},
             classify: lib.row("mantle.forum.ForumOutbox", {communicationEventId: held.rootCommEventId, eventTypeCode: "classify"})
         }
     },
     then({held, item, moderator, owner, classify}) {
         held.state == "pending"
-        moderator.queue.includes(item.reviewId) == false
+        moderator.queue.includes(item.forumReviewItemId) == false
         moderator.read.kind == "Unauthorized"
-        owner.queue.includes(item.reviewId) == true
+        owner.queue.includes(item.forumReviewItemId) == true
         owner.read.post.title == "Held and secret"
         classify == null
     }
@@ -289,7 +289,7 @@ feature(
     {
         when() {
             lib.make("mantle.forum.ForumMailRoute", {
-                routeId: "SMC_ROUTE",
+                forumMailRouteId: "SMC_ROUTE",
                 siteId: SITE,
                 address: "issues@smithy.test",
                 enabled: "Y",
@@ -363,7 +363,7 @@ feature("a review item on an Owners only post is its Owners', not the site's mod
         const staff = lib.comment("SMC_OWNER", SITE, root, "SMC-STAFF-ON-PUBLIC", {ownersOnly: true})
         const topic = lib.row("mantle.forum.ForumTopic", {rootCommEventId: root})
         lib.make("mantle.forum.ForumReviewItem", {
-            reviewId: "SMC_STAFF_ITEM",
+            forumReviewItemId: "SMC_STAFF_ITEM",
             siteId: SITE,
             contactListId: topic.contactListId,
             targetTypeCode: "post",

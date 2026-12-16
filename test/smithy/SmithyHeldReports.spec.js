@@ -73,7 +73,7 @@ feature("a group's Owner names its report address, and the site's staff turn it 
             kept: store("SHR_OWNER", {enabled: true, expectedRevision: Number(named.revision) + 1}),
             owner: op("SHR_OWNER", "getGroup", {groupId: ids.groupId}).forum.issueMailRoute,
             stranger: op("SHR_STRANGER", "getGroup", {groupId: ids.groupId}).forum.issueMailRoute,
-            route: lib.row("mantle.forum.ForumMailRoute", {routeId: named.routeId})
+            route: lib.row("mantle.forum.ForumMailRoute", {forumMailRouteId: named.routeId})
         }
     },
     then({named, maintainer, turnedOnByOwner, elsewhere, off, on, stale, kept, owner, stranger, route}) {
@@ -107,7 +107,7 @@ feature("mail from a confirmed address files a confidential issue as that accoun
         lib.make("mantle.forum.ForumReplyToken", {
             tokenHash: ec.user.singleUseCodeHash("shr-reply-token"),
             siteId: SITE,
-            routeId: lib.row("mantle.forum.ForumMailRoute", {address: ADDRESS}).routeId,
+            forumMailRouteId: lib.row("mantle.forum.ForumMailRoute", {address: ADDRESS}).forumMailRouteId,
             rootCommEventId: rows[0].rootCommEventId,
             partyId: "SHR_AUTHOR",
             expiresAt: ec.user.timestampMillis(ec.user.nowTimestamp) + 3600000
@@ -162,7 +162,7 @@ feature(
             const first = mail("Finder <finder@world.test>", "A way in", "SHR-HELD the way in")
             const second = mail("finder@world.test", "And another", "SHR-HELD-TWO")
             const before = issues().length
-            const scope = lib.row("mantle.smithy.SmithyGroup", {groupId: ids.groupId}).contactListId
+            const scope = lib.row("mantle.smithy.SmithyGroup", {smithyGroupId: ids.groupId}).contactListId
             const ownerQueue = queue("SHR_OWNER", {scopeContactListId: scope})
             const item = op("SHR_OWNER", "getReview", {reviewId: ownerQueue[0].reviewId})
             const staff = {
@@ -173,7 +173,7 @@ feature(
             // the link's token, known here
             lib.set(
                 "mantle.forum.ForumHeldMail",
-                {heldId: first.heldId},
+                {forumHeldMailId: first.heldId},
                 {tokenHash: ec.user.singleUseCodeHash("shr-held-token")}
             )
             lib.account(SITE, "SHR_FINDER", {handle: "shrfinder", unconfirmed: true})
@@ -188,7 +188,7 @@ feature(
             // the other one is past its time
             lib.set(
                 "mantle.forum.ForumHeldMail",
-                {heldId: second.heldId},
+                {forumHeldMailId: second.heldId},
                 {expireDate: ec.user.timestampMillis(ec.user.nowTimestamp) - 1000}
             )
             const expired = lib.run("mantle.forum.DeliveryServices.expire#HeldMail", {})
@@ -207,13 +207,13 @@ feature(
                 again: op("SHR_FINDER", "claimHeldReport", {token: "shr-held-token", operationId: "shr-claim-5"}),
                 last: [last.confidential, last.reporterPartyId, last.workEffortName].join(" "),
                 held: [first.heldId, second.heldId].map(heldId => {
-                    const row = lib.row("mantle.forum.ForumHeldMail", {heldId})
+                    const row = lib.row("mantle.forum.ForumHeldMail", {forumHeldMailId: heldId})
                     return row.statusId + " " + (row.body == null)
                 }),
                 expired: expired.dropped >= 1,
                 // past its time a dropped message keeps nothing of its sender; a claimed one in its time keeps them
                 senders: [first.heldId, second.heldId].map(
-                    heldId => lib.row("mantle.forum.ForumHeldMail", {heldId}).senderAddress || null
+                    heldId => lib.row("mantle.forum.ForumHeldMail", {forumHeldMailId: heldId}).senderAddress || null
                 ),
                 after: queue("SHR_OWNER", {scopeContactListId: scope}).length
             }

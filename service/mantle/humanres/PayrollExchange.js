@@ -1033,7 +1033,7 @@ function executeExport(batch, summary) {
         call("update#" + ROW, {payrollExchangeBatchId: row.payrollExchangeBatchId, rowSeqId: row.rowSeqId, outcome: "exported"})
     call("update#" + BATCH, {
         payrollExchangeBatchId: batch.payrollExchangeBatchId,
-        transferId: out.transferId || null,
+        transferBatchId: out.transferId || null,
         fileName,
         contentLocation: folder + fileName,
         manifestLocation: folder + manifestName,
@@ -1261,7 +1261,7 @@ function batchAnswer(batch) {
         skippedCount: Number(batch.skippedCount || 0),
         errorCount: Number(batch.errorCount || 0),
         payrollRunId: batch.payrollRunId || null,
-        transferId: batch.transferId || null
+        transferId: batch.transferBatchId || null
     }
 }
 function batchRow(batch, groups, organizations, users) {

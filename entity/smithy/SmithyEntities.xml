@@ -44,7 +44,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="revision" type="number-integer"/>
         <relationship type="one" related="mantle.public.PublicSite"/>
         <relationship type="one-nofk" title="Home" related="mantle.smithy.SmithyGroup">
-            <key-map field-name="homeGroupId" related="groupId"/></relationship>
+            <key-map field-name="homeGroupId" related="smithyGroupId"/></relationship>
         <relationship type="one" title="SmithyOutsideRunApproval" related="moqui.basic.Enumeration">
             <key-map field-name="outsideRunApprovalEnumId"/></relationship>
         <seed-data>
@@ -59,7 +59,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="SmithyGroup" package="mantle.smithy">
         <description>A group of repositories and subgroups, to four levels. A subgroup inherits the settings fields it
             leaves empty from the nearest group above.</description>
-        <field name="groupId" type="id" is-pk="true"/>
+        <field name="smithyGroupId" type="id" is-pk="true"/>
         <field name="siteId" type="id"/>
         <field name="parentGroupId" type="id"><description>Empty for a top-level group</description></field>
         <field name="pathSegment" type="text-short"><description>Lower case; ^[a-z0-9][a-z0-9_-]{1,38}$</description></field>
@@ -99,7 +99,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="revision" type="number-integer"/>
         <relationship type="one" related="mantle.public.PublicSite"/>
         <relationship type="one" title="Parent" related="mantle.smithy.SmithyGroup">
-            <key-map field-name="parentGroupId" related="groupId"/></relationship>
+            <key-map field-name="parentGroupId" related="smithyGroupId"/></relationship>
         <relationship type="one-nofk" related="mantle.forum.ForumCategory"/>
         <relationship type="one-nofk" title="SmithyVisibility" related="moqui.basic.Enumeration">
             <key-map field-name="visibilityEnumId" related="enumId"/></relationship>
@@ -116,7 +116,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="SmithyGroupParty" package="mantle.smithy">
         <description>A party's role on a group: one row for a party and a group. A change of role updates it, and the
             audit log keeps the history.</description>
-        <field name="groupId" type="id" is-pk="true"/>
+        <field name="smithyGroupId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true"/>
         <field name="siteId" type="id"/>
         <field name="roleEnumId" type="id" enable-audit-log="true"><description>SmithyRole; held on the group, its subgroups and their repositories</description></field>
@@ -137,7 +137,7 @@ along with this software (see the LICENSE.md file). If not, see
             GitRepository's and are not copied; the fork parent is GitRepository.forkOfRepositoryId.</description>
         <field name="repositoryId" type="id" is-pk="true"><description>The moqui.resource.GitRepository</description></field>
         <field name="siteId" type="id"/>
-        <field name="groupId" type="id"><description>Exactly one of groupId and ownerPartyId is set</description></field>
+        <field name="smithyGroupId" type="id"><description>Exactly one of smithyGroupId and ownerPartyId is set</description></field>
         <field name="ownerPartyId" type="id"><description>A personal namespace: the party whose handle is the first path segment</description></field>
         <field name="slug" type="text-medium"><description>Lower case; ^[a-z0-9_][a-z0-9_.-]{0,99}$</description></field>
         <field name="repositoryPath" type="text-medium"><description>Equal to GitRepository.repositoryPath; written only by SmithyCore.setPath, which writes both</description></field>
@@ -184,7 +184,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" title="SmithyAgreement" related="moqui.basic.Enumeration">
             <key-map field-name="agreementEnumId" related="enumId"/></relationship>
         <index name="SMITHY_REPO_PATH" unique="true"><index-field name="repositoryPath"/></index>
-        <index name="SMITHY_REPO_GROUP"><index-field name="siteId"/><index-field name="groupId"/><index-field name="slug"/></index>
+        <index name="SMITHY_REPO_GROUP"><index-field name="siteId"/><index-field name="smithyGroupId"/><index-field name="slug"/></index>
         <index name="SMITHY_REPO_OWNER"><index-field name="siteId"/><index-field name="ownerPartyId"/><index-field name="slug"/></index>
         <index name="SMITHY_REPO_PROJECT"><index-field name="workEffortId"/></index>
         <index name="SMITHY_REPO_COMPONENT"><index-field name="siteId"/><index-field name="componentName"/></index>
@@ -360,7 +360,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="siteId" type="id" is-pk="true"/>
         <field name="oldPath" type="text-medium" is-pk="true"><description>Lower case</description></field>
         <field name="redirectKindEnumId" type="id"><description>SmithyRedirectKind: SrkGroup, SrkAccount</description></field>
-        <field name="groupId" type="id"><description>The group that had the path</description></field>
+        <field name="smithyGroupId" type="id"><description>The group that had the path</description></field>
         <field name="partyId" type="id"><description>The account that had the handle</description></field>
         <field name="createdDate" type="date-time"/>
         <relationship type="one" related="mantle.public.PublicSite"/>
@@ -368,7 +368,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.party.Party"/>
         <relationship type="one-nofk" title="SmithyRedirectKind" related="moqui.basic.Enumeration">
             <key-map field-name="redirectKindEnumId" related="enumId"/></relationship>
-        <index name="SMITHY_REDIRECT_GROUP"><index-field name="groupId"/></index>
+        <index name="SMITHY_REDIRECT_GROUP"><index-field name="smithyGroupId"/></index>
         <index name="SMITHY_REDIRECT_PARTY"><index-field name="siteId"/><index-field name="partyId"/></index>
     </entity>
 
@@ -376,7 +376,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A file of a release (design-smithy §13.3): one a pipeline uploaded for the release's tag (a run's
             artifact, copied so the run's retention does not remove it) or one a Maintainer attached, or a container image's
             name. The file is at contentLocation, read and written through ec.resource; the row names no blob.</description>
-        <field name="assetId" type="id" is-pk="true"/>
+        <field name="smithyReleaseAssetId" type="id" is-pk="true"/>
         <field name="siteId" type="id"/>
         <field name="repositoryId" type="id"/>
         <field name="workEffortId" type="id"><description>The release (a WorkEffort of type WetRelease)</description></field>
@@ -388,12 +388,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sizeBytes" type="number-integer"/>
         <field name="sha256" type="text-medium"/>
         <field name="pipelineRunId" type="id"><description>The run that uploaded it, when one did</description></field>
-        <field name="artifactId" type="id"><description>The run's artifact it was copied from, when it was</description></field>
+        <field name="gitRunArtifactId" type="id"><description>The run's artifact it was copied from, when it was</description></field>
         <field name="uploadedByPartyId" type="id"/>
         <field name="createdDate" type="date-time"/>
         <relationship type="one" related="mantle.public.PublicSite"/>
         <relationship type="one" related="mantle.smithy.SmithyRepository"/>
         <relationship type="one-nofk" related="mantle.work.effort.WorkEffort"/>
+        <relationship type="one-nofk" related="moqui.resource.GitRunArtifact"/>
         <relationship type="one-nofk" title="SmithyAssetKind" related="moqui.basic.Enumeration">
             <key-map field-name="assetKindEnumId" related="enumId"/></relationship>
         <index name="SMITHY_ASSET_TAG"><index-field name="repositoryId"/><index-field name="tagName"/></index>
@@ -404,7 +405,7 @@ along with this software (see the LICENSE.md file). If not, see
             forum), and where it now leads (design-smithy §13.6). A page request that no app's mount and no Smithy name
             takes is looked up here before Not Found (SmithySiteServices.resolve#Redirect). The target is a path of the
             site or an https address of one of its hosts, never another site's.</description>
-        <field name="redirectId" type="id" is-pk="true"/>
+        <field name="smithyRedirectId" type="id" is-pk="true"/>
         <field name="siteId" type="id"/>
         <field name="oldHost" type="text-medium"><description>Lower case; empty: the site's own hosts</description></field>
         <field name="oldPath" type="text-medium"><description>The path as it was, starting with /, without a query</description></field>
@@ -424,9 +425,9 @@ along with this software (see the LICENSE.md file). If not, see
             group (design-smithy §11 Import, §18.2, DG8; SmithyImport.js): a checkpointed run that a step at a time
             (SmithyImportServices.run#Import) moves through its stages, resumable, waiting on the API's rate limit, and
             safe to run again (SmithyImportMap). The token is kept encrypted for the run and dropped when it ends.</description>
-        <field name="importId" type="id" is-pk="true"/>
+        <field name="smithyImportRunId" type="id" is-pk="true"/>
         <field name="siteId" type="id"/>
-        <field name="groupId" type="id"/>
+        <field name="smithyGroupId" type="id"/>
         <field name="repositoryId" type="id"><description>The hosted repository it fills</description></field>
         <field name="sourceEnumId" type="id"><description>SmithyImportSource: SisGithub</description></field>
         <field name="sourceRepository" type="text-medium"><description>owner/name, as typed</description></field>
@@ -450,7 +451,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" title="SmithyImportSource" related="moqui.basic.Enumeration">
             <key-map field-name="sourceEnumId" related="enumId"/></relationship>
         <relationship type="one" title="SmithyImport" related="moqui.basic.StatusItem"/>
-        <index name="SMITHY_IMPORT_GROUP"><index-field name="siteId"/><index-field name="groupId"/></index>
+        <index name="SMITHY_IMPORT_GROUP"><index-field name="siteId"/><index-field name="smithyGroupId"/></index>
         <index name="SMITHY_IMPORT_REPO"><index-field name="repositoryId"/><index-field name="statusId"/></index>
     </entity>
 
@@ -463,7 +464,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="repositoryId" type="id" is-pk="true"/>
         <field name="sourceType" type="id" is-pk="true"/>
         <field name="sourceId" type="id-long" is-pk="true"><description>GitHub's id</description></field>
-        <field name="importId" type="id"/>
+        <field name="smithyImportRunId" type="id"/>
         <field name="targetType" type="id"/>
         <field name="targetId" type="id"/>
         <field name="checksum" type="text-short"/>

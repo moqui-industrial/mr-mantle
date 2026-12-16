@@ -25,7 +25,7 @@ function report(p) {
     const params = {
         organizationPartyId: list.organizationPartyId,
         direction: list.direction,
-        priceListId: list.priceListId,
+        priceListId: list.productPriceListId,
         priceUomId: list.priceUomId,
         pricePurposeEnumId: list.pricePurposeEnumId,
         productStoreId: list.productStoreId,
@@ -36,7 +36,7 @@ function report(p) {
         validDate: asOfDate,
         quantity
     }
-    for (const role of policy().parties(list.priceListId))
+    for (const role of policy().parties(list.productPriceListId))
         params[role.roleTypeId === "Vendor" ? "vendorPartyId" : "customerPartyId"] = role.partyId
     for (const key of ["vendorPartyId", "customerPartyId"])
         if (p[key]) {
@@ -99,7 +99,7 @@ function report(p) {
                 })
             }
         } catch (e) {
-            ec.logger.error("Effective price list " + list.priceListId + " product " + product.productId + " failed: " + e)
+            ec.logger.error("Effective price list " + list.productPriceListId + " product " + product.productId + " failed: " + e)
             row.status = "Price could not be resolved"
         } finally {
             ec.message.clearErrors()
@@ -108,7 +108,7 @@ function report(p) {
         priceRows.push(row)
     }
     const reportContext = {
-        priceListId: list.priceListId,
+        priceListId: list.productPriceListId,
         listName: list.listName,
         organizationPartyId: list.organizationPartyId,
         direction: list.direction,

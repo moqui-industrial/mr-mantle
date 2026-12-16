@@ -285,7 +285,7 @@ function releaseSend(p) {
     } catch (error) {
         root = ""
     }
-    const profile = row.sendingProfileId ? one(PROFILE, {sendingProfileId: row.sendingProfileId}) : null
+    const profile = row.messageSendingProfileId ? one(PROFILE, {messageSendingProfileId: row.messageSendingProfileId}) : null
     if (!unsubscribeLink(row, profile, root).ready)
         denied(
             "NOT_READY",
@@ -529,7 +529,7 @@ function claimPage(p) {
     const campaign = one(CAMPAIGN, {marketingCampaignId: row.marketingCampaignId})
     if (!campaign || !sends().approvedCampaignStatuses.includes(campaign.statusId))
         return stop("Its campaign is no longer approved: nothing is handed off until it is")
-    const profile = row.sendingProfileId ? one(PROFILE, {sendingProfileId: row.sendingProfileId}) : null
+    const profile = row.messageSendingProfileId ? one(PROFILE, {messageSendingProfileId: row.messageSendingProfileId}) : null
     const readiness = profile ? profiles.readinessOf(profile) : null
     if (!readiness?.ready) return stop("Its sending profile is not ready: " + (readiness ? readiness.reasons.join("; ") : "none"))
     const now = ec.user.nowTimestamp
@@ -717,7 +717,7 @@ function handOffRecipient(recipient, row, verdict) {
         channelEnumId: row.channelEnumId || "MdcEmail",
         templateKey: TEMPLATE_KEY,
         organizationPartyId: row.organizationPartyId,
-        sendingProfileId: row.sendingProfileId,
+        sendingProfileId: row.messageSendingProfileId,
         transactional: false,
         marketingPurposeEnumId: row.purposeEnumId,
         consentContactListId: row.contactListId,
@@ -886,10 +886,10 @@ function findRecipients(p) {
             find(D, {sourceEnumId: SOURCE})
                 .condition("eventKey", "like", eventPrefix(row.campaignSendId) + "%")
                 .condition("stateEnumId", "in", deliveryStates[state])
-                .selectField("deliveryId")
+                .selectField("messageDeliveryId")
                 .limit(5000)
                 .list()
-        ).map(delivery => delivery.deliveryId)
+        ).map(delivery => delivery.messageDeliveryId)
         query = query.condition("messageDeliveryId", "in", deliveryIds.length ? deliveryIds : ["_none_"])
     } else query = query.condition("statusId", "in", ["CrsSelected", "CrsHandedOff", "CrsSkipped", "CrsCancelled", "CrsHeld"])
     if (!blank(p.skipReasonCode)) query = query.condition("skipReasonCode", text(p.skipReasonCode))
@@ -914,8 +914,8 @@ function recipientRows(recipientRows, unmasked) {
     const deliveryIds = recipientRows.map(recipient => recipient.messageDeliveryId).filter(Boolean)
     const deliveries = new Map(
         deliveryIds.length
-            ? Array.from(find(D).condition("deliveryId", "in", deliveryIds).list()).map(delivery => [
-                  delivery.deliveryId,
+            ? Array.from(find(D).condition("messageDeliveryId", "in", deliveryIds).list()).map(delivery => [
+                  delivery.messageDeliveryId,
                   delivery
               ])
             : []
@@ -953,8 +953,10 @@ function recipientRows(recipientRows, unmasked) {
     })
 }
 const lastOutcome = delivery =>
-    one(ATTEMPT, {deliveryId: delivery.deliveryId, attemptSeqId: String(Number(delivery.attemptCount || 0)).padStart(3, "0")})
-        ?.outcome || null
+    one(ATTEMPT, {
+        messageDeliveryId: delivery.messageDeliveryId,
+        attemptSeqId: String(Number(delivery.attemptCount || 0)).padStart(3, "0")
+    })?.outcome || null
 // A recipient of the scope's send (RECORD_UNAVAILABLE otherwise).
 function recipientOf(userScope, campaignRecipientId, lock = false) {
     let query = blank(campaignRecipientId) ? null : find(RECIPIENT, {campaignRecipientId: text(campaignRecipientId)})
@@ -970,20 +972,24 @@ function getRecipient(p) {
     const {recipient, row} = recipientOf(userScope, p.campaignRecipientId)
     const unmasked = !!userScope.capabilities.audienceRead
     const [shown] = recipientRows([recipient], unmasked)
-    const delivery = recipient.messageDeliveryId ? one(D, {deliveryId: recipient.messageDeliveryId}) : null
+    const delivery = recipient.messageDeliveryId ? one(D, {messageDeliveryId: recipient.messageDeliveryId}) : null
     const consent = delivery ? lib.json(delivery.consentJson, {}) || {} : {}
     const attemptList = delivery
-        ? Array.from(find(ATTEMPT, {deliveryId: delivery.deliveryId}).orderBy("attemptSeqId").list()).map(attempt => ({
-              attemptSeqId: attempt.attemptSeqId,
-              attemptDateText: lib.dateText(attempt.attemptDate),
-              outcome: attempt.outcome,
-              providerMessageId: attempt.providerMessageId || "",
-              error: noAddress(attempt.error || "")
-          }))
+        ? Array.from(find(ATTEMPT, {messageDeliveryId: delivery.messageDeliveryId}).orderBy("attemptSeqId").list()).map(
+              attempt => ({
+                  attemptSeqId: attempt.attemptSeqId,
+                  attemptDateText: lib.dateText(attempt.attemptDate),
+                  outcome: attempt.outcome,
+                  providerMessageId: attempt.providerMessageId || "",
+                  error: noAddress(attempt.error || "")
+              })
+          )
         : []
     const receiptList = delivery
         ? Array.from(
-              find("mantle.party.MessageDeliveryReceipt", {deliveryId: delivery.deliveryId}).orderBy("receiptDate").list()
+              find("mantle.party.MessageDeliveryReceipt", {messageDeliveryId: delivery.messageDeliveryId})
+                  .orderBy("receiptDate")
+                  .list()
           ).map(receipt => ({
               receiptText: one("moqui.basic.Enumeration", {enumId: receipt.receiptEnumId})?.description || receipt.receiptEnumId,
               receiptDateText: lib.dateText(receipt.receiptDate),
@@ -1024,7 +1030,7 @@ function getRecipient(p) {
                     ? "Transactional"
                     : (consent.granted ? "Consent granted" : "No consent") + (consent.at ? " at " + consent.at : "")
                 : "",
-            deliveryId: delivery?.deliveryId || null,
+            deliveryId: delivery?.messageDeliveryId || null,
             deliveryStateText: delivery ? deliveryStateTexts[delivery.stateEnumId] || delivery.stateEnumId : "",
             providerMessageId: delivery?.providerMessageId || "",
             resolvedText: delivery?.resolvedDate
@@ -1068,9 +1074,9 @@ function retryRecipients(p) {
         handed.length
             ? Array.from(
                   find(D, {stateEnumId: "MdsFailed"})
-                      .condition("deliveryId", "in", handed.map(recipient => recipient.messageDeliveryId).filter(Boolean))
+                      .condition("messageDeliveryId", "in", handed.map(recipient => recipient.messageDeliveryId).filter(Boolean))
                       .list()
-              ).map(delivery => [delivery.deliveryId, delivery])
+              ).map(delivery => [delivery.messageDeliveryId, delivery])
             : []
     )
     const candidates = handed.filter(recipient => {
@@ -1144,11 +1150,11 @@ function reconcileRecipient(p) {
     const reason = text(p.reason)
     if (!evidence) denied("EVIDENCE_REQUIRED", "Give the provider's record or what the investigation found")
     if (!reason) denied("REASON_REQUIRED", "Give the reason for the outcome")
-    const delivery = recipient.messageDeliveryId ? one(D, {deliveryId: recipient.messageDeliveryId}) : null
+    const delivery = recipient.messageDeliveryId ? one(D, {messageDeliveryId: recipient.messageDeliveryId}) : null
     if (!delivery || delivery.stateEnumId !== "MdsUncertain")
         denied("NOT_UNCERTAIN", "Only an uncertain delivery is reconciled; a failure is retried instead")
     if (!blank(p.expectedRevision) && ms(p.expectedRevision) !== ms(delivery.lastUpdatedStamp))
-        denied("STALE_REVISION", "Delivery " + delivery.deliveryId + " changed since it was read")
+        denied("STALE_REVISION", "Delivery " + delivery.messageDeliveryId + " changed since it was read")
     const note = [
         "Reconciled from send " + row.campaignSendId,
         text(p.providerReference) ? "provider reference " + text(p.providerReference).slice(0, 200) : null,
@@ -1164,7 +1170,7 @@ function reconcileRecipient(p) {
             ec.service
                 .sync()
                 .name("mantle.party.MessageServices.resolve#Delivery")
-                .parameters({deliveryId: delivery.deliveryId, outcome, note})
+                .parameters({deliveryId: delivery.messageDeliveryId, outcome, note})
                 .call() || {}
         if (ec.message.hasError()) {
             const message = ec.message.getErrorsString()
@@ -1180,10 +1186,10 @@ function reconcileRecipient(p) {
             ec.service
                 .special()
                 .name("mantle.party.MessageServices.attempt#Delivery")
-                .parameters({deliveryId: delivery.deliveryId})
+                .parameters({deliveryId: delivery.messageDeliveryId})
                 .registerOnCommit()
         } catch (error) {
-            ec.logger.warn("Delivery " + delivery.deliveryId + " waits for the ledger's job")
+            ec.logger.warn("Delivery " + delivery.messageDeliveryId + " waits for the ledger's job")
         }
     dispatchAfterCommit(row.campaignSendId)
     return {campaignRecipientId: recipient.campaignRecipientId, stateEnumId: out.stateEnumId}
@@ -1194,7 +1200,7 @@ function reconcileRecipient(p) {
 // recipient left the topic or the address changed since approval; else the prepared content with their values, the unsubscribe
 // header and link, the attachments and the reply-to.
 function buildDelivery(p) {
-    const delivery = one(D, {deliveryId: text(p.deliveryId)})
+    const delivery = one(D, {messageDeliveryId: text(p.deliveryId)})
     if (!delivery) return {suppress: "The delivery is gone"}
     const key = String(delivery.eventKey || "")
     const match = /^CampaignSend:([^:]+):(.+)$/.exec(key)
@@ -1241,7 +1247,7 @@ function buildDelivery(p) {
               .invitationLink(row, recipient, mech.infoString)
         : null
     if (survey?.suppress) return {suppress: survey.suppress}
-    const profile = row.sendingProfileId ? one(PROFILE, {sendingProfileId: row.sendingProfileId}) : null
+    const profile = row.messageSendingProfileId ? one(PROFILE, {messageSendingProfileId: row.messageSendingProfileId}) : null
     const where = unsubscribeLink(row, profile, row.unsubscribeBaseUrl)
     if (!where.ready) return {suppress: "The unsubscribe link has no address"}
     const link = call("mantle.party.ConsentServices.create#UnsubscribeToken", {

@@ -78,7 +78,7 @@ function step(name, input) {
 // Why a cart's money is not resolved yet (null when it is): a checkout waiting, an attempt unsettled, a payment that took
 // money.
 function unresolved(access) {
-    if (find(C, {cartAccessId: access.cartAccessId}).condition("statusId", "in", unresolvedCheckouts).count() > 0)
+    if (find(C, {storeCartAccessId: access.storeCartAccessId}).condition("statusId", "in", unresolvedCheckouts).count() > 0)
         return "a checkout is waiting for its payment or placement"
     if (find(ATTEMPT, {orderId: access.orderId}).condition("settledDate", "is-null", null).count() > 0)
         return "a payment attempt is not settled"
@@ -87,22 +87,22 @@ function unresolved(access) {
 }
 // retire: one expired cart, under its access's lock.
 function retireStep(p) {
-    const access = find(A, {cartAccessId: p.cartAccessId}).forUpdate(true).one()
+    const access = find(A, {storeCartAccessId: p.cartAccessId}).forUpdate(true).one()
     if (!access || access.revokedDate || (ms(access.expireDate) ?? Infinity) > nowMs()) return {retired: false}
     // Review (R4): the cart's checkouts, then its order, locked in the order a checkout's freeze takes them, so a submit that
     // raced the expiry is seen committed (and waited for) before the money is judged
-    find(C, {cartAccessId: access.cartAccessId}).orderBy("checkoutId").forUpdate(true).list()
+    find(C, {storeCartAccessId: access.storeCartAccessId}).orderBy("storeCheckoutId").forUpdate(true).list()
     const order = find("mantle.order.OrderHeader", {orderId: access.orderId}).forUpdate(true).one()
     if (order && order.statusId === "OrderOpen") {
         const why = unresolved(access)
         if (why) return {retired: false, waiting: why}
-        for (const checkout of rows(C, {cartAccessId: access.cartAccessId}))
+        for (const checkout of rows(C, {storeCartAccessId: access.storeCartAccessId}))
             if (editableCheckouts.includes(checkout.statusId))
-                call("update#" + C, {checkoutId: checkout.checkoutId, statusId: "ScoExpired"})
+                call("update#" + C, {storeCheckoutId: checkout.storeCheckoutId, statusId: "ScoExpired"})
         // the order path, as a merged guest cart's (ShopCart.js): never a delete
         call("mantle.order.OrderServices.cancel#Order", {orderId: order.orderId})
     }
-    call("update#" + A, {cartAccessId: access.cartAccessId, revokedDate: ec.user.nowTimestamp, revokeReasonEnumId: "ScrExpired"})
+    call("update#" + A, {storeCartAccessId: access.storeCartAccessId, revokedDate: ec.user.nowTimestamp, revokeReasonEnumId: "ScrExpired"})
     return {retired: true, guestRetired: retireGuest(access.guestPartyId)}
 }
 // What makes a party more than a cart's anonymous guest (review R2: merge#Parties moves StoreCartAccess.guestPartyId to the
@@ -163,11 +163,11 @@ function retireExpiredCarts(p) {
         guests = 0,
         failed = 0
     for (const row of due) {
-        const out = step("retire", {cartAccessId: row.cartAccessId})
+        const out = step("retire", {cartAccessId: row.storeCartAccessId})
         if (out.error) {
             failed++
             ec.logger.error(
-                "Shop cart " + row.cartAccessId + " (order " + row.orderId + ") was not retired: " + firstLine(out.error)
+                "Shop cart " + row.storeCartAccessId + " (order " + row.orderId + ") was not retired: " + firstLine(out.error)
             )
         } else if (out.result.retired) {
             retired++
@@ -259,7 +259,7 @@ function sweepHostedReferences(p) {
         } catch (error) {
             ec.message.clearErrors()
             failed++
-            ec.logger.error("Shop checkout " + checkout.checkoutId + " reference not searched: " + firstLine(error.message))
+            ec.logger.error("Shop checkout " + checkout.storeCheckoutId + " reference not searched: " + firstLine(error.message))
         }
     }
     return {checked, flagged, failed}
@@ -294,28 +294,28 @@ function stuckCheckout(orderId) {
     return Array.from(find(C, {orderId, statusId: "ScoPlacementPending"}).orderBy("-createdDate").limit(1).list())[0] || null
 }
 function retryStep(p) {
-    const checkout = find(C, {checkoutId: p.checkoutId}).forUpdate(true).one()
+    const checkout = find(C, {storeCheckoutId: p.checkoutId}).forUpdate(true).one()
     if (!checkout || checkout.statusId !== "ScoPlacementPending") return {}
     // a refund of this placement in progress (or interrupted) is never raced by a placement
     if (checkout.failureCode === REFUND_PENDING) return {refundPending: true}
-    call("update#" + C, {checkoutId: checkout.checkoutId, placementTries: 0})
+    call("update#" + C, {storeCheckoutId: checkout.storeCheckoutId, placementTries: 0})
     return {}
 }
 // Review (R1): before its payment is released or refunded, the checkout is marked REFUND_PENDING under its lock, which the
 // placement step (ShopCheckout.js placeStep) and a retry honour, so a placement never lands while the provider is asked; the
 // failure it had is kept to put back when the provider refuses. {blocked, prior?, statusId}.
 function blockStep(p) {
-    const checkout = find(C, {checkoutId: p.checkoutId}).forUpdate(true).one()
+    const checkout = find(C, {storeCheckoutId: p.checkoutId}).forUpdate(true).one()
     if (!checkout || checkout.statusId !== "ScoPlacementPending") return {blocked: false, statusId: checkout?.statusId}
     if (checkout.failureCode === REFUND_PENDING) return {blocked: true}
-    call("update#" + C, {checkoutId: checkout.checkoutId, failureCode: REFUND_PENDING})
+    call("update#" + C, {storeCheckoutId: checkout.storeCheckoutId, failureCode: REFUND_PENDING})
     return {blocked: true, prior: {failureCode: checkout.failureCode || null}}
 }
 // The failure put back after the provider refused the release or refund (nothing else changed).
 function unblockStep(p) {
-    const checkout = find(C, {checkoutId: p.checkoutId}).forUpdate(true).one()
+    const checkout = find(C, {storeCheckoutId: p.checkoutId}).forUpdate(true).one()
     if (!checkout || checkout.statusId !== "ScoPlacementPending" || checkout.failureCode !== REFUND_PENDING) return {}
-    call("update#" + C, {checkoutId: checkout.checkoutId, failureCode: p.failureCode || null})
+    call("update#" + C, {storeCheckoutId: checkout.storeCheckoutId, failureCode: p.failureCode || null})
     return {}
 }
 // A release or refund of the payment an earlier resolution sent and the provider confirmed (its key is a resolution's), so
@@ -335,7 +335,7 @@ function confirmedRefund(paymentId) {
 // cancelled: the checkout cancelled with who resolved it and why, its cart's access retired and the open order cancelled
 // through the order path, after its payment was released or refunded.
 function cancelledStep(p) {
-    const checkout = find(C, {checkoutId: p.checkoutId}).forUpdate(true).one()
+    const checkout = find(C, {storeCheckoutId: p.checkoutId}).forUpdate(true).one()
     if (checkout?.statusId === "ScoCancelled") return {}
     // never both: a payment given back for a placement that landed anyway is named for Accounting, not reported resolved
     if (!checkout || checkout.statusId !== "ScoPlacementPending")
@@ -343,15 +343,15 @@ function cancelledStep(p) {
             "PLACED_AND_REFUNDED: Checkout " + p.checkoutId + " is " + checkout?.statusId + " after its payment was given back"
         )
     call("update#" + C, {
-        checkoutId: checkout.checkoutId,
+        storeCheckoutId: checkout.storeCheckoutId,
         statusId: "ScoCancelled",
         failureCode: "RESOLVED_REFUNDED",
         failureMessage: text(p.note).slice(0, 255)
     })
-    const accessRow = one(A, {cartAccessId: checkout.cartAccessId})
+    const accessRow = one(A, {storeCartAccessId: checkout.storeCartAccessId})
     if (accessRow && !accessRow.revokedDate)
         call("update#" + A, {
-            cartAccessId: accessRow.cartAccessId,
+            storeCartAccessId: accessRow.storeCartAccessId,
             revokedDate: ec.user.nowTimestamp,
             revokeReasonEnumId: "ScrCancelled"
         })
@@ -391,26 +391,26 @@ function resolveStuckPlacement(p) {
     const who = ec.user.username || ec.user.userId
     let result
     if (action === "retry") {
-        const reset = step("retry", {checkoutId: checkout.checkoutId})
+        const reset = step("retry", {checkoutId: checkout.storeCheckoutId})
         if (reset.error) throw new Error(firstLine(reset.error))
         if (reset.result.refundPending)
             denied(
                 "REFUND_PENDING",
                 "A refund of cart " + order.orderId + " was started; finish it with Refund (the provider is not asked twice)"
             )
-        const out = checkouts().refreshAttempt(checkout.siteId, checkout.checkoutId)
-        const after = one(C, {checkoutId: checkout.checkoutId})
+        const out = checkouts().refreshAttempt(checkout.siteId, checkout.storeCheckoutId)
+        const after = one(C, {storeCheckoutId: checkout.storeCheckoutId})
         result =
             out.statusId === "ScoCompleted"
                 ? {resolved: true, stateText: "Placed as order " + checkout.orderId}
                 : {resolved: false, stateText: "Still not placed: " + text(after?.failureMessage || after?.failureCode)}
     } else {
         // no placement from here until the provider answers (R1)
-        const block = step("block", {checkoutId: checkout.checkoutId})
+        const block = step("block", {checkoutId: checkout.storeCheckoutId})
         if (block.error) throw new Error(firstLine(block.error))
         if (!block.result.blocked) denied("NOT_STUCK", "No placement of cart " + order.orderId + " is waiting")
         const unblock = () =>
-            block.result.prior ? step("unblock", Object.assign({checkoutId: checkout.checkoutId}, block.result.prior)) : null
+            block.result.prior ? step("unblock", Object.assign({checkoutId: checkout.storeCheckoutId}, block.result.prior)) : null
         const payment = one(P, {paymentId: checkout.paymentId})
         let response = confirmedRefund(checkout.paymentId)
         let released = response ? response.paymentOperationEnumId === "PgoRelease" : payment?.statusId === "PmntAuthorized"
@@ -451,7 +451,7 @@ function resolveStuckPlacement(p) {
             }
         }
         const note = (released ? "Released" : "Refunded") + " by " + who + ": " + reason
-        const cancelled = step("cancelled", {checkoutId: checkout.checkoutId, note})
+        const cancelled = step("cancelled", {checkoutId: checkout.storeCheckoutId, note})
         if (cancelled.error) {
             ec.logger.error(
                 "Shop placement of cart " + order.orderId + " given back but not cancelled: " + firstLine(cancelled.error)
@@ -461,7 +461,7 @@ function resolveStuckPlacement(p) {
         result = {resolved: true, stateText: note}
     }
     if (action === "retry") ec.logger.info("Shop placement of cart " + order.orderId + " retried by " + who + ": " + reason)
-    lib.complete(op, C, checkout.checkoutId, result)
+    lib.complete(op, C, checkout.storeCheckoutId, result)
     return result
 }
 

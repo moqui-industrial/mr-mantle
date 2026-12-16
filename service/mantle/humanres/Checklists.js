@@ -436,7 +436,7 @@ function startChecklist(p) {
             sourceLinkEnumId: fact.sourceLinkEnumId || null,
             visibilityEnumId: fact.visibilityEnumId || "ChvStaff",
             isProtected: protectedKind || fact.isProtected === "Y" ? "Y" : "N",
-            operationId: fact.sourceLinkEnumId === "ClsItAccess" ? change.accessOperationId || null : null
+            userLifecycleOperationId: fact.sourceLinkEnumId === "ClsItAccess" ? change.accessOperationId || null : null
         })
         const role = processes().stepPolicyOf(taskId)?.roleTypeId
         if (role && !namedRoles.includes(role) && fact.assigneePartyId)
@@ -661,9 +661,9 @@ function getChecklistTask(p) {
     }
     if (fact.sourceLinkEnumId === "ClsItAccess") {
         const change = one(CHANGE, {employmentChangeId: run.employmentChangeId}) || {}
-        const operationId = fact.operationId || change.accessOperationId || null
-        const operation = operationId ? one("mantle.party.UserLifecycleOperation", {operationId}) : null
-        const steps = operation ? rows("mantle.party.UserLifecycleOperationStep", {operationId}) : []
+        const operationId = fact.userLifecycleOperationId || change.accessOperationId || null
+        const operation = operationId ? one("mantle.party.UserLifecycleOperation", {userLifecycleOperationId: operationId}) : null
+        const steps = operation ? rows("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: operationId}) : []
         const stepNames = {UlstDone: "Done", UlstWaiting: "Waiting", UlstFailed: "Failed", UlstSkipped: "Skipped"}
         out.access = operation
             ? {
@@ -780,7 +780,7 @@ function submitExitInterview(p) {
     const values = typeof p.values === "string" ? lib.json(p.values, {}) : Object.assign({}, p.values || {})
     const formResponseId = forms().recordAnswer(formId, values)
     const answered = {formResponseId, responseDate: ec.user.nowTimestamp, statusEnumId: "FinResponded"}
-    if (earlier) call("update#" + INVITATION, Object.assign({invitationId: earlier.invitationId}, answered))
+    if (earlier) call("update#" + INVITATION, Object.assign({formInvitationId: earlier.formInvitationId}, answered))
     else
         call(
             "create#" + INVITATION,

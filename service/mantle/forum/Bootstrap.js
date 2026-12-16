@@ -18,7 +18,7 @@ const update = (v, p) => {
     v.update()
 }
 function root(p) {
-    const run = one(F + 'ForumJobRun', { runId: p.runId })
+    const run = one(F + 'ForumJobRun', { forumJobRunId: p.runId })
     if (!run) return {}
     const config = JSON.parse(run.checkpoint),
         category = one(F + 'ForumCategory', {
@@ -45,7 +45,7 @@ function root(p) {
             visiblePostCount: 0,
         })
     if (
-        one(F + 'ForumJobItem', { runId: p.runId, itemId: p.rootCommEventId })
+        one(F + 'ForumJobItem', { forumJobRunId: p.runId, itemId: p.rootCommEventId })
             ?.statusId === 'FjiComplete'
     )
         return { alreadyComplete: true }
@@ -152,7 +152,7 @@ function root(p) {
         lastActivity,
         revision: Number(topic.revision) + 1,
     })
-    const key = { runId: p.runId, itemId: p.rootCommEventId },
+    const key = { forumJobRunId: p.runId, itemId: p.rootCommEventId },
         item = one(F + 'ForumJobItem', key)
     item
         ? update(item, {
@@ -177,7 +177,7 @@ function dispatch() {
             ec.message.clearErrors()
             ec.logger.error(
                 'Forum conversion run ' +
-                    run.runId +
+                    run.forumJobRunId +
                     ' could not continue: ' +
                     String(e?.message || e).split('\n')[0],
             )
@@ -201,7 +201,7 @@ function dispatchRun(run, failed) {
         query.orderBy('communicationEventId').limit(10).list(),
     )
     for (const event of roots) {
-        const key = { runId: run.runId, itemId: event.communicationEventId }
+        const key = { forumJobRunId: run.forumJobRunId, itemId: event.communicationEventId }
         if (one(F + 'ForumJobItem', key)?.statusId === 'FjiComplete') {
             config.after = event.communicationEventId
             continue
@@ -212,7 +212,7 @@ function dispatchRun(run, failed) {
                 .throwOnError(true)
                 .name('mantle.forum.BootstrapServices.convert#Root')
                 .parameters({
-                    runId: run.runId,
+                    runId: run.forumJobRunId,
                     rootCommEventId: event.communicationEventId,
                 })
                 .requireNewTransaction(true)
@@ -224,7 +224,7 @@ function dispatchRun(run, failed) {
                 'Forum conversion failed for root ' +
                     event.communicationEventId +
                     ' in run ' +
-                    run.runId +
+                    run.forumJobRunId +
                     ': ' +
                     String(e?.message || e).split('\n')[0],
             )

@@ -230,10 +230,10 @@ const zoneOf = (workEffort, offer) =>
 
 // ===== places, prices and gateways =====
 // The places that take a seat on an offer (or one of its ticket types), and its waitlist.
-function seatsTaken(eventRegistrationOfferId, ticketTypeId = null) {
+function seatsTaken(eventRegistrationOfferId, eventTicketTypeId = null) {
     const at = nowMs()
     const conditions = {eventRegistrationOfferId}
-    if (ticketTypeId) conditions.ticketTypeId = ticketTypeId
+    if (eventTicketTypeId) conditions.eventTicketTypeId = eventTicketTypeId
     return Array.from(
         find(REGISTRATION, conditions).condition("statusId", "in", SEAT_STATES).selectField("statusId,holdExpireDate").list()
     ).filter(row => row.statusId !== "EvrHeld" || row.holdExpireDate == null || ms(row.holdExpireDate) > at).length
@@ -267,7 +267,7 @@ function priceOf(ticket, offer) {
             productStoreId: offer.productStoreId || null
         })
     } catch (error) {
-        ec.logger.error("Ticket type " + ticket.ticketTypeId + " price: " + String(error?.message || error).split("\n")[0])
+        ec.logger.error("Ticket type " + ticket.eventTicketTypeId + " price: " + String(error?.message || error).split("\n")[0])
     }
     if (!out?.priceAvailable || out.price == null)
         return {free: false, priced: false, price: null, priceUomId, priceText: L("No price")}
@@ -301,12 +301,12 @@ function profileOf(offer) {
         organizationPartyId: offer.organizationPartyId,
         channelEnumId: "MdcEmail"
     }).filter(row => (!row.purposeEnumId || row.purposeEnumId === "MtpTransactional") && lib.active(row))
-    if (offer.sendingProfileId) {
-        const named = candidates.find(row => row.sendingProfileId === offer.sendingProfileId)
+    if (offer.messageSendingProfileId) {
+        const named = candidates.find(row => row.messageSendingProfileId === offer.messageSendingProfileId)
         return named ? {profile: named, ready: profiles().readinessOf(named).ready} : null
     }
     const ready = candidates
-        .sort((a, b) => String(a.sendingProfileId).localeCompare(String(b.sendingProfileId)))
+        .sort((a, b) => String(a.messageSendingProfileId).localeCompare(String(b.messageSendingProfileId)))
         .find(row => profiles().readinessOf(row).ready)
     return ready ? {profile: ready, ready: true} : null
 }
@@ -320,7 +320,7 @@ const currentTickets = eventRegistrationOfferId =>
         .filter(row => lib.active(row))
         .sort(
             (a, b) =>
-                Number(a.sequenceNum || 0) - Number(b.sequenceNum || 0) || String(a.ticketTypeId).localeCompare(b.ticketTypeId)
+                Number(a.sequenceNum || 0) - Number(b.sequenceNum || 0) || String(a.eventTicketTypeId).localeCompare(b.eventTicketTypeId)
         )
 const currentSchedules = eventRegistrationOfferId => rows(SCHEDULE, {eventRegistrationOfferId}).filter(row => lib.active(row))
 
@@ -333,7 +333,7 @@ function readinessOf(offer, workEffort) {
     const paid = prices.some(price => !price.free)
     const closes = timeOf(offer.closesDate)
     const opens = timeOf(offer.opensDate)
-    const form = offer.formPublicationId ? one(PUBLICATION, {publicationId: offer.formPublicationId}) : null
+    const form = offer.formPublicationId ? one(PUBLICATION, {formPublicationId: offer.formPublicationId}) : null
     const checks = [
         {
             name: "occurrence",
@@ -516,10 +516,10 @@ function findEvents(p) {
 }
 function ticketView(ticket, offer) {
     const price = priceOf(ticket, offer)
-    const taken = seatsTaken(offer.eventRegistrationOfferId, ticket.ticketTypeId)
+    const taken = seatsTaken(offer.eventRegistrationOfferId, ticket.eventTicketTypeId)
     const product = ticket.productId ? one("mantle.product.Product", {productId: ticket.productId}) : null
     return {
-        ticketTypeId: ticket.ticketTypeId,
+        ticketTypeId: ticket.eventTicketTypeId,
         ticketName: ticket.ticketName || "",
         priceSourceEnumId: ticket.priceSourceEnumId,
         productId: ticket.productId || "",
@@ -544,7 +544,7 @@ function scheduleView(schedule) {
         : null
     const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
     return {
-        scheduleId: schedule.scheduleId,
+        scheduleId: schedule.eventCommunicationScheduleId,
         triggerEnumId: schedule.triggerEnumId,
         triggerText: enumText(schedule.triggerEnumId),
         offsetMinutes: schedule.offsetMinutes,
@@ -562,7 +562,7 @@ function offerView(offer, workEffort, canManage) {
     const zone = zoneOf(workEffort, offer)
     const occurrence = occurrenceOf(workEffort, ms(offer.occurrenceStart))
     const checks = readinessOf(offer, workEffort)
-    const form = offer.formPublicationId ? one(PUBLICATION, {publicationId: offer.formPublicationId}) : null
+    const form = offer.formPublicationId ? one(PUBLICATION, {formPublicationId: offer.formPublicationId}) : null
     const dbForm = form ? one("moqui.screen.form.DbForm", {formId: form.formId}) : null
     const taken = seatsTaken(offer.eventRegistrationOfferId)
     const site = offer.siteId ? one("mantle.public.PublicSite", {siteId: offer.siteId}) : null
@@ -604,7 +604,7 @@ function offerView(offer, workEffort, canManage) {
         formName: dbForm ? dbForm.description || dbForm.formId : "",
         questionScopeEnumId: offer.questionScopeEnumId || "ErqAttendee",
         consentText: offer.consentText || "",
-        sendingProfileId: offer.sendingProfileId || "",
+        sendingProfileId: offer.messageSendingProfileId || "",
         offerRevision: Number(offer.offerRevision || 1),
         termsRevision: Number(offer.termsRevision || 0),
         publishedText: offer.publishedDate
@@ -826,13 +826,13 @@ function storeRegistrationOffer(p) {
         values.waitlistLimit = wholeOf(p.waitlistLimit, "WAITLIST_INVALID", "The waitlist's places", 0, limits.seats)
     if (p.sendingProfileId !== undefined && p.sendingProfileId !== null) {
         const sendingProfileId = text(p.sendingProfileId)
-        const profile = sendingProfileId ? one("mantle.party.MessageSendingProfile", {sendingProfileId}) : null
+        const profile = sendingProfileId ? one("mantle.party.MessageSendingProfile", {messageSendingProfileId: sendingProfileId}) : null
         if (
             sendingProfileId &&
             (!profile || profile.organizationPartyId !== organizationPartyId || profile.purposeEnumId === "MtpPromotional")
         )
             denied("PROFILE_INVALID", "Choose a transactional sending profile of the organization")
-        values.sendingProfileId = sendingProfileId
+        values.messageSendingProfileId = sendingProfileId
     }
     if (row) {
         const changed = Object.keys(values).filter(name => String(values[name] ?? "") !== String(row[name] ?? ""))
@@ -844,9 +844,9 @@ function storeRegistrationOffer(p) {
         call("update#" + OFFER, Object.assign({eventRegistrationOfferId: row.eventRegistrationOfferId}, values))
         // the questions are answered on the offer's site
         if (changed.includes("siteId") && row.formPublicationId) {
-            const publication = one(PUBLICATION, {publicationId: row.formPublicationId})
+            const publication = one(PUBLICATION, {formPublicationId: row.formPublicationId})
             if (publication && publications().stateOf(publication) !== "closed")
-                call("update#" + PUBLICATION, {publicationId: publication.publicationId, siteId: values.siteId || null})
+                call("update#" + PUBLICATION, {formPublicationId: publication.formPublicationId, siteId: values.siteId || null})
         }
         return {eventRegistrationOfferId: row.eventRegistrationOfferId, changed: true}
     }
@@ -910,23 +910,23 @@ function storeTicketType(p) {
     let ticket = null,
         offer
     if (!blank(p.ticketTypeId)) {
-        ticket = one(TICKET, {ticketTypeId: text(p.ticketTypeId)})
+        ticket = one(TICKET, {eventTicketTypeId: text(p.ticketTypeId)})
         if (!ticket) denied("RECORD_UNAVAILABLE", "Ticket type " + p.ticketTypeId + " is not available")
         offer = offerOf(userScope, ticket.eventRegistrationOfferId, true)
-        requireRevision(ticket, p.expectedRevision, "Ticket type " + ticket.ticketTypeId)
+        requireRevision(ticket, p.expectedRevision, "Ticket type " + ticket.eventTicketTypeId)
         if (!lib.active(ticket)) denied("TICKET_ENDED", "An ended ticket type is not changed")
     } else offer = offerOf(userScope, p.eventRegistrationOfferId, true)
     requireDraftOrPublished(offer)
     const action = text(p.action) || "store"
     if (action === "end") {
         if (!ticket) denied("RECORD_UNAVAILABLE", "Name the ticket type to end")
-        call("update#" + TICKET, {ticketTypeId: ticket.ticketTypeId, thruDate: ec.user.nowTimestamp})
+        call("update#" + TICKET, {eventTicketTypeId: ticket.eventTicketTypeId, thruDate: ec.user.nowTimestamp})
         unlinkProduct(offer.workEffortId, ticket.productId)
         call("update#" + OFFER, {
             eventRegistrationOfferId: offer.eventRegistrationOfferId,
             offerRevision: Number(offer.offerRevision || 1) + 1
         })
-        return {ticketTypeId: ticket.ticketTypeId}
+        return {ticketTypeId: ticket.eventTicketTypeId}
     }
     if (action !== "store") denied("ACTION_INVALID", "Store or end")
     const values = {}
@@ -941,7 +941,7 @@ function storeTicketType(p) {
     values.priceSourceEnumId = source
     const productId = source === "EtpProduct" ? (text(p.productId) ?? ticket?.productId ?? null) : null
     if (source === "EtpProduct") ticketProductOf(productId, offer.organizationPartyId)
-    const taken = ticket ? seatsTaken(offer.eventRegistrationOfferId, ticket.ticketTypeId) : 0
+    const taken = ticket ? seatsTaken(offer.eventRegistrationOfferId, ticket.eventTicketTypeId) : 0
     if (ticket && taken && (productId || null) !== (ticket.productId || null))
         denied("PRODUCT_FIXED", "A ticket type with places taken keeps its product; end it and add another")
     values.productId = productId
@@ -960,13 +960,13 @@ function storeTicketType(p) {
         values.perOrderLimit = wholeOf(p.perOrderLimit, "LIMIT_INVALID", "The places an order may take", 1, limits.perOrder)
     if (p.sequenceNum !== undefined && p.sequenceNum !== null)
         values.sequenceNum = wholeOf(p.sequenceNum, "SEQUENCE_INVALID", "The order", 0, 999)
-    let ticketTypeId
+    let eventTicketTypeId
     if (ticket) {
-        call("update#" + TICKET, Object.assign({ticketTypeId: ticket.ticketTypeId}, values))
-        ticketTypeId = ticket.ticketTypeId
+        call("update#" + TICKET, Object.assign({eventTicketTypeId: ticket.eventTicketTypeId}, values))
+        eventTicketTypeId = ticket.eventTicketTypeId
         if ((ticket.productId || null) !== productId) unlinkProduct(offer.workEffortId, ticket.productId)
     } else
-        ticketTypeId = call(
+        eventTicketTypeId = call(
             "create#" + TICKET,
             Object.assign(
                 {
@@ -978,13 +978,13 @@ function storeTicketType(p) {
                 },
                 Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined))
             )
-        ).ticketTypeId
+        ).eventTicketTypeId
     linkProduct(offer.workEffortId, productId)
     call("update#" + OFFER, {
         eventRegistrationOfferId: offer.eventRegistrationOfferId,
         offerRevision: Number(offer.offerRevision || 1) + 1
     })
-    return {ticketTypeId}
+    return {ticketTypeId: eventTicketTypeId}
 }
 
 // ===== store#RegistrationForm =====
@@ -1007,7 +1007,7 @@ function storeRegistrationForm(p) {
         if (consent && consent.length > limits.terms) denied("TEXT_TOO_LONG", "At most " + limits.terms + " characters")
         values.consentText = consent
     }
-    const current = offer.formPublicationId ? one(PUBLICATION, {publicationId: offer.formPublicationId}) : null
+    const current = offer.formPublicationId ? one(PUBLICATION, {formPublicationId: offer.formPublicationId}) : null
     if (p.formId !== undefined && p.formId !== null) {
         const formId = text(p.formId)
         if (!formId) {
@@ -1039,7 +1039,7 @@ function storeRegistrationForm(p) {
                 fromDate: opened ? ec.user.nowTimestamp : null,
                 publishedDate: opened ? ec.user.nowTimestamp : null,
                 publishedByUserId: opened ? ec.user.userId : null
-            }).publicationId
+            }).formPublicationId
         }
     }
     values.offerRevision = Number(offer.offerRevision || 1) + 1
@@ -1057,18 +1057,18 @@ function storeRegistrationForm(p) {
 function closePublication(publication) {
     if (publications().stateOf(publication) === "closed") return
     call("update#" + PUBLICATION, {
-        publicationId: publication.publicationId,
+        formPublicationId: publication.formPublicationId,
         thruDate: ec.user.nowTimestamp,
         closedByUserId: ec.user.userId || null
     })
 }
 // The question publication follows the offer: its site, open while the offer is, closed with it.
 function syncPublication(offer, open) {
-    const publication = offer.formPublicationId ? one(PUBLICATION, {publicationId: offer.formPublicationId}) : null
+    const publication = offer.formPublicationId ? one(PUBLICATION, {formPublicationId: offer.formPublicationId}) : null
     if (!publication) return
     if (!open) return closePublication(publication)
     if (publications().stateOf(publication) === "closed") return
-    const values = {publicationId: publication.publicationId, siteId: offer.siteId || null}
+    const values = {formPublicationId: publication.formPublicationId, siteId: offer.siteId || null}
     if (publication.fromDate == null)
         Object.assign(values, {
             fromDate: ec.user.nowTimestamp,
@@ -1084,17 +1084,17 @@ function storeCommunicationSchedule(p) {
     let schedule = null,
         offer
     if (!blank(p.scheduleId)) {
-        schedule = one(SCHEDULE, {scheduleId: text(p.scheduleId)})
+        schedule = one(SCHEDULE, {eventCommunicationScheduleId: text(p.scheduleId)})
         if (!schedule) denied("RECORD_UNAVAILABLE", "Notice " + p.scheduleId + " is not available")
         offer = offerOf(userScope, schedule.eventRegistrationOfferId, true)
-        requireRevision(schedule, p.expectedRevision, "Notice " + schedule.scheduleId)
+        requireRevision(schedule, p.expectedRevision, "Notice " + schedule.eventCommunicationScheduleId)
         if (!lib.active(schedule)) denied("SCHEDULE_ENDED", "An ended notice is not changed")
     } else offer = offerOf(userScope, p.eventRegistrationOfferId, true)
     requireDraftOrPublished(offer)
     if (text(p.action) === "end") {
         if (!schedule) denied("RECORD_UNAVAILABLE", "Name the notice to end")
-        call("update#" + SCHEDULE, {scheduleId: schedule.scheduleId, thruDate: ec.user.nowTimestamp})
-        return {scheduleId: schedule.scheduleId}
+        call("update#" + SCHEDULE, {eventCommunicationScheduleId: schedule.eventCommunicationScheduleId, thruDate: ec.user.nowTimestamp})
+        return {scheduleId: schedule.eventCommunicationScheduleId}
     }
     const triggerEnumId = text(p.triggerEnumId) || schedule?.triggerEnumId
     if (!["EctConfirmed", "EctBeforeStart", "EctAfterEnd", "EctChanged", "EctCancelled"].includes(triggerEnumId))
@@ -1131,10 +1131,10 @@ function storeCommunicationSchedule(p) {
         channelEnumId: "MdcEmail"
     }
     if (schedule) {
-        call("update#" + SCHEDULE, Object.assign({scheduleId: schedule.scheduleId}, values))
-        return {scheduleId: schedule.scheduleId}
+        call("update#" + SCHEDULE, Object.assign({eventCommunicationScheduleId: schedule.eventCommunicationScheduleId}, values))
+        return {scheduleId: schedule.eventCommunicationScheduleId}
     }
-    const scheduleId = call(
+    const eventCommunicationScheduleId = call(
         "create#" + SCHEDULE,
         Object.assign(
             {
@@ -1144,8 +1144,8 @@ function storeCommunicationSchedule(p) {
             },
             values
         )
-    ).scheduleId
-    return {scheduleId}
+    ).eventCommunicationScheduleId
+    return {scheduleId: eventCommunicationScheduleId}
 }
 
 // ===== publish#Registration, close#Registration =====
@@ -1262,11 +1262,11 @@ function publicView(eventRegistrationOfferId, siteId, organizationPartyId) {
                     ? left
                     : Math.min(
                           left,
-                          Math.max(0, Number(ticket.capacity) - seatsTaken(offer.eventRegistrationOfferId, ticket.ticketTypeId))
+                          Math.max(0, Number(ticket.capacity) - seatsTaken(offer.eventRegistrationOfferId, ticket.eventTicketTypeId))
                       )
             const salesFrom = timeOf(ticket.salesFromDate)
             return {
-                ticketTypeId: ticket.ticketTypeId,
+                ticketTypeId: ticket.eventTicketTypeId,
                 name: ticket.ticketName || "",
                 priceText: price.priced ? price.priceText : L("Price to be announced"),
                 availability:

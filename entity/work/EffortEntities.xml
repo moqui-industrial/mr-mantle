@@ -1561,7 +1561,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="supersededCheckId" type="id"/>
         <field name="correctionReason" type="text-medium"/>
         <field name="invalidatedDate" type="date-time"/>
-        <field name="executionAmendmentId" type="id"><description>The amendment that invalidated it</description></field>
+        <field name="workEffortExecutionAmendmentId" type="id"><description>The amendment that invalidated it</description></field>
         <field name="operationKey" type="text-medium"/>
         <field name="operationHash" type="text-medium"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
@@ -1625,7 +1625,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyId" type="id"/>
         <field name="waivedDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>
-        <field name="executionAmendmentId" type="id"/>
+        <field name="workEffortExecutionAmendmentId" type="id"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one-nofk" related="mantle.work.effort.WorkEffortCheck" short-alias="check"/>
         <index name="WE_WAIVER_STEP"><index-field name="workEffortId"/></index>
@@ -1636,7 +1636,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A supervisor's reasoned change of an open execution (rootWorkEffortId): its step policies or dependencies
             from effectiveDate, with what changed and the acceptances it invalidated (changeText), and the operation key it was made
             with (a retry answers the first).</description>
-        <field name="executionAmendmentId" type="id" is-pk="true"/>
+        <field name="workEffortExecutionAmendmentId" type="id" is-pk="true"/>
         <field name="rootWorkEffortId" type="id"/>
         <field name="reason" type="text-medium"/>
         <field name="effectiveDate" type="date-time"/>

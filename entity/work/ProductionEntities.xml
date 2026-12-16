@@ -336,7 +336,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="uomConversionId" type="id"/>
         <field name="scrapFactor" type="number-decimal" enable-audit-log="true"/>
         <field name="substitutionRuleEnumId" type="id"/>
-        <field name="bomItemId" type="id" enable-audit-log="true"/>
+        <field name="productBomItemId" type="id" enable-audit-log="true"/>
         <field name="productBomId" type="id"/>
         <field name="bomPath" type="text-medium"/>
         <field name="routingOperationWorkEffortId" type="id" enable-audit-log="true"/>
@@ -724,7 +724,7 @@ along with this software (see the LICENSE.md file). If not, see
             operation was and where it went, the conflicts found when it was applied or asked for, and who made it; a request's
             approval is the one model's (kind WakScheduleChange on the change, plans/Data-Model-Review.md M5): who asked, who
             decided, when and why, the requester never deciding it unless the production policy allows self-approval.</description>
-        <field name="scheduleChangeId" type="id" is-pk="true"/>
+        <field name="productionScheduleChangeId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="workEffortId" type="id"><description>The operation</description></field>
         <field name="runWorkEffortId" type="id"/>

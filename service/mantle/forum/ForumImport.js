@@ -129,17 +129,17 @@
                 siteId,
                 sourceTypeCode: sourceType,
                 sourceId,
-                importId,
+                forumImportRunId: importId,
                 payload,
                 checksum,
                 statusId: 'FimStaged',
             })
         else if (['FimStaged', 'FimFailed'].includes(old.statusId))
-            update(old, { importId, payload, checksum })
+            update(old, { forumImportRunId: importId, payload, checksum })
         else if (old.checksum !== checksum)
-            update(old, { importId, changedPayload: payload, statusId: 'FimChanged' })
+            update(old, { forumImportRunId: importId, changedPayload: payload, statusId: 'FimChanged' })
         // A row seen again carries this import, so one no longer in the source can be found after staging.
-        else if (old.importId !== importId) update(old, { importId })
+        else if (old.forumImportRunId !== importId) update(old, { forumImportRunId: importId })
         // Indexes the importer looks up: a post by its id, an upload by its SHA-1.
         if (table === 'posts') stageIndex(siteId, 'post_ids', row.id, sourceId)
         if (table === 'uploads' && row.sha1)
@@ -209,7 +209,7 @@
        the decisions already made. */
     function decision(siteId, mappingType, sourceId) {
         const imports = rows(F + 'ForumImportRun', { siteId }, 200).map(
-            (v) => v.importId,
+            (v) => v.forumImportRunId,
         )
         if (!imports.length) return null
         return (
@@ -218,7 +218,7 @@
                     mappingTypeCode: mappingType,
                     sourceId: String(sourceId),
                 })
-                    .condition('importId', 'in', imports)
+                    .condition('forumImportRunId', 'in', imports)
                     .orderBy('-decidedDate')
                     .limit(1)
                     .list(),
@@ -282,7 +282,7 @@
         site(siteId, true)
     }
     const importRow = (siteId, importId, lock) => {
-        const v = one(F + 'ForumImportRun', { importId }, lock)
+        const v = one(F + 'ForumImportRun', { forumImportRunId: importId }, lock)
         if (!v || v.siteId !== siteId || String(v.statusId).startsWith('FirMbox'))
             missing()
         return v
@@ -334,7 +334,7 @@
             )
         const importId = id()
         create(F + 'ForumImportRun', {
-            importId,
+            forumImportRunId: importId,
             siteId: p.siteId,
             sourceName: p.sourceName || name,
             archiveName: name,
@@ -410,7 +410,7 @@
                     )
         }
         const runId = operations.startRun(p.siteId, 'op-import-stage', {
-            importId: imp.importId,
+            importId: imp.forumImportRunId,
             dump: staging + '/dump.sql',
             offset: 0,
             table: null,
@@ -599,7 +599,7 @@
                     )
             }
             const key = {
-                importId: imp.importId,
+                forumImportRunId: imp.forumImportRunId,
                 mappingTypeCode: m.mappingType,
                 sourceId: String(m.sourceId),
             }
@@ -618,7 +618,7 @@
                 resolveChange(p.siteId, m.sourceId, m.decision)
         }
         const stageRun = imp.stageRunId
-            ? one(F + 'ForumJobRun', { runId: imp.stageRunId })
+            ? one(F + 'ForumJobRun', { forumJobRunId: imp.stageRunId })
             : null
         const report = preflight(
             imp,
@@ -640,7 +640,7 @@
             p.siteId,
             null,
             'import',
-            imp.importId,
+            imp.forumImportRunId,
             'import-mappings',
             p.reason || 'Mappings stored',
             null,
@@ -662,7 +662,7 @@
         for (const sourceType of REMOVABLE)
             for (const v of Array.from(
                 find(M, { siteId, sourceTypeCode: sourceType })
-                    .condition('importId', 'not-equals', importId)
+                    .condition('forumImportRunId', 'not-equals', importId)
                     .condition('statusId', 'in', [
                         'FimStaged',
                         'FimFailed',
@@ -924,7 +924,7 @@
                 .map((v) => ({
                     ...pick(
                         v,
-                        'importId sourceName archiveName discourseVersion schemaVersion reconciliationRevision operatorRevision ownerRevision createdDate revision',
+                        'importId=forumImportRunId sourceName archiveName discourseVersion schemaVersion reconciliationRevision operatorRevision ownerRevision createdDate revision',
                     ),
                     stage: core.wordOf('importRunStatus', v.statusId),
                 })),
@@ -937,7 +937,7 @@
             import: {
                 ...pick(
                     imp,
-                    'importId sourceName archiveName checksum discourseVersion schemaVersion stageRunId importRunId reconciliationRevision operatorRevision ownerRevision reportExportId createdDate revision',
+                    'importId=forumImportRunId sourceName archiveName checksum discourseVersion schemaVersion stageRunId importRunId reconciliationRevision operatorRevision ownerRevision reportExportId createdDate revision',
                 ),
                 stage: core.wordOf('importRunStatus', imp.statusId),
             },
@@ -947,7 +947,7 @@
                 : null,
             mappingList: rows(
                 F + 'ForumImportMapping',
-                { importId: imp.importId },
+                { forumImportRunId: imp.forumImportRunId },
                 1000,
             ).map((m) => ({
                 ...pick(m, 'sourceId targetId reason decidedDate'),
@@ -984,7 +984,7 @@
         if (!['FirStaged', 'FirImported', 'FirReconciled'].includes(imp.statusId))
             fail('Conflict', 'Stage the archive before importing')
         const runId = operations.startRun(p.siteId, 'op-import', {
-            importId: imp.importId,
+            importId: imp.forumImportRunId,
             phase: 0,
             after: null,
         })
@@ -997,7 +997,7 @@
             p.siteId,
             null,
             'import',
-            imp.importId,
+            imp.forumImportRunId,
             'run-import',
             p.reason || 'Import started',
             null,
@@ -1007,7 +1007,7 @@
     }
     function importNext(run, config) {
         // A cancelled, reconciled or active import takes no more rows; run the import again to continue.
-        const imp = one(F + 'ForumImportRun', { importId: config.importId })
+        const imp = one(F + 'ForumImportRun', { forumImportRunId: config.importId })
         if (!imp || !['FirImporting', 'FirImported'].includes(imp.statusId)) return null
         // A retry (which clears the checkpoint) starts the phases again; finished rows are skipped by their state.
         if (config.after === undefined && config.phase >= PHASES.length)
@@ -1049,7 +1049,7 @@
         )
         const ctx = {
             siteId: run.siteId,
-            imp: one(F + 'ForumImportRun', { importId: config.importId }),
+            imp: one(F + 'ForumImportRun', { forumImportRunId: config.importId }),
             config,
         }
         const patch = { after: sourceId, phase: PHASES.indexOf(phase) }
@@ -1214,7 +1214,7 @@
     const legacy = (ctx, path, targetType, targetId) => {
         const key = { siteId: ctx.siteId, sourcePath: path }
         const old = one(F + 'ForumLegacyUrl', key)
-        const fields = { targetTypeCode: targetType, targetId, importId: ctx.imp.importId }
+        const fields = { targetTypeCode: targetType, targetId, forumImportRunId: ctx.imp.forumImportRunId }
         old
             ? update(old, fields)
             : create(F + 'ForumLegacyUrl', { ...key, ...fields })
@@ -1323,7 +1323,7 @@
                 millis(when(u.suspended_till)) > millis(now())
             )
                 create(F + 'ForumSanction', {
-                    sanctionId: id(),
+                    forumSanctionId: id(),
                     revision: 1,
                     siteId,
                     partyId,
@@ -1577,7 +1577,7 @@
                 communicationEventId: postId,
             })
             create(F + 'ForumAttachment', {
-                attachmentId,
+                forumAttachmentId: attachmentId,
                 siteId,
                 purposeCode: 'post',
                 ownerPartyId: event?.fromPartyId,
@@ -1603,7 +1603,7 @@
                 } catch (error) {
                     ec.message.clearErrors()
                 }
-            update(one(F + 'ForumAttachment', { attachmentId }), {
+            update(one(F + 'ForumAttachment', { forumAttachmentId: attachmentId }), {
                 statusId: clean ? 'FasClean' : 'FasQuarantined',
             })
             return attachmentId
@@ -1661,7 +1661,7 @@
             let row = one(F + 'ForumTag', { siteId, normalizedName })
             if (!row)
                 row = create(F + 'ForumTag', {
-                    tagId: id(),
+                    forumTagId: id(),
                     siteId,
                     name: tag.name,
                     normalizedName,
@@ -1672,15 +1672,15 @@
             if (
                 !one(F + 'ForumTopicTag', {
                     rootCommEventId: root,
-                    tagId: row.tagId,
+                    forumTagId: row.forumTagId,
                 })
             )
                 create(F + 'ForumTopicTag', {
                     rootCommEventId: root,
-                    tagId: row.tagId,
+                    forumTagId: row.forumTagId,
                     siteId,
                 })
-            return row.tagId
+            return row.forumTagId
         },
         a(ctx, solved) {
             return acceptAnswer(ctx, solved.topic_id, solved.answer_post_id)
@@ -1701,7 +1701,7 @@
             const options = mapsOf(siteId, 'poll_options', poll.id + ':')
             const pollId = id()
             create(F + 'ForumPoll', {
-                pollId,
+                forumPollId: pollId,
                 siteId,
                 communicationEventId: postId,
                 rootCommEventId: st.rootCommEventId,
@@ -1741,23 +1741,23 @@
                     )
                     if (!partyId) continue
                     create(F + 'ForumPollVote', {
-                        pollId,
+                        forumPollId: pollId,
                         partyId,
-                        optionId: option.id,
+                        forumPollOptionId: option.id,
                         votedDate: now(),
                     })
                     voters.add(partyId)
                     count++
                 }
                 create(F + 'ForumPollOption', {
-                    pollId,
-                    optionId: option.id,
+                    forumPollId: pollId,
+                    forumPollOptionId: option.id,
                     sequenceNum: i + 1,
                     label: plainText(option.html || '').slice(0, 255),
                     voteCount: count,
                 })
             })
-            update(one(F + 'ForumPoll', { pollId }), {
+            update(one(F + 'ForumPoll', { forumPollId: pollId }), {
                 voterCount: voters.size,
             })
             return pollId
@@ -1831,7 +1831,7 @@
             })
             const bookmarkId = id()
             create(F + 'ForumBookmark', {
-                bookmarkId,
+                forumBookmarkId: bookmarkId,
                 siteId,
                 partyId,
                 rootCommEventId: st.rootCommEventId,
@@ -1951,7 +1951,7 @@
                     }
                     if (!one(S + 'PublicAccessGrant', key))
                         create(S + 'PublicAccessGrant', {
-                            grantId: id(),
+                            publicAccessGrantId: id(),
                             ...key,
                             fromDate: now(),
                             reason: 'Imported group ' + groupId,
@@ -1993,7 +1993,7 @@
                 config.offset = config.failedOffset
                 config.failedOffset = null
             }
-            const imp = one(F + 'ForumImportRun', { importId: config.importId })
+            const imp = one(F + 'ForumImportRun', { forumImportRunId: config.importId })
             if (
                 !imp ||
                 !['FirStaging', 'FirRegistered', 'FirStaged'].includes(imp.statusId)
@@ -2010,7 +2010,7 @@
         finish(run, config, failed) {
             const imp = one(
                 F + 'ForumImportRun',
-                { importId: config.importId },
+                { forumImportRunId: config.importId },
                 true,
             )
             if (
@@ -2018,7 +2018,7 @@
                 !['FirStaging', 'FirRegistered', 'FirStaged'].includes(imp.statusId)
             )
                 return
-            if (!failed) markRemoved(imp.siteId, imp.importId)
+            if (!failed) markRemoved(imp.siteId, imp.forumImportRunId)
             const report = preflight(imp, config)
             update(imp, {
                 statusId: failed ? 'FirRegistered' : 'FirStaged',
@@ -2052,7 +2052,7 @@
         finish(run, config, failed) {
             const imp = one(
                 F + 'ForumImportRun',
-                { importId: config.importId },
+                { forumImportRunId: config.importId },
                 true,
             )
             if (imp && ['FirImporting', 'FirImported'].includes(imp.statusId))
@@ -2160,7 +2160,7 @@
                 0,
             )
         const stageRun = imp.stageRunId
-            ? one(F + 'ForumJobRun', { runId: imp.stageRunId })
+            ? one(F + 'ForumJobRun', { forumJobRunId: imp.stageRunId })
             : null
         const pre = preflight(
             imp,
@@ -2239,7 +2239,7 @@
             },
             legacyUrls: find(F + 'ForumLegacyUrl', {
                 siteId,
-                importId: imp.importId,
+                forumImportRunId: imp.forumImportRunId,
             }).count(),
             features: pre.features,
             warnings: pre.warnings,
@@ -2272,12 +2272,12 @@
                 .join('\r\n') + '\r\n',
         )
         create(F + 'ForumExport', {
-            exportId,
+            forumExportId: exportId,
             siteId,
             partyId: me(),
             kindCode: 'report-import',
             location,
-            filename: 'import-reconciliation-' + imp.importId + '.csv',
+            filename: 'import-reconciliation-' + imp.forumImportRunId + '.csv',
             mimeType: 'text/csv',
             checksum: ec.resource.digest(location, 'sha256'),
             byteSize: lines.length,
@@ -2299,7 +2299,7 @@
             siteId,
             null,
             'import',
-            imp.importId,
+            imp.forumImportRunId,
             'reconcile-import',
             'Reconciliation ' + report.revision,
             null,
@@ -2356,7 +2356,7 @@
             p.siteId,
             null,
             'import',
-            imp.importId,
+            imp.forumImportRunId,
             'approve-import-' + p.role,
             p.reason || 'Approved',
             null,
@@ -2402,7 +2402,7 @@
             p.siteId,
             null,
             'import',
-            imp.importId,
+            imp.forumImportRunId,
             'activate-import',
             'Backup ' + p.backupReference,
             null,
@@ -2419,7 +2419,7 @@
                 'An activated import is not cancelled; freeze writes and reconcile instead',
             )
         for (const runId of [imp.stageRunId, imp.importRunId].filter(Boolean)) {
-            const run = one(F + 'ForumJobRun', { runId }, true)
+            const run = one(F + 'ForumJobRun', { forumJobRunId: runId }, true)
             if (run?.statusId === 'FjrPending') update(run, { statusId: 'FjrCancelled' })
         }
         update(imp, { statusId: 'FirCancelled', revision: Number(imp.revision) + 1 })
@@ -2427,7 +2427,7 @@
             p.siteId,
             null,
             'import',
-            imp.importId,
+            imp.forumImportRunId,
             'cancel-import',
             p.reason || 'Cancelled',
             null,

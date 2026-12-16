@@ -23,7 +23,7 @@ const write = (n, p) => {
     return v
 }
 const set = (v, p) => {
-    if (v.deliveryId) p = { ...p, revision: Number(v.revision || 0) + 1 }
+    if (v.forumDeliveryId) p = { ...p, revision: Number(v.revision || 0) + 1 }
     // a lifecycle moves only along its flow (Data-Model-Review #31)
     if (p.statusId && v.statusId && p.statusId !== v.statusId && !one('moqui.basic.StatusFlowTransition', { statusFlowId: 'Default', statusId: v.statusId, toStatusId: p.statusId })) {
         const e = new Error('Status change not allowed from ' + v.statusId + ' to ' + p.statusId)
@@ -437,7 +437,7 @@ function candidateSources(box) {
     ]
 }
 function prepare(p) {
-    const box = find(F + 'ForumOutbox', { outboxId: p.outboxId })
+    const box = find(F + 'ForumOutbox', { forumOutboxId: p.outboxId })
         .forUpdate(true)
         .one()
     if (!box || box.statusId !== 'FobPending') return { done: true }
@@ -460,15 +460,15 @@ function prepare(p) {
             if (
                 allowed.inApp &&
                 !one(F + 'ForumDelivery', {
-                    outboxId: box.outboxId,
+                    forumOutboxId: box.forumOutboxId,
                     partyId,
                     channelCode: 'in-app',
                 })
             )
                 write(F + 'ForumDelivery', {
-                    deliveryId: ec.user.randomString(32),
+                    forumDeliveryId: ec.user.randomString(32),
                     siteId: box.siteId,
-                    outboxId: box.outboxId,
+                    forumOutboxId: box.forumOutboxId,
                     partyId,
                     channelCode: 'in-app',
                     reasonCode: allowed.reason,
@@ -505,7 +505,7 @@ function queueMail(box, partyId, sourceEnumId, reason) {
         .parameters({
             eventKey:
                 (sourceEnumId === SOURCES.digest ? 'forumDigest:' : 'forum:') +
-                box.outboxId,
+                box.forumOutboxId,
             sourceEnumId,
             recipientPartyId: partyId,
             templateKey: settings.templateId,
@@ -514,7 +514,7 @@ function queueMail(box, partyId, sourceEnumId, reason) {
             marketingPurposeEnumId: 'PcpForumNotice',
             consentOptOut: true,
             recordEntityName: OUTBOX,
-            recordId: box.outboxId,
+            recordId: box.forumOutboxId,
             bodyParameters: { reason },
             inTransaction: true,
         })
@@ -522,7 +522,7 @@ function queueMail(box, partyId, sourceEnumId, reason) {
         .call()
 }
 function claim(p) {
-    const v = find(F + 'ForumDelivery', { deliveryId: p.deliveryId })
+    const v = find(F + 'ForumDelivery', { forumDeliveryId: p.deliveryId })
         .forUpdate(true)
         .one()
     if (
@@ -540,11 +540,11 @@ function claim(p) {
 }
 /* An in-app notice, decided again at send time: sent, or suppressed when the member no longer hears of it. */
 function deliver(p) {
-    const v = find(F + 'ForumDelivery', { deliveryId: p.deliveryId })
+    const v = find(F + 'ForumDelivery', { forumDeliveryId: p.deliveryId })
         .forUpdate(true)
         .one()
     if (!v || v.statusId !== 'FdlSending') return {}
-    const box = one(OUTBOX, { outboxId: v.outboxId })
+    const box = one(OUTBOX, { forumOutboxId: v.forumOutboxId })
     const allowed = box ? audience(box, v.partyId) : null
     if (v.channelCode !== 'in-app' || !allowed || !allowed.inApp) {
         set(v, { statusId: 'FdlSuppressed' })
@@ -555,10 +555,10 @@ function deliver(p) {
 }
 /* The ledger's delivery of a forum source and its outbox, for a build. */
 function ledgerDelivery(p) {
-    const delivery = one(D, { deliveryId: p.deliveryId })
+    const delivery = one(D, { messageDeliveryId: p.deliveryId })
     const box =
         delivery?.recordEntityName === OUTBOX && delivery.recordId
-            ? one(OUTBOX, { outboxId: delivery.recordId })
+            ? one(OUTBOX, { forumOutboxId: delivery.recordId })
             : null
     return { delivery, box }
 }
@@ -587,7 +587,7 @@ function buildNotice(p) {
                 const d = Array.from(
                     find(D, {
                         recordEntityName: OUTBOX,
-                        recordId: ob.outboxId,
+                        recordId: ob.forumOutboxId,
                         recipientPartyId: partyId,
                         sourceEnumId: SOURCES.notice,
                     })
@@ -822,7 +822,7 @@ function prepareDigest(p) {
     if (!topics.length) return { prepared: false }
     const outboxId = ec.user.randomString(32)
     write(F + 'ForumOutbox', {
-        outboxId,
+        forumOutboxId: outboxId,
         siteId: p.siteId,
         communicationEventId: topics[0].rootCommEventId,
         eventTypeCode: 'digest',
@@ -832,7 +832,7 @@ function prepareDigest(p) {
     })
     // the digest's email, on the ledger with this transaction
     queueMail(
-        { outboxId, siteId: p.siteId },
+        { forumOutboxId: outboxId, siteId: p.siteId },
         p.partyId,
         SOURCES.digest,
         'digest',
@@ -956,7 +956,7 @@ function digests() {
     return { prepared, failed }
 }
 function reconcile(p) {
-    const v = find(F + 'ForumDelivery', { deliveryId: p.deliveryId })
+    const v = find(F + 'ForumDelivery', { forumDeliveryId: p.deliveryId })
         .forUpdate(true)
         .one()
     if (
@@ -1005,7 +1005,7 @@ function dispatch() {
     let processed = 0
     for (const item of Array.from(
         find(F + 'ForumDelivery', { statusId: 'FdlSending' })
-            .orderBy('dueDate,deliveryId')
+            .orderBy('dueDate,forumDeliveryId')
             .limit(100)
             .list(),
     )) {
@@ -1014,21 +1014,21 @@ function dispatch() {
                 .sync()
                 .throwOnError(true)
                 .name('mantle.forum.DeliveryWorkerServices.reconcile#Delivery')
-                .parameters({ deliveryId: item.deliveryId })
+                .parameters({ deliveryId: item.forumDeliveryId })
                 .requireNewTransaction(true)
                 .call()
         } catch (error) {
             ec.message.clearErrors()
             ec.logger.error(
                 'Forum delivery reconciliation failed for ' +
-                    item.deliveryId +
+                    item.forumDeliveryId +
                     ': ' +
                     firstLine(error),
             )
-            failures.push(item.deliveryId)
+            failures.push(item.forumDeliveryId)
         }
     }
-    let open = oldestBySite(() => find(F + 'ForumOutbox', { statusId: 'FobPending' }), 'createdDate,outboxId', 'createdDate', 100)
+    let open = oldestBySite(() => find(F + 'ForumOutbox', { statusId: 'FobPending' }), 'createdDate,forumOutboxId', 'createdDate', 100)
     // Each page is its own transaction; one page of each outbox in turn, sites taking turns, until done or the run's time
     // budget is spent (SEC-PFS-107: a large list's outbox no longer takes the whole run)
     const deadline = time() + 20000
@@ -1040,7 +1040,7 @@ function dispatch() {
                     .sync()
                     .throwOnError(true)
                     .name('mantle.forum.DeliveryWorkerServices.prepare#Outbox')
-                    .parameters({ outboxId: item.outboxId })
+                    .parameters({ outboxId: item.forumOutboxId })
                     .requireNewTransaction(true)
                     .call().result
                 processed++
@@ -1048,9 +1048,9 @@ function dispatch() {
             } catch (e) {
                 ec.message.clearErrors()
                 ec.logger.error(
-                    'Forum outbox ' + item.outboxId + ' failed: ' + firstLine(e),
+                    'Forum outbox ' + item.forumOutboxId + ' failed: ' + firstLine(e),
                 )
-                failures.push(item.outboxId)
+                failures.push(item.forumOutboxId)
             }
             if (time() > deadline) break
         }
@@ -1058,7 +1058,7 @@ function dispatch() {
     }
     for (const item of oldestBySite(
         () => find(F + 'ForumDelivery', {}).condition('statusId', 'in', ['FdlPending', 'FdlRetry']),
-        'dueDate,deliveryId',
+        'dueDate,forumDeliveryId',
         'dueDate',
         100,
     )) {
@@ -1067,7 +1067,7 @@ function dispatch() {
                 .sync()
                 .throwOnError(true)
                 .name('mantle.forum.DeliveryWorkerServices.claim#Delivery')
-                .parameters({ deliveryId: item.deliveryId })
+                .parameters({ deliveryId: item.forumDeliveryId })
                 .requireNewTransaction(true)
                 .call().result
             if (c.claimed)
@@ -1075,7 +1075,7 @@ function dispatch() {
                     .sync()
                     .throwOnError(true)
                     .name('mantle.forum.DeliveryWorkerServices.send#Delivery')
-                    .parameters({ deliveryId: item.deliveryId })
+                    .parameters({ deliveryId: item.forumDeliveryId })
                     .requireNewTransaction(true)
                     .call()
             processed++
@@ -1083,11 +1083,11 @@ function dispatch() {
             ec.message.clearErrors()
             ec.logger.error(
                 'Forum delivery ' +
-                    item.deliveryId +
+                    item.forumDeliveryId +
                     ' failed; inspect uncertain attempt: ' +
                     firstLine(e),
             )
-            failures.push(item.deliveryId)
+            failures.push(item.forumDeliveryId)
         }
     }
     // the forum's mail on the ledger: the due deliveries a site at a time in turn, each attempt its own (claim, hand-off,
@@ -1098,7 +1098,7 @@ function dispatch() {
                 .condition('sourceEnumId', 'in', FORUM_SOURCES)
                 .condition('stateEnumId', 'in', ['MdsQueued', 'MdsRetry'])
                 .condition('nextAttemptDate', 'less-equals', now()),
-        'nextAttemptDate,deliveryId',
+        'nextAttemptDate,messageDeliveryId',
         'nextAttemptDate',
         100,
     )) {
@@ -1107,7 +1107,7 @@ function dispatch() {
                 .sync()
                 .throwOnError(true)
                 .name('mantle.party.MessageServices.attempt#Delivery')
-                .parameters({ deliveryId: item.deliveryId })
+                .parameters({ deliveryId: item.messageDeliveryId })
                 .disableAuthz()
                 .call()
             processed++
@@ -1115,11 +1115,11 @@ function dispatch() {
             ec.message.clearErrors()
             ec.logger.error(
                 'Forum mail ' +
-                    item.deliveryId +
+                    item.messageDeliveryId +
                     ' was not attempted: ' +
                     firstLine(e),
             )
-            failures.push(item.deliveryId)
+            failures.push(item.messageDeliveryId)
         }
     }
     return { processed, failedItemIds: failures }

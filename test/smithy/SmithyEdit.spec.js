@@ -176,7 +176,7 @@ feature("an upload is a staged file of the caller's, of the purpose repositoryFi
         ec.resource.getLocationReference(location).putText("Uploaded\n")
         const staged = (attachmentId, purpose, ownerPartyId) =>
             lib.make("mantle.forum.ForumAttachment", {
-                attachmentId,
+                forumAttachmentId: attachmentId,
                 siteId: SITE,
                 purposeCode: purpose,
                 ownerPartyId,
@@ -194,7 +194,7 @@ feature("an upload is a staged file of the caller's, of the purpose repositoryFi
             lib.op(username, SITE, "stageAttachment", {purpose: "repositoryFile", repositoryId, file: {name: "a.txt", size: 3, contentType: "text/x-anything"}})
         const private_ = lib.createRepository(lib.OPERATOR, {
             siteId: SITE,
-            groupId: lib.row("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}).groupId,
+            groupId: lib.row("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}).smithyGroupId,
             slug: "inner",
             visibility: "private"
         }).repositoryId
@@ -203,7 +203,7 @@ feature("an upload is a staged file of the caller's, of the purpose repositoryFi
             another: upload("SME_UP_OTHER"),
             done: upload("SME_UP_FILE"),
             file: context("SME_DEV", "open/docs/notes.txt").text,
-            released: lib.row("mantle.forum.ForumAttachment", {attachmentId: "SME_UP_FILE"}),
+            released: lib.row("mantle.forum.ForumAttachment", {forumAttachmentId: "SME_UP_FILE"}),
             unseen: stage("SME_STRANGER", private_),
             unconfirmed: stage("SME_UNCONFIRMED", ids.repositoryId),
             large: lib.op("SME_STRANGER", SITE, "stageAttachment", {
@@ -246,7 +246,7 @@ feature("a member's staged files and the day's uploads are capped", {
         const pending = {siteId: SITE, ownerPartyId: devParty}
         for (let at = 0; at < 20; at++)
             lib.make("mantle.forum.ForumAttachment", {
-                attachmentId: "SME_CAP_" + at,
+                forumAttachmentId: "SME_CAP_" + at,
                 ...pending,
                 purposeCode: "repositoryFile",
                 location: "runtime://tmp/sme-cap",
@@ -259,7 +259,7 @@ feature("a member's staged files and the day's uploads are capped", {
         const full = stage()
         // the day's count was not taken by a refused upload
         const countedOnFull = lib.row("mantle.forum.ForumMemberState", {siteId: SITE, partyId: devParty}).dailyCounts
-        ec.entity.find("mantle.forum.ForumAttachment").condition(pending).condition("attachmentId", "like", "SME_CAP_%").disableAuthz().deleteAll()
+        ec.entity.find("mantle.forum.ForumAttachment").condition(pending).condition("forumAttachmentId", "like", "SME_CAP_%").disableAuthz().deleteAll()
         lib.set("mantle.forum.ForumMemberState", {siteId: SITE, partyId: devParty}, {
             dayKey: new Date(Number(ec.user.nowTimestamp)).toISOString().slice(0, 10),
             dailyCounts: JSON.stringify({uploads: 50})

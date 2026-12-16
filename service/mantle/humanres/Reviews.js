@@ -1097,7 +1097,7 @@ function submitStep(review, step, p, userScope, ratingAllowed) {
             formResponseId,
             responseDate: now,
             createdDate: now
-        }).invitationId
+        }).formInvitationId
     } else if (!summary) denied("ASSESSMENT_REQUIRED", "Write the assessment")
     call("update#" + STEP, {
         performanceReviewStepId: step.performanceReviewStepId,
@@ -1106,7 +1106,7 @@ function submitStep(review, step, p, userScope, ratingAllowed) {
         summary,
         ratingEnumId,
         formResponseId,
-        invitationId,
+        formInvitationId: invitationId,
         submittedDate: now,
         submittedByUserId: ec.user.userId
     })

@@ -327,7 +327,7 @@ function recordPunch(values) {
         attendanceImportId: values.attendanceImportId || null,
         // P30: a kiosk punch is at its device's site, when the registration names one
         facilityId: values.facilityId || facilityAt(employment.partyRelationshipId, values.punchMs),
-        deviceId: values.deviceId || null,
+        deviceCredentialId: values.deviceId || null,
         kioskBadgeId: values.kioskBadgeId || null,
         recordedByUserId: ec.user.userId || null,
         recordedDate: ec.user.nowTimestamp

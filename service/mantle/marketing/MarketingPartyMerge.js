@@ -132,7 +132,7 @@ function refusals(fromPartyId, toPartyId, options = {}) {
                     "Party " +
                         fromPartyId +
                         " has the event registration " +
-                        registration.registrationId +
+                        registration.eventRegistrationId +
                         " for an occurrence that has not ended; cancel it or wait for the event before merging"
                 )
         }

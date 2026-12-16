@@ -80,7 +80,7 @@ spec({
 feature("an Owner turns a group's forum on and a repository's under it; a scoped read gives the subtree only", {
     when() {
         const before = op(null, "getGroup", {groupId: ids.groupId}).forum
-        const revision = revisionOf("SmithyGroup", {groupId: ids.groupId})
+        const revision = revisionOf("SmithyGroup", {smithyGroupId: ids.groupId})
         const notOwner = op("SFS_MAINT", "setScopeForum", {groupId: ids.groupId, enabled: true, expectedRevision: revision})
         // a repository's forum is inside its group's
         const early = op("SFS_OWNER", "setScopeForum", {
@@ -190,14 +190,14 @@ feature(
             const on = op("SFS_OWNER", "setScopeForum", {
                 groupId: ids.privateGroup,
                 enabled: true,
-                expectedRevision: revisionOf("SmithyGroup", {groupId: ids.privateGroup})
+                expectedRevision: revisionOf("SmithyGroup", {smithyGroupId: ids.privateGroup})
             })
             const root = topic("SFS_REPORTER", on.contactListId, "SFS private words", "SFSWORD kept private")
             // the other group's forum is on while it is public, then the group is members only
             const other = op("SFS_OWNER", "setScopeForum", {
                 groupId: ids.otherGroup,
                 enabled: true,
-                expectedRevision: revisionOf("SmithyGroup", {groupId: ids.otherGroup})
+                expectedRevision: revisionOf("SmithyGroup", {smithyGroupId: ids.otherGroup})
             })
             const open = kind(op(null, "findTopics", {scopeContactListId: other.contactListId}))
             op("SFS_OWNER", "updateGroup", {groupId: ids.otherGroup, visibility: "members", expectedRevision: other.revision})
@@ -384,11 +384,11 @@ feature("a silence its Owner sets in a group's category refuses an issue in that
 
 feature("a widened group widens its category; the site's owners link a category to a scope, never opening it, and what was in the scope's own moves to it", {
     when() {
-        const groupRevision = groupId => revisionOf("SmithyGroup", {groupId})
+        const groupRevision = groupId => revisionOf("SmithyGroup", {smithyGroupId: groupId})
         // the other group was narrowed to members: widened again, its forum is the public's again
         op("SFS_OWNER", "updateGroup", {groupId: ids.otherGroup, visibility: "public", expectedRevision: groupRevision(ids.otherGroup)})
         const widened = lib.row("mantle.forum.ForumCategory", {
-            contactListId: lib.row("mantle.smithy.SmithyGroup", {groupId: ids.otherGroup}).contactListId
+            contactListId: lib.row("mantle.smithy.SmithyGroup", {smithyGroupId: ids.otherGroup}).contactListId
         }).visibilityEnumId
         // a category nobody reads yet (not published): linking it to a public group's forum would publish it
         const unpublished = lib.make("mantle.marketing.contact.ContactList", {
@@ -413,7 +413,7 @@ feature("a widened group widens its category; the site's owners link a category 
             expectedRevision: groupRevision(ids.otherGroup)
         })
         // the public category of the site linked to the private group: narrower, so it may be, by the site's owners only
-        const own = lib.row("mantle.smithy.SmithyGroup", {groupId: ids.privateGroup}).contactListId
+        const own = lib.row("mantle.smithy.SmithyGroup", {smithyGroupId: ids.privateGroup}).contactListId
         const byOwner = op("SFS_OWNER", "setScopeForum", {
             groupId: ids.privateGroup,
             contactListId: ids.outside,

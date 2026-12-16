@@ -25,7 +25,7 @@ function granted(permission, s) {
           : access().has(permission)
 }
 function kind(id, s, write = false) {
-    const r = one(K, {kindId: id})
+    const r = one(K, {catalogImportKindId: id})
     if (!r) throw new Error("Import kind is not available")
     if (
         !granted(write ? r.permissionId : r.readPermissionId || r.permissionId, s) &&
@@ -35,7 +35,7 @@ function kind(id, s, write = false) {
     for (const n of [r.validatorService, r.storeService, r.afterStoreService, r.batchValidatorService].filter(Boolean))
         if (!/^mantle\.[A-Za-z0-9_.]+\.[A-Za-z]+#[A-Za-z0-9]+$/.test(n))
             throw new Error("Import adapters must be guarded Mantle services")
-    return Object.assign(map(r), {columns: JSON.parse(r.columnsJson), fixedParameters: JSON.parse(r.fixedParametersJson || "{}")})
+    return Object.assign(map(r), {kindId: r.catalogImportKindId, columns: JSON.parse(r.columnsJson), fixedParameters: JSON.parse(r.fixedParametersJson || "{}")})
 }
 function kinds(p) {
     const s = policy().scope(p)
@@ -43,7 +43,7 @@ function kinds(p) {
         kindOptions: rows(K)
             .sort((a, b) => Number(a.sequenceNum || 0) - Number(b.sequenceNum || 0))
             .filter(r => granted(r.permissionId, s))
-            .map(r => ({value: r.kindId, label: r.description}))
+            .map(r => ({value: r.catalogImportKindId, label: r.description}))
     }
 }
 function revision(request) {
@@ -289,7 +289,7 @@ function preview(g, data) {
         organizationPartyId: g.row.ownerPartyId,
         rowParameters,
         updateMode: g.request.updateMode,
-        registryFingerprint: hash(map(one(K, {kindId: g.cfg.kindId})))
+        registryFingerprint: hash(map(one(K, {catalogImportKindId: g.cfg.kindId})))
     })
     if (result.valid) {
         ec.service
@@ -622,7 +622,7 @@ function runs(p) {
             const organization = one("mantle.party.Organization", {partyId: row.ownerPartyId})
             return {
                 runId: row.operationKey,
-                fileLabel: [request.filename, one(K, {kindId: request.kindId})?.description].filter(Boolean).join(" · "),
+                fileLabel: [request.filename, one(K, {catalogImportKindId: request.kindId})?.description].filter(Boolean).join(" · "),
                 scopeKey: row.ownerPartyId,
                 scopeTitle: organization?.organizationName || row.ownerPartyId,
                 state: Object.prototype.hasOwnProperty.call(stateText, row.state) ? row.state : "staged",

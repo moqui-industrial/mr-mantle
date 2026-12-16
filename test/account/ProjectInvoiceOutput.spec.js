@@ -136,14 +136,14 @@ feature("invoiceCalendarDays: the book day, a single portion's due day, none for
     when() {
         const invoiceId = made.billed.invoiceId
         helper().call("update#mantle.account.invoice.Invoice", {invoiceId, accountingDate: "2026-11-09"})
-        helper().call("create#mantle.account.invoice.InvoiceDueSchedule", {invoiceId, scheduleSeqId: "01", dueDate: "2026-12-09", amount: 0})
+        helper().call("create#mantle.account.invoice.InvoiceDueSchedule", {invoiceId, dueScheduleSeqId: "01", dueDate: "2026-12-09", amount: 0})
         // the days are the stored calendar days whatever the viewer's zone
         ec.user.setTimeZone("Pacific/Auckland")
         const single = lib().invoiceCalendarDays([invoiceId, invoiceId, null])[invoiceId]
-        helper().call("create#mantle.account.invoice.InvoiceDueSchedule", {invoiceId, scheduleSeqId: "02", dueDate: "2026-12-19", amount: 0})
+        helper().call("create#mantle.account.invoice.InvoiceDueSchedule", {invoiceId, dueScheduleSeqId: "02", dueDate: "2026-12-19", amount: 0})
         const multiple = lib().invoiceCalendarDays([invoiceId])[invoiceId]
-        for (const scheduleSeqId of ["01", "02"])
-            helper().call("delete#mantle.account.invoice.InvoiceDueSchedule", {invoiceId, scheduleSeqId})
+        for (const dueScheduleSeqId of ["01", "02"])
+            helper().call("delete#mantle.account.invoice.InvoiceDueSchedule", {invoiceId, dueScheduleSeqId})
         const legacy = lib().invoiceCalendarDays([invoiceId])[invoiceId]
         ec.user.setTimeZone(made.zone)
         return {single, multiple, legacy, missing: Object.keys(lib().invoiceCalendarDays(["PIO_MISSING"]))}

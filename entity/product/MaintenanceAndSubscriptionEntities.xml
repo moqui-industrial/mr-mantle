@@ -373,7 +373,7 @@ along with this software (see the LICENSE.md file). If not, see
       automatically (an automatic offer needs a store gateway with off-session charges), the terms version a buyer accepts,
       the retry days after a failed renewal (by default 1, 3 and 7), and its effective dates and revision. A contract pins the
       offer as accepted; a change of price or terms starts a new offer row.</description>
-    <field name="offerId" type="id" is-pk="true"/>
+    <field name="storeRecurringOfferId" type="id" is-pk="true"/>
     <field name="productStoreId" type="id"/>
     <field name="productId" type="id"/>
     <field name="subscriptionResourceId" type="id"/>
@@ -407,15 +407,15 @@ along with this software (see the LICENSE.md file). If not, see
       currency, automatic renewal, terms), the first order and line that bought it, the recurring base order
       (RecurringTemplate) when it renews automatically, the kept payment method with its off-session consent (time, method,
       terms version and evidence; cleared by a merge or an ended method), the paid-through date, the next renewal, a
-      cancellation at the end of the paid term, its state (StoreContractState) and revision. Its contractId is the resource
+      cancellation at the end of the paid term, its state (StoreContractState) and revision. Its storeRecurringContractId is the resource
       instance of every Subscription it pays for, so its renewals never extend another subscription of the same person. It
       keeps no money balance.</description>
-    <field name="contractId" type="id" is-pk="true"/>
+    <field name="storeRecurringContractId" type="id" is-pk="true"/>
     <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
     <field name="productStoreId" type="id" create-only="true"/>
     <field name="siteId" type="id"/>
     <field name="customerPartyId" type="id"/>
-    <field name="offerId" type="id"/>
+    <field name="storeRecurringOfferId" type="id"/>
     <field name="productId" type="id"/>
     <field name="subscriptionResourceId" type="id"/>
     <field name="priceAmount" type="currency-amount"/>
@@ -460,7 +460,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="StoreContractState" related="moqui.basic.Enumeration">
       <key-map field-name="stateEnumId" related="enumId"/>
     </relationship>
-    <index name="ST_RECURRING_CONTRACT_ORG"><index-field name="organizationPartyId"/><index-field name="contractId"/></index>
+    <index name="ST_RECURRING_CONTRACT_ORG"><index-field name="organizationPartyId"/><index-field name="storeRecurringContractId"/></index>
     <index name="STORE_CONTRACT_CUSTOMER">
       <index-field name="customerPartyId"/>
       <index-field name="productStoreId"/>
@@ -487,9 +487,9 @@ along with this software (see the LICENSE.md file). If not, see
       from the base (copyPayment=false), the payment of its current attempt (Accounting's coordinator, purpose shopRenewal)
       and the attempts made, the next retry after a failure, the term's Subscription once activated, the notices, and its
       state (StoreRenewalState). At most one renewal order per period; concurrent jobs and retries answer this row.</description>
-    <field name="occurrenceId" type="id" is-pk="true"/>
+    <field name="storeRenewalOccurrenceId" type="id" is-pk="true"/>
     <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
-    <field name="contractId" type="id" create-only="true"/>
+    <field name="storeRecurringContractId" type="id" create-only="true"/>
     <field name="periodStartDate" type="date-time"/>
     <field name="stateEnumId" type="id"/>
     <field name="orderId" type="id"/>
@@ -511,9 +511,9 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="StoreRenewalState" related="moqui.basic.Enumeration">
       <key-map field-name="stateEnumId" related="enumId"/>
     </relationship>
-    <index name="ST_RENEWAL_OCCURRENCE_ORG"><index-field name="organizationPartyId"/><index-field name="occurrenceId"/></index>
+    <index name="ST_RENEWAL_OCCURRENCE_ORG"><index-field name="organizationPartyId"/><index-field name="storeRenewalOccurrenceId"/></index>
     <index name="STORE_RENEWAL_PERIOD" unique="true">
-      <index-field name="contractId"/>
+      <index-field name="storeRecurringContractId"/>
       <index-field name="periodStartDate"/>
     </index>
     <index name="STORE_RENEWAL_ORDER">

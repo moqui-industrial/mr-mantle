@@ -39,7 +39,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="ProductBomItem" package="mantle.product.bom">
         <description>A material/output requirement has its own stable ID, including while draft and when referenced by an issuance. A correction stages a new dated replacement linked to its predecessor; released values are immutable.</description>
-        <field name="bomItemId" type="id" is-pk="true"/>
+        <field name="productBomItemId" type="id" is-pk="true"/>
         <field name="productBomId" type="id" enable-audit-log="true"/>
         <field name="replacesBomItemId" type="id" enable-audit-log="true"/>
         <field name="componentProductBomId" type="id" enable-audit-log="true"/>
@@ -62,7 +62,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
         <relationship type="one" related="mantle.product.bom.ProductBom"/>
         <relationship type="one" related="mantle.product.Product"/>
-        <relationship type="one-nofk" title="Replaces" related="mantle.product.bom.ProductBomItem"><key-map field-name="replacesBomItemId" related="bomItemId"/></relationship>
+        <relationship type="one-nofk" title="Replaces" related="mantle.product.bom.ProductBomItem"><key-map field-name="replacesBomItemId" related="productBomItemId"/></relationship>
         <relationship type="one-nofk" title="Component" related="mantle.product.bom.ProductBom"><key-map field-name="componentProductBomId" related="productBomId"/></relationship>
         <relationship type="one-nofk" title="Operation" related="mantle.work.effort.WorkEffort"><key-map field-name="operationWorkEffortId" related="workEffortId"/></relationship>
         <relationship type="one" title="Quantity" related="moqui.basic.Uom"><key-map field-name="quantityUomId" related="uomId"/></relationship>
@@ -260,7 +260,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="overheadPercent" type="number-decimal" enable-audit-log="true"/>
         <field name="complete" type="text-indicator" enable-audit-log="true"/>
         <field name="findingsJson" type="text-very-long" enable-audit-log="true"/>
-        <field name="calculationId" type="id" enable-audit-log="true"/>
+        <field name="productCostCalculationId" type="id" enable-audit-log="true"/>
         <field name="inputFingerprint" type="text-long" enable-audit-log="true"/>
         <field name="draftedByUserId" type="id" enable-audit-log="true"/>
         <field name="lastEditedByUserId" type="id" enable-audit-log="true"/>
@@ -331,7 +331,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="ProductCostCalculation" package="mantle.product.cost" cache="never">
         <description>A short-lived reviewed calculation request and fingerprint. Save recalculates the same request, refuses changed inputs and reuses the same saved draft on retry. It is not a policy version or a second calculator.</description>
-        <field name="calculationId" type="id" is-pk="true"/>
+        <field name="productCostCalculationId" type="id" is-pk="true"/>
         <field name="productId" type="id" enable-audit-log="true"/>
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="userId" type="id" enable-audit-log="true"/>

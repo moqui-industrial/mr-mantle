@@ -156,13 +156,13 @@ function order(customerPartyId, shopCheckout, guestEmail) {
                 productStoreId: ids.store,
                 statusId: "ScoCompleted",
                 customerPartyId,
-                cartAccessId: guestEmail ? make("mantle.order.StoreCartAccess", {
+                storeCartAccessId: guestEmail ? make("mantle.order.StoreCartAccess", {
                     orderId,
                     siteId: ids.site,
                     productStoreId: ids.store,
                     guestPartyId: customerPartyId,
                     createdDate: ec.user.nowTimestamp
-                }).cartAccessId : null,
+                }).storeCartAccessId : null,
                 accountCheckout: guestEmail ? "N" : "Y",
                 contactEmail: guestEmail || customerPartyId.toLowerCase() + "@strv.example.test"
             })
@@ -445,9 +445,9 @@ feature(
                 })
             )
             const attempted = run("john.doe", "mantle.party.MessageServices.attempt#Delivery", {
-                deliveryId: deliveries[0]?.deliveryId
+                deliveryId: deliveries[0]?.messageDeliveryId
             })
-            const suppressed = one("mantle.party.MessageDelivery", {deliveryId: deliveries[0]?.deliveryId})
+            const suppressed = one("mantle.party.MessageDelivery", {messageDeliveryId: deliveries[0]?.messageDeliveryId})
             // the store's review requests topic turned on: the next attempt is no longer suppressed
             const topicListId = one(S + "ProductStoreSetting", {
                 productStoreId: ids.store,
@@ -460,7 +460,7 @@ feature(
                     statusId: "PconGranted",
                     contactListId: topicListId
                 })
-                call("update#mantle.party.MessageDelivery", {deliveryId: deliveries[0]?.deliveryId, stateEnumId: "MdsQueued"})
+                call("update#mantle.party.MessageDelivery", {messageDeliveryId: deliveries[0]?.messageDeliveryId, stateEnumId: "MdsQueued"})
             })
             const consented = system(
                 () =>
@@ -469,7 +469,7 @@ feature(
                         productStoreId: ids.store
                     }).consented
             )
-            run("john.doe", "mantle.party.MessageServices.attempt#Delivery", {deliveryId: deliveries[0]?.deliveryId})
+            run("john.doe", "mantle.party.MessageServices.attempt#Delivery", {deliveryId: deliveries[0]?.messageDeliveryId})
             const reviewed = run("john.doe", M + "build#ReviewRequest", {
                 eventKey: "reviewRequest:" + state.bought.orderId + ":01",
                 recipientPartyId: ids.buyer
@@ -488,7 +488,7 @@ feature(
                 plain,
                 buyerRequests: list("mantle.party.MessageDelivery", {eventKey: "reviewRequest:" + state.bought.orderId + ":01"}),
                 notShopRequests: list("mantle.party.MessageDelivery", {eventKey: "reviewRequest:" + notShop.orderId + ":01"}),
-                delivery: one("mantle.party.MessageDelivery", {deliveryId: deliveries[0]?.deliveryId})
+                delivery: one("mantle.party.MessageDelivery", {messageDeliveryId: deliveries[0]?.messageDeliveryId})
             }
         },
         then(r) {
@@ -525,7 +525,7 @@ feature(
             const downloaded = order(ids.other, true)
             system(() => {
                 make(S + "StoreDownloadGrant", {
-                    downloadGrantId: prefix + "_GRANT",
+                    storeDownloadGrantId: prefix + "_GRANT",
                     orderId: downloaded.orderId,
                     orderItemSeqId: "01",
                     productId: ids.product,
@@ -536,7 +536,7 @@ feature(
                     downloadCount: 0
                 })
             })
-            run("john.doe", "update#" + S + "StoreDownloadGrant", {downloadGrantId: prefix + "_GRANT", downloadCount: 1})
+            run("john.doe", "update#" + S + "StoreDownloadGrant", {storeDownloadGrantId: prefix + "_GRANT", downloadCount: 1})
             // the SECA runs after the commit, on a worker
             const requested =
                 waitFor(() => {

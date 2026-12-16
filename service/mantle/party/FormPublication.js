@@ -35,7 +35,7 @@ function publicationFor(organizationPartyId, formId, purposeEnumId, description 
     const open = rows(PUBLICATION, {organizationPartyId, formId, purposeEnumId}).find(
         row => row.thruDate == null || Number(lib.ms(row.thruDate)) > Number(lib.ms(ec.user.nowTimestamp))
     )
-    if (open) return open.publicationId
+    if (open) return open.formPublicationId
     return call("create#" + PUBLICATION, {
         organizationPartyId,
         formId,
@@ -46,7 +46,7 @@ function publicationFor(organizationPartyId, formId, purposeEnumId, description 
         fromDate: ec.user.nowTimestamp,
         createdDate: ec.user.nowTimestamp,
         createdByUserId: ec.user.userId || null
-    }).publicationId
+    }).formPublicationId
 }
 // open#Publication: the editor of a published form (its purpose's edit permission and organization) offers it from now with an
 // access kind its purpose admits (PUBLICATION_NOT_OFFERED otherwise: a private purpose takes no publication), for its
@@ -63,7 +63,7 @@ function openPublication(p) {
     const open = rows(PUBLICATION, {organizationPartyId: form.ownerPartyId, formId: form.formId, accessEnumId}).find(
         row => row.thruDate == null || Number(lib.ms(row.thruDate)) > nowMs
     )
-    if (open) return {publicationId: open.publicationId}
+    if (open) return {publicationId: open.formPublicationId}
     return {
         publicationId: call("create#" + PUBLICATION, {
             organizationPartyId: form.ownerPartyId,
@@ -75,7 +75,7 @@ function openPublication(p) {
             fromDate: ec.user.nowTimestamp,
             createdDate: ec.user.nowTimestamp,
             createdByUserId: ec.user.userId || null
-        }).publicationId
+        }).formPublicationId
     }
 }
 // The invitation a response answers, or null.
@@ -126,7 +126,7 @@ const stateTexts = {draft: "Draft", scheduled: "Scheduled", open: "Open", closed
 // A publication its form's editor (view: or reader) may reach: a missing one, one of a form not theirs and one of another
 // organization are RECORD_UNAVAILABLE alike.
 function publicationOf(publicationId, options = {}) {
-    const row = blank(publicationId) ? null : one(PUBLICATION, {publicationId: String(publicationId)})
+    const row = blank(publicationId) ? null : one(PUBLICATION, {formPublicationId: String(publicationId)})
     if (!row) denied("RECORD_UNAVAILABLE", "Publication " + (publicationId || "") + " is not available")
     let form
     try {
@@ -137,7 +137,7 @@ function publicationOf(publicationId, options = {}) {
     }
     if (form.ownerPartyId !== row.organizationPartyId)
         denied("RECORD_UNAVAILABLE", "Publication " + publicationId + " is not available")
-    if (options.lock) return {row: find(PUBLICATION, {publicationId: row.publicationId}).forUpdate(true).one(), form}
+    if (options.lock) return {row: find(PUBLICATION, {formPublicationId: row.formPublicationId}).forUpdate(true).one(), form}
     return {row, form}
 }
 const revisionOf = row => Number(lib.ms(row.lastUpdatedStamp) || 0)
@@ -168,7 +168,7 @@ function contextOf(input, fallback = {}) {
     checkReference(contextRecordEntityName, contextRecordId)
     return {contextRecordEntityName, contextRecordId}
 }
-const submissionCount = publicationId => find(SUBMISSION, {publicationId}).count()
+const submissionCount = publicationId => find(SUBMISSION, {formPublicationId: publicationId}).count()
 // store#Publication: a new publication of a form (formId) or a change of one (publicationId, at the revision read). A publication with
 // submissions keeps its form and access kind.
 function storePublication(p) {
@@ -188,7 +188,7 @@ function storePublication(p) {
     requireAccess(form.formId, accessEnumId)
     const repeatEnumId = text(p.repeatEnumId) || row?.repeatEnumId || "FprOnce"
     if (!REPEAT.includes(repeatEnumId)) denied("REPEAT_INVALID", "Choose once or several times")
-    if (row && submissionCount(row.publicationId) && accessEnumId !== row.accessEnumId)
+    if (row && submissionCount(row.formPublicationId) && accessEnumId !== row.accessEnumId)
         denied("PUBLICATION_ANSWERED", "A publication with answers keeps who answers it")
     const values = {}
     for (const [name, limit] of Object.entries(textLimits)) {
@@ -215,8 +215,8 @@ function storePublication(p) {
         Object.assign(values, {publishedDate: ec.user.nowTimestamp, publishedByUserId: ec.user.userId || null})
     Object.assign(values, {accessEnumId, repeatEnumId, fromDate, thruDate})
     if (row) {
-        call("update#" + PUBLICATION, Object.assign({publicationId: row.publicationId}, values))
-        return {publicationId: row.publicationId, created: false}
+        call("update#" + PUBLICATION, Object.assign({formPublicationId: row.formPublicationId}, values))
+        return {publicationId: row.formPublicationId, created: false}
     }
     const publicationId = call(
         "create#" + PUBLICATION,
@@ -231,7 +231,7 @@ function storePublication(p) {
             },
             values
         )
-    ).publicationId
+    ).formPublicationId
     return {publicationId, created: true}
 }
 // The fields a respondent answers on a page as of a date: the customer-visible ones with their rules (FormDefinitions.js), each with
@@ -275,7 +275,7 @@ function pageFields(formId, asOfDate = null) {
 function publicationView(row, form) {
     const state = stateOf(row)
     return {
-        publicationId: row.publicationId,
+        publicationId: row.formPublicationId,
         formId: row.formId,
         formName: form?.description || row.formId,
         organizationPartyId: row.organizationPartyId,
@@ -296,8 +296,8 @@ function publicationView(row, form) {
         state,
         stateText: L(stateTexts[state]),
         revision: revisionOf(row),
-        submissionCount: submissionCount(row.publicationId),
-        invitationCount: find(INVITATION, {publicationId: row.publicationId}).count()
+        submissionCount: submissionCount(row.formPublicationId),
+        invitationCount: find(INVITATION, {formPublicationId: row.formPublicationId}).count()
     }
 }
 // preview#Publication: what a respondent sees (the heading, introduction, the fields as of its opening or now and the completion
@@ -319,11 +319,11 @@ function previewPublication(p) {
 function closePublication(p) {
     const {row} = publicationOf(p.publicationId, {lock: true})
     requireRevision(row, p.expectedRevision)
-    if (stateOf(row) === "closed") return {publicationId: row.publicationId, closed: false}
+    if (stateOf(row) === "closed") return {publicationId: row.formPublicationId, closed: false}
     const thruDate = blank(p.thruDate) ? ec.user.nowTimestamp : p.thruDate
     if (Number(lib.ms(thruDate)) < nowMs() - 5000) denied("INTERVAL_INVALID", "It closes now or later")
-    call("update#" + PUBLICATION, {publicationId: row.publicationId, thruDate, closedByUserId: ec.user.userId || null})
-    return {publicationId: row.publicationId, closed: true}
+    call("update#" + PUBLICATION, {formPublicationId: row.formPublicationId, thruDate, closedByUserId: ec.user.userId || null})
+    return {publicationId: row.formPublicationId, closed: true}
 }
 // One recipient's invitation of a publication of invited recipients, made once by its key (an app's caller checked who may send
 // it); {invitationId, created}.
@@ -332,7 +332,7 @@ function invite(row, recipient) {
     const invitationKey = text(recipient.invitationKey)
     if (!invitationKey || !recipient.partyId) denied("VALUE_INVALID", "An invitation names its recipient and its key")
     const identity = {
-        publicationId: row.publicationId,
+        formPublicationId: row.formPublicationId,
         formId: row.formId,
         organizationPartyId: row.organizationPartyId,
         partyId: recipient.partyId,
@@ -346,7 +346,7 @@ function invite(row, recipient) {
     if (earlier) {
         if (Object.keys(identity).some(field => (earlier[field] ?? null) !== identity[field]))
             denied("RECORD_UNAVAILABLE", "This invitation is not available")
-        return {invitationId: earlier.invitationId, created: false}
+        return {invitationId: earlier.formInvitationId, created: false}
     }
     const invitationId = call("create#" + INVITATION, {
         ...identity,
@@ -358,7 +358,7 @@ function invite(row, recipient) {
         reminderCount: 0,
         attemptCount: 0,
         createdDate: ec.user.nowTimestamp
-    }).invitationId
+    }).formInvitationId
     return {invitationId, created: true}
 }
 // create#Invitations: the form's editor invites recipients ([{partyId, contactPartyId, emailAddress, invitationKey}]) to an open or
@@ -392,13 +392,13 @@ function payloadDigest(values) {
 // accept#Submission: an answer to a publication (its app's page checked the site, the visitor's limits and, for an invitation, its
 // link; invitationId and partyId are what it verified): {formSubmissionId, formResponseId, alreadyApplied}.
 function acceptSubmission(p) {
-    const publication = one(PUBLICATION, {publicationId: text(p.publicationId)})
+    const publication = one(PUBLICATION, {formPublicationId: text(p.publicationId)})
     if (!publication) denied("PUBLICATION_UNAVAILABLE", "This form is not available")
     const requestKeyText = text(p.requestKey)
     if (!requestKeyText || !/^[A-Za-z0-9_-]{8,64}$/.test(requestKeyText))
         denied("REQUEST_KEY_INVALID", "Reload the page and try again")
     const values = Object.assign({}, p.values || {})
-    const requestKey = ec.user.singleUseCodeHash("form-submission:" + publication.publicationId + ":" + requestKeyText)
+    const requestKey = ec.user.singleUseCodeHash("form-submission:" + publication.formPublicationId + ":" + requestKeyText)
     const digest = payloadDigest(values)
     // a repeat of the request key: the same answers answer the first; others are refused
     const repeat = () => {
@@ -416,10 +416,10 @@ function acceptSubmission(p) {
     if (access === "FpaInvited") {
         invitation = blank(p.invitationId)
             ? null
-            : find(INVITATION, {invitationId: String(p.invitationId)})
+            : find(INVITATION, {formInvitationId: String(p.invitationId)})
                   .forUpdate(true)
                   .one()
-        if (!invitation || invitation.publicationId !== publication.publicationId)
+        if (!invitation || invitation.formPublicationId !== publication.formPublicationId)
             denied("INVITATION_REQUIRED", "This form is answered from its invitation")
         // under the invitation's lock: a concurrent post with the same key finds the first here
         const again = repeat()
@@ -428,7 +428,7 @@ function acceptSubmission(p) {
     } else {
         // a public or an account's publication: under the publication's lock, so a concurrent post with the same key finds the
         // first here (and answers it) rather than failing on the unique key, and an account's once policy holds under a race
-        find(PUBLICATION, {publicationId: publication.publicationId}).forUpdate(true).one()
+        find(PUBLICATION, {formPublicationId: publication.formPublicationId}).forUpdate(true).one()
         const again = repeat()
         if (again) return again
     }
@@ -436,7 +436,7 @@ function acceptSubmission(p) {
         if (blank(p.partyId)) denied("ACCOUNT_REQUIRED", "Sign in to answer this form")
         if (
             publication.repeatEnumId === "FprOnce" &&
-            find(SUBMISSION, {publicationId: publication.publicationId, partyId: String(p.partyId)}).count() > 0
+            find(SUBMISSION, {formPublicationId: publication.formPublicationId, partyId: String(p.partyId)}).count() > 0
         )
             denied("ALREADY_ANSWERED", "You have answered this form")
     }
@@ -477,11 +477,11 @@ function acceptSubmission(p) {
         responseMap: checked.values
     }).formResponseId
     const formSubmissionId = call("create#" + SUBMISSION, {
-        publicationId: publication.publicationId,
+        formPublicationId: publication.formPublicationId,
         formId: publication.formId,
         organizationPartyId: publication.organizationPartyId,
         formResponseId,
-        invitationId: invitation?.invitationId || null,
+        formInvitationId: invitation?.formInvitationId || null,
         partyId: invitation?.partyId || text(p.partyId),
         siteId: text(p.siteId),
         requestKey,

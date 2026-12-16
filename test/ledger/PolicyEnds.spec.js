@@ -18,15 +18,15 @@ function listEnded(priceListId, reason) {
         .sync()
         .name("create#" + LIST)
         .parameters({
-            priceListId,
+            productPriceListId: priceListId,
             listName: "Policy end " + priceListId,
             fromDate: 0,
             changeReason: "Started for the spring prices"
         })
         .disableAuthz()
         .call()
-    lib.endRow(LIST, {priceListId}, ec.user.nowTimestamp, reason)
-    const row = ec.entity.find(LIST).condition({priceListId}).useCache(false).disableAuthz().one()
+    lib.endRow(LIST, {productPriceListId: priceListId}, ec.user.nowTimestamp, reason)
+    const row = ec.entity.find(LIST).condition({productPriceListId: priceListId}).useCache(false).disableAuthz().one()
     return {
         changeReason: row.changeReason,
         ended: row.thruDate != null,

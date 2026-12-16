@@ -74,10 +74,10 @@ function marketingForm(formId, view = false) {
 }
 // A publication of a Marketing form of the scope (view: read), else RECORD_UNAVAILABLE.
 function marketingPublication(publicationId, view = false, lock = false) {
-    const row = blank(publicationId) ? null : one(PUBLICATION, {publicationId: text(publicationId)})
+    const row = blank(publicationId) ? null : one(PUBLICATION, {formPublicationId: text(publicationId)})
     if (!row || !PUBLICATION_PURPOSES.includes(row.purposeEnumId))
         denied("RECORD_UNAVAILABLE", "Publication " + (publicationId || "") + " is not available")
-    const found = publications().publicationOf(row.publicationId, {view, lock})
+    const found = publications().publicationOf(row.formPublicationId, {view, lock})
     if (!PURPOSES.includes(found.form.purposeEnumId))
         denied("RECORD_UNAVAILABLE", "Publication " + publicationId + " is not available")
     return found
@@ -139,7 +139,7 @@ function linkCampaign(publicationId, campaign) {
 // The page a publication is answered on, when its site has the Marketing mount.
 const pageUrlOf = row =>
     row.siteId && row.accessEnumId !== "FpaInvited"
-        ? apps().pageUrl(row.siteId, "marketing", "/SubmitForm?publication=" + encodeURIComponent(row.publicationId))
+        ? apps().pageUrl(row.siteId, "marketing", "/SubmitForm?publication=" + encodeURIComponent(row.formPublicationId))
         : null
 
 // ===== store#Publication, publish#Publication =====
@@ -183,10 +183,10 @@ function storePublication(p) {
     const out = row
         ? publications().execute(
               "storePublication",
-              Object.assign({publicationId: row.publicationId, expectedRevision: p.expectedRevision}, input)
+              Object.assign({publicationId: row.formPublicationId, expectedRevision: p.expectedRevision}, input)
           )
         : publications().execute("storePublication", Object.assign({formId: form.formId}, input))
-    if (subscriptionListId !== undefined) call("update#" + PUBLICATION, {publicationId: out.publicationId, subscriptionListId})
+    if (subscriptionListId !== undefined) call("update#" + PUBLICATION, {formPublicationId: out.publicationId, subscriptionListId})
     if (campaign) linkCampaign(out.publicationId, campaign)
     return {publicationId: out.publicationId, created: out.created}
 }
@@ -208,7 +208,7 @@ function readinessOf(row) {
             label: L("A lead rule hands its answers to a sales team"),
             ready: ec.resource
                 .script("component://mr-mantle/service/mantle/marketing/MarketingLeads.js")
-                .routed(row.publicationId)
+                .routed(row.formPublicationId)
         })
     if (row.accessEnumId === "FpaInvited")
         checks.push({
@@ -226,9 +226,9 @@ function publishPublication(p) {
     if (missing.length) denied("NOT_READY", L("Before it opens") + ": " + missing.map(check => check.label).join("; "))
     const fromDate = blank(p.fromDate) ? ec.user.nowTimestamp : p.fromDate
     if (Number(ms(fromDate)) < nowMs() - 5000) denied("INTERVAL_INVALID", "It opens now or later")
-    publications().execute("storePublication", {publicationId: row.publicationId, expectedRevision: p.expectedRevision, fromDate})
-    const after = one(PUBLICATION, {publicationId: row.publicationId})
-    return {publicationId: row.publicationId, state: publications().stateOf(after)}
+    publications().execute("storePublication", {publicationId: row.formPublicationId, expectedRevision: p.expectedRevision, fromDate})
+    const after = one(PUBLICATION, {formPublicationId: row.formPublicationId})
+    return {publicationId: row.formPublicationId, state: publications().stateOf(after)}
 }
 
 // ===== find#Publications, get#Publication =====
@@ -272,12 +272,12 @@ function findPublications(p) {
 }
 // The invitation sends of a publication with their counts (invited, answered) and state.
 function invitationSends(row) {
-    return rows(SEND, {formPublicationId: row.publicationId})
+    return rows(SEND, {formPublicationId: row.formPublicationId})
         .sort((a, b) => String(b.createdDate || "").localeCompare(String(a.createdDate || "")))
         .map(send => {
-            const invited = find(INVITATION, {publicationId: row.publicationId, recordId: send.campaignSendId}).count()
+            const invited = find(INVITATION, {formPublicationId: row.formPublicationId, recordId: send.campaignSendId}).count()
             const answered = find(INVITATION, {
-                publicationId: row.publicationId,
+                formPublicationId: row.formPublicationId,
                 recordId: send.campaignSendId,
                 statusEnumId: "FinResponded"
             }).count()
@@ -360,7 +360,7 @@ function createInvitations(p) {
     if (!row.siteId) denied("NOT_READY", "Give the publication a site first: its invitation links open there")
     const made = call("mantle.marketing.CampaignSendServices.create#Send", {
         marketingCampaignId: row.contextRecordId,
-        sendName: text(p.sendName) || L("Invitation") + ": " + (row.titleText || form.description || row.publicationId),
+        sendName: text(p.sendName) || L("Invitation") + ": " + (row.titleText || form.description || row.formPublicationId),
         contactListId: p.contactListId,
         messageTemplateId: text(p.messageTemplateId),
         sendingProfileId: text(p.sendingProfileId),
@@ -369,14 +369,14 @@ function createInvitations(p) {
         excludeListIds: p.excludeListIds || null,
         excludeSegmentIds: p.excludeSegmentIds || null
     })
-    call("update#" + SEND, {campaignSendId: made.campaignSendId, formPublicationId: row.publicationId})
+    call("update#" + SEND, {campaignSendId: made.campaignSendId, formPublicationId: row.formPublicationId})
     return {campaignSendId: made.campaignSendId}
 }
 // The invitation link of one recipient of an invitation send, for build#CampaignDelivery: the FormInvitation made once per recipient
 // (FinSent, its attempts counted) and a capability of the scope MarketingSurvey made for this attempt. {url, invitationId} or
 // {suppress}.
 function invitationLink(send, recipient, address) {
-    const row = one(PUBLICATION, {publicationId: send.formPublicationId})
+    const row = one(PUBLICATION, {formPublicationId: send.formPublicationId})
     if (!row || row.organizationPartyId !== send.organizationPartyId || row.accessEnumId !== "FpaInvited")
         return {suppress: "The survey is not available"}
     if (publications().stateOf(row) !== "open") return {suppress: "The survey is not open"}
@@ -391,7 +391,7 @@ function invitationLink(send, recipient, address) {
         statusEnumId: "FinSent",
         expireDate: new Date(thruMs)
     })
-    const invitation = find(INVITATION, {invitationId: made.invitationId}).forUpdate(true).one()
+    const invitation = find(INVITATION, {formInvitationId: made.invitationId}).forUpdate(true).one()
     if (invitation.formResponseId) return {suppress: "The recipient has answered the survey"}
     if (["FinRevoked", "FinExpired"].includes(invitation.statusEnumId)) return {suppress: "The invitation is withdrawn"}
     invitation.set("statusEnumId", "FinSent")
@@ -402,13 +402,13 @@ function invitationLink(send, recipient, address) {
     const access = ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js")
     const capability = access.create({
         recordType: "FormInvitation",
-        recordId: invitation.invitationId,
+        recordId: invitation.formInvitationId,
         scopes: "MarketingSurvey",
         thruDate: invitation.expireDate || new Date(thruMs)
     })
     const url = apps().pageUrl(row.siteId, "marketing", "/SubmitForm?token=" + encodeURIComponent(capability.token))
     if (!url) return {suppress: "The survey's site has no Marketing page"}
-    return {url, invitationId: invitation.invitationId}
+    return {url, invitationId: invitation.formInvitationId}
 }
 
 // ===== responses =====
@@ -418,13 +418,13 @@ function submissionQuery(userScope, p) {
     const ids = marketingAccess.organizationIds(userScope)
     let query = find(SUBMISSION).condition("organizationPartyId", "in", ids.length ? ids : ["-"])
     if (!blank(p.formId)) query = query.condition("formId", text(p.formId))
-    if (!blank(p.publicationId)) query = query.condition("publicationId", text(p.publicationId))
+    if (!blank(p.publicationId)) query = query.condition("formPublicationId", text(p.publicationId))
     if (!blank(p.fromDate)) query = query.condition("submittedDate", "greater-equals", p.fromDate)
     if (!blank(p.thruDate)) query = query.condition("submittedDate", "less", p.thruDate)
     return query
 }
 const isMarketingPublication = publicationId => {
-    const row = publicationId ? one(PUBLICATION, {publicationId}) : null
+    const row = publicationId ? one(PUBLICATION, {formPublicationId: publicationId}) : null
     return !!row && PUBLICATION_PURPOSES.includes(row.purposeEnumId)
 }
 // The respondent as a reader may see them: named for an audience reader, else "A respondent"; anonymous when none was verified.
@@ -497,7 +497,7 @@ function findResponses(p) {
     if (!blank(p.formId) && formId !== String(p.formId)) denied("RECORD_UNAVAILABLE", "Survey " + p.formId + " is not available")
     const publicationOptions = formId
         ? findPublications({formId}).publications.map(row => ({
-              value: row.publicationId,
+              value: row.formPublicationId,
               label: (row.description || row.formName) + " · " + row.accessText + " · " + row.stateText
           }))
         : []
@@ -514,25 +514,25 @@ function findResponses(p) {
             .orderBy("-submittedDate")
             .limit(limits.rows)
             .list()
-    ).filter(row => isMarketingPublication(row.publicationId))
+    ).filter(row => isMarketingPublication(row.formPublicationId))
     const publicationNames = new Map()
     const out = submissions.map(submission => {
-        if (!publicationNames.has(submission.publicationId)) {
-            const publication = one(PUBLICATION, {publicationId: submission.publicationId})
+        if (!publicationNames.has(submission.formPublicationId)) {
+            const publication = one(PUBLICATION, {formPublicationId: submission.formPublicationId})
             publicationNames.set(
-                submission.publicationId,
-                publication?.description || publication?.titleText || submission.publicationId
+                submission.formPublicationId,
+                publication?.description || publication?.titleText || submission.formPublicationId
             )
         }
         const score = scoreOfResponse(formAtDate(submission.submittedDate), answerMapOf(submission.formResponseId))
         return {
             formSubmissionId: submission.formSubmissionId,
             formResponseId: submission.formResponseId,
-            publicationId: submission.publicationId,
-            publicationText: publicationNames.get(submission.publicationId),
+            publicationId: submission.formPublicationId,
+            publicationText: publicationNames.get(submission.formPublicationId),
             submittedText: lib.dateText(submission.submittedDate),
             respondentText: respondentText(userScope, submission),
-            viaText: submission.invitationId ? L("Invitation") : submission.partyId ? L("Signed in") : L("Public page"),
+            viaText: submission.formInvitationId ? L("Invitation") : submission.partyId ? L("Signed in") : L("Public page"),
             scoreText: scoreText(score)
         }
     })
@@ -553,7 +553,7 @@ function getResponse(p) {
     const submission = blank(p.formResponseId) ? null : one(SUBMISSION, {formResponseId: text(p.formResponseId)})
     if (
         !submission ||
-        !isMarketingPublication(submission.publicationId) ||
+        !isMarketingPublication(submission.formPublicationId) ||
         !marketingAccess.covers(userScope, submission.organizationPartyId)
     )
         denied("RECORD_UNAVAILABLE", "Response " + (p.formResponseId || "") + " is not available")
@@ -562,7 +562,7 @@ function getResponse(p) {
         denied("RECORD_UNAVAILABLE", "Response " + p.formResponseId + " is not available")
     const registration = forms().registrationOf(form.purposeEnumId)
     if (!forms().canView(registration)) denied("RECORD_UNAVAILABLE", "Response " + p.formResponseId + " is not available")
-    const publication = one(PUBLICATION, {publicationId: submission.publicationId})
+    const publication = one(PUBLICATION, {formPublicationId: submission.formPublicationId})
     const answers = answerMapOf(submission.formResponseId)
     const fields = forms().formAt(submission.formId, submission.submittedDate, false)
     const score = scoreOfResponse(fields, answers)
@@ -578,10 +578,10 @@ function getResponse(p) {
             formId: submission.formId,
             formText: form.description || form.formId,
             versionText: versions.size ? L("Version") + " " + versions.size : "",
-            publicationId: submission.publicationId,
-            publicationText: publication?.description || publication?.titleText || submission.publicationId,
+            publicationId: submission.formPublicationId,
+            publicationText: publication?.description || publication?.titleText || submission.formPublicationId,
             respondentText: respondentText(userScope, submission),
-            viaText: submission.invitationId ? L("Invitation") : submission.partyId ? L("Signed in") : L("Public page"),
+            viaText: submission.formInvitationId ? L("Invitation") : submission.partyId ? L("Signed in") : L("Public page"),
             submittedText: lib.dateText(submission.submittedDate),
             scoreText: scoreText(score),
             scoreDetailText: score
@@ -604,11 +604,11 @@ function responseStats(userScope, p) {
             .orderBy("-submittedDate")
             .limit(limits.stats + 1)
             .list()
-    ).filter(row => isMarketingPublication(row.publicationId))
+    ).filter(row => isMarketingPublication(row.formPublicationId))
     const truncated = submissions.length > limits.stats
     if (truncated) submissions.length = limits.stats
     let invitationQuery = find(INVITATION, {formId: p.formId})
-    if (!blank(p.publicationId)) invitationQuery = invitationQuery.condition("publicationId", text(p.publicationId))
+    if (!blank(p.publicationId)) invitationQuery = invitationQuery.condition("formPublicationId", text(p.publicationId))
     const invitations = Array.from(invitationQuery.list()).filter(
         row => row.recordEntityName === SEND && marketingAccess.covers(userScope, row.organizationPartyId)
     )

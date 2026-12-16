@@ -255,7 +255,7 @@ feature("the rule saves: typed conditions and their refusals; a draft changes in
             first,
             second,
             conditions: rows("mantle.request.support.ServiceAssignmentCondition", {assignmentRuleId: replaced.assignmentRuleId}),
-            cursor: one("mantle.request.support.ServiceAssignmentCursor", {rootRuleId: draft.assignmentRuleId})
+            cursor: one("mantle.request.support.ServiceAssignmentCursor", {rootAssignmentRuleId: draft.assignmentRuleId})
         }
     },
     then(r) {
@@ -273,11 +273,13 @@ feature("the rule saves: typed conditions and their refusals; a draft changes in
         r.sameDraft == true
         r.published.error == ""
         r.first.thruDate != null
-        r.second.previousRuleId == r.first.assignmentRuleId
-        r.second.rootRuleId == r.first.assignmentRuleId
+        r.second.previousAssignmentRuleId == r.first.assignmentRuleId
+        r.second.rootAssignmentRuleId == r.first.assignmentRuleId
         r.second.thruDate == null
         r.conditions.length == 1
         r.conditions[0].conditionValue == "1"
+        // the update named the condition by the parameter conditionSeqId; the row's key is assignmentConditionSeqId (K3)
+        r.conditions[0].assignmentConditionSeqId == "01"
         r.cursor != null
     }
 })

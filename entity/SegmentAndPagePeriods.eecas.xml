@@ -41,8 +41,8 @@ along with this software (see the LICENSE.md file). If not, see
         <condition><expression>publicationStateEnumId === 'SpsActive'</expression></condition>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').guard(
-                'mantle.public.PublicSiteNavigation', {navigationId}, 'mantle.public.PublicSiteNavigationVersion',
-                {navigationId, publicationStateEnumId}, 'publicSiteNavigationVersionId', {publicSiteNavigationVersionId, fromDate, thruDate}, originalValue)</script>
+                'mantle.public.PublicSiteNavigation', {publicSiteNavigationId}, 'mantle.public.PublicSiteNavigationVersion',
+                {publicSiteNavigationId, publicationStateEnumId}, 'publicSiteNavigationVersionId', {publicSiteNavigationVersionId, fromDate, thruDate}, originalValue)</script>
         </actions>
     </eeca>
 </eecas>

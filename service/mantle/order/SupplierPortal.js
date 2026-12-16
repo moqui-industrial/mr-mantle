@@ -199,13 +199,13 @@ const claimOf = checked => ({
     supplierPartyId: checked.partyId
 })
 const responder = checked => ({
-    capabilityId: checked.capabilityId || null,
+    externalAccessCapabilityId: checked.capabilityId || null,
     contactPartyId: checked.via === "contact" ? ec.user.userAccount?.partyId || null : null
 })
 
 // ===== receipts and the buyers' notice =====
 function receiptOf(row) {
-    return Object.assign(lib.json(row.resultJson, {}), {responseId: row.responseId})
+    return Object.assign(lib.json(row.resultJson, {}), {responseId: row.supplierPortalResponseId})
 }
 // The receipt of an operation already made, or of the revision already answered (a repeat answers it).
 function earlierReceipt(orderId, kind, key, revision) {
@@ -234,7 +234,7 @@ function keepReceipt(checked, kind, key, revision, data, receipt, late = false) 
         savedDate: ec.user.nowTimestamp,
         submittedDate: ec.user.nowTimestamp
     })
-    return Object.assign({}, receipt, {responseId: created.responseId})
+    return Object.assign({}, receipt, {responseId: created.supplierPortalResponseId})
 }
 // The organization's buyers told of the response, a claim to review; a failure is logged and the response stands.
 function tellBuyers(checked, kind, kindText, detailText) {
@@ -350,7 +350,7 @@ function revokeRecord(recordType, recordId) {
     )
     for (const row of live)
         call("update#mantle.party.ExternalAccessCapability", {
-            capabilityId: row.capabilityId,
+            externalAccessCapabilityId: row.externalAccessCapabilityId,
             revokedDate: ec.user.nowTimestamp,
             revokedByUserId: ec.user.userId
         })
@@ -531,7 +531,7 @@ function getSupplierHome(p) {
                     "/BillUpload?orderId=" +
                     encodeURIComponent(row.orderId) +
                     "&submissionId=" +
-                    encodeURIComponent(row.submissionId)
+                    encodeURIComponent(row.supplierBillSubmissionId)
             })
     }
     return {
@@ -705,7 +705,7 @@ function saveQuoteResponse(p) {
         savedDate: ec.user.nowTimestamp,
         ...responder(checked)
     }
-    if (draft) call("update#" + RESPONSE, Object.assign({responseId: draft.responseId}, values))
+    if (draft) call("update#" + RESPONSE, Object.assign({supplierPortalResponseId: draft.supplierPortalResponseId}, values))
     else
         call(
             "create#" + RESPONSE,
@@ -779,7 +779,7 @@ function submitQuoteResponse(p) {
         unstage(staged)
     }
     for (const draft of rows(RESPONSE, {orderId: checked.recordId, responseKind: "QuoteResponse", state: "draft"}))
-        call("delete#" + RESPONSE, {responseId: draft.responseId})
+        call("delete#" + RESPONSE, {supplierPortalResponseId: draft.supplierPortalResponseId})
     const order = one(ORDER, {orderId: checked.recordId})
     const receipt = {
         kind: "QuoteResponse",

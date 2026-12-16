@@ -56,7 +56,7 @@ function refresh(p) {
     old ? update(old, fields) : create(F + 'ForumTrackingMode', fields)
     if (changed)
         create(F + 'ForumJobRun', {
-            runId,
+            forumJobRunId: runId,
             partyId,
             jobTypeCode: 'tracking',
             statusId: 'FjrPending',
@@ -73,12 +73,12 @@ function refresh(p) {
     return { mode, runId: changed ? runId : null }
 }
 function root(p) {
-    const run = one(F + 'ForumJobRun', { runId: p.runId })
+    const run = one(F + 'ForumJobRun', { forumJobRunId: p.runId })
     if (!run || run.statusId !== 'FjrPending') return {}
     const config = JSON.parse(run.checkpoint),
         mode = one(F + 'ForumTrackingMode', { partyId: config.partyId })
-    if (mode?.checkpoint !== run.runId) return { cancelled: true }
-    const key = { runId: p.runId, itemId: p.rootCommEventId }
+    if (mode?.checkpoint !== run.forumJobRunId) return { cancelled: true }
+    const key = { forumJobRunId: p.runId, itemId: p.rootCommEventId }
     if (one(F + 'ForumJobItem', key)?.statusId === 'FjiComplete')
         return { alreadyComplete: true }
     const topic = find(F + 'ForumTopic', { rootCommEventId: p.rootCommEventId })
@@ -150,10 +150,10 @@ function root(p) {
 }
 function dispatch() {
     const failed = []
-    let scan = one(F + 'ForumJobRun', { runId: 'FORUM_MODE_SCAN' })
+    let scan = one(F + 'ForumJobRun', { forumJobRunId: 'FORUM_MODE_SCAN' })
     if (!scan)
         scan = create(F + 'ForumJobRun', {
-            runId: 'FORUM_MODE_SCAN',
+            forumJobRunId: 'FORUM_MODE_SCAN',
             jobTypeCode: 'mode-scan',
             statusId: 'FjrPending',
             createdDate: now(),
@@ -199,13 +199,13 @@ function dispatch() {
     })
     for (const run of Array.from(
         find(F + 'ForumJobRun', { jobTypeCode: 'tracking', statusId: 'FjrPending' })
-            .orderBy('createdDate,runId')
+            .orderBy('createdDate,forumJobRunId')
             .limit(20)
             .list(),
     )) {
         const config = JSON.parse(run.checkpoint),
             mode = one(F + 'ForumTrackingMode', { partyId: config.partyId })
-        if (mode?.checkpoint !== run.runId) {
+        if (mode?.checkpoint !== run.forumJobRunId) {
             update(run, { statusId: 'FjrCancelled' })
             continue
         }
@@ -230,7 +230,7 @@ function dispatch() {
                 entry.rootCommEventId || entry.communicationEventId
             if (
                 one(F + 'ForumJobItem', {
-                    runId: run.runId,
+                    forumJobRunId: run.forumJobRunId,
                     itemId: rootCommEventId,
                 })?.statusId === 'FjiFailed'
             ) {
@@ -243,7 +243,7 @@ function dispatch() {
                     .throwOnError(true)
                     .name('mantle.forum.TrackingServices.convert#Root')
                     .parameters({
-                        runId: run.runId,
+                        runId: run.forumJobRunId,
                         rootCommEventId: rootCommEventId,
                     })
                     .requireNewTransaction(true)
@@ -260,7 +260,7 @@ function dispatch() {
                         String(error?.message || error).split('\n')[0],
                 )
                 failed.push(rootCommEventId)
-                const key = { runId: run.runId, itemId: rootCommEventId },
+                const key = { forumJobRunId: run.forumJobRunId, itemId: rootCommEventId },
                     item = one(F + 'ForumJobItem', key)
                 item
                     ? update(item, {

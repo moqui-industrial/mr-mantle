@@ -93,7 +93,7 @@ feature("a group's avatar is its Owner's image, served to who sees the group and
         ec.resource.getLocationReference(location).putText("not really an image")
         const image = attachmentId =>
             lib.make("mantle.forum.ForumAttachment", {
-                attachmentId,
+                forumAttachmentId: attachmentId,
                 siteId: SITE,
                 purposeCode: "avatar",
                 ownerPartyId: "SRS_OWNER",
@@ -106,7 +106,7 @@ feature("a group's avatar is its Owner's image, served to who sees the group and
             })
         image("SRS_AVATAR")
         image("SRS_LOOSE")
-        const revision = Number(lib.row("mantle.smithy.SmithyGroup", {groupId: closed}).revision)
+        const revision = Number(lib.row("mantle.smithy.SmithyGroup", {smithyGroupId: closed}).revision)
         const read = (username, attachmentId) => op(username, "getAttachment", {attachmentId})
         return {
             saved: op("SRS_OWNER", "updateGroup", {groupId: closed, avatarId: "SRS_AVATAR", expectedRevision: revision}),
@@ -128,7 +128,7 @@ feature("a group's avatar is its Owner's image, served to who sees the group and
 
 feature("a repository is no wider than its group, and a narrower group narrows what is in it", {
     when() {
-        const groupRevision = groupId => Number(lib.row("mantle.smithy.SmithyGroup", {groupId}).revision)
+        const groupRevision = groupId => Number(lib.row("mantle.smithy.SmithyGroup", {smithyGroupId: groupId}).revision)
         const narrow = (username, groupId, visibility) =>
             op(username, "updateGroup", {groupId, visibility, expectedRevision: groupRevision(groupId)})
         const set = (username, repositoryId, visibility) =>

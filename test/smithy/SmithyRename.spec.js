@@ -14,7 +14,7 @@ const resolve = (path, username = "SRN_OWNER") => {
     return found.kind + " " + (found.canonicalPath || found.redirectPath || "")
 }
 const revision = repositoryId => Number(lib.row("mantle.smithy.SmithyRepository", {repositoryId}).revision)
-const groupRevision = groupId => Number(lib.row("mantle.smithy.SmithyGroup", {groupId}).revision)
+const groupRevision = groupId => Number(lib.row("mantle.smithy.SmithyGroup", {smithyGroupId: groupId}).revision)
 const gitPath = repositoryId => lib.row("moqui.resource.GitRepository", {repositoryId}).repositoryPath
 const group = (pathSegment, more = {}) =>
     lib.createGroup(lib.OPERATOR, {siteId: SITE, pathSegment, visibility: "public", ...more}).groupId
@@ -88,7 +88,7 @@ feature("a renamed group takes its subgroups and repositories with it, and its o
             maintainer,
             renamed,
             handle: rename("SRN_OWNER", "srnother"),
-            subgroup: lib.row("mantle.smithy.SmithyGroup", {groupId: ids.sub}).groupPath,
+            subgroup: lib.row("mantle.smithy.SmithyGroup", {smithyGroupId: ids.sub}).groupPath,
             repositories: [gitPath(ids.code), gitPath(ids.deep)],
             oldGroup: resolve("srngroup"),
             oldSubgroup: resolve("srngroup/tools"),
@@ -215,7 +215,7 @@ feature("a repository moves into its Owner's namespace by the site's policy, wit
         const size = take()
         account({maxRepositoryBytes: null})
         // its issues are tasks of the project its group shares
-        lib.set("mantle.smithy.SmithyGroup", {groupId: ids.sub}, {workEffortId: "SRN_PROJECT"})
+        lib.set("mantle.smithy.SmithyGroup", {smithyGroupId: ids.sub}, {workEffortId: "SRN_PROJECT"})
         lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.deep}, {workEffortId: "SRN_PROJECT"})
         const shared = take()
         lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.deep}, {workEffortId: null})

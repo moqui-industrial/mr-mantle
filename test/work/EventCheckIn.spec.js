@@ -57,7 +57,7 @@ function offer(name, startMs) {
         publishedDate: new Date()
     })
     make("mantle.work.registration.EventTicketType", {
-        ticketTypeId: eventRegistrationOfferId + "_T",
+        eventTicketTypeId: eventRegistrationOfferId + "_T",
         eventRegistrationOfferId,
         ticketName: "Standard",
         priceSourceEnumId: "EtpFree",
@@ -73,9 +73,9 @@ function place(name, of, statusId = null) {
     make("mantle.party.Person", {partyId, firstName: name, lastName: "Doorspec"})
     const registrationId = prefix + "_R_" + name.toUpperCase()
     make(R, {
-        registrationId,
+        eventRegistrationId: registrationId,
         eventRegistrationOfferId: of.eventRegistrationOfferId,
-        ticketTypeId: of.ticketTypeId,
+        eventTicketTypeId: of.ticketTypeId,
         attendeePartyId: partyId,
         buyerPartyId: partyId,
         statusId: "EvrConfirmed",
@@ -85,7 +85,7 @@ function place(name, of, statusId = null) {
     const places = ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrationPlaces.js")
     codes[name] = ec.transaction.runRequireNew(null, "Spec entry code", () => places.issueCode(registrationId)).code
     // the state set straight (no transition from confirmed leads there), the code kept, so the door sees why it is refused
-    if (statusId) ec.entity.find(R).condition("registrationId", registrationId).disableAuthz().updateAll({statusId})
+    if (statusId) ec.entity.find(R).condition("eventRegistrationId", registrationId).disableAuthz().updateAll({statusId})
     ids[name] = registrationId
     return registrationId
 }
@@ -109,9 +109,9 @@ function promoted(fn) {
         )
     }
 }
-const attendances = registrationId => rows(ATTENDANCE, {registrationId})
+const attendances = registrationId => rows(ATTENDANCE, {eventRegistrationId: registrationId})
 const actions = registrationId =>
-    rows("mantle.work.registration.EventRegistrationAction", {registrationId, actionEnumId: "EraCheckedIn"}).length
+    rows("mantle.work.registration.EventRegistrationAction", {eventRegistrationId: registrationId, actionEnumId: "EraCheckedIn"}).length
 // a call at the door tablet: its request, with its cookie, to the spec's screen the route group admits
 function atDoor(op, parameters = {}) {
     const rendered = ec.screen
@@ -258,7 +258,7 @@ feature("an entry code checks a confirmed place in once and a second scan answer
         // a substitution revokes the old attendee's code
         const corrected = as(users.manager, E + "correct#Registration", {
             registrationId: ids.Gus,
-            expectedRevision: row(R, {registrationId: ids.Gus}).lastUpdatedStamp,
+            expectedRevision: row(R, {eventRegistrationId: ids.Gus}).lastUpdatedStamp,
             attendeeName: "Gus Newcomer",
             reason: "Gus sent a colleague"
         })
@@ -335,7 +335,7 @@ feature("staff find an attendee by name and check them in with a reason; an over
             waitlistedOverride,
             attendance,
             ivyAttendance: attendances(ids.Ivy)[0],
-            cleo: row(R, {registrationId: ids.Cleo}),
+            cleo: row(R, {eventRegistrationId: ids.Cleo}),
             reader: as(users.reader, E + "preview#CheckIn", {eventRegistrationOfferId: door, entryCode: codes.Finn}),
             other: as(users.managerB, E + "checkIn#Registration", {eventRegistrationOfferId: door, entryCode: codes.Finn}),
             outside: as(users.checkin, E + "checkIn#Registration", {eventRegistrationOfferId: door, entryCode: codes.Finn}),
@@ -390,7 +390,7 @@ feature("at the door tablet a code checks in with the attendee as a first name a
         r.entered.error == "" && r.entered.checkedIn && !r.entered.repeated
         r.entered.decision.attendeeText == "Finn D." && r.entered.decision.stateText == null
         r.repeat.error == "" && r.repeat.repeated && r.repeat.decision.attendance.byText == null
-        r.finn.length == 1 && r.finn[0].deviceId == state.deviceId && r.finn[0].checkInByUserId == state.display
+        r.finn.length == 1 && r.finn[0].deviceCredentialId == state.deviceId && r.finn[0].checkInByUserId == state.display
         code(r.lookup) == "PERMISSION_DENIED"
         code(r.byId) == "PERMISSION_DENIED"
         code(r.otherOccurrence) == "RECORD_UNAVAILABLE"

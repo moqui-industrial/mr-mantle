@@ -146,7 +146,7 @@ function pathHeld(siteId, path, partyId, own = {}) {
         const mine =
             moved.redirectKindEnumId === "SrkAccount"
                 ? !!partyId && moved.partyId === partyId
-                : !!moved.groupId && (moved.groupId === own.groupId || ownsGroup(moved.groupId, partyId))
+                : !!moved.smithyGroupId && (moved.smithyGroupId === own.groupId || ownsGroup(moved.smithyGroupId, partyId))
         if (!mine) return true
     }
     if (!oldPath.includes("/")) return false
@@ -158,7 +158,7 @@ function pathHeld(siteId, path, partyId, own = {}) {
     const repo = one(M + "SmithyRepository", {repositoryId: renamed.repositoryId})
     if (!repo || repo.siteId !== siteId) return true
     if (own.all) return false
-    return !(repo.ownerPartyId ? !!partyId && repo.ownerPartyId === partyId : ownsGroup(repo.groupId, partyId))
+    return !(repo.ownerPartyId ? !!partyId && repo.ownerPartyId === partyId : ownsGroup(repo.smithyGroupId, partyId))
 }
 /* A path that is taken ends the redirect from it; the framework removes a repository's own (set#GitRepositoryPath). */
 function releasePath(siteId, path) {
@@ -174,7 +174,7 @@ function keepRedirect(siteId, oldPath, newPath, target) {
         siteId,
         oldPath,
         redirectKindEnumId: target.groupId ? "SrkGroup" : "SrkAccount",
-        groupId: target.groupId || null,
+        smithyGroupId: target.groupId || null,
         partyId: target.partyId || null,
         createdDate: now()
     })
@@ -207,7 +207,7 @@ function siblingFree(siteId, groupId, ownerPartyId, name) {
         const taken = find(M + "SmithyGroup", {siteId, parentGroupId: groupId, pathSegment: word})
             .condition("statusId", "not-equals", "SmgRefused")
             .count()
-        return taken === 0 && find(M + "SmithyRepository", {siteId, groupId, slug: word}).count() === 0
+        return taken === 0 && find(M + "SmithyRepository", {siteId, smithyGroupId: groupId, slug: word}).count() === 0
     }
     return find(M + "SmithyRepository", {siteId, ownerPartyId, slug: word}).count() === 0
 }
@@ -313,8 +313,8 @@ function groupChain(groupId) {
         let id = groupId
         while (id) {
             const group =
-                chain.length < MAX_GROUP_DEPTH && !chain.some(g => g.groupId === id)
-                    ? one(M + "SmithyGroup", {groupId: id})
+                chain.length < MAX_GROUP_DEPTH && !chain.some(g => g.smithyGroupId === id)
+                    ? one(M + "SmithyGroup", {smithyGroupId: id})
                     : null
             if (!group) return null
             chain.push(group)
@@ -328,7 +328,7 @@ const rowRank = row => (row && active(row) ? RANK[row.roleEnumId] || 0 : 0)
 function groupRank(chain, partyId) {
     let best = [0, null]
     for (const group of chain) {
-        const rank = rowRank(one(M + "SmithyGroupParty", {groupId: group.groupId, partyId}))
+        const rank = rowRank(one(M + "SmithyGroupParty", {smithyGroupId: group.smithyGroupId, partyId}))
         if (rank > best[0]) best = [rank, group]
     }
     return best
@@ -381,9 +381,9 @@ function viewable(access, a, chain, rank, visibility, hidden) {
 }
 /* What an actor holds on a group: {group, chain, rank, canView, visibility (the effective one's order), hidden}. */
 function groupRights(group, a) {
-    return remember("group|" + group.groupId + "|" + (a.partyId || "") + "|" + a.pages, () => {
+    return remember("group|" + group.smithyGroupId + "|" + (a.partyId || "") + "|" + a.pages, () => {
         const access = siteAccess(group.siteId, a)
-        const chain = groupChain(group.groupId)
+        const chain = groupChain(group.smithyGroupId)
         const whole = chain && chain.every(g => g.siteId === group.siteId) ? chain : null
         let rank = 0
         if (whole && a.partyId && !access.suspended) rank = groupRank(whole, a.partyId)[0]
@@ -411,7 +411,7 @@ function groupAvatarVisible(siteId, attachmentId) {
    groups' rows, its personal namespace and its projects' roles, and whether it may be viewed. */
 function repositoryRights(repo, a, depth = 0) {
     const access = siteAccess(repo.siteId, a)
-    const chain = repo.groupId ? groupChain(repo.groupId) : repo.ownerPartyId ? [] : null
+    const chain = repo.smithyGroupId ? groupChain(repo.smithyGroupId) : repo.ownerPartyId ? [] : null
     const whole = chain && chain.every(g => g.siteId === repo.siteId) ? chain : null
     let rank = 0
     if (whole && a.partyId && !access.suspended) {
@@ -462,7 +462,7 @@ function forkCeiling(repositoryId, depth = 0) {
         const parentId = one("moqui.resource.GitRepository", {repositoryId})?.forkOfRepositoryId
         const parent = parentId && depth < 8 ? one(M + "SmithyRepository", {repositoryId: parentId}) : null
         if (!parent) return 1
-        const chain = parent.groupId ? groupChain(parent.groupId) : []
+        const chain = parent.smithyGroupId ? groupChain(parent.smithyGroupId) : []
         return Math.max(
             visibilityRank(parent.visibilityEnumId),
             ...(chain || []).map(g => visibilityRank(g.visibilityEnumId)),
@@ -479,20 +479,20 @@ function forkHidden(repositoryId, depth = 0) {
         const parentId = one("moqui.resource.GitRepository", {repositoryId})?.forkOfRepositoryId
         const parent = parentId && depth < 8 ? one(M + "SmithyRepository", {repositoryId: parentId}) : null
         if (!parent) return false
-        if (parent.hiddenDate || (parent.groupId && (groupChain(parent.groupId) || []).some(g => !!g.hiddenDate))) return true
+        if (parent.hiddenDate || (parent.smithyGroupId && (groupChain(parent.smithyGroupId) || []).some(g => !!g.hiddenDate))) return true
         return forkHidden(parentId, depth + 1)
     })
 }
 /* Whether an actor may view a repository of a list, without reading its role rows when it is public in effect. */
 function repositoryViewable(repo, a) {
     if (
-        repo.groupId &&
+        repo.smithyGroupId &&
         !repo.hiddenDate &&
         visibilityRank(repo.visibilityEnumId) === 1 &&
         forkCeiling(repo.repositoryId) === 1 &&
         !forkHidden(repo.repositoryId)
     ) {
-        const group = one(M + "SmithyGroup", {groupId: repo.groupId})
+        const group = one(M + "SmithyGroup", {smithyGroupId: repo.smithyGroupId})
         const rights = group && group.siteId === repo.siteId ? groupRights(group, a) : null
         if (rights && rights.canView && rights.visibility === 1 && !rights.hidden) return true
     }
@@ -555,7 +555,7 @@ function maintainerUserIds(repositoryId, exclude = []) {
         for (const row of rows(entity, key, 200)) if ((RANK[row.roleEnumId] || 0) >= RANK.SmrMaintainer) parties.add(row.partyId)
     }
     holders(M + "SmithyRepositoryParty", {repositoryId})
-    for (const group of (repo.groupId && groupChain(repo.groupId)) || []) holders(M + "SmithyGroupParty", {groupId: group.groupId})
+    for (const group of (repo.smithyGroupId && groupChain(repo.smithyGroupId)) || []) holders(M + "SmithyGroupParty", {smithyGroupId: group.smithyGroupId})
     const userIds = []
     for (const partyId of Array.from(parties).slice(0, 200))
         for (const account of rows("moqui.security.UserAccount", {partyId}, 5))
@@ -566,7 +566,7 @@ function maintainerUserIds(repositoryId, exclude = []) {
 /* A group of a site as the caller holds it, or Not Found. */
 function group(groupId, siteId) {
     site(siteId)
-    const row = typeof groupId === "string" && groupId ? one(M + "SmithyGroup", {groupId}) : null
+    const row = typeof groupId === "string" && groupId ? one(M + "SmithyGroup", {smithyGroupId: groupId}) : null
     if (!row || row.siteId !== siteId) missing()
     const r = groupRights(row, actor())
     if (!r.canView) missing()
@@ -626,7 +626,7 @@ function makeScopeCategory(siteId, name, parentContactListId) {
 /* ensure#GroupCategory: a group's category, made on first need under its parent group's (a top-level group's has no
    parent). The group's row is locked, so two first needs make one. */
 function ensureGroupCategory(groupId) {
-    const group = one(M + "SmithyGroup", {groupId}, true)
+    const group = one(M + "SmithyGroup", {smithyGroupId: groupId}, true)
     if (!group) missing()
     if (group.contactListId) return group.contactListId
     const parent = group.parentGroupId ? ensureGroupCategory(group.parentGroupId) : null
@@ -646,13 +646,13 @@ function ensureAccountCategory(siteId) {
 }
 /* The scope category of a repository's conversations: its own, else its group's, else the site's account category. */
 const scopeCategory = repo =>
-    repo.contactListId || (repo.groupId ? ensureGroupCategory(repo.groupId) : ensureAccountCategory(repo.siteId))
+    repo.contactListId || (repo.smithyGroupId ? ensureGroupCategory(repo.smithyGroupId) : ensureAccountCategory(repo.siteId))
 // ===== Report and Hide (§12.3) =====
 /* The scope whose moderators decide a report on a repository or a group, and where its hiding is logged: the category of
    the group above it. None (the site's staff alone) for a top-level group and for a personal repository: a target's own
    Owners do not decide a report on it. */
 const scopeAbove = (kind, row) => {
-    const groupId = kind === "group" ? row.parentGroupId : row.groupId
+    const groupId = kind === "group" ? row.parentGroupId : row.smithyGroupId
     return groupId ? ensureGroupCategory(groupId) : null
 }
 /* Who may hide a repository or a group (design §12.3): the site's staff (owners, moderators, and an operator on a page)
@@ -671,14 +671,16 @@ function mayHide(kind, r, a) {
 function decidesReport(kind, row, r, a) {
     if (r.access.staff) return true
     if (!r.canView || !a.partyId || r.access.suspended || r.rank >= RANK.SmrOwner) return false
-    const groupId = kind === "group" ? row.parentGroupId : row.groupId
-    const scope = groupId ? one(M + "SmithyGroup", {groupId})?.contactListId : null
+    const groupId = kind === "group" ? row.parentGroupId : row.smithyGroupId
+    const scope = groupId ? one(M + "SmithyGroup", {smithyGroupId: groupId})?.contactListId : null
     return !!scope && !!forum.categoryAccess(scope, a.partyId)?.canModerate
 }
 /* The rights an actor holds on a repository or a group by its id and kind, with its row; null for none of the site. */
+/* The key field of a group's or a repository's row (K3: a group's is smithyGroupId). */
+const keyField = kind => (kind === "group" ? "smithyGroupId" : "repositoryId")
 function targetRights(siteId, kind, targetId, a) {
     const entity = kind === "group" ? "SmithyGroup" : kind === "repository" ? "SmithyRepository" : null
-    const row = entity && typeof targetId === "string" && targetId ? one(M + entity, {[kind + "Id"]: targetId}) : null
+    const row = entity && typeof targetId === "string" && targetId ? one(M + entity, {[keyField(kind)]: targetId}) : null
     if (!row || (siteId && row.siteId !== siteId)) return null
     return {row, r: kind === "group" ? groupRights(row, a) : repositoryRights(row, a)}
 }
@@ -697,7 +699,7 @@ function setHidden(kind, row, hidden, a, byStaff, reason) {
         row.siteId,
         scopeAbove(kind, row),
         kind,
-        row[kind + "Id"],
+        row[keyField(kind)],
         hidden ? (byStaff ? "hide-staff" : "hide") : "unhide",
         reason,
         before,
@@ -708,7 +710,7 @@ function setHidden(kind, row, hidden, a, byStaff, reason) {
 /* Whether what is hidden was hidden by the site's staff: by the last hiding in the log. */
 const hiddenByStaff = (kind, row) =>
     Array.from(
-        find(forum.F + "ForumModerationAction", {siteId: row.siteId, targetTypeCode: kind, targetId: row[kind + "Id"]})
+        find(forum.F + "ForumModerationAction", {siteId: row.siteId, targetTypeCode: kind, targetId: row[keyField(kind)]})
             .condition("actionCode", "in", ["hide", "hide-staff"])
             .orderBy("-createdDate")
             .limit(1)
@@ -978,7 +980,7 @@ function resolvePath(siteId, path) {
     const groupRow = one(M + "SmithyGroup", {siteId, groupPath: whole})
     if (groupRow) {
         if (!groupRights(groupRow, a).canView) missing()
-        return answer({kind: "group", groupId: groupRow.groupId, canonicalPath: groupRow.groupPath})
+        return answer({kind: "group", groupId: groupRow.smithyGroupId, canonicalPath: groupRow.groupPath})
     }
     if (lowered.length === 1) {
         const profile = one(S + "PublicSiteProfile", {siteId, handle: whole})
@@ -1005,7 +1007,7 @@ function resolvePath(siteId, path) {
             const profile = one(S + "PublicSiteProfile", {siteId, partyId: moved.partyId})
             if (accountShown(profile, a)) current = profile.handle
         } else {
-            const target = moved.groupId ? one(M + "SmithyGroup", {groupId: moved.groupId}) : null
+            const target = moved.smithyGroupId ? one(M + "SmithyGroup", {smithyGroupId: moved.smithyGroupId}) : null
             if (target && target.siteId === siteId && groupRights(target, a).canView) current = target.groupPath
         }
         if (current) return answer({kind: "redirect", redirectPath: [current].concat(given.slice(length)).join("/")})
@@ -1089,6 +1091,7 @@ function resolvePath(siteId, path) {
     mayHide,
     decidesReport,
     forkHidden,
+    keyField,
     targetRights,
     setHidden,
     hiddenByStaff,

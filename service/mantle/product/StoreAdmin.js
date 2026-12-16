@@ -482,7 +482,7 @@ const sections = {
             [S + "ProductStoreSetting"]: new Map(rows(S + "ProductStoreSetting", {productStoreId: store.productStoreId})
                 .map(row => [row.productStoreSettingId, enumText(row.settingTypeEnumId)])),
             [S + "ProductStoreShippingRate"]: new Map(rows(S + "ProductStoreShippingRate", {productStoreId: store.productStoreId})
-                .map(row => [row.shippingRateId, "Shipping rate " + (row.description || row.shippingRateId)]))
+                .map(row => [row.productStoreShippingRateId, "Shipping rate " + (row.description || row.productStoreShippingRateId)]))
         }
         for (const [changedEntityName, names] of Object.entries(named))
             if (names.size)

@@ -186,7 +186,7 @@ const rulesOf = (organizationPartyId, requestCategoryId, date = now()) =>
         .currentRows(RULE, {organizationPartyId, requestCategoryId}, date)
         .sort((a, b) => (a.sequenceNum ?? 99) - (b.sequenceNum ?? 99) || Number(ms(a.fromDate)) - Number(ms(b.fromDate)))
 const conditionsOf = assignmentRuleId =>
-    rows(CONDITION, {assignmentRuleId}).sort((a, b) => String(a.conditionSeqId).localeCompare(String(b.conditionSeqId)))
+    rows(CONDITION, {assignmentRuleId}).sort((a, b) => String(a.assignmentConditionSeqId).localeCompare(String(b.assignmentConditionSeqId)))
 // The band of a priority (CasePriorityBand: enumCode its first priority, optionValue its last).
 function bandOf(priority) {
     if (priority == null || priority === "") return null
@@ -422,16 +422,16 @@ const reasonTexts = {
     AT_MAX_LOAD: "At their most open cases",
     OUTSIDE_HOURS: "Outside their working hours"
 }
-const rootOf = rule => rule.rootRuleId || rule.assignmentRuleId
+const rootOf = rule => rule.rootAssignmentRuleId || rule.assignmentRuleId
 const cursorOf = (rule, lock = false) => {
-    const query = find(CURSOR, {rootRuleId: rootOf(rule)})
+    const query = find(CURSOR, {rootAssignmentRuleId: rootOf(rule)})
     return (lock ? query.forUpdate(true) : query).one()
 }
 // The rule's cursor, locked for the assignment (made when missing: a rule loaded as data).
 function lockedCursor(rule) {
     let cursor = cursorOf(rule, true)
     if (!cursor) {
-        call("create#" + CURSOR, {rootRuleId: rootOf(rule), assignedCount: 0})
+        call("create#" + CURSOR, {rootAssignmentRuleId: rootOf(rule), assignedCount: 0})
         cursor = cursorOf(rule, true)
     }
     return cursor
@@ -625,7 +625,7 @@ function conditionsAfter(p, existing, organizationPartyId) {
     const list = existing ? conditionsOf(existing.assignmentRuleId).map(row => lib.map(row)) : []
     const action = text(p.conditionAction)
     if (!action) return list.map(row => checkCondition(row, organizationPartyId))
-    const index = list.findIndex(row => row.conditionSeqId === p.conditionSeqId)
+    const index = list.findIndex(row => row.assignmentConditionSeqId === p.conditionSeqId)
     if (action === "remove") {
         if (index < 0) denied("CONDITION_UNKNOWN", "The rule has no condition " + (p.conditionSeqId || ""))
         list.splice(index, 1)
@@ -704,29 +704,29 @@ function saveRule(p) {
         assignmentRuleId = call(
             "create#" + RULE,
             Object.assign(
-                {organizationPartyId, previousRuleId: existing?.assignmentRuleId || null, fromDate, thruDate: null},
+                {organizationPartyId, previousAssignmentRuleId: existing?.assignmentRuleId || null, fromDate, thruDate: null},
                 fields
             )
         ).assignmentRuleId
-        call("update#" + RULE, {assignmentRuleId, rootRuleId: existing ? rootOf(existing) : assignmentRuleId})
+        call("update#" + RULE, {assignmentRuleId, rootAssignmentRuleId: existing ? rootOf(existing) : assignmentRuleId})
     }
     conditions.forEach((row, index) =>
         call("create#" + CONDITION, {
             assignmentRuleId,
-            conditionSeqId: String(index + 1).padStart(2, "0"),
+            assignmentConditionSeqId: String(index + 1).padStart(2, "0"),
             fieldEnumId: row.fieldEnumId,
             operatorEnumId: row.operatorEnumId,
             conditionValue: row.conditionValue
         })
     )
-    const replaces = editDraft ? existing.previousRuleId : existing?.assignmentRuleId
+    const replaces = editDraft ? existing.previousAssignmentRuleId : existing?.assignmentRuleId
     if (!draft && replaces) {
         const replaced = one(RULE, {assignmentRuleId: replaces})
         if (replaced?.fromDate && (!replaced.thruDate || Number(ms(replaced.thruDate)) > Number(ms(fromDate))))
             endRule(replaced, fromDate)
     }
     const root = one(RULE, {assignmentRuleId})
-    if (!one(CURSOR, {rootRuleId: rootOf(root)})) call("create#" + CURSOR, {rootRuleId: rootOf(root), assignedCount: 0})
+    if (!one(CURSOR, {rootAssignmentRuleId: rootOf(root)})) call("create#" + CURSOR, {rootAssignmentRuleId: rootOf(root), assignedCount: 0})
     return {assignmentRuleId}
 }
 
@@ -751,7 +751,7 @@ function saveParticipation(p, teamPartyId, organizationPartyId) {
     }
     const participationId = cases().startRow(
         PARTICIPATION,
-        "participationId",
+        "serviceTeamParticipationId",
         {teamPartyId, partyId: p.partyId},
         {
             assignmentEligible: yn(value("assignmentEligible", "Y"), "Y"),

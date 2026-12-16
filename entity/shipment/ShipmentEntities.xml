@@ -708,7 +708,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="ShipmentPickException" package="mantle.shipment" cache="never">
         <description>A short pick: the quantity a picker did not find for a shipment source line, where and why, how it is to
             be resolved and the recount it opened (a PhysicalInventory of source CntSrcShortPick).</description>
-        <field name="exceptionId" type="id" is-pk="true"/>
+        <field name="shipmentPickExceptionId" type="id" is-pk="true"/>
         <field name="shipmentItemSourceId" type="id" not-null="true"/>
         <field name="shipmentId" type="id" not-null="true"/>
         <field name="productId" type="id"/>

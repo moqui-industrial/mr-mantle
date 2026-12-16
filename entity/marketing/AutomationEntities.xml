@@ -36,7 +36,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="contactListId" type="id" enable-audit-log="update"><description>The topic: the Marketing list whose accepted
             members, with its purpose's consent, a send step may reach</description></field>
         <field name="purposeEnumId" type="id"/>
-        <field name="sendingProfileId" type="id" enable-audit-log="update"/>
+        <field name="messageSendingProfileId" type="id" enable-audit-log="update"/>
         <field name="triggerEnumId" type="id" enable-audit-log="update"/>
         <field name="triggerSegmentId" type="id" enable-audit-log="update"><description>The segment whose newly matched members are
             enrolled (trigger AtrSegment)</description></field>
@@ -128,7 +128,7 @@ along with this software (see the LICENSE.md file). If not, see
         keep their local time in the rule's zone) or Condition (a segment the participant must match: else the next send step is
         skipped or the enrollment ends). No loop or jump. -->
     <entity entity-name="MarketingAutomationStep" package="mantle.marketing.automation" cache="never">
-        <field name="automationStepId" type="id" is-pk="true"/>
+        <field name="marketingAutomationStepId" type="id" is-pk="true"/>
         <field name="marketingAutomationId" type="id"/>
         <field name="sequenceNum" type="number-integer"/>
         <field name="stepKindEnumId" type="id"/>
@@ -253,7 +253,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="automationStepExecutionId" type="id" is-pk="true"/>
         <field name="automationEnrollmentId" type="id"/>
         <field name="marketingAutomationId" type="id"><description>The enrollment's automation, for its counts</description></field>
-        <field name="automationStepId" type="id"/>
+        <field name="marketingAutomationStepId" type="id"/>
         <field name="sequenceNum" type="number-integer"/>
         <field name="stepKindEnumId" type="id"/>
         <field name="outcomeEnumId" type="id"/>
@@ -268,8 +268,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="AutomationStepOutcome" related="moqui.basic.Enumeration"><key-map field-name="outcomeEnumId"/></relationship>
         <relationship type="one" related="mantle.marketing.campaign.CampaignRecipient"/>
         <relationship type="one" title="Delivery" related="mantle.party.MessageDelivery">
-            <key-map field-name="messageDeliveryId" related="deliveryId"/></relationship>
-        <index name="MKT_AUTO_EXEC_KEY" unique="true"><index-field name="automationEnrollmentId"/><index-field name="automationStepId"/></index>
+            <key-map field-name="messageDeliveryId" related="messageDeliveryId"/></relationship>
+        <index name="MKT_AUTO_EXEC_KEY" unique="true"><index-field name="automationEnrollmentId"/><index-field name="marketingAutomationStepId"/></index>
         <index name="MKT_AUTO_EXEC_OUTCOME"><index-field name="marketingAutomationId"/><index-field name="outcomeEnumId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Automation step outcome" enumTypeId="AutomationStepOutcome"/>

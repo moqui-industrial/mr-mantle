@@ -184,7 +184,9 @@ along with this software (see the LICENSE.md file). If not, see
                         disable-authz="true">
                     <econdition field-name="acctgTransTemplateId" from="recordValue.acctgTransTemplateId"/>
                 </entity-find>
-                <set field="lines" from="Array.from(templateEntries).map(policy.display)"/>
+                <!-- a line answers its key as entrySeqId, the parameter store#TemplateLine and delete#TemplateLine take -->
+                <set field="lines" from="Array.from(templateEntries).map((entry) =&gt; Object.assign(policy.display(entry),
+                        {entrySeqId: entry.templateEntrySeqId}))"/>
             </if>
         </actions>
     </service>

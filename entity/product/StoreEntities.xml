@@ -684,7 +684,7 @@ along with this software (see the LICENSE.md file). If not, see
             the lowest priority number wins; rules of the same priority whose zone, method, bands and dates overlap are refused.
             A store with a rule in effect now or later is rated by its rules: no matching rule means no delivery, never free
             shipping; a store with none keeps Mantle's local default. A change ends the rule and starts its successor.</description>
-        <field name="shippingRateId" type="id" is-pk="true"/>
+        <field name="productStoreShippingRateId" type="id" is-pk="true"/>
         <field name="productStoreId" type="id" enable-audit-log="true"/>
         <field name="geoId" type="id" enable-audit-log="true"><description>The destination zone.</description></field>
         <field name="carrierPartyId" type="id" enable-audit-log="true"><description>Empty for any carrier.</description></field>
@@ -700,7 +700,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="description" type="text-medium"/>
-        <field name="previousRateId" type="id"><description>The rule this one replaced from its start.</description></field>
+        <field name="previousProductStoreShippingRateId" type="id"><description>The rule this one replaced from its start.</description></field>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
@@ -752,7 +752,7 @@ along with this software (see the LICENSE.md file). If not, see
       refund or return) with the marker of each step done (the invoice, the capture and finalization, the part's completion,
       the grants), the tries and the last safe failure. One row per order line; a retry resumes at the first step not
       done, so no second invoice, capture or grant is made.</description>
-    <field name="fulfillmentId" type="id" is-pk="true"/>
+    <field name="storeItemFulfillmentId" type="id" is-pk="true"/>
     <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
     <field name="orderId" type="id" create-only="true"/>
     <field name="orderItemSeqId" type="id"/>
@@ -783,7 +783,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="StoreItemFulfillmentStep" related="moqui.basic.Enumeration">
       <key-map field-name="stepEnumId" related="enumId"/>
     </relationship>
-    <index name="ST_ITEM_FULFILLMENT_ORG"><index-field name="organizationPartyId"/><index-field name="fulfillmentId"/></index>
+    <index name="ST_ITEM_FULFILLMENT_ORG"><index-field name="organizationPartyId"/><index-field name="storeItemFulfillmentId"/></index>
     <index name="STORE_FULFILL_ITEM" unique="true">
       <index-field name="orderId"/>
       <index-field name="orderItemSeqId"/>
@@ -809,9 +809,9 @@ along with this software (see the LICENSE.md file). If not, see
       reason (StoreDownloadRevokeReason: a refund, a return's settlement, a chargeback, staff), and the use count. The file's
       location is read from the ProductContent at each download and never kept or answered here. It follows its
       recipient through merge#Parties.</description>
-    <field name="downloadGrantId" type="id" is-pk="true"/>
+    <field name="storeDownloadGrantId" type="id" is-pk="true"/>
     <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
-    <field name="fulfillmentId" type="id" create-only="true"/>
+    <field name="storeItemFulfillmentId" type="id" create-only="true"/>
     <field name="orderId" type="id" create-only="true"/>
     <field name="orderItemSeqId" type="id"/>
     <field name="productId" type="id"/>
@@ -839,7 +839,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="StoreDownloadRevokeReason" related="moqui.basic.Enumeration">
       <key-map field-name="revokeReasonEnumId" related="enumId"/>
     </relationship>
-    <index name="ST_DOWNLOAD_GRANT_ORG"><index-field name="organizationPartyId"/><index-field name="downloadGrantId"/></index>
+    <index name="ST_DOWNLOAD_GRANT_ORG"><index-field name="organizationPartyId"/><index-field name="storeDownloadGrantId"/></index>
     <index name="STORE_GRANT_SOURCE" unique="true">
       <index-field name="orderId"/>
       <index-field name="orderItemSeqId"/>
@@ -870,7 +870,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A registered connector a store may be bound through: its message type, the kind of business message it
             carries, its direction and the mapping versions StoreChannels.js implements. Only a registered, enabled connector
             with a handler in StoreChannels.js is offered; disabling one stops its intake (the messages are kept).</description>
-        <field name="connectorId" type="id" is-pk="true"/>
+        <field name="storeChannelConnectorId" type="id" is-pk="true"/>
         <field name="description" type="text-medium"/>
         <field name="systemMessageTypeId" type="id"/>
         <field name="messageKind" type="text-short"><description>The business message (docType): ChannelOrder; EdiX12 for an
@@ -937,7 +937,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="scheduleEnumId"/></relationship>
         <relationship type="one" related="mantle.product.category.ProductCategory" short-alias="category"/>
         <relationship type="one-nofk" title="Active" related="mantle.product.store.ProductStoreFeedBuild" short-alias="activeBuild">
-            <key-map field-name="activeBuildId" related="feedBuildId"/></relationship>
+            <key-map field-name="activeBuildId" related="productStoreFeedBuildId"/></relationship>
         <relationship type="one" related="moqui.basic.Uom" short-alias="currency"><key-map field-name="currencyUomId" related="uomId"/></relationship>
         <index name="PSFEED_SITE_KEY"><index-field name="siteId"/><index-field name="feedKey"/></index>
         <seed-data>
@@ -960,7 +960,7 @@ along with this software (see the LICENSE.md file). If not, see
             generation is the site's publication generation the build read; productIds are its rows' products, which serving
             re-checks against the resolver once the generation has moved on, so a product withdrawn after the build blocks the
             build until a rebuild without it is active.</description>
-        <field name="feedBuildId" type="id" is-pk="true"/>
+        <field name="productStoreFeedBuildId" type="id" is-pk="true"/>
         <field name="productStoreFeedId" type="id"/>
         <field name="productStoreId" type="id"/>
         <field name="siteId" type="id"/>

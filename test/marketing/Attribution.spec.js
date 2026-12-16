@@ -47,7 +47,7 @@ function order(suffix, fields) {
 function event(suffix, fields) {
     make(
         "mantle.marketing.tracking.MarketingTrackingEvent",
-        Object.assign({trackingEventId: prefix + "_EV_" + suffix, organizationPartyId: orgA, siteId: prefix + "_SITE"}, fields)
+        Object.assign({marketingTrackingEventId: prefix + "_EV_" + suffix, organizationPartyId: orgA, siteId: prefix + "_SITE"}, fields)
     )
 }
 const placed = orderId => system(() => run(K + "handle#OrderPlaced", {orderId}))
@@ -248,10 +248,12 @@ feature("one decision per placed order, whatever placed it; no inferred identity
         // the Shop order: its visit's page view (summer) is the most recent eligible event; the scanner's later fetch is no evidence;
         // the second call answers the first decision
         r.shopFirst.outcomeLinkId == r.shopAgain.outcomeLinkId
+        // the answer keeps outcomeLinkId; the row is named for its entity (K3)
+        r.shopFirst.outcomeLinkId == r.decisions.shop[0].marketingOutcomeLinkId
         r.shopCount == 1
         r.decisions.shop[0].marketingCampaignId == ids.summer
         r.decisions.shop[0].basisEnumId == "MobTrackingEvent"
-        r.decisions.shop[0].trackingEventId == prefix + "_EV_K1VISIT"
+        r.decisions.shop[0].marketingTrackingEventId == prefix + "_EV_K1VISIT"
         r.decisions.shop[0].evidenceDate != null
         r.native.length == 1 && r.native[0].trackingCodeId == prefix + "_L2" && r.native[0].isBillable == "N"
         r.status == "OrderPlaced"
@@ -261,7 +263,7 @@ feature("one decision per placed order, whatever placed it; no inferred identity
         r.nativeQuote == 0
         // a direct order by a consenting recipient's own click; a recipient who does not allow tracking now is unattributed
         r.decisions.direct[0].marketingCampaignId == ids.spring
-        r.decisions.direct[0].trackingEventId == prefix + "_EV_ANN"
+        r.decisions.direct[0].marketingTrackingEventId == prefix + "_EV_ANN"
         r.decisions.refused[0].marketingCampaignId == null
         r.decisions.refused[0].basisEnumId == "MobNone"
         // a ticket: its visit's only event is past its link's one-day lifetime
@@ -325,7 +327,7 @@ feature("a later link edit changes no decision; a staff correction is a successo
         )
         r.again = placed(ids.shop)
         r.kept = current(ids.shop)[0]
-        const decided = r.kept.outcomeLinkId
+        const decided = r.kept.marketingOutcomeLinkId
         const fields = {orderId: ids.shop, expectedOutcomeLinkId: decided, marketingCampaignId: ids.spring}
         r.analyst = as(users.analyst, K + "correct#OrderAttribution", Object.assign({reason: "The poster drove it"}, fields))
         r.otherAdmin = as(users.adminB, K + "correct#OrderAttribution", Object.assign({reason: "The poster drove it"}, fields))
@@ -351,9 +353,9 @@ feature("a later link edit changes no decision; a staff correction is a successo
         r.corrected.refusal == "" && r.corrected.changed == true
         code(r.stale) == "STALE_REVISION"
         // the old decision ended and named its successor; the successor keeps the user and the reason
-        const old = r.chain.find(link => link.outcomeLinkId == r.decided)
+        const old = r.chain.find(link => link.marketingOutcomeLinkId == r.decided)
         old.thruDate != null && old.supersededByLinkId == r.corrected.outcomeLinkId
-        const next = r.chain.find(link => link.outcomeLinkId == r.corrected.outcomeLinkId)
+        const next = r.chain.find(link => link.marketingOutcomeLinkId == r.corrected.outcomeLinkId)
         next.basisEnumId == "MobStaff" && next.reason == "The poster drove it" && next.decidedByUserId == users.admin
         next.marketingCampaignId == ids.spring && next.thruDate == null
     }
@@ -421,7 +423,7 @@ feature("follow-up 4: a checkout's visitor key is kept as its digest only where 
         r.policy.eve == null
         // the order with no visit is attributed by the key's digest it kept; a withdrawn customer's and an unknown key's are not
         r.remote.length == 1 && r.remote[0].basisEnumId == "MobTrackingEvent"
-        r.remote[0].trackingEventId == prefix + "_EV_FU4" && r.remote[0].marketingCampaignId == ids.spring
+        r.remote[0].marketingTrackingEventId == prefix + "_EV_FU4" && r.remote[0].marketingCampaignId == ids.spring
         r.native.length == 1 && r.native[0].trackingCodeId == prefix + "_L1"
         r.remoteEve.length == 1 && r.remoteEve[0].basisEnumId == "MobNone"
         r.remoteOther.length == 1 && r.remoteOther[0].basisEnumId == "MobNone"

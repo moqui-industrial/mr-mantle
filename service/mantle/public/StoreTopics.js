@@ -326,7 +326,7 @@ function applyAll(checkout, ids, mode, sourceEnumId, evidenceText, requirePendin
             }).outcome
         } catch (error) {
             ec.logger.error(
-                "Checkout " + checkout.checkoutId + " opt-in " + optInId + " not applied: " + String(error.message).split("\n")[0]
+                "Checkout " + checkout.storeCheckoutId + " opt-in " + optInId + " not applied: " + String(error.message).split("\n")[0]
             )
             outcome[optInId] = "failed"
         }
@@ -363,7 +363,7 @@ function recordCheckout(checkout) {
         )
     }
     call("update#" + C, {
-        checkoutId: checkout.checkoutId,
+        storeCheckoutId: checkout.storeCheckoutId,
         optInsJson: JSON.stringify({chosen, outcome, recordedDate: ms(ec.user.nowTimestamp)}),
         optInPending: Object.values(outcome).includes("pending") ? "Y" : "N"
     })
@@ -378,7 +378,7 @@ function confirmCheckout(checkout, sourceEnumId, how) {
     for (const optInId of waiting)
         Object.assign(outcome, applyAll(checkout, [optInId], "grant", sourceEnumId, evidenceOf(checkout, optInId, how), true))
     call("update#" + C, {
-        checkoutId: checkout.checkoutId,
+        storeCheckoutId: checkout.storeCheckoutId,
         optInsJson: JSON.stringify(Object.assign({}, state, {outcome, confirmedDate: ms(ec.user.nowTimestamp)})),
         optInPending: Object.values(outcome).includes("pending") ? "Y" : "N"
     })
@@ -411,11 +411,11 @@ function confirmVerified(productStoreId, partyId, email) {
 function makeConfirmLink(p) {
     const checkout = text(p.orderId) ? one(C, {orderId: text(p.orderId), statusId: "ScoCompleted"}) : null
     if (!ownership.owned(checkout) || checkout.optInPending !== "Y") return {}
-    const code = checkout.checkoutId + "." + ec.user.randomString(32)
+    const code = checkout.storeCheckoutId + "." + ec.user.randomString(32)
     const confirmUrl = publicApps().pageUrl(checkout.siteId, "account", "/EmailPreferences?confirmToken=" + encodeURIComponent(code))
     if (!confirmUrl) return {}
     call("update#" + C, {
-        checkoutId: checkout.checkoutId,
+        storeCheckoutId: checkout.storeCheckoutId,
         optInCodeDigest: ec.user.singleUseCodeHash(code),
         optInCodeDate: ec.user.nowTimestamp
     })
@@ -430,7 +430,7 @@ function checkoutOfCode(siteId, code) {
     const value = text(code)
     const match = /^([A-Za-z0-9_-]{1,40})\.([A-Za-z0-9_-]{16,128})$/.exec(value)
     if (!match) return null
-    const checkout = one(C, {checkoutId: match[1]})
+    const checkout = one(C, {storeCheckoutId: match[1]})
     if (!ownership.owned(checkout) || checkout.siteId !== siteId || !checkout.optInCodeDigest) return null
     if (checkout.optInCodeDigest !== ec.user.singleUseCodeHash(value)) return null
     if (ms(ec.user.nowTimestamp) - (ms(checkout.optInCodeDate) ?? 0) > limits.confirmDays * 86400000) return null
@@ -460,7 +460,7 @@ function confirmByCode(siteId, code) {
     const checkout = checkoutOfCode(siteId, code)
     if (!checkout) return null
     if (checkout.optInPending === "Y") confirmCheckout(checkout, "PcsEmailLink", "confirmed by the order receipt's link")
-    return one(C, {checkoutId: checkout.checkoutId})
+    return one(C, {storeCheckoutId: checkout.storeCheckoutId})
 }
 
 const operations = {applyOptIn, makeConfirmLink}

@@ -58,9 +58,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="recordedByUserId" type="id"/>
         <field name="recordedDate" type="date-time"/>
         <!-- P30: a kiosk punch's device (moqui.security.DeviceCredential) and the badge the worker proved themselves by -->
-        <field name="deviceId" type="id"><description>The registered shared device a kiosk punch was recorded at</description></field>
+        <field name="deviceCredentialId" type="id"><description>The registered shared device a kiosk punch was recorded at</description></field>
         <field name="kioskBadgeId" type="id"><description>The badge a kiosk punch's worker was identified by</description></field>
         <relationship type="one-nofk" related="mantle.humanres.attendance.AttendanceDay" short-alias="day"/>
+        <relationship type="one-nofk" related="moqui.security.DeviceCredential" short-alias="device"/>
         <relationship type="one" title="AttendanceDirection" related="moqui.basic.Enumeration" short-alias="direction">
             <key-map field-name="directionEnumId" related="enumId"/></relationship>
         <relationship type="one" title="AttendanceSource" related="moqui.basic.Enumeration" short-alias="source">
@@ -273,20 +274,22 @@ along with this software (see the LICENSE.md file). If not, see
             growing pause, and a burst of them tells the employer's HR. Pruned after 90 days (KioskIdentity's prune#KioskAttempts
             job).</description>
         <field name="kioskAttemptId" type="id" is-pk="true"/>
-        <field name="deviceId" type="id"/>
+        <field name="deviceCredentialId" type="id"/>
         <field name="kioskBadgeId" type="id"/>
         <field name="attemptDate" type="date-time"/>
         <field name="reasonCode" type="text-short"/>
-        <index name="KIOSK_ATTEMPT_DEVICE"><index-field name="deviceId"/><index-field name="attemptDate"/></index>
+        <relationship type="one-nofk" related="moqui.security.DeviceCredential" short-alias="device"/>
+        <index name="KIOSK_ATTEMPT_DEVICE"><index-field name="deviceCredentialId"/><index-field name="attemptDate"/></index>
         <index name="KIOSK_ATTEMPT_DATE"><index-field name="attemptDate"/></index>
         <index name="KIOSK_ATTEMPT_BADGE"><index-field name="kioskBadgeId"/><index-field name="attemptDate"/></index>
     </entity>
 
     <entity entity-name="KioskDeviceNotice" package="mantle.humanres.attendance" cache="never">
         <description>When a clocking device's burst of refused proofs was last told to its employer's HR, so it is told at most once
-            an hour (KioskIdentity.js).</description>
-        <field name="deviceId" type="id" is-pk="true"/>
+            an hour (KioskIdentity.js). An extension of the registered device (moqui.security.DeviceCredential), keyed by its key.</description>
+        <field name="deviceCredentialId" type="id" is-pk="true"/>
         <field name="lastNoticeDate" type="date-time"/>
         <field name="lastRefusalCount" type="number-integer"/>
+        <relationship type="one-nofk" related="moqui.security.DeviceCredential"/>
     </entity>
 </entities>

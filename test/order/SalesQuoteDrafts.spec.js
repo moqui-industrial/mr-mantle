@@ -15,7 +15,12 @@ const service = "mantle.order.SalesQuoteServices."
 const users = {}
 const teams = {}
 const accounts = {}
-const products = {priced: prefix + "_PRICED", unpriced: prefix + "_UNPRICED", listed: prefix + "_LISTED"}
+const products = {
+    priced: prefix + "_PRICED",
+    unpriced: prefix + "_UNPRICED",
+    listed: prefix + "_LISTED",
+    volume: prefix + "_VOLUME"
+}
 const quotes = {}
 
 const make = (entity, values) => call("create#" + entity, values)
@@ -493,6 +498,71 @@ feature("a line priced by the seller's published list whose rule is based on ano
         added.refused == ""
         line.priceSource == "price-list"
         toDecimal(line.unitAmount).eq(toDecimal("55"))
+    }
+})
+
+// K3: a line keeps the list and the rule that priced it (OrderItem.productPriceListId, productPriceRuleId); a quantity change
+// across a break reprices it with the other rule, and the line's rows say so
+feature("a line repriced across a quantity break keeps the list and the rule that price it now", {
+    when() {
+        const S = "mantle.product.PriceServices."
+        const listed = system(() => {
+            const priceListId = call(S + "store#ProductPriceList", {
+                listName: "Quotes volume",
+                organizationPartyId: orgA,
+                direction: "sales",
+                priceUomId: "USD",
+                priority: 5,
+                fromDate: 0,
+                changeReason: "Spec list"
+            }).priceListId
+            const rule = (sequenceNum, values) =>
+                call(
+                    S + "store#ProductPriceRule",
+                    Object.assign(
+                        {
+                            priceListId,
+                            sequenceNum,
+                            selector: "product",
+                            productId: products.volume,
+                            fromDate: 0,
+                            baseType: "fixed",
+                            percentChange: 0,
+                            amountChange: 0,
+                            changeReason: "Spec rule"
+                        },
+                        values
+                    )
+                ).priceRuleId
+            const small = rule(10, {minQuantity: 0, maxQuantity: 10, fixedPrice: 30})
+            const large = rule(20, {minQuantity: 10, fixedPrice: 25})
+            const preview = call(S + "get#ProductPriceListPublication", {priceListId})
+            call(S + "publish#ProductPriceList", {priceListId, publicationToken: preview.publicationToken, changeReason: "Spec"})
+            return {priceListId, small, large}
+        })
+        const added = as(users.rep, "store#QuoteLine", {
+            orderId: quotes.rep,
+            orderRevision: revision(users.rep, quotes.rep),
+            productId: products.volume,
+            quantity: "1"
+        })
+        const row = () => one("mantle.order.OrderItem", {orderId: quotes.rep, orderItemSeqId: added.orderItemSeqId})
+        const before = row()
+        const changed = as(users.rep, "store#QuoteLine", {
+            orderId: quotes.rep,
+            orderRevision: revision(users.rep, quotes.rep),
+            orderItemSeqId: added.orderItemSeqId,
+            quantity: "12"
+        })
+        return {listed, added, before, changed, after: row()}
+    },
+    then({listed, added, before, changed, after}) {
+        added.refused == ""
+        before.productPriceListId == listed.priceListId && before.productPriceRuleId == listed.small
+        toDecimal(before.unitAmount).eq(toDecimal("30"))
+        changed.refused == ""
+        after.productPriceListId == listed.priceListId && after.productPriceRuleId == listed.large
+        toDecimal(after.unitAmount).eq(toDecimal("25"))
     }
 })
 

@@ -682,7 +682,7 @@ feature(
             x.issuanceAfter.productionMaterialLineId === x.rm1After.productionRunLineId
             n(x.issuanceAfter.quantity) === 5
             n(x.rm2After.stockQuantity) === 15
-            x.rm2After.bomItemId !== x.rm2Before.bomItemId
+            x.rm2After.productBomItemId !== x.rm2Before.productBomItemId
             x.rm2After.operationWorkEffortId === x.assemble.workEffortId
             x.rm2Demand === 15
             x.rm1Demand === 5
@@ -704,7 +704,7 @@ feature("strict release refuses an amendment and a substitute of a released run"
         tick()
         as("pch_method", () => {
             call(B + "store#BomItem", {
-                bomItemId: lineOf(workEffortId, "PCH_RM2").bomItemId,
+                bomItemId: lineOf(workEffortId, "PCH_RM2").productBomItemId,
                 quantity: 4,
                 changeReason: "Spec strict change"
             })
@@ -1078,7 +1078,7 @@ feature("one who holds both reviews gives both in one call, but never of their o
         tick()
         as("pch_method", () => {
             call(B + "store#BomItem", {
-                bomItemId: lineOf(plain, "PCH_RM2").bomItemId,
+                bomItemId: lineOf(plain, "PCH_RM2").productBomItemId,
                 quantity: 6,
                 changeReason: "Spec both change"
             })

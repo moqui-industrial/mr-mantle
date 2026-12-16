@@ -48,7 +48,7 @@ function as(username, action) {
     }
 }
 const rows = (entityName, conditions) => Array.from(ec.entity.find(entityName).condition(conditions).disableAuthz().list())
-const invitation = invitationId => rows("mantle.party.UserInvitation", {invitationId})[0]
+const invitation = invitationId => rows("mantle.party.UserInvitation", {userInvitationId: invitationId})[0]
 const tokenOf = acceptUrl => String(acceptUrl || "").split("/i/")[1] || ""
 const email = key => "sinv." + key + "." + run + "@example.com"
 // an invitation by the operator (or another inviter) and its link, shown once (no mail server)
@@ -327,7 +327,7 @@ feature("a resend invalidates the earlier token; revoked, expired and wrong-addr
         {
             const v = ec.entity.makeValue("mantle.party.UserInvitation")
             v.setFields(
-                {invitationId: invitations.expired, expireDate: new Date(effectiveTime - 60000).toISOString()},
+                {userInvitationId: invitations.expired, expireDate: new Date(effectiveTime - 60000).toISOString()},
                 true,
                 null,
                 null
@@ -407,7 +407,7 @@ feature("an existing account is linked after it signs in, not duplicated; a prop
         invite("tampered", {firstName: "Tom", lastName: "Tampered", bundleGroupIdList: ["SINV_BUNDLE"]})
         {
             const v = ec.entity.makeValue("mantle.party.UserInvitation")
-            v.setFields({invitationId: invitations.tampered, bundleGroupIds: "SINV_BUNDLE,ADMIN"}, true, null, null)
+            v.setFields({userInvitationId: invitations.tampered, bundleGroupIds: "SINV_BUNDLE,ADMIN"}, true, null, null)
             v.update()
         }
         const tampered = as(null, () =>
@@ -530,8 +530,8 @@ feature("with a mail server the invitation's mail is a queued delivery whose att
                 })
             )
             assert(ec.factory.waitWorkerPoolEmpty(50), "Invitation mail worker pool did not drain")
-            const delivery = rows("mantle.party.MessageDelivery", {deliveryId: sent.deliveryId})[0]
-            const attempt = rows("mantle.party.MessageDeliveryAttempt", {deliveryId: sent.deliveryId})[0]
+            const delivery = rows("mantle.party.MessageDelivery", {messageDeliveryId: sent.deliveryId})[0]
+            const attempt = rows("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: sent.deliveryId})[0]
             const message = capture.last() || {}
             const token = tokenOf(
                 (String(message.body || "").match(/https:\/\/boss\.example\.com\/i\/[A-Za-z0-9_-]+/) || [""])[0]
@@ -546,7 +546,7 @@ feature("with a mail server the invitation's mail is a queued delivery whose att
             )
             assert(ec.factory.waitWorkerPoolEmpty(50), "Invitation mail worker pool did not drain")
             call("update#mantle.party.MessageDelivery", {
-                deliveryId: sent.deliveryId,
+                messageDeliveryId: sent.deliveryId,
                 stateEnumId: "MdsRetry",
                 nextAttemptDate: new Date(Date.now() - 1000)
             })
@@ -556,10 +556,11 @@ feature("with a mail server the invitation's mail is a queued delivery whose att
                 delivery,
                 attempt,
                 token,
+                invitationRow: row,
                 hashMatches: !!token && ec.user.singleUseCodeHash(token) === row.tokenHash,
                 resent,
-                replaced: rows("mantle.party.MessageDelivery", {deliveryId: sent.deliveryId})[0],
-                resentDelivery: rows("mantle.party.MessageDelivery", {deliveryId: resent.deliveryId})[0]
+                replaced: rows("mantle.party.MessageDelivery", {messageDeliveryId: sent.deliveryId})[0],
+                resentDelivery: rows("mantle.party.MessageDelivery", {messageDeliveryId: resent.deliveryId})[0]
             }
         } finally {
             call("update#moqui.basic.email.EmailTemplate", {
@@ -569,8 +570,10 @@ feature("with a mail server the invitation's mail is a queued delivery whose att
             })
         }
     },
-    then({sent, delivery, attempt, token, hashMatches, resent, replaced, resentDelivery}) {
+    then({sent, delivery, attempt, token, invitationRow, hashMatches, resent, replaced, resentDelivery}) {
         sent.applied == true && sent.mailSent == true && sent.linkPending == false
+        // the answers keep their names (invitationId, deliveryId); the rows are keyed by their entities (K3)
+        invitationRow.userInvitationId == sent.invitationId && delivery.messageDeliveryId == sent.deliveryId
         delivery.sourceEnumId == "MdsrcUserInvitation" && delivery.recordId == sent.invitationId
         delivery.stateEnumId == "MdsSent"
         attempt.emailMessageId == null

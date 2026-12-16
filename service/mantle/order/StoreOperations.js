@@ -528,7 +528,7 @@ function getStoreOrder(p) {
         notices: noticesOf(order.productStoreId, orderId),
         checkout: checkout
             ? {
-                  checkoutId: checkout.checkoutId,
+                  checkoutId: checkout.storeCheckoutId,
                   statusText: statusText(checkout.statusId),
                   siteId: checkout.siteId,
                   placedText: dateText(checkout.placedDate)
@@ -547,7 +547,7 @@ function noticesOf(productStoreId, orderId) {
         .map(deliveryRow)
 }
 const deliveryRow = row => ({
-    deliveryId: row.deliveryId,
+    deliveryId: row.messageDeliveryId,
     sourceText: enumText(row.sourceEnumId),
     toText: maskedAddress(row.toAddress),
     stateEnumId: row.stateEnumId,
@@ -790,7 +790,7 @@ function getStoreCart(p) {
         lines,
         checkout: checkout
             ? {
-                  checkoutId: checkout.checkoutId,
+                  checkoutId: checkout.storeCheckoutId,
                   statusText: statusText(checkout.statusId),
                   open: openCheckoutStatuses.includes(checkout.statusId),
                   stuck: stuck(checkout),

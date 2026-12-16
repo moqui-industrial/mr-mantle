@@ -327,7 +327,7 @@ along with this software (see the LICENSE.md file). If not, see
             mantle.shipment.WarehouseTaskServices.allocate#InventoryRequest; read by
             mantle.request.RequestServices.get#InventoryRequestProgress, which takes what was issued and received from the
             shipment line's own movements.</description>
-        <field name="allocationId" type="id" is-pk="true"/>
+        <field name="inventoryRequestAllocationId" type="id" is-pk="true"/>
         <field name="requestId" type="id" not-null="true"/>
         <field name="requestItemSeqId" type="id" not-null="true"/>
         <field name="allocationTypeEnumId" type="id"><description>IratTransfer or IratMove.</description></field>

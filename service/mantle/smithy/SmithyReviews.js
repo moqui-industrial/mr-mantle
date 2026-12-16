@@ -665,7 +665,7 @@ kit => {
         else {
             if (gated.flag) review(siteId, scopeContactListId, "post", postId, 1, "rule")
             create(F + "ForumOutbox", {
-                outboxId: forum.id(),
+                forumOutboxId: forum.id(),
                 siteId,
                 communicationEventId: postId,
                 eventTypeCode: "post",
@@ -1546,7 +1546,7 @@ kit => {
             } else if (p.action === "upload") {
                 if (tracked(path)) invalid("notEditable: A file kept in Git LFS is pushed with git")
                 // a staged upload of the caller's that passed scanning (the forum's stageAttachment)
-                const attachment = p.attachmentId ? one(F + "ForumAttachment", {attachmentId: p.attachmentId}, true) : null
+                const attachment = p.attachmentId ? one(F + "ForumAttachment", {forumAttachmentId: p.attachmentId}, true) : null
                 const usable =
                     attachment &&
                     attachment.siteId === p.siteId &&
@@ -1584,7 +1584,7 @@ kit => {
                 try {
                     ec.resource.getLocationReference(staged.location).delete()
                 } catch (error) {
-                    ec.logger.warn("The staged upload " + staged.attachmentId + " was not removed: " + error)
+                    ec.logger.warn("The staged upload " + staged.forumAttachmentId + " was not removed: " + error)
                 }
                 staged.delete()
             }

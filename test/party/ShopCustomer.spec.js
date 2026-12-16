@@ -266,11 +266,11 @@ feature("a guest's link and a verified account read their own orders; another or
         const claimedPending = list("mantle.marketing.contact.ContactListParty", {partyId: ids.buyer, statusId: "CLPT_PENDING"})
         // a choice the account checked itself while signed in (the same checkout marked so) is confirmed by its verified
         // sign-in
-        system(() => call("update#mantle.order.StoreCheckout", {checkoutId: optInAfter.checkoutId, accountCheckout: "Y"}))
+        system(() => call("update#mantle.order.StoreCheckout", {storeCheckoutId: optInAfter.storeCheckoutId, accountCheckout: "Y"}))
         op(ids.buyer, A + "get#Account", {})
         const ownConfirmed = one("mantle.order.StoreCheckout", {orderId: state.mine.orderId})
         const ownConsent = reviewRequests()
-        system(() => call("update#mantle.order.StoreCheckout", {checkoutId: optInAfter.checkoutId, accountCheckout: "N"}))
+        system(() => call("update#mantle.order.StoreCheckout", {storeCheckoutId: optInAfter.storeCheckoutId, accountCheckout: "N"}))
         return {
             byLink,
             linkOther,
@@ -641,7 +641,7 @@ feature(
                 choices: {decline: {lists: [newsListId]}}
             }).result?.lists.find(row => row.contactListId === newsListId)
             // the unverified account's own choice, checked while signed in with its address, waits; verified, its sign-in confirms it
-            const checkoutId = system(() => {
+            const storeCheckoutId = system(() => {
                 pend(ids.unverified, "reviewRequests")
                 return call("create#" + C, {
                     orderId: state.other.orderId,
@@ -653,10 +653,10 @@ feature(
                     contactEmail: "other@shcu.example.test",
                     optInsJson: JSON.stringify({chosen: ["reviewRequests"], outcome: {reviewRequests: "pending"}}),
                     optInPending: "Y"
-                }).checkoutId
+                }).storeCheckoutId
             })
             op(ids.unverified, A + "get#Account", {})
-            const beforeVerify = one(C, {checkoutId}).optInPending
+            const beforeVerify = one(C, {storeCheckoutId}).optInPending
             system(() =>
                 make("moqui.security.public.VerifiedAddress", {
                     userId: ids.unverified,
@@ -665,7 +665,7 @@ feature(
                 })
             )
             op(ids.unverified, A + "get#Account", {})
-            const verified = one(C, {checkoutId})
+            const verified = one(C, {storeCheckoutId})
             return {pendingShown, stillPending, afterDecline, confirmLater, newsShown, newsDeclined, beforeVerify, verified}
         },
         then(r) {

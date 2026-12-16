@@ -454,7 +454,7 @@ along with this software (see the LICENSE.md file). If not, see
             its location) and, once it no longer stands, when and why it ended (SalesQuoteIssueEnd: revised, withdrawn, declined,
             superseded by a later revision). An issue stands while it is not ended, the order is Proposed at its revision and its
             validity has not passed.</description>
-        <field name="issueId" type="id" is-pk="true"/>
+        <field name="salesQuoteIssueId" type="id" is-pk="true"/>
         <field name="orderId" type="id"/>
         <field name="orderPartSeqId" type="id"/>
         <field name="orderRevision" type="number-integer"/>
@@ -501,8 +501,8 @@ along with this software (see the LICENSE.md file). If not, see
             evidence (a mail of the quote's conversation, a file of the quote) and the reason, the order's status after the
             response (placed, approved or held for an acceptance; cancelled for a decline) and the operation key a retry answers
             by. At most one response for an issue.</description>
-        <field name="responseId" type="id" is-pk="true"/>
-        <field name="issueId" type="id"/>
+        <field name="salesQuoteResponseId" type="id" is-pk="true"/>
+        <field name="salesQuoteIssueId" type="id"/>
         <field name="orderId" type="id"/>
         <field name="responseTypeEnumId" type="id"/>
         <field name="responseSourceEnumId" type="id"/>
@@ -526,7 +526,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="responseSourceEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" title="ResultStatus" related="moqui.basic.StatusItem" short-alias="resultStatus">
             <key-map field-name="resultStatusId" related="statusId"/></relationship>
-        <index name="SAL_QRSP_ISSUE"><index-field name="issueId"/></index>
+        <index name="SAL_QRSP_ISSUE"><index-field name="salesQuoteIssueId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Sales quote response type" enumTypeId="SalesQuoteResponseType"/>
             <moqui.basic.Enumeration enumId="SqrAccept" description="Accepted" sequenceNum="1" enumTypeId="SalesQuoteResponseType"/>

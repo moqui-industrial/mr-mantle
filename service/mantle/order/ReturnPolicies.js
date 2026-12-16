@@ -220,6 +220,8 @@ function feeText(row, currencyUomId) {
 }
 function policyView(row, now = nowMs()) {
     return Object.assign(lib.map(row), {
+        // the answer keeps the former name of the replaced row (K3)
+        previousPolicyId: row.previousReturnPolicyId || null,
         state: policyState(row, now),
         rank: rankOf(row),
         rankText: rankText(row),
@@ -353,7 +355,7 @@ function savePolicy(p) {
     fields.policyName = name.substring(0, 255)
     fields.changeReason = text(p.changeReason)
     const editDraft = existing && !existing.fromDate
-    const replaces = editDraft ? existing.previousPolicyId || null : existing ? existing.returnPolicyId : null
+    const replaces = editDraft ? existing.previousReturnPolicyId || null : existing ? existing.returnPolicyId : null
     if (!draft) {
         const overlapping = currentRows(POLICY, {organizationPartyId}, stamp(fromMs))
             .concat(Array.from(find(POLICY, {organizationPartyId}).condition("fromDate", "greater", stamp(fromMs)).list()))
@@ -374,7 +376,7 @@ function savePolicy(p) {
     } else
         returnPolicyId = call(
             "create#" + POLICY,
-            Object.assign({organizationPartyId, previousPolicyId: replaces, fromDate: stamp(fromMs), thruDate: null}, fields)
+            Object.assign({organizationPartyId, previousReturnPolicyId: replaces, fromDate: stamp(fromMs), thruDate: null}, fields)
         ).returnPolicyId
     if (!draft && replaces) {
         const replaced = one(POLICY, {returnPolicyId: replaces})

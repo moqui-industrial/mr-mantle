@@ -55,7 +55,7 @@ function reservationOnly(partyId, reservation) {
     if (find("mantle.party.ExternalAccessContact", {partyId}).count() > 0) return false
     if (find("mantle.party.ExternalAccessContact", {outsidePartyId: partyId}).count() > 0) return false
     if (rows("mantle.party.PartyRole", {partyId}).some(row => !/^Customer/.test(row.roleTypeId))) return false
-    const own = row => row.reservationId === reservation.reservationId
+    const own = row => row.eventReservationId === reservation.eventReservationId
     if (!rows(RESERVATION, {buyerPartyId: partyId}).every(own)) return false
     if (!rows(REGISTRATION, {buyerPartyId: partyId}).every(own)) return false
     if (!rows(REGISTRATION, {attendeePartyId: partyId}).every(own)) return false
@@ -66,7 +66,9 @@ function reservationOnly(partyId, reservation) {
 // The people of a reservation the signed-in verified account may claim: the buyer when the typed buyer address is the account's,
 // and each live place's attendee typed with the account's address. [{partyId, buyer}]
 function claimable(reservation, own) {
-    const live = rows(REGISTRATION, {reservationId: reservation.reservationId}).filter(row => LIVE_STATES.includes(row.statusId))
+    const live = rows(REGISTRATION, {eventReservationId: reservation.eventReservationId}).filter(row =>
+        LIVE_STATES.includes(row.statusId)
+    )
     if (!live.length) return []
     const found = []
     if (reservation.buyerPartyId !== own.partyId && addressOfMech(reservation.emailContactMechId) === own.address)
@@ -82,9 +84,9 @@ function claimable(reservation, own) {
 
 // claim: the reservation's people the signed-in verified account claims, each merged into its party with a claimed buyer's
 // capabilities re-pointed, in a transaction of its own. {claimed}.
-function claim(reservationId) {
+function claim(eventReservationId) {
     const own = accountParty()
-    const reservation = own && reservationId ? one(RESERVATION, {reservationId}) : null
+    const reservation = own && eventReservationId ? one(RESERVATION, {eventReservationId}) : null
     if (!reservation) return {claimed: 0}
     let claimed = 0
     for (const item of claimable(reservation, own)) {
@@ -103,16 +105,19 @@ function claim(reservationId) {
                 if (item.buyer)
                     for (const capability of rows(CAPABILITY, {
                         recordType: "EventRegistration",
-                        recordId: reservation.reservationId,
+                        recordId: reservation.eventReservationId,
                         partyId: item.partyId
                     }))
-                        lib.call("update#" + CAPABILITY, {capabilityId: capability.capabilityId, partyId: own.partyId})
+                        lib.call("update#" + CAPABILITY, {
+                            externalAccessCapabilityId: capability.externalAccessCapabilityId,
+                            partyId: own.partyId
+                        })
             })
             claimed++
         } catch (error) {
             ec.logger.error(
                 "Registration " +
-                    reservation.reservationId +
+                    reservation.eventReservationId +
                     " of party " +
                     item.partyId +
                     " not claimed: " +

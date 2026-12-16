@@ -137,7 +137,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="save" noun="Policy">
         <description>A service level policy row (SlaPolicyEdit): new, from a date (now when not given) or as a draft (no from
-            date); a draft changed or published; a published row replaced from a date (the new row names it, previousPolicyId,
+            date); a draft changed or published; a published row replaced from a date (the new row names it, previousServiceLevelPolicyId,
             and it ends there with its targets); or ended (end). Its conditions: a service queue of the organization
             (QUEUE_UNAVAILABLE), a request type (TYPE_UNKNOWN), a customer it serves (CUSTOMER_UNAVAILABLE), a service agreement
             of the organization (AGREEMENT_UNAVAILABLE); its calendar the organization's or a team's (CALENDAR_UNAVAILABLE); its

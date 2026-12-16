@@ -40,7 +40,7 @@ function issued(amount, invoiceDaysAgo, dueDaysAgo) {
     for (const row of rows("mantle.account.invoice.InvoiceDueSchedule", {invoiceId: invoice.invoiceId}))
         svc("update#mantle.account.invoice.InvoiceDueSchedule", {
             invoiceId: row.invoiceId,
-            scheduleSeqId: row.scheduleSeqId,
+            dueScheduleSeqId: row.dueScheduleSeqId,
             dueDate: day(-dueDaysAgo)
         })
     return invoice.invoiceId

@@ -191,7 +191,7 @@ feature("what a repository stores counts toward its limit", {
         lib.make("mantle.smithy.SmithyRepository", {
             repositoryId: "sqt_ghost",
             siteId: SITE,
-            groupId: ids.group,
+            smithyGroupId: ids.group,
             slug: "ghost",
             repositoryPath: "sqtgroup/ghost",
             visibilityEnumId: "SmvPublic",

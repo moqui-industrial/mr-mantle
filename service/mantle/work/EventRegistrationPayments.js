@@ -147,7 +147,10 @@ function orderOf(reservation, offer, held) {
     let orderId = reservation.orderId
     let order = orderId ? one("mantle.order.OrderHeader", {orderId}) : null
     if (order && order.statusId !== "OrderOpen") denied("ORDER_PLACED", "This registration's order is placed already")
-    const prices = held.map(row => ({row, price: setup().priceOf(one(TICKET, {ticketTypeId: row.ticketTypeId}), offer)}))
+    const prices = held.map(row => ({
+        row,
+        price: setup().priceOf(one(TICKET, {eventTicketTypeId: row.eventTicketTypeId}), offer)
+    }))
     if (prices.some(item => !item.price.priced)) denied("OFFER_UNAVAILABLE", "This registration cannot be paid now")
     const currencyUomId = prices.find(item => !item.price.free)?.price.priceUomId
     if (!currencyUomId) denied("NOT_DUE", "Nothing is due")
@@ -167,10 +170,10 @@ function orderOf(reservation, offer, held) {
     } else orderPartSeqId = find("mantle.order.OrderPart", {orderId}).orderBy("orderPartSeqId").list()[0].orderPartSeqId
     for (const {row, price} of prices) {
         if (price.free) {
-            if (row.orderId !== orderId) call("update#" + REGISTRATION, {registrationId: row.registrationId, orderId})
+            if (row.orderId !== orderId) call("update#" + REGISTRATION, {eventRegistrationId: row.eventRegistrationId, orderId})
             continue
         }
-        const ticket = one(TICKET, {ticketTypeId: row.ticketTypeId})
+        const ticket = one(TICKET, {eventTicketTypeId: row.eventTicketTypeId})
         const line = row.orderItemSeqId ? one("mantle.order.OrderItem", {orderId, orderItemSeqId: row.orderItemSeqId}) : null
         if (line) {
             // the price now, as the ticket product's own price says
@@ -193,7 +196,7 @@ function orderOf(reservation, offer, held) {
             itemDescription: ((ticket.ticketName || "Ticket") + ": " + (offer.publicTitle || "")).slice(0, 255),
             requireInventory: false
         }).orderItemSeqId
-        call("update#" + REGISTRATION, {registrationId: row.registrationId, orderId, orderItemSeqId})
+        call("update#" + REGISTRATION, {eventRegistrationId: row.eventRegistrationId, orderId, orderItemSeqId})
     }
     // the tax for what is in the order now: X1 through the seller's gateway for a storeless order, the store's for a store order
     try {
@@ -215,7 +218,7 @@ const returnUrl = (reservation, returnKey) =>
         reservation.siteId,
         "marketing",
         "/Register?ref=" +
-            encodeURIComponent(reservation.reservationId) +
+            encodeURIComponent(reservation.eventReservationId) +
             "&returnToken=" +
             encodeURIComponent(returnKey) +
             "&returned=1"
@@ -225,29 +228,29 @@ const returnUrl = (reservation, returnKey) =>
 // when one cannot be priced. The payment step shows it before Pay and sends its key back, so a price changed since the visitor
 // reserved (or since the page was shown) is refused with the new amount rather than charged unseen (P17 review; Shop's checkout
 // reviews a changed price the same way).
-function quoteOf(reservationId, offer) {
+function quoteOf(eventReservationId, offer) {
     const held = places()
-        .placesOf(reservationId)
+        .placesOf(eventReservationId)
         .filter(row => row.statusId === "EvrHeld")
     let subtotal = dec(0),
         currencyUomId = null
     const parts = []
     for (const row of held) {
-        const price = setup().priceOf(one(TICKET, {ticketTypeId: row.ticketTypeId}), offer)
+        const price = setup().priceOf(one(TICKET, {eventTicketTypeId: row.eventTicketTypeId}), offer)
         if (!price.priced) return null
         if (price.free) {
-            parts.push(row.registrationId + ":free")
+            parts.push(row.eventRegistrationId + ":free")
             continue
         }
         subtotal = subtotal.add(dec(price.price))
         currencyUomId = price.priceUomId
-        parts.push(row.registrationId + ":" + dec(price.price).setScale(4, "HALF_UP").toString() + ":" + price.priceUomId)
+        parts.push(row.eventRegistrationId + ":" + dec(price.price).setScale(4, "HALF_UP").toString() + ":" + price.priceUomId)
     }
     return {
         subtotal,
         currencyUomId,
         priceKey: lib
-            .hash({reservationId, parts})
+            .hash({reservationId: eventReservationId, parts})
             .replace(/[^A-Za-z0-9]/g, "")
             .slice(0, 40)
     }
@@ -257,14 +260,14 @@ const quoteText = quote => (quote?.currencyUomId ? moneyText(quote.subtotal, quo
 // ===== start#RegistrationPayment =====
 // The payment of a completed reservation's held places (the caller checked who asks): its order and promised payment made once and
 // committed with the attempt, then the provider asked. {paymentState, provider (redirectUrl or form), returnKey once}.
-function startPayment(reservationId, expectedPriceKey = null, visitorKey = null) {
-    let reservation = one(RESERVATION, {reservationId})
+function startPayment(eventReservationId, expectedPriceKey = null, visitorKey = null) {
+    let reservation = one(RESERVATION, {eventReservationId})
     const existing = reservation.paymentId ? one(P, {paymentId: reservation.paymentId}) : null
     if (existing) {
         const state = attempts().stateOf(existing)
         if (["approved", "pending", "unknown"].includes(state)) {
-            refresh(reservationId, "page")
-            return paymentView(reservationId, {alreadyStarted: true})
+            refresh(eventReservationId, "page")
+            return paymentView(eventReservationId, {alreadyStarted: true})
         }
     }
     const returnKey = ec.user.randomString(40).replace(/[^A-Za-z0-9_-]/g, "")
@@ -275,23 +278,23 @@ function startPayment(reservationId, expectedPriceKey = null, visitorKey = null)
               visitorKey,
               reservation.buyerPartyId,
               one(OFFER, {eventRegistrationOfferId: reservation.eventRegistrationOfferId})?.organizationPartyId,
-              "Registration " + reservationId
+              "Registration " + eventReservationId
           )
-    const frozen = step("Registration payment " + reservationId, () => {
+    const frozen = step("Registration payment " + eventReservationId, () => {
         const {offer} = places().lockOffer(reservation.eventRegistrationOfferId)
-        const current = find(RESERVATION, {reservationId}).forUpdate(true).one()
+        const current = find(RESERVATION, {eventReservationId}).forUpdate(true).one()
         if (!current.completedDate) denied("NOT_COMPLETED", "Answer the questions and accept the terms first")
         // a start that raced this one made the payment: answer it
         if (current.paymentId && current.paymentId !== reservation.paymentId) return {paymentId: current.paymentId, already: true}
         const held = places()
-            .placesOf(reservationId)
+            .placesOf(eventReservationId)
             .filter(row => row.statusId === "EvrHeld")
         if (!held.length || held.some(row => !places().holdLive(row)))
             denied("HOLD_EXPIRED", "The hold on these places ended; start again")
         if (!held.some(row => places().paidOf(row, offer))) denied("NOT_DUE", "Nothing is due")
         // the price the payer was shown: a change since is shown again, never charged unseen
         if (expectedPriceKey != null) {
-            const quote = quoteOf(reservationId, offer)
+            const quote = quoteOf(eventReservationId, offer)
             if (!quote || quote.priceKey !== String(expectedPriceKey))
                 denied(
                     "PRICE_CHANGED",
@@ -320,7 +323,7 @@ function startPayment(reservationId, expectedPriceKey = null, visitorKey = null)
             amount: order.total,
             statusId: "PmntPromised",
             effectiveDate: ec.user.nowTimestamp,
-            comments: "Event registration " + reservationId
+            comments: "Event registration " + eventReservationId
         }).paymentId
         attempts().create({
             purpose: "eventRegistration",
@@ -333,11 +336,11 @@ function startPayment(reservationId, expectedPriceKey = null, visitorKey = null)
             snapshotHash: lib.hash({
                 orderId: order.orderId,
                 total: order.total.toString(),
-                places: held.map(row => row.registrationId)
+                places: held.map(row => row.eventRegistrationId)
             })
         })
         call("update#" + RESERVATION, {
-            reservationId,
+            eventReservationId,
             orderId: order.orderId,
             paymentId,
             returnKeyDigest: ec.user.singleUseCodeHash(returnKey),
@@ -345,7 +348,7 @@ function startPayment(reservationId, expectedPriceKey = null, visitorKey = null)
             failureMessage: null
         })
         for (const row of held) {
-            call("update#" + REGISTRATION, {registrationId: row.registrationId, paymentId})
+            call("update#" + REGISTRATION, {eventRegistrationId: row.eventRegistrationId, paymentId})
             places().record(row, "EraPaymentStarted", {})
         }
         return {paymentId}
@@ -356,10 +359,10 @@ function startPayment(reservationId, expectedPriceKey = null, visitorKey = null)
         throw error
     }
     if (frozen.result.already) {
-        refresh(reservationId, "page")
-        return paymentView(reservationId, {alreadyStarted: true})
+        refresh(eventReservationId, "page")
+        return paymentView(eventReservationId, {alreadyStarted: true})
     }
-    reservation = one(RESERVATION, {reservationId})
+    reservation = one(RESERVATION, {eventReservationId})
     const paymentId = frozen.result.paymentId
     const authorized = step("Registration payment authorization " + paymentId, () => {
         find(P, {paymentId}).forUpdate(true).one()
@@ -375,12 +378,12 @@ function startPayment(reservationId, expectedPriceKey = null, visitorKey = null)
         return {paymentGatewayResponseId: auth.paymentGatewayResponseId || null}
     })
     if (authorized.error) ec.logger.warn("Registration payment " + paymentId + " authorization: " + authorized.error)
-    refresh(reservationId, "none")
-    return paymentView(reservationId, {returnKey})
+    refresh(eventReservationId, "none")
+    return paymentView(eventReservationId, {returnKey})
 }
 // The payment's state for a page: {paymentState, provider, amountText, orderId}.
-function paymentView(reservationId, extra = {}) {
-    const reservation = one(RESERVATION, {reservationId})
+function paymentView(eventReservationId, extra = {}) {
+    const reservation = one(RESERVATION, {eventReservationId})
     const payment = reservation.paymentId ? one(P, {paymentId: reservation.paymentId}) : null
     const state = payment ? attempts().stateOf(payment) : null
     return Object.assign(
@@ -398,8 +401,8 @@ function paymentView(reservationId, extra = {}) {
 // fresh token, asked of the gateway on each call and never kept, for Register's relay to post at once (Shop's PaymentRelay, F37).
 // Only while every place it pays for is still held; the return key is made anew (the reservation keeps its digest), so the page
 // sends the payer back to the canonical return address, where the key reads the state alone and the verified result decides.
-function paymentForm(reservationId, merchantName) {
-    const reservation = one(RESERVATION, {reservationId})
+function paymentForm(eventReservationId, merchantName) {
+    const reservation = one(RESERVATION, {eventReservationId})
     const payment = reservation?.paymentId ? one(P, {paymentId: reservation.paymentId}) : null
     if (!payment || attempts().stateOf(payment) !== "pending" || !attempts().providerAction(payment.paymentId)?.form)
         denied("RECORD_UNAVAILABLE", "This payment page is not available")
@@ -415,8 +418,8 @@ function paymentForm(reservationId, merchantName) {
     const service = of ? of(config).hostedFormService : null
     if (!service) denied("RECORD_UNAVAILABLE", "This payment page is not available")
     const returnKey = ec.user.randomString(40).replace(/[^A-Za-z0-9_-]/g, "")
-    const keyed = step("Registration payment return key " + reservationId, () =>
-        call("update#" + RESERVATION, {reservationId, returnKeyDigest: ec.user.singleUseCodeHash(returnKey)})
+    const keyed = step("Registration payment return key " + eventReservationId, () =>
+        call("update#" + RESERVATION, {eventReservationId, returnKeyDigest: ec.user.singleUseCodeHash(returnKey)})
     )
     if (keyed.error) denied("PROVIDER_UNAVAILABLE", "The payment page cannot be opened now; try again in a moment")
     const back = returnUrl(reservation, returnKey)
@@ -441,8 +444,8 @@ function paymentForm(reservationId, merchantName) {
 // ===== the verified result =====
 // The attempt asked of its provider (page: at most every few seconds; job: when it is due; none: not at all), its outcome applied,
 // and the order placed once its places are pending; each step its own transaction.
-function refresh(reservationId, mode) {
-    const reservation = one(RESERVATION, {reservationId})
+function refresh(eventReservationId, mode) {
+    const reservation = one(RESERVATION, {eventReservationId})
     if (!reservation?.paymentId) return {}
     const row = attempts().attemptOf(reservation.paymentId)
     const payment = one(P, {paymentId: reservation.paymentId})
@@ -454,13 +457,13 @@ function refresh(reservationId, mode) {
             step("Registration payment lookup " + reservation.paymentId, () => attempts().checked(reservation.paymentId))
         }
     }
-    const applied = step("Registration payment result " + reservationId, () => apply(reservationId))
-    if (applied.error) ec.logger.warn("Registration " + reservationId + " payment result: " + applied.error)
-    return place(reservationId)
+    const applied = step("Registration payment result " + eventReservationId, () => apply(eventReservationId))
+    if (applied.error) ec.logger.warn("Registration " + eventReservationId + " payment result: " + applied.error)
+    return place(eventReservationId)
 }
 // The payment's state applied to the places it pays for, under the offer's lock.
-function apply(reservationId) {
-    const reservation = one(RESERVATION, {reservationId})
+function apply(eventReservationId) {
+    const reservation = one(RESERVATION, {eventReservationId})
     const {offer} = places().lockOffer(reservation.eventRegistrationOfferId)
     const payment = one(P, {paymentId: reservation.paymentId})
     const state = attempts().stateOf(payment)
@@ -484,13 +487,15 @@ function apply(reservationId) {
                     )
             }
             if (!allHeld)
-                ec.logger.warn("Registration " + reservationId + ": paid after its hold ended; left for review, no seat taken")
+                ec.logger.warn(
+                    "Registration " + eventReservationId + ": paid after its hold ended; left for review, no seat taken"
+                )
         }
         // a place cancelled while its payment was out: the refund handed over now
         for (const row of paid.filter(row => row.statusId === "EvrCancelled" && !row.refundStatusEnumId)) {
-            call("update#" + REGISTRATION, {registrationId: row.registrationId, refundStatusEnumId: "ErfRequested"})
+            call("update#" + REGISTRATION, {eventRegistrationId: row.eventRegistrationId, refundStatusEnumId: "ErfRequested"})
             places().record(row, "EraRefundRequested", {})
-            refundAfterCommit(row.registrationId)
+            refundAfterCommit(row.eventRegistrationId)
         }
         return {state}
     }
@@ -504,8 +509,8 @@ function apply(reservationId) {
 // place#Order once for a reservation whose paid places are pending (its placement SECA's autoApprove#Order approves it unless the
 // seller's approval setting is on or a warning stops it); a failure is kept on the reservation and tried again a bounded number of
 // times by the job.
-function place(reservationId) {
-    const reservation = one(RESERVATION, {reservationId})
+function place(eventReservationId) {
+    const reservation = one(RESERVATION, {eventReservationId})
     if (!reservation?.orderId || !reservation.paymentId) return {}
     const order = one("mantle.order.OrderHeader", {orderId: reservation.orderId})
     if (!order || placedStatuses.includes(order.statusId) || order.statusId !== "OrderOpen") return {statusId: order?.statusId}
@@ -522,9 +527,9 @@ function place(reservationId) {
     })
     if (placed.error) {
         ec.logger.warn("Registration order " + reservation.orderId + " placement failed: " + placed.error)
-        step("Registration placement failure " + reservationId, () =>
+        step("Registration placement failure " + eventReservationId, () =>
             call("update#" + RESERVATION, {
-                reservationId,
+                eventReservationId,
                 placementTries: Number(reservation.placementTries || 0) + 1,
                 failureMessage: placed.error.slice(0, 255)
             })
@@ -536,45 +541,45 @@ function place(reservationId) {
 // so its approval confirms them as any order's does.
 function seatReviewed(registrationIds) {
     const reservations = new Set()
-    for (const registrationId of registrationIds) {
-        const row = one(REGISTRATION, {registrationId})
+    for (const eventRegistrationId of registrationIds) {
+        const row = one(REGISTRATION, {eventRegistrationId})
         if (!row || row.statusId !== "EvrReview") continue
         places().move(row, "EvrPending", "EraConfirmed", {}, "A seat given after review")
-        if (row.reservationId) reservations.add(row.reservationId)
+        if (row.eventReservationId) reservations.add(row.eventReservationId)
     }
-    for (const reservationId of reservations)
+    for (const eventReservationId of reservations)
         ec.service
             .special()
             .name("mantle.work.EventRegistrationServices.refresh#RegistrationPayment")
-            .parameters({reservationId})
+            .parameters({reservationId: eventReservationId})
             .registerOnCommit()
 }
 
 // ===== refunds =====
-const refundAfterCommit = registrationId =>
+const refundAfterCommit = eventRegistrationId =>
     ec.service
         .special()
         .name("mantle.work.EventRegistrationServices.refund#RegistrationPayment")
-        .parameters({registrationId})
+        .parameters({registrationId: eventRegistrationId})
         .registerOnCommit()
 // A cancelled paid place's refund handed to the payment services: an authorization released once none of its places is left (all
 // of them refunded together), a taken payment refunded by the place's share; each with its registration's operation key, so a
 // repeat asks the provider nothing new. Its result kept on the place.
 function refundPayment(p) {
-    const registrationId = text(p.registrationId)
-    const row = registrationId ? one(REGISTRATION, {registrationId}) : null
+    const eventRegistrationId = text(p.registrationId)
+    const row = eventRegistrationId ? one(REGISTRATION, {eventRegistrationId}) : null
     if (!row || row.refundStatusEnumId !== "ErfRequested") return {}
     const payment = paymentOf(row)
     const setRefund = (ids, refundStatusEnumId, values = {}, note = "") => {
         for (const id of ids) {
-            const target = one(REGISTRATION, {registrationId: id})
+            const target = one(REGISTRATION, {eventRegistrationId: id})
             if (!target || target.refundStatusEnumId !== "ErfRequested") continue
-            call("update#" + REGISTRATION, Object.assign({registrationId: id, refundStatusEnumId}, values))
+            call("update#" + REGISTRATION, Object.assign({eventRegistrationId: id, refundStatusEnumId}, values))
             places().record(target, "EraRefunded", {reason: note})
         }
     }
     if (!payment || !approvedStatuses.includes(payment.statusId)) {
-        setRefund([registrationId], "ErfNone", {}, "Nothing was taken")
+        setRefund([eventRegistrationId], "ErfNone", {}, "Nothing was taken")
         return {refundStatusEnumId: "ErfNone"}
     }
     const ofPayment = rows(REGISTRATION, {paymentId: payment.paymentId})
@@ -586,7 +591,7 @@ function refundPayment(p) {
         if (ofPayment.some(other => other.statusId !== "EvrCancelled")) return {refundStatusEnumId: "ErfRequested", waiting: true}
         const requested = ofPayment
             .filter(other => other.refundStatusEnumId === "ErfRequested")
-            .map(other => other.registrationId)
+            .map(other => other.eventRegistrationId)
         let out
         try {
             out = attempts().asAttempt(payment.paymentId, () =>
@@ -603,11 +608,11 @@ function refundPayment(p) {
         if (success(out?.paymentGatewayResponseId))
             setRefund(requested, "ErfRefunded", {}, "The payment's authorization was released")
         else setRefund(requested, "ErfFailed", {}, "The release was not confirmed; Accounting finishes it")
-        return {refundStatusEnumId: one(REGISTRATION, {registrationId}).refundStatusEnumId}
+        return {refundStatusEnumId: one(REGISTRATION, {eventRegistrationId}).refundStatusEnumId}
     }
     const share = shareOf(row)
     if (share.compare(dec(0)) <= 0) {
-        setRefund([registrationId], "ErfNone", {}, "A free place")
+        setRefund([eventRegistrationId], "ErfNone", {}, "A free place")
         return {refundStatusEnumId: "ErfNone"}
     }
     // the percentage decided at the cancellation (none kept: a cancellation before follow-up 1, refunded in full)
@@ -615,7 +620,7 @@ function refundPayment(p) {
     const amount =
         percent.compare(dec(100)) >= 0 ? share : roundMoney(share.multiply(percent).divide(dec(100)), payment.amountUomId)
     if (amount.compare(dec(0)) <= 0) {
-        setRefund([registrationId], "ErfNone", {}, "Not refundable under the terms")
+        setRefund([eventRegistrationId], "ErfNone", {}, "Not refundable under the terms")
         return {refundStatusEnumId: "ErfNone"}
     }
     let out
@@ -624,21 +629,23 @@ function refundPayment(p) {
             lib.probe("mantle.account.PaymentServices.refund#SinglePayment", {
                 paymentId: payment.paymentId,
                 amount,
-                operationKey: "evreg-refund-" + registrationId
+                operationKey: "evreg-refund-" + eventRegistrationId
             })
         )
     } catch (error) {
-        ec.logger.warn("Registration " + registrationId + " refund failed: " + String(error?.message || error).split("\n")[0])
+        ec.logger.warn(
+            "Registration " + eventRegistrationId + " refund failed: " + String(error?.message || error).split("\n")[0]
+        )
     }
     if (success(out?.paymentGatewayResponseId))
         setRefund(
-            [registrationId],
+            [eventRegistrationId],
             "ErfRefunded",
             {refundPaymentId: out.refundPaymentId || null},
             "Refunded " + moneyText(amount, payment.amountUomId)
         )
-    else setRefund([registrationId], "ErfFailed", {}, "The refund was not confirmed; Accounting finishes it")
-    return {refundStatusEnumId: one(REGISTRATION, {registrationId}).refundStatusEnumId}
+    else setRefund([eventRegistrationId], "ErfFailed", {}, "The refund was not confirmed; Accounting finishes it")
+    return {refundStatusEnumId: one(REGISTRATION, {eventRegistrationId}).refundStatusEnumId}
 }
 // The order of cancelled places cancelled through the order's own service once none of them is left (an unplaced order too). An order
 // already invoiced (approved, its payment captured; follow-up 1) is left as it is: its places' refunds are Accounting's payments.
@@ -730,8 +737,10 @@ function invoiceOrder(p) {
     }
     // a partial cancellation's refund that waited for the capture
     for (const row of rows(REGISTRATION, {orderId, refundStatusEnumId: "ErfRequested"})) {
-        const out = step("Registration refund " + row.registrationId, () => refundPayment({registrationId: row.registrationId}))
-        if (out.error) ec.logger.warn("Registration " + row.registrationId + " refund after the capture: " + out.error)
+        const out = step("Registration refund " + row.eventRegistrationId, () =>
+            refundPayment({registrationId: row.eventRegistrationId})
+        )
+        if (out.error) ec.logger.warn("Registration " + row.eventRegistrationId + " refund after the capture: " + out.error)
     }
     return {invoiceIds}
 }
@@ -747,7 +756,7 @@ function reconcile(p) {
         const reservation = one(RESERVATION, {paymentId: row.paymentId})
         if (!reservation) continue
         try {
-            refresh(reservation.reservationId, "job")
+            refresh(reservation.eventReservationId, "job")
             looked++
         } catch (error) {
             ec.logger.error(
@@ -764,10 +773,10 @@ function reconcile(p) {
             .list()
     ))
         try {
-            place(reservation.reservationId)
+            place(reservation.eventReservationId)
         } catch (error) {
             ec.logger.error(
-                "Registration " + reservation.reservationId + " placement: " + String(error?.message || error).split("\n")[0]
+                "Registration " + reservation.eventReservationId + " placement: " + String(error?.message || error).split("\n")[0]
             )
         }
     // approved ticket orders not invoiced (the approval's invoice failed, or its SECA never ran: it is not retried there), tried
@@ -793,12 +802,14 @@ function reconcile(p) {
     }
     for (const row of Array.from(find(REGISTRATION, {refundStatusEnumId: "ErfRequested"}).limit(limits.batch).list()))
         try {
-            const out = step("Registration refund " + row.registrationId, () =>
-                refundPayment({registrationId: row.registrationId})
+            const out = step("Registration refund " + row.eventRegistrationId, () =>
+                refundPayment({registrationId: row.eventRegistrationId})
             )
             if (out.result?.refundStatusEnumId === "ErfRefunded") refunded++
         } catch (error) {
-            ec.logger.error("Registration " + row.registrationId + " refund: " + String(error?.message || error).split("\n")[0])
+            ec.logger.error(
+                "Registration " + row.eventRegistrationId + " refund: " + String(error?.message || error).split("\n")[0]
+            )
         }
     return {looked, refunded, invoiced}
 }

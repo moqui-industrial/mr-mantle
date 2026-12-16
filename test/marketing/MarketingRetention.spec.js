@@ -47,7 +47,7 @@ spec({
                     verifiedDate: verified
                 })
             make("mantle.marketing.contact.SubscriptionRequestToken", {
-                tokenId: prefix + "_TOK1",
+                subscriptionRequestTokenId: prefix + "_TOK1",
                 tokenDigest: prefix + "digest1",
                 requestGroupId: prefix + "_SR_P1",
                 createdDate: ago(12)
@@ -81,7 +81,7 @@ spec({
                 ["NEW", 5]
             ])
                 make("mantle.marketing.tracking.MarketingTrackingEvent", {
-                    trackingEventId: prefix + "_EV_" + name,
+                    marketingTrackingEventId: prefix + "_EV_" + name,
                     organizationPartyId: orgA,
                     eventKindEnumId: "MteClick",
                     eventDate: ago(days)
@@ -91,7 +91,7 @@ spec({
                 orderId: prefix + "_ORD",
                 organizationPartyId: orgA,
                 basisEnumId: "MobTrackingEvent",
-                trackingEventId: prefix + "_EV_NAMED",
+                marketingTrackingEventId: prefix + "_EV_NAMED",
                 placedDate: ago(39)
             })
             // follow-up 4 review: orders keeping a checkout's visitor-key digest: A's placed 40 days ago, A's 5 days ago, and another
@@ -138,14 +138,14 @@ feature(
             const request = name =>
                 row("mantle.marketing.contact.SubscriptionRequest", {subscriptionRequestId: prefix + "_SR_" + name})
             const event = name =>
-                row("mantle.marketing.tracking.MarketingTrackingEvent", {trackingEventId: prefix + "_EV_" + name})
+                row("mantle.marketing.tracking.MarketingTrackingEvent", {marketingTrackingEventId: prefix + "_EV_" + name})
             return {
                 first,
                 second,
                 p1: request("P1"),
                 p2: request("P2"),
                 p3: request("P3"),
-                token: row("mantle.marketing.contact.SubscriptionRequestToken", {tokenId: prefix + "_TOK1"}),
+                token: row("mantle.marketing.contact.SubscriptionRequestToken", {subscriptionRequestTokenId: prefix + "_TOK1"}),
                 item: row("mantle.marketing.contact.AudienceImportItem", {audienceImportId: prefix + "_IMP", rowNumber: 1}),
                 old: event("OLD"),
                 named: event("NAMED"),

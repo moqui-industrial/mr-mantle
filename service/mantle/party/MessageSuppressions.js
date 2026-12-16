@@ -81,7 +81,7 @@ const organizationName = partyId => (partyId ? one("mantle.party.Organization", 
 function display(row, scope) {
     const isActive = active(row)
     return {
-        suppressionId: row.suppressionId,
+        suppressionId: row.messageSuppressionId,
         channelEnumId: row.channelEnumId,
         channelText: channels[row.channelEnumId] || enumText(row.channelEnumId),
         destinationText: scope.unmasked ? row.destinationKey : mask(row.destinationKey),
@@ -109,7 +109,7 @@ function findSuppressions(p) {
     const scope = scopeOf()
     if (!scope.read) denied("PERMISSION_DENIED", "Reading suppressions needs the audience or suppression review permission")
     const factory = ec.entity.conditionFactory
-    let query = find(S).orderBy("-fromDate").orderBy("-suppressionId")
+    let query = find(S).orderBy("-fromDate").orderBy("-messageSuppressionId")
     if (!scope.all) {
         const ids = scope.organizationPartyIds
         query = query.condition(
@@ -172,19 +172,19 @@ function storeSuppression(p) {
     const action = text(p.action) || "add"
     if (action === "end") {
         if (!scope.end) denied("PERMISSION_DENIED", "Ending a suppression needs MESSAGE_SUPPRESSION_REVIEW")
-        const row = find(S, {suppressionId: text(p.suppressionId)})
+        const row = find(S, {messageSuppressionId: text(p.suppressionId)})
             .forUpdate(true)
             .one()
         if (!row) denied("RECORD_UNAVAILABLE", "Suppression " + text(p.suppressionId) + " is not available")
-        if (!active(row)) denied("ALREADY_ENDED", "Suppression " + row.suppressionId + " has ended")
+        if (!active(row)) denied("ALREADY_ENDED", "Suppression " + row.messageSuppressionId + " has ended")
         if (!text(p.evidenceText)) denied("EVIDENCE_REQUIRED", "Give the new evidence that ends this suppression")
         call("update#" + S, {
-            suppressionId: row.suppressionId,
+            messageSuppressionId: row.messageSuppressionId,
             thruDate: ec.user.nowTimestamp,
             endedByUserId: ec.user.userId || null,
             endEvidenceText: text(p.evidenceText)
         })
-        return {suppressionId: row.suppressionId, created: false, ended: true}
+        return {suppressionId: row.messageSuppressionId, created: false, ended: true}
     }
     if (action !== "add") throw new Error("Choose add or end")
     if (!scope.add) denied("PERMISSION_DENIED", "Adding a suppression needs the audience edit or suppression review permission")
@@ -233,9 +233,9 @@ function addBlock(values) {
     const existing = Array.from(find(S, {channelEnumId, destinationKey, reasonEnumId, organizationPartyId}).list()).find(row =>
         active(row)
     )
-    if (existing) return {suppressionId: existing.suppressionId, created: false, ended: false}
+    if (existing) return {suppressionId: existing.messageSuppressionId, created: false, ended: false}
     const made = call("create#" + S, values)
-    return {suppressionId: made.suppressionId, created: true, ended: false}
+    return {suppressionId: made.messageSuppressionId, created: true, ended: false}
 }
 // The bounce intake's block (impl-marketing P6, MessageDeliveryReports.js): internal, whoever's run it is (a report read in a
 // user's session too), from a delivery or abuse report, starting now; never doubled.

@@ -92,7 +92,7 @@ function queue(p) {
     const source = one("moqui.basic.Enumeration", {enumId: p.sourceEnumId})
     if (!source || source.enumTypeId !== "MessageDeliverySource") throw new Error("Unknown delivery source " + p.sourceEnumId)
     const existing = one(D, key)
-    if (existing) return {deliveryId: existing.deliveryId, created: false, stateEnumId: existing.stateEnumId}
+    if (existing) return {deliveryId: existing.messageDeliveryId, created: false, stateEnumId: existing.stateEnumId}
     const inTransaction = p.inTransaction === true || p.inTransaction === "true"
     if (inTransaction && (p.sendNow === true || p.sendNow === "true"))
         throw new Error("A delivery queued in the caller's transaction is attempted once it commits, never at once")
@@ -100,7 +100,7 @@ function queue(p) {
     const sendingProfileId = text(p.sendingProfileId) || null
     let organizationPartyId = text(p.organizationPartyId) || null
     if (sendingProfileId) {
-        const profile = one("mantle.party.MessageSendingProfile", {sendingProfileId})
+        const profile = one("mantle.party.MessageSendingProfile", {messageSendingProfileId: sendingProfileId})
         if (!profile) throw new Error("Unknown sending profile " + sendingProfileId)
         if (organizationPartyId && organizationPartyId !== profile.organizationPartyId)
             throw new Error("The sending profile " + sendingProfileId + " is another organization's")
@@ -121,7 +121,7 @@ function queue(p) {
             siteId: p.siteId || null,
             productStoreId: p.productStoreId || null,
             organizationPartyId,
-            sendingProfileId,
+            messageSendingProfileId: sendingProfileId,
             bounceKey: sendingProfileId ? newBounceKey() : null,
             transactional: p.transactional === false || p.transactional === "N" ? "N" : "Y",
             consentJson: p.marketingPurposeEnumId
@@ -152,8 +152,8 @@ function queue(p) {
     )
 
     let stateEnumId = "MdsQueued"
-    if (p.sendNow === true || p.sendNow === "true") stateEnumId = attemptNow(made.deliveryId).stateEnumId
-    return {deliveryId: made.deliveryId, created: true, stateEnumId}
+    if (p.sendNow === true || p.sendNow === "true") stateEnumId = attemptNow(made.messageDeliveryId).stateEnumId
+    return {deliveryId: made.messageDeliveryId, created: true, stateEnumId}
 }
 // A source's build apart from the attempt's transaction, its errors kept from it.
 function buildApart(name, parameters) {
@@ -353,7 +353,7 @@ function outcomeWriter(delivery, attempts, consent, claimedSeqId) {
             "update#" + D,
             Object.assign(
                 {
-                    deliveryId: delivery.deliveryId,
+                    messageDeliveryId: delivery.messageDeliveryId,
                     stateEnumId,
                     attemptCount: attempts,
                     lastAttemptDate: ec.user.nowTimestamp,
@@ -365,7 +365,7 @@ function outcomeWriter(delivery, attempts, consent, claimedSeqId) {
             )
         )
         const row = {
-            deliveryId: delivery.deliveryId,
+            messageDeliveryId: delivery.messageDeliveryId,
             attemptSeqId: claimedSeqId || seqOf(attempts),
             outcome,
             providerMessageId: values.providerMessageId || null,
@@ -381,7 +381,7 @@ function outcomeWriter(delivery, attempts, consent, claimedSeqId) {
 // a refusal is recorded as the attempt's outcome, and anything to send is claimed (the delivery sending under a lease, the
 // attempt pending with its key) and answered as the hand-off, to send once this commits.
 function prepareStep(deliveryId) {
-    const delivery = find(D, {deliveryId}).forUpdate(true).one()
+    const delivery = find(D, {messageDeliveryId: deliveryId}).forUpdate(true).one()
     if (!delivery || !["MdsQueued", "MdsRetry"].includes(delivery.stateEnumId)) return {stateEnumId: delivery?.stateEnumId}
     const attempts = Number(delivery.attemptCount || 0) + 1
     const consent = consentOf(delivery)
@@ -391,17 +391,17 @@ function prepareStep(deliveryId) {
     // P6: the sending profile's relay, sender and bounce address; its quiet hours and throttle make the delivery wait, untried,
     // and a profile that is not ready is a retryable outcome (nothing goes out before its readiness)
     let profileSend = {}
-    if (delivery.sendingProfileId) {
+    if (delivery.messageSendingProfileId) {
         // a delivery queued before it had a key (none is sent without one)
         let bounceKey = text(delivery.bounceKey)
         if (!bounceKey) {
             bounceKey = newBounceKey()
-            call("update#" + D, {deliveryId: delivery.deliveryId, bounceKey})
+            call("update#" + D, {messageDeliveryId: delivery.messageDeliveryId, bounceKey})
         }
-        const decided = profiles().forDelivery(delivery.sendingProfileId, delivery.deliveryId, bounceKey)
+        const decided = profiles().forDelivery(delivery.messageSendingProfileId, delivery.messageDeliveryId, bounceKey)
         if (decided.wait) {
             call("update#" + D, {
-                deliveryId: delivery.deliveryId,
+                messageDeliveryId: delivery.messageDeliveryId,
                 nextAttemptDate: new Date(nowMs() + decided.wait.minutes * 60000),
                 lastError: decided.wait.reason
             })
@@ -417,7 +417,7 @@ function prepareStep(deliveryId) {
         // where before its error left this attempt's transaction unable to record anything
         built = source?.enumCode
             ? buildApart(source.enumCode, {
-                  deliveryId: delivery.deliveryId,
+                  deliveryId: delivery.messageDeliveryId,
                   eventKey: delivery.eventKey,
                   recipientPartyId: delivery.recipientPartyId
               })
@@ -444,7 +444,7 @@ function prepareStep(deliveryId) {
     const attemptKey = newAttemptKey()
     const attemptSeqId = seqOf(attempts)
     call("update#" + D, {
-        deliveryId: delivery.deliveryId,
+        messageDeliveryId: delivery.messageDeliveryId,
         stateEnumId: "MdsSending",
         attemptCount: attempts,
         lastAttemptDate: ec.user.nowTimestamp,
@@ -455,7 +455,7 @@ function prepareStep(deliveryId) {
         ...(text(delivery.toAddress) ? {} : {toAddress})
     })
     call("create#" + ATTEMPT, {
-        deliveryId: delivery.deliveryId,
+        messageDeliveryId: delivery.messageDeliveryId,
         attemptSeqId,
         attemptDate: ec.user.nowTimestamp,
         attemptKey,
@@ -466,7 +466,7 @@ function prepareStep(deliveryId) {
     return {
         stateEnumId: "MdsSending",
         handoff: {
-            deliveryId: delivery.deliveryId,
+            deliveryId: delivery.messageDeliveryId,
             attemptSeqId,
             attemptKey,
             attempts,
@@ -485,15 +485,16 @@ function prepareStep(deliveryId) {
 // only a whole lease after this, by which time send#EmailTemplate has stored the message of the key (its first step) and the run
 // finds it.
 function fenceStep(h) {
-    const delivery = find(D, {deliveryId: h.deliveryId}).forUpdate(true).one()
-    const attemptRow = one(ATTEMPT, {deliveryId: h.deliveryId, attemptSeqId: h.attemptSeqId})
+    const delivery = find(D, {messageDeliveryId: h.deliveryId}).forUpdate(true).one()
+    const attemptRow = one(ATTEMPT, {messageDeliveryId: h.deliveryId, attemptSeqId: h.attemptSeqId})
     const allowed =
         !!delivery &&
         delivery.stateEnumId === "MdsSending" &&
         delivery.leaseOwner === h.attemptKey &&
         (ms(delivery.leaseExpireDate) ?? 0) > nowMs() &&
         ["pending", "pending-unstored"].includes(attemptRow?.outcome)
-    if (allowed) call("update#" + D, {deliveryId: h.deliveryId, leaseExpireDate: new Date(nowMs() + limits.leaseMinutes * 60000)})
+    if (allowed)
+        call("update#" + D, {messageDeliveryId: h.deliveryId, leaseExpireDate: new Date(nowMs() + limits.leaseMinutes * 60000)})
     else
         ec.logger.warn(
             "Message delivery " + h.deliveryId + " attempt " + h.attemptSeqId + " is no longer its own: not handed off"
@@ -587,7 +588,7 @@ function handOffSms(h) {
 // that attempt's (sending under its key, or kept uncertain by a run that found no evidence while it was out); a delivery a reviewer
 // or a later attempt took since keeps its state, and the attempt's row its answer.
 function recordStep(h, out) {
-    const delivery = find(D, {deliveryId: h.deliveryId}).forUpdate(true).one()
+    const delivery = find(D, {messageDeliveryId: h.deliveryId}).forUpdate(true).one()
     if (!delivery) return {stateEnumId: null}
     const current =
         (delivery.stateEnumId === "MdsSending" && delivery.leaseOwner === h.attemptKey) ||
@@ -596,7 +597,7 @@ function recordStep(h, out) {
         ? outcomeWriter(delivery, h.attempts, null, h.attemptSeqId)
         : (stateEnumId, outcome, values = {}) => {
               call("update#" + ATTEMPT, {
-                  deliveryId: h.deliveryId,
+                  messageDeliveryId: h.deliveryId,
                   attemptSeqId: h.attemptSeqId,
                   outcome,
                   providerMessageId: values.providerMessageId || null,
@@ -618,7 +619,7 @@ function recordStep(h, out) {
 }
 function recordSms(delivery, h, out, record, current) {
     if (out.successful === true || out.successful === "true")
-        return recordOutcome(h.attempts, {messageId: text(out.messageId) || "sms:" + delivery.deliveryId}, record)
+        return recordOutcome(h.attempts, {messageId: text(out.messageId) || "sms:" + delivery.messageDeliveryId}, record)
     const reason = text(out.reasonCode)
     const error = ((reason ? reason + ": " : "") + text(out.errorMessage)).slice(0, 255)
     // the number's day of promotional texts is used: the next day, no try counted
@@ -627,7 +628,7 @@ function recordSms(delivery, h, out, record, current) {
         tomorrow.setUTCHours(24, 1, 0, 0)
         if (current)
             call("update#" + D, {
-                deliveryId: delivery.deliveryId,
+                messageDeliveryId: delivery.messageDeliveryId,
                 stateEnumId: h.priorStateEnumId,
                 attemptCount: h.attempts - 1,
                 leaseOwner: null,
@@ -635,7 +636,7 @@ function recordSms(delivery, h, out, record, current) {
                 nextAttemptDate: tomorrow,
                 lastError: error || "The day's limit of texts"
             })
-        call("delete#" + ATTEMPT, {deliveryId: h.deliveryId, attemptSeqId: h.attemptSeqId})
+        call("delete#" + ATTEMPT, {messageDeliveryId: h.deliveryId, attemptSeqId: h.attemptSeqId})
         return {stateEnumId: current ? h.priorStateEnumId : delivery.stateEnumId}
     }
     // the person replied STOP, or the sms-consent hook says no: not consented, never a failure to retry
@@ -720,12 +721,12 @@ function storedEvidence(delivery, attemptKey) {
 // A delivery still sending past its lease (its worker stopped between the claim and the answer): settled by its last attempt's
 // evidence, else uncertain for an authorized review, never sent again on its own. An expired lease is no proof of a refusal.
 function reconcileStep(p) {
-    const delivery = find(D, {deliveryId: p.deliveryId}).forUpdate(true).one()
+    const delivery = find(D, {messageDeliveryId: p.deliveryId}).forUpdate(true).one()
     if (!delivery || delivery.stateEnumId !== "MdsSending") return {stateEnumId: delivery?.stateEnumId || null}
     if ((ms(delivery.leaseExpireDate) ?? 0) > nowMs()) return {stateEnumId: delivery.stateEnumId}
     const attempts = Number(delivery.attemptCount || 0)
     const seqId = seqOf(attempts)
-    const attemptRow = one(ATTEMPT, {deliveryId: delivery.deliveryId, attemptSeqId: seqId})
+    const attemptRow = one(ATTEMPT, {messageDeliveryId: delivery.messageDeliveryId, attemptSeqId: seqId})
     const record = outcomeWriter(delivery, attempts, null, attemptRow ? seqId : null)
     // no stored message was kept for this attempt: nothing can settle it but a review
     const evidence =
@@ -748,19 +749,25 @@ function reconcileStep(p) {
 // receipt: a provider's later report of a delivery's last hand-off (a delivery report, a bounce): its outcome recorded as an
 // attempt's would be, so an accepted one is sent, a refused one failed and an unknown one kept for review.
 function receipt(p) {
-    const delivery = find(D, {deliveryId: p.deliveryId}).forUpdate(true).one()
+    const delivery = find(D, {messageDeliveryId: p.deliveryId}).forUpdate(true).one()
     if (!delivery) throw new Error("Unknown delivery " + p.deliveryId)
     const attempts = Number(delivery.attemptCount || 0) + 1
     const record = (stateEnumId, outcome, values = {}) => {
         call(
             "update#" + D,
             Object.assign(
-                {deliveryId: delivery.deliveryId, stateEnumId, attemptCount: attempts, leaseOwner: null, leaseExpireDate: null},
+                {
+                    messageDeliveryId: delivery.messageDeliveryId,
+                    stateEnumId,
+                    attemptCount: attempts,
+                    leaseOwner: null,
+                    leaseExpireDate: null
+                },
                 values
             )
         )
         call("create#" + ATTEMPT, {
-            deliveryId: delivery.deliveryId,
+            messageDeliveryId: delivery.messageDeliveryId,
             attemptSeqId: seqOf(attempts),
             attemptDate: ec.user.nowTimestamp,
             outcome: "receipt:" + outcome,
@@ -786,7 +793,7 @@ function fairDue(max) {
             Array.from(
                 byField(byField(due(), "organizationPartyId", scope.organizationPartyId), "siteId", scope.siteId)
                     .orderBy("nextAttemptDate")
-                    .orderBy("deliveryId")
+                    .orderBy("messageDeliveryId")
                     .limit(share)
                     .list()
             )
@@ -811,20 +818,22 @@ function runDeliveries(p) {
             .list()
     )) {
         try {
-            ec.transaction.runRequireNew(null, "Message delivery " + row.deliveryId + " was not reconciled", () =>
-                reconcileStep({deliveryId: row.deliveryId})
+            ec.transaction.runRequireNew(null, "Message delivery " + row.messageDeliveryId + " was not reconciled", () =>
+                reconcileStep({deliveryId: row.messageDeliveryId})
             )
             reconciled++
         } catch (error) {
             ec.message.clearErrors()
-            ec.logger.error("Message delivery " + row.deliveryId + " was not reconciled: " + String(error.message).split("\n")[0])
+            ec.logger.error(
+                "Message delivery " + row.messageDeliveryId + " was not reconciled: " + String(error.message).split("\n")[0]
+            )
         }
     }
     const due = fairDue(Number(p.limit || limits.batch))
     let sent = 0,
         failed = 0
     for (const row of due) {
-        const out = attemptNow(row.deliveryId)
+        const out = attemptNow(row.messageDeliveryId)
         if (out.stateEnumId === "MdsSent") sent++
         else if (!out.stateEnumId || out.stateEnumId === "MdsFailed") failed++
     }
@@ -832,7 +841,7 @@ function runDeliveries(p) {
 }
 // resolve#Delivery (a reviewer's decision on an uncertain delivery): sent (the provider shows it), failed, or tried again.
 function resolveDelivery(p) {
-    const delivery = find(D, {deliveryId: p.deliveryId}).forUpdate(true).one()
+    const delivery = find(D, {messageDeliveryId: p.deliveryId}).forUpdate(true).one()
     // P9: a reviewer of the delivery's organization (another's answers as missing)
     if (delivery && p.checkReach !== false && !reviewerReaches(delivery))
         lib.denied("RECORD_UNAVAILABLE", "Delivery " + text(p.deliveryId) + " is not available")
@@ -841,7 +850,7 @@ function resolveDelivery(p) {
     const stateEnumId = states[p.outcome]
     if (!stateEnumId) throw new Error("Choose sent, failed or retry")
     call("update#" + D, {
-        deliveryId: delivery.deliveryId,
+        messageDeliveryId: delivery.messageDeliveryId,
         stateEnumId,
         nextAttemptDate: stateEnumId === "MdsRetry" ? ec.user.nowTimestamp : delivery.nextAttemptDate,
         lastError: text(p.note).slice(0, 255) || delivery.lastError,
@@ -861,10 +870,14 @@ function requeue(p) {
     return createApart("mantle.party.MessageServices.requeue#DeliveryStep", {deliveryId: p.deliveryId})
 }
 function requeueStep(p) {
-    const delivery = find(D, {deliveryId: p.deliveryId}).forUpdate(true).one()
+    const delivery = find(D, {messageDeliveryId: p.deliveryId}).forUpdate(true).one()
     if (!delivery || !["MdsFailed", "MdsRetry"].includes(delivery.stateEnumId))
         return {stateEnumId: delivery?.stateEnumId || null, requeued: false}
-    call("update#" + D, {deliveryId: delivery.deliveryId, stateEnumId: "MdsQueued", nextAttemptDate: ec.user.nowTimestamp})
+    call("update#" + D, {
+        messageDeliveryId: delivery.messageDeliveryId,
+        stateEnumId: "MdsQueued",
+        nextAttemptDate: ec.user.nowTimestamp
+    })
     return {stateEnumId: "MdsQueued", requeued: true}
 }
 // The deliveries of an event (a source's own view of what went out), newest first.
@@ -922,18 +935,18 @@ function mailOutcomeOwners(p) {
     const deliveries = new Map(
         Array.from(
             find(D)
-                .condition("deliveryId", "in", Array.from(new Set(attempts.map(attempt => attempt.deliveryId))))
+                .condition("messageDeliveryId", "in", Array.from(new Set(attempts.map(attempt => attempt.messageDeliveryId))))
                 .list()
-        ).map(delivery => [delivery.deliveryId, delivery])
+        ).map(delivery => [delivery.messageDeliveryId, delivery])
     )
     const ownerList = []
     for (const attempt of attempts) {
-        const delivery = deliveries.get(attempt.deliveryId)
+        const delivery = deliveries.get(attempt.messageDeliveryId)
         if (!delivery) continue
         const last = attempt.attemptSeqId === lastAttemptSeqId(delivery)
         ownerList.push({
             emailMessageId: attempt.emailMessageId,
-            ownerRef: delivery.deliveryId,
+            ownerRef: delivery.messageDeliveryId,
             ownerStateText: (stateTexts[delivery.stateEnumId] || "Kept") + (last ? "" : " (an earlier attempt)"),
             retryEligible: false,
             reconcileEligible: last && delivery.stateEnumId === "MdsUncertain",
@@ -951,14 +964,14 @@ function recoverMailOutcome(p) {
     if (!ec.user.hasPermission("MESSAGE_DELIVERY_REVIEW"))
         return refuse("PERMISSION_DENIED", "Reviewing deliveries needs MESSAGE_DELIVERY_REVIEW")
     const found = attemptsOfMessages([text(p.emailMessageId)]).get(text(p.emailMessageId))
-    const attempt = found?.deliveryId === text(p.ownerRef) ? found : null
-    const delivery = attempt ? one(D, {deliveryId: attempt.deliveryId}) : null
+    const attempt = found?.messageDeliveryId === text(p.ownerRef) ? found : null
+    const delivery = attempt ? one(D, {messageDeliveryId: attempt.messageDeliveryId}) : null
     if (!delivery || delivery.stateEnumId !== "MdsUncertain" || attempt.attemptSeqId !== lastAttemptSeqId(delivery))
         return refuse("NOT_UNCERTAIN", "Only the last attempt of an uncertain delivery is reconciled")
     // P9: a reviewer of the delivery's organization
     if (!reviewerReaches(delivery)) return refuse("NOT_UNCERTAIN", "Only the last attempt of an uncertain delivery is reconciled")
     const resolved = resolveDelivery({
-        deliveryId: delivery.deliveryId,
+        deliveryId: delivery.messageDeliveryId,
         outcome: p.action === "sent" ? "sent" : "retry",
         note: p.reason
     })

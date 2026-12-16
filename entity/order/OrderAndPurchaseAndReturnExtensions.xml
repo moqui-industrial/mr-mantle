@@ -134,7 +134,7 @@ along with this software (see the LICENSE.md file). If not, see
     a quote is the native OrderHeader, OrderPart and OrderItem, marked by its order purpose. Sales seeds the purpose values beside
     Shop's RecurringTemplate (entity/product/MaintenanceAndSubscriptionEntities.xml): SalesQuote for an order that starts as an offer, SalesOrder for one
     entered directly; status, not purpose, says whether it was placed. A quote line keeps the price the one resolver selected
-    (productPriceId, priceListId, priceRuleId, unitListPrice and calculatedUnitAmount with its priceSource) and, when the rep
+    (productPriceId, productPriceListId, productPriceRuleId, unitListPrice and calculatedUnitAmount with its priceSource) and, when the rep
     enters another price or a free line, the entered value (unitAmount), the reason and the actor (mantle.order.SalesQuoteServices
     over service/mantle/order/SalesQuotes.js). -->
     <extend-entity entity-name="OrderHeader" package="mantle.order">
@@ -269,9 +269,9 @@ along with this software (see the LICENSE.md file). If not, see
   <!-- the checkout of a subscription purchase: the offer it buys (or the prepaid contract it renews) and the buyer's
     recorded off-session consent -->
   <extend-entity entity-name="StoreCheckout" package="mantle.order">
-    <field name="recurringOfferId" type="id"><description>The StoreRecurringOffer this checkout buys (begin#SubscriptionPurchase); its
+    <field name="storeRecurringOfferId" type="id"><description>The StoreRecurringOffer this checkout buys (begin#SubscriptionPurchase); its
       product's line is the subscription line, and a signed-in verified account is required.</description></field>
-    <field name="renewContractId" type="id"><description>For another prepaid term of a contract (RenewPrepaid): the contract it extends.</description></field>
+    <field name="renewStoreRecurringContractId" type="id"><description>For another prepaid term of a contract (RenewPrepaid): the contract it extends.</description></field>
     <field name="recurringConsentDate" type="date-time"><description>When the buyer accepted the offer's renewal terms
       and off-session charges of the method kept at this checkout (submit's recurringConsent).</description></field>
     <field name="recurringConsentTerms" type="text-short"><description>The offer's terms version the consent is for.</description></field>

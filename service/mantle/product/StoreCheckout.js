@@ -456,7 +456,7 @@ function rate(productStoreId, sale, storeRates = null) {
             (a, b) =>
                 num(a.priority ?? 0) - num(b.priority ?? 0) ||
                 ms(b.fromDate) - ms(a.fromDate) ||
-                String(a.shippingRateId).localeCompare(String(b.shippingRateId))
+                String(a.productStoreShippingRateId).localeCompare(String(b.productStoreShippingRateId))
         )
     if (!candidates.length) return {rate: null, reason: "No local rate delivers there"}
     return {rate: candidates[0], shippingTotal: toDecimal(candidates[0].shippingAmount ?? 0)}
@@ -481,7 +481,7 @@ function getStoreShippingRateLocal(p) {
         live
     )
     return found.rate
-        ? {rated: true, available: true, shippingTotal: found.shippingTotal, shippingRateId: found.rate.shippingRateId}
+        ? {rated: true, available: true, shippingTotal: found.shippingTotal, shippingRateId: found.rate.productStoreShippingRateId}
         : {rated: true, available: false, shippingTotal: null, shippingRateId: null}
 }
 const rateFields = [
@@ -556,7 +556,7 @@ function overlapping(a, b) {
 }
 function checkOverlap(store, candidate, exceptId) {
     const clash = rows(RATE, {productStoreId: store.productStoreId}).find(
-        row => row.shippingRateId !== exceptId && overlapping(candidate, row)
+        row => row.productStoreShippingRateId !== exceptId && overlapping(candidate, row)
     )
     if (clash)
         denied(
@@ -582,18 +582,18 @@ function storeStoreShippingRate(p) {
     const s = admin().scope("edit")
     const store = admin().storeOf(s, p.productStoreId)
     const now = nowMs()
-    const row = p.shippingRateId ? one(RATE, {shippingRateId: p.shippingRateId}) : null
+    const row = p.shippingRateId ? one(RATE, {productStoreShippingRateId: p.shippingRateId}) : null
     if (p.shippingRateId && (!row || row.productStoreId !== store.productStoreId))
         denied("RECORD_UNAVAILABLE", "Rate " + p.shippingRateId + " is not available")
     if (row && ending(p)) {
         if (ms(row.fromDate) > now) {
-            call("delete#" + RATE, {shippingRateId: row.shippingRateId})
-            return {productStoreId: store.productStoreId, shippingRateId: row.shippingRateId, ended: true}
+            call("delete#" + RATE, {productStoreShippingRateId: row.productStoreShippingRateId})
+            return {productStoreId: store.productStoreId, shippingRateId: row.productStoreShippingRateId, ended: true}
         }
         const at = startOf(p.thruDate, "end date")
         if ((ms(row.thruDate) ?? Infinity) <= at) denied("RECORD_UNAVAILABLE", "The rate has ended already")
-        call("update#" + RATE, {shippingRateId: row.shippingRateId, thruDate: at, thruDate_changeReason: reason(p, true)})
-        return {productStoreId: store.productStoreId, shippingRateId: row.shippingRateId, ended: true}
+        call("update#" + RATE, {productStoreShippingRateId: row.productStoreShippingRateId, thruDate: at, thruDate_changeReason: reason(p, true)})
+        return {productStoreId: store.productStoreId, shippingRateId: row.productStoreShippingRateId, ended: true}
     }
     if (row && (ms(row.thruDate) ?? Infinity) <= now) denied("RECORD_UNAVAILABLE", "An ended rate is not changed; add a new one")
     const values = rateValues(store, p, row)
@@ -603,28 +603,28 @@ function storeStoreShippingRate(p) {
         const thruDate = Object.hasOwn(p, "thruDate") ? admin().dateOf(p.thruDate, null, "end date") : ms(row.thruDate)
         if (thruDate != null && thruDate <= fromDate) denied("VALUE_INVALID", "The end comes after the start")
         const candidate = Object.assign({}, values, {fromDate, thruDate})
-        checkOverlap(store, candidate, row.shippingRateId)
-        call("update#" + RATE, Object.assign({shippingRateId: row.shippingRateId, changeReason: reason(p, false)}, candidate))
-        return {productStoreId: store.productStoreId, shippingRateId: row.shippingRateId, ended: false}
+        checkOverlap(store, candidate, row.productStoreShippingRateId)
+        call("update#" + RATE, Object.assign({productStoreShippingRateId: row.productStoreShippingRateId, changeReason: reason(p, false)}, candidate))
+        return {productStoreId: store.productStoreId, shippingRateId: row.productStoreShippingRateId, ended: false}
     }
     const fromDate = startOf(p.fromDate, "start date")
     const thruDate = row && !Object.hasOwn(p, "thruDate") ? ms(row.thruDate) : admin().dateOf(p.thruDate, null, "end date")
     if (thruDate != null && thruDate <= fromDate) denied("VALUE_INVALID", "The end comes after the start")
     const candidate = Object.assign({}, values, {fromDate, thruDate})
-    checkOverlap(store, candidate, row?.shippingRateId)
+    checkOverlap(store, candidate, row?.productStoreShippingRateId)
     const why = reason(p, !!row)
-    if (row) call("update#" + RATE, {shippingRateId: row.shippingRateId, thruDate: fromDate, thruDate_changeReason: why})
+    if (row) call("update#" + RATE, {productStoreShippingRateId: row.productStoreShippingRateId, thruDate: fromDate, thruDate_changeReason: why})
     const created = call(
         "create#" + RATE,
         Object.assign(
-            {productStoreId: store.productStoreId, previousRateId: row?.shippingRateId || null, changeReason: why},
+            {productStoreId: store.productStoreId, previousProductStoreShippingRateId: row?.productStoreShippingRateId || null, changeReason: why},
             candidate
         )
     )
     return {
         productStoreId: store.productStoreId,
-        shippingRateId: created.shippingRateId,
-        previousRateId: row?.shippingRateId,
+        shippingRateId: created.productStoreShippingRateId,
+        previousRateId: row?.productStoreShippingRateId,
         ended: false
     }
 }
@@ -641,7 +641,7 @@ function rateRow(row) {
         )
     return Object.assign(
         {
-            shippingRateId: row.shippingRateId,
+            shippingRateId: row.productStoreShippingRateId,
             geoId: row.geoId,
             zoneText: geoText(row.geoId),
             carrierPartyId: row.carrierPartyId,
@@ -737,7 +737,7 @@ function simulateStoreShipping(p) {
         return found.rate
             ? Object.assign(base, {
                   available: true,
-                  shippingRateId: found.rate.shippingRateId,
+                  shippingRateId: found.rate.productStoreShippingRateId,
                   shippingTotal: found.shippingTotal,
                   amountText: moneyText(found.shippingTotal, currencyUomId),
                   ruleText: rateLabel(found.rate)

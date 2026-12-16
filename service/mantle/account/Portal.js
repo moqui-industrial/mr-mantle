@@ -306,7 +306,7 @@ function beginPayment(p) {
         purposeEnumId: "PapInvoice",
         invoiceId: invoice.invoiceId,
         siteId: p.siteId,
-        capabilityId: p.capabilityId,
+        externalAccessCapabilityId: p.capabilityId,
         contactPartyId: p.capabilityId ? null : ec.user.userAccount?.partyId,
         returnKeyDigest: ec.user.singleUseCodeHash(returnKey),
         createdDate: ec.user.nowTimestamp
@@ -479,7 +479,7 @@ function submissionView(row) {
             ? "Received for review"
             : "Accepted for payment"
     return {
-        submissionId: row.submissionId,
+        submissionId: row.supplierBillSubmissionId,
         orderId: row.orderId,
         referenceNumber: row.referenceNumber,
         billReference: row.invoiceId,
@@ -591,7 +591,7 @@ function submitSupplierBill(p) {
     const row = call("create#" + SUB, {
         ...scope,
         orderId: checked.recordId,
-        capabilityId: checked.capabilityId,
+        externalAccessCapabilityId: checked.capabilityId,
         operationId: key,
         referenceNumber: reference,
         invoiceId: imported.invoiceId,
@@ -601,7 +601,7 @@ function submitSupplierBill(p) {
         receivedDate: ec.user.nowTimestamp,
         submittedByUserId: ec.user.userId
     })
-    return {submission: submissionView(one(SUB, {submissionId: row.submissionId})), alreadyApplied: false}
+    return {submission: submissionView(one(SUB, {supplierBillSubmissionId: row.supplierBillSubmissionId})), alreadyApplied: false}
 }
 
 // ---- Readiness of a site's Billing or Supplier app ----

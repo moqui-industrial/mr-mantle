@@ -235,7 +235,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- One confirmation link of a public request (P7): made by each attempt of its verification message, its token in that
         message only and its digest here; any of a request's links confirms it until the request expires. -->
     <entity entity-name="SubscriptionRequestToken" package="mantle.marketing.contact" cache="never">
-        <field name="tokenId" type="id" is-pk="true"/>
+        <field name="subscriptionRequestTokenId" type="id" is-pk="true"/>
         <field name="tokenDigest" type="text-medium"/>
         <field name="requestGroupId" type="id"/>
         <field name="createdDate" type="date-time"/>

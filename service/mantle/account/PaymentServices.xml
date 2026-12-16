@@ -2902,7 +2902,7 @@ along with this software (see the LICENSE.md file). If not, see
                         inputFingerprint:inputFingerprint, requestJson:JSON.stringify(request),
                         payloadJson:JSON.stringify(payload), createdDate:ec.user.nowTimestamp, expireDate:expireDate,
                         operationKey:operationKey}"/>
-            <set field="previewId" from="created.previewId"/>
+            <set field="previewId" from="created.paymentReviewId"/>
         </actions>
     </service>
     <service verb="get" noun="PaymentReview" allow-remote="false">
@@ -2929,11 +2929,15 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="forUpdate">
                 <then>
                     <entity-find-one entity-name="mantle.account.payment.PaymentReview" value-field="reviewRow"
-                            for-update="true" disable-authz="true"/>
+                            for-update="true" disable-authz="true">
+                        <field-map field-name="paymentReviewId" from="previewId"/>
+                    </entity-find-one>
                 </then>
                 <else>
                     <entity-find-one entity-name="mantle.account.payment.PaymentReview" value-field="reviewRow"
-                            disable-authz="true"/>
+                            disable-authz="true">
+                        <field-map field-name="paymentReviewId" from="previewId"/>
+                    </entity-find-one>
                 </else>
             </if>
             <entity-find-one entity-name="moqui.basic.Enumeration" value-field="askedKind" cache="true" disable-authz="true">
@@ -2953,7 +2957,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="moqui.basic.StatusItem" value-field="status" cache="true" disable-authz="true">
                 <field-map field-name="statusId" from="reviewRow.statusId"/>
             </entity-find-one>
-            <set field="review" from="{previewId:reviewRow.previewId, previewKindEnumId:reviewRow.previewKindEnumId,
+            <set field="review" from="{previewId:reviewRow.paymentReviewId, previewKindEnumId:reviewRow.previewKindEnumId,
                     previewKind:kind?.enumCode, codePrefix:codePrefix, organizationPartyId:reviewRow.organizationPartyId,
                     paymentId:reviewRow.paymentId, inputFingerprint:reviewRow.inputFingerprint, statusId:reviewRow.statusId,
                     status:status?.statusCode, operationKey:reviewRow.operationKey, expireDate:reviewRow.expireDate,
@@ -3016,7 +3020,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <entity-find-count entity-name="mantle.account.payment.PaymentReview" count-field="keyCount" disable-authz="true">
                 <econdition field-name="operationKey"/>
-                <econdition field-name="previewId" operator="not-equals"/>
+                <econdition field-name="paymentReviewId" operator="not-equals" from="previewId"/>
             </entity-find-count>
             <if condition="keyCount &gt; 0">
                 <return error="true" message="OPERATION_KEY_CONFLICT: The operation key was used for another request"/>
@@ -3035,14 +3039,19 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.PaymentReview" value-field="review"
-                    for-update="true" disable-authz="true"/>
+                    for-update="true" disable-authz="true">
+                <field-map field-name="paymentReviewId" from="previewId"/>
+            </entity-find-one>
             <if condition="!review || review.userId != ec.user.userId || review.statusId != 'PrvReview'">
                 <return error="true" message="PAYMENT_PREVIEW_UNAVAILABLE: The review is unavailable"/>
             </if>
+            <!-- the receipt takes the review as get#PaymentReview answers it (previewId) -->
             <script>ec.resource.script("component://mr-mantle/service/mantle/account/PaymentSettlement.js")
-                .receipt("complete", review, operationKey, result)</script>
+                .receipt("complete", {previewId:review.paymentReviewId, previewKindEnumId:review.previewKindEnumId,
+                    organizationPartyId:review.organizationPartyId, inputFingerprint:review.inputFingerprint},
+                    operationKey, result)</script>
             <service-call name="update#mantle.account.payment.PaymentReview" disable-authz="true"
-                    in-map="{previewId:previewId, statusId:'PrvComplete', operationKey:operationKey,
+                    in-map="{paymentReviewId:previewId, statusId:'PrvComplete', operationKey:operationKey,
                         resultJson:JSON.stringify(result)}"/>
         </actions>
     </service>
@@ -3312,19 +3321,19 @@ along with this software (see the LICENSE.md file). If not, see
                     expireDate:Number(ec.user.nowTimestamp) + 86400000}"/>
             <entity-find-one entity-name="mantle.account.payment.PaymentReview" value-field="draftRow" for-update="true"
                     disable-authz="true">
-                <field-map field-name="previewId" from="draftId"/>
+                <field-map field-name="paymentReviewId" from="draftId"/>
             </entity-find-one>
             <set field="ownDraft" from="draftRow &amp;&amp; draftRow.userId == ec.user.userId &amp;&amp;
                     draftRow.previewKindEnumId == 'PrkSettlementDraft'"/>
             <if condition="draftId &amp;&amp; ownDraft">
                 <then>
                     <service-call name="update#mantle.account.payment.PaymentReview" disable-authz="true"
-                            in-map="Object.assign({previewId:draftId}, draftValues)"/>
+                            in-map="Object.assign({paymentReviewId:draftId}, draftValues)"/>
                 </then>
                 <else>
                     <service-call name="create#mantle.account.payment.PaymentReview" disable-authz="true"
                             in-map="draftValues" out-map="createdDraft"/>
-                    <set field="draftId" from="createdDraft.previewId"/>
+                    <set field="draftId" from="createdDraft.paymentReviewId"/>
                 </else>
             </if>
         </actions>
@@ -3339,7 +3348,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.PaymentReview" value-field="draftRow" disable-authz="true">
-                <field-map field-name="previewId" from="draftId"/>
+                <field-map field-name="paymentReviewId" from="draftId"/>
             </entity-find-one>
             <if condition="draftRow == null || draftRow.userId != ec.user.userId ||
                     draftRow.previewKindEnumId != 'PrkSettlementDraft' ||

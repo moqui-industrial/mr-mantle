@@ -129,7 +129,7 @@ function cart(key, productStoreId, options) {
             unitAmount: -2
         })
     make("mantle.order.StoreCartAccess", {
-        cartAccessId: orderId + "_CA",
+        storeCartAccessId: orderId + "_CA",
         orderId,
         productStoreId,
         currencyUomId,
@@ -140,7 +140,7 @@ function cart(key, productStoreId, options) {
     })
     for (const [index, send] of (options.sends || []).entries())
         make("mantle.party.MessageDelivery", {
-            deliveryId: orderId + "_D" + index,
+            messageDeliveryId: orderId + "_D" + index,
             eventKey: "cartRecovery:" + orderId + ":" + index,
             sourceEnumId: "MdsrcCartRecovery",
             productStoreId,

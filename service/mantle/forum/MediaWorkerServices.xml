@@ -11,7 +11,7 @@
       <script><![CDATA[
             const old=ec.artifactExecution.disableAuthz()
             try{
-                const row=ec.entity.find('mantle.forum.ForumAttachment').condition('attachmentId',attachmentId).condition('communicationEventId',null).forUpdate(true).one()
+                const row=ec.entity.find('mantle.forum.ForumAttachment').condition('forumAttachmentId',attachmentId).condition('communicationEventId',null).forUpdate(true).one()
                 removed=false
                 if(row && row.expireDate && ec.user.timestampMillis(row.expireDate)<=ec.user.timestampMillis(ec.user.nowTimestamp)){
                     ec.resource.getLocationReference(row.location).delete();row.delete();removed=true
@@ -29,11 +29,11 @@
       <script><![CDATA[
             const old=ec.artifactExecution.disableAuthz()
             try{
-                const expired=ec.entity.find('mantle.forum.ForumAttachment').condition('communicationEventId',null).condition('expireDate','less-equals',ec.user.nowTimestamp).orderBy('expireDate,attachmentId').limit(100).list()
+                const expired=ec.entity.find('mantle.forum.ForumAttachment').condition('communicationEventId',null).condition('expireDate','less-equals',ec.user.nowTimestamp).orderBy('expireDate,forumAttachmentId').limit(100).list()
                 removedCount=0;failedAttachmentIds=[]
                 for(const item of expired){
-                    try{const out=ec.service.sync().throwOnError(true).name('mantle.forum.MediaWorkerServices.remove#ExpiredAttachment').parameters({attachmentId:item.attachmentId}).requireNewTransaction(true).call();if(out.removed)removedCount++}
-                    catch(error){ec.message.clearErrors();ec.logger.error('Forum staged attachment '+item.attachmentId+' could not be removed: '+String(error?.message || error).split('\n')[0]);failedAttachmentIds.push(item.attachmentId)}
+                    try{const out=ec.service.sync().throwOnError(true).name('mantle.forum.MediaWorkerServices.remove#ExpiredAttachment').parameters({attachmentId:item.forumAttachmentId}).requireNewTransaction(true).call();if(out.removed)removedCount++}
+                    catch(error){ec.message.clearErrors();ec.logger.error('Forum staged attachment '+item.forumAttachmentId+' could not be removed: '+String(error?.message || error).split('\n')[0]);failedAttachmentIds.push(item.forumAttachmentId)}
                 }
             }finally{if(!old)ec.artifactExecution.enableAuthz()}
         ]]></script>

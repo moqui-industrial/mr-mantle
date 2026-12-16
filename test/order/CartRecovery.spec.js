@@ -171,7 +171,7 @@ function cart(name, {partyId, productStoreId = ids.store, siteId = ids.site, min
         })
     )
     make("mantle.order.StoreCartAccess", {
-        cartAccessId: orderId,
+        storeCartAccessId: orderId,
         orderId,
         siteId,
         appMountId: "shop",
@@ -294,8 +294,8 @@ spec({
             const done = cart("done", {partyId: ids.buyer})
             call("update#mantle.order.OrderHeader", {orderId: done, statusId: "OrderPlaced"})
             make("mantle.order.StoreCheckout", {
-                checkoutId: done,
-                cartAccessId: done,
+                storeCheckoutId: done,
+                storeCartAccessId: done,
                 orderId: done,
                 siteId: ids.site,
                 productStoreId: ids.store,
@@ -385,8 +385,8 @@ feature("the job sends one recovery to the opted-in idle cart and no other; a fa
             reasons: Object.fromEntries(["ok", "active", "guest", "unconsented"].map(name => [name, reason(name)])),
             history: run(users.operator, O + "get#CartRecovery", {orderId: carts.ok}).recovery,
             abandoned: (found.carts || []).map(row => row.orderId),
-            okAccess: one("mantle.order.StoreCartAccess", {cartAccessId: carts.ok}),
-            unconsentedAccess: one("mantle.order.StoreCartAccess", {cartAccessId: carts.unconsented})
+            okAccess: one("mantle.order.StoreCartAccess", {storeCartAccessId: carts.ok}),
+            unconsentedAccess: one("mantle.order.StoreCartAccess", {storeCartAccessId: carts.unconsented})
         }
     },
     then(r) {
@@ -435,11 +435,11 @@ feature("the link restores the cart for its own account once, repriced with the 
         const other = recover(ids.other, token)
         const restored = recover(ids.buyer, token)
         const again = recover(ids.buyer, token)
-        const access = one("mantle.order.StoreCartAccess", {cartAccessId: carts.ok})
+        const access = one("mantle.order.StoreCartAccess", {storeCartAccessId: carts.ok})
         // an expired link: the active cart's token past its window
         system(() =>
             call("update#mantle.order.StoreCartAccess", {
-                cartAccessId: carts.active,
+                storeCartAccessId: carts.active,
                 recoveryTokenDigest: ec.user.singleUseCodeHash("x".repeat(48)),
                 recoveryExpireDate: new Date(Date.now() - MINUTE)
             })
@@ -488,8 +488,8 @@ feature(
             system(() => {
                 call("update#mantle.order.OrderHeader", {orderId: late, statusId: "OrderPlaced"})
                 make("mantle.order.StoreCheckout", {
-                    checkoutId: late,
-                    cartAccessId: late,
+                    storeCheckoutId: late,
+                    storeCartAccessId: late,
                     orderId: late,
                     siteId: ids.site,
                     productStoreId: ids.store,
@@ -523,7 +523,7 @@ feature(
             const back = system(() => cart("back", {partyId: ids.buyer}))
             const backQueued = run(users.operator, O + "queue#CartRecovery", {orderId: back, sendNow: false})
             system(() =>
-                call("update#mantle.order.StoreCartAccess", {cartAccessId: back, lastActivityDate: ec.user.nowTimestamp})
+                call("update#mantle.order.StoreCartAccess", {storeCartAccessId: back, lastActivityDate: ec.user.nowTimestamp})
             )
             const backAttempt = run(users.operator, "mantle.party.MessageServices.attempt#Delivery", {
                 deliveryId: backQueued.deliveryId
@@ -546,7 +546,7 @@ feature(
             const withdrawnAttempt = run(users.operator, "mantle.party.MessageServices.attempt#Delivery", {
                 deliveryId: withdrawnQueued.deliveryId
             })
-            const lastError = deliveryId => one("mantle.party.MessageDelivery", {deliveryId})?.lastError
+            const lastError = deliveryId => one("mantle.party.MessageDelivery", {messageDeliveryId: deliveryId})?.lastError
             return {
                 backError: lastError(backQueued.deliveryId),
                 withdrawnError: lastError(withdrawnQueued.deliveryId),
@@ -558,7 +558,7 @@ feature(
                 withdrawnAttempt,
                 queued,
                 attempted,
-                late: one("mantle.party.MessageDelivery", {deliveryId: queued.deliveryId}),
+                late: one("mantle.party.MessageDelivery", {messageDeliveryId: queued.deliveryId}),
                 reader,
                 noReason,
                 preview,

@@ -59,7 +59,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>One close of an organization's fiscal period (CloseServices.close#Period): who closed it, why, the
             checklist it passed, the closing transactions it posted and the totals of the summary rows it stored. A
             reopen (reopen#Period) marks the run reopened with its reason and keeps it; the next close is a new run.</description>
-        <field name="closeRunId" type="id" is-pk="true"/>
+        <field name="accountingCloseRunId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="timePeriodId" type="id"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
@@ -104,7 +104,7 @@ along with this software (see the LICENSE.md file). If not, see
             organization and period: previewed by PeriodRunServices.preview#Run, which stores its results and the
             version of its calculation, then posted by its kind's post service. Recalculating supersedes the earlier
             preview of the same kind, organization and period. A failed source is a failed result; the others stand.</description>
-        <field name="periodRunId" type="id" is-pk="true"/>
+        <field name="accountingPeriodRunId" type="id" is-pk="true"/>
         <field name="runKindEnumId" type="id"/>
         <field name="organizationPartyId" type="id"/>
         <field name="timePeriodId" type="id"/>
@@ -132,7 +132,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.time.TimePeriod"/>
         <relationship type="one" title="AccountingPeriodRun" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="many" related="mantle.ledger.transaction.AccountingPeriodRunResult" short-alias="results">
-            <key-map field-name="periodRunId"/></relationship>
+            <key-map field-name="accountingPeriodRunId"/></relationship>
         <index name="ACCTG_PERIOD_RUN_ORG"><index-field name="organizationPartyId"/><index-field name="timePeriodId"/></index>
         <seed-data>
             <moqui.basic.StatusType statusTypeId="AccountingPeriodRun" description="Period run"/>
@@ -164,8 +164,8 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="AccountingPeriodRunResult" package="mantle.ledger.transaction" cache="never">
         <description>One source of a period run (an asset, a time entry): its amount and accounts, or why it failed, and
             the transaction that posted it and any that reversed it.</description>
-        <field name="periodRunId" type="id" is-pk="true"/>
-        <field name="resultSeqId" type="id" is-pk="true"/>
+        <field name="accountingPeriodRunId" type="id" is-pk="true"/>
+        <field name="periodRunResultSeqId" type="id" is-pk="true"/>
         <field name="recordEntityName" type="text-medium"/>
         <field name="recordId" type="id"/>
         <field name="description" type="text-medium"/>
@@ -200,7 +200,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="JournalPreview" package="mantle.ledger.transaction" cache="never">
-        <field name="previewId" type="id" is-pk="true"/>
+        <field name="journalPreviewId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="acctgTransId" type="id" enable-audit-log="true"/>
         <field name="userId" type="id" enable-audit-log="true"/>
@@ -228,7 +228,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="AcctgTransTemplateEntry" package="mantle.ledger.transaction" cache="never">
         <field name="acctgTransTemplateId" type="id" is-pk="true"/>
-        <field name="entrySeqId" type="id" is-pk="true"/>
+        <field name="templateEntrySeqId" type="id" is-pk="true"/>
         <field name="glAccountId" type="id" enable-audit-log="true"/>
         <field name="debitCreditFlag" type="text-indicator" enable-audit-log="true"/>
         <field name="amount" type="currency-amount" enable-audit-log="true"/>

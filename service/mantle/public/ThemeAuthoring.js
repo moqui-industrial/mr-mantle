@@ -187,14 +187,14 @@ function findThemes(p) {
         const factory = ec.entity.conditionFactory
         query = query.condition(
             factory.makeCondition(
-                ["themeId", "name"].map(field => factory.makeCondition(field, "like", "%" + term + "%").ignoreCase()),
+                ["publicThemeId", "name"].map(field => factory.makeCondition(field, "like", "%" + term + "%").ignoreCase()),
                 "or"
             )
         )
     }
     const list = Array.from(query.list())
-    const ids = list.map(theme => theme.themeId)
-    const bindings = ids.length ? Array.from(find(BINDING).condition("themeId", "in", ids).list()) : []
+    const ids = list.map(theme => theme.publicThemeId)
+    const bindings = ids.length ? Array.from(find(BINDING).condition("publicThemeId", "in", ids).list()) : []
     const storeNames = Object.fromEntries(
         Array.from(find("mantle.product.store.ProductStore").condition("productStoreId", "in", storeIds).list()).map(store => [
             store.productStoreId,
@@ -202,8 +202,8 @@ function findThemes(p) {
         ])
     )
     const out = list.map(theme => {
-        const live = bindings.filter(binding => binding.themeId === theme.themeId)
-        const latest = find(RELEASE, {themeId: theme.themeId}).orderBy("-releaseSeq").limit(1).list()[0]
+        const live = bindings.filter(binding => binding.publicThemeId === theme.publicThemeId)
+        const latest = find(RELEASE, {publicThemeId: theme.publicThemeId}).orderBy("-releaseSeq").limit(1).list()[0]
         const validated = theme.validatedRevision != null && Number(theme.validatedRevision) === Number(theme.draftRevision || 0)
         const validation = !theme.validationDigest
             ? "unvalidated"
@@ -213,7 +213,7 @@ function findThemes(p) {
                 ? "valid"
                 : "invalid"
         return {
-            themeId: theme.themeId,
+            themeId: theme.publicThemeId,
             name: theme.name,
             productStoreId: theme.productStoreId,
             storeName: storeNames[theme.productStoreId] || theme.productStoreId,
@@ -274,9 +274,9 @@ function importTheme(p) {
         createdByUserId: ec.user.userId,
         createdDate: ec.user.nowTimestamp
     })
-    const themeId = created.themeId
-    call("update#" + THEME, {themeId, packageRoot: themes.rootOf(themeId)})
-    const draftRevision = themes.putDraftFiles(one(THEME, {themeId}), files, "Imported")
+    const themeId = created.publicThemeId
+    call("update#" + THEME, {publicThemeId: themeId, packageRoot: themes.rootOf(themeId)})
+    const draftRevision = themes.putDraftFiles(one(THEME, {publicThemeId: themeId}), files, "Imported")
     return {themeId, name, draftRevision, fileCount: Object.keys(files).length}
 }
 // The files of an import: the files map, or the archive's (extracted under the runtime's temporary files, then removed).
@@ -348,11 +348,11 @@ function storeThemeDraft(p) {
     const name = text(p.name)
     if (!name) refuse("VALUE_INVALID", "A theme has a name")
     call("update#" + THEME, {
-        themeId: theme.themeId,
+        publicThemeId: theme.publicThemeId,
         name: name.slice(0, 255),
         description: text(p.description).slice(0, 255) || null
     })
-    return {themeId: theme.themeId, draftRevision: Number(theme.draftRevision || 0)}
+    return {themeId: theme.publicThemeId, draftRevision: Number(theme.draftRevision || 0)}
 }
 
 // ===== composition and settings =====
@@ -411,7 +411,7 @@ function getThemeComposition(p) {
     })
     return {
         theme: {
-            themeId: theme.themeId,
+            themeId: theme.publicThemeId,
             name: theme.name,
             description: theme.description || "",
             productStoreId: theme.productStoreId,
@@ -696,7 +696,7 @@ function knownTemplates(siteId, appMountId, productStoreId) {
     const names = new Set()
     const active = siteId && appMountId ? themes.activeRelease(siteId, appMountId) : null
     if (active) {
-        const release = one(RELEASE, {releaseId: active.releaseId})
+        const release = one(RELEASE, {publicThemeReleaseId: active.releaseId})
         for (const name of Object.keys((parsed(release?.manifestText || "", {}) || {}).composition || {})) names.add(name)
     }
     if (productStoreId)
@@ -723,19 +723,19 @@ function assignThemeTemplate(p) {
     if (key && (kindOfTemplate(key) !== kind || files[templatePath(key)] == null))
         refuse("TEMPLATE_UNKNOWN", "The theme has no " + kind + " template " + key, "Unprocessable")
     if (kind === "page") {
-        const page = one(PAGE, {sitePageId: text(p.sitePageId)})
+        const page = one(PAGE, {publicSitePageId: text(p.sitePageId)})
         const mount = page ? one(SITE_APP, {siteId: page.siteId, appMountId: page.appMountId}) : null
         if (!page || !mount || mount.targetId !== theme.productStoreId)
             refuse("RECORD_UNAVAILABLE", "Page " + text(p.sitePageId) + " is not available")
         const out = call(P + "ThemeServices.store#SitePage", {
-            sitePageId: page.sitePageId,
+            sitePageId: page.publicSitePageId,
             templateKey: key,
             expectedRevision: p.expectedRevision,
             changeReason: text(p.changeReason) || "Template " + (key || "default")
         })
         return {
             targetKind: kind,
-            targetId: page.sitePageId,
+            targetId: page.publicSitePageId,
             templateKey: key || null,
             publicationRevision: out.publicationRevision ?? null
         }
@@ -896,7 +896,7 @@ function getThemeBindings(p) {
     const sites = mounts.map(mount => {
         const site = one(SITE, {siteId: mount.siteId})
         const active = themes.activeRelease(mount.siteId, mount.appMountId)
-        const release = active ? one(RELEASE, {releaseId: active.releaseId}) : null
+        const release = active ? one(RELEASE, {publicThemeReleaseId: active.releaseId}) : null
         return {
             siteId: mount.siteId,
             siteName: site?.name || mount.siteId,
@@ -904,13 +904,13 @@ function getThemeBindings(p) {
             pathPrefix: mount.pathPrefix,
             activeReleaseId: active?.releaseId || null,
             activeRevision: active ? active.revision : 0,
-            activeThemeId: release?.themeId || null,
-            thisTheme: release?.themeId === theme.themeId,
+            activeThemeId: release?.publicThemeId || null,
+            thisTheme: release?.publicThemeId === theme.publicThemeId,
             activeText: !release
                 ? "No published theme"
-                : (release.themeId === theme.themeId
+                : (release.publicThemeId === theme.publicThemeId
                       ? "This theme, release "
-                      : (release.name || release.themeId) + ", release ") + release.releaseSeq,
+                      : (release.name || release.publicThemeId) + ", release ") + release.releaseSeq,
             previewHost:
                 rows(SITE_HOST, {siteId: mount.siteId}).find(host => host.hostKindEnumId === "PshkPreview")?.hostname || null
         }
@@ -924,7 +924,7 @@ function getThemeBindings(p) {
                 siteId: site.siteId,
                 siteName: site.siteName,
                 pageKind: "page",
-                resourceId: page.sitePageId,
+                resourceId: page.publicSitePageId,
                 resourceText: (page.title || page.routePath) + " (" + (page.routePath || "") + ")",
                 templateKey: page.templateKey,
                 inDraft: templates.has(page.templateKey)
@@ -960,11 +960,11 @@ function getThemeBindings(p) {
 // is named) beside the draft's, with their line diff. COMMERCE_VIEW; a source file's text needs COMMERCE_THEME_CODE.
 function getThemeHistory(p) {
     const {theme} = themeFor(p)
-    const releases = Array.from(find(RELEASE, {themeId: theme.themeId}).orderBy("-releaseSeq").limit(50).list())
-    const bindings = rows(BINDING, {themeId: theme.themeId})
+    const releases = Array.from(find(RELEASE, {publicThemeId: theme.publicThemeId}).orderBy("-releaseSeq").limit(50).list())
+    const bindings = rows(BINDING, {publicThemeId: theme.publicThemeId})
     const out = {
         releases: releases.map((release, index) => ({
-            releaseId: release.releaseId,
+            releaseId: release.publicThemeReleaseId,
             releaseSeq: Number(release.releaseSeq),
             name: release.name,
             createdByName: userName(release.createdByUserId),
@@ -972,8 +972,10 @@ function getThemeHistory(p) {
             manifestDigest: release.manifestDigest,
             validationDigest: release.validationDigest,
             draftRevision: release.draftRevision == null ? null : Number(release.draftRevision),
-            previousReleaseId: releases[index + 1]?.releaseId || null,
-            activeSiteIds: bindings.filter(binding => binding.releaseId === release.releaseId).map(binding => binding.siteId),
+            previousReleaseId: releases[index + 1]?.publicThemeReleaseId || null,
+            activeSiteIds: bindings
+                .filter(binding => binding.publicThemeReleaseId === release.publicThemeReleaseId)
+                .map(binding => binding.siteId),
             engineText: release.engineCode + " (view API " + release.viewApiVersion + ")"
         })),
         activations: activationsOf(theme)
@@ -996,13 +998,13 @@ function getThemeHistory(p) {
                       note: version.note || ""
                   }))
             : []
-        const base = p.releaseId ? releases.find(release => release.releaseId === p.releaseId) : releases[0]
-        const pinned = base ? one(RELEASE_FILE, {releaseId: base.releaseId, filePath: path}) : null
+        const base = p.releaseId ? releases.find(release => release.publicThemeReleaseId === p.releaseId) : releases[0]
+        const pinned = base ? one(RELEASE_FILE, {publicThemeReleaseId: base.publicThemeReleaseId, filePath: path}) : null
         const baseText = pinned && !themes.isBinaryPath(path) ? themes.releaseFiles(base, [path])[path] : ""
         const draftText = entry && !themes.isBinaryPath(path) ? entry.text : ""
         out.diff = {
             path,
-            baseReleaseId: base?.releaseId || null,
+            baseReleaseId: base?.publicThemeReleaseId || null,
             baseReleaseSeq: base ? Number(base.releaseSeq) : null,
             baseText,
             draftText,
@@ -1012,24 +1014,24 @@ function getThemeHistory(p) {
     }
     return out
 }
-// The activations of the sites a theme's store sells on (the binding's audit log of releaseId), newest first.
+// The activations of the sites a theme's store sells on (the binding's audit log of publicThemeReleaseId), newest first.
 function activationsOf(theme) {
     const mounts = stores.shopMounts([theme.productStoreId])[theme.productStoreId] || []
     const siteIds = mounts.map(mount => mount.siteId)
     if (!siteIds.length) return []
     const logs = Array.from(
-        find("moqui.entity.EntityAuditLog", {changedEntityName: BINDING, changedFieldName: "releaseId"})
+        find("moqui.entity.EntityAuditLog", {changedEntityName: BINDING, changedFieldName: "publicThemeReleaseId"})
             .condition("pkPrimaryValue", "in", siteIds)
             .orderBy("-changedDate")
             .limit(50)
             .list()
     )
     return logs.map(log => {
-        const release = one(RELEASE, {releaseId: log.newValueText})
+        const release = one(RELEASE, {publicThemeReleaseId: log.newValueText})
         return {
             siteId: log.pkPrimaryValue,
             releaseId: log.newValueText,
-            releaseText: release ? (release.name || release.themeId) + " release " + release.releaseSeq : log.newValueText,
+            releaseText: release ? (release.name || release.publicThemeId) + " release " + release.releaseSeq : log.newValueText,
             previousReleaseId: log.oldValueText || null,
             changedDateText: dateText(log.changedDate),
             changedByName: userName(log.changedByUserId)
@@ -1053,7 +1055,7 @@ function createThemePreview(p) {
     if (mount.targetId !== theme.productStoreId)
         refuse(
             "THEME_STORE_MISMATCH",
-            "Theme " + theme.themeId + " is not a theme of the store site " + site.siteId + " sells",
+            "Theme " + theme.publicThemeId + " is not a theme of the store site " + site.siteId + " sells",
             "Unprocessable"
         )
     const host = previewHostOf(site.siteId)
@@ -1072,7 +1074,7 @@ function createThemePreview(p) {
     const token = ec.user.randomString(40).replace(/[^A-Za-z0-9]/g, "x")
     const expireDate = new Date(lib.ms(ec.user.nowTimestamp) + previewMinutes * 60000)
     const created = call("create#" + PREVIEW, {
-        themeId: theme.themeId,
+        publicThemeId: theme.publicThemeId,
         siteId: site.siteId,
         appMountId: mount.appMountId,
         userId: ec.user.userId,
@@ -1094,11 +1096,11 @@ function createThemePreview(p) {
         try {
             old.delete()
         } catch (error) {
-            ec.logger.warn("Theme preview " + old.previewId + " was not removed: " + error.message)
+            ec.logger.warn("Theme preview " + old.publicThemePreviewId + " was not removed: " + error.message)
         }
     }
     return {
-        previewId: created.previewId,
+        previewId: created.publicThemePreviewId,
         previewHost: host.hostname,
         previewPath: "/preview/" + token,
         pageKind,
@@ -1127,7 +1129,7 @@ function getThemePreviewPage(p) {
     const account = one("moqui.security.UserAccount", {userId: preview.userId})
     if (!account || account.disabled === "Y") notFound()
     if (account.terminateDate && lib.ms(account.terminateDate) <= lib.ms(ec.user.nowTimestamp)) notFound()
-    const theme = one(THEME, {themeId: preview.themeId})
+    const theme = one(THEME, {publicThemeId: preview.publicThemeId})
     const site = one(SITE, {siteId: preview.siteId})
     const mount = one(SITE_APP, {siteId: preview.siteId, appMountId: preview.appMountId})
     if (!theme || !site || !mount || mount.targetId !== theme.productStoreId) notFound()
@@ -1138,8 +1140,8 @@ function getThemePreviewPage(p) {
         const path = "assets/" + text(p.assetPath)
         if (!themes.pathPattern.test(path) || files[path] == null) notFound()
         return {
-            previewId: preview.previewId,
-            themeId: theme.themeId,
+            previewId: preview.publicThemePreviewId,
+            themeId: theme.publicThemeId,
             asset: {path, text: files[path], binary: themes.isBinaryPath(path)}
         }
     }
@@ -1155,11 +1157,11 @@ function getThemePreviewPage(p) {
               ? view.loadSources(manifest, built.template || preview.pageKindCode, {siteId: site.siteId})
               : {}
     } catch (error) {
-        ec.logger.error("Theme preview " + preview.previewId + " sources failed: " + error.message)
+        ec.logger.error("Theme preview " + preview.publicThemePreviewId + " sources failed: " + error.message)
     }
     return {
-        previewId: preview.previewId,
-        themeId: theme.themeId,
+        previewId: preview.publicThemePreviewId,
+        themeId: theme.publicThemeId,
         pageKind: preview.pageKindCode,
         template: built.template,
         sample: built.sample,
@@ -1192,7 +1194,7 @@ function previewView(preview, site, mount, store, files) {
         if (kind === "product") input.productId = preview.targetId
         if (kind === "category") input.productCategoryId = preview.targetId
         if (kind === "page") {
-            const page = preview.targetId ? one(PAGE, {sitePageId: preview.targetId}) : null
+            const page = preview.targetId ? one(PAGE, {publicSitePageId: preview.targetId}) : null
             if (page && page.siteId === site.siteId) {
                 input.routePath = page.routePath
                 if (page.templateKey && files[templatePath(page.templateKey)] != null) template = page.templateKey

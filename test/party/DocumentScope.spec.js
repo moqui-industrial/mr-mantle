@@ -560,7 +560,7 @@ feature("children are read by the organizations of their parent, and what one bo
             // A bills B, which holds the bill, and B pays A by check
             make(A + "invoice.Invoice", {invoiceId: shared, invoiceTypeEnumId: "InvoiceSales", statusId: "InvoiceFinalized", fromPartyId: orgA,
                 toPartyId: orgB, currencyUomId: "USD"})
-            make(A + "invoice.InvoiceDueSchedule", {invoiceId: shared, scheduleSeqId: "01", amount: 5})
+            make(A + "invoice.InvoiceDueSchedule", {invoiceId: shared, dueScheduleSeqId: "01", amount: 5})
             make(A + "invoice.InvoiceHold", {invoiceHoldId: shared, invoiceId: shared, holdReasonEnumId: "IhrApReview", placedDate: ec.user.nowTimestamp})
             make("moqui.basic.email.EmailMessage", {emailMessageId: shared, subject: "Invoice"})
             make(A + "invoice.InvoiceEmailMessage", {invoiceId: shared, emailMessageId: shared})
@@ -596,7 +596,7 @@ feature("children are read by the organizations of their parent, and what one bo
             const draft = prefix + "_KID_DRAFT"
             make(A + "invoice.Invoice", {invoiceId: draft, invoiceTypeEnumId: "InvoiceSales", statusId: "InvoiceIncoming", fromPartyId: external,
                 toPartyId: orgA, currencyUomId: "USD"})
-            make(A + "invoice.InvoiceDueSchedule", {invoiceId: draft, scheduleSeqId: "01", amount: 5})
+            make(A + "invoice.InvoiceDueSchedule", {invoiceId: draft, dueScheduleSeqId: "01", amount: 5})
             make(A + "invoice.InvoiceHold", {invoiceHoldId: draft, invoiceId: draft, holdReasonEnumId: "IhrApReview", placedDate: ec.user.nowTimestamp})
             const holder = () => ec.entity.find(A + "invoice.InvoiceHold").condition("invoiceHoldId", draft).one().organizationPartyId
             const before = holder()

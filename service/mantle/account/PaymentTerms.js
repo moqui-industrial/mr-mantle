@@ -183,7 +183,7 @@ function plannedSchedule(invoice, total, organizationPartyId = lib.entityLib.int
     if (!lines.length)
         return [
             {
-                scheduleSeqId: "01",
+                dueScheduleSeqId: "01",
                 dueDate: stampDay(invoice.dueDate, organizationPartyId),
                 amount: total,
                 settlementTermId: invoice.settlementTermId
@@ -196,7 +196,7 @@ function plannedSchedule(invoice, total, organizationPartyId = lib.entityLib.int
         left = left.subtract(amount)
         const discount = toDecimal(line.discountPercent || 0)
         return {
-            scheduleSeqId: String(index + 1).padStart(2, "0"),
+            dueScheduleSeqId: String(index + 1).padStart(2, "0"),
             dueDate: addDays(start, Number(line.daysBasis || 0)),
             amount,
             discountDate: discount.isZero() ? null : addDays(start, Number(line.discountDays || 0)),
@@ -221,7 +221,7 @@ function writeSchedule(p) {
 // so issuing it again writes the schedule of what it then is. Nothing is applied to an invoice being changed.
 function clearSchedule(p) {
     const stored = rows(S, {invoiceId: p.invoiceId})
-    for (const row of stored) call("delete#" + S, {invoiceId: row.invoiceId, scheduleSeqId: row.scheduleSeqId})
+    for (const row of stored) call("delete#" + S, {invoiceId: row.invoiceId, dueScheduleSeqId: row.dueScheduleSeqId})
     return {cleared: stored.length}
 }
 const inIds = (entity, field, ids) => (ids.length ? Array.from(find(entity).condition(field, "in", ids).list()) : [])
@@ -257,7 +257,7 @@ function schedules(invoices, onDate = ec.user.nowTimestamp, organizationPartyId 
     const totals = lib.totalsMany(list)
     return Object.fromEntries(
         list.map(invoice => {
-            const own = (stored[invoice.invoiceId] || []).sort((a, b) => a.scheduleSeqId.localeCompare(b.scheduleSeqId))
+            const own = (stored[invoice.invoiceId] || []).sort((a, b) => a.dueScheduleSeqId.localeCompare(b.dueScheduleSeqId))
             const organization = organizationOf(invoice),
                 onDay = stampDay(onDate, organization)
             const scheduleRows = own.length ? own : plannedSchedule(invoice, totals[invoice.invoiceId].invoiceTotal, organization)
@@ -266,7 +266,13 @@ function schedules(invoices, onDate = ec.user.nowTimestamp, organizationPartyId 
                 const discountDateText = day(row.discountDate)
                 const available = row.discountAmount != null && discountDateText != null && onDay <= discountDateText
                 if (available) open = open.add(row.discountAmount)
-                return Object.assign({}, row, {dueDateText: day(row.dueDate), discountDateText, discountOpen: available})
+                // a portion answers its key as scheduleSeqId
+                return Object.assign({}, row, {
+                    scheduleSeqId: row.dueScheduleSeqId,
+                    dueDateText: day(row.dueDate),
+                    discountDateText,
+                    discountOpen: available
+                })
             })
             const unpaid = totals[invoice.invoiceId].unpaidTotal
             let discountAvailable = open.subtract(taken[invoice.invoiceId] || 0)

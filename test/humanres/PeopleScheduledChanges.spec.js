@@ -479,10 +479,10 @@ feature(
                 one("mantle.humanres.employment.Employment", {partyRelationshipId: employment}).terminationReasonEnumId == null
             ]
             out.eve = terms(eve.partyRelationshipId, eve.partyId) === eveBefore
-            const operation = one("mantle.party.UserLifecycleOperation", {operationId: accessEnd.operationId})
+            const operation = one("mantle.party.UserLifecycleOperation", {userLifecycleOperationId: accessEnd.operationId})
             out.operation = [
                 operation?.statusId,
-                rows("mantle.party.UserLifecycleOperationStep", {operationId: accessEnd.operationId}).every(
+                rows("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: accessEnd.operationId}).every(
                     step => step.statusId === "UlstSkipped" || step.statusId === "UlstDone"
                 )
             ]

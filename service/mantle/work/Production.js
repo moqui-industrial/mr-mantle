@@ -153,7 +153,7 @@ function lineFrom(row, role) {
         uomConversionId: row.uomConversionId || null,
         scrapFactor: row.scrapFactor ?? null,
         substitutionRuleEnumId: row.substitutionRuleEnumId || null,
-        bomItemId: row.bomItemId,
+        productBomItemId: row.bomItemId,
         productBomId: row.productBomId,
         bomPath: row.path,
         routingOperationWorkEffortId: row.operationWorkEffortId || null
@@ -397,7 +397,7 @@ function lineAnswer(line) {
         quantityUomId: line.quantityUomId || null,
         stockQuantity: text(line.stockQuantity),
         stockUomId: line.stockUomId || null,
-        bomItemId: line.bomItemId || null,
+        bomItemId: line.productBomItemId || null,
         routingOperationWorkEffortId: line.routingOperationWorkEffortId || null,
         operationWorkEffortId: line.operationWorkEffortId || null
     }

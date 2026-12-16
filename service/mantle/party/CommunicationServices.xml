@@ -2809,7 +2809,7 @@ along with this software (see the LICENSE.md file). If not, see
                 // authorization; a call with no user sees none
                 if (entityName === 'mantle.work.registration.EventRegistration')
                     return !!ec.service.sync().name('mantle.work.EventRegistrationServices.check#RegistrationAccess')
-                            .parameter('registrationId', value.registrationId).disableAuthz().call()?.recordVisible
+                            .parameter('registrationId', value.eventRegistrationId).disableAuthz().call()?.recordVisible
                 // IronStone Sales' quote not yet placed and its files (impl-sales P7 review): a Sales reader of its seller to whom it is
                 // assigned (or to a team of theirs), or a reader of the organization's quotes (SALES_TEAM_VIEW)
                 // (mantle.order.SalesQuoteServices.check#QuoteAccess), not every party of its organizations or its customer, whatever

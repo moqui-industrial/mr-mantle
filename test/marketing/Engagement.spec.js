@@ -74,7 +74,7 @@ spec({
                     occurrenceStart: new Date(now + 86400000)
                 })
                 make("mantle.work.registration.EventRegistration", {
-                    registrationId: prefix + "_REG_" + suffix,
+                    eventRegistrationId: prefix + "_REG_" + suffix,
                     eventRegistrationOfferId: prefix + "_OFFER_" + suffix,
                     attendeePartyId: pat,
                     statusId: "EvrConfirmed",
@@ -88,7 +88,7 @@ spec({
                 ["MteClick", 20]
             ])
                 make("mantle.marketing.tracking.MarketingTrackingEvent", {
-                    trackingEventId: prefix + "_" + kind,
+                    marketingTrackingEventId: prefix + "_" + kind,
                     organizationPartyId: orgA,
                     eventKindEnumId: kind,
                     campaignRecipientId: prefix + "_RCPT_A",
