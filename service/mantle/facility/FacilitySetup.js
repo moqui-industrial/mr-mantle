@@ -403,4 +403,11 @@ function execute(op, parameters) {
     if (!operations[op]) throw new Error("Unknown facility operation " + op)
     return operations[op](parameters)
 }
-;({execute})
+// A person's change of a facility's contact information (the party ContactServices' create# for a facility, the facility
+// ContactServices; mr-moqui plans/Big-Reviews1.md 2.1): FACILITY_EDIT and a facility of the user's, as the saves take them;
+// a system administrator changes any facility's, one with no owner too (as requirePartyEdit any party's).
+function requireFacilityEdit(facilityId) {
+    if (lib.access.systemAdmin()) return find(facilityEntity, {facilityId: text(facilityId) || "_NA_"}).one()
+    return facilityOf(scope(), text(facilityId))
+}
+;({execute, requireFacilityEdit})

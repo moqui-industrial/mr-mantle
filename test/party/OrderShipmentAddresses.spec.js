@@ -137,7 +137,7 @@ const stored = address1 =>
     ec.entity.find("mantle.party.contact.PostalAddress").condition({address1}).useCache(false).disableAuthz().count()
 const lineOf = contactMechId =>
     ec.entity.find("mantle.party.contact.PostalAddress").condition({contactMechId}).useCache(false).disableAuthz().one()?.address1
-let seller, stock, outsider, setup, buyer, identity, settings
+let seller, stock, outsider, setup, buyer, identity, settings, keeper
 
 spec({
     setupSpec() {
@@ -164,6 +164,17 @@ spec({
         // the account administrator, holding what the seller's account holds
         identity = user(prefix + "_IDENTITY", ["ADMIN_IDENTITY_MANAGE", "SALES_ORDER_EDIT"])
         settings = user(prefix + "_SETTINGS", ["ADMIN_SETTINGS_MANAGE"])
+        // a facility editor (Marble's Stock holds FACILITY_EDIT)
+        keeper = user(prefix + "_KEEPER", ["FACILITY_EDIT"])
+        for (const [paymentMethodId, ownerPartyId] of [
+            [prefix + "_PM", customer],
+            [prefix + "_OPM", otherCustomer]
+        ])
+            call("create#mantle.account.method.PaymentMethod", {
+                paymentMethodId,
+                ownerPartyId,
+                paymentMethodTypeEnumId: "PmtCreditCard"
+            })
         ids.otherCustomer = address("1 Elsewhere Street", "PostalShippingDest", otherCustomer)
         ids.old = address("1 Old Street")
         order(SALE, org, "OrderPlaced", ids.old, 2)
@@ -503,5 +514,75 @@ feature("a corrected address goes only to the parts and shipments that can still
         r.shipped.error == "" && segmentOf(SHIPPED).destPostalContactMechId == ids.old
         r.outsider.error.includes("ORDER_UNAVAILABLE")
         r.noPermission.error.includes("PERMISSION_DENIED")
+    }
+})
+
+// the rest of the party's contact services (Marble's EditParty, EditCustomer and EditSupplier reach them), a facility's
+// addresses, and an order's payment method
+feature("the other contact services take the right to the party or the facility, and an order the customer's payment method", {
+    when() {
+        const facilityAddress = facilityId => ({
+            facilityId,
+            contactMechPurposeId: "PostalPrimary",
+            address1: "21 Dock Street",
+            city: "Springfield",
+            postalCode: "11111",
+            countryGeoId: "USA"
+        })
+        return {
+            // another user's email through the direct service
+            emailByStock: as(stock, C + "create#EmailAddress", {
+                partyId: prefix + "_SELLER",
+                emailAddress: "stock.direct@example.com",
+                contactMechPurposeId: "EmailPrimary"
+            }),
+            phoneByStock: as(stock, C + "create#TelecomNumber", {
+                partyId: customer,
+                contactMechPurposeId: "PhonePrimary",
+                areaCode: "801",
+                contactNumber: "555-0199"
+            }),
+            purposeByStock: as(stock, C + "store#PartyContactMech", {
+                partyId: customer,
+                contactMechId: ids.part,
+                contactMechPurposeId: "PostalBilling"
+            }),
+            removeByStock: as(stock, C + "delete#PartyContactMech", {partyId: customer, contactMechId: ids.part}),
+            emailBySetup: as(setup, C + "create#EmailAddress", {
+                partyId: customer,
+                emailAddress: "setup.direct@example.com",
+                contactMechPurposeId: "EmailPrimary"
+            }),
+            facilityBySeller: as(seller, C + "create#PostalAddress", facilityAddress(facility)),
+            facilityByKeeper: as(keeper, C + "create#PostalAddress", facilityAddress(facility)),
+            otherFacilityByKeeper: as(keeper, C + "create#PostalAddress", facilityAddress(otherFacility)),
+            otherPayment: as(seller, O + "set#OrderBillingShippingInfo", {
+                orderId: SALE,
+                orderPartSeqId: "01",
+                paymentMethodId: prefix + "_OPM"
+            }),
+            payment: as(seller, O + "set#OrderBillingShippingInfo", {
+                orderId: SALE,
+                orderPartSeqId: "01",
+                paymentMethodId: prefix + "_PM"
+            })
+        }
+    },
+    then(r) {
+        r.emailByStock.error.includes("PERMISSION_DENIED")
+        r.phoneByStock.error.includes("PERMISSION_DENIED")
+        r.purposeByStock.error.includes("PERMISSION_DENIED")
+        r.removeByStock.error.includes("PERMISSION_DENIED")
+        r.emailBySetup.error == ""
+        r.facilityBySeller.error.includes("PERMISSION_DENIED")
+        r.facilityByKeeper.error == ""
+        r.otherFacilityByKeeper.error.includes("FACILITY_UNAVAILABLE")
+        r.otherPayment.error.includes("PAYMENT_METHOD_UNAVAILABLE")
+        r.payment.error == ""
+        ec.entity
+            .find("mantle.account.payment.Payment")
+            .condition({orderId: SALE, paymentMethodId: prefix + "_OPM"})
+            .disableAuthz()
+            .count() == 0
     }
 })

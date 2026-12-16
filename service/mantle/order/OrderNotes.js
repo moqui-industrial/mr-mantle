@@ -206,8 +206,32 @@ function storePartAddress(p) {
 // the edit permission of the part's direction, as it is and as it will be (a new seller or customer of the user's own
 // organizations only); a change of its ship-to (postalContactMechId, telecomContactMechId, facilityId) also a part still
 // editable, and an address of its parties or facility (requireAddress). The customer's own open part (a cart) is theirs to
-// set, but for its seller and customer. changes holds the fields given.
+// set, but for its seller and customer. A payment method or account given is the customer's (requirePayer). changes holds
+// the fields given.
 const SHIP_TO = ["postalContactMechId", "telecomContactMechId", "facilityId"]
+// What pays for a part (set#OrderBillingShippingInfo): a payment method or financial account given is its customer's or
+// a bill-to party's (CustomerBillTo); another party's is PAYMENT_METHOD_UNAVAILABLE.
+function requirePayer(part, changes) {
+    const payers = new Set(
+        [
+            part.customerPartyId,
+            ...rows(PART_PARTY, {orderId: part.orderId, orderPartSeqId: part.orderPartSeqId, roleTypeId: "CustomerBillTo"}).map(
+                row => row.partyId
+            )
+        ].filter(Boolean)
+    )
+    const owner = (entity, key) => one(entity, key)?.ownerPartyId
+    if (
+        !blank(changes.paymentMethodId) &&
+        !payers.has(owner("mantle.account.method.PaymentMethod", {paymentMethodId: text(changes.paymentMethodId)}))
+    )
+        denied("PAYMENT_METHOD_UNAVAILABLE", "Payment method " + changes.paymentMethodId + " is not the order's customer's")
+    if (
+        !blank(changes.finAccountId) &&
+        !payers.has(owner("mantle.account.financial.FinancialAccount", {finAccountId: text(changes.finAccountId)}))
+    )
+        denied("PAYMENT_METHOD_UNAVAILABLE", "Financial account " + changes.finAccountId + " is not the order's customer's")
+}
 function requirePartChange(orderId, orderPartSeqId, changes) {
     if (blank(orderPartSeqId)) denied("ORDER_PART_REQUIRED", "Choose the order part")
     const found = one(PART, {orderId, orderPartSeqId})
@@ -220,6 +244,7 @@ function requirePartChange(orderId, orderPartSeqId, changes) {
             denied("PERMISSION_DENIED", "The seller and customer of order " + orderId + " are not the customer's to change")
         if (changed("postalContactMechId"))
             requireAddress([found], String(changes.postalContactMechId), null, text(changes.facilityId))
+        requirePayer(found, changes)
         return found
     }
     const [part] = inScope(orderId, orderPartSeqId, true)
@@ -245,6 +270,7 @@ function requirePartChange(orderId, orderPartSeqId, changes) {
         if (changed("postalContactMechId"))
             requireAddress([next], String(changes.postalContactMechId), null, text(changes.facilityId))
     }
+    requirePayer(next, changes)
     return part
 }
 

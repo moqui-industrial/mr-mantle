@@ -165,6 +165,13 @@ function requirePartyEdit(partyId) {
     }
     refused(id, "the permission of one of its roles, or CONTACT_ADMIN")
 }
+// A person's change of a party's or a facility's contact information (each ContactServices create#, update#, store#,
+// delete# and undelete#): requirePartyEdit for the party, FacilitySetup.requireFacilityEdit for the facility.
+function requireContactEdit(partyId, facilityId = null) {
+    if (!blank(partyId)) requirePartyEdit(partyId)
+    if (!blank(facilityId))
+        ec.resource.script("component://mr-mantle/service/mantle/facility/FacilitySetup.js").requireFacilityEdit(facilityId)
+}
 // The customer panel of an order or shipment can be open without a right to the party itself.
 function visibleNotes(partyId) {
     if (!partyId || !ec.entity.find(PARTY).condition("partyId", partyId).one()) return []
@@ -262,6 +269,7 @@ const entry = {createNote, updateNote, deleteNote, removeRole, requireAddRole, r
 ;({
     readable,
     requirePartyEdit,
+    requireContactEdit,
     visibleNotes,
     execute: (op, parameters) => {
         if (!entry[op]) throw new Error("Unknown party note operation " + op)

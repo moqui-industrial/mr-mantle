@@ -1001,12 +1001,13 @@ General Order Placement and eCommerce Usage
                 <set field="orderPartSeqId" from="orderPart.orderPartSeqId"/>
             </else></if>
             <!-- a person's call (Order Detail, REST): the order's organization and the edit permission of the part's
-                direction, and for its ship-to a part still editable and an address of its parties or facility (OrderNotes.js
-                requirePartChange; mr-moqui plans/Big-Reviews1.md 2.1); Mantle's own callers beneath (checkout, returns) pass -->
+                direction, for its ship-to a part still editable and an address of its parties or facility, and a payment
+                method or account of its customer or bill-to party (OrderNotes.js requirePartChange; mr-moqui
+                plans/Big-Reviews1.md 2.1); Mantle's own callers beneath (checkout, returns) pass -->
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
                 ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePartChange(orderId, orderPartSeqId,
                     {postalContactMechId: shippingPostalContactMechId, telecomContactMechId: shippingTelecomContactMechId,
-                        facilityId: shippingFacilityId})</script>
+                        facilityId: shippingFacilityId, paymentMethodId: paymentMethodId, finAccountId: finAccountId})</script>
 
             <if condition="shippingPostalContactMechId &amp;&amp; !shippingTelecomContactMechId">
                 <entity-find-one entity-name="mantle.party.contact.PostalAddress" value-field="shippingPostalAddress">
