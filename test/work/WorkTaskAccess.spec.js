@@ -715,3 +715,39 @@ feature(
         }
     }
 )
+
+feature("a paid break's child entry and a deletion with its child entries ask whose each entry is", {
+    when() {
+        const STORE = "mantle.work.TimeServices.store#TimeEntry"
+        const past = effectiveTime - 6 * 3600000
+        const entry = id => ec.entity.find("mantle.work.time.TimeEntry").condition("timeEntryId", id).useCache(false).one()
+        const miaEntry = () => call(STORE, {partyId: parties.Mia, workEffortId: "WTAWG-1", fromDate: past, hours: 1}).timeEntryId
+        // Mia's entry named as the child of Pat's own paid break
+        const target = miaEntry()
+        const adopt = errorOfAs("wta.pat", "mantle.work.TimeServices.store#WorkEffortPartyTime", {
+            workEffortId: "WTAWG-1",
+            partyId: parties.Pat,
+            fromDate: past,
+            hours: 1,
+            paidBreakHours: 1,
+            childTimeEntryId: target
+        })
+        // Mia's entry under Pat's own, deleted with its child entries
+        const patEntry = as("wta.pat", () => call(STORE, {fromDate: past, hours: 1}).timeEntryId)
+        const child = miaEntry()
+        call("update#mantle.work.time.TimeEntry", {timeEntryId: child, parentEntryId: patEntry})
+        const cascade = errorOfAs("wta.pat", "mantle.work.TimeServices.delete#TimeEntry", {
+            timeEntryId: patEntry,
+            deleteChildTimeEntries: true
+        })
+        return {adopt, adopted: entry(target), cascade, child: entry(child), patEntry: entry(patEntry)}
+    },
+    then({adopt, adopted, cascade, child, patEntry}) {
+        adopt.includes("PERMISSION_DENIED")
+        adopted.partyId == parties.Mia
+        adopted.parentEntryId == null
+        cascade.includes("PERMISSION_DENIED")
+        child.partyId == parties.Mia
+        patEntry != null
+    }
+})

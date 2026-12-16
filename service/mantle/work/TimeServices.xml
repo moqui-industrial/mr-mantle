@@ -605,6 +605,17 @@ along with this software (see the LICENSE.md file). If not, see
 
             <entity-find entity-name="mantle.work.time.TimeEntry" list="childTimeEntries">
                 <econdition field-name="parentEntryId" from="timeEntry.timeEntryId"/></entity-find>
+            <!-- a person's deletion of the child entries too: each child's person is asked first (they are deleted beneath, by
+                this service, whose own check then reads a Mantle caller) -->
+            <if condition="deleteChildTimeEntries &amp;&amp; childTimeEntries &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <iterate list="childTimeEntries" entry="checkedChild">
+                    <if condition="checkedChild.partyId">
+                        <service-call name="mantle.work.TimeServices.check#TimeEntryPerson"
+                                in-map="{partyId:checkedChild.partyId, date:(checkedChild.fromDate ?? checkedChild.thruDate)}"/>
+                        <if condition="ec.message.hasError()"><return/></if>
+                    </if>
+                </iterate>
+            </if>
             <iterate list="childTimeEntries" entry="childTimeEntry">
                 <if condition="deleteChildTimeEntries">
                     <then>
@@ -732,6 +743,16 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="partyId">
                     <service-call name="mantle.work.TimeServices.check#TimeEntryPerson" in-map="{partyId:partyId, date:fromDate}"/>
                     <if condition="ec.message.hasError()"><return/></if>
+                </if>
+                <!-- the paid break's entry, stored beneath as this person's child entry -->
+                <if condition="childTimeEntryId">
+                    <entity-find-one entity-name="mantle.work.time.TimeEntry" value-field="checkedChild" disable-authz="true">
+                        <field-map field-name="timeEntryId" from="childTimeEntryId"/></entity-find-one>
+                    <if condition="checkedChild?.partyId">
+                        <service-call name="mantle.work.TimeServices.check#TimeEntryPerson"
+                                in-map="{partyId:checkedChild.partyId, date:(checkedChild.fromDate ?? checkedChild.thruDate)}"/>
+                        <if condition="ec.message.hasError()"><return/></if>
+                    </if>
                 </if>
             </if>
 
