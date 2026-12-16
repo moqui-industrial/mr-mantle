@@ -29,7 +29,7 @@ function pack(
         try {
             ec.service
                 .sync()
-                .name("mantle.shipment.ShipmentServices." + service)
+                .name(service.includes(".") ? service : "mantle.shipment.ShipmentServices." + service)
                 .parameters(parameters)
                 .requireNewTransaction(true)
                 .call()
@@ -84,6 +84,7 @@ spec({
         user("PSG_PACKER", org, ["SHIPMENT_PACK"])
         user("PSG_PICKER", org, ["SHIPMENT_PICK"])
         user("PSG_OTHER_PACKER", other, ["SHIPMENT_PACK"])
+        user("PSG_OTHER_RECEIVER", other, ["STOCK_RECEIVE"])
         call("create#mantle.product.Product", {
             productId: "PSG_SERVICE",
             productTypeEnumId: "PtService",
@@ -101,6 +102,14 @@ spec({
             originFacilityId: org + "_FAC"
         })
         call("create#mantle.shipment.ShipmentItem", {shipmentId: "PSG_SHIP", productId: "PSG_SERVICE", quantity: 1})
+        // a pick assembly's work effort in the organization's warehouse, with nothing issued to it
+        call("create#mantle.work.effort.WorkEffort", {
+            workEffortId: "PSG_WE",
+            workEffortTypeEnumId: "WetTask",
+            statusId: "WeInProgress",
+            facilityId: org + "_FAC",
+            ownerPartyId: org
+        })
         call("create#mantle.shipment.ShipmentItemSource", {
             shipmentItemSourceId: "PSG_SIS",
             shipmentId: "PSG_SHIP",
@@ -176,6 +185,33 @@ feature("pack#ShipmentProductScan refuses one without SHIPMENT_PACK and another 
         packer == ""
         picker.includes("PERMISSION_DENIED")
         outsider.includes("RECORD_UNAVAILABLE")
+    }
+})
+
+// making the kits whose components are issued (Shipment Detail's and Pack Shipment's Produce) packs them through
+// pack#ShipmentProduct beneath it and receives them, so it asks for itself: the shipment's pack check, and without a shipment
+// the receive permission, in the work effort's facility (plans/Big-Reviews1.md 1.4)
+feature("produce#AvailableAssemblies refuses one without SHIPMENT_PACK and another organization's packer or receiver", {
+    when() {
+        const produce = (username, parameters) =>
+            pack(username, "mantle.work.ManufacturingServices.produce#AvailableAssemblies", {
+                workEffortId: "PSG_WE",
+                ...parameters
+            })
+        return {
+            packer: produce("psg_packer", {shipmentId: "PSG_SHIP"}),
+            picker: produce("psg_picker", {shipmentId: "PSG_SHIP"}),
+            outsider: produce("psg_other_packer", {shipmentId: "PSG_SHIP"}),
+            noShipment: produce("psg_packer", {}),
+            otherReceiver: produce("psg_other_receiver", {})
+        }
+    },
+    then({packer, picker, outsider, noShipment, otherReceiver}) {
+        packer == ""
+        picker.includes("PERMISSION_DENIED")
+        outsider.includes("RECORD_UNAVAILABLE")
+        noShipment.includes("PERMISSION_DENIED")
+        otherReceiver.includes("RECORD_UNAVAILABLE")
     }
 })
 

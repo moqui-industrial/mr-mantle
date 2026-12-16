@@ -75,6 +75,19 @@ function requirePersonPackIssuance(assetIssuanceId) {
         denied("RECORD_UNAVAILABLE", "Issuance " + (assetIssuanceId || "") + " is not available")
     requirePersonPack(issuance.shipmentId)
 }
+// produce#AvailableAssemblies's check for a person's call (Shipment Detail's and Pack Shipment's Produce, which name any work
+// effort and shipment): with a shipment, requirePersonPack for it, since the pack beneath sees this Mantle service and passes;
+// with none, the receive permission (STOCK_RECEIVE) of what it receives. Either way the work effort's facility, where the kits
+// are received, is one of the user's organizations (a work effort not found, or of no facility, is refused as not available).
+function requirePersonProduce(workEffortId, shipmentId) {
+    if (!lib.personCall()) return
+    if (!blank(shipmentId)) requirePersonPack(shipmentId)
+    else posting.requirePermission("STOCK_RECEIVE")
+    const effort = blank(workEffortId) ? null : one("mantle.work.effort.WorkEffort", {workEffortId})
+    if (!effort || blank(effort.facilityId))
+        denied("RECORD_UNAVAILABLE", "Work effort " + (workEffortId || "") + " is not available")
+    posting.facility(posting.scope(), effort.facilityId)
+}
 // cancel#Shipment's check for a person's call: one of the warehouse permissions of a shipment's work and a shipment of a
 // facility of the user's organizations (its first origin, else its last destination; a drop shipment, which passes through
 // no facility of ours, is refused to a person and cancelled by Mantle's own order and return services). A packed shipment,
@@ -88,4 +101,12 @@ function requirePersonCancel(shipmentId) {
     if (shipment.statusId === "ShipShipped") posting.requirePermission("SHIPMENT_UNSHIP")
     if (["ShipPacked", "ShipShipped"].includes(shipment.statusId)) posting.requirePermission(["SHIPMENT_PACK", "SHIPMENT_SHIP"])
 }
-;({schedule, storeParty, requirePersonPack, requirePersonPackSource, requirePersonPackIssuance, requirePersonCancel})
+;({
+    schedule,
+    storeParty,
+    requirePersonPack,
+    requirePersonPackSource,
+    requirePersonPackIssuance,
+    requirePersonProduce,
+    requirePersonCancel
+})
