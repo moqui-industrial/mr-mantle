@@ -78,8 +78,8 @@ along with this software (see the LICENSE.md file). If not, see
                     ]]></script>
                 </if>
             </if>
-            <!-- a new entry's rate type, when none is named; an edit that names none keeps the entry's (filled above) -->
-            <if condition="timeEntry == null &amp;&amp; !rateTypeEnumId"><set field="rateTypeEnumId" value="RatpStandard"/></if>
+            <!-- a rate type named empty or not at all: an edit keeps the entry's, a new entry is RatpStandard -->
+            <if condition="!rateTypeEnumId"><set field="rateTypeEnumId" from="timeEntry?.rateTypeEnumId || 'RatpStandard'"/></if>
             <!-- time payroll consumed (impl-people P24, F44; owner contract): a finalized pay input's entry is not changed; the
                 fields it read are kept to compare after the store -->
             <set field="payConsumed" from="false"/>
