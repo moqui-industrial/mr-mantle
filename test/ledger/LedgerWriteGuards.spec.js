@@ -294,15 +294,23 @@ feature(
             const otherRefused = settle().rejected(C, p)
             login(childPoster)
             const childRefused = settle().rejected(C, p)
+            // the child's own books closed on its parent's period, the child named (its net income account given, so the check
+            // is what this asks: the period has no balances to close)
+            const childGiven = settle().rejected(C, {
+                timePeriodId,
+                organizationPartyId: child,
+                netIncomeGlAccountId: "SPEC_LWG_NI"
+            })
             login(poster)
             const posterPassed = settle().rejected(C, p)
             ec.user.logoutUser()
             const noUser = settle().rejected(C, p)
             login("john.doe")
-            return {clerkRefused, reviewedRefused, glOnlyRefused, otherRefused, childRefused, posterPassed, noUser}
+            return {clerkRefused, reviewedRefused, glOnlyRefused, otherRefused, childRefused, childGiven, posterPassed, noUser}
         },
-        then({clerkRefused, reviewedRefused, glOnlyRefused, otherRefused, childRefused, posterPassed, noUser}) {
+        then({clerkRefused, reviewedRefused, glOnlyRefused, otherRefused, childRefused, childGiven, posterPassed, noUser}) {
             childRefused.includes("ORGANIZATION_DENIED")
+            childGiven == ""
             glOnlyRefused.includes("PERMISSION_DENIED")
             clerkRefused.includes("PERMISSION_DENIED")
             reviewedRefused.includes("PERMISSION_DENIED")
