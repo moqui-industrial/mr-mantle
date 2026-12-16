@@ -65,6 +65,7 @@ const UNIT = "mantle.humanres.payroll.PayrollRunEmployment"
 const RESULT = "mantle.humanres.payroll.PayrollRunResult"
 const GROUP = "mantle.humanres.payroll.PayrollGroup"
 const ASSIGNMENT = "mantle.humanres.payroll.PayrollAssignment"
+const ELECTED = "mantle.humanres.payroll.PayrollAssignmentComponent"
 const STRUCTURE = "mantle.humanres.payroll.PayrollStructure"
 const LINE = "mantle.humanres.payroll.PayrollStructureComponent"
 const COMPONENT = "mantle.humanres.payroll.PayrollComponent"
@@ -639,7 +640,8 @@ function correctionBase(run) {
 // A structure's lines in effect at a moment for an assignment: published, within their dates (a line's own, else the
 // structure's), an elective one only when the assignment elects it; and a component's published term then.
 function linesIn(structure, found, at, assignment) {
-    const elected = splitIds(assignment.electedComponentIds)
+    // the assignment's elected components (PayrollAssignmentComponent rows, D2)
+    const elected = rows(ELECTED, {payrollAssignmentId: assignment.payrollAssignmentId}).map(row => row.payrollComponentId)
     return (found.shared.lines[structure.payrollStructureId] || []).filter(line => {
         if (line.statusId !== "PtsPublished") return false
         const from = ms(line.fromDate) ?? ms(structure.fromDate) ?? -Infinity

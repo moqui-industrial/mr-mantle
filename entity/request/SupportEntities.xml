@@ -48,7 +48,7 @@ along with this software (see the LICENSE.md file). If not, see
             audit-logged: its order among the queue's rules (sequenceNum, the lowest first), its conditions
             (ServiceAssignmentCondition rows, all must hold), the distribution (manual leaves the case for an agent to take;
             round robin; least open), who is eligible (the team, the queue's by default, and optionally only some of its
-            members), whether their working hours count, the most open cases an agent may hold, and the fallback assignee.
+            members, ServiceAssignmentRuleParty rows), whether their working hours count, the most open cases an agent may hold, and the fallback assignee.
             A draft has no from date; a change of a published rule is a new row naming the one it replaces (previousAssignmentRuleId),
             which it ends; rootAssignmentRuleId is the first row's id, which the cursor is kept by. Saved by
             mantle.request.SupportCaseServices.save#AssignmentRule.</description>
@@ -61,8 +61,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sequenceNum" type="number-integer" enable-audit-log="true"/>
         <field name="distributionEnumId" type="id" enable-audit-log="true"/>
         <field name="eligibleTeamPartyId" type="id" enable-audit-log="true"/>
-        <field name="eligiblePartyIds" type="text-medium" enable-audit-log="true"><description>Only these members of the team,
-            comma separated; empty: every member</description></field>
         <field name="respectSchedule" type="text-indicator" enable-audit-log="true"/>
         <field name="maxOpenCases" type="number-integer" enable-audit-log="true"/>
         <field name="fallbackPartyId" type="id" enable-audit-log="true"/>
@@ -79,6 +77,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="eligibleTeamPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" title="Fallback" related="mantle.party.Party" short-alias="fallback">
             <key-map field-name="fallbackPartyId" related="partyId"/></relationship>
+        <relationship type="many" related="mantle.request.support.ServiceAssignmentRuleParty" short-alias="eligibleParties">
+            <key-map field-name="assignmentRuleId"/></relationship>
         <index name="SVC_ASSIGN_RULE_QUEUE"><index-field name="requestCategoryId"/></index>
         <index name="SVC_ASSIGN_RULE_ORG"><index-field name="organizationPartyId"/></index>
         <seed-data>
@@ -93,6 +93,19 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="AoManual" description="Left for an agent to take" sequenceNum="3" enumTypeId="AssignmentOutcome"/>
             <moqui.basic.Enumeration enumId="AoNoAgent" description="No eligible agent: left unassigned" sequenceNum="4" enumTypeId="AssignmentOutcome"/>
         </seed-data>
+    </entity>
+
+    <!-- D2: the members a rule names, one row each, in place of a comma separated text cut at 255 characters, so a party's
+        rules are a find. A rule's row is never changed once published; a change copies these onto the new row. -->
+    <entity entity-name="ServiceAssignmentRuleParty" package="mantle.request.support" cache="never">
+        <description>A member of the rule's team who alone, with the rule's other rows, is eligible (none: every member),
+            in the order given.</description>
+        <field name="assignmentRuleId" type="id" is-pk="true"/>
+        <field name="partyId" type="id" is-pk="true" enable-audit-log="true"/>
+        <field name="sequenceNum" type="number-integer"/>
+        <relationship type="one" related="mantle.request.support.ServiceAssignmentRule" short-alias="rule"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <index name="SVC_ASSIGN_RULE_PARTY"><index-field name="partyId"/></index>
     </entity>
 
     <entity entity-name="ServiceAssignmentCondition" package="mantle.request.support" cache="never">
@@ -275,7 +288,7 @@ along with this software (see the LICENSE.md file). If not, see
             a request in it is a case. Saved by mantle.request.SupportCaseServices.save#ServiceQueue.</description>
         <field name="serviceQueueId" type="id" is-pk="true"/>
         <field name="requestCategoryId" type="id" enable-audit-log="true"/>
-        <field name="offeredTypeEnumIds" type="text-medium" enable-audit-log="true"><description>The RequestType ids the
+        <field name="offeredTypeEnumIds" type="text-long" enable-audit-log="true"><description>The RequestType ids the
             queue offers, comma separated; empty offers the organization's service-enabled types</description></field>
         <field name="visibilityEnumId" type="id" enable-audit-log="true"/>
         <field name="responsibleTeamPartyId" type="id" enable-audit-log="true"/>
@@ -483,7 +496,8 @@ along with this software (see the LICENSE.md file). If not, see
     mantle.request.CaseFeedbackServices (CaseFeedback.js). Nothing here acts until an organization has a policy. -->
     <entity entity-name="FeedbackDeliveryPolicy" package="mantle.request.support" cache="never">
         <description>How an organization invites a resolved case's customer to give feedback (design FeedbackDeliveryPolicy),
-            effective-dated with its key fields audit-logged: the case types and queues it covers (comma separated; empty: all),
+            effective-dated with its key fields audit-logged: the case types (comma separated) and queues (FeedbackDeliveryPolicyQueue
+            rows) it covers (empty: all),
             the delay after resolution, once per case or once per resolution, the feedback form, the channel (email), the
             days the link works, the reminders (how many, how many days apart), the score at or below which a follow-up is
             made, the team that follows up and in how many days. An invitation keeps the row it was made under. Saved by
@@ -491,8 +505,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="feedbackDeliveryPolicyId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="formId" type="id" enable-audit-log="true"/>
-        <field name="requestTypeEnumIds" type="text-medium" enable-audit-log="true"/>
-        <field name="requestCategoryIds" type="text-medium" enable-audit-log="true"/>
+        <field name="requestTypeEnumIds" type="text-long" enable-audit-log="true"/>
         <field name="delayMinutes" type="number-integer" enable-audit-log="true"/>
         <field name="frequencyEnumId" type="id" enable-audit-log="true"/>
         <field name="channelEnumId" type="id" enable-audit-log="true"/>
@@ -515,6 +528,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="channelEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" title="FollowUpTeam" related="mantle.party.Party" short-alias="followUpTeam">
             <key-map field-name="followUpTeamPartyId" related="partyId"/></relationship>
+        <relationship type="many" related="mantle.request.support.FeedbackDeliveryPolicyQueue" short-alias="queues">
+            <key-map field-name="feedbackDeliveryPolicyId"/></relationship>
         <index name="FEEDBACK_POL_ORG"><index-field name="organizationPartyId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Feedback Frequency" enumTypeId="FeedbackFrequency"/>
@@ -523,6 +538,16 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.EnumerationType description="Feedback Channel" enumTypeId="FeedbackChannel"/>
             <moqui.basic.Enumeration enumId="FdcEmail" description="Email" sequenceNum="1" enumTypeId="FeedbackChannel"/>
         </seed-data>
+    </entity>
+    <!-- D2: the queues a policy covers, one row each, in place of a comma separated text cut at 255 characters -->
+    <entity entity-name="FeedbackDeliveryPolicyQueue" package="mantle.request.support" cache="never">
+        <description>A service queue (a RequestCategory) whose resolved cases the policy invites; a policy with none covers
+            every queue.</description>
+        <field name="feedbackDeliveryPolicyId" type="id" is-pk="true"/>
+        <field name="requestCategoryId" type="id" is-pk="true" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.request.support.FeedbackDeliveryPolicy" short-alias="policy"/>
+        <relationship type="one-nofk" related="mantle.request.RequestCategory" short-alias="queue"/>
+        <index name="FEEDBACK_POL_QUEUE"><index-field name="requestCategoryId"/></index>
     </entity>
 
     <entity entity-name="FeedbackFollowUp" package="mantle.request.support" cache="never">
@@ -740,20 +765,22 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="SupportAppSetting" package="mantle.request.support" cache="never">
         <description>What an organization's Support app offers its customers (design ServiceDefaults, the Support mount's
             settings), effective-dated with its key fields audit-logged: the service queues a signed-in customer may file a case
-            into (comma separated requestCategoryIds; empty: the organization's default queue), the case types offered there
-            (empty: each queue's own), and the wiki spaces whose customer and public knowledge sources the help pages read
-            (empty: every customer and public source). Saved by mantle.request.SupportCaseServices.save#SupportAppSetting.</description>
+            into (SupportAppQueue rows; none: the organization's default queue), the case types offered there (comma separated;
+            empty: each queue's own), and the wiki spaces whose customer and public knowledge sources the help pages read
+            (SupportAppWikiSpace rows; none: every customer and public source). Saved by mantle.request.SupportCaseServices.save#SupportAppSetting.</description>
         <field name="supportAppSettingId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
-        <field name="queueIds" type="text-medium" enable-audit-log="true"/>
-        <field name="typeEnumIds" type="text-medium" enable-audit-log="true"/>
-        <field name="wikiSpaceIds" type="text-medium" enable-audit-log="true"/>
+        <field name="typeEnumIds" type="text-long" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="many" related="mantle.request.support.SupportAppQueue" short-alias="queues">
+            <key-map field-name="supportAppSettingId"/></relationship>
+        <relationship type="many" related="mantle.request.support.SupportAppWikiSpace" short-alias="wikiSpaces">
+            <key-map field-name="supportAppSettingId"/></relationship>
         <index name="SUPPORT_APP_SETTING_ORG"><index-field name="organizationPartyId"/></index>
         <seed-data>
             <!-- seeds here, not in an extend-entity, which loads none (F150) -->
@@ -780,6 +807,26 @@ along with this software (see the LICENSE.md file). If not, see
                     subject="${subject}"/>
         </seed-data>
     </entity>
+    <!-- D2: a setting's queues and spaces, one row each, in place of comma separated texts cut at 255 characters. A setting's
+        row is never changed once made (a save starts a new row), so these are written with it. -->
+    <entity entity-name="SupportAppQueue" package="mantle.request.support" cache="never">
+        <description>A service queue (a RequestCategory of the organization) a signed-in customer may file a case into, in
+            the order the mount lists them.</description>
+        <field name="supportAppSettingId" type="id" is-pk="true"/>
+        <field name="requestCategoryId" type="id" is-pk="true" enable-audit-log="true"/>
+        <field name="sequenceNum" type="number-integer"/>
+        <relationship type="one" related="mantle.request.support.SupportAppSetting" short-alias="setting"/>
+        <relationship type="one-nofk" related="mantle.request.RequestCategory" short-alias="queue"/>
+        <index name="SUPPORT_APP_QUEUE_CAT"><index-field name="requestCategoryId"/></index>
+    </entity>
+    <entity entity-name="SupportAppWikiSpace" package="mantle.request.support" cache="never">
+        <description>A wiki space whose customer and public knowledge sources the mount's help pages read.</description>
+        <field name="supportAppSettingId" type="id" is-pk="true"/>
+        <field name="wikiSpaceId" type="id" is-pk="true" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.request.support.SupportAppSetting" short-alias="setting"/>
+        <relationship type="one-nofk" related="moqui.resource.wiki.WikiSpace" short-alias="space"/>
+        <index name="SUPPORT_APP_SPACE_WIKI"><index-field name="wikiSpaceId"/></index>
+    </entity>
 
 <!-- The lineage of support cases (design-customer-service §3 MergeCases, SplitCase, §9 StatusCategories, ServiceDefaults;
     impl-customer-service P8, CS-MERGE, CS-JOBS): a case relation is a record of its own because it is lineage, as a posting
@@ -805,7 +852,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="userId" type="id"/>
         <field name="relationDate" type="date-time"/>
         <field name="reason" type="text-medium"/>
-        <field name="operationKey" type="text-short"/>
+        <field name="operationKey" type="text-medium"/>
         <field name="fromRevision" type="text-short"><description>The source case's revision the relation was made against
             (SupportCases.js revisionOf)</description></field>
         <relationship type="one" title="From" related="mantle.request.Request" short-alias="fromRequest">
@@ -1088,7 +1135,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="customerConsentRef" type="text-medium"><description>A chargeable repair: the customer's consent (a
             message, a call, a reference); a repair is linked only once it is recorded</description></field>
         <field name="nextDueDate" type="date-time"/>
-        <field name="operationKey" type="text-short"/>
+        <field name="operationKey" type="text-medium"/>
         <field name="supersededDate" type="date-time"/>
         <relationship type="one" related="mantle.request.Request" short-alias="request"/>
         <relationship type="one" title="WarrantyDecision" related="moqui.basic.Enumeration" short-alias="decision">

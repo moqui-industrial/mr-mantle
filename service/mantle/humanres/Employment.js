@@ -44,6 +44,10 @@ const letters = () => ec.resource.script("component://mr-mantle/service/mantle/h
 const payroll = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollAssignments.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, denied, call, dateText} = lib
+// M6: a keyed hire or change claims its scoped receipt (kind people) once its locks are held; the change row keeps the key
+const keyedCreates = ec.resource.script("component://mr-mantle/service/mantle/ledger/KeyedCreates.js")
+const claimChange = (operationType, operationKey, scopeKey = null) =>
+    keyedCreates.claim({receiptKind: "people", operationType, callerKey: operationKey, scopeKey})
 
 const RELATIONSHIP = "mantle.party.PartyRelationship"
 const EMPLOYMENT = "mantle.humanres.employment.Employment"
@@ -1693,20 +1697,39 @@ function hireEmployee(p) {
     // P17: the accepted offer the hire is made from, locked first, so it is consumed once (a second hire from it is OFFER_USED) and
     // a hire sent twice at once answers the first (P17 review: the second waits on the offer, then finds the first by its key)
     const lockedOffer = text(p.employmentOfferId) ? offers().offerForHire(p.employmentOfferId, userScope, true) : null
+    // the first hire of a key, answered again when its employment is in the caller's scope
+    const repeatOf = first => {
+        const firstRelationship = first && one(RELATIONSHIP, {partyRelationshipId: first.partyRelationshipId})
+        if (!firstRelationship || !userScope.organizationPartyIds.includes(firstRelationship.toPartyId)) return null
+        return {
+            partyId: first.partyId,
+            partyRelationshipId: first.partyRelationshipId,
+            employmentChangeId: first.employmentChangeId,
+            employmentAssignmentId: first.employmentAssignmentId,
+            plan: null,
+            accessRequested: first.accessRequested === "Y",
+            repeated: true
+        }
+    }
+    let claimed = null
     if (operationKey) {
-        const first = rows(CHANGE, {operationKey, requestedByUserId: ec.user.userId, changeKindEnumId: "EckHire"})[0]
-        if (first) {
-            const firstRelationship = one(RELATIONSHIP, {partyRelationshipId: first.partyRelationshipId})
-            if (firstRelationship && userScope.organizationPartyIds.includes(firstRelationship.toPartyId))
-                return {
-                    partyId: first.partyId,
-                    partyRelationshipId: first.partyRelationshipId,
-                    employmentChangeId: first.employmentChangeId,
-                    employmentAssignmentId: first.employmentAssignmentId,
-                    plan: null,
-                    accessRequested: first.accessRequested === "Y",
-                    repeated: true
-                }
+        const firstHire = () => rows(CHANGE, {operationKey, requestedByUserId: ec.user.userId, changeKindEnumId: "EckHire"})[0]
+        const answered = repeatOf(firstHire())
+        if (answered) return answered
+        // M6: two first hires under one key wait on the employer (as a change waits on its employment), so the second finds the
+        // first's hire, or its receipt, once the first commits, never a second employment or a duplicate claim
+        const organizationPartyId = text(p.organizationPartyId) || lockedOffer?.organizationPartyId || ""
+        if (organizationPartyId) {
+            people.requireOrganization(userScope, organizationPartyId)
+            find("mantle.party.Party", {partyId: organizationPartyId}).useCache(false).forNoKeyUpdate(true).one()
+            const after = repeatOf(firstHire())
+            if (after) return after
+        }
+        claimed = claimChange("EmploymentHire", operationKey)
+        if (claimed?.earlier) {
+            const earlier = repeatOf(claimed.earlier.resultRecordId ? changeOf(claimed.earlier.resultRecordId) : null)
+            if (!earlier) denied("OPERATION_KEY_CONFLICT", "Operation key was used for another request")
+            return earlier
         }
     }
     const plan = planHire(p, userScope, lockedOffer)
@@ -1782,7 +1805,7 @@ function hireEmployee(p) {
             )
         offers().consumeOffer(plan.offer, {partyRelationshipId, employmentChangeId})
     }
-    return {
+    return keyedCreates.complete(claimed, CHANGE, employmentChangeId, {
         partyId,
         partyRelationshipId,
         employmentChangeId,
@@ -1790,7 +1813,7 @@ function hireEmployee(p) {
         plan: plan.plan,
         accessRequested: truthy(p.requestAccount),
         repeated: false
-    }
+    })
 }
 // A new hire's work email and phone (EmailWork, PhoneWork: the directory's work identity), each unless the person has it already.
 function addWorkContacts(partyId, p) {
@@ -2115,6 +2138,13 @@ function applyEmploymentChange(p) {
     find(RELATIONSHIP, {partyRelationshipId: employment.partyRelationshipId}).forUpdate(true).one()
     first = firstOf()
     if (first) return Object.assign(changeAnswer(first), {repeated: true})
+    const claimed = claimChange("EmploymentChangeApply", operationKey, employment.partyRelationshipId)
+    if (claimed?.earlier) {
+        const earlier = claimed.earlier.resultRecordId ? changeOf(claimed.earlier.resultRecordId) : null
+        if (earlier?.partyRelationshipId !== employment.partyRelationshipId)
+            denied("OPERATION_KEY_CONFLICT", "Operation key was used for another request")
+        return Object.assign(changeAnswer(earlier), {repeated: true})
+    }
     // P23: a pay change names the salary revision it read (get#Compensation's payRevision), every other change the employment's
     const revision =
         text(p.changeKind) === "pay"
@@ -2160,12 +2190,14 @@ function applyEmploymentChange(p) {
             justification: text(p.reason) || null,
             operationKey
         })
+        keyedCreates.complete(claimed, CHANGE, employmentChangeId, {employmentChangeId})
         return Object.assign(changeAnswer(changeOf(employmentChangeId)), {repeated: false})
     }
     // applied now: created waiting, then applied (its status a transition)
     values.statusId = "EchRequested"
     const employmentChangeId = createChange(employment, plan.kindEnumId, values)
     applyChange(changeOf(employmentChangeId))
+    keyedCreates.complete(claimed, CHANGE, employmentChangeId, {employmentChangeId})
     return Object.assign(changeAnswer(changeOf(employmentChangeId)), {repeated: false})
 }
 function changeAnswer(change) {
@@ -2597,13 +2629,28 @@ function assignmentHistory(employmentIds) {
 function assignSchedule(p) {
     const userScope = editorScope("Assigning a working schedule")
     const operationKey = text(p.operationKey) || null
-    if (operationKey) {
-        const first = rows(CHANGE, {operationKey, requestedByUserId: ec.user.userId}).find(
-            row => row.changeKindEnumId === "EckSchedule" && row.partyRelationshipId === text(p.partyRelationshipId)
-        )
-        if (first) return Object.assign(changeAnswer(first), {repeated: true})
-    }
+    const firstOf = () =>
+        operationKey
+            ? rows(CHANGE, {operationKey, requestedByUserId: ec.user.userId}).find(
+                  row => row.changeKindEnumId === "EckSchedule" && row.partyRelationshipId === text(p.partyRelationshipId)
+              )
+            : null
+    let first = firstOf()
+    if (first) return Object.assign(changeAnswer(first), {repeated: true})
     const employment = employmentIn(userScope, p.partyRelationshipId)
+    // M6: the employment locked, then the key read again, before the claim: of two first calls at once under one key, the second
+    // waits and answers the first's change, never a duplicate claim (as apply#EmploymentChange)
+    let claimed = null
+    if (operationKey) {
+        find(RELATIONSHIP, {partyRelationshipId: employment.partyRelationshipId}).forUpdate(true).one()
+        first = firstOf()
+        if (first) return Object.assign(changeAnswer(first), {repeated: true})
+        claimed = claimChange("EmploymentScheduleAssign", operationKey, employment.partyRelationshipId)
+        const earlier = claimed?.earlier?.resultRecordId ? changeOf(claimed.earlier.resultRecordId) : null
+        if (earlier?.partyRelationshipId === employment.partyRelationshipId)
+            return Object.assign(changeAnswer(earlier), {repeated: true})
+        if (claimed?.earlier) denied("OPERATION_KEY_CONFLICT", "Operation key was used for another request")
+    }
     const revision = people.employmentRevision(employment.partyRelationshipId)
     if (text(p.expectedRevision) && text(p.expectedRevision) !== revision)
         denied("REVISION_CHANGED", "This employment changed since you read it; open it again (revision " + revision + ")")
@@ -2654,6 +2701,7 @@ function assignSchedule(p) {
             carrySchedule(employment, waiting)
         }
     )
+    keyedCreates.complete(claimed, CHANGE, employmentChangeId, {employmentChangeId})
     return Object.assign(changeAnswer(changeOf(employmentChangeId)), {repeated: false})
 }
 // A schedule's date when none is given: the start of today in the user's zone, or the start of the employment or of the assignment

@@ -466,6 +466,48 @@ feature("the party who triages a project's requests or approves its work is the 
     }
 })
 
+feature("an assignment rule's named parties and fallback are the survivor after a merge, each at its place, a rule naming both kept once", {
+    when() {
+        const {fromPartyId, toPartyId} = pair("RULE")
+        const other = "PMP_RULE_OTHER"
+        call("create#mantle.party.Party", {partyId: other, partyTypeEnumId: "PtyPerson"})
+        const RULE = "mantle.request.support.ServiceAssignmentRule",
+            NAMED = "mantle.request.support.ServiceAssignmentRuleParty"
+        for (const assignmentRuleId of ["PMP_RULE_1", "PMP_RULE_2"])
+            call("create#" + RULE, {assignmentRuleId, organizationPartyId: org, ruleName: assignmentRuleId, fromDate: now})
+        call("update#" + RULE, {assignmentRuleId: "PMP_RULE_1", fallbackPartyId: fromPartyId})
+        for (const [assignmentRuleId, partyId, sequenceNum] of [
+            ["PMP_RULE_1", other, 1],
+            ["PMP_RULE_1", fromPartyId, 2],
+            ["PMP_RULE_2", toPartyId, 1],
+            ["PMP_RULE_2", fromPartyId, 2]
+        ])
+            call("create#" + NAMED, {assignmentRuleId, partyId, sequenceNum})
+        const refusal = merge({fromPartyId, toPartyId})
+        const named = assignmentRuleId =>
+            Array.from(ec.entity.find(NAMED).condition({assignmentRuleId}).orderBy("sequenceNum").useCache(false).list())
+                .map(row => row.partyId + ":" + row.sequenceNum)
+                .join()
+        return {
+            refusal,
+            fromPartyId,
+            toPartyId,
+            other,
+            first: named("PMP_RULE_1"),
+            second: named("PMP_RULE_2"),
+            fallback: ec.entity.find(RULE).condition({assignmentRuleId: "PMP_RULE_1"}).useCache(false).one().fallbackPartyId,
+            left: ec.entity.find(NAMED).condition({partyId: fromPartyId}).useCache(false).count()
+        }
+    },
+    then({refusal, toPartyId, other, first, second, fallback, left}) {
+        refusal == ""
+        first == [other + ":1", toPartyId + ":2"].join()
+        second == toPartyId + ":1"
+        fallback == toPartyId
+        left == 0
+    }
+})
+
 feature("a writer of a party's role waits for the party before it locks the parent, so it cannot deadlock with a merge", {
     when() {
         const A = "mantle.product.asset.",

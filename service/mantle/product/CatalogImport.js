@@ -16,7 +16,8 @@ const fresh = (n, p) => {
         if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
         return r
     },
-    own = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
+    own = (o, k) => Object.prototype.hasOwnProperty.call(o, k),
+    lib = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 function granted(permission, s) {
     return permission === "PRODUCT_CATALOG_EDIT"
         ? s.edit
@@ -91,7 +92,7 @@ function stage(p) {
         delimiter = p.delimiter === "tab" ? "\t" : p.delimiter || ",",
         parsed = csv().parse(text, delimiter),
         fileHash = hash({text, delimiter}),
-        operationKey =
+        callerKey =
             "import-" +
             hash({
                 actor: ec.user.userId,
@@ -101,7 +102,9 @@ function stage(p) {
                 salt: p.forceNew ? ec.user.randomString(20) : ""
             }).slice(0, 32)
     find("mantle.party.Party", {partyId: s.organizationPartyId}).forNoKeyUpdate(true).one()
-    if (one(J, {operationKey})) return get({operationKey})
+    // the batch extends the receipt of its stage (M6, #45): the same file staged again answers the same import
+    const {operationKey, duplicate} = lib().claimBatch("import", callerKey, s.organizationPartyId, {kindId: cfg.kindId, fileHash})
+    if (duplicate) return get({operationKey})
     const request = {
         kindId: cfg.kindId,
         fileHash,
@@ -119,7 +122,7 @@ function stage(p) {
         numberFormat: {decimal: ".", group: ""},
         dateFormat: "iso",
         defaultFromDate: policy().iso(ec.user.nowTimestamp),
-        sourceLocation: "dbresource://mantle/catalog-import/" + operationKey + "/source.csv"
+        sourceLocation: "dbresource://mantle/catalog-import/" + lib().batchPath(operationKey) + "/source.csv"
     }
     call("create#" + J, {
         operationKey,

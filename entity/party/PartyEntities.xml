@@ -160,7 +160,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="editPermission" type="text-medium"/>
         <field name="viewPermission" type="text-medium"/>
         <field name="scopeServiceName" type="text-medium"/>
-        <field name="accessEnumIds" type="text-medium"/>
+        <field name="accessEnumIds" type="text-long"/>
         <field name="formNoun" type="text-short"/>
         <field name="fieldAudienceEnumId" type="id"><description>impl-marketing P12: the audience every field of the purpose takes
             (RecExternal for a public purpose, whose every question a visitor answers); empty: the one each field is given,
@@ -323,8 +323,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id"><description>The internal organization the person will work
             for; the organization entity filters apply to it.</description></field>
         <field name="relationshipTypeEnumId" type="id"><description>PrtEmployee, PrtAgent or PrtMember.</description></field>
-        <field name="bundleGroupIds" type="text-medium"><description>The grant proposal: registered bundles (UserGroup
-            ids, comma separated) the app supplied, validated structured data, never executable.</description></field>
         <field name="message" type="text-long"><description>The inviter's note in the email.</description></field>
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="tokenHash" type="text-medium"><description>The hash of the current token (singleUseCodeHash);
@@ -346,15 +344,29 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="revokedByUserId" type="id"/>
         <field name="operationKey" type="text-medium"><description>The caller's key of the request: a retry with the same
             key answers this invitation.</description></field>
-        <relationship type="one" related="mantle.party.Party" short-alias="organization">
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="moqui.basic.StatusItem"/>
         <relationship type="one" title="Inviter" related="moqui.security.UserAccount">
             <key-map field-name="inviterUserId" related="userId"/></relationship>
+        <relationship type="many" related="mantle.party.UserInvitationGroup" short-alias="groups">
+            <key-map field-name="userInvitationId"/></relationship>
         <index name="USER_INVITE_TOKEN" unique="true"><index-field name="tokenHash"/></index>
         <index name="USER_INVITE_OPKEY" unique="true"><index-field name="operationKey"/></index>
         <index name="USER_INVITE_EMAIL"><index-field name="emailAddress"/></index>
+    </entity>
+    <!-- D2: the grant proposal, one row a bundle, in place of a comma separated text cut at 255 characters. -->
+    <entity entity-name="UserInvitationGroup" package="mantle.party" cache="never">
+        <description>A registered bundle (a UserGroup id) an invitation proposes to grant, in the order the app gave
+            them: validated structured data, never executable, checked when the invitation is sent and again when it is
+            accepted. Written and read only through mantle.party.IdentityServices, with the invitation.</description>
+        <field name="userInvitationId" type="id" is-pk="true"/>
+        <field name="userGroupId" type="id" is-pk="true"/>
+        <field name="sequenceNum" type="number-integer"/>
+        <relationship type="one" related="mantle.party.UserInvitation"/>
+        <relationship type="one-nofk" related="moqui.security.UserGroup"/>
+        <index name="USER_INVITE_GROUP"><index-field name="userGroupId"/></index>
     </entity>
 
     <!-- An account's lifecycle (impl-admin P6; design-admin §4.1 Offboarding, §4 LifecycleOperations and LifecycleDetail, §17.2) -->
@@ -475,11 +487,11 @@ along with this software (see the LICENSE.md file). If not, see
       delivered, soft bounce, hard bounce or complaint; apart from the hand-off's state, and never moved back by a weaker
       one.</description></field>
     <field name="receiptDate" type="date-time"/>
-    <field name="parametersJson" type="text-long"><description>The template's body parameters as handed off, without
+    <field name="parametersJson" type="text-very-long"><description>The template's body parameters as handed off, without
       secrets kept elsewhere (a link's token is put in only for the send and never stored).</description></field>
     <field name="transactional" type="text-indicator"><description>Y for a notice of the recipient's own purchase or
       account, which needs no marketing consent.</description></field>
-    <field name="consentJson" type="text-medium"><description>The consent snapshot taken before the hand-off.</description></field>
+    <field name="consentJson" type="text-very-long"><description>The consent snapshot taken before the hand-off.</description></field>
     <field name="stateEnumId" type="id"/>
     <!-- the retried row's field set (plans/Data-Model-Review.md M7, Q8) -->
     <field name="attemptCount" type="number-integer"/>
@@ -684,7 +696,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="preheader" type="text-medium"/>
     <field name="bodyLocation" type="text-medium" enable-audit-log="true"/>
     <field name="bodyTextLocation" type="text-medium"/>
-    <field name="variablesJson" type="text-long"/>
+    <field name="variablesJson" type="text-very-long"/>
     <field name="fromDate" type="date-time" enable-audit-log="true"/>
     <field name="thruDate" type="date-time" enable-audit-log="true"/>
     <field name="createdByUserId" type="id"/>

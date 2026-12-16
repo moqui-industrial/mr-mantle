@@ -978,8 +978,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="errorCount" type="number-integer"/>
         <field name="productIds" type="text-very-long"/>
         <field name="skipsJson" type="text-very-long"/>
-        <field name="errorsJson" type="text-long"/>
-        <field name="sampleJson" type="text-long"><description>The first rows' public projection, for FeedPreview.</description></field>
+        <field name="errorsJson" type="text-very-long"/>
+        <field name="sampleJson" type="text-very-long"><description>The first rows' public projection, for FeedPreview.</description></field>
         <field name="failureCode" type="text-short"/>
         <field name="failureText" type="text-medium"/>
         <field name="contentType" type="text-short"/>

@@ -9,6 +9,7 @@ const P = "mantle.product.",
     OPERATION = P + "ProductCatalogOperation",
     ITEM = P + "ProductCatalogOperationItem"
 const pricePolicy = ec.resource.script("component://mr-mantle/service/mantle/product/PricePolicy.js")
+const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const find = (n, p) =>
     ec.entity
         .find(n)
@@ -78,9 +79,47 @@ function previewChanges(p) {
         !(scope.systemAdmin || has(editPermission(direction)))
     )
         throw new Error("Price editor authority in the selected organization is required")
-    if (!p.effectiveDate || ms(p.effectiveDate) < ms(ec.user.nowTimestamp))
-        throw new Error("Choose an effective date now or later")
+    if (!p.effectiveDate) throw new Error("Choose an effective date now or later")
     if (!String(p.changeReason || "").trim()) throw new Error("Give a reason for the reviewed change")
+    // the review extends its own receipt (M6, #45): a second submit of the same review answers the first, and the key
+    // with another review is refused. A caller's key waits on the organization first, so of two first submits at once the
+    // second finds the first's receipt once it commits, never a duplicate claim.
+    const callerKey = p.operationKey || ec.user.randomString(32)
+    if (!/^[A-Za-z0-9_.-]{1,40}$/.test(callerKey)) throw new Error("Use a new operation key")
+    const text = v => (v == null || v === "" ? null : String(v)),
+        asked = {
+            productIds: ids(p.productIds),
+            productPriceIds: ids(p.productPriceIds),
+            direction,
+            organizationPartyId: org,
+            effectiveDate: ms(p.effectiveDate),
+            changeReason: String(p.changeReason)
+        }
+    for (const field of [
+        "priceTypeEnumId",
+        "pricePurposeEnumId",
+        "priceUomId",
+        "productStoreId",
+        "agreementId",
+        "vendorPartyId",
+        "customerPartyId",
+        "fixedPrice",
+        "percentChange",
+        "amountChange"
+    ])
+        asked[field] = text(p[field])
+    if (p.operationKey) find("mantle.party.Party", {partyId: org}).useCache(false).forNoKeyUpdate(true).one()
+    let claimed
+    try {
+        claimed = lib.claimBatch("price-change", callerKey, org, asked)
+    } catch (e) {
+        if (lib.reasonCode(e) === "OPERATION_KEY_CONFLICT") throw new Error("Use a new operation key")
+        throw e
+    }
+    const operationKey = claimed.operationKey
+    if (claimed.duplicate) return changeInfo({operationKey})
+    // after the replay: a repeat of a review dated now answers the first even once that moment has passed
+    if (ms(p.effectiveDate) < ms(ec.user.nowTimestamp)) throw new Error("Choose an effective date now or later")
     const orgParty = one("mantle.party.PartyDetail", {partyId: org})
     const orgName = orgParty ? ec.resource.expand("PartyNameTemplate", "", orgParty) : org
     let selected = ids(p.productPriceIds)
@@ -106,8 +145,6 @@ function previewChanges(p) {
         }
     selected = ids(selected)
     if ((!selected.length && !results.length) || selected.length > 1000) throw new Error("Select between 1 and 1000 price rows")
-    const operationKey = p.operationKey || ec.user.randomString(32)
-    if (!/^[A-Za-z0-9_.-]{1,40}$/.test(operationKey) || one(OPERATION, {operationKey})) throw new Error("Use a new operation key")
     const plan = []
     for (const productPriceId of selected) {
         // the row, once the user is known to read it; a row they may not read fails with no product

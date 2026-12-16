@@ -1081,6 +1081,11 @@ along with this software (see the LICENSE.md file). If not, see
                 for (const role of roles) requestParties.transfer(role, toPartyId)
                 requestCount = roles.length
                 if (requestCount) ec.message.addMessage(`Moved ${requestCount} Request parties from Party ${fromPartyId} to ${toPartyId}`)
+                // the assignment rules' named parties (each at its place in the rule's order; a rule naming both keeps one) and
+                // fallback, so a rule never names a disabled party that is no longer its team's member
+                let ruleCount = moveKeyed("mantle.request.support.ServiceAssignmentRuleParty", "partyId")
+                ruleCount += moveAll("mantle.request.support.ServiceAssignmentRule", "fallbackPartyId", "fallbackPartyId")
+                if (ruleCount) ec.message.addMessage(`Moved ${ruleCount} assignment rule parties from Party ${fromPartyId} to ${toPartyId}`)
                 // Includes party notes filed by the _NA_ role. Keep each event and its original author.
                 commPartyCount = moveKeyed("mantle.party.communication.CommunicationEventParty", "partyId")
                 if (commPartyCount) ec.message.addMessage(`Moved ${commPartyCount} Communication Event parties from Party ${fromPartyId} to ${toPartyId}`)

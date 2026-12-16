@@ -313,7 +313,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="employmentSalaryId" type="id"><description>The salary started by this applied pay change</description></field>
         <field name="reason" type="text-long"/>
         <field name="employmentRevision" type="text-short"><description>The employment's revision the change was asked at</description></field>
-        <field name="operationKey" type="text-short"><description>The requester's key: a retry with it answers the first</description></field>
+        <field name="operationKey" type="text-medium"><description>The requester's key: a retry with it answers the first</description></field>
         <field name="requestedByUserId" type="id"/>
         <field name="requestedDate" type="date-time"/>
         <field name="appliedDate" type="date-time"/>
@@ -407,7 +407,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyRelationshipId" type="id"><description>A change's employment</description></field>
         <field name="changeKind" type="text-short"><description>A change's kind: transfer, manager, leave, return or separation</description></field>
         <field name="draftJson" type="text-very-long"/>
-        <field name="operationKey" type="text-short"/>
+        <field name="operationKey" type="text-medium"/>
         <field name="fromDate" type="date-time"><description>When it was started</description></field>
         <relationship type="one-nofk" related="moqui.security.UserAccount" short-alias="user"/>
         <index name="EMPL_DRAFT_USER"><index-field name="userId"/><index-field name="draftKind"/></index>

@@ -244,7 +244,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sourceKindEnumId" type="id"/>
         <field name="sourceId" type="text-medium"/>
         <field name="outcomeEnumId" type="id"/>
-        <field name="operationKey" type="text-short"/>
+        <field name="operationKey" type="text-medium"/>
         <field name="requestHash" type="text-medium"/>
         <field name="submittedName" type="text-medium"/>
         <field name="submittedOrganization" type="text-medium"/>
@@ -474,7 +474,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="endReasonEnumId" type="id"/>
         <field name="endedByUserId" type="id"/>
         <field name="endNote" type="text-medium"/>
-        <field name="operationKey" type="text-short"/>
+        <field name="operationKey" type="text-medium"/>
         <relationship type="one" related="mantle.order.OrderHeader"/>
         <relationship type="one-nofk" related="mantle.order.OrderContent"/>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
@@ -515,7 +515,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="evidenceOrderContentId" type="id"/>
         <field name="reasonText" type="text-medium"/>
         <field name="resultStatusId" type="id"/>
-        <field name="operationKey" type="text-short"/>
+        <field name="operationKey" type="text-medium"/>
         <relationship type="one" related="mantle.sales.quote.SalesQuoteIssue"/>
         <relationship type="one" related="mantle.order.OrderHeader"/>
         <relationship type="one-nofk" title="Contact" related="mantle.party.Party" short-alias="contact">

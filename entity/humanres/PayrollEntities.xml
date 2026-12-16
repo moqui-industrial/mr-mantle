@@ -331,7 +331,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>An employment's dated pay terms (design §8.1 PayrollAssignment, §8 PayAssignments; PE-08; impl-people P23): the
             structure it is calculated with and the pay group it is paid in (both its employer's, in one currency), from fromDate
             until thruDate, the values of its structure's declared inputs that are the employment's own (inputValues, a JSON object
-            of decimal texts), and the components of elective lines it takes (electedComponentIds). EmploymentSalary stays the
+            of decimal texts), and the components of elective lines it takes (PayrollAssignmentComponent). EmploymentSalary stays the
             salary and RateAmount the hourly rate: an assignment refers to them and keeps no salary of its own, and assigning a
             structure changes no salary. One primary assignment (isPrimary Y) applies per employment and date across every group;
             another earning source is a component or an input, or a secondary assignment of another structure. Ended (thruDate,
@@ -347,19 +347,29 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="thruDate" type="date-time" enable-audit-log="true"><description>Audited from its first value (an end is the
             change; "update" would skip it), with its reason (P23 review)</description></field>
         <field name="inputValues" type="text-long" ai-opt-out="true"/>
-        <field name="electedComponentIds" type="text-medium"><description>The components of elective lines (PleElected) the
-            assignment takes, comma separated</description></field>
         <field name="reason" type="text-long"/>
-        <field name="operationKey" type="text-short"><description>The assigner's key: a retry with it answers the first</description></field>
+        <field name="operationKey" type="text-medium"><description>The assigner's key: a retry with it answers the first</description></field>
         <field name="assignedByUserId" type="id"/>
         <field name="createdDate" type="date-time"/>
         <relationship type="one" related="mantle.humanres.employment.Employment" short-alias="employment"/>
         <relationship type="one" related="mantle.humanres.payroll.PayrollStructure" short-alias="structure"/>
         <relationship type="one" related="mantle.humanres.payroll.PayrollGroup" short-alias="group"/>
+        <relationship type="many" related="mantle.humanres.payroll.PayrollAssignmentComponent" short-alias="electedComponents">
+            <key-map field-name="payrollAssignmentId"/></relationship>
         <index name="PAY_ASGN_EMPL"><index-field name="partyRelationshipId"/></index>
         <index name="PAY_ASGN_ORG"><index-field name="organizationPartyId"/></index>
         <index name="PAY_ASGN_STRUCT"><index-field name="payrollStructureId"/></index>
         <index name="PAY_ASGN_GROUP"><index-field name="payrollGroupId"/></index>
+    </entity>
+    <!-- D2: the elected components, one row each, in place of a comma separated text, so "which assignments elect this
+        component" is a find. Written with the assignment, which is ended and never changed or deleted. -->
+    <entity entity-name="PayrollAssignmentComponent" package="mantle.humanres.payroll" cache="never">
+        <description>A component of an elective line (PleElected) of the structure that a pay assignment takes.</description>
+        <field name="payrollAssignmentId" type="id" is-pk="true"/>
+        <field name="payrollComponentId" type="id" is-pk="true"/>
+        <relationship type="one" related="mantle.humanres.payroll.PayrollAssignment"/>
+        <relationship type="one" related="mantle.humanres.payroll.PayrollComponent"/>
+        <index name="PAY_ASGN_COMP"><index-field name="payrollComponentId"/></index>
     </entity>
 
     <entity entity-name="PayrollTaxProfile" package="mantle.humanres.payroll" cache="never">

@@ -48,7 +48,21 @@ const has = (value, pattern) => pattern.test(String(value ?? ""))
 const rows = (entityName, conditions) => Array.from(ec.entity.find(entityName).condition(conditions).disableAuthz().list())
 const step = (verb, params) => result(T + verb, Object.assign({targetId: TARGET}, params))
 const email = key => "sinvi." + key + "." + run + "@example.com"
-const invitationsOf = key => rows("mantle.party.UserInvitation", {emailAddress: email(key)})
+// each invitation with its proposal's bundles (UserInvitationGroup rows, in order) as bundleGroupIds
+const invitationsOf = key =>
+    rows("mantle.party.UserInvitation", {emailAddress: email(key)}).map(row => ({
+        ...row.getMap(),
+        bundleGroupIds: Array.from(
+            ec.entity
+                .find("mantle.party.UserInvitationGroup")
+                .condition({userInvitationId: row.userInvitationId})
+                .orderBy("sequenceNum")
+                .disableAuthz()
+                .list()
+        )
+            .map(group => group.userGroupId)
+            .join(",")
+    }))
 const rowOf = (out, itemSeqId) => Array.from(out.importRows || []).find(row => Number(row.itemSeqId) === itemSeqId)
 
 spec({

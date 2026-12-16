@@ -36,7 +36,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="assetGlAccountId" type="id" enable-audit-log="true"/>
         <field name="offsetGlAccountId" type="id" enable-audit-log="true"/>
         <field name="reversalOfAssetBookEventId" type="id" enable-audit-log="true"/>
-        <field name="operationKey" type="id" enable-audit-log="true"/>
+        <field name="operationKey" type="text-medium" enable-audit-log="true"/>
         <field name="postedByUserId" type="id" enable-audit-log="true"/>
         <field name="postedDate" type="date-time" enable-audit-log="true"/>
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>

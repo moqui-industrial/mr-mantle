@@ -176,7 +176,7 @@ feature(
     },
 )
 feature(
-    "posted lines are immutable and a dated reversal retains the original",
+    "posted lines are immutable and a dated reversal retains the original; its retry answers the first, a changed one is refused",
     {
         when() {
             const refused = rejected("JournalServices.store#DraftLine", {
@@ -185,23 +185,38 @@ feature(
                 debitCreditFlag: "D",
                 amount: 2,
             })
-            const reversal = native("JournalServices.reverse#Entry", {
+            const reverse = {
                 acctgTransId: txId,
                 reversalDate: new Date(
                     Number(ec.user.nowTimestamp) + 86400000,
                 ).toISOString(),
                 operationKey: "native-control-reversal",
                 changeReason: "Reverse reviewed journal",
+            }
+            const reversal = native("JournalServices.reverse#Entry", reverse)
+            // the reversal claims its receipt (M6): a retry answers the first, another request under the key is refused
+            const again = native("JournalServices.reverse#Entry", reverse)
+            const changed = rejected("JournalServices.reverse#Entry", {
+                ...reverse,
+                changeReason: "Another reason",
+            })
+            const receipt = lib().one("moqui.service.OperationReceipt", {
+                operationKey: "@posting:native-control-reversal",
             })
             const original = lib().one("mantle.ledger.transaction.AcctgTrans", {
                 acctgTransId: txId,
             })
-            return { refused, reversal, original }
+            return { refused, reversal, again, changed, receipt, original }
         },
-        then({ refused, reversal, original }) {
+        then({ refused, reversal, again, changed, receipt, original }) {
             refused.length > 0
             original.isPosted == "Y"
             original.reversedByAcctgTransId == reversal.acctgTransId
+            again.alreadyPosted == true
+            again.acctgTransId == reversal.acctgTransId
+            changed.includes("OPERATION_KEY_CONFLICT")
+            receipt.completedDate != null
+            receipt.resultRecordId == reversal.acctgTransId
         },
     },
 )

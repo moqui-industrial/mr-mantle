@@ -232,16 +232,26 @@ feature(
                     lastName: "Ther",
                     organizationPartyId: otherOrgId,
                     bundleGroupIdList: ["SINV_BUNDLE"]
+                }),
+                // the proposal's rows are bounded: at most 50 bundles
+                many: result(S + "invite#User", {
+                    emailAddress: email("many"),
+                    firstName: "M",
+                    lastName: "Any",
+                    organizationPartyId: orgId,
+                    bundleGroupIdList: Array.from({length: 51}, (_, i) => "SINV_BUNDLE_" + i)
                 })
             }))
         },
-        then({mail, admin, sealed, other}) {
+        then({mail, admin, sealed, other, many}) {
             mail.includes("Olive invited you to join Invite One Co") &&
                 mail.includes('href="https://boss.example.com/i/TokenForTheMailOnly0000"')
             admin.applied == false && admin.reasonCode == "PRIVILEGED_GROUP"
             sealed.applied == false && sealed.reasonCode == "SEALED_PERMISSION"
             other.error.includes("RECORD_UNAVAILABLE")
+            many.error.includes("BUNDLES_TOO_MANY")
             rows("mantle.party.UserInvitation", {emailAddress: email("admin")}).length == 0
+            rows("mantle.party.UserInvitation", {emailAddress: email("many")}).length == 0
         }
     }
 )
@@ -406,9 +416,10 @@ feature("an existing account is linked after it signs in, not duplicated; a prop
         const linked = as("sinv.existing." + run, () => result(S + "accept#Invitation", {token: tokens.existing}))
         invite("tampered", {firstName: "Tom", lastName: "Tampered", bundleGroupIdList: ["SINV_BUNDLE"]})
         {
-            const v = ec.entity.makeValue("mantle.party.UserInvitation")
-            v.setFields({userInvitationId: invitations.tampered, bundleGroupIds: "SINV_BUNDLE,ADMIN"}, true, null, null)
-            v.update()
+            // a bundle added to the proposal's rows behind the services is read at acceptance and refused
+            const v = ec.entity.makeValue("mantle.party.UserInvitationGroup")
+            v.setFields({userInvitationId: invitations.tampered, userGroupId: "ADMIN", sequenceNum: 2}, true, null, null)
+            v.create()
         }
         const tampered = as(null, () =>
             result(S + "accept#Invitation", {

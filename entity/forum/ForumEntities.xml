@@ -514,8 +514,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="title" type="text-medium"/>
     <field name="sourceFormatCode" type="id"/>
     <field name="sourceText" type="text-very-long"/>
-    <field name="tagsJson" type="text-medium"/>
-    <field name="pollJson" type="text-long"/>
+    <field name="tagsJson" type="text-very-long"/>
+    <field name="pollJson" type="text-very-long"/>
     <field name="revision" type="number-integer"/>
     <field name="updatedDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
@@ -782,13 +782,17 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="ForumOperationReceipt" package="mantle.forum">
-    <field name="siteId" type="id" is-pk="true"/>
-    <field name="actorPartyId" type="id" is-pk="true"/>
-    <field name="operationId" type="id-long" is-pk="true"/>
-    <field name="action" type="id" is-pk="true"/>
-    <field name="payloadHash" type="text-medium"/>
-    <field name="resultJson" type="text-very-long"/>
+    <description>The forum's and Smithy's extension of an OperationReceipt (M6, #45): the receipt, kind forum, holds
+      the action (operationType), the caller's operationId (callerKey), the site and actor (scopeKey), the payload's
+      hash (requestHash) and the answer (resultJson); this row keeps the site and the actor as typed columns.
+      Written only through ForumCore.receipt.</description>
+    <field name="operationKey" type="id-long" is-pk="true"><description>The OperationReceipt's scoped key.</description></field>
+    <field name="siteId" type="id"/>
+    <field name="actorPartyId" type="id"/>
+    <relationship type="one-nofk" related="moqui.service.OperationReceipt"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one-nofk" title="Actor" related="mantle.party.Party"><key-map field-name="actorPartyId" related="partyId"/></relationship>
+    <index name="FORUM_OPRCPT_SITE"><index-field name="siteId"/><index-field name="actorPartyId"/></index>
   </entity>
 
   <entity entity-name="ForumJobRun" package="mantle.forum">

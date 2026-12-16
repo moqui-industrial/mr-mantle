@@ -786,7 +786,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="customerPartyId" type="id"><description>The order part's customer: the signed-in account's party, else
       the cart's guest party.</description></field>
     <field name="accountCheckout" type="text-indicator"><description>Y when a signed-in account began it.</description></field>
-    <field name="policyJson" type="text-long"><description>The store's checkout policy (StoreCheckout.js checkoutPolicy)
+    <field name="policyJson" type="text-very-long"><description>The store's checkout policy (StoreCheckout.js checkoutPolicy)
       when the checkout began.</description></field>
     <field name="contactEmail" type="text-medium"/>
     <field name="contactName" type="text-medium"/>
@@ -809,7 +809,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="termsVersion" type="id"/>
     <field name="termsAcceptedDate" type="date-time"/>
     <field name="frozenRevision" type="number-integer"/>
-    <field name="snapshotJson" type="text-long"><description>What is charged, frozen under the order's lock before any
+    <field name="snapshotJson" type="text-very-long"><description>What is charged, frozen under the order's lock before any
       provider call: lines, adjustments, delivery, tax and total.</description></field>
     <field name="snapshotHash" type="text-medium"/>
     <field name="frozenDate" type="date-time"/>
@@ -822,7 +822,7 @@ along with this software (see the LICENSE.md file). If not, see
       called; recovery reads the order's status.</description></field>
     <field name="placementTries" type="number-integer"/>
     <field name="placedDate" type="date-time"/>
-    <field name="reviewJson" type="text-long"><description>What changed at the last freeze (a price, a quote, the tax,
+    <field name="reviewJson" type="text-very-long"><description>What changed at the last freeze (a price, a quote, the tax,
       an item no longer offered, a promotion past its limit, the terms), which the shopper reviews before submitting
       again.</description></field>
     <field name="failureCode" type="id"/>

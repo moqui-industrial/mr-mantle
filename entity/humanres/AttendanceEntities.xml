@@ -176,7 +176,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sourceSystem" type="text-medium"/>
         <field name="timeZone" type="text-short"/>
         <field name="workerIdKind" type="text-short"/>
-        <field name="mappingJson" type="text-medium"><description>The columns read: worker, time, direction, key and device</description></field>
+        <field name="mappingJson" type="text-very-long"><description>The columns read: worker, time, direction, key and device</description></field>
         <field name="statusEnumId" type="id"><description>AttendanceImportStatus</description></field>
         <field name="rowCount" type="number-integer"/>
         <field name="readyCount" type="number-integer"/>

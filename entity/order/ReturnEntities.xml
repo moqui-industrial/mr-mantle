@@ -325,9 +325,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="authorizationDays" type="number-integer" enable-audit-log="true"><description>How long an RMA stays
             valid for the goods to arrive</description></field>
         <field name="selfServiceEnabled" type="text-indicator" enable-audit-log="true"/>
-        <field name="allowedReasonEnumIds" type="text-medium" enable-audit-log="true"><description>Comma-separated
+        <field name="allowedReasonEnumIds" type="text-long" enable-audit-log="true"><description>Comma-separated
             ReturnReason enumIds; empty allows every reason</description></field>
-        <field name="allowedResponseEnumIds" type="text-medium" enable-audit-log="true"><description>Comma-separated
+        <field name="allowedResponseEnumIds" type="text-long" enable-audit-log="true"><description>Comma-separated
             ReturnResponse enumIds; empty allows credit, refund and replacement</description></field>
         <field name="proofRequired" type="text-indicator" enable-audit-log="true"/>
         <field name="destinationFacilityId" type="id" enable-audit-log="true"/>

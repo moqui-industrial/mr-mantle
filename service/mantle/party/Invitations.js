@@ -43,6 +43,8 @@ const MANAGE = "ADMIN_IDENTITY_MANAGE"
 const GLOBAL = "ADMIN_IDENTITY_GLOBAL"
 const TEMPLATE = "MANTLE_STAFF_INVITATION"
 const staffRelationships = ["PrtEmployee", "PrtAgent", "PrtMember"]
+// the most bundles one invitation proposes
+const maxBundles = 50
 const MINUTE = 60000
 const DAY = 86400000
 // how long the issuer may see the link of a token made for a link (no mail server), the factor step stays open after
@@ -131,7 +133,12 @@ function identityRefusal(partyId, organizationIds, hasGlobal, reason) {
 }
 // The existing person an invitation goes to: the one chosen, else the owner of the account with the address.
 const invitedParty = (partyId, emailAddress) => partyId || accountOfAddress(emailAddress)?.partyId || null
-const bundleIds = row => text(row.bundleGroupIds).split(",").map(text).filter(Boolean)
+const GROUP = "mantle.party.UserInvitationGroup"
+// the bundles an invitation proposes (UserInvitationGroup rows, D2), in the order the app gave them
+const bundleIds = row =>
+    Array.from(find(GROUP, {userInvitationId: row.userInvitationId}).orderBy("sequenceNum").list()).map(
+        group => group.userGroupId
+    )
 function bundleSummary(ids) {
     return ids.map(groupId => {
         const bundle = one("moqui.security.CapabilityBundle", {userGroupId: groupId})
@@ -402,7 +409,6 @@ function inviteUser(p) {
             partyId,
             organizationPartyId,
             relationshipTypeEnumId,
-            bundleGroupIds: ids.join(","),
             message: text(p.message).slice(0, 2000) || null,
             statusId: "UinvPending",
             // a placeholder, replaced at once by issue()
@@ -417,6 +423,11 @@ function inviteUser(p) {
     )
     value.create()
     const invitationId = value.get("userInvitationId")
+    ids.forEach((userGroupId, index) => {
+        const group = ec.entity.makeValue(GROUP)
+        group.setFields({userInvitationId: invitationId, userGroupId, sequenceNum: index + 1}, true, null, null)
+        group.create()
+    })
     const sent = issue(one(INVITATION, {userInvitationId: invitationId}), p)
     ec.logger.info(
         "Invitation " +
@@ -453,6 +464,8 @@ function invitationProposal(p) {
         )
     )
     if (!ids.length) throw new Error("Choose the access the invitation proposes")
+    // the proposal's rows (UserInvitationGroup) are bounded as the comma list once was
+    if (ids.length > maxBundles) denied("BUNDLES_TOO_MANY", "An invitation proposes at most " + maxBundles + " access bundles")
     let partyId = text(p.partyId) || null
     if (partyId) {
         if (!one("mantle.party.Person", {partyId})) throw new Error("Party " + partyId + " is not a person")

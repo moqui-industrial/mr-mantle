@@ -300,7 +300,7 @@ along with this software (see the LICENSE.md file). If not, see
     it, and the confirmation its pending choices wait for. The consent itself is Mantle's: PartyConsent for a granted
     topic, ContactListParty CLPT_PENDING for a choice not yet confirmed. -->
   <extend-entity entity-name="StoreCheckout" package="mantle.order">
-    <field name="optInsJson" type="text-long"><description>The opt-ins the buyer checked ({chosen}), and once the order
+    <field name="optInsJson" type="text-very-long"><description>The opt-ins the buyer checked ({chosen}), and once the order
       is placed what each became ({outcome}: granted, pending, already or failed).</description></field>
     <field name="optInPending" type="text-indicator"><description>Y while a chosen opt-in waits for its confirmation (the
       receipt's link, or a sign-in with the checkout's email verified).</description></field>
@@ -371,7 +371,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="approvedByUserId" type="id"/>
         <field name="settledByUserId" type="id"/>
         <field name="settledDate" type="date-time"/>
-        <field name="operationKey" type="id"><description>The settle#Return operation that made the link.</description>
+        <field name="operationKey" type="text-medium"><description>The settle#Return operation that made the link.</description>
         </field>
         <relationship type="one" title="Original" related="mantle.account.invoice.InvoiceItem">
             <key-map field-name="originalInvoiceId" related="invoiceId"/>

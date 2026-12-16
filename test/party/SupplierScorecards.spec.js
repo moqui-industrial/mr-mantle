@@ -502,15 +502,18 @@ feature(
             const keyed = {organizationPartyId: org, supplierPartyId: supplierB, operationKey: prefix + "_EVAL_KEY"}
             const firstRun = svc(S + "evaluate#SupplierScorecard", keyed)
             const retry = svc(S + "evaluate#SupplierScorecard", keyed)
+            // M6: the key for another request (another supplier) is refused
+            const changed = refused(S + "evaluate#SupplierScorecard", Object.assign({}, keyed, {supplierPartyId: supplierA}))
             const mixed = svc(
                 S + "evaluate#SupplierScorecard",
                 Object.assign({organizationPartyId: org, supplierPartyIds: [otherSupplier, supplierB]}, period())
             )
             login("john.doe")
-            return {buyer, otherOrganization, backwards, mixed, firstRun, retry}
+            return {buyer, otherOrganization, backwards, mixed, firstRun, retry, changed}
         },
-        then({buyer, otherOrganization, backwards, mixed, firstRun, retry}) {
+        then({buyer, otherOrganization, backwards, mixed, firstRun, retry, changed}) {
             retry.alreadyApplied == true
+            changed.includes("OPERATION_KEY_CONFLICT")
             retry.resultRows[0].supplierScorecardId == firstRun.resultRows[0].supplierScorecardId
             buyer.includes("PERMISSION_DENIED")
             otherOrganization.includes("RECORD_UNAVAILABLE")

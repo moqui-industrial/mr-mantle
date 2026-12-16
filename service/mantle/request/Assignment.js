@@ -21,6 +21,7 @@ const {find, one, rows, call, denied, access, ms} = lib
 
 const RULE = "mantle.request.support.ServiceAssignmentRule",
     CONDITION = "mantle.request.support.ServiceAssignmentCondition",
+    RULE_PARTY = "mantle.request.support.ServiceAssignmentRuleParty",
     CURSOR = "mantle.request.support.ServiceAssignmentCursor",
     PARTICIPATION = "mantle.request.support.ServiceTeamParticipation",
     PROFILE = "mantle.request.support.CaseProfile",
@@ -266,12 +267,16 @@ function conditionText(condition, organizationPartyId) {
     return enumText(condition.fieldEnumId) + " " + enumText(condition.operatorEnumId) + " " + (value || "")
 }
 
+// The members a rule names (ServiceAssignmentRuleParty rows, D2), in order; none: every member of the team.
+const eligibleOf = rule =>
+    Array.from(find(RULE_PARTY, {assignmentRuleId: rule.assignmentRuleId}).orderBy("sequenceNum").list()).map(row => row.partyId)
+
 // ===== the evaluator =====
 // The agents a rule may give the case to, each with whether it is eligible now and why not.
 function candidatesOf(rule, queue, ctx) {
     const teamPartyId = rule.eligibleTeamPartyId || queue?.responsibleTeamPartyId || null
     if (!teamPartyId) return {teamPartyId: null, candidates: []}
-    const only = listOf(rule.eligiblePartyIds)
+    const only = eligibleOf(rule)
     const atMs = Number(ms(now()))
     // the team's agents (its managers only when the rule names them)
     const members = cases()
@@ -669,7 +674,10 @@ function saveRule(p) {
     if (eligibleTeamPartyId) cases().requireTeam(eligibleTeamPartyId, organizationPartyId)
     const teamPartyId = eligibleTeamPartyId || queue.queue.responsibleTeamPartyId || null
     if (distributionEnumId !== "AdManual" && !teamPartyId) denied("TEAM_REQUIRED", "The rule needs a team: the queue has none")
-    const eligible = listOf(pickField("eligiblePartyIds"))
+    // the members named: the list given, else the row's (copied onto a new row as its conditions are)
+    const eligible = Array.from(
+        new Set(listOf(p.eligiblePartyIds != null ? p.eligiblePartyIds : existing ? eligibleOf(existing) : null))
+    )
     for (const partyId of eligible)
         if (!teamPartyId || !cases().isTeamMember(partyId, teamPartyId))
             denied("MEMBER_UNAVAILABLE", partyName(partyId) + " is not a member of the rule's team")
@@ -687,7 +695,6 @@ function saveRule(p) {
         sequenceNum: blank(sequenceRaw) ? 10 : Number(sequenceRaw),
         distributionEnumId,
         eligibleTeamPartyId,
-        eligiblePartyIds: eligible.join(",") || null,
         respectSchedule: yn(pickField("respectSchedule"), "Y"),
         maxOpenCases,
         fallbackPartyId,
@@ -700,6 +707,7 @@ function saveRule(p) {
         assignmentRuleId = existing.assignmentRuleId
         call("update#" + RULE, Object.assign({assignmentRuleId, fromDate}, fields))
         for (const row of rows(CONDITION, {assignmentRuleId})) row.delete()
+        for (const row of rows(RULE_PARTY, {assignmentRuleId})) row.delete()
     } else {
         assignmentRuleId = call(
             "create#" + RULE,
@@ -719,6 +727,7 @@ function saveRule(p) {
             conditionValue: row.conditionValue
         })
     )
+    eligible.forEach((partyId, index) => call("create#" + RULE_PARTY, {assignmentRuleId, partyId, sequenceNum: index + 1}))
     const replaces = editDraft ? existing.previousAssignmentRuleId : existing?.assignmentRuleId
     if (!draft && replaces) {
         const replaced = one(RULE, {assignmentRuleId: replaces})
@@ -786,6 +795,7 @@ const operations = {
     participationOf,
     rulesOf,
     conditionsOf,
+    eligibleOf,
     conditionText,
     operatorsOf,
     enumTypeOf,

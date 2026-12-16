@@ -128,7 +128,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one-nofk" title="SmithyRole" related="moqui.basic.Enumeration">
             <key-map field-name="roleEnumId" related="enumId"/></relationship>
-        <index name="SMITHY_GROUP_PARTY"><index-field name="siteId"/><index-field name="partyId"/></index>
+        <index name="SMITHY_GROUP_PARTY_SITE"><index-field name="siteId"/><index-field name="partyId"/></index>
     </entity>
 
     <entity entity-name="SmithyRepository" package="mantle.smithy">
@@ -435,8 +435,8 @@ along with this software (see the LICENSE.md file). If not, see
             empty once the run ended</description></field>
         <field name="options" type="text-long"><description>JSON: issues, pullRequests</description></field>
         <field name="statusId" type="id"><description>Status type SmithyImport: the stage</description></field>
-        <field name="cursorJson" type="text-long"><description>Where to resume: the stage's phase and page, the source's facts</description></field>
-        <field name="countsJson" type="text-long"><description>By type: imported, source (seen at GitHub), failed</description></field>
+        <field name="cursorJson" type="text-very-long"><description>Where to resume: the stage's phase and page, the source's facts</description></field>
+        <field name="countsJson" type="text-very-long"><description>By type: imported, source (seen at GitHub), failed</description></field>
         <field name="reportJson" type="text-very-long"><description>What could not be carried: a list of sourceType,
             sourceId and errorText (at most 500), and notCarried counts</description></field>
         <field name="waitingUntil" type="date-time"><description>The API's rate limit: no step runs before this</description></field>

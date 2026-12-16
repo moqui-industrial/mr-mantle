@@ -1325,19 +1325,14 @@ kit => {
         const actorPartyId = forum.requireUser()
         if (!/^[A-Za-z0-9_-]{8,64}$/.test(p.operationId || ""))
             invalid("operationId must contain 8–64 letters, numbers, underscores or hyphens")
-        const key = {siteId: p.siteId, actorPartyId, operationId: p.operationId, action}
-        const payload = {...p}
-        delete payload.operationId
-        const payloadHash = forum.hash(JSON.stringify(Object.fromEntries(Object.entries(payload).sort(([a], [b]) => a.localeCompare(b)))))
-        const answer = row => {
-            if (row.payloadHash !== payloadHash) fail("Conflict", "Operation ID was used with different input")
-            return JSON.parse(row.resultJson)
-        }
-        const old = one("mantle.forum.ForumOperationReceipt", key)
-        if (old) return answer(old)
+        const request = forum.receiptRequest(p.siteId, actorPartyId, p.operationId, action, p)
+        const old = forum.receiptAnswer(request, false)
+        if (old) return old.answer
         return ec.transaction.runRequireNew(null, "A Smithy deployment request failed", () => {
+            const claimed = forum.receiptAnswer(request, true)
+            if ("answer" in claimed) return claimed.answer
             const result = work()
-            create("mantle.forum.ForumOperationReceipt", {...key, payloadHash, resultJson: JSON.stringify(result)})
+            forum.keepReceipt(claimed.row, p.siteId, actorPartyId, result)
             return result
         })
     }

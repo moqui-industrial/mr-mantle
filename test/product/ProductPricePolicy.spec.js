@@ -175,31 +175,77 @@ feature("a referenced row requires a successor and stale corrections cannot repl
         item.unitAmount == 10
     }
 })
-feature("a reviewed bulk change rounds to the currency, replaces each pinned row once and refuses a changed preview", {
+feature(
+    "a reviewed bulk change rounds to the currency, replaces each pinned row once and refuses a changed preview; a repeated review answers the first",
+    {
+        when() {
+            product("P5_BULK")
+            const source = price("P5_BULK", {price: 9.99})
+            const review = {
+                    productIds: ["P5_BULK"],
+                    organizationPartyId: "ORG_ZIZI_SERVICES",
+                    direction: "sales",
+                    percentChange: 3,
+                    effectiveDate: new Date(time + 120000).toISOString(),
+                    changeReason: "Native bulk review",
+                    operationKey: "P5_BULK_REVIEW"
+                },
+                preview = invoke(S + "preview#PriceChanges", review),
+                // the review extends its receipt (M6, #45): the same review again answers the first, another under the key is refused
+                again = invoke(S + "preview#PriceChanges", review),
+                other = invoke(S + "preview#PriceChanges", Object.assign({}, review, {percentChange: 4})),
+                wrong = invoke(S + "apply#PriceChanges", {operationKey: preview.operationKey, previewToken: "changed"}),
+                applied = invoke(S + "apply#PriceChanges", {
+                    operationKey: preview.operationKey,
+                    previewToken: preview.previewToken
+                }),
+                retry = invoke(S + "apply#PriceChanges", {operationKey: preview.operationKey, previewToken: preview.previewToken})
+            return {source, preview, again, other, wrong, applied, retry}
+        },
+        then({source, preview, again, other, wrong, applied, retry}) {
+            source.error == ""
+            preview.readyCount == 1
+            preview.operationKey.startsWith("@scoped:")
+            again.operationKey == preview.operationKey
+            again.previewToken == preview.previewToken
+            again.readyCount == 1
+            other.error.includes("Use a new operation key")
+            toDecimal(preview.previewRows[0].afterPrice).compare(toDecimal("10.29")) == 0
+            wrong.error.includes("exact reviewed")
+            applied.successCount == 1
+            retry.successCount == 1
+            applied.results[0].successorProductPriceId == retry.results[0].successorProductPriceId
+        }
+    }
+)
+
+feature("a repeated review dated now answers the first once that moment has passed; a new review dated then is refused", {
     when() {
-        product("P5_BULK")
-        const source = price("P5_BULK", {price: 9.99})
-        const preview = invoke(S + "preview#PriceChanges", {
-                productIds: ["P5_BULK"],
-                organizationPartyId: "ORG_ZIZI_SERVICES",
-                direction: "sales",
-                percentChange: 3,
-                effectiveDate: new Date(time + 120000).toISOString(),
-                changeReason: "Native bulk review"
-            }),
-            wrong = invoke(S + "apply#PriceChanges", {operationKey: preview.operationKey, previewToken: "changed"}),
-            applied = invoke(S + "apply#PriceChanges", {operationKey: preview.operationKey, previewToken: preview.previewToken}),
-            retry = invoke(S + "apply#PriceChanges", {operationKey: preview.operationKey, previewToken: preview.previewToken})
-        return {source, preview, wrong, applied, retry}
+        product("P5_NOW")
+        price("P5_NOW", {price: 20})
+        const review = {
+            productIds: ["P5_NOW"],
+            organizationPartyId: "ORG_ZIZI_SERVICES",
+            direction: "sales",
+            percentChange: 5,
+            effectiveDate: new Date(time).toISOString(),
+            changeReason: "Native review dated now",
+            operationKey: "P5_NOW_REVIEW"
+        }
+        const preview = invoke(S + "preview#PriceChanges", review)
+        try {
+            ec.user.setEffectiveTime(time + 60000)
+            const again = invoke(S + "preview#PriceChanges", review)
+            const late = invoke(S + "preview#PriceChanges", Object.assign({}, review, {operationKey: "P5_NOW_LATE"}))
+            return {preview, again, late}
+        } finally {
+            ec.user.setEffectiveTime(time)
+        }
     },
-    then({source, preview, wrong, applied, retry}) {
-        source.error == ""
-        preview.readyCount == 1
-        toDecimal(preview.previewRows[0].afterPrice).compare(toDecimal("10.29")) == 0
-        wrong.error.includes("exact reviewed")
-        applied.successCount == 1
-        retry.successCount == 1
-        applied.results[0].successorProductPriceId == retry.results[0].successorProductPriceId
+    then({preview, again, late}) {
+        preview.error == "" && preview.readyCount == 1
+        again.error == "" && again.operationKey == preview.operationKey && again.previewToken == preview.previewToken
+        late.error.includes("Choose an effective date now or later")
     }
 })
 

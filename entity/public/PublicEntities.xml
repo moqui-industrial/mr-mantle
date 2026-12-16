@@ -194,7 +194,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="failureMessage" type="text-medium"/>
     <field name="failureDate" type="date-time"/>
     <field name="changeReason" type="text-medium" enable-audit-log="true"/>
-    <field name="createdByUserId" type="id-long"/>
+    <field name="createdByUserId" type="id"/>
     <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="moqui.resource.wiki.WikiPage"/>
@@ -442,7 +442,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="validatedRevision" type="number-integer"/>
     <field name="validationOk" type="text-indicator"/>
     <field name="validatedDate" type="date-time"/>
-    <field name="createdByUserId" type="id-long"/>
+    <field name="createdByUserId" type="id"/>
     <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.product.store.ProductStore"/>
     <index name="PASS_THEME_STORE">
@@ -465,7 +465,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="manifestDigest" type="text-medium"/>
     <field name="manifestText" type="text-very-long"/>
     <field name="draftRevision" type="number-integer"><description>The draft's revision the release was made from.</description></field>
-    <field name="createdByUserId" type="id-long"/>
+    <field name="createdByUserId" type="id"/>
     <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicTheme"/>
     <index name="PASS_THEME_RELEASE_SEQ" unique="true">

@@ -247,6 +247,12 @@ function getFeedbackForm(p) {
 
 // ===== the delivery policy =====
 const policyAt = (organizationPartyId, date) => cases.currentRow(POLICY, {organizationPartyId}, date)
+// the queues a policy covers (FeedbackDeliveryPolicyQueue rows, D2); none: every queue
+const POLICY_QUEUE = "mantle.request.support.FeedbackDeliveryPolicyQueue"
+const policyQueueIds = policy =>
+    policy
+        ? rows(POLICY_QUEUE, {feedbackDeliveryPolicyId: policy.feedbackDeliveryPolicyId}).map(row => row.requestCategoryId)
+        : []
 // save#InvitationPolicy: the organization's policy from fromDate (now), ending the current one; end ends it with none after.
 function saveInvitationPolicy(p) {
     cases.requirePermission("SUPPORT_POLICY_EDIT")
@@ -261,7 +267,8 @@ function saveInvitationPolicy(p) {
         })
         return {feedbackPolicyId: current.feedbackDeliveryPolicyId, ended: true}
     }
-    p = lib.keepUnsent(p, policyAt(organizationPartyId, p.fromDate || now()), [
+    const current = policyAt(organizationPartyId, p.fromDate || now())
+    p = lib.keepUnsent(p, current && {...lib.map(current), requestCategoryIds: policyQueueIds(current).join(",")}, [
         "formId",
         "requestTypeEnumIds",
         "requestCategoryIds",
@@ -282,7 +289,7 @@ function saveInvitationPolicy(p) {
     for (const enumId of types)
         if (!oneWith("moqui.basic.Enumeration", {enumId}, {enumTypeId: "RequestType"}))
             denied("TYPE_INVALID", enumId + " is not a case type")
-    const queues = listOf(p.requestCategoryIds)
+    const queues = Array.from(new Set(listOf(p.requestCategoryIds)))
     for (const requestCategoryId of queues)
         if (cases.queueOf(requestCategoryId)?.organizationPartyId !== organizationPartyId)
             denied("QUEUE_UNAVAILABLE", requestCategoryId + " is not a queue of the organization")
@@ -297,7 +304,6 @@ function saveInvitationPolicy(p) {
     const values = {
         formId: form.formId,
         requestTypeEnumIds: types.join(",") || null,
-        requestCategoryIds: queues.join(",") || null,
         delayMinutes: intIn(p.delayMinutes, 0, 43200, 60, "The delay in minutes"),
         frequencyEnumId,
         channelEnumId,
@@ -312,6 +318,8 @@ function saveInvitationPolicy(p) {
     const feedbackPolicyId = cases.startRow(POLICY, "feedbackDeliveryPolicyId", {organizationPartyId}, values, {
         fromDate: p.fromDate
     })
+    for (const requestCategoryId of queues)
+        call("create#" + POLICY_QUEUE, {feedbackDeliveryPolicyId: feedbackPolicyId, requestCategoryId})
     return {feedbackPolicyId}
 }
 
@@ -385,7 +393,7 @@ function createInvitation(p) {
     const policy = organizationPartyId ? policyAt(organizationPartyId) : null
     if (!policy) return {created: false, reason: "NO_POLICY"}
     const types = listOf(policy.requestTypeEnumIds),
-        queues = listOf(policy.requestCategoryIds)
+        queues = policyQueueIds(policy)
     if (
         (types.length && !types.includes(request.requestTypeEnumId)) ||
         (queues.length && !queues.includes(request.requestCategoryId))
@@ -958,6 +966,7 @@ const pageOperations = new Set(["getInvitation", "submitCaseFeedback"])
     formFields,
     problemsOf,
     policyAt,
+    policyQueueIds,
     execute(op, parameters) {
         if (!operations[op]) throw new Error("Unknown case feedback operation " + op)
         const wasDisabled = ec.artifactExecution.disableAuthz()

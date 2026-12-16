@@ -67,8 +67,12 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductCatalogOperation" package="mantle.product">
-        <description>A submitted catalog operation has its own identity and durable work/results; it is not a product snapshot or revision. Imports reuse this manifest in P12.</description>
-        <field name="operationKey" type="id" is-pk="true"/>
+        <description>A submitted catalog operation has its own identity and durable work/results; it is not a product snapshot or revision. Imports reuse this manifest in P12.
+            A batch (import, variants, price-change, labels) extends the OperationReceipt that made it (M6, #45, EntityLib.claimBatch):
+            operationKey is the receipt's scoped key, the batch's handle; the receipt holds the caller's key and the request's hash.
+            A notice or BOM-import marker (price-notice, price-import-notice, import-notice, bom-import) is not a user's operation
+            and has a key of its own (a hash of what it marks).</description>
+        <field name="operationKey" type="id-long" is-pk="true"/>
         <field name="operationType" type="text-short"/>
         <field name="productId" type="id"/>
         <field name="ownerPartyId" type="id"/>
@@ -77,10 +81,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="requestJson" type="text-very-long"/>
         <relationship type="one" related="mantle.product.Product"/>
         <relationship type="one" title="Owner" related="mantle.party.Party"><key-map field-name="ownerPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="moqui.service.OperationReceipt"/>
     </entity>
 
     <entity entity-name="ProductCatalogOperationItem" package="mantle.product">
-        <field name="operationKey" type="id" is-pk="true"/>
+        <field name="operationKey" type="id-long" is-pk="true"/>
         <field name="itemSeqId" type="number-integer" is-pk="true"/>
         <field name="itemKey" type="text-long"/>
         <field name="requestJson" type="text-very-long"/>
@@ -899,7 +904,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="batchValidatorService" type="text-medium"/>
         <field name="afterStoreService" type="text-medium"/>
         <field name="organizationField" type="text-medium"/>
-        <field name="fixedParametersJson" type="text-long"/>
+        <field name="fixedParametersJson" type="text-very-long"/>
         <field name="columnsJson" type="text-very-long"/>
         <field name="keyFields" type="text-long"/>
         <field name="sequenceNum" type="number-integer"/>

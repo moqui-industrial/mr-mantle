@@ -26,8 +26,12 @@ const people = ec.resource.script("component://mr-mantle/service/mantle/humanres
 const configuration = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollConfiguration.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, denied, call, dateText} = lib
+const keyedCreates = ec.resource.script("component://mr-mantle/service/mantle/ledger/KeyedCreates.js")
 
 const ASSIGNMENT = "mantle.humanres.payroll.PayrollAssignment"
+const ELECTED = "mantle.humanres.payroll.PayrollAssignmentComponent"
+// the components an assignment elects (PayrollAssignmentComponent rows, D2)
+const electedOf = row => rows(ELECTED, {payrollAssignmentId: row.payrollAssignmentId}).map(elected => elected.payrollComponentId)
 const PROFILE = "mantle.humanres.payroll.PayrollTaxProfile"
 const FIELD = "mantle.humanres.payroll.PayrollLocalizationField"
 const LOCALIZATION = "mantle.humanres.payroll.PayrollLocalization"
@@ -492,7 +496,7 @@ function assignmentRow(row, at, structures, groups, components, userScope) {
     const structure = structures[row.payrollStructureId]
     const group = groups[row.payrollGroupId]
     const inputs = lib.json(row.inputValues, {}) || {}
-    const elected = splitIds(row.electedComponentIds)
+    const elected = electedOf(row)
     return Object.assign(
         {
             payrollAssignmentId: row.payrollAssignmentId,
@@ -616,7 +620,7 @@ function findAssignments(p) {
         const components = byIds(
             COMPONENT,
             "payrollComponentId",
-            fact.assignments.flatMap(row => splitIds(row.electedComponentIds))
+            fact.assignments.flatMap(electedOf)
         )
         out.history = fact.assignments
             .slice()
@@ -821,6 +825,18 @@ function assignPayStructure(p) {
         for (const row of batchRows.filter(row => row.outcome === "ready"))
             inOwnTransaction(row, "Assigning a pay structure to employment", () => {
                 lockEmployment(row.partyRelationshipId)
+                // M6: the key's scoped receipt for the employment and structure, claimed under the employment's lock
+                const claimed = keyedCreates.claim({
+                    receiptKind: "people",
+                    operationType: "PayrollAssignmentAssign",
+                    callerKey: operationKey,
+                    scopeKey: row.partyRelationshipId + "/" + terms.structure.payrollStructureId
+                })
+                if (claimed?.earlier) {
+                    row.payrollAssignmentId = claimed.earlier.resultRecordId
+                    row.outcome = "repeated"
+                    return
+                }
                 const checked = checkAssignable(userScope, terms, row.partyRelationshipId, replaceCurrent)
                 if (checked.replaced)
                     call("update#" + ASSIGNMENT, {
@@ -838,14 +854,18 @@ function assignPayStructure(p) {
                     fromDate: stamp(terms.fromMs),
                     thruDate: stamp(terms.thruMs),
                     inputValues: Object.keys(terms.inputs).length ? JSON.stringify(terms.inputs) : null,
-                    electedComponentIds: terms.elected.length ? terms.elected.join(",") : null,
                     reason: text(p.reason) || null,
                     operationKey,
                     assignedByUserId: ec.user.userId || null,
                     createdDate: ec.user.nowTimestamp
                 })
+                for (const payrollComponentId of terms.elected)
+                    call("create#" + ELECTED, {payrollAssignmentId: created.payrollAssignmentId, payrollComponentId})
                 row.payrollAssignmentId = created.payrollAssignmentId
                 row.outcome = "done"
+                keyedCreates.complete(claimed, ASSIGNMENT, created.payrollAssignmentId, {
+                    payrollAssignmentId: created.payrollAssignmentId
+                })
             })
     const persons = people.personNames(unique(batchRows.map(row => row.partyId).filter(Boolean)))
     for (const row of batchRows) {
@@ -1291,7 +1311,7 @@ function getCompensation(p) {
     const components = byIds(
         COMPONENT,
         "payrollComponentId",
-        fact.assignments.flatMap(row => splitIds(row.electedComponentIds))
+        fact.assignments.flatMap(electedOf)
     )
     // the localization of the primary group in effect (else the next one's), or the one asked for
     const shown = fact.primary || fact.next

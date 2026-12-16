@@ -271,19 +271,39 @@ feature("a new delivery policy keeps what is not given and clears what is given 
     when() {
         const save = parameters =>
             run(state.admin, F + "save#InvitationPolicy", Object.assign({organizationPartyId: org}, parameters)).feedbackPolicyId
+        // the queues a policy covers are its FeedbackDeliveryPolicyQueue rows (D2): a case of another queue is not invited
+        const queuesOf = feedbackDeliveryPolicyId =>
+            rows("mantle.request.support.FeedbackDeliveryPolicyQueue", {feedbackDeliveryPolicyId}).map(
+                row => row.requestCategoryId
+            )
+        const spare = run(state.admin, S + "save#ServiceQueue", {
+            organizationPartyId: org,
+            description: "Feedback spec spare queue"
+        }).requestCategoryId
+        const limited = save({requestCategoryIds: spare})
+        const outOfQueue = run("john.doe", F + "create#Invitation", {requestId: resolvedCase()})
         const cleared = one("mantle.request.support.FeedbackDeliveryPolicy", {
             feedbackDeliveryPolicyId: save({lowScoreThreshold: ""})
         })
-        state.policyId = save({lowScoreThreshold: 2})
+        state.policyId = save({lowScoreThreshold: 2, requestCategoryIds: ""})
         return {
+            spare,
+            limitedQueues: queuesOf(limited),
+            outOfQueue,
             cleared,
-            restored: one("mantle.request.support.FeedbackDeliveryPolicy", {feedbackDeliveryPolicyId: state.policyId})
+            clearedQueues: queuesOf(cleared.feedbackDeliveryPolicyId),
+            restored: one("mantle.request.support.FeedbackDeliveryPolicy", {feedbackDeliveryPolicyId: state.policyId}),
+            restoredQueues: queuesOf(state.policyId)
         }
     },
-    then({cleared, restored}) {
+    then({spare, limitedQueues, outOfQueue, cleared, clearedQueues, restored, restoredQueues}) {
+        limitedQueues == [spare]
+        outOfQueue.reason == "NOT_ELIGIBLE"
         cleared.lowScoreThreshold == null && cleared.formId == state.formId && cleared.followUpTeamPartyId == state.team
         cleared.delayMinutes == 0 && cleared.tokenDays == 14
+        clearedQueues == [spare]
         restored.lowScoreThreshold == 2
+        restoredQueues == []
     }
 })
 

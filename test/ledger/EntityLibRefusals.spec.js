@@ -205,6 +205,33 @@ feature("posting keys are claimed globally before work and retain the durable po
     }
 })
 
+feature("a catalog batch is the caller's receipt: another user with the same caller key gets a batch of their own", {
+    when() {
+        const callerKey = "B" + ec.user.randomString(30)
+        const claim = () => lib.claimBatch("labels", callerKey, "ORG_ZIZI_RETAIL", {labels: 1})
+        try {
+            return ec.transaction.runUseOrBegin(10, "checking catalog batch receipts", () => {
+                const first = claim()
+                const again = claim()
+                login("joe.developer")
+                const other = claim()
+                const otherAgain = claim()
+                login("john.doe")
+                const receipts = lib.rows("moqui.service.OperationReceipt", {receiptKind: "catalog", callerKey}).map(row => row.userId)
+                return {first, again, other, otherAgain, receipts}
+            })
+        } finally {
+            login("john.doe")
+        }
+    },
+    then({first, again, other, otherAgain, receipts}) {
+        !first.duplicate && again.duplicate && again.operationKey == first.operationKey
+        !other.duplicate && other.operationKey != first.operationKey
+        otherAgain.duplicate && otherAgain.operationKey == other.operationKey
+        receipts.sort().join() == ["EX_JOHN_DOE", "ORG_ZIZI_JD"].sort().join()
+    }
+})
+
 feature("a row is found only with the owner asked for: another owner, or none given, finds nothing", {
     when() {
         const disabled = ec.artifactExecution.disableAuthz()

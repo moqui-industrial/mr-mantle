@@ -527,7 +527,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="duplicateCount" type="number-integer"/>
         <field name="rejectedCount" type="number-integer"/>
         <field name="committedCount" type="number-integer"/>
-        <field name="warningsJson" type="text-long"><description>File-level warnings, such as a BAI2 control total that
+        <field name="warningsJson" type="text-very-long"><description>File-level warnings, such as a BAI2 control total that
             does not match the rows read</description></field>
         <field name="rowsJson" type="text-very-long"/>
         <field name="createdByUserId" type="id"/>

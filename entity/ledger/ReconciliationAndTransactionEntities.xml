@@ -66,7 +66,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="closedByUserId" type="id"/>
         <field name="closedDate" type="date-time"/>
         <field name="closeReason" type="text-medium"/>
-        <field name="operationKey" type="text-short"/>
+        <field name="operationKey" type="text-medium"/>
         <field name="checklistJson" type="text-very-long"><description>The checklist rows at close</description></field>
         <!-- the closing transactions are found by their types (AttPeriodClosing, AttNetIncomeClosing), organization and the period's dates; the
             service's answer names them (R36) -->
@@ -113,7 +113,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="calculationVersion" type="text-long"><description>A hash of the results; posting takes it and
             refuses a run whose results changed</description></field>
-        <field name="sourceSelectionJson" type="text-long">
+        <field name="sourceSelectionJson" type="text-very-long">
             <description>The sources the user chose, when not all</description></field>
         <field name="totalAmount" type="currency-amount"/>
         <field name="resultCount" type="number-integer"/>
@@ -230,7 +230,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="acctgTransTemplateId" type="id" is-pk="true"/>
         <field name="templateEntrySeqId" type="id" is-pk="true"/>
         <field name="glAccountId" type="id" enable-audit-log="true"/>
-        <field name="debitCreditFlag" type="text-indicator" enable-audit-log="true"/>
+        <field name="debitCredit" type="text-indicator" enable-audit-log="true"><description>D for a debit, C for a
+            credit; the services take and answer it as debitCreditFlag, the journal line's name.</description></field>
         <field name="amount" type="currency-amount" enable-audit-log="true"/>
         <field name="amountParameter" type="text-short" enable-audit-log="true"/>
         <field name="facilityId" type="id" enable-audit-log="true"/>
@@ -499,12 +500,12 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="PostingOperation" package="mantle.ledger.transaction" cache="never">
         <description>The shared CX-POSTING transaction boundary: one operation key and request hash, checked and stored in the posting transaction. Identical retries return the stored result; changed requests are refused.</description>
-        <field name="operationKey" type="id" is-pk="true"/>
+        <field name="operationKey" type="id-long" is-pk="true"/>
         <field name="operationType" type="text-short" enable-audit-log="true"/>
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="userId" type="id" enable-audit-log="true"/>
         <field name="submittedDate" type="date-time" enable-audit-log="true"/>
-        <field name="requestHash" type="text-long" enable-audit-log="true"/>
+        <field name="requestHash" type="text-medium" enable-audit-log="true"/>
         <field name="previewId" type="id" enable-audit-log="true"/>
         <field name="previewFingerprint" type="text-long" enable-audit-log="true"/>
         <field name="status" type="text-short" enable-audit-log="true"/>

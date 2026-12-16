@@ -231,7 +231,9 @@ feature(
                 ? [
                       invitation.emailAddress,
                       invitation.organizationPartyId === state.orgA,
-                      invitation.bundleGroupIds,
+                      rows("mantle.party.UserInvitationGroup", {userInvitationId: invitation.userInvitationId})
+                          .map(group => group.userGroupId)
+                          .join(","),
                       invitation.inviterUserId === state.operator.userId
                   ]
                 : []

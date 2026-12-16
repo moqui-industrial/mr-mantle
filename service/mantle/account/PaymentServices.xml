@@ -5631,9 +5631,19 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <set field="requestHash" from="ec.user.singleUseCodeHash(JSON.stringify([paymentMethodId, paymentIdList,
                     referenceNumber || '']))"/>
+            <!-- M6: the key claimed as a scoped receipt under the bank's lock; the deposit's unique key still refuses another
+                user's key -->
+            <set field="keyedCreates" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/KeyedCreates.js')"/>
+            <set field="claimed" from="keyedCreates.claim({receiptKind:'payment', operationType:'DepositSlipCreate',
+                    callerKey:operationKey, scopeKey:access.organizationPartyId, requestHash:requestHash})"/>
+            <!-- a completed claim of this request answers its deposit; a deposit under the key without one (another user's,
+                or one this claim now records) is checked below, and a new claim is completed before any answer -->
             <entity-find entity-name="mantle.account.payment.PaymentDeposit" list="earlierList" disable-authz="true">
+                <econdition field-name="paymentDepositId" from="claimed?.earlier?.resultRecordId" ignore="!claimed?.earlier"/>
                 <econdition field-name="operationKey"/>
             </entity-find>
+            <if condition="claimed?.earlier &amp;&amp; !earlierList.length">
+                <return error="true" message="OPERATION_KEY_CONFLICT: Operation key was used for another request"/></if>
             <if condition="earlierList.length">
                 <if condition="earlierList[0].requestHash != requestHash || earlierList[0].createdByUserId != ec.user.userId">
                     <return error="true" message="OPERATION_KEY_CONFLICT: Operation key was used for another request"/></if>
@@ -5642,6 +5652,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="currencyUomId" from="earlierList[0].currencyUomId"/>
                 <set field="paymentCount" from="earlierList[0].paymentCount"/>
                 <set field="alreadyCreated" from="true"/>
+                <script>keyedCreates.complete(claimed, 'mantle.account.payment.PaymentDeposit', paymentDepositId,
+                    {paymentDepositId, totalAmount: String(totalAmount), currencyUomId, paymentCount})</script>
                 <return/>
             </if>
             <entity-find entity-name="mantle.account.payment.Payment" list="receiptList" for-update="true" disable-authz="true">
@@ -5688,6 +5700,8 @@ along with this software (see the LICENSE.md file). If not, see
                     .setLeg({paymentLegId, paymentDepositId})</script>
             </iterate>
             <set field="alreadyCreated" from="false"/>
+            <script>keyedCreates.complete(claimed, 'mantle.account.payment.PaymentDeposit', paymentDepositId,
+                {paymentDepositId, totalAmount: String(totalAmount), currencyUomId, paymentCount})</script>
         </actions>
     </service>
     <service verb="refund" noun="OrderPayment" allow-remote="false">

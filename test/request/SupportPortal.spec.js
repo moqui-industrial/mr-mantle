@@ -1116,11 +1116,31 @@ feature("a new Support app setting keeps the lists not given and clears one give
                     Object.assign({organizationPartyId: org}, parameters)
                 ).supportAppSettingId
             })
-        return {typed: save({typeEnumIds: "RqtSupport"}), cleared: save({queueIds: ""}), back: save({queueIds: state.queue})}
+        // the queues, in order, and the spaces are SupportAppQueue and SupportAppWikiSpace rows of the setting (D2)
+        const listsOf = row => ({
+            ...row.getMap(),
+            queueIds: Array.from(
+                find("mantle.request.support.SupportAppQueue", {supportAppSettingId: row.supportAppSettingId})
+                    .orderBy("sequenceNum")
+                    .list()
+            ).map(queue => queue.requestCategoryId),
+            wikiSpaceIds: rows("mantle.request.support.SupportAppWikiSpace", {supportAppSettingId: row.supportAppSettingId}).map(
+                space => space.wikiSpaceId
+            )
+        })
+        const typed = listsOf(save({typeEnumIds: "RqtSupport", wikiSpaceIds: "SPPHELP"}))
+        const cleared = listsOf(save({queueIds: ""}))
+        const both = listsOf(save({queueIds: [state.hidden, state.queue]}))
+        const read = run(state.admin, S + "get#SupportAppSetting", {organizationPartyId: org}).setting
+        const back = listsOf(save({queueIds: state.queue, wikiSpaceIds: ""}))
+        return {typed, cleared, both, read, back}
     },
-    then({typed, cleared, back}) {
-        typed.queueIds == state.queue && typed.typeEnumIds == "RqtSupport"
-        cleared.queueIds == null && cleared.typeEnumIds == "RqtSupport"
-        back.queueIds == state.queue
+    then({typed, cleared, both, read, back}) {
+        typed.queueIds == [state.queue] && typed.typeEnumIds == "RqtSupport" && typed.wikiSpaceIds == ["SPPHELP"]
+        cleared.queueIds == [] && cleared.typeEnumIds == "RqtSupport" && cleared.wikiSpaceIds == ["SPPHELP"]
+        both.queueIds == [state.hidden, state.queue]
+        // the setting's readers take the lists as before, comma separated
+        read.queueIds == state.hidden + "," + state.queue && read.wikiSpaceIds == "SPPHELP"
+        back.queueIds == [state.queue] && back.wikiSpaceIds == []
     }
 })

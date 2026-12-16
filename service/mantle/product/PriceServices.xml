@@ -523,10 +523,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="amountChange" type="BigDecimal"/>
             <parameter name="effectiveDate" type="Timestamp"/>
             <parameter name="changeReason"/>
-            <parameter name="operationKey"/>
+            <parameter name="operationKey"><description>The caller's key (1 to 40 letters, digits, dots, dashes or
+                underscores; a random one when empty): the same review under it answers the first preview, another is
+                refused.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="operationKey"/>
+            <parameter name="operationKey"><description>The review's handle, the key of the OperationReceipt it extends
+                (M6, #45), which apply#, get# and the items name.</description></parameter>
             <parameter name="previewToken"/>
             <parameter name="previewRows" type="List"/>
             <parameter name="readyCount" type="Integer"/>

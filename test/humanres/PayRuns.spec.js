@@ -134,8 +134,9 @@ function structure(id, payBasisEnumId, lines) {
         )
     )
 }
-const assign = (partyRelationshipId, partyId, payrollStructureId, extra = {}) =>
-    call(
+// an elected component is a PayrollAssignmentComponent row of the assignment (D2)
+function assign(partyRelationshipId, partyId, payrollStructureId, {electedComponentIds, ...extra} = {}) {
+    const created = call(
         "create#mantle.humanres.payroll.PayrollAssignment",
         Object.assign(
             {
@@ -150,6 +151,13 @@ const assign = (partyRelationshipId, partyId, payrollStructureId, extra = {}) =>
             extra
         )
     )
+    if (electedComponentIds)
+        call("create#mantle.humanres.payroll.PayrollAssignmentComponent", {
+            payrollAssignmentId: created.payrollAssignmentId,
+            payrollComponentId: electedComponentIds
+        })
+    return created
+}
 const salary = (partyRelationshipId, amount, fromDate, thruDate = null) =>
     call("create#mantle.humanres.employment.EmploymentSalary", {
         partyRelationshipId,

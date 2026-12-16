@@ -179,10 +179,10 @@ feature("an environment is a Maintainer's: its token is an item of a vault the M
         const withGroup = lib.service("SDP_MAINT", "mantle.smithy.SmithyPipelineServices.store#Environment", {
             input: {siteId: SITE, repositoryId: ids.repositoryId, environmentId: stored.environmentId, approverGroupId: "ADMIN"}
         })
-        const receipt = lib.row("mantle.forum.ForumOperationReceipt", {
-            siteId: SITE,
-            operationId: "sdp-env-1",
-            action: "smithy.storeCiEnvironment"
+        const receipt = lib.row("moqui.service.OperationReceipt", {
+            receiptKind: "forum",
+            callerKey: "sdp-env-1",
+            operationType: "smithy.storeCiEnvironment"
         })
         const listed = op("SDP_DEV", "findCiEnvironments")
         // a token is never a parameter; a vault the Maintainer is not a member of, or none of that id, is refused alike;

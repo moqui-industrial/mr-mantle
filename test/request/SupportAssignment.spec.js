@@ -236,6 +236,20 @@ feature("the rule saves: typed conditions and their refusals; a draft changes in
             conditionValue: "1"
         })
         state.rule = replaced.assignmentRuleId
+        // the members a rule names are its ServiceAssignmentRuleParty rows, in order, copied onto a published rule's new row
+        const named = run(state.admin, S + "save#AssignmentRule", {
+            ...rule,
+            ruleName: "Spec named",
+            sequenceNum: 90,
+            eligiblePartyIds: [state.agent2, state.agent1]
+        })
+        const renamed = run(state.admin, S + "save#AssignmentRule", {assignmentRuleId: named.assignmentRuleId, ruleName: "Spec renamed"})
+        const partiesOf = assignmentRuleId =>
+            Array.from(find("mantle.request.support.ServiceAssignmentRuleParty", {assignmentRuleId}).orderBy("sequenceNum").list()).map(
+                row => row.partyId
+            )
+        const namedParties = {before: partiesOf(named.assignmentRuleId), after: partiesOf(renamed.assignmentRuleId)}
+        run(state.admin, S + "save#AssignmentRule", {assignmentRuleId: renamed.assignmentRuleId, end: true})
         const first = one("mantle.request.support.ServiceAssignmentRule", {assignmentRuleId: draft.assignmentRuleId})
         const second = one("mantle.request.support.ServiceAssignmentRule", {assignmentRuleId: replaced.assignmentRuleId})
         return {
@@ -251,6 +265,7 @@ feature("the rule saves: typed conditions and their refusals; a draft changes in
             otherOrg,
             outsider,
             sameDraft: added.assignmentRuleId == draft.assignmentRuleId,
+            namedParties,
             published,
             first,
             second,
@@ -281,6 +296,8 @@ feature("the rule saves: typed conditions and their refusals; a draft changes in
         // the update named the condition by the parameter conditionSeqId; the row's key is assignmentConditionSeqId (K3)
         r.conditions[0].assignmentConditionSeqId == "01"
         r.cursor != null
+        r.namedParties.before == [state.agent2, state.agent1]
+        r.namedParties.after == [state.agent2, state.agent1]
     }
 })
 

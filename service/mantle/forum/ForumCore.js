@@ -694,6 +694,55 @@ function lockActor() {
             .forUpdate(true)
             .one()
 }
+/* The receipt of an operation (M6, #45): an OperationReceipt of kind forum, its type the action, its caller key the
+   operationId and its scope the site and the actor, so one member never meets or probes another's operationId; the same
+   key with another payload is refused, and a retry answers the stored result. ForumOperationReceipt keeps the site and
+   the actor beside it. */
+const receipts = ec.resource.script(
+    'component://framework/service/org/moqui/OperationReceipt.js',
+)
+function receiptRequest(siteId, actorPartyId, operationId, action, payload) {
+    const asked = { ...payload }
+    delete asked.operationId
+    return {
+        receiptKind: 'forum',
+        operationType: action,
+        callerKey: operationId,
+        scopeKey: JSON.stringify([siteId || null, actorPartyId]),
+        requestHash: hash(
+            JSON.stringify(
+                Object.fromEntries(
+                    Object.entries(asked).sort(([a], [b]) => a.localeCompare(b)),
+                ),
+            ),
+        ),
+    }
+}
+/* The receipt's answer, or null when none is kept; another payload under the key is a Conflict. claim inserts the
+   receipt before the work, so a racing first call waits on it. */
+function receiptAnswer(request, claim) {
+    try {
+        if (!claim) {
+            const row = receipts.previous(request)
+            return row?.completedDate ? { row, answer: JSON.parse(row.resultJson) } : null
+        }
+        const { row, duplicate } = receipts.claim(request)
+        if (!duplicate) return { row }
+        if (!row.completedDate) fail('Conflict', 'The operation is still running')
+        return { row, answer: JSON.parse(row.resultJson) }
+    } catch (e) {
+        if (!e.receiptConflict) throw e
+        fail('Conflict', 'Operation ID was used with different input')
+    }
+}
+function keepReceipt(row, siteId, actorPartyId, result, kept = (r) => r) {
+    create(F + 'ForumOperationReceipt', {
+        operationKey: row.operationKey,
+        siteId,
+        actorPartyId,
+    })
+    receipts.complete(row, JSON.stringify(kept(result)))
+}
 /* lock: what serializes the actor's retries, the actor's account row unless the work writes, in a transaction of its
    own, a row that refers to it (a login key), which would wait for that lock. */
 function receipt(p, action, work, lock = lockActor) {
@@ -703,39 +752,19 @@ function receipt(p, action, work, lock = lockActor) {
             'operationId must contain 8–64 letters, numbers, underscores or hyphens',
         )
     lock()
-    const key = {
-            siteId: p.siteId,
-            actorPartyId,
-            operationId: p.operationId,
-            action,
-        },
-        payload = { ...p }
-    delete payload.operationId
-    const payloadHash = hash(
-        JSON.stringify(
-            Object.fromEntries(
-                Object.entries(payload).sort(([a], [b]) => a.localeCompare(b)),
+    const claimed = receiptAnswer(
+        receiptRequest(p.siteId, actorPartyId, p.operationId, action, p),
+        true,
+    )
+    if ('answer' in claimed) return claimed.answer
+    const result = work()
+    keepReceipt(claimed.row, p.siteId, actorPartyId, result, (r) =>
+        Object.fromEntries(
+            Object.entries(r).filter(
+                ([key]) => key !== 'token' && key !== 'credential',
             ),
         ),
     )
-    const old = one(F + 'ForumOperationReceipt', key)
-    if (old) {
-        if (old.payloadHash !== payloadHash)
-            fail('Conflict', 'Operation ID was used with different input')
-        return JSON.parse(old.resultJson)
-    }
-    const result = work()
-    create(F + 'ForumOperationReceipt', {
-        ...key,
-        payloadHash,
-        resultJson: JSON.stringify(
-            Object.fromEntries(
-                Object.entries(result).filter(
-                    ([key]) => key !== 'token' && key !== 'credential',
-                ),
-            ),
-        ),
-    })
     return result
 }
 function protectOwner(siteId, partyId) {
@@ -2372,6 +2401,9 @@ function privateTopic(t) {
     page,
     lockActor,
     receipt,
+    receiptRequest,
+    receiptAnswer,
+    keepReceipt,
     protectOwner,
     review,
     audit,

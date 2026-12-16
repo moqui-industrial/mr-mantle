@@ -1264,7 +1264,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="chargeGlAccountId" type="id"/>
         <field name="accountingDate" type="date"/>
         <field name="acctgTransId" type="id"/>
-        <field name="operationKey" type="id"/>
+        <field name="operationKey" type="text-medium"/>
         <field name="postedByUserId" type="id"/>
         <field name="postedDate" type="date-time"/>
         <field name="changeReason" type="text-medium"/>

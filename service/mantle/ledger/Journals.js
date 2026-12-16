@@ -257,40 +257,22 @@ function reverse(p) {
     if (!p.reversalDate || !Number.isFinite(ms(p.reversalDate))) throw new Error("Choose a reversal date")
     if (!p.operationKey || p.operationKey.length > 40) throw new Error("An operation key is required")
     find("mantle.party.Party", {partyId: tx.organizationPartyId}).forNoKeyUpdate(true).one()
-    const requestHash = hash({
+    // the posting claims its OperationReceipt before the reversal (M6): a retry answers the first reversal, another
+    // request under the key is OPERATION_KEY_CONFLICT
+    const operations = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+    const op = operations.operation(p, "JournalReverse", tx.organizationPartyId, {
         acctgTransId: tx.acctgTransId,
         reversalDate: p.reversalDate,
         why
     })
-    const old = one(O, {operationKey: p.operationKey})
-    if (old) {
-        if (
-            old.operationType !== "JournalReverse" ||
-            old.userId !== ec.user.userId ||
-            old.organizationPartyId !== tx.organizationPartyId ||
-            old.requestHash !== requestHash
-        )
-            throw new Error("Operation key was used for a different request")
-        return {acctgTransId: old.resultRecordId, alreadyPosted: true}
-    }
+    if (op.old) return {acctgTransId: op.old.resultRecordId, alreadyPosted: true}
     const result = call("mantle.ledger.LedgerServices.post#ReverseAcctgTrans", {
         acctgTransId: tx.acctgTransId,
         reversalDate: p.reversalDate,
         changeReason: why
     })
     if (one(T, {acctgTransId: result.acctgTransId})?.isPosted !== "Y") throw new Error("Reversal was not posted")
-    call("create#" + O, {
-        operationKey: p.operationKey,
-        operationType: "JournalReverse",
-        organizationPartyId: tx.organizationPartyId,
-        userId: ec.user.userId,
-        submittedDate: ec.user.nowTimestamp,
-        requestHash,
-        status: "complete",
-        resultRecordEntityName: T,
-        resultRecordId: result.acctgTransId,
-        completedDate: ec.user.nowTimestamp
-    })
+    operations.complete(op, T, result.acctgTransId, {acctgTransId: result.acctgTransId})
     return result
 }
 function batch(p) {
@@ -540,7 +522,7 @@ function template(p) {
                     pick(map(source), [
                         "templateEntrySeqId",
                         "glAccountId",
-                        "debitCreditFlag",
+                        "debitCredit",
                         "amount",
                         "amountParameter",
                         "facilityId",
@@ -610,7 +592,6 @@ function templateLines(p) {
             Object.assign(
                 pick(line, [
                     "glAccountId",
-                    "debitCreditFlag",
                     "amount",
                     "amountParameter",
                     "description",
@@ -621,7 +602,8 @@ function templateLines(p) {
                 ]),
                 {
                     acctgTransTemplateId: header.acctgTransTemplateId,
-                    templateEntrySeqId: String(i + 1).padStart(3, "0")
+                    templateEntrySeqId: String(i + 1).padStart(3, "0"),
+                    debitCredit: line.debitCreditFlag
                 }
             )
         )
@@ -684,6 +666,7 @@ function instantiate(p) {
         line(
             Object.assign(map(item), {
                 acctgTransId: out.acctgTransId,
+                debitCreditFlag: item.debitCredit,
                 amount
             })
         )
@@ -717,8 +700,8 @@ function templateLine(p) {
     if (p.entrySeqId && !old) throw new Error("Template line is not available")
     if (old) lib.revision(old, p.lastUpdatedStamp)
     const values = Object.assign(
-        pick(p, ["glAccountId", "debitCreditFlag", "amount", "amountParameter", "facilityId", "costCenterId", "description"]),
-        {acctgTransTemplateId: header.acctgTransTemplateId}
+        pick(p, ["glAccountId", "amount", "amountParameter", "facilityId", "costCenterId", "description"]),
+        {acctgTransTemplateId: header.acctgTransTemplateId, debitCredit: p.debitCreditFlag}
     )
     if (!p.amountParameter) values.amount = ec.l10n.roundCurrency(toDecimal(p.amount), header.amountUomId)
     values.templateEntrySeqId =
@@ -752,7 +735,7 @@ function publishTemplate(p) {
             lastUpdatedStamp: p.lastUpdatedStamp,
             lines: rows(L, {
                 acctgTransTemplateId: header.acctgTransTemplateId
-            }).map(map)
+            }).map(row => Object.assign(map(row), {debitCreditFlag: row.debitCredit}))
         })
     )
 }
