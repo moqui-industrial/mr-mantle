@@ -350,15 +350,14 @@ function quoteOf(userScope, orderId) {
     }
 }
 // ===== P9: approvals (impl-sales P9; design-sales §1.1, §5 Approvals) =====
-// Whether the caller approves Sales exceptions (SALES_APPROVE) and the quote asked for one (an OrderDecision of purpose SapQuote,
-// mantle.order.SalesApprovalServices request#QuoteApproval); the organization is checked by quoteOf.
+// Whether the caller approves Sales exceptions (SALES_APPROVE) and the quote asked for one (a mantle.approval request of kind
+// SapQuote, mantle.order.SalesApprovalServices request#QuoteApproval); the organization is checked by quoteOf.
 function approvalAsked(userScope, orderId) {
     return (
         !!userScope.capabilities.approve &&
         lib
-            .find("mantle.order.OrderDecision")
-            .condition("orderId", orderId)
-            .condition("decisionPurposeEnumId", "SapQuote")
+            .find("mantle.approval.Approval")
+            .condition({recordEntityName: "mantle.order.OrderHeader", recordId: orderId, approvalKindEnumId: "SapQuote"})
             .count() > 0
     )
 }
@@ -411,8 +410,12 @@ function orderOf(userScope, orderId) {
     if (!order) return null
     const parts = Array.from(lib.find("mantle.order.OrderPart").condition("orderId", orderId).orderBy("orderPartSeqId").list())
     const part = parts[0]
-    if (!isSalesOrder(order, part) || !covers(userScope, order.organizationPartyId) ||
-        !parts.every(row => row.vendorPartyId === order.organizationPartyId)) return null
+    if (
+        !isSalesOrder(order, part) ||
+        !covers(userScope, order.organizationPartyId) ||
+        !parts.every(row => row.vendorPartyId === order.organizationPartyId)
+    )
+        return null
     let approverOnly = false
     if (!userScope.capabilities.teamRead) {
         const partyIds = assignmentParties(userScope)
@@ -426,7 +429,7 @@ function orderOf(userScope, orderId) {
                 .count() > 0
         if (!assigned) {
             // P12 (the user's call of Nov 14, P11's review): an approver keeps read-only sight of an order they decided (an
-            // OrderDecision of theirs) once it is approved; the organization's other approved orders stay out of sight
+            // decision of theirs, SapQuote or SapOrder) once it is approved; the organization's other approved orders stay out of sight
             const approverReach = orderApprover(userScope) && (approvalStatuses.includes(order.statusId) || decidedBy(orderId))
             // P14: a change operator's reach, read only (changeStatuses)
             const changeReach = !!userScope.capabilities.orderChange && changeStatuses.includes(order.statusId)
@@ -573,32 +576,61 @@ function requireTemplate(userScope, orderId, edit = false) {
         denied("TEMPLATE_PUBLISHED", "Quote template " + orderId + " is published; start its successor to change it")
     return found
 }
-// Whether the caller recorded a decision on the order (an approval or refusal of theirs, OrderDecision; a request is the asker's).
-const decidedResults = ["SdrApproved", "SdrRefused"]
+// Whether the caller recorded a decision on the order (an approval or refusal of theirs of a Sales approval, kind SapQuote or SapOrder;
+// a request is the asker's).
+const decidedResults = ["AdrApproved", "AdrRefused"]
+const salesKinds = ["SapQuote", "SapOrder"]
+// The ids of the caller's decisions' approvals, of the orders given or of any.
+function decidedApprovalIds() {
+    return Array.from(
+        new Set(
+            Array.from(
+                lib
+                    .find("mantle.approval.ApprovalDecision")
+                    .condition("decidedByUserId", ec.user.userId)
+                    .condition("decisionEnumId", "in", decidedResults)
+                    .selectField("approvalId")
+                    .list()
+            ).map(row => row.approvalId)
+        )
+    )
+}
 function decidedBy(orderId) {
-    return (
-        !!ec.user.userId &&
+    if (!ec.user.userId) return false
+    const approvalIds = Array.from(
         lib
-            .find("mantle.order.OrderDecision")
-            .condition("orderId", orderId)
-            .condition("decisionByUserId", ec.user.userId)
-            .condition("decisionResultEnumId", "in", decidedResults)
+            .find("mantle.approval.Approval")
+            .condition({recordEntityName: "mantle.order.OrderHeader", recordId: orderId})
+            .condition("approvalKindEnumId", "in", salesKinds)
+            .selectField("approvalId")
+            .list()
+    ).map(row => row.approvalId)
+    return (
+        approvalIds.length > 0 &&
+        lib
+            .find("mantle.approval.ApprovalDecision")
+            .condition("approvalId", "in", approvalIds)
+            .condition("decidedByUserId", ec.user.userId)
+            .condition("decisionEnumId", "in", decidedResults)
             .count() > 0
     )
 }
 // The ids of the orders the caller recorded a decision on (find#SalesOrders' approver reach beside the orders awaiting approval).
 function decidedOrderIds() {
     if (!ec.user.userId) return []
+    const approvalIds = decidedApprovalIds()
+    if (!approvalIds.length) return []
     return Array.from(
         new Set(
             Array.from(
                 lib
-                    .find("mantle.order.OrderDecision")
-                    .condition("decisionByUserId", ec.user.userId)
-                    .condition("decisionResultEnumId", "in", decidedResults)
-                    .selectField("orderId")
+                    .find("mantle.approval.Approval")
+                    .condition("approvalId", "in", approvalIds)
+                    .condition({recordEntityName: "mantle.order.OrderHeader"})
+                    .condition("approvalKindEnumId", "in", salesKinds)
+                    .selectField("recordId")
                     .list()
-            ).map(row => row.orderId)
+            ).map(row => row.recordId)
         )
     )
 }
@@ -627,7 +659,7 @@ function requireAgreement(userScope, agreementId, edit = false) {
 // ===== end of P15 =====
 
 // ===== P16: recurring bases (impl-sales P16; design-sales §7 RecurringOrders, §4 Q7) =====
-// A recurring base is a native order with a cadence (recurCronExpression) whose first part sells (its vendor an internal
+// A recurring base is a native order with a cadence (recurCronExpression, on its OrderRecurrence) whose first part sells (its vendor an internal
 // organization of the scope, its customer not internal): an OrderApproved order marked OrpRecurringTemplate, or a base made before
 // Sales with no marker. A base a Shop contract renews (StoreRecurringContract.baseOrderId) is Shop's and never Sales' here. Inside an
 // organization of the scope a holder of SALES_RECURRENCE_MANAGE reads and keeps its bases and a holder of SALES_TEAM_VIEW reads them;
@@ -639,7 +671,8 @@ function recurrenceReader(userScope) {
 }
 function recurrenceOf(userScope, orderId) {
     if (!orderId || !userScope.capabilities.anyRead || !recurrenceReader(userScope)) return null
-    const order = lib.one("mantle.order.OrderHeader", {orderId: String(orderId)})
+    // the base read with its recurrence (OrderRecurrence, Mantle's extension of the order, K5)
+    const order = lib.one("mantle.order.OrderHeaderAndRecurrence", {orderId: String(orderId)})
     if (!order || !order.recurCronExpression) return null
     if (order.orderPurposeEnumId && order.orderPurposeEnumId !== recurringPurpose) return null
     const part = Array.from(

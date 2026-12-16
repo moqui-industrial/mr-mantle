@@ -132,6 +132,21 @@ feature("a credit manager sets a customer's limit as dated rows; AR and the defa
     when() {
         const first = policy(f.customer, {creditLimit: 20, actionEnumId: "CpaHold"})
         const same = policy(f.customer, {creditLimit: 20, actionEnumId: "CpaHold"})
+        // a change starts a row with its own reason and its author; the row it ends keeps why it started (M4)
+        const raised = policy(f.customer, {creditLimit: 25, actionEnumId: "CpaHold", changeReason: "Raise"})
+        const keptRow = one("mantle.account.billing.CustomerCreditPolicy", {
+            customerCreditPolicyId: raised.customerCreditPolicyId
+        })
+        const endedRow = one("mantle.account.billing.CustomerCreditPolicy", {
+            customerCreditPolicyId: first.customerCreditPolicyId
+        })
+        // a save that sends one setting keeps the others (M4): the overdue days alone, then the limit alone back to 20
+        const overdue = policy(f.customer, {overdueDaysLimit: 45, changeReason: "Overdue limit"})
+        const overdueRow = one("mantle.account.billing.CustomerCreditPolicy", {
+            customerCreditPolicyId: overdue.customerCreditPolicyId
+        })
+        const back = policy(f.customer, {creditLimit: 20, overdueDaysLimit: "", changeReason: "Back to 20"})
+        const backRow = one("mantle.account.billing.CustomerCreditPolicy", {customerCreditPolicyId: back.customerCreditPolicyId})
         login(f.users.ar)
         const denied = refused("mantle.account.CreditServices.store#Policy", {
             organizationPartyId: f.org,
@@ -162,10 +177,17 @@ feature("a credit manager sets a customer's limit as dated rows; AR and the defa
             changeReason: "No default",
             ended: "Y"
         })
-        return {first, same, denied, noDefault, empty, defaults, ended}
+        return {first, same, keptRow, endedRow, overdueRow, backRow, denied, noDefault, empty, defaults, ended}
     },
-    then({first, same, denied, noDefault, empty, defaults, ended}) {
+    then({first, same, keptRow, endedRow, overdueRow, backRow, denied, noDefault, empty, defaults, ended}) {
+        toDecimal(overdueRow.creditLimit).compare(toDecimal(25)) == 0 && overdueRow.actionEnumId == "CpaHold"
+        overdueRow.overdueDaysLimit == 45
+        // the limit sent, the overdue days sent empty and cleared, the action kept
+        toDecimal(backRow.creditLimit).compare(toDecimal(20)) == 0 && backRow.overdueDaysLimit == null
+        backRow.actionEnumId == "CpaHold"
         first.changed == true
+        toDecimal(keptRow.creditLimit).compare(toDecimal(25)) == 0 && keptRow.changeReason == "Raise" && !!keptRow.createdByUserId
+        endedRow.changeReason == "Credit review" && endedRow.thruDate != null
         same.changed == false
         same.customerCreditPolicyId == first.customerCreditPolicyId
         denied.includes("PERMISSION_DENIED")
@@ -237,7 +259,13 @@ feature("a credit manager releases the hold with a reason; the order is placed a
             orderId: heldOrderId,
             reason: "Known customer, paying this week"
         })
-        const decision = one("mantle.account.billing.CreditHoldDecision", {creditHoldDecisionId: released.creditHoldDecisionId})
+        // the release is an approval of the hold (kind AakCreditHold) and its decision, with the facts it was made on
+        const decision = Object.assign(
+            {},
+            one("mantle.approval.ApprovalDecision", {approvalDecisionId: released.approvalDecisionId}),
+            one("mantle.account.billing.CreditHoldRelease", {approvalDecisionId: released.approvalDecisionId})
+        )
+        const approval = one("mantle.approval.Approval", {approvalId: released.approvalId})
         const afterRelease = status(heldOrderId)
         login(approver)
         const approved = svc("mantle.order.OrderServices.approve#Order", {orderId: heldOrderId})
@@ -246,9 +274,9 @@ feature("a credit manager releases the hold with a reason; the order is placed a
                 rows("moqui.security.user.NotificationMessageUser", {notificationMessageId: row.notificationMessageId})
             )
             .filter(row => !row.viewedDate)
-        return {denied, noReason, released, decision, afterRelease, approved, status: status(heldOrderId), unread}
+        return {denied, noReason, released, decision, approval, afterRelease, approved, status: status(heldOrderId), unread}
     },
-    then({denied, noReason, released, decision, afterRelease, approved, status, unread}) {
+    then({denied, noReason, released, decision, approval, afterRelease, approved, status, unread}) {
         denied.includes("PERMISSION_DENIED")
         noReason.includes("REASON_REQUIRED")
         // held before it was approved: back to Placed, so its approval runs its checks, and the decision passes credit
@@ -257,8 +285,11 @@ feature("a credit manager releases the hold with a reason; the order is placed a
         approved.creditHeld == false
         approved.creditWarning == null
         status == "OrderApproved"
-        decision.decisionEnumId == "CrdRelease"
+        decision.decisionEnumId == "AdrApproved"
         decision.decidedByUserId == credit
+        approval.approvalKindEnumId == "AakCreditHold" && approval.statusId == "ApvApproved"
+        approval.recordEntityName == "mantle.order.OrderHoldReason" && approval.requestedByUserId == null
+        approval.organizationPartyId == f.org
         decision.exposureAmount.eq(50)
         decision.creditLimit.eq(20)
         unread.length == 0
@@ -355,15 +386,23 @@ feature("a release decision stands until it expires; then approval holds the ord
         })
         const standing = svc("mantle.account.CreditServices.evaluate#OrderCredit", {orderId})
         login("john.doe")
-        svc("update#mantle.account.billing.CreditHoldDecision", {
-            creditHoldDecisionId: released.creditHoldDecisionId,
+        const expireDays = Math.round(
+            (helper().lib.ms(
+                one("mantle.approval.ApprovalDecision", {approvalDecisionId: released.approvalDecisionId}).expireDate
+            ) -
+                Number(ec.user.nowTimestamp)) /
+                86400000
+        )
+        svc("update#mantle.approval.ApprovalDecision", {
+            approvalDecisionId: released.approvalDecisionId,
             expireDate: new Date(Number(ec.user.nowTimestamp) - 60000)
         })
         login(approver)
         const again = svc("mantle.order.OrderServices.approve#Order", {orderId})
-        return {held, pastRefused, released, standing, again, status: status(orderId)}
+        return {held, pastRefused, released, expireDays, standing, again, status: status(orderId)}
     },
-    then({held, pastRefused, released, standing, again, status}) {
+    then({held, pastRefused, released, expireDays, standing, again, status}) {
+        expireDays == 7
         held.creditHeld == true
         pastRefused.includes("EXPIRE_DATE_PAST")
         released.statusId == "OrderPlaced"
@@ -474,5 +513,42 @@ feature("two parts of one customer approved apart: releasing the held part never
         p2 == "OrderApproved"
         reasons.length == 1
         reasons[0].orderPartSeqId == "01"
+    }
+})
+
+feature("the order's own enterer does not release its credit hold; another credit manager does", {
+    when() {
+        login("john.doe")
+        const other = user("other", ["CREDIT_HOLD_RELEASE", "CUSTOMER_CREDIT_VIEW"])
+        // the credit manager enters and places the order themselves
+        login(credit)
+        const made = svc("mantle.order.OrderServices.create#Order", {
+            vendorPartyId: f.org,
+            customerPartyId: f.customer,
+            currencyUomId: "USD",
+            facilityId: facility
+        })
+        svc("mantle.order.OrderServices.add#OrderProductQuantity", {
+            orderId: made.orderId,
+            orderPartSeqId: made.orderPartSeqId,
+            productId: "DEMO_1_2",
+            quantity: 5,
+            unitAmount: 10,
+            itemTypeEnumId: "ItemProduct"
+        })
+        svc("mantle.order.OrderServices.place#Order", {orderId: made.orderId, requireInventory: false})
+        login(approver)
+        const held = svc("mantle.order.OrderServices.approve#Order", {orderId: made.orderId})
+        login(credit)
+        const own = refused("mantle.account.CreditServices.release#CreditHold", {orderId: made.orderId, reason: "My own order"})
+        login(other)
+        const released = svc("mantle.account.CreditServices.release#CreditHold", {orderId: made.orderId, reason: "Reviewed"})
+        return {held: held.creditHeld, own, released: released.stillHeld, status: status(made.orderId)}
+    },
+    then({held, own, released, status}) {
+        held == true
+        own.includes("SELF_APPROVAL")
+        released == false
+        status != "OrderHold"
     }
 })

@@ -64,8 +64,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="closeReason" type="text-medium"/>
         <field name="operationKey" type="text-short"/>
         <field name="checklistJson" type="text-very-long"><description>The checklist rows at close</description></field>
-        <field name="closingAcctgTransIds" type="text-long">
-            <description>The closing transactions, comma separated</description></field>
+        <!-- the closing transactions are found by their types (AttPeriodClosing, AttNetIncomeClosing), organization and the period's dates; the
+            service's answer names them (R36) -->
         <field name="netIncomeGlAccountId" type="id"/>
         <field name="summaryAccountCount" type="number-integer"/>
         <field name="summaryDebitTotal" type="currency-amount"/>

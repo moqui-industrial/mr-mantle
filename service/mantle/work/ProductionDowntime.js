@@ -7,10 +7,15 @@
 // MntTpCorrective) and, when wanted, an intake Request (RqtMaintenance) linked to the stop, the equipment, the maintenance
 // and the stopped work. Closing a stop changes only the stop: the request, the maintenance and the outage stay open, and no
 // person timer starts. A correction keeps the row it corrects, with its interval and its reporter, and makes a new row.
+// A stop over its reason's threshold, once ended, is asked for approval on the one model (kind WakDowntime on the stop,
+// ProductionApprovals.js; plans/Data-Model-Review.md M5) with its reporter as the requester, who never decides it unless the
+// production policy allows self-approval (S3); a supervisor's correction asks again for the new row and closes the old one's.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {find, one, rows, call, denied, access, dateText, ms} = lib
-const productionPolicy = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionPolicy.js")
+const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionApprovals.js")
+const engine = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
+const KIND = "WakDowntime"
 
 const DOWNTIME = "mantle.work.production.ProductionDowntime",
     OUTAGE = "mantle.work.effort.ResourceUnavailability",
@@ -138,9 +143,54 @@ function approvalOf(threshold, fromDate, thruDate) {
     if (threshold == null || thruDate == null) return "N"
     return (ms(thruDate) - ms(fromDate)) / 60000 > Number(String(threshold)) ? "Y" : "N"
 }
+// The kind's facts for the hook (ProductionApprovals.js): a stop's run (its organization and facility are the stop's own, for
+// the production policy), its revision (a correction makes a new row and a close or correction moves it) and its words.
+const approvalKinds = {
+    WakDowntime: {
+        run: productionDowntimeId => {
+            const row = one(DOWNTIME, {productionDowntimeId})
+            return row ? {organizationPartyId: row.organizationPartyId, facilityId: row.facilityId} : null
+        },
+        revision: productionDowntimeId => "r" + String(one(DOWNTIME, {productionDowntimeId})?.revision ?? 0),
+        describe: productionDowntimeId => {
+            const row = one(DOWNTIME, {productionDowntimeId})
+            const facility = row ? one(FACILITY, {facilityId: row.facilityId}) : null
+            return {
+                label: "downtime " + productionDowntimeId + " of " + facilityName(facility),
+                message: {
+                    productionDowntimeId,
+                    facilityId: row?.facilityId || null,
+                    facilityName: facilityName(facility),
+                    workEffortId: row?.workEffortId || null,
+                    reasonCode: row?.reasonCode || null
+                }
+            }
+        }
+    }
+}
+// The stop's approval as its readers show it: whether it was approved (its latest approval approved at the stop's revision)
+// and who decided it.
+const approvalStates = productionDowntimeIds => approvals().latestByRecords(KIND, DOWNTIME, productionDowntimeIds)
+const approvedNow = (row, state) =>
+    !!state && state.statusId === "ApvApproved" && state.recordRevision === "r" + String(row.revision ?? 0)
+// An ended stop over its threshold asked for approval, by its reporter (the engine refuses them as its decider); none when it
+// needs none or one waits at its revision.
+function askApproval(productionDowntimeId) {
+    const row = one(DOWNTIME, {productionDowntimeId})
+    if (!row || row.approvalRequired !== "Y" || row.statusId !== "PdtClosed") return null
+    const state = approvalStates([productionDowntimeId]).get(productionDowntimeId)
+    if (
+        state &&
+        ["ApvPending", "ApvApproved"].includes(state.statusId) &&
+        state.recordRevision === "r" + String(row.revision ?? 0)
+    )
+        return state
+    return approvals().ask(KIND, productionDowntimeId, row, {requestedByUserId: row.reportedByUserId || null})
+}
 // What a change answers: the stop's id, state and revision, its outage and whether maintenance is suggested.
 function answerOf(productionDowntimeId, resultCode, outage, extra = {}) {
     const row = one(DOWNTIME, {productionDowntimeId})
+    const approved = approvedNow(row, approvalStates([productionDowntimeId]).get(productionDowntimeId))
     return Object.assign(
         {
             resultCode,
@@ -153,7 +203,7 @@ function answerOf(productionDowntimeId, resultCode, outage, extra = {}) {
             operationWorkEffortId: row.operationWorkEffortId || null,
             reasonCode: row.reasonCode,
             equipmentFault: row.equipmentFault === "Y",
-            approvalRequired: row.approvalRequired === "Y" && !row.approvedByUserId,
+            approvalRequired: row.approvalRequired === "Y" && !approved,
             resourceUnavailabilityId: row.resourceUnavailabilityId || null,
             outageLinked: !!outage?.linked,
             // only an equipment fault of a machine suggests maintenance (design Downtime Actions)
@@ -196,6 +246,7 @@ function open(userScope, p) {
         closedDate: thruDate ? ec.user.nowTimestamp : null
     })
     const outage = outageOf(one(DOWNTIME, {productionDowntimeId: created.productionDowntimeId}))
+    askApproval(created.productionDowntimeId)
     return answerOf(created.productionDowntimeId, thruDate ? "RECORDED" : "OPENED", outage)
 }
 // The end of an open stop; nothing else changes (its request, maintenance and outage stay open, and no timer starts).
@@ -215,6 +266,7 @@ function close(userScope, p) {
         closedDate: ec.user.nowTimestamp,
         revision: Number(row.revision || 0) + 1
     })
+    askApproval(row.productionDowntimeId)
     return answerOf(row.productionDowntimeId, "CLOSED", null)
 }
 // A supervisor's correction: a new row with the corrected interval, reason, equipment and note, which keeps the reporter,
@@ -268,10 +320,15 @@ function correct(userScope, p) {
         supersededByDowntimeId: created.productionDowntimeId,
         revision: Number(row.revision || 0) + 1
     })
+    // the corrected row's approval closes (waiting: superseded; approved: voided), and the new row asks its own
+    engine().recordChanged(KIND, row.productionDowntimeId, {always: true, voidApproved: true, reason: changeReason})
     const outage = outageOf(one(DOWNTIME, {productionDowntimeId: created.productionDowntimeId}))
+    askApproval(created.productionDowntimeId)
     return answerOf(created.productionDowntimeId, "CORRECTED", outage, {correctedDowntimeId: row.productionDowntimeId})
 }
-// A supervisor's approval of an ended stop longer than its reason's threshold; nothing else changes.
+// A supervisor's approval of an ended stop longer than its reason's threshold, the decision of its approval (WakDowntime);
+// nothing on the stop changes. Not the reporter's, unless the policy allows it (plans/Data-Model-Review.md, fault S3);
+// APPROVED once the approval is complete, WAITING while a rule asks for more approvers.
 function approve(userScope, p) {
     const row = downtimeOf(userScope, p.productionDowntimeId, true)
     requireNotCorrected(row)
@@ -279,21 +336,16 @@ function approve(userScope, p) {
     if (row.statusId !== "PdtClosed") denied("DOWNTIME_OPEN", "Downtime " + row.productionDowntimeId + " has not ended")
     if (row.approvalRequired !== "Y")
         denied("APPROVAL_NOT_REQUIRED", "Downtime " + row.productionDowntimeId + " needs no approval")
-    if (row.approvedByUserId) denied("DOWNTIME_APPROVED", "Downtime " + row.productionDowntimeId + " is already approved")
-    // not the reporter's, unless the policy allows it (plans/Data-Model-Review.md, fault S3)
-    productionPolicy().refuseOwnApproval(
-        row.organizationPartyId,
-        row.facilityId,
-        row.reportedByUserId,
+    if (approvedNow(row, approvalStates([row.productionDowntimeId]).get(row.productionDowntimeId)))
+        denied("DOWNTIME_APPROVED", "Downtime " + row.productionDowntimeId + " is already approved")
+    askApproval(row.productionDowntimeId)
+    const decided = approvals().refusingOwn(
+        () => approvals().decide(KIND, row.productionDowntimeId, row, "approve", text(p.changeReason)),
         "downtime " + row.productionDowntimeId
     )
-    call("update#" + DOWNTIME, {
-        productionDowntimeId: row.productionDowntimeId,
-        approvedByUserId: ec.user.userId,
-        approvedDate: ec.user.nowTimestamp,
-        revision: Number(row.revision || 0) + 1
+    return answerOf(row.productionDowntimeId, decided.complete ? "APPROVED" : "WAITING", null, {
+        approvalId: decided.approvalId
     })
-    return answerOf(row.productionDowntimeId, "APPROVED", null)
 }
 const storeActions = {open, close, correct, approve}
 function store(userScope, p) {
@@ -335,7 +387,11 @@ function displayRows(list, at) {
         })
     const report = canReport()
     const supervise = access.has("PRODUCTION_SUPERVISE")
+    // each stop's approval, in two reads
+    const approvalOf = approvalStates(list.map(row => row.productionDowntimeId))
     return list.map(row => {
+        const approval = approvalOf.get(row.productionDowntimeId) || null
+        const approved = approvedNow(row, approval)
         const facility = facilityOf(row.facilityId)
         const asset = assetOf(row.assetId)
         const run = workOfId(row.workEffortId)
@@ -407,14 +463,17 @@ function displayRows(list, at) {
             requestText: request ? (request.requestName || request.requestId) + " · " + statusText(request.statusId) : "",
             canClose: report && row.statusId === "PdtOpen",
             approvalRequired: row.approvalRequired === "Y",
-            approvedByName: userName(row.approvedByUserId),
+            approvalId: approval?.approvalId || null,
+            approvedByName: approved ? userName(approval.decidedByUserId) : "",
             approvalText:
                 row.approvalRequired !== "Y"
                     ? ""
-                    : row.approvedByUserId
-                      ? "Approved by " + userName(row.approvedByUserId)
+                    : approved
+                      ? "Approved by " +
+                        userName(approval.decidedByUserId) +
+                        (approval.isSelfApproved === "Y" ? " (self-approved)" : "")
                       : "Needs approval",
-            canApprove: supervise && row.statusId === "PdtClosed" && row.approvalRequired === "Y" && !row.approvedByUserId,
+            canApprove: supervise && row.statusId === "PdtClosed" && row.approvalRequired === "Y" && !approved,
             canCorrect: supervise && current,
             canRequestMaintenance: report && current && !!row.assetId && !row.assetMaintenanceId,
             suggestMaintenance: report && current && row.equipmentFault === "Y" && !!row.assetId && !row.assetMaintenanceId
@@ -452,11 +511,14 @@ function findDowntime(p) {
         for (const field of ["assetId", "workEffortId", "operationWorkEffortId", "reasonCode", "requestId", "assetMaintenanceId"])
             if (!blank(p[field])) query = query.condition(field, p[field])
         if (p.open === true || p.open === "true") query = query.condition("statusId", "PdtOpen")
-        if (p.needsApproval === true || p.needsApproval === "true")
+        if (p.needsApproval === true || p.needsApproval === "true") {
+            // the stops whose approval waits (an ended stop over its threshold is asked when it ends)
+            const waiting = approvals().waitingRecordIds(KIND, userScope.organizationPartyIds || null)
             query = query
                 .condition("statusId", "PdtClosed")
                 .condition("approvalRequired", "Y")
-                .condition("approvedByUserId", "is-null", null)
+                .condition("productionDowntimeId", "in", waiting.length ? waiting : ["_NA_"])
+        }
         if (!(p.includeCorrected === true || p.includeCorrected === "true") && blank(p.productionDowntimeId))
             query = query.condition("statusId", "not-equals", "PdtCorrected")
         if (p.thruDate) query = query.condition("fromDate", "less", p.thruDate)
@@ -558,6 +620,7 @@ function requestMaintenance(userScope, p) {
 }
 
 ;({
+    approvalKinds,
     store,
     requestMaintenance,
     execute: (op, parameters) => {

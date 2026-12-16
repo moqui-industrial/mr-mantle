@@ -32,6 +32,9 @@ const names = ["workEffortName", "description"],
         "methodPredecessorIds",
         "methodRemoved"
     ]
+// Who wrote a routing's draft (its header, operations, resources, predecessors): an ApprovalContributor of the routing, who does
+// not release what they wrote since its last release (WakRoutingRelease; plans/Data-Model-Review.md M5).
+const author = id => ec.resource.script("component://mr-mantle/service/mantle/work/WorkApprovals.js").contribute(W, id)
 function get(id, need = "read") {
     const r = one(W, {workEffortId: id})
     if (!r || r.purposeEnumId !== "WepRouting") throw new Error("Routing is not available")
@@ -162,7 +165,7 @@ function detail(p) {
         releasedOperationRows: (approved?.operations || []).map(shown),
         standardTimesShown: times,
         releaseHistory: releases(g.routing.workEffortId).map(r =>
-            pick(map(r), ["methodReleaseDecisionId", "fromDate", "approvedDate", "approvedByUserId", "changeReason"])
+            releaseRow(r)
         ),
         approvedRouting: approved?.routing || null,
         expectedRevision: revision(g.routing),
@@ -218,6 +221,7 @@ function store(p) {
     )
     const id = p.workEffortId || out.workEffortId
     policy().recordAudit(W, {workEffortId: id}, names, old?.routing || {}, map(one(W, {workEffortId: id})), why)
+    author(id)
     return detail({workEffortId: id})
 }
 function validateOperation(data, g) {
@@ -296,6 +300,7 @@ function operation(p) {
         map(one(W, {workEffortId: operationWorkEffortId})),
         why
     )
+    author(id)
     return Object.assign(detail({workEffortId: id}), {operationWorkEffortId})
 }
 function resource(p) {
@@ -327,6 +332,7 @@ function resource(p) {
     call((existing ? "update#" : "create#") + entity, Object.assign(key, data))
     policy().recordAudit(entity, key, fields, existing ? map(existing) : {}, map(one(entity, key)), why)
     call("update#" + W, {workEffortId: op.workEffortId, methodDraft: "Y", methodChangeReason: why})
+    author(op.parentWorkEffortId)
     return detail({workEffortId: op.parentWorkEffortId})
 }
 function validate(p) {
@@ -355,6 +361,14 @@ function validate(p) {
             findings.push({recordId: o.workEffortId, message: String(e.message || e)})
         }
     return {valid: !findings.length, findings, expectedRevision: revision(g.routing)}
+}
+// A release as its history shows it: who approved it and when are its approval's decision (kind WakRoutingRelease, mantle.approval).
+function releaseRow(r) {
+    const decision = ec.resource.script("component://mr-mantle/service/mantle/work/WorkApprovals.js").lastDecisionOf(r.approvalId)
+    return Object.assign(pick(map(r), ["methodReleaseDecisionId", "fromDate", "changeReason", "approvalId"]), {
+        approvedDate: decision?.decisionDate || null,
+        approvedByUserId: decision?.decidedByUserId || null
+    })
 }
 function release(p) {
     const g = get(p.workEffortId || p.routingWorkEffortId, "approve"),
@@ -396,6 +410,17 @@ function release(p) {
                 }
         }
     }
+    // its approval at the release (R14): the request waiting decided by the caller (never the one who asked, unless the
+    // organization allows it), else the caller's release recorded as its approval; an organization's rule needing more
+    // approvers keeps the draft unreleased
+    const approval = ec.resource.script("component://mr-mantle/service/mantle/work/WorkApprovals.js").releaseDecision("WakRoutingRelease", g.routing.workEffortId, why)
+    if (!approval.complete)
+        return Object.assign(detail({workEffortId: g.routing.workEffortId}), {
+            released: false,
+            approvalId: approval.approvalId,
+            valid: true,
+            findings: []
+        })
     policy().audit(["thruDate", "fromDate", "sequenceNum", "methodDraft", "methodFromDate", "methodChangeReason"], why)
     const previous = forRouting(g.routing.workEffortId, date)
     call("create#" + D, {
@@ -403,8 +428,7 @@ function release(p) {
         methodEntityName: W,
         methodId: g.routing.workEffortId,
         fromDate: iso(date),
-        approvedDate: now,
-        approvedByUserId: ec.user.userId,
+        approvalId: approval.approvalId,
         changeReason: why,
         inputFingerprint: p.expectedRevision,
         auditRefsJson: JSON.stringify(refs)
@@ -448,6 +472,8 @@ function release(p) {
     // the release decides what was asked for: its approvers' RoutingRelease notices are read (MethodReleases.js)
     ec.resource.script("component://mr-mantle/service/mantle/product/MethodReleases.js").clear(W, g.routing.workEffortId)
     return Object.assign(detail({workEffortId: g.routing.workEffortId, asOfDate: date}), {
+        released: true,
+        approvalId: approval.approvalId,
         methodReleaseDecisionId: id,
         stampedLines: stamped,
         valid: true,

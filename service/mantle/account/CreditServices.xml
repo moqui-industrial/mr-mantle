@@ -14,19 +14,19 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <!-- Customer credit (AC-11; design-accounting §18 AC-11, crosscut CX-CREDIT): the organization's policy per customer, the
     check of an order when it is approved, by approve#Order and by autoApprove#Order through the OrderPreApproveCredit SECA
-    (a Hold result puts the order on a Credit hold, keeping its reservations), the release of a credit hold with its
-    recorded decision, and the customer's credit status. Logic in Credit.js. -->
+    (a Hold result puts the order on a Credit hold, keeping its reservations), the release of a credit hold (an approval of
+    the one approval model, kind AakCreditHold), and the customer's credit status. Logic in Credit.js. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="define" noun="PolicyParameters" type="interface">
         <description>A credit policy: the limit on exposure in its currency, the most days overdue, and whether going over
-            warns or holds.</description>
+            warns or holds. A setting not sent is the policy in effect's (M4); one sent empty is cleared.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="currencyUomId"><description>The organization's base currency by default.</description></parameter>
             <parameter name="creditLimit" type="BigDecimal"/>
             <parameter name="overdueDaysLimit" type="Integer"/>
-            <parameter name="actionEnumId" default-value="CpaHold"><description>CpaWarn or CpaHold.</description></parameter>
+            <parameter name="actionEnumId"><description>CpaWarn or CpaHold; CpaHold for a first policy.</description></parameter>
             <parameter name="changeReason" required="true"/>
             <parameter name="ended" default-value="N"><description>Y ends the policy in effect.</description></parameter>
         </in-parameters>
@@ -115,13 +115,17 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="release" noun="CreditHold" allow-remote="false">
-        <description>Release an order's credit hold (the part's, given orderPartSeqId) with a reason: a
-            CreditHoldDecision records the decision, who made it, until when it stands (expireDate; the credit check passes
-            the order while it does, and for good without one) and the exposure and limit it was made on; the Credit hold
+        <description>Release an order's credit hold (the part's, given orderPartSeqId) with a reason: the release is the
+            one approval model's (kind AakCreditHold: an Approval of the hold, asked by the hold and decided by the caller at
+            once), refused to a user who is not a candidate of its step (NOT_APPROVER: with no rule, a holder of
+            CREDIT_HOLD_RELEASE on the organization's staff) and to the order's enterer or placer unless the organization
+            allows self-approval (SELF_APPROVAL); its decision stands until expireDate (the credit check passes the order while
+            it does, and for good without one) and CreditHoldRelease keeps the exposure and limit it was made on; the Credit hold
             reason is released (release#OrderHold), which returns the order to the status it had when no other reason is
             open, and its CreditHoldRelease notifications are marked read. An order back in Placed then goes through
             autoApprove#Order. Refuses an expireDate already past (EXPIRE_DATE_PAST). Refuses an order without an open credit
-            hold and a release without a reason.
+            hold and a release without a reason. Where an organization's rules ask for more approvers the hold stays until the
+            approval is complete (approvalStatusId ApvPending, stillHeld).
             Needs CREDIT_HOLD_RELEASE in the order's organization.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
@@ -131,16 +135,29 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="expireDate" type="Timestamp"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="creditHoldDecisionId"/>
+            <parameter name="approvalId"/>
+            <parameter name="approvalDecisionId"/>
+            <parameter name="approvalStatusId"/>
             <parameter name="statusId"/>
             <parameter name="stillHeld" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="module" value="component://mr-mantle/service/mantle/account/Credit.js"/>
             <set field="released" from="ec.resource.script(module).execute('release', context)"/>
-            <set field="creditHoldDecisionId" from="released.creditHoldDecisionId"/>
+            <set field="approvalId" from="released.approvalId"/>
+            <set field="approvalDecisionId" from="released.approvalDecisionId"/>
+            <set field="approvalStatusId" from="released.approvalStatusId"/>
             <set field="statusId" from="released.statusId"/>
             <set field="stillHeld" from="released.stillHeld"/>
+        </actions>
+    </service>
+    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+        <description>The hook of a credit hold's release (ApprovalKind AakCreditHold; Credit.js answerKind), which the approval
+            engine calls with authorization disabled: the hold's revision (its placement), its words, the order's enterer and
+            placer as the authors of its steps, and the organization's allowAccountingSelfApproval as its self-approval policy.</description>
+        <implements service="mantle.approval.ApprovalServices.define#Kind"/>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/Credit.js').execute('answerKind', context))</script>
         </actions>
     </service>
     <service verb="get" noun="CustomerCreditStatus" allow-remote="false">

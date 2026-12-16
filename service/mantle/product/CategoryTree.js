@@ -288,7 +288,7 @@ const categoryUses = [
     ["mantle.facility.PutawayRule", "productCategoryId"],
     ["mantle.facility.CountSchedule", "productCategoryId"],
     ["mantle.account.invoice.InvoiceMatchPolicy", "productCategoryId"],
-    ["mantle.order.purchase.PurchaseApprovalPolicy", "productCategoryId"],
+    ["mantle.order.purchase.PurchaseApprovalRule", "productCategoryId"],
     ["mantle.order.return.ReturnPolicy", "productCategoryId"],
     ["mantle.product.quality.InspectionTemplate", "productCategoryId"],
     ["mantle.request.support.ServiceKnowledgeSource", "productCategoryId"],

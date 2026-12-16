@@ -84,6 +84,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="evidenceText"/>
             <parameter name="comments"/>
             <parameter name="organizationPartyId"><description>The organization a purpose is for; empty is global</description></parameter>
+            <parameter name="siteId"><description>The public site a purpose is for (R11: a member's stop of a site's forum notices);
+                empty is global</description></parameter>
             <parameter name="updateSolicitation" type="Boolean" default="true"/>
         </in-parameters>
         <out-parameters>
@@ -102,7 +104,7 @@ along with this software (see the LICENSE.md file). If not, see
             const out = ec.service.sync().name('mantle.party.ConsentServices.record#PartyConsent').parameters({partyId: partyId,
                 purposeEnumId: purposeEnumId, statusId: statusId, contactMechId: contactMechId, contactListId: contactListId,
                 consentDate: consentDate, sourceEnumId: sourceEnumId, evidenceText: evidenceText, comments: comments,
-                organizationPartyId: organizationPartyId, updateSolicitation: updateSolicitation}).call() || {}
+                organizationPartyId: organizationPartyId, siteId: siteId, updateSolicitation: updateSolicitation}).call() || {}
             if (ec.message.hasError()) return
             partyConsentId = out.partyConsentId ?? null
             allowSolicitation = out.allowSolicitation ?? null
@@ -129,6 +131,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="evidenceText"/>
             <parameter name="comments"/>
             <parameter name="organizationPartyId"><description>The organization a purpose is for; empty is global</description></parameter>
+            <parameter name="siteId"><description>The public site a purpose is for (R11: a member's stop of a site's forum notices);
+                empty is global</description></parameter>
             <parameter name="updateSolicitation" type="Boolean" default="true"/>
         </in-parameters>
         <out-parameters>
@@ -176,20 +180,24 @@ along with this software (see the LICENSE.md file). If not, see
             if (contactListId && consentList == null) { ec.message.addError(`Contact list ${contactListId} not found`); return }
             if (organizationPartyId && ec.entity.find('mantle.party.Organization').disableAuthz().condition('partyId', organizationPartyId).one() == null) {
                 ec.message.addError(`Organization ${organizationPartyId} not found`); return }
+            if (siteId && ec.entity.find('mantle.public.PublicSite').disableAuthz().condition('siteId', siteId).one() == null) {
+                ec.message.addError(`Site ${siteId} not found`); return }
+            if (siteId && organizationPartyId) { ec.message.addError('A consent is for an organization or a site, not both'); return }
 
             partyConsentId = ec.service.sync().name('create#mantle.party.PartyConsent').parameters({partyId: partyId, organizationPartyId: organizationPartyId || null,
+                siteId: siteId || null,
                 contactMechId: contactMechId || null, purposeEnumId: purposeEnumId, statusId: statusId,
                 consentDate: consentDate || ec.user.nowTimestamp, sourceEnumId: sourceEnumId, evidenceText: evidenceText || null,
                 contactListId: contactListId || null, userId: userId, comments: comments || null}).call()?.partyConsentId ?? null
             if (ec.message.hasError()) return
 
-            // allowSolicitation follows the global marketing purposes of the address; a scoped row is one organization's
-            if (!updateSolicitation || contactMech == null || contactListId || organizationPartyId) return
+            // allowSolicitation follows the global marketing purposes of the address; a scoped row is one organization's or site's
+            if (!updateSolicitation || contactMech == null || contactListId || organizationPartyId || siteId) return
             const purposes = solicitationPurposes[contactMech.contactMechTypeEnumId] || []
             if (!purposes.includes(purposeEnumId)) return
             const rows = Array.from(ec.entity.find('mantle.party.PartyConsent').condition('partyId', partyId)
                     .condition('contactMechId', contactMechId).condition('purposeEnumId', 'in', purposes).condition('contactListId', null)
-                    .condition('organizationPartyId', null).list())
+                    .condition('organizationPartyId', null).condition('siteId', null).list())
             rows.sort(newestFirst)
             const latest = {}
             for (const row of rows) if (!latest[row.purposeEnumId]) latest[row.purposeEnumId] = row
@@ -209,12 +217,65 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <service verb="follow" noun="SolicitationChoice" allow-remote="false">
+        <description>
+            Internal, for the SolicitationChoiceConsent entity rule (plans/Data-Model-Review.md 12 #26): an address's
+            allowSolicitation set by a contact form or service, not by store#PartyConsent. Consent is the record: N, a refusal,
+            withdraws each marketing purpose of the address the rows grant (all of them with no row), which anyone who may edit
+            the contact may record; Y grants nothing (a grant is store#PartyConsent's, with its permission and evidence), and the
+            flag is set back to what the rows give (empty with none). A value the rows already give records nothing, as does an
+            address of another kind.
+        </description>
+        <in-parameters>
+            <parameter name="partyId" required="true"/>
+            <parameter name="contactMechId" required="true"/>
+            <parameter name="allowSolicitation" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="partyConsentIdList" type="List"/></out-parameters>
+        <actions><script><![CDATA[
+            partyConsentIdList = []
+            const toMillis = (value) => value == null || value === '' ? 0 : value instanceof Date ? value.getTime() : Number(value) || new Date(String(value)).getTime()
+            const idOrder = (a, b) => (a.length - b.length) || (a < b ? -1 : a > b ? 1 : 0)
+            const purposesOf = {CmtEmailAddress: ['PcpMarketingEmail'], CmtTelecomNumber: ['PcpSms', 'PcpPhone']}
+            const mech = ec.entity.find('mantle.party.contact.ContactMech').condition('contactMechId', contactMechId).disableAuthz().one()
+            const purposes = purposesOf[mech?.contactMechTypeEnumId] || []
+            if (!purposes.length || (allowSolicitation !== 'Y' && allowSolicitation !== 'N')) return
+            const rows = Array.from(ec.entity.find('mantle.party.PartyConsent').condition('partyId', partyId).condition('contactMechId', contactMechId)
+                    .condition('purposeEnumId', 'in', purposes).condition('contactListId', null).condition('organizationPartyId', null)
+                    .condition('siteId', null).disableAuthz().list())
+                .sort((a, b) => (toMillis(b.consentDate) - toMillis(a.consentDate)) || idOrder(String(b.partyConsentId), String(a.partyConsentId)))
+            const latest = {}
+            for (const row of rows) if (!latest[row.purposeEnumId]) latest[row.purposeEnumId] = row
+            const granted = Object.values(latest).filter((row) => row.statusId === 'PconGranted').map((row) => row.purposeEnumId)
+            const derived = granted.length ? 'Y' : rows.length ? 'N' : null
+            if (derived === allowSolicitation) return
+            if (allowSolicitation === 'Y') {
+                // no grant from a flag: the address's rows of the party's contact say again what the consent gives
+                for (const pcm of Array.from(ec.entity.find('mantle.party.contact.PartyContactMech').condition('partyId', partyId)
+                        .condition('contactMechId', contactMechId).condition('allowSolicitation', 'Y')
+                        .condition(ec.entity.conditionFactory.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().list())) {
+                    pcm.set('allowSolicitation', derived)
+                    pcm.update()
+                }
+                return
+            }
+            const changes = (granted.length ? granted : purposes).map((purposeEnumId) => [purposeEnumId, 'PconWithdrawn'])
+            for (const [purposeEnumId, statusId] of changes) {
+                const out = ec.service.sync().name('mantle.party.ConsentServices.record#PartyConsent').parameters({partyId, contactMechId,
+                    purposeEnumId, statusId, evidenceText: 'The address\'s solicitation choice on its contact (allowSolicitation ' + allowSolicitation + ')'})
+                    .disableAuthz().call() || {}
+                if (ec.message.hasError()) return
+                if (out.partyConsentId) partyConsentIdList.push(out.partyConsentId)
+            }
+        ]]></script></actions>
+    </service>
+
     <service verb="get" noun="PartyConsentState">
         <description>
             A party's consent state, for the Consent edit dialog, a Customer 360 box and the unsubscribe page:
             consentList, the current state of each purpose per address and for the party (the latest row without a list);
             addressList, the party's current email addresses and phone numbers (and earlier ones that have consent rows)
-            with their allowSolicitation and consentList; listList, the consent lists the party has a row on (not
+            with their allowSolicitation (derived from the address's consent rows, 12 #26) and consentList; listList, the consent lists the party has a row on (not
             mailboxes unless they have members by email) with the party's status (its latest current row, else its latest
             row), subscribed, and the list's last consent change; grantedPurposeEnumIds. sameOwnerAsListId limits the lists
             to those of that list's organization (ownerPartyId, an empty one matching only empty ones).
@@ -222,11 +283,15 @@ along with this software (see the LICENSE.md file). If not, see
             organization unless its latest global row withdraws it (a scoped grant never undoes a global withdrawal), and the
             lists are that organization's; each consent then says whether it is scoped. Without it the state is the global rows'
             alone, as before, and another organization's scoped rows are left out.
+            siteId answers for one public site the same way (R11: a member's stop of a site's forum notices, PcpForumNotice): a
+            purpose's state is its latest row of that site unless its latest global row withdraws it. A site's row never answers
+            for another site, for an organization or without siteId; a row with neither an organization nor a site is global.
         </description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <parameter name="sameOwnerAsListId"/>
             <parameter name="organizationPartyId"/>
+            <parameter name="siteId"/>
             <parameter name="includeArchived" type="Boolean" default="true"/>
         </in-parameters>
         <out-parameters>
@@ -261,15 +326,22 @@ along with this software (see the LICENSE.md file). If not, see
                 purposeEnumId: row.purposeEnumId, statusId: row.statusId, granted: row.statusId === 'PconGranted',
                 consentDate: row.consentDate ?? null, sourceEnumId: row.sourceEnumId ?? null, evidenceText: row.evidenceText ?? null,
                 contactListId: row.contactListId ?? null, userId: row.userId ?? null, comments: row.comments ?? null,
-                organizationPartyId: row.organizationPartyId ?? null, scoped: !!row.organizationPartyId})
+                organizationPartyId: row.organizationPartyId ?? null, siteId: row.siteId ?? null,
+                scoped: !!(row.organizationPartyId || row.siteId)})
             const rows = Array.from(ec.entity.find('mantle.party.PartyConsent').condition('partyId', partyId).list())
             rows.sort(newestFirst)
             const current = new Map()
             const scopedCurrent = new Map()
+            const siteCurrent = new Map()
             const lastByList = new Map()
             for (const row of rows) {
                 if (row.contactListId) { if (!lastByList.has(row.contactListId)) lastByList.set(row.contactListId, row); continue }
                 const key = `${row.contactMechId || ''}|${row.purposeEnumId}`
+                // a site's row counts only for its site, when one is asked (R11)
+                if (row.siteId) {
+                    if (siteId && row.siteId === siteId && !siteCurrent.has(key)) siteCurrent.set(key, row)
+                    continue
+                }
                 // a scoped row counts only for its organization, when one is asked
                 if (row.organizationPartyId) {
                     if (organizationPartyId && row.organizationPartyId === organizationPartyId && !scopedCurrent.has(key)) scopedCurrent.set(key, row)
@@ -278,8 +350,14 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!current.has(key)) current.set(key, row)
             }
             // the organization's state: its own latest row, unless the latest global row withdraws the purpose
+            const globalCurrent = new Map(current)
             for (const [key, row] of scopedCurrent) {
-                const global = current.get(key)
+                const global = globalCurrent.get(key)
+                if (!global || global.statusId !== 'PconWithdrawn') current.set(key, row)
+            }
+            // the site's state the same way: its own latest row, unless the latest global row withdraws the purpose
+            for (const [key, row] of siteCurrent) {
+                const global = globalCurrent.get(key)
                 if (!global || global.statusId !== 'PconWithdrawn') current.set(key, row)
             }
             consentList = Array.from(current.values()).map(entry)
@@ -307,6 +385,16 @@ along with this software (see the LICENSE.md file). If not, see
                 const mech = ec.entity.find('mantle.party.contact.ContactMech').condition('contactMechId', consent.contactMechId).one()
                 addresses.set(consent.contactMechId, {contactMechId: consent.contactMechId, contactMechTypeEnumId: mech?.contactMechTypeEnumId ?? null,
                     addressText: mech?.infoString ?? null, contactMechPurposeIds: [], allowSolicitation: null, isCurrent: false, consentList: []})
+            }
+            // whether the address may be solicited is its consent's (12 #26): its marketing purposes' latest global rows, any granted
+            // Y, else N; an address with no such row keeps what its contact says (Not asked when nothing)
+            const solicitationPurposes = {CmtEmailAddress: ['PcpMarketingEmail'], CmtTelecomNumber: ['PcpSms', 'PcpPhone']}
+            for (const address of addresses.values()) {
+                const purposes = solicitationPurposes[address.contactMechTypeEnumId] || []
+                const latest = new Map()
+                for (const row of rows) if (row.contactMechId === address.contactMechId && purposes.includes(row.purposeEnumId) && !row.contactListId
+                        && !row.organizationPartyId && !row.siteId && !latest.has(row.purposeEnumId)) latest.set(row.purposeEnumId, row)
+                if (latest.size) address.allowSolicitation = Array.from(latest.values()).some((row) => row.statusId === 'PconGranted') ? 'Y' : 'N'
             }
             for (const address of addresses.values()) {
                 if (address.contactMechTypeEnumId === 'CmtTelecomNumber') {
@@ -404,7 +492,9 @@ along with this software (see the LICENSE.md file). If not, see
                 const listIds = Array.from(new Set(rows.map((row) => row.contactListId).filter((id) => id)))
                 const ownListIds = new Set(listIds.length ? Array.from(ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz()
                         .condition('contactListId', 'in', listIds).list()).filter((list) => orgIds.has(list.ownerPartyId)).map((list) => list.contactListId) : [])
-                rows = rows.filter((row) => row.contactListId ? ownListIds.has(row.contactListId) : (!row.organizationPartyId || orgIds.has(row.organizationPartyId)))
+                // a site's row (a forum stop) is never an organization's
+                rows = rows.filter((row) => row.contactListId ? ownListIds.has(row.contactListId)
+                        : !row.siteId && (!row.organizationPartyId || orgIds.has(row.organizationPartyId)))
             }
             rows.sort(newestFirst)
             historyListCount = rows.length
@@ -1299,8 +1389,10 @@ along with this software (see the LICENSE.md file). If not, see
             RFC 8058: the route's post-transition runs the screen's one-click transition for a POST there; the page's URL +
             /oneClick, the List-Unsubscribe of the messages sent before, takes the POST too) and the List-Unsubscribe and
             List-Unsubscribe-Post header values for the message: List-Unsubscribe is the page's URL, then with
-            mailtoAddress a mailto (RFC 2369) whose subject is "unsubscribe" and the token. A messageId of a
-            ContactListCommStatus fills the list, party, address and communication event. The address defaults to the
+            mailtoAddress a mailto (RFC 2369) whose subject is "unsubscribe" and the token. A messageId fills the list, party,
+            address and communication event: of the ledger's delivery that went out with it (its consent's list and address, its
+            send's event; 12 #47), else of the token a list send gave the message, else of a ContactListCommStatus of the
+            history. The address defaults to the
             party's preferredContactMechId on the list, the purpose to PcpSms for a list of phone numbers, else
             PcpMarketingEmail. baseUrl defaults to the web request's root URL when there is one. thruDate (or validDays)
             ends it; with neither, the list's linkValidDays, else 365 days (SEC-PSS-44).
@@ -1339,7 +1431,22 @@ along with this software (see the LICENSE.md file). If not, see
             }
             token = null
             if (messageId) {
-                const sent = ec.entity.find('mantle.marketing.contact.ContactListCommStatus').condition('messageId', messageId).one()
+                // the delivery of the outbound ledger that went out with the Message-ID (plans/Data-Model-Review.md 12 #47): its list,
+                // recipient and address from the consent it was queued with, its send's communication event; else a list send's
+                // ContactListCommStatus row (send#ContactListEmail, and the history before)
+                const delivery = Array.from(ec.entity.find('mantle.party.MessageDelivery').condition('providerMessageId', messageId)
+                        .disableAuthz().limit(1).list())[0]
+                const queued = delivery?.consentJson ? (() => { try { return JSON.parse(delivery.consentJson) } catch (e) { return {} } })() : {}
+                const recipient = delivery ? Array.from(ec.entity.find('mantle.marketing.campaign.CampaignRecipient')
+                        .condition('messageDeliveryId', delivery.deliveryId).disableAuthz().limit(1).list())[0] : null
+                const send = recipient ? ec.entity.find('mantle.marketing.campaign.CampaignSend')
+                        .condition('campaignSendId', recipient.campaignSendId).disableAuthz().one() : null
+                // else the token a list send (send#ContactListEmail) gave the message, else a ContactListCommStatus of the history
+                const listToken = delivery ? null : Array.from(ec.entity.find('mantle.marketing.contact.ContactListToken')
+                        .condition('messageId', messageId).disableAuthz().limit(1).list())[0]
+                const sent = delivery && queued.contactListId ? {contactListId: queued.contactListId, partyId: delivery.recipientPartyId,
+                        contactMechId: queued.contactMechId || recipient?.contactMechId || null, communicationEventId: send?.communicationEventId || null}
+                    : listToken ?? ec.entity.find('mantle.marketing.contact.ContactListCommStatus').condition('messageId', messageId).one()
                 if (sent != null) {
                     if (!contactListId) contactListId = sent.contactListId
                     if (!partyId) partyId = sent.partyId

@@ -5,6 +5,8 @@
 // refuses it; a split moves 4 of 10 remaining to a backorder on the same method date and a retry answers the same runs, the
 // demand link conserved; a backorder completes the running source; a run with postings is cancelled by a reversal or closed
 // out by its residual plan; a clone is a new draft with no postings. The users are in spec-local groups.
+// a method is released by another METHOD_APPROVE holder than who wrote its draft (WakBomRelease, WakRoutingRelease)
+const methods = () => ec.resource.script("component://mr-mantle/test/work/MethodReleaseLib.js")
 const P = "mantle.work.ProductionServices.",
     B = "mantle.product.BomServices.",
     R = "mantle.work.RoutingServices."
@@ -18,7 +20,8 @@ const org = "PCH_ORG",
     other = "PCH_OTHER",
     plant = "PCH_PLANT",
     strictPlant = "PCH_STRICT",
-    freePlant = "PCH_FREE"
+    freePlant = "PCH_FREE",
+    selfPlant = "PCH_SELF"
 const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
 const one = (entity, conditions) => find(entity, conditions).one()
 const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
@@ -56,6 +59,18 @@ function invoke(service, parameters) {
     }
 }
 const run = (username, service, parameters) => as(username, () => invoke(service, parameters))
+// a change's approval on the one approval model (kind WakSubstitution or WakAmendment) and its decisions, oldest first
+function approvalOf(kind, recordId) {
+    const approval = Array.from(
+        find("mantle.approval.Approval", {approvalKindEnumId: kind, recordEntityName: CHANGE, recordId: recordId || "_NA_"})
+            .orderBy("-requestedDate")
+            .list()
+    )[0]
+    const decisions = approval
+        ? Array.from(find("mantle.approval.ApprovalDecision", {approvalId: approval.approvalId}).orderBy("decisionDate").list())
+        : []
+    return {approval: approval || {}, decisions}
+}
 function user(partyId, permissions, organizationPartyId = org) {
     call("create#moqui.security.UserGroup", {userGroupId: partyId + "_G"})
     for (const userPermissionId of permissions)
@@ -174,9 +189,21 @@ spec({
         user("PCH_READER", ["PRODUCTION_VIEW"])
         user("PCH_ADMIN", ["PRODUCTION_POLICY_EDIT", "PRODUCTION_VIEW"])
         user("PCH_OUTSIDER", ["PRODUCTION_VIEW", "PRODUCTION_PLAN", "PRODUCTION_SUPERVISE", "METHOD_APPROVE"], other)
+        // two who hold both reviews of an amendment
+        const both = [
+            "METHOD_APPROVE",
+            "METHOD_VIEW",
+            "METHOD_EDIT",
+            "PRODUCTION_SUPERVISE",
+            "PRODUCTION_PLAN",
+            "PRODUCTION_VIEW"
+        ]
+        user("PCH_BOTH", both)
+        user("PCH_BOTH2", both)
         facility(plant)
         facility(strictPlant)
         facility(freePlant)
+        facility(selfPlant)
         for (const productId of ["PCH_FIN", "PCH_RM1", "PCH_RM2", "PCH_ALT", "PCH_ODD"])
             call("create#mantle.product.Product", {
                 productId,
@@ -217,7 +244,7 @@ spec({
             state.cut = operation("Cut", 10)
             state.assemble = operation("Assemble", 20)
             const routing = call(R + "get#RoutingDetail", {workEffortId: routeId})
-            call(R + "release#RoutingDraft", {
+            methods().release(R + "release#RoutingDraft", {
                 workEffortId: routeId,
                 expectedRevision: routing.expectedRevision,
                 changeReason: "Spec"
@@ -244,7 +271,7 @@ spec({
                 changeReason: "Spec line"
             }).bomItemId
             const detail = call(B + "get#BomDetail", {productBomId: state.bomId})
-            call(B + "release#BomDraft", {
+            methods().release(B + "release#BomDraft", {
                 productBomId: state.bomId,
                 expectedRevision: detail.expectedRevision,
                 changeReason: "Spec release"
@@ -264,6 +291,14 @@ spec({
             changeReason: "Spec substitutes without approval"
         })
         if (free.error) throw new Error("Policy failed: " + free.error)
+        // a plant whose supervisors approve their own (plans/Data-Model-Review.md S3)
+        const self = run("pch_admin", P + "store#ProductionPolicy", {
+            organizationPartyId: org,
+            facilityId: selfPlant,
+            allowSelfApproval: "Y",
+            changeReason: "Spec supervisors approve their own"
+        })
+        if (self.error) throw new Error("Policy failed: " + self.error)
         tick()
         login("john.doe")
         ec.artifactExecution.disableAuthz()
@@ -276,6 +311,8 @@ spec({
         stock("PCH_RM2", 50, 1, strictPlant)
         stock("PCH_RM1", 50, 2, freePlant)
         stock("PCH_RM2", 50, 1, freePlant)
+        stock("PCH_RM1", 50, 2, selfPlant)
+        stock("PCH_RM2", 50, 1, selfPlant)
         ec.artifactExecution.enableAuthz()
     },
     setup() {
@@ -368,7 +405,8 @@ feature("an approved substitute is issued, the original's demand drops, and an a
             overIssue,
             rm2Demand: demand(workEffortId, "PCH_RM2"),
             altDemand: demand(workEffortId, "PCH_ALT"),
-            change: one(CHANGE, {productionChangeId: requested.result?.productionChangeId})
+            change: one(CHANGE, {productionChangeId: requested.result?.productionChangeId}),
+            approval: approvalOf("WakSubstitution", requested.result?.productionChangeId)
         }
     },
     then(x) {
@@ -405,7 +443,12 @@ feature("an approved substitute is issued, the original's demand drops, and an a
         x.issued.error === ""
         x.overIssue.error.includes("QUANTITY_EXCEEDS_REMAINING")
         x.change.statusId === "PchApplied"
-        x.change.supervisorApprovedByUserId === "PCH_SUPER"
+        // its approval: asked by the planner, decided by the supervisor (the one approval model)
+        x.approval.approval.requestedByUserId === "PCH_PLANNER"
+        x.approval.approval.statusId === "ApvApproved"
+        x.approval.decisions.length === 1
+        x.approval.decisions[0].decidedByUserId === "PCH_SUPER"
+        x.listed.changeRows[0].requestedByUserId === "PCH_PLANNER"
     }
 })
 
@@ -466,7 +509,9 @@ feature("a supervisor's own substitute waits for another supervisor, and a refus
             noReason,
             refused,
             original: one(LINE, {productionRunLineId: rm2}),
-            change: one(CHANGE, {productionChangeId: asked.result?.productionChangeId})
+            change: one(CHANGE, {productionChangeId: asked.result?.productionChangeId}),
+            ownDecided: approvalOf("WakSubstitution", own.result?.productionChangeId),
+            refusal: approvalOf("WakSubstitution", asked.result?.productionChangeId)
         }
     },
     then(x) {
@@ -479,6 +524,11 @@ feature("a supervisor's own substitute waits for another supervisor, and a refus
         n(x.original.stockQuantity) === 3
         x.change.statusId === "PchRefused"
         x.change.refusalReason === "Keep the rest on RM2"
+        x.ownDecided.decisions.length === 1
+        x.ownDecided.decisions[0].decidedByUserId === "PCH_LEAD"
+        x.refusal.approval.statusId === "ApvRefused"
+        x.refusal.decisions[0].decisionEnumId === "AdrRefused"
+        x.refusal.decisions[0].reason === "Keep the rest on RM2"
     }
 })
 
@@ -533,7 +583,7 @@ feature(
                         changeReason: "Spec change"
                     })
                 const detail = call(B + "get#BomDetail", {productBomId: state.bomId})
-                call(B + "release#BomDraft", {
+                methods().release(B + "release#BomDraft", {
                     productBomId: state.bomId,
                     expectedRevision: detail.expectedRevision,
                     changeReason: "Spec second release"
@@ -598,7 +648,8 @@ feature(
                 runAfter: one(WORK, {workEffortId}),
                 rm2Demand: demand(workEffortId, "PCH_RM2"),
                 rm1Demand: demand(workEffortId, "PCH_RM1"),
-                change: one(CHANGE, {productionChangeId: changeId})
+                change: one(CHANGE, {productionChangeId: changeId}),
+                approval: approvalOf("WakAmendment", changeId)
             }
         },
         then(x) {
@@ -616,13 +667,16 @@ feature(
             x.requested.result.waitingFor === "method approval"
             x.second.error.includes("CHANGE_PENDING")
             x.methodNotices.length === 1
-            // the supervisor reviews too, but the method approver's review is still needed
-            x.supervisorFirst.error === ""
-            x.supervisorFirst.result.resultCode === "REVIEWED"
-            x.supervisorFirst.result.waitingFor === "method approval"
+            // the two reviews are two steps in order: the supervisor's waits for the method approver's
+            x.supervisorFirst.error.includes("PERMISSION_DENIED")
             x.reader.error.includes("PERMISSION_DENIED")
-            x.methodReview.result.resultCode === "APPLIED"
-            x.sameAgain.error.includes("CHANGE_DECIDED")
+            x.methodReview.error === ""
+            x.methodReview.result.resultCode === "REVIEWED"
+            x.methodReview.result.waitingFor === "supervisor approval"
+            x.sameAgain.error.includes("PERMISSION_DENIED")
+            x.applied.error === ""
+            x.applied.result.resultCode === "APPLIED"
+            x.retried.result.alreadyApplied === true
             // the issued line and its issuance keep their facts; the remaining line takes the later release's quantity
             n(x.rm1After.stockQuantity) === 5
             x.issuanceAfter.productionMaterialLineId === x.rm1After.productionRunLineId
@@ -637,8 +691,9 @@ feature(
             x.opsAfter.filter(op => op.statusId !== "WeCancelled").length === 2
             Number(x.runAfter.productionRevision) === x.startRevision + 1
             x.change.statusId === "PchApplied"
-            x.change.methodApprovedByUserId === "PCH_APPROVER"
-            x.change.supervisorApprovedByUserId === "PCH_SUPER"
+            x.approval.decisions.length === 2
+            x.approval.decisions[0].decidedByUserId === "PCH_APPROVER"
+            x.approval.decisions[1].decidedByUserId === "PCH_SUPER"
         }
     }
 )
@@ -654,7 +709,7 @@ feature("strict release refuses an amendment and a substitute of a released run"
                 changeReason: "Spec strict change"
             })
             const detail = call(B + "get#BomDetail", {productBomId: state.bomId})
-            call(B + "release#BomDraft", {
+            methods().release(B + "release#BomDraft", {
                 productBomId: state.bomId,
                 expectedRevision: detail.expectedRevision,
                 changeReason: "Spec third release"
@@ -1010,5 +1065,75 @@ feature("a clone is a new draft through create#ProductionOrder with no postings"
         x.lines.length === 3
         !x.lines.some(line => line.productId === "PCH_ALT")
         x.issuances.length === 0
+    }
+})
+
+// an amendment's two reviews by one person (plans/Data-Model-Review.md M5, S3): a holder of both who did not ask gives both in
+// one call; the requester holding both does not decide it, unless the plant's policy lets supervisors approve their own, and
+// then asking applies it at once, recorded as self-approved
+feature("one who holds both reviews gives both in one call, but never of their own amendment unless the policy allows it", {
+    when() {
+        const plain = released(3)
+        const selfRun = released(3, {facilityId: selfPlant})
+        tick()
+        as("pch_method", () => {
+            call(B + "store#BomItem", {
+                bomItemId: lineOf(plain, "PCH_RM2").bomItemId,
+                quantity: 6,
+                changeReason: "Spec both change"
+            })
+            const detail = call(B + "get#BomDetail", {productBomId: state.bomId})
+            methods().release(B + "release#BomDraft", {
+                productBomId: state.bomId,
+                expectedRevision: detail.expectedRevision,
+                changeReason: "Spec fourth release"
+            })
+        })
+        tick()
+        const amend = (username, workEffortId) => {
+            const preview = run(username, P + "preview#ProductionAmendment", {workEffortId})
+            return run(username, P + "amend#ProductionOrder", {
+                operationKey: key(),
+                workEffortId,
+                expectedRevision: revision(workEffortId),
+                methodDate: preview.methodDate,
+                previewKey: preview.previewKey,
+                reason: "Fourth release"
+            })
+        }
+        const own = amend("pch_both", plain)
+        const changeId = own.result?.productionChangeId
+        const approve = username =>
+            run(username, P + "amend#ProductionOrder", {
+                operationKey: key(),
+                workEffortId: plain,
+                action: "approve",
+                productionChangeId: changeId
+            })
+        const ownApproval = approve("pch_both")
+        const other = approve("pch_both2")
+        const selfApplied = amend("pch_both", selfRun)
+        return {
+            own,
+            ownApproval,
+            other,
+            plainApproval: approvalOf("WakAmendment", changeId),
+            selfApplied,
+            selfApproval: approvalOf("WakAmendment", selfApplied.result?.productionChangeId)
+        }
+    },
+    then(x) {
+        x.own.error === ""
+        x.own.result.resultCode === "REQUESTED"
+        x.ownApproval.error.includes("SELF_APPROVAL_DENIED")
+        x.other.error === ""
+        x.other.result.resultCode === "APPLIED"
+        x.plainApproval.decisions.length === 2
+        x.plainApproval.decisions.every(row => row.decidedByUserId === "PCH_BOTH2")
+        x.selfApplied.error === ""
+        x.selfApplied.result.resultCode === "APPLIED"
+        x.selfApproval.approval.requestedByUserId === "PCH_BOTH"
+        x.selfApproval.decisions.length === 2
+        x.selfApproval.decisions.every(row => row.isSelfApproved === "Y")
     }
 })

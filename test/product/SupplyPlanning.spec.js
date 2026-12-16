@@ -7,6 +7,8 @@
 // RequirementSupply and WrfDelivers, a second conversion answers that run, a buy suggestion is the buyer's (Replenishment.spec), and a
 // superseded plan is refused; a run nets the draft run on its line; a second facility's surplus is a transfer; and the
 // permissions and the organization are checked. The users are in spec-local groups.
+// a method is released by another METHOD_APPROVE holder than who wrote its draft (WakBomRelease, WakRoutingRelease)
+const methods = () => ec.resource.script("component://mr-mantle/test/work/MethodReleaseLib.js")
 const S = "mantle.product.SupplyPlanningServices.",
     B = "mantle.product.BomServices.",
     R = "mantle.work.RoutingServices."
@@ -96,7 +98,7 @@ function bom(productId, items, header = {}) {
     const productBomId = created.productBom.productBomId
     for (const item of items) call(B + "store#BomItem", Object.assign({productBomId, changeReason: "Spec line"}, item))
     const detail = call(B + "get#BomDetail", {productBomId})
-    call(B + "release#BomDraft", {productBomId, expectedRevision: detail.expectedRevision, changeReason: "Spec release"})
+    methods().release(B + "release#BomDraft", {productBomId, expectedRevision: detail.expectedRevision, changeReason: "Spec release"})
     return productBomId
 }
 function salesOrder(orderId, productId, quantity, requiredByDate, vendorPartyId = org, facilityId = warehouse) {
@@ -219,7 +221,7 @@ spec({
                 changeReason: "Spec operation"
             })
             const detail = call(R + "get#RoutingDetail", {workEffortId: routeId})
-            call(R + "release#RoutingDraft", {
+            methods().release(R + "release#RoutingDraft", {
                 workEffortId: routeId,
                 expectedRevision: detail.expectedRevision,
                 changeReason: "Spec"

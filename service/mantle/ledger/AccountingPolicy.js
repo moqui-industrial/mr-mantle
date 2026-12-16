@@ -131,6 +131,11 @@ function preference(org) {
         }).partyAcctgPreference || {}
     )
 }
+// The organization's accounting switches in effect now (AccountingPolicy of the organization whose preference governs it:
+// OrganizationPolicies.js), every flag N with none; and its document settings (DocumentPolicy).
+const organizationPolicies = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
+const accountingPolicy = (org, date) => organizationPolicies().accounting(org, date)
+const documentPolicy = (org, date) => organizationPolicies().document(org, date)
 function reason(p) {
     const value = String(p.changeReason || "").trim()
     if (!value || value.length > 255) denied("CHANGE_REASON_REQUIRED", "Give a change reason of 1–255 characters")
@@ -375,6 +380,8 @@ function record(p, need = "read", lock = false) {
     organizationIds,
     organization,
     preference,
+    accountingPolicy,
+    documentPolicy,
     reason,
     audit,
     revision,

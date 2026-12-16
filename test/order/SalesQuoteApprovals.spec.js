@@ -34,10 +34,11 @@ function organization(partyId, name) {
     make("mantle.party.Organization", {partyId, organizationName: name})
     make("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
     // the commercial revision on (X2): a file or a note does not move a quote's revision
-    make("mantle.ledger.config.PartyAcctgPreference", {
+    make("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: partyId, baseCurrencyUomId: "USD"})
+    call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
         organizationPartyId: partyId,
-        baseCurrencyUomId: "USD",
-        salesCommercialRevisionOnly: "Y"
+        settings: {salesCommercialRevisionOnly: "Y"},
+        changeReason: "Spec revision"
     })
     // a store whose own approval checks are off, so only the order's payment and the SECAs' warnings decide autoApprove#Order
     make("mantle.product.store.ProductStore", {
@@ -207,6 +208,9 @@ spec({
             users.approverB = user("approverb", [orgB], ["SALES_VIEW", "SALES_APPROVE"])
             users.repB = user("repb", [orgB], rep)
             users.admin = user("admin", [orgA, orgB], ["SALES_VIEW", "SALES_CONFIGURE"])
+            // a Sales approver of every organization on no organization's staff, and one of none
+            users.allOrg = user("allorg", [], ["SALES_VIEW", "SALES_APPROVE", "SALES_ALL_ORGANIZATIONS"])
+            users.outsider = user("outsider", [], ["SALES_VIEW", "SALES_APPROVE"])
             accounts.a = account("a", orgA)
             accounts.b = account("b", orgB)
             accounts.c = account("c", orgC)
@@ -241,6 +245,7 @@ feature(
             const before = as(users.admin, "get#SalesPolicy", {organizationPartyId: orgA}).policy
             const first = as(users.admin, "store#SalesPolicy", {
                 organizationPartyId: orgA,
+                revision: before?.revision,
                 quoteValidityDays: "14",
                 intakeRetentionDays: "60",
                 changeReason: "Two weeks"
@@ -298,7 +303,8 @@ feature(
         then({preview, before, first, read, stale, unnamed, kept, repRefused, rule, badRule, repRule, days}) {
             preview.published == false
             Array.from(preview.changes).some(change => change.field == "quoteValidityDays" && change.afterText == "14")
-            before == null
+            // the organization's first defaults are the commercial revision alone (organization()), which a successor keeps
+            before.salesCommercialRevisionOnly == "Y" && before.quoteValidityDays == null
             first.published == true
             read.policy.quoteValidityDays == 14
             read.policy.changeReason == "Two weeks"
@@ -420,6 +426,46 @@ feature("an entered price over the rule waits for an approver who is not its aut
     }
 })
 
+feature("a Sales approver of every organization decides a quote's step without being on its staff, and is not sent it", {
+    when() {
+        const {orderId} = quoteWithPrice(users.rep, orgA, accounts.a, "85")
+        as(users.rep, "request#QuoteApproval", {orderId, orderRevision: revision(orderId)})
+        const notice = one("moqui.security.user.NotificationMessage", {
+            topic: "SalesQuoteApproval",
+            recordEntityName: "mantle.order.OrderHeader",
+            recordId: orderId
+        })
+        const noticeUsers = Array.from(
+            ec.entity
+                .find("moqui.security.user.NotificationMessageUser")
+                .condition("notificationMessageId", notice?.notificationMessageId || "_NONE_")
+                .disableAuthz()
+                .list()
+        ).map(row => row.userId)
+        // an approver of no organization is refused; one of every organization decides
+        const outsider = as(users.outsider, "decide#Quote", {orderId, orderRevision: revision(orderId)}).refused
+        const allOrg = as(users.allOrg, "decide#Quote", {orderId, orderRevision: revision(orderId), reason: "Group pricing"})
+        const decision = Array.from(
+            ec.entity
+                .find("mantle.approval.ApprovalDecision")
+                .condition("decidedByUserId", users.allOrg)
+                .disableAuthz()
+                .list()
+        )[0]
+        const fact = decision ? one("mantle.sales.policy.SalesApprovalFact", {approvalDecisionId: decision.approvalDecisionId}) : null
+        return {noticeUsers, outsider, allOrg, fact, after: approvalOf(users.rep, orderId)}
+    },
+    then({noticeUsers, outsider, allOrg, fact, after}) {
+        noticeUsers.includes(users.approver)
+        !noticeUsers.includes(users.allOrg)
+        outsider != ""
+        allOrg.refused == ""
+        allOrg.approved == true
+        fact.organizationPartyId == orgA
+        states(after).join() == "SarDiscount:approved"
+    }
+})
+
 feature("a file leaves the approval current, a line change supersedes it, and the quote proposes once approved again", {
     when() {
         const {orderId, orderItemSeqId} = quotes.discount
@@ -439,14 +485,13 @@ feature("a file leaves the approval current, a line change supersedes it, and th
             quantity: "2"
         })
         const afterLine = {revision: revision(orderId), approval: approvalOf(users.rep, orderId)}
-        const superseded = Array.from(
-            ec.entity
-                .find("mantle.order.OrderDecision")
-                .condition("orderId", orderId)
-                .condition("decisionResultEnumId", "SdrApproved")
-                .disableAuthz()
-                .list()
-        ).filter(row => row.invalidatedDate).length
+        // the approval of the earlier revision is voided, its decision kept as history
+        const superseded = ec.entity
+            .find("mantle.approval.Approval")
+            .condition({recordEntityName: "mantle.order.OrderHeader", recordId: orderId, approvalKindEnumId: "SapQuote"})
+            .condition("statusId", "ApvVoided")
+            .disableAuthz()
+            .count()
         as(users.rep, "request#QuoteApproval", {orderId, orderRevision: revision(orderId)})
         as(users.approver, "decide#Quote", {orderId, orderRevision: revision(orderId)})
         const proposed = as(users.rep, quoteService + "propose#Quote", {orderId, orderRevision: revision(orderId)})
@@ -510,7 +555,7 @@ feature("a free line is the rep's where a rule will need it approved, a sales ap
     }
 })
 
-feature("deciding the notice decides the rules it asked for, never one set after it was sent", {
+feature("deciding the notice decides the steps it asked for, never one set after it was sent, which is asked for next", {
     when() {
         const orderId = quotes.freeB
         as(users.repB, "request#QuoteApproval", {orderId, orderRevision: revision(orderId)})
@@ -527,6 +572,7 @@ feature("deciding the notice decides the rules it asked for, never one set after
             discountPercent: "10",
             changeReason: "Discount control"
         })
+        // the rule is asked for on the waiting approval at the same revision (R14), and its notice goes out
         const beforeDecide = states(approvalOf(users.repB, orderId))
         const decided = as(users.approverB, "approve#QuoteMessage", {
             recordEntityName: "mantle.order.OrderHeader",
@@ -534,18 +580,117 @@ feature("deciding the notice decides the rules it asked for, never one set after
             message: JSON.parse(notice.messageJson)
         })
         const afterDecide = approvalOf(users.repB, orderId)
-        // the rep asks again for the rule set since
-        const askedAgain = as(users.repB, "request#QuoteApproval", {orderId, orderRevision: revision(orderId)})
-        return {beforeDecide, decided, afterDecide, askedAgain, after: approvalOf(users.repB, orderId)}
+        // the rep has nothing more to ask; the newest notice names the discount's step alone, which deciding it decides
+        const askedAgain = as(users.repB, "request#QuoteApproval", {orderId, orderRevision: revision(orderId)}).refused
+        const latest = Array.from(
+            ec.entity
+                .find("moqui.security.user.NotificationMessage")
+                .condition({topic: "SalesQuoteApproval", recordEntityName: "mantle.order.OrderHeader", recordId: orderId})
+                .orderBy(["-sentDate", "-notificationMessageId"])
+                .disableAuthz()
+                .list()
+        )[0]
+        const latestMessage = JSON.parse(latest.messageJson)
+        const discountStep = Array.from(afterDecide.requirements).find(row => row.ruleTypeEnumId == "SarDiscount").approvalStepId
+        const second = as(users.approverB, "approve#QuoteMessage", {
+            recordEntityName: "mantle.order.OrderHeader",
+            recordId: orderId,
+            message: latestMessage
+        })
+        const after = approvalOf(users.repB, orderId)
+        // a next version of the discount rule that changes its percent alone is another rule (its meaning is the rule's own
+        // facts too): the approval of the earlier one does not stand for it
+        const discountRule = Array.from(after.requirements).find(row => row.ruleTypeEnumId == "SarDiscount").approvalPolicyId
+        const ruleRow = one("mantle.approval.ApprovalPolicy", {approvalPolicyId: discountRule})
+        as(users.admin, "store#SalesApprovalPolicy", {
+            approvalPolicyId: discountRule,
+            revision: String(ec.user.timestampMillis(ruleRow.lastUpdatedStamp)),
+            discountPercent: "5",
+            changeReason: "Tighter discount control"
+        })
+        const changedRule = approvalOf(users.repB, orderId)
+        return {
+            beforeDecide,
+            decided,
+            afterDecide,
+            askedAgain,
+            latestSteps: Array.from(latestMessage.approvalStepIds || []),
+            discountStep,
+            second,
+            after,
+            changedRule
+        }
     },
-    then({beforeDecide, decided, afterDecide, askedAgain, after}) {
-        beforeDecide.join() == "SarFreeLine:requested,SarDiscount:required"
+    then({beforeDecide, decided, afterDecide, askedAgain, latestSteps, discountStep, second, after, changedRule}) {
+        beforeDecide.join() == "SarFreeLine:requested,SarDiscount:requested"
         decided.refused == ""
-        states(afterDecide).join() == "SarFreeLine:approved,SarDiscount:required"
+        states(afterDecide).join() == "SarFreeLine:approved,SarDiscount:requested"
         afterDecide.approved == false
-        afterDecide.canRequest == true
-        askedAgain.refused == ""
-        states(after).join() == "SarFreeLine:approved,SarDiscount:requested"
+        afterDecide.canRequest == false
+        askedAgain.includes("APPROVAL_REQUESTED")
+        latestSteps.length == 1 && latestSteps[0] == discountStep
+        second.refused == ""
+        states(after).join() == "SarFreeLine:approved,SarDiscount:approved"
+        after.approved == true
+        !states(changedRule).includes("SarDiscount:approved")
+        states(changedRule).includes("SarFreeLine:approved")
+        changedRule.approved == false
+    }
+})
+
+feature("asked again after one rule's refusal, the other rule's approval at the same revision stands and only the refused one waits", {
+    when() {
+        // B's free-line and discount rules both meet a free line
+        const orderId = as(users.repB, quoteService + "create#Quote", {organizationPartyId: orgB, customerPartyId: accounts.b})
+            .orderId
+        as(users.repB, quoteService + "store#QuoteLine", {
+            orderId,
+            orderRevision: revision(orderId),
+            productId: product,
+            freeLine: "Y",
+            overrideReason: "Sample"
+        })
+        as(users.repB, "request#QuoteApproval", {orderId, orderRevision: revision(orderId)})
+        const asked = approvalOf(users.repB, orderId)
+        const ruleOf = type => Array.from(asked.requirements).find(row => row.ruleTypeEnumId == type).approvalPolicyId
+        const approvedFree = as(users.approverB, "decide#Quote", {
+            orderId,
+            orderRevision: revision(orderId),
+            approvalPolicyId: ruleOf("SarFreeLine")
+        }).refused
+        const refusedDiscount = as(users.approverB, "decide#Quote", {
+            orderId,
+            orderRevision: revision(orderId),
+            approvalPolicyId: ruleOf("SarDiscount"),
+            decision: "refuse",
+            reason: "Too deep a discount"
+        }).refused
+        const refused = approvalOf(users.repB, orderId)
+        // the approver who refused does not undo it by approving: only the requester asks again
+        const undo = as(users.approverB, "decide#Quote", {
+            orderId,
+            orderRevision: revision(orderId),
+            approvalPolicyId: ruleOf("SarDiscount")
+        }).refused
+        const reasked = as(users.repB, "request#QuoteApproval", {orderId, orderRevision: revision(orderId)}).refused
+        const again = approvalOf(users.repB, orderId)
+        const approvedDiscount = as(users.approverB, "decide#Quote", {
+            orderId,
+            orderRevision: revision(orderId),
+            approvalPolicyId: ruleOf("SarDiscount")
+        }).refused
+        return {approvedFree, refusedDiscount, refused, undo, reasked, again, approvedDiscount, after: approvalOf(users.repB, orderId)}
+    },
+    then({approvedFree, refusedDiscount, refused, undo, reasked, again, approvedDiscount, after}) {
+        undo.includes("REFUSED")
+        approvedFree == ""
+        refusedDiscount == ""
+        states(refused).includes("SarDiscount:refused")
+        reasked == ""
+        states(again).join() == "SarFreeLine:approved,SarDiscount:requested"
+        approvedDiscount == ""
+        states(after).join() == "SarFreeLine:approved,SarDiscount:approved"
+        after.approved == true
     }
 })
 
@@ -577,42 +722,134 @@ feature("with the approval setting off a Sales order rule stops autoApprove#Orde
     }
 })
 
-feature("a manager who raised a team quote's quantities past an amount rule does not approve it; another approver does (SEC-BAP-113)", {
-    when() {
-        const manager = system(() =>
-            user("managerb", [orgB], ["SALES_VIEW", "SALES_QUOTE_EDIT", "SALES_TEAM_VIEW", "SALES_APPROVE"])
-        )
-        const orderId = as(users.repB, quoteService + "create#Quote", {organizationPartyId: orgB, customerPartyId: accounts.b})
-            .orderId
-        const line = as(users.repB, quoteService + "store#QuoteLine", {
-            orderId,
-            orderRevision: revision(orderId),
-            productId: product,
-            quantity: "1"
-        })
-        const raised = as(manager, quoteService + "store#QuoteLine", {
-            orderId,
-            orderRevision: revision(orderId),
-            orderItemSeqId: line.orderItemSeqId,
-            quantity: "200"
-        })
-        const asked = as(users.repB, "request#QuoteApproval", {orderId, orderRevision: revision(orderId)})
-        const editorDecides = as(manager, "decide#Quote", {orderId, orderRevision: revision(orderId)}).refused
-        // a refusal between does not make the editor an approver (SEC-BAP-113 review)
-        const refusedFirst = as(users.approverB, "decide#Quote", {orderId, orderRevision: revision(orderId), decision: "refuse",
-            reason: "Too large"})
-        as(users.repB, "request#QuoteApproval", {orderId, orderRevision: revision(orderId)})
-        const editorAfterRefusal = as(manager, "decide#Quote", {orderId, orderRevision: revision(orderId)}).refused
-        const approved = as(users.approverB, "decide#Quote", {orderId, orderRevision: revision(orderId)})
-        return {line, raised, asked, editorDecides, refusedFirst, editorAfterRefusal, approved}
-    },
-    then({line, raised, asked, editorDecides, refusedFirst, editorAfterRefusal, approved}) {
-        refusedFirst.refused == ""
-        editorAfterRefusal.includes("SELF_APPROVAL")
-        line.refused == ""
-        raised.refused == ""
-        asked.refused == ""
-        editorDecides.includes("SELF_APPROVAL")
-        approved.refused == ""
+feature(
+    "a manager who raised a team quote's quantities past an amount rule does not approve it; another approver does (SEC-BAP-113)",
+    {
+        when() {
+            const manager = system(() =>
+                user("managerb", [orgB], ["SALES_VIEW", "SALES_QUOTE_EDIT", "SALES_TEAM_VIEW", "SALES_APPROVE"])
+            )
+            const orderId = as(users.repB, quoteService + "create#Quote", {
+                organizationPartyId: orgB,
+                customerPartyId: accounts.b
+            }).orderId
+            const line = as(users.repB, quoteService + "store#QuoteLine", {
+                orderId,
+                orderRevision: revision(orderId),
+                productId: product,
+                quantity: "1"
+            })
+            const raised = as(manager, quoteService + "store#QuoteLine", {
+                orderId,
+                orderRevision: revision(orderId),
+                orderItemSeqId: line.orderItemSeqId,
+                quantity: "200"
+            })
+            const asked = as(users.repB, "request#QuoteApproval", {orderId, orderRevision: revision(orderId)})
+            const editorDecides = as(manager, "decide#Quote", {orderId, orderRevision: revision(orderId)}).refused
+            // a refusal between does not make the editor an approver (SEC-BAP-113 review)
+            const refusedFirst = as(users.approverB, "decide#Quote", {
+                orderId,
+                orderRevision: revision(orderId),
+                decision: "refuse",
+                reason: "Too large"
+            })
+            as(users.repB, "request#QuoteApproval", {orderId, orderRevision: revision(orderId)})
+            const editorAfterRefusal = as(manager, "decide#Quote", {orderId, orderRevision: revision(orderId)}).refused
+            const approved = as(users.approverB, "decide#Quote", {orderId, orderRevision: revision(orderId)})
+            return {line, raised, asked, editorDecides, refusedFirst, editorAfterRefusal, approved}
+        },
+        then({line, raised, asked, editorDecides, refusedFirst, editorAfterRefusal, approved}) {
+            refusedFirst.refused == ""
+            editorAfterRefusal.includes("SELF_APPROVAL")
+            line.refused == ""
+            raised.refused == ""
+            asked.refused == ""
+            editorDecides.includes("SELF_APPROVAL")
+            approved.refused == ""
+        }
     }
-})
+)
+
+feature(
+    "at the proposal a rule set after the approval is unmet; only it is asked for, its authors kept from it, the decision made kept",
+    {
+        when() {
+            const {orderId} = quoteWithPrice(users.rep, orgA, accounts.a, "85")
+            as(users.rep, "request#QuoteApproval", {orderId, orderRevision: revision(orderId)})
+            // the lead approves the discount: not an author of this quote
+            const byLead = as(users.lead, "decide#Quote", {orderId, orderRevision: revision(orderId)})
+            // a floor rule set since: the product's cost is not known, so the line needs it too
+            const floor = as(users.admin, "store#SalesApprovalPolicy", {
+                organizationPartyId: orgA,
+                purposeEnumId: "SapQuote",
+                ruleTypeEnumId: "SarPriceFloor",
+                changeReason: "Price floors"
+            })
+            const proposeRefused = as(users.rep, quoteService + "propose#Quote", {
+                orderId,
+                orderRevision: revision(orderId)
+            }).refused
+            const atAction = states(approvalOf(users.rep, orderId))
+            const asked = as(users.rep, "request#QuoteApproval", {orderId, orderRevision: revision(orderId)})
+            const approval = one("mantle.approval.Approval", {
+                recordEntityName: "mantle.order.OrderHeader",
+                recordId: orderId,
+                approvalKindEnumId: "SapQuote"
+            })
+            const steps = Array.from(
+                ec.entity.find("mantle.approval.ApprovalStep").condition("approvalId", approval.approvalId).disableAuthz().list()
+            )
+            // each step keeps who wrote what it covers: the rep, who priced the line and owns the quote
+            const contributors = steps.map(step =>
+                Array.from(
+                    ec.entity
+                        .find("mantle.approval.ApprovalStepContributor")
+                        .condition("approvalStepId", step.approvalStepId)
+                        .disableAuthz()
+                        .list()
+                ).map(row => row.userId)
+            )
+            const repDecides = as(users.rep, "decide#Quote", {orderId, orderRevision: revision(orderId)}).refused
+            const byApprover = as(users.approver, "decide#Quote", {orderId, orderRevision: revision(orderId)})
+            const decisions = ec.entity
+                .find("mantle.approval.ApprovalDecision")
+                .condition("approvalId", approval.approvalId)
+                .disableAuthz()
+                .count()
+            const proposed = as(users.rep, quoteService + "propose#Quote", {orderId, orderRevision: revision(orderId)})
+            as(users.admin, "store#SalesApprovalPolicy", {
+                approvalPolicyId: floor.approvalPolicyId,
+                revision: String(
+                    Number(one("mantle.approval.ApprovalPolicy", {approvalPolicyId: floor.approvalPolicyId}).lastUpdatedStamp)
+                ),
+                endPolicy: "Y",
+                changeReason: "Spec done"
+            })
+            return {
+                byLead,
+                proposeRefused,
+                atAction,
+                asked,
+                steps: steps.length,
+                contributors,
+                repDecides,
+                byApprover,
+                decisions,
+                proposed
+            }
+        },
+        then({byLead, proposeRefused, atAction, asked, steps, contributors, repDecides, byApprover, decisions, proposed}) {
+            byLead.refused == "" && byLead.approved == true
+            proposeRefused.includes("APPROVAL_REQUIRED")
+            atAction.join() == "SarDiscount:approved,SarPriceFloor:required"
+            asked.refused == ""
+            steps == 2
+            contributors.every(userIds => userIds.includes(users.rep) && !userIds.includes(users.lead))
+            repDecides.includes("PERMISSION_DENIED")
+            byApprover.refused == "" && byApprover.decidedCount == 1 && byApprover.approved == true
+            decisions == 2
+            proposed.refused == "" && proposed.statusId == "OrderProposed"
+        }
+    }
+)

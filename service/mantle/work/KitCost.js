@@ -1,7 +1,7 @@
 // The cost of a pick-assembly kit made at pack (impl-warehouse P12, F41; design-warehouse §10 Kits, crosscut §3.9
 // AssemblyReconciliation). mantle.work.ManufacturingServices.produce#AvailableAssemblies reads it for every caller
 // (pack#ShipmentAssemblyComponent, pack#ShipmentProductScan) when the work effort owner's
-// PartyAcctgPreference.kitCostFromComponents is Y; with the flag off nothing here runs and the kit is received with no
+// WarehousePolicy.kitCostFromComponents (its operation policy) is Y; with the flag off nothing here runs and the kit is received with no
 // cost, as Mantle always did.
 //
 // The kits made now use the next slice of each component's issuances to the work effort: the component quantity the kits
@@ -13,11 +13,31 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, call} = lib
 
-// The flag of the organization that owns the work effort (its own preference, else the one it inherits).
-function enabled(organizationPartyId) {
+// The flag of the organization that owns the work effort: its operation policy in effect (WarehousePolicy, R42), the work
+// effort's facility's row before the organization's, else the nearest rollup parent's organization row that sets it, walking the
+// parents as the accounting preference it came from was inherited (OrganizationPolicies.js rollupChain); off when none sets it.
+function enabled(organizationPartyId, facilityId = null) {
     if (!organizationPartyId) return false
-    const found = call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId})
-    return found?.partyAcctgPreference?.kitCostFromComponents === "Y"
+    const chain = ec.resource
+        .script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
+        .rollupChain(organizationPartyId)
+    for (const partyId of chain) {
+        const scopes = partyId === organizationPartyId && facilityId ? [facilityId, "_NA_"] : ["_NA_"]
+        for (const scope of scopes) {
+            const row = lib.rowInEffect(
+                Array.from(
+                    find("mantle.facility.WarehousePolicy", {
+                        organizationPartyId: partyId,
+                        policyType: "operation",
+                        facilityId: scope,
+                        productId: "_NA_"
+                    }).list()
+                )
+            )
+            if (row?.kitCostFromComponents) return row.kitCostFromComponents === "Y"
+        }
+    }
+    return false
 }
 
 // The value of the component issuances from quantity `from` to `to` (in issue order), or null when an issuance in that

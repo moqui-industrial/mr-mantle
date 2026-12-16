@@ -2,6 +2,10 @@
 const I = "mantle.account.invoice.Invoice"
 const O = I + "Organization"
 const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+// a book's approval is on the one approval model (AakInvoice, AakPayable)
+const approvals = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
+const approverOf = (invoiceId, organizationPartyId, direction) =>
+    approvals.bookApproval({invoiceId, organizationPartyId, direction}).approvedByUserId
 const row = (entity, fields) => ec.entity.find(entity).condition(fields).disableAuthz().one()
 const seller = "BOOKS_AR"
 const buyer = "BOOKS_AP"
@@ -38,13 +42,14 @@ feature("the buyer's private approval survives shared delivery and is absent fro
             invoiceTypeEnumId: "InvoiceSales"
         })
         const key = {invoiceId, organizationPartyId: buyer, direction: "payable"}
-        const direct = rejected("update#" + O, {...key, approvedByUserId: "forged"})
+        const direct = rejected("update#" + O, {...key, statusId: "InvoiceApproved"})
         const wrong = rejected("update#" + I, {
             invoiceId,
             lastUpdatedStamp: row(I, {invoiceId}).lastUpdatedStamp,
             statusId: "InvoiceApproved"
         })
-        books.restore({...key, statusId: "InvoiceApproved", approvedByUserId: "approver"})
+        books.restore({...key, statusId: "InvoiceApproved"})
+        approvals.approveBook(key, false)
         call("update#" + I, {invoiceId, lastUpdatedStamp: row(I, {invoiceId}).lastUpdatedStamp, statusId: "InvoiceSent"})
         const broad = books.forInvoice(invoiceId)
         const view = I + "AndOrganization"
@@ -54,14 +59,16 @@ feature("the buyer's private approval survives shared delivery and is absent fro
             header: row(I, {invoiceId}),
             count: broad.length,
             ap: row(view, key),
-            ar: row(view, {invoiceId, organizationPartyId: seller, direction: "receivable"})
+            ar: row(view, {invoiceId, organizationPartyId: seller, direction: "receivable"}),
+            apApprover: approverOf(invoiceId, buyer, "payable"),
+            arApprover: approverOf(invoiceId, seller, "receivable")
         }
     },
     then(r) {
         r.count == 2 && r.header.statusId == "InvoiceSent"
         r.direct.includes("INVOICE_WORKFLOW_REQUIRED") && r.wrong.includes("STATE_TRANSITION_INVALID")
-        r.ap.statusId == "InvoiceApproved" && r.ap.approvedByUserId == "approver"
-        r.ap.sharedStatusId == "InvoiceSent" && r.ar.statusId == "InvoiceSent" && r.ar.approvedByUserId == null
+        r.ap.statusId == "InvoiceApproved" && r.apApprover == ec.user.userId
+        r.ap.sharedStatusId == "InvoiceSent" && r.ar.statusId == "InvoiceSent" && r.arApprover == null
     }
 })
 feature("an incoming bill is finalized on receipt without a seller book or a posting", {
@@ -99,11 +106,15 @@ feature("reopening a supplier credit that settled as issued does not grant appro
         books.set({...key, statusId: "InvoicePmtSent", paidDate: ec.user.nowTimestamp})
         const settled = books.requireSide(invoiceId, buyer, "payable").statusId
         books.unpay(invoiceId)
-        return {settled, account: books.requireSide(invoiceId, buyer, "payable")}
+        return {
+            settled,
+            account: books.requireSide(invoiceId, buyer, "payable"),
+            approver: approverOf(invoiceId, buyer, "payable")
+        }
     },
     then(r) {
         r.settled == "InvoicePmtSent"
-        r.account.statusId == "InvoiceFinalized" && r.account.approvedByUserId == null && r.account.paidDate == null
+        r.account.statusId == "InvoiceFinalized" && r.approver == null && r.account.paidDate == null
     }
 })
 
@@ -130,12 +141,20 @@ feature("a payment in the buyer's book needs the buyer's approval, and the selle
                 ec.user.setPreference("ACTIVE_ORGANIZATION", null)
             }
         })
-        return {paying, receiving, unnamed, outsider, active, account: books.requireSide(invoiceId, buyer, "payable")}
+        return {
+            paying,
+            receiving,
+            unnamed,
+            outsider,
+            active,
+            account: books.requireSide(invoiceId, buyer, "payable"),
+            approver: approverOf(invoiceId, buyer, "payable")
+        }
     },
     then(r) {
         r.paying.includes("APPROVAL_REQUIRED") && r.receiving == ""
         r.unnamed.includes("ORGANIZATION_REQUIRED") && r.outsider.includes("ORGANIZATION_REQUIRED")
         r.active[0].includes("APPROVAL_REQUIRED") && r.active[1] == ""
-        r.account.statusId == "InvoiceFinalized" && r.account.approvedByUserId == null
+        r.account.statusId == "InvoiceFinalized" && r.approver == null
     }
 })

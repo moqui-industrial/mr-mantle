@@ -77,7 +77,7 @@ feature("a refund reverses the movement and retains its trade side", {
     },
     then(r) {
         r.forged.includes("PAYMENT_WORKFLOW_REQUIRED")
-        r.book.direction == "payable" && r.book.exchangeRate == "1.2"
+        r.book.direction == "payable" && r.book.exchangeRate?.eq("1.2")
         r.movement.legRole == "incoming" && r.movement.direction == "payable"
     }
 })
@@ -159,5 +159,22 @@ feature("the external party cannot be replaced on a reconciled receipt", {
     then(r) {
         r.refused.includes("PAYMENT_LEG_FIXED")
         r.payment.fromPartyId == customer
+    }
+})
+
+// a party merge keeps identity (the duplicate is the same party): it moves even a reconciled receipt to the survivor, while
+// any other change of its party stays refused (above)
+feature("a party merge moves a reconciled receipt of the merged party to the survivor", {
+    when() {
+        const [merged, kept] = [customer + "_DUP", customer + "_KEPT"]
+        for (const partyId of [merged, kept]) call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
+        const paymentId = transfer(buyer, {fromPartyId: merged, paymentTypeEnumId: "PtInvoicePayment"})
+        books.setLeg({paymentId, organizationPartyId: buyer, legRole: "incoming", reconcileStatusId: "PmtrRec"})
+        const merge = rejected("mantle.party.DuplicateServices.merge#Parties", {fromPartyId: merged, toPartyId: kept})
+        return {merge, kept, payment: ec.entity.find(P).condition("paymentId", paymentId).useCache(false).one()}
+    },
+    then(r) {
+        r.merge == ""
+        r.payment.fromPartyId == r.kept
     }
 })

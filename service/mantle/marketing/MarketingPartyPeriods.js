@@ -1,10 +1,13 @@
 // Serialize first joins and returns on the same parent as the service writers. Only a party
-// merge may change a membership's party. The campaign's organization has one schedule.
+// merge may change a membership's party.
 const {find, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const periods = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
 const TRANSFER = "MarketingPartyTransfer"
 
 function guard(key, period, original) {
+    // a campaign's organization is its organizationPartyId alone (12 #48): a row of the retired role is only imported history
+    if (!original && !key.contactListId && key.roleTypeId === "MarketingOrganization")
+        denied("ROLE_RETIRED", "A campaign's organization is its organization field, not a party of the campaign")
     const list = !!key.contactListId
     const id = list ? "contactListPartyId" : "marketingCampaignPartyId"
     const parent = list ? "mantle.marketing.contact.ContactList" : "mantle.marketing.campaign.MarketingCampaign"
@@ -17,8 +20,7 @@ function guard(key, period, original) {
         if (!party || party.mergedToPartyId) denied("PARTY_UNAVAILABLE", "Choose an available party")
     }
     const parentKey = list ? {contactListId: key.contactListId} : {marketingCampaignId: key.marketingCampaignId}
-    const scope = key.roleTypeId === "MarketingOrganization" ? {...parentKey, roleTypeId: key.roleTypeId} : key
-    periods.guard(parent, parentKey, entity, scope, id, period, original, {unchanged: ["partyId"]})
+    periods.guard(parent, parentKey, entity, key, id, period, original, {unchanged: ["partyId"]})
 }
 
 function transfer(row, partyId) {

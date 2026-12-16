@@ -835,6 +835,17 @@ const pageKind = {
     revision: row => pageHistory(row).length,
     versionName: row => pageHistory(row)[0]?.versionName || null,
     authors: row => [pageHistory(row)[0]?.userId].filter(Boolean),
+    // who saved a version since a time (the page's last approval; every saver with none): the wiki's history is the page's record
+    // of its authors
+    authorsSince: (row, sinceMs) =>
+        Array.from(
+            new Set(
+                pageHistory(row)
+                    .filter(entry => sinceMs == null || (lib.ms(entry.changeDateTime) ?? 0) > sinceMs)
+                    .map(entry => entry.userId)
+                    .filter(Boolean)
+            )
+        ),
     requestable: row => {
         if (!pageHistory(row).length) denied("NOT_READY", "Landing page " + row.sitePageId + " has no saved text to review")
     }
@@ -856,14 +867,14 @@ function pageReview(p) {
     const approved = revision ? approvals.currentApproval("page", row.sitePageId, revision) : null
     const decisions = approvals.decisionRows(kind, row.sitePageId, null).slice(0, 20)
     const latest = decisions.find(entry => Number(entry.targetRevision) === revision && !entry.superseded) || null
-    const authorIds = pageKind.authors(row).concat([pending?.decidedByUserId].filter(Boolean))
+    const authorIds = approvals.authorsOf("page", row).concat([pending?.requestedByUserId].filter(Boolean))
     const own = authorIds.includes(ec.user.userId)
     const caps = userScope.capabilities
     const stateText = approved
         ? "Approved at version " + short(versionName)
         : pending
           ? "Review asked at version " + short(versionName)
-          : latest?.decisionEnumId === "MddRefused"
+          : latest?.decisionEnumId === "AdrRefused"
             ? "Refused at version " + short(versionName) + (latest.reason ? ": " + latest.reason : "")
             : revision
               ? "Not reviewed at version " + short(versionName)
@@ -880,7 +891,7 @@ function pageReview(p) {
                 ? "positive"
                 : pending
                   ? "warning"
-                  : latest?.decisionEnumId === "MddRefused"
+                  : latest?.decisionEnumId === "AdrRefused"
                     ? "negative"
                     : "grey-8",
             pending: !!pending,

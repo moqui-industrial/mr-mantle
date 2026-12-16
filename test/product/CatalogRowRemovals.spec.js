@@ -109,9 +109,10 @@ feature("an editor removes a product's rows and stores a cross-sell; a used mete
             dimension: one("mantle.product.ProductUomDimension", {productUomDimensionId: "SPEC_CRR_DIM"}),
             meter: one("mantle.product.maintenance.ProductMeter", {productMeterId: "SPEC_CRR_HOURS"}),
             crossSell: settle().lib.rows("mantle.product.ProductAssoc", {productId: M, productAssocTypeEnumId: "PatCrossSell"}),
+            // keyed by the identification's own id (K2), so found by the value it held
             audit: settle().lib.rows("moqui.entity.EntityAuditLog", {
                 changedEntityName: "mantle.product.ProductIdentification",
-                pkPrimaryValue: M
+                oldValueText: "SPEC-CRR-SKU"
             })
         }
     },

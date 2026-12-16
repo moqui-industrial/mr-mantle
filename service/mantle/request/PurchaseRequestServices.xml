@@ -114,7 +114,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="decide" noun="PurchaseRequestApproval" allow-remote="false">
         <description>A purchase approver's decision on the step waiting of a submitted purchase request at its revision
             (the PurchaseRequestApproval topic's approve#PurchaseSource and refuse#PurchaseSource call it). The decision is
-            kept as a PurchaseApprovalDecision bound to the revision. A refusal, with its reason, leaves the request
+            an ApprovalDecision of the request's PasRequest
+            Approval at its revision (mantle.approval). A refusal, with its reason, leaves the request
             Submitted (Request has no Rejected status); an approval that leaves a step waiting sends it to its approvers. The
             last step's approval makes each line one approved Requirement (RqTpProduct for a product line, else RqTpInternal;
             RqmtStApproved) linked through RequirementRequestItem, with the same organization,
@@ -136,7 +137,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="sourceRevision" type="Long"/>
-            <parameter name="purchaseApprovalDecisionId"/>
+            <parameter name="approvalDecisionId"/>
             <parameter name="statusId"/>
             <parameter name="pendingStepText"/>
             <parameter name="requirementIds" type="List"/>
@@ -147,7 +148,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="decided" from="ec.resource.script('component://mr-mantle/service/mantle/request/PurchaseRequests.js')
                     .execute('decide', context)"/>
             <set field="sourceRevision" from="decided.sourceRevision"/>
-            <set field="purchaseApprovalDecisionId" from="decided.purchaseApprovalDecisionId"/>
+            <set field="approvalDecisionId" from="decided.approvalDecisionId"/>
             <set field="statusId" from="decided.statusId"/>
             <set field="pendingStepText" from="decided.pendingStepText"/>
             <set field="requirementIds" from="decided.requirementIds"/>

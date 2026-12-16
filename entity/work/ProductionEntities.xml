@@ -22,9 +22,11 @@ along with this software (see the LICENSE.md file). If not, see
     so it merges apart from the other production entities. -->
     <!-- A change requested on a run: a substitution (PchtSubstitution: of a material line's remaining quantity by an allowed
         alternative, at a factor) or an amendment (PchtAmendment: the run's remaining lines and operations remapped to its
-        method as of methodDate). It records the run's revision and the preview it was asked at, who asked, the reviews (a
-        substitution by a supervisor; an amendment by a method approver and a supervisor) and, once applied, the revision it
-        made and the plan it applied. Its status: requested, applied or refused; a correction is a new request. -->
+        method as of methodDate). It records the run's revision and the preview it was asked at, who asked and, once applied,
+        the revision it made and the plan it applied. Its reviews are its approval on the one approval model
+        (plans/Data-Model-Review.md M5: kind WakSubstitution, one step by a supervisor; WakAmendment, a method approver and
+        then a supervisor; ProductionApprovals.js), whose decisions name who approved or refused it. Its status: requested,
+        applied or refused (refusalReason the refusal's reason); a correction is a new request. -->
     <entity entity-name="ProductionChange" package="mantle.work.production" cache="never">
         <field name="productionChangeId" type="id" is-pk="true"/>
         <field name="workEffortId" type="id" enable-audit-log="true"/>
@@ -52,16 +54,11 @@ along with this software (see the LICENSE.md file). If not, see
             ChangeNotices is on</description></field>
         <field name="planJson" type="text-very-long"><description>The remap the change applies (or would): lines kept,
             changed, added and removed, operations kept, added and cancelled</description></field>
-        <!-- the request and its reviews -->
+        <!-- the request -->
         <field name="reasonCode" type="id"/>
         <field name="reason" type="text-medium" enable-audit-log="true"/>
         <field name="requestedByUserId" type="id"/>
         <field name="requestedDate" type="date-time"/>
-        <field name="methodApprovedByUserId" type="id" enable-audit-log="true"/>
-        <field name="methodApprovedDate" type="date-time" enable-audit-log="true"/>
-        <field name="supervisorApprovedByUserId" type="id" enable-audit-log="true"/>
-        <field name="supervisorApprovedDate" type="date-time" enable-audit-log="true"/>
-        <field name="refusedByUserId" type="id" enable-audit-log="true"/>
         <field name="refusalReason" type="text-medium" enable-audit-log="true"/>
         <field name="appliedDate" type="date-time" enable-audit-log="true"/>
         <field name="resultRevision" type="number-integer" enable-audit-log="true"/>
@@ -265,8 +262,9 @@ along with this software (see the LICENSE.md file). If not, see
             (correctionOfDowntimeId, the first of the chain originalDowntimeId) that keeps the reporter and report date,
             and marks the row it corrects PdtCorrected with supersededByDowntimeId, so the original interval and actor stay
             readable. A stop longer than its reason's approval threshold (minutes, kept from the reason row at its start)
-            needs a supervisor's approval once it has ended (approvalRequired; approvedByUserId and approvedDate when given).
-            revision counts the changes of a row (close, approval, correction) for expectedRevision.</description>
+            needs a supervisor's approval once it has ended (approvalRequired): an Approval of kind WakDowntime on the stop
+            (plans/Data-Model-Review.md M5), asked for its reporter, who does not decide it unless the production policy allows
+            self-approval. revision counts the changes of a row (close, correction) for expectedRevision.</description>
         <field name="productionDowntimeId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="facilityId" type="id"/>
@@ -283,8 +281,6 @@ along with this software (see the LICENSE.md file). If not, see
             stop's start; empty never</description></field>
         <field name="approvalRequired" type="text-indicator"><description>Y: the ended stop is longer than its approval
             threshold</description></field>
-        <field name="approvedByUserId" type="id" enable-audit-log="true"/>
-        <field name="approvedDate" type="date-time"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="description" type="text-long"/>
@@ -412,7 +408,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="allowSelfApproval" type="text-indicator" enable-audit-log="true"><description>Y: a supervisor may
             approve what they reported or asked for themselves (a loss over its threshold, an overproduction request, a
             downtime, a schedule override, a substitution or an amendment); N with no row, when another supervisor
-            approves it (plans/Data-Model-Review.md, fault S3)</description></field>
+            approves it (plans/Data-Model-Review.md, fault S3). Production's kinds of approval answer it as their
+            self-approval where no rule says otherwise (ProductionApprovals.js), and a decision it admits is
+            self-approved</description></field>
         <!-- time and cost -->
         <field name="timeLogEnforcementEnumId" type="id" enable-audit-log="true"><description>ProductionTimeLog: whether an
             operation's completion needs person time logged</description></field>
@@ -501,6 +499,45 @@ along with this software (see the LICENSE.md file). If not, see
                     enumTypeId="ProductionLeadTimeBasis"/>
             <moqui.basic.Enumeration enumId="PltRouting" description="Derived from the routing standards" sequenceNum="2"
                     enumTypeId="ProductionLeadTimeBasis"/>
+            <!-- production's approvals on the one approval model (mantle.approval, plans/Data-Model-Review.md M5, R35, R40):
+                the hook is ProductionApprovals.js (answer#ApprovalKind); with no rule one holder of the kind's permission
+                decides, another than who asked unless allowSelfApproval above is Y (S3) -->
+            <moqui.basic.Enumeration enumId="WakProductionLoss" description="Production loss" sequenceNum="41" enumTypeId="ApprovalKind"/>
+            <moqui.basic.Enumeration enumId="WakOverproduction" description="Overproduction" sequenceNum="42" enumTypeId="ApprovalKind"/>
+            <moqui.basic.Enumeration enumId="WakDowntime" description="Production downtime" sequenceNum="43" enumTypeId="ApprovalKind"/>
+            <moqui.basic.Enumeration enumId="WakScheduleChange" description="Production schedule override" sequenceNum="44" enumTypeId="ApprovalKind"/>
+            <moqui.basic.Enumeration enumId="WakSubstitution" description="Material substitution" sequenceNum="45" enumTypeId="ApprovalKind"/>
+            <moqui.basic.Enumeration enumId="WakAmendment" description="Work order amendment" sequenceNum="46" enumTypeId="ApprovalKind"/>
+            <moqui.basic.Enumeration enumId="WakStagedRelease" description="Staged release" sequenceNum="47" enumTypeId="ApprovalKind"/>
+            <moqui.basic.Enumeration enumId="WakStartOverride" description="Operation start override" sequenceNum="48" enumTypeId="ApprovalKind"/>
+            <moqui.basic.Enumeration enumId="WakCostReview" description="Production cost review" sequenceNum="49" enumTypeId="ApprovalKind"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="WakProductionLoss" recordEntityName="mantle.work.production.ProductionLoss"
+                    hookServiceName="mantle.work.ProductionServices.answer#ApprovalKind" topic="ProductionLossApproval"
+                    decidePermissionId="PRODUCTION_SUPERVISE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="WakOverproduction" recordEntityName="mantle.work.production.ProductionQuantityEvent"
+                    hookServiceName="mantle.work.ProductionServices.answer#ApprovalKind" topic="ProductionOverproduction"
+                    decidePermissionId="PRODUCTION_SUPERVISE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="WakDowntime" recordEntityName="mantle.work.production.ProductionDowntime"
+                    hookServiceName="mantle.work.ProductionServices.answer#ApprovalKind"
+                    decidePermissionId="PRODUCTION_SUPERVISE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="WakScheduleChange" recordEntityName="mantle.work.production.ProductionScheduleChange"
+                    hookServiceName="mantle.work.ProductionServices.answer#ApprovalKind" topic="ProductionScheduleOverride"
+                    decidePermissionId="PRODUCTION_SUPERVISE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="WakSubstitution" recordEntityName="mantle.work.production.ProductionChange"
+                    hookServiceName="mantle.work.ProductionServices.answer#ApprovalKind" topic="ProductionSubstitution"
+                    decidePermissionId="PRODUCTION_SUPERVISE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="WakAmendment" recordEntityName="mantle.work.production.ProductionChange"
+                    hookServiceName="mantle.work.ProductionServices.answer#ApprovalKind" topic="ProductionAmendment"
+                    decidePermissionId="PRODUCTION_SUPERVISE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="WakStagedRelease" recordEntityName="mantle.work.effort.WorkEffort"
+                    hookServiceName="mantle.work.ProductionServices.answer#ApprovalKind" topic="ProductionStagedRelease"
+                    decidePermissionId="PRODUCTION_SUPERVISE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="WakStartOverride" recordEntityName="mantle.work.effort.WorkEffort"
+                    hookServiceName="mantle.work.ProductionServices.answer#ApprovalKind"
+                    decidePermissionId="PRODUCTION_SUPERVISE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="WakCostReview" recordEntityName="mantle.work.effort.WorkEffort"
+                    hookServiceName="mantle.work.ProductionServices.answer#ApprovalKind" topic="ProductionCostReview"
+                    decidePermissionId="PRODUCTION_COST_POST" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
         </seed-data>
     </entity>
 
@@ -610,9 +647,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productionLossId" type="id"/>
         <field name="reasonCode" type="id"/>
         <field name="reason" type="text-medium"/>
-        <field name="approvalStatusEnumId" type="id" enable-audit-log="true"/>
-        <field name="approvedByUserId" type="id" enable-audit-log="true"/>
-        <field name="approvedDate" type="date-time" enable-audit-log="true"/>
+        <field name="approvalStatusEnumId" type="id" enable-audit-log="true"><description>An overproduction request's state
+            (PapPending, PapApproved, PapRefused), moved by its approval (kind WakOverproduction), which holds who decided it,
+            when and why</description></field>
         <field name="eventDate" type="date-time"/>
         <field name="createdByUserId" type="id"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
@@ -636,8 +673,9 @@ along with this software (see the LICENSE.md file). If not, see
         it was stock (PltOutputScrap without an asset), a process loss (PltProcessLoss: a quantity only) and rework
         (PltRework: units sent to rework, reworkWorkEffortId). The reason is an active production reason of the run's owner,
         its name and category kept as recorded. A loss above its reason's approval threshold waits for a supervisor
-        (PlsPending) and has no effect until approved (PlsApproved; PlsRefused). Free stock outside a run is scrapped in
-        Warehouse (scrap#Asset). -->
+        (PlsPending) and has no effect until approved (PlsApproved; PlsRefused): its approval is the one model's (an Approval
+        of kind WakProductionLoss on the loss, plans/Data-Model-Review.md M5), which holds who asked, who decided, when and
+        why. Free stock outside a run is scrapped in Warehouse (scrap#Asset). -->
     <entity entity-name="ProductionLoss" package="mantle.work.production" cache="never">
         <field name="productionLossId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
@@ -657,9 +695,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="reasonCategoryEnumId" type="id"/>
         <field name="comments" type="text-medium"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
-        <field name="requestedByUserId" type="id"/>
-        <field name="approvedByUserId" type="id" enable-audit-log="true"/>
-        <field name="approvedDate" type="date-time" enable-audit-log="true"/>
         <field name="assetIssuanceId" type="id"/>
         <field name="reworkWorkEffortId" type="id"/>
         <field name="lossDate" type="date-time"/>
@@ -686,7 +721,9 @@ along with this software (see the LICENSE.md file). If not, see
             dates, or an unschedule, applied or requested. A change with conflicts is applied only with a supervisor's override
             (overrideApplied Y, its reason kept); a scheduler without that authority requests it (SchRequested), and a supervisor
             applies or refuses the request. The work center's capacity is never changed by an override. The row keeps where the
-            operation was and where it went, the conflicts found when it was applied or asked for, and who did what.</description>
+            operation was and where it went, the conflicts found when it was applied or asked for, and who made it; a request's
+            approval is the one model's (kind WakScheduleChange on the change, plans/Data-Model-Review.md M5): who asked, who
+            decided, when and why, the requester never deciding it unless the production policy allows self-approval.</description>
         <field name="scheduleChangeId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="workEffortId" type="id"><description>The operation</description></field>
@@ -705,11 +742,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="reason" type="text-long"/>
         <field name="conflictsJson" type="text-very-long"><description>The conflicts found: [{code, message}]</description></field>
         <field name="overrideApplied" type="text-indicator"/>
-        <field name="requestedByUserId" type="id"/>
-        <field name="requestedDate" type="date-time"/>
-        <field name="decidedByUserId" type="id"/>
-        <field name="decidedDate" type="date-time"/>
-        <field name="decisionReason" type="text-long"/>
+        <field name="createdByUserId" type="id"><description>Who made the row: who applied the change, or who asked for it
+            (a request, whose approval of kind WakScheduleChange holds who asked, who decided, when and why)</description></field>
+        <field name="createdDate" type="date-time"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort"/>
         <relationship type="one" title="Run" related="mantle.work.effort.WorkEffort" short-alias="run">
             <key-map field-name="runWorkEffortId" related="workEffortId"/></relationship>

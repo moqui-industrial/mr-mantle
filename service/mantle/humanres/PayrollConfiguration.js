@@ -35,7 +35,9 @@ const GROUP_PERIOD = "mantle.humanres.payroll.PayrollGroupPeriod"
 const LOCALIZATION = "mantle.humanres.payroll.PayrollLocalization"
 const EXPRESSIONS = "org.moqui.impl.ExpressionServices."
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Approvals.js")
+// a pay component's term and a pay structure are each a kind of approval of their own, on one topic
 const KIND = "PakPayrollConfig"
+const STRUCTURE_KIND = "PakPayrollStructure"
 const listCap = 2000
 const periodCap = 24
 const day = 24 * 60 * 60 * 1000
@@ -111,12 +113,10 @@ function checkUnassigned(field, id, endMs, label) {
                 " then; end or replace them first"
         )
 }
-// The users who drafted a term or a structure, the caller added: none of them decides its publishing (P22 review)
-function withDrafter(draftedByUserIds) {
-    const userIds = splitNames(draftedByUserIds)
-    if (ec.user.userId && !userIds.includes(ec.user.userId)) userIds.push(ec.user.userId)
-    return userIds.join(",") || null
-}
+// The caller made a draft term or structure, or changed it: a contributor of it, who does not decide its publishing (P22 review;
+// a structure's drafters are counted since its last publication)
+const drafted = (entityName, id, creator = false) => approvals().contribute(entityName, id, {creator})
+const kindOf = entityName => (entityName === STRUCTURE ? STRUCTURE_KIND : KIND)
 function requireEmployer(userScope, organizationPartyId) {
     if (!organizationPartyId) denied("ORGANIZATION_REQUIRED", "Choose the employer")
     people.requireOrganization(userScope, organizationPartyId)
@@ -511,7 +511,7 @@ function storeComponent(p) {
             changes.thruDate = new Date(endMs)
             // an ended component publishes nothing: the request waiting for its draft is superseded
             const draft = draftTerm(component.payrollComponentId)
-            if (draft) approvals().sourceChanged(KIND, draft.payrollComponentTermId, TERM, true)
+            if (draft) approvals().recordChanged(KIND, draft.payrollComponentTermId, true)
         }
         if (Object.keys(changes).length > 1) call("update#" + COMPONENT, changes)
     }
@@ -543,17 +543,19 @@ function storeDraftTerm(component, p) {
     for (const field of termFields) if (given(p[field])) merged[field] = p[field] === "" ? null : p[field]
     if (!draft && merged.fromDate == null) merged.fromDate = ec.user.nowTimestamp
     const checked = checkTerm(component, merged)
-    checked.draftedByUserIds = withDrafter(draft?.draftedByUserIds)
     if (draft) {
         call("update#" + TERM, Object.assign({payrollComponentTermId: draft.payrollComponentTermId}, checked))
+        drafted(TERM, draft.payrollComponentTermId)
         // a changed draft supersedes the request waiting to publish it
-        approvals().sourceChanged(KIND, draft.payrollComponentTermId, TERM)
+        approvals().recordChanged(KIND, draft.payrollComponentTermId)
         return draft.payrollComponentTermId
     }
-    return call(
+    const termId = call(
         "create#" + TERM,
         Object.assign({payrollComponentId: component.payrollComponentId, statusId: "PtsDraft"}, checked)
     ).payrollComponentTermId
+    drafted(TERM, termId, true)
+    return termId
 }
 // A term checked whole: its basis and amount or formula (the evaluator's grammar; every name it reads that is not a declared
 // input is a dependency, never the component itself), the currency of a money component or the unit of a statistical one, the
@@ -697,11 +699,8 @@ function storeComponentExample(p) {
 }
 // An example changed is the draft changed: its drafter recorded, the request waiting to publish it superseded
 function exampleChanged(term) {
-    call("update#" + TERM, {
-        payrollComponentTermId: term.payrollComponentTermId,
-        draftedByUserIds: withDrafter(term.draftedByUserIds)
-    })
-    approvals().sourceChanged(KIND, term.payrollComponentTermId, TERM)
+    drafted(TERM, term.payrollComponentTermId)
+    approvals().recordChanged(KIND, term.payrollComponentTermId)
 }
 
 // ===== a term computed =====
@@ -948,8 +947,7 @@ function publishComponent(p) {
     }
     const approval = approvals().request({
         approvalKindEnumId: KIND,
-        sourceEntityName: TERM,
-        sourceId: term.payrollComponentTermId,
+        recordId: term.payrollComponentTermId,
         organizationPartyId: component.organizationPartyId,
         effectiveDate: new Date(fromMs),
         justification: reason,
@@ -958,7 +956,7 @@ function publishComponent(p) {
     return {
         payrollComponentTermId: term.payrollComponentTermId,
         revision: componentRevision(component.payrollComponentId),
-        peopleApprovalId: approval.peopleApprovalId,
+        approvalId: approval.approvalId,
         approvalStatusId: approval.statusId,
         published: false
     }
@@ -1010,17 +1008,17 @@ function decidePublication(p) {
         source = {entityName: TERM, sourceId: term.payrollComponentTermId, component, term}
     }
     const decided = call("mantle.humanres.PeopleApprovalServices.record#Decision", {
-        approvalKindEnumId: KIND,
-        sourceEntityName: source.entityName,
-        peopleApprovalId: text(p.peopleApprovalId) || null,
-        sourceId: source.sourceId,
+        approvalKindEnumId: kindOf(source.entityName),
+        approvalId: text(p.approvalId) || null,
+        recordId: source.sourceId,
         decision,
         reason: text(p.reason) || null,
-        sourceRevision: text(p.sourceRevision) || null,
+        recordRevision: text(p.recordRevision) || null,
+        approvalStepIds: p.approvalStepIds || null,
         operationKey: text(p.operationKey) || null
     })
     if (decided.complete && !decided.repeated) {
-        const approval = one("mantle.humanres.approval.PeopleApproval", {peopleApprovalId: decided.peopleApprovalId})
+        const approval = one("mantle.approval.Approval", {approvalId: decided.approvalId})
         if (source.entityName === STRUCTURE) applyStructurePublication(source.structure, approval)
         else {
             if (source.term.statusId !== "PtsDraft") denied("TERM_PUBLISHED", "This term is published already")
@@ -1028,7 +1026,7 @@ function decidePublication(p) {
         }
     }
     return {
-        peopleApprovalId: decided.peopleApprovalId,
+        approvalId: decided.approvalId,
         statusId: decided.statusId,
         published: !!decided.complete,
         repeated: !!decided.repeated
@@ -1041,8 +1039,9 @@ function decideNotice(p, decision) {
     const base = {
         decision,
         reason: p.reason,
-        peopleApprovalId: message.peopleApprovalId,
-        sourceRevision: message.sourceRevision
+        approvalId: message.approvalId,
+        recordRevision: message.recordRevision,
+        approvalStepIds: message.approvalStepIds
     }
     if (p.recordEntityName === STRUCTURE) return decidePublication(Object.assign(base, {payrollStructureId: recordId}))
     if (p.recordEntityName && p.recordEntityName !== TERM) denied("SOURCE_INVALID", "Not a payroll configuration approval")
@@ -1052,11 +1051,11 @@ function decideNotice(p, decision) {
         Object.assign(base, {payrollComponentId: term.payrollComponentId, payrollComponentTermId: term.payrollComponentTermId})
     )
 }
-// The approval of a draft as its record shows it (Approvals.js sourceSummary): state, requester, steps, decisions and whether
-// the caller decides it; null with none.
+// The approval of a draft as its record shows it (Approvals.js summary): state, requester, steps, decisions and whether the
+// caller decides it; null with none.
 function approvalOf(entityName, sourceId) {
     try {
-        return sourceId ? approvals().sourceSummary(KIND, sourceId, entityName) : null
+        return sourceId ? approvals().summary(kindOf(entityName), sourceId) : null
     } catch (error) {
         ec.logger.error("The approval of " + entityName + " " + sourceId + " could not be read: " + error.message)
         return null
@@ -1067,12 +1066,12 @@ function waitingIds(entityName, sourceIds) {
     if (!sourceIds.length) return new Set()
     return new Set(
         Array.from(
-            find("mantle.humanres.approval.PeopleApproval")
-                .condition({approvalKindEnumId: KIND, sourceEntityName: entityName, statusId: "PapPending"})
-                .condition("sourceId", "in", sourceIds)
-                .selectField("sourceId")
+            find("mantle.approval.Approval")
+                .condition({approvalKindEnumId: kindOf(entityName), recordEntityName: entityName, statusId: "ApvPending"})
+                .condition("recordId", "in", sourceIds)
+                .selectField("recordId")
                 .list()
-        ).map(row => row.sourceId)
+        ).map(row => row.recordId)
     )
 }
 
@@ -1346,9 +1345,9 @@ function storeStructure(p) {
             description: text(p.description) || source?.description || null,
             statusId: "PtsDraft",
             copiedFromStructureId: source?.payrollStructureId || null,
-            createdDate: ec.user.nowTimestamp,
-            draftedByUserIds: withDrafter(null)
+            createdDate: ec.user.nowTimestamp
         })
+        drafted(STRUCTURE, created.payrollStructureId, true)
         if (source) {
             const now = nowMs()
             for (const line of rows(LINE, {payrollStructureId: source.payrollStructureId}).filter(
@@ -1391,20 +1390,17 @@ function storeStructure(p) {
         if (text(p.reason)) changes.thruDate_changeReason = text(p.reason)
     }
     if (Object.keys(changes).length > 1) {
-        changes.draftedByUserIds = withDrafter(structure.draftedByUserIds)
         call("update#" + STRUCTURE, changes)
+        drafted(STRUCTURE, structure.payrollStructureId)
         // a changed structure supersedes the request waiting to publish it; an ended one publishes nothing
-        approvals().sourceChanged(KIND, structure.payrollStructureId, STRUCTURE, flag(p.end))
+        approvals().recordChanged(STRUCTURE_KIND, structure.payrollStructureId, flag(p.end))
     }
     return {payrollStructureId: structure.payrollStructureId, revision: structureRevision(structure.payrollStructureId)}
 }
 // A structure's line changed is its draft changed: its drafter recorded, the request waiting to publish it superseded
 function structureChanged(structure) {
-    call("update#" + STRUCTURE, {
-        payrollStructureId: structure.payrollStructureId,
-        draftedByUserIds: withDrafter(structure.draftedByUserIds)
-    })
-    approvals().sourceChanged(KIND, structure.payrollStructureId, STRUCTURE)
+    drafted(STRUCTURE, structure.payrollStructureId)
+    approvals().recordChanged(STRUCTURE_KIND, structure.payrollStructureId)
 }
 
 // ===== store#StructureComponent =====
@@ -1726,7 +1722,7 @@ function structurePublication(structure, effectiveMs) {
 }
 // The structure's draft lines asked to be published, each from its own date or the publishing date (fromDate, now when empty),
 // with a reason, at the revision read: checked as they would be published (structurePublication), and a People approval of kind
-// PakPayrollConfig asked for them; they are published when that is approved (decide#Publication). Publishing reassigns no
+// PakPayrollStructure asked for them; they are published when that is approved (decide#Publication). Publishing reassigns no
 // employee and rewrites no payslip.
 function publishStructure(p) {
     const userScope = editorScope()
@@ -1738,9 +1734,8 @@ function publishStructure(p) {
     const effectiveMs = when(p.fromDate) ?? nowMs()
     structurePublication(structure, effectiveMs)
     const approval = approvals().request({
-        approvalKindEnumId: KIND,
-        sourceEntityName: STRUCTURE,
-        sourceId: structure.payrollStructureId,
+        approvalKindEnumId: STRUCTURE_KIND,
+        recordId: structure.payrollStructureId,
         organizationPartyId: structure.organizationPartyId,
         effectiveDate: new Date(effectiveMs),
         justification: reason,
@@ -1749,13 +1744,13 @@ function publishStructure(p) {
     return {
         payrollStructureId: structure.payrollStructureId,
         revision: structureRevision(structure.payrollStructureId),
-        peopleApprovalId: approval.peopleApprovalId,
+        approvalId: approval.approvalId,
         approvalStatusId: approval.statusId,
         published: false
     }
 }
 // The approved draft lines published from the date asked (from now when that has passed), checked again; the first publish
-// starts the structure; the publisher, the approval's reason and time kept, and the drafters cleared for the next draft.
+// starts the structure; the publisher, the approval's reason and time kept (the next draft's contributors count from it).
 function applyStructurePublication(structure, approval) {
     const now = nowMs()
     let effectiveMs = ms(approval.effectiveDate) ?? now
@@ -1772,8 +1767,7 @@ function applyStructurePublication(structure, approval) {
     const changes = {
         payrollStructureId: structure.payrollStructureId,
         publishedDate: ec.user.nowTimestamp,
-        publishedByUserId: approval.requestedByUserId || null,
-        draftedByUserIds: null
+        publishedByUserId: approval.requestedByUserId || null
     }
     if (structure.statusId !== "PtsPublished")
         Object.assign(changes, {statusId: "PtsPublished", statusId_changeReason: reason, fromDate: new Date(effectiveMs)})

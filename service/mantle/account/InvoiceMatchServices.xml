@@ -413,11 +413,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="DATE_INVALID: The change must start after the row in effect"/></if>
             <if condition="current">
                 <service-call name="update#mantle.account.invoice.InvoiceMatchPolicy" disable-authz="true"
-                        in-map="{invoiceMatchPolicyId:current.invoiceMatchPolicyId, thruDate:fromDate}"/></if>
+                        in-map="{invoiceMatchPolicyId:current.invoiceMatchPolicyId, thruDate:fromDate,
+                            thruDate_changeReason:changeReason}"/></if>
+            <!-- the reason on the row that starts; who started it is createdByUserId, filled on create -->
             <service-call name="create#mantle.account.invoice.InvoiceMatchPolicy" out-map="created" disable-authz="true"
                     in-map="Object.assign({organizationPartyId:organizationPartyId, productId:productId,
-                        productCategoryId:productCategoryId, fromDate:fromDate, changeReason:changeReason,
-                        changedByUserId:ec.user.userId}, values)"/>
+                        productCategoryId:productCategoryId, fromDate:fromDate, changeReason:changeReason}, values)"/>
             <set field="invoiceMatchPolicyId" from="created.invoiceMatchPolicyId"/>
             <set field="changed" from="true"/>
         </actions>
@@ -445,8 +446,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="Number(thruDate) &lt;= Number(row.fromDate)">
                 <return error="true" message="DATE_INVALID: The end must be after the row starts"/></if>
             <service-call name="update#mantle.account.invoice.InvoiceMatchPolicy" disable-authz="true"
-                    in-map="{invoiceMatchPolicyId:invoiceMatchPolicyId, thruDate:thruDate,
-                        changeReason:changeReason || row.changeReason, changedByUserId:ec.user.userId}"/>
+                    in-map="{invoiceMatchPolicyId:invoiceMatchPolicyId, thruDate:thruDate, thruDate_changeReason:changeReason}"/>
         </actions>
     </service>
 </services>

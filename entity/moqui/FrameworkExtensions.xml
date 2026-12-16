@@ -17,7 +17,9 @@ along with this software (see the LICENSE.md file). If not, see
     <extend-entity entity-name="UomConversion" package="moqui.basic">
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <field name="conversionFactor" type="number-float" enable-audit-log="true"/>
+        <!-- a decimal at 12 places (D5, #21): the exchange rates every posting converts at are read exactly as stored, never
+            through a float -->
+        <field name="conversionFactor" type="number-rate" enable-audit-log="true"/>
         <field name="rateSource" type="text-medium" enable-audit-log="update"/>
     </extend-entity>
 

@@ -193,18 +193,19 @@ feature("create a store, shipping options, URL slugs and clone the store", {
 
 feature("delete a product with its variants", {
     when() {
-        // the URL slug made above is a ProductOtherIdentification, which delete#Product does not remove: the product stays
-        call("mantle.product.ProductServices.delete#Product", { productId: baseId })
-        const kept = ec.entity.find("mantle.product.Product").condition("productId", baseId).one()
-        ec.entity.find("mantle.product.ProductOtherIdentification").condition("productId", baseId).deleteAll()
+        // the URL slug made above is one of the product's identifications (isOther Y, one entity since K2), which delete#Product
+        // removes with the others
+        const slugs = ec.entity.find("mantle.product.ProductIdentification").condition({ productId: baseId, isOther: "Y" }).count()
         call("mantle.product.ProductServices.delete#Product", { productId: baseId })
         const left = ec.entity.find("mantle.product.Product").condition("productId", baseId).one()
         const assocs = ec.entity.find("mantle.product.ProductAssoc").condition("productId", baseId).list().length
-        return { kept, left, assocs }
+        const identifications = ec.entity.find("mantle.product.ProductIdentification").condition("productId", baseId).count()
+        return { slugs, left, assocs, identifications }
     },
-    then({ kept, left, assocs }) {
-        kept != null
+    then({ slugs, left, assocs, identifications }) {
+        slugs > 0
         left == null
         assocs == 0
+        identifications == 0
     },
 })

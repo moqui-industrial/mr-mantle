@@ -1,8 +1,9 @@
 // Warranty claims (impl-customer-service P11: CS-WARRANTY, F45, F50, F67; mantle.request.WarrantyServices, Warranty.js): a claim
 // on a delivered serial covered from its ship date plus the product's 12-month warranty term, with its source, and a service
 // agreement covering first; the claim's checks (another customer's serial, a serial of another product, another
-// organization's claim, no permission); an expired claim refused as covered, rejected, or approved as goodwill by a
-// WARRANTY_APPROVE holder who is recorded, a stale or missing revision refused, a manual coverage end needing its reason, a
+// organization's claim, no permission); an expired claim refused as covered, rejected, or decided as goodwill, an exception
+// whose approval (RqkWarrantyException) another WARRANTY_APPROVE holder gives, recorded, the assessor refused but where the
+// organization's ServicePolicy allows their own (a self-approval), and the repair waiting for it; a stale or missing revision refused, a manual coverage end needing its reason, a
 // change of evidence superseding the decision, a chargeable repair needing the customer's consent; a repair linked as an
 // AssetMaintenance with its WepMaintenance task, its completion telling the claim's agent and leaving the case open, and a
 // maintenance no claim links telling no one (the rule's default). Standalone: spec-local organizations, customers, products,
@@ -164,6 +165,7 @@ spec({
         state.admin = user("ADMIN", ["SUPPORT_POLICY_EDIT", "SUPPORT_CASE_EDIT"])
         state.agent = user("AGENT", ["SUPPORT_CASE_EDIT"])
         state.manager = user("MANAGER", ["SUPPORT_CASE_EDIT", "WARRANTY_APPROVE"])
+        state.manager2 = user("MANAGER2", ["SUPPORT_CASE_EDIT", "WARRANTY_APPROVE"])
         state.reader = user("READER", [])
         state.otherAgent = user("OTHER_AGENT", ["SUPPORT_CASE_EDIT"], otherOrg)
         state.queue = run(state.admin, S + "save#ServiceQueue", {
@@ -386,74 +388,151 @@ feature(
     }
 )
 
-feature("an expired claim is rejected or approved as goodwill with its approver; revisions, overrides and charges are checked", {
-    when() {
-        const requestId = (state.oldClaim = claim(state.agent, {
-            requestName: "Old thermostat failed",
-            serialNumber: state.old.serialNumber
-        }).requestId)
-        const found = coverage(state.agent, requestId)
-        const refused = {
-            noRevision: code(
-                run(state.agent, W + "decide#WarrantyClaim", {requestId, decisionEnumId: "WdRejected", reason: "x"})
-            ),
-            stale: code(decide(state.agent, requestId, {claimRevision: 9, decisionEnumId: "WdRejected", reason: "x"})),
-            covered: code(decide(state.agent, requestId, {decisionEnumId: "WdCovered"})),
-            agentGoodwill: code(decide(state.agent, requestId, {decisionEnumId: "WdGoodwill", reason: "A loyal customer"})),
-            overrideNoReason: code(
-                decide(state.manager, requestId, {
-                    decisionEnumId: "WdCovered",
-                    overrideCoverageEndDate: new Date(nowMs() + dayMs)
-                })
-            ),
-            agentOverride: code(
+feature(
+    "an expired claim is rejected, or its goodwill approved by another approver (the assessor only by policy); revisions, overrides and charges are checked",
+    {
+        when() {
+            const requestId = (state.oldClaim = claim(state.agent, {
+                requestName: "Old thermostat failed",
+                serialNumber: state.old.serialNumber
+            }).requestId)
+            const found = coverage(state.agent, requestId)
+            const refused = {
+                noRevision: code(
+                    run(state.agent, W + "decide#WarrantyClaim", {requestId, decisionEnumId: "WdRejected", reason: "x"})
+                ),
+                stale: code(decide(state.agent, requestId, {claimRevision: 9, decisionEnumId: "WdRejected", reason: "x"})),
+                covered: code(decide(state.agent, requestId, {decisionEnumId: "WdCovered"})),
+                overrideNoReason: code(
+                    decide(state.manager, requestId, {
+                        decisionEnumId: "WdCovered",
+                        overrideCoverageEndDate: new Date(nowMs() + dayMs)
+                    })
+                ),
+                chargeOnCovered: code(
+                    decide(state.manager, requestId, {
+                        decisionEnumId: "WdGoodwill",
+                        reason: "x",
+                        chargeEstimate: 10,
+                        chargeCurrencyUomId: "USD"
+                    })
+                )
+            }
+            // the agent's goodwill and override are exceptions asked of an approver, which the agent does not give
+            const exceptionOf = decided => ({error: decided.error, state: decided.state, exceptionState: decided.exceptionState})
+            const decideException = (username, fields = {}) =>
+                run(
+                    username,
+                    W + "decide#WarrantyException",
+                    Object.assign({requestId, claimRevision: revisionOf(requestId)}, fields)
+                )
+            const agentGoodwill = exceptionOf(
+                decide(state.agent, requestId, {decisionEnumId: "WdGoodwill", reason: "A loyal customer"})
+            )
+            const agentOverride = exceptionOf(
                 decide(state.agent, requestId, {
                     decisionEnumId: "WdCovered",
                     overrideCoverageEndDate: new Date(nowMs() + dayMs),
                     overrideReason: "Shipped late"
                 })
-            ),
-            chargeOnCovered: code(
-                decide(state.manager, requestId, {
-                    decisionEnumId: "WdGoodwill",
-                    reason: "x",
-                    chargeEstimate: 10,
-                    chargeCurrencyUomId: "USD"
-                })
             )
-        }
-        const rejected = decide(state.agent, requestId, {decisionEnumId: "WdRejected", reason: "The warranty ended a year ago"})
-        const rejectedState = run(state.agent, W + "get#WarrantyClaim", {requestId}).claim?.state
-        const workOnRejected = code(run(state.agent, W + "link#WarrantyWork", {requestId, comments: "Replace the sensor"}))
-        const goodwill = decide(state.manager, requestId, {decisionEnumId: "WdGoodwill", reason: "A loyal customer, one-off"})
-        const read = run(state.agent, W + "get#WarrantyClaim", {requestId})
-        const decisions = rows("mantle.request.support.WarrantyDecision", {requestId})
-        // a change of evidence moves the revision: the goodwill no longer counts
-        const changed = claim(state.agent, {requestId, faultText: "Display blank after a power cut"})
-        const afterChange = run(state.agent, W + "get#WarrantyClaim", {requestId})
-        // a decision at the earlier revision is refused; one after the evidence changed (a serial still covered) sees it
-        const staleAfterChange = code(
-            decide(state.agent, requestId, {claimRevision: 1, decisionEnumId: "WdRejected", reason: "x"})
-        )
-        const switched = claim(state.agent, {requestId, assetId: state.recent.assetId})
-        const coveredNow = decide(state.agent, requestId, {decisionEnumId: "WdCovered"})
-        // a chargeable repair: the estimate, then the consent before the repair
-        const charged = decide(state.agent, requestId, {
-            decisionEnumId: "WdRejected",
-            reason: "Out of warranty: repair at cost",
-            chargeEstimate: 45,
-            chargeCurrencyUomId: "USD"
-        })
-        const noConsent = code(run(state.agent, W + "link#WarrantyWork", {requestId, comments: "Replace the display"}))
-        return {
+            const agentApproves = code(decideException(state.agent))
+            const rejected = decide(state.agent, requestId, {
+                decisionEnumId: "WdRejected",
+                reason: "The warranty ended a year ago"
+            })
+            const rejectedState = run(state.agent, W + "get#WarrantyClaim", {requestId}).claim?.state
+            const workOnRejected = code(run(state.agent, W + "link#WarrantyWork", {requestId, comments: "Replace the sensor"}))
+            // the manager's goodwill waits for another approver: the repair waits, the manager's own approval is refused
+            const goodwill = decide(state.manager, requestId, {decisionEnumId: "WdGoodwill", reason: "A loyal customer, one-off"})
+            const pending = run(state.agent, W + "get#WarrantyClaim", {requestId})
+            const workPending = code(run(state.agent, W + "link#WarrantyWork", {requestId, comments: "Replace the sensor"}))
+            const ownApproval = code(decideException(state.manager))
+            const approvedException = decideException(state.manager2)
+            const read = run(state.agent, W + "get#WarrantyClaim", {requestId})
+            const decisions = rows("mantle.request.support.WarrantyDecision", {requestId})
+            // the organization's policy allows an assessor's own: approved at once, a self-approval; the earlier approval voided
+            const servicePolicy = rows("mantle.request.support.ServicePolicy", {organizationPartyId: org}).find(
+                row => !row.thruDate
+            )
+            call("update#mantle.request.support.ServicePolicy", {
+                servicePolicyId: servicePolicy.servicePolicyId,
+                warrantyExceptionSelfApproval: "Y"
+            })
+            const selfGoodwill = decide(state.manager, requestId, {
+                decisionEnumId: "WdGoodwill",
+                reason: "A loyal customer, again"
+            })
+            const selfRead = run(state.agent, W + "get#WarrantyClaim", {requestId})
+            const voided = one("mantle.approval.Approval", {approvalId: approvedException.approvalId}).statusId
+            call("update#mantle.request.support.ServicePolicy", {
+                servicePolicyId: servicePolicy.servicePolicyId,
+                warrantyExceptionSelfApproval: "N"
+            })
+            // a change of evidence moves the revision: the goodwill no longer counts
+            const changed = claim(state.agent, {requestId, faultText: "Display blank after a power cut"})
+            const afterChange = run(state.agent, W + "get#WarrantyClaim", {requestId})
+            // a decision at the earlier revision is refused; one after the evidence changed (a serial still covered) sees it
+            const staleAfterChange = code(
+                decide(state.agent, requestId, {claimRevision: 1, decisionEnumId: "WdRejected", reason: "x"})
+            )
+            const switched = claim(state.agent, {requestId, assetId: state.recent.assetId})
+            const coveredNow = decide(state.agent, requestId, {decisionEnumId: "WdCovered"})
+            // a chargeable repair: the estimate, then the consent before the repair
+            const charged = decide(state.agent, requestId, {
+                decisionEnumId: "WdRejected",
+                reason: "Out of warranty: repair at cost",
+                chargeEstimate: 45,
+                chargeCurrencyUomId: "USD"
+            })
+            const noConsent = code(run(state.agent, W + "link#WarrantyWork", {requestId, comments: "Replace the display"}))
+            return {
+                found,
+                refused,
+                rejected,
+                rejectedState,
+                workOnRejected,
+                agentGoodwill,
+                agentOverride,
+                agentApproves,
+                goodwill,
+                pending,
+                workPending,
+                ownApproval,
+                approvedException,
+                read,
+                decisions,
+                selfGoodwill,
+                selfRead,
+                voided,
+                changed,
+                afterChange,
+                staleAfterChange,
+                switched,
+                coveredNow,
+                charged,
+                noConsent
+            }
+        },
+        then({
             found,
             refused,
             rejected,
             rejectedState,
             workOnRejected,
+            agentGoodwill,
+            agentOverride,
+            agentApproves,
             goodwill,
+            pending,
+            workPending,
+            ownApproval,
+            approvedException,
             read,
             decisions,
+            selfGoodwill,
+            selfRead,
+            voided,
             changed,
             afterChange,
             staleAfterChange,
@@ -461,54 +540,45 @@ feature("an expired claim is rejected or approved as goodwill with its approver;
             coveredNow,
             charged,
             noConsent
+        }) {
+            found.basisEnumId == "WcbProductWarranty"
+            found.covered == false
+            found.coverageEndText == plusMonths(state.old.shipMs, 12)
+            refused.noRevision == "REVISION_REQUIRED"
+            refused.stale == "STALE_REVISION"
+            refused.covered == "NOT_COVERED"
+            refused.overrideNoReason == "OVERRIDE_REASON_REQUIRED"
+            refused.chargeOnCovered == "CHARGE_NOT_ALLOWED"
+            agentGoodwill.error == "" && agentGoodwill.state == "exceptionPending" && agentGoodwill.exceptionState == "pending"
+            agentOverride.error == "" && agentOverride.state == "exceptionPending"
+            agentApproves == "PERMISSION_DENIED"
+            rejected.error == ""
+            rejectedState == "rejected"
+            workOnRejected == "NOT_APPROVED"
+            goodwill.error == "" && goodwill.exceptionState == "pending"
+            pending.claim.state == "exceptionPending" && pending.actions.linkWork == false
+            workPending == "EXCEPTION_NOT_APPROVED"
+            ownApproval == "SELF_APPROVAL"
+            approvedException.error == "" && approvedException.complete == true
+            read.currentDecision.decisionEnumId == "WdGoodwill"
+            read.currentDecision.approverName == "Warranty MANAGER2 Spec"
+            read.claim.state == "approved"
+            decisions.length == 4
+            decisions.filter(row => row.supersededDate).length == 3
+            selfGoodwill.error == "" && selfGoodwill.exceptionState == "approved" && selfGoodwill.state == "approved"
+            selfRead.currentDecision.exceptionStateText.includes("self-approval") && selfRead.claim.state == "approved"
+            voided == "ApvVoided"
+            changed.claimRevision == 2
+            afterChange.currentDecision == null
+            afterChange.claim.state == "assessment"
+            staleAfterChange == "STALE_REVISION"
+            switched.claimRevision == 3
+            coveredNow.error == ""
+            charged.error == ""
+            noConsent == "CONSENT_REQUIRED"
         }
-    },
-    then({
-        found,
-        refused,
-        rejected,
-        rejectedState,
-        workOnRejected,
-        goodwill,
-        read,
-        decisions,
-        changed,
-        afterChange,
-        staleAfterChange,
-        switched,
-        coveredNow,
-        charged,
-        noConsent
-    }) {
-        found.basisEnumId == "WcbProductWarranty"
-        found.covered == false
-        found.coverageEndText == plusMonths(state.old.shipMs, 12)
-        refused.noRevision == "REVISION_REQUIRED"
-        refused.stale == "STALE_REVISION"
-        refused.covered == "NOT_COVERED"
-        refused.agentGoodwill == "PERMISSION_DENIED"
-        refused.overrideNoReason == "OVERRIDE_REASON_REQUIRED"
-        refused.agentOverride == "PERMISSION_DENIED"
-        refused.chargeOnCovered == "CHARGE_NOT_ALLOWED"
-        rejected.error == ""
-        rejectedState == "rejected"
-        workOnRejected == "NOT_APPROVED"
-        goodwill.error == ""
-        read.currentDecision.decisionEnumId == "WdGoodwill"
-        read.currentDecision.approverName == "Warranty MANAGER Spec"
-        read.claim.state == "approved"
-        decisions.length == 2
-        decisions.filter(row => row.supersededDate).length == 1
-        changed.claimRevision == 2
-        afterChange.currentDecision == null
-        afterChange.claim.state == "assessment"
-        staleAfterChange == "STALE_REVISION"
-        switched.claimRevision == 3
-        coveredNow.error == ""
-        charged.error == ""
-        noConsent == "CONSENT_REQUIRED"
     }
-})
+)
 
 feature("a repair is an AssetMaintenance with its task; finishing it tells the agent and leaves the case open", {
     when() {

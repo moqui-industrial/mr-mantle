@@ -358,13 +358,13 @@ feature("the estimate sent for approval is emailed to the client approver with t
         return { sent, toOrg, emails }
     },
     then({ sent, toOrg, emails }) {
-        sent.workEffortApprovalId != null
+        sent.approvalId != null
         sent.emailedAddressList == ["cl.cleo@example.com"]
         emails.length == 1
         emails[0].to == "cl.cleo@example.com"
         emails[0].subject.includes("Estimate of Client project CLP1")
         emails[0].body.includes("Our estimate, for your approval")
-        toOrg.workEffortApprovalId != null
+        toOrg.approvalId != null
         toOrg.emailedAddressList == []
     },
 })

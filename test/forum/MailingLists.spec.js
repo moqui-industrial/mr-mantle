@@ -277,7 +277,7 @@ feature("an invitation to a list subscribes when it is redeemed, and nobody with
             operationId: "mls-invite-2"
         })
         const subscribed = () =>
-            list("mantle.forum.ForumDeliveryPreference", {siteId: SITE, scopeType: "category", scopeId: ids.list}).map(
+            list("mantle.forum.ForumPreference", {siteId: SITE, scopeType: "category", scopeId: ids.list}).map(
                 row => row.partyId + " " + row.emailMode
             )
         const before = subscribed()
@@ -750,15 +750,19 @@ feature("a reply to a list's message, by its reply address or by In-Reply-To, is
             state: "done",
             createdAt: ec.user.nowTimestamp
         }).outboxId
-        lib.make("mantle.forum.ForumDelivery", {
-            outboxId,
+        // the ledger's delivery of it (decision R11: the forum's email is a MessageDelivery of its outbox)
+        lib.make("mantle.party.MessageDelivery", {
+            eventKey: "forum:" + outboxId,
+            sourceEnumId: "MdsrcForumNotice",
+            recipientPartyId: "MLS_MEMBER",
+            channelEnumId: "MdcEmail",
+            templateKey: "MLS_NOTICE",
             siteId: SITE,
-            partyId: "MLS_MEMBER",
-            channel: "email",
-            state: "sent",
-            attempts: 1,
-            revision: 1,
-            providerId: "<mls-notice-1@mls.test>"
+            recordEntityName: "mantle.forum.ForumOutbox",
+            recordId: outboxId,
+            stateEnumId: "MdsSent",
+            attemptCount: 1,
+            providerMessageId: "<mls-notice-1@mls.test>"
         })
         lib.settled(SITE, "MLS_MEMBER")
         const byReference = sent(to, "Re: Replies by mail", "MLS-REPLY-REFERENCE", {"in-reply-to": "<mls-notice-1@mls.test>"})

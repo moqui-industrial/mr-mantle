@@ -33,7 +33,7 @@ const AGREEMENT = "mantle.party.agreement.Agreement",
     RELEASE = "mantle.party.agreement.AgreementRelease",
     files = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js"),
     PRICE = "mantle.product.ProductPrice",
-    DECISION = "mantle.order.purchase.PurchaseApprovalDecision",
+    DECISION = "mantle.approval.ApprovalDecision",
     ORDER = "mantle.order.OrderHeader",
     ORDER_ITEM = "mantle.order.OrderItem"
 const editableStatuses = ["AgmStDraft", "AgmStActive"]
@@ -230,19 +230,18 @@ const noticed = agreementId =>
         recordEntityName: AGREEMENT,
         recordId: agreementId
     }).count() > 0
-// A key-field change: the revision counted once, the earlier revisions' decisions superseded, and an active agreement (its
-// change needs approval) or one sent for approval sent to its approvers at the new revision.
+// A key-field change: the revision counted once, the earlier revision's request superseded (an approval of it voided), and an
+// active agreement (its change needs approval) or one sent for approval sent to its approvers at the new revision.
 function countRevision(pa, reason) {
     const agreement = one(AGREEMENT, {agreementId: pa.agreementId})
     const revision = revisionOf(agreement) + 1
     withReason(["agreementRevision"], reason, () =>
         call("update#" + AGREEMENT, {agreementId: pa.agreementId, agreementRevision: revision, revisionDate: now()})
     )
-    const decisions = rows(DECISION, {sourceEntityName: AGREEMENT, sourceId: pa.agreementId}).filter(row => !row.supersededDate)
-    for (const row of decisions.filter(decision => Number(decision.sourceRevision) < revision))
-        call("update#" + DECISION, {purchaseApprovalDecisionId: row.purchaseApprovalDecisionId, supersededDate: now()})
-    if (!pa.template && (agreement.statusId === "AgmStActive" || decisions.length || noticed(pa.agreementId)))
-        approvals().notify(agreementSource(purchaseAgreement(pa.agreementId)))
+    const asked = find("mantle.approval.Approval", {approvalKindEnumId: "PasAgreement", recordId: pa.agreementId}).count() > 0
+    const source = agreementSource(agreementRow(pa.agreementId))
+    if (asked) approvals().supersede(source, "Revision " + revision)
+    if (!pa.template && (agreement.statusId === "AgmStActive" || asked || noticed(pa.agreementId))) approvals().notify(source)
     return revision
 }
 
@@ -286,7 +285,7 @@ function agreementSource(pa) {
     return {
         sourceEntityName: AGREEMENT,
         sourceId: pa.agreementId,
-        sourceTypeEnumId: "PasOrder",
+        sourceTypeEnumId: "PasAgreement",
         organizationPartyId: pa.organizationPartyId,
         supplierPartyId: pa.supplierPartyId,
         amount,
@@ -296,19 +295,9 @@ function agreementSource(pa) {
         revision,
         statusId: agreement.statusId,
         label: "purchase agreement " + pa.agreementId,
-        submittedBy: userId => revisionAuthors(pa.agreementId, revision).includes(userId),
-        title: state =>
-            "Approve purchase agreement " +
-            pa.agreementId +
-            " revision " +
-            revision +
-            " from " +
-            partyName(pa.supplierPartyId) +
-            ", " +
-            money(amount, agreement.currencyUomId) +
-            " (" +
-            (state.current ? approvals().stepText(state, state.current) : "") +
-            ")"
+        sourceText: "purchase agreement " + pa.agreementId,
+        authors: () => revisionAuthors(pa.agreementId, revision),
+        submittedBy: userId => revisionAuthors(pa.agreementId, revision).includes(userId)
     }
 }
 // Whether the agreement waits for an approval: a draft, or an active agreement whose revision is not the approved one.
@@ -963,7 +952,7 @@ function submit(p) {
             "POLICY_MISSING",
             "No approval policy of " + partyName(pa.organizationPartyId) + " covers agreement " + pa.agreementId
         )
-    const sent = approvals().notify(source, state)
+    const sent = approvals().notify(source)
     return {
         agreementId: pa.agreementId,
         agreementRevision: source.revision,
@@ -1008,46 +997,28 @@ function decide(p) {
         if (checked.result === "STOP") denied(checked.reasonCode, checked.message)
         if (checked.result === "WARN") ec.message.addMessage(checked.message, "warning")
     }
-    const {row: policyRow} = policy.effective(pa.organizationPartyId)
-    const step = state.current
-    const created = call("create#" + DECISION, {
-        sourceEntityName: AGREEMENT,
-        sourceId: pa.agreementId,
-        sourceRevision: revision,
-        organizationPartyId: pa.organizationPartyId,
-        decisionEnumId: decision === "approve" ? "PadApproved" : "PadRefused",
-        decisionDate: ec.user.nowTimestamp,
-        decidedByUserId: ec.user.userId,
-        decidedByPartyId: partyId,
-        reason,
-        policyFromDate: policyRow ? policyRow.fromDate : null,
-        approvalPolicyId: step?.purchaseApprovalPolicyId || null,
-        stepSeqId: step ? String(step.sequenceNum) : null,
-        operationKey: operation?.operationKey || null
-    })
+    // the decision of the step waiting through the one approval model (its buying policy row beside it)
+    const decided = approvals().decideSource(source, decision, reason)
     const answer = {
         agreementId: pa.agreementId,
         agreementRevision: revision,
-        purchaseApprovalDecisionId: created.purchaseApprovalDecisionId,
+        approvalDecisionId: decided.approvalDecisionId,
         pendingStepText: null,
         agreementContentId: null
     }
-    if (decision === "refuse") approvals().clearNotices(source)
-    else {
+    if (decision !== "refuse") {
         const after = approvals().progress(source)
-        if (!after.complete) {
-            answer.pendingStepText = approvals().stepText(after, after.current)
-            approvals().notify(source, after)
+        if (!decided.complete) {
+            answer.pendingStepText = after.current ? approvals().stepText(after, after.current) : null
         } else {
             const changes = {agreementId: pa.agreementId, approvedRevision: revision, approvedDate: ec.user.nowTimestamp}
             if (pa.agreement.statusId === "AgmStDraft") changes.statusId = "AgmStActive"
             call("update#" + AGREEMENT, changes)
             answer.agreementContentId = storeApprovedPdf(pa.agreementId, revision)
-            approvals().clearNotices(source)
         }
     }
     answer.statusId = one(AGREEMENT, {agreementId: pa.agreementId}).statusId
-    if (operation) lib.complete(operation, DECISION, created.purchaseApprovalDecisionId, answer)
+    if (operation) lib.complete(operation, DECISION, decided.approvalDecisionId, answer)
     return Object.assign(answer, {alreadyApplied: false})
 }
 // The approved revision's PDF, stored once as the agreement's content (AcntApprovedVersion). Answers its id.

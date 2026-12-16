@@ -1,33 +1,60 @@
-// Purchase approval policies and their steps (design-purchasing ApprovalPolicies, Approvals, Supplier360; impl-purchasing
-// P4, §2, F23): the effective-dated PurchaseApprovalPolicy rows of an organization and source type (store, with the
-// ambiguous band and the band with no eligible approver refused), the steps a source's amount, currency, category and
-// facility select (the most specific rows; with no row in effect the no-policy rule, one step by a purchase approver), each
-// step's progress at the source's revision (its approvals, quorum and expiry), who may decide it (the approver named, the
-// group, self-approval, separation from an earlier step), the PurchaseOrderApproval and PurchaseSupplierApproval messages to
-// the approvers of the step waiting, a superseded revision's decisions and their resubmission, the approval preview with the
+// Purchase approvals over the one approval model (mantle.approval; plans/Data-Model-Review.md M5; design-purchasing
+// ApprovalPolicies, Approvals, Supplier360; impl-purchasing P4, §2, F23): Purchasing's adapter of the engine
+// (mantle/approval/Approvals.js) and its hook (answer#ApprovalKind). Five kinds, one per source: a purchase order (PasOrder),
+// a purchase agreement (PasAgreement), a purchase request (PasRequest), an award of an RFQ's quotes (PasAward, on the RFQ) and
+// a supplier (PasSupplier, on its SupplierProfile row in effect). An organization's rules are ApprovalPolicy rows of a kind
+// with their PurchaseApprovalRule (store, with the ambiguous band and the band with no eligible approver refused): the steps
+// of the most specific rules a source's amount, currency, category and facility fit, by sequence; with no rule in effect the
+// kind's default step, one purchase approver (the no-policy rule); rules in effect none of which fits are a missing policy.
+// A source is asked for when it is submitted (placed, filed, sent for approval) as the record itself (no requester): who
+// entered, placed, filed, submitted or revised it are the hook's contributors of each step, who do not decide it unless the
+// step allows self-approval (its own setting, else the buying policy's). The engine sends the step waiting to its approvers
+// on the kind's topic, supersedes a request a revision leaves behind and voids an approval it changed; a decision is checked
+// here first (the step's named approver or group, self-approval, a second approval of one step, separation) for Purchasing's
+// own refusals, then by the engine, and its buying policy row is its PurchaseApprovalFact. Also the approval preview with the
 // budget check, the supplier's onboarding (submit, decide, suspend) and the topics' approve and refuse handlers.
-// PurchaseOrders.js decides a purchase order with these.
+// PurchaseOrders.js, PurchaseRequests.js, PurchaseAgreements.js and Awards.js decide their sources with these.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const policyModule = ec.resource.script("component://mr-mantle/service/mantle/order/PurchasePolicy.js")
+const engine = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
 const orders = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
+const requests = () => ec.resource.script("component://mr-mantle/service/mantle/request/PurchaseRequests.js")
+const awards = () => ec.resource.script("component://mr-mantle/service/mantle/order/Awards.js")
 const {find, one, oneWith, rows, call, denied, access, ms} = lib
 
-const POLICY = "mantle.order.purchase.PurchaseApprovalPolicy",
-    DECISION = "mantle.order.purchase.PurchaseApprovalDecision",
+const POLICY = "mantle.approval.ApprovalPolicy",
+    RULE = "mantle.order.purchase.PurchaseApprovalRule",
+    FACT = "mantle.order.purchase.PurchaseApprovalFact",
+    APPROVAL = "mantle.approval.Approval",
+    DECISION = "mantle.approval.ApprovalDecision",
     ORDER = "mantle.order.OrderHeader",
     ITEM = "mantle.order.OrderItem",
     PARTY = "mantle.party.Party",
     PROFILE = "mantle.party.supplier.SupplierProfile",
     REQUEST = "mantle.request.Request"
-// each source's topic and policy source type; P10 adds requests (PurchaseRequests.js requestSource); P12's award is the RFQ
-// (a Request) with its own topic and type (Awards.js awardSource: source.topic, PasAward)
-const topics = {[ORDER]: "PurchaseOrderApproval", [PARTY]: "PurchaseSupplierApproval", [REQUEST]: "PurchaseRequestApproval"}
-// P13: a purchase agreement is approved as a purchase order is, on its topic (§4; PurchaseAgreements.js)
+// P13: a purchase agreement is approved as a purchase order is, on its topic (§4; PurchaseAgreements.js), under its own kind
 const AGREEMENT = "mantle.party.agreement.Agreement"
 const agreements = () => ec.resource.script("component://mr-mantle/service/mantle/party/PurchaseAgreements.js")
-topics[AGREEMENT] = "PurchaseOrderApproval"
-const sourceTypes = {[ORDER]: "PasOrder", [PARTY]: "PasSupplier", [REQUEST]: "PasRequest"}
+// Purchasing's kinds of approval and the entity of each one's record
+const kinds = ["PasOrder", "PasAgreement", "PasRequest", "PasAward", "PasSupplier"]
+// the kind whose rules a kind takes where the organization has none of its own: an agreement is approved as an order is
+const ruleKinds = {PasAgreement: "PasOrder"}
+const recordEntities = {
+    PasOrder: ORDER,
+    PasAgreement: AGREEMENT,
+    PasRequest: REQUEST,
+    PasAward: REQUEST,
+    PasSupplier: PROFILE
+}
+const topics = {
+    PasOrder: "PurchaseOrderApproval",
+    PasAgreement: "PurchaseOrderApproval",
+    PasRequest: "PurchaseRequestApproval",
+    PasAward: "PurchaseAwardApproval",
+    PasSupplier: "PurchaseSupplierApproval"
+}
+// a store#PurchaseApprovalPolicy row's fields: the rule's (ApprovalPolicy) and its match facts (PurchaseApprovalRule)
 const policyFields = [
     "organizationPartyId",
     "sourceTypeEnumId",
@@ -45,7 +72,7 @@ const policyFields = [
     "expiryDays",
     "description"
 ]
-const dayMs = 24 * 60 * 60 * 1000
+const ruleFields = ["productCategoryId", "facilityId"]
 const blank = value => value == null || String(value).trim() === ""
 const text = value => (blank(value) ? null : String(value).trim())
 const dec = value => toDecimal(value ?? 0)
@@ -55,6 +82,7 @@ const userName = userId => (userId ? one("moqui.security.UserAccount", {userId})
 const quorumOf = step => Math.max(1, Number(step.quorum || 1))
 const money = (value, currencyUomId) =>
     value == null ? "" : currencyUomId ? ec.l10n.formatCurrency(lib.money(value, currencyUomId), currencyUomId) : String(value)
+const unique = values => [...new Set(values.filter(Boolean))]
 
 function requirePermission(...permissions) {
     if (!permissions.some(permission => access.has(permission)))
@@ -71,20 +99,18 @@ function requireOrganization(organizationPartyId) {
 }
 
 // ===== approvers =====
-// The users who may approve in an organization: active members of a group holding PURCHASE_APPROVE whose party is an agent,
-// employee or member of the organization, not disabled.
+// The users who may approve in an organization: active members of a group holding PURCHASE_APPROVE whose party is an agent
+// or employee of the organization (its staff, as the engine reads it), not disabled.
 function approvers(organizationPartyId) {
     const groupIds = rows("moqui.security.UserGroupPermission", {userPermissionId: "PURCHASE_APPROVE"})
         .filter(row => lib.active(row))
         .map(row => row.userGroupId)
     if (!groupIds.length) return []
-    const userIds = [
-        ...new Set(
-            Array.from(find("moqui.security.UserGroupMember").condition("userGroupId", "in", groupIds).list())
-                .filter(row => lib.active(row))
-                .map(row => row.userId)
-        )
-    ]
+    const userIds = unique(
+        Array.from(find("moqui.security.UserGroupMember").condition("userGroupId", "in", groupIds).list())
+            .filter(row => lib.active(row))
+            .map(row => row.userId)
+    )
     if (!userIds.length) return []
     const accounts = Array.from(find("moqui.security.UserAccount").condition("userId", "in", userIds).list()).filter(
         row => row.partyId && row.disabled !== "Y"
@@ -93,7 +119,7 @@ function approvers(organizationPartyId) {
     const members = new Set(
         Array.from(
             find("mantle.party.PartyRelationship", {toPartyId: organizationPartyId})
-                .condition("relationshipTypeEnumId", "in", ["PrtAgent", "PrtEmployee", "PrtMember"])
+                .condition("relationshipTypeEnumId", "in", ["PrtAgent", "PrtEmployee"])
                 .condition(
                     "fromPartyId",
                     "in",
@@ -122,91 +148,215 @@ function approverText(step) {
         return one("moqui.security.UserGroup", {userGroupId: step.approverUserGroupId})?.description || step.approverUserGroupId
     return "A purchase approver"
 }
+// A rule's step role: the user it names, else the group, else any purchase approver on the organization's staff.
+const roleOf = values => (values.approverUserId ? "AprUser" : values.approverUserGroupId ? "AprGroup" : "AprPermission")
+// The users of a party's enabled accounts.
+function usersOfParty(partyId) {
+    if (!partyId) return []
+    return rows("moqui.security.UserAccount", {partyId})
+        .filter(row => row.disabled !== "Y")
+        .map(row => row.userId)
+}
 
-// ===== policies and steps =====
-// A step with an amount band (a lower amount above zero or an upper amount) compares amounts: it names its currency and fits
-// only a source in it (no conversion); a step for any amount fits any currency.
+// ===== rules and steps =====
+// A rule with an amount band (a lower amount above zero or an upper amount) compares amounts: it names its currency and fits
+// only a source in it (no conversion); a rule for any amount fits any currency.
 const bounded = row => dec(row.fromAmount).compare(0) > 0 || row.thruAmount != null
 const inBand = (row, amount) =>
     amount.compare(dec(row.fromAmount)) >= 0 && (row.thruAmount == null || amount.compare(dec(row.thruAmount)) < 0)
-const rank = row => (row.productCategoryId ? 2 : 0) + (row.facilityId ? 1 : 0)
+const rank = rule => (rule?.productCategoryId ? 2 : 0) + (rule?.facilityId ? 1 : 0)
+// Whether a rule's match facts (its PurchaseApprovalRule) fit a source's facility and categories.
+const factsFit = (rule, source) =>
+    (!rule?.facilityId || rule.facilityId === source.facilityId) &&
+    (!rule?.productCategoryId || (source.categoryIds || []).includes(rule.productCategoryId))
+const ruleOf = approvalPolicyId => (approvalPolicyId ? one(RULE, {approvalPolicyId}) : null)
+// A rule row with its match facts, as Purchasing's screens and checks read it.
+function ruleView(row) {
+    const rule = ruleOf(row.approvalPolicyId)
+    return Object.assign(lib.map(row), {
+        sourceTypeEnumId: row.approvalKindEnumId,
+        productCategoryId: rule?.productCategoryId || null,
+        facilityId: rule?.facilityId || null
+    })
+}
+// The rule rows of an organization and kind in effect at a time, with their match facts.
+const rulesInEffect = (organizationPartyId, kind, at = now()) =>
+    rows(POLICY, {organizationPartyId, approvalKindEnumId: kind})
+        .filter(row => row.approverRoleEnumId !== "AprFallback" && lib.active(row, at))
+        .map(ruleView)
 // The no-policy rule's one step (design ApprovalPolicies, R-PUR-14): any purchase approver, self-approval by the buying policy.
-const noPolicyStep = {purchaseApprovalPolicyId: null, sequenceNum: 1, quorum: 1, noPolicy: true}
-// The steps of a source: {source} with organizationPartyId, sourceTypeEnumId, amount, currencyUomId, facilityId and
-// categoryIds. The rows in effect of the organization and source type that fit it, of the most specific rank (facility and
-// category, category, facility, the organization's), by sequence; none in effect is the no-policy rule; rows in effect
-// none of which fits is a missing policy (no monetary approval outside configured policy, design §18).
+const noPolicyStep = {approvalPolicyId: null, sequenceNum: 1, quorum: 1, noPolicy: true}
+// The steps of an amount with no record (a preview of an amount): {source} with organizationPartyId, sourceTypeEnumId,
+// amount, currencyUomId, facilityId and categoryIds. The rows in effect of the organization and kind that fit it, of the most
+// specific rank (facility and category, category, facility, the organization's), by sequence; none in effect is the
+// no-policy rule (an award's: no approval); rows in effect none of which fits is a missing policy (no monetary approval
+// outside configured policy, design §18). The same choice the engine makes with the hook's facts for a record.
 function stepsFor(source, at = now()) {
-    const all = rows(POLICY, {
-        organizationPartyId: source.organizationPartyId,
-        sourceTypeEnumId: source.sourceTypeEnumId
-    }).filter(row => lib.active(row, at))
-    if (!all.length) return {noPolicy: true, missing: false, steps: [noPolicyStep]}
+    let all = rulesInEffect(source.organizationPartyId, source.sourceTypeEnumId, at)
+    // an organization with no agreement rule approves an agreement as it approves a purchase order (the kind's ruleKindEnumId)
+    if (!all.length && ruleKinds[source.sourceTypeEnumId])
+        all = rulesInEffect(source.organizationPartyId, ruleKinds[source.sourceTypeEnumId], at)
+    if (!all.length)
+        return source.sourceTypeEnumId === "PasAward"
+            ? {noPolicy: false, missing: true, steps: []}
+            : {noPolicy: true, missing: false, steps: [noPolicyStep]}
     const amount = dec(source.amount)
     const fits = all.filter(
         row =>
             (row.currencyUomId ? row.currencyUomId === source.currencyUomId : !bounded(row)) &&
-            (!row.facilityId || row.facilityId === source.facilityId) &&
-            (!row.productCategoryId || (source.categoryIds || []).includes(row.productCategoryId)) &&
+            factsFit(row, source) &&
             inBand(row, amount)
     )
     if (!fits.length) return {noPolicy: false, missing: true, steps: []}
     const top = Math.max(...fits.map(rank))
     const steps = fits
         .filter(row => rank(row) === top)
-        .map(row => lib.map(row))
         .sort(
             (a, b) =>
                 Number(a.sequenceNum || 0) - Number(b.sequenceNum || 0) ||
-                String(a.purchaseApprovalPolicyId).localeCompare(String(b.purchaseApprovalPolicyId))
+                String(a.approvalPolicyId).localeCompare(String(b.approvalPolicyId))
         )
     return {noPolicy: false, missing: false, steps}
 }
-// The decisions of a source's revision that count: not superseded.
-function decisionsOf(source) {
-    return rows(DECISION, {
-        sourceEntityName: source.sourceEntityName,
-        sourceId: source.sourceId,
-        sourceRevision: source.revision
-    }).filter(row => !row.supersededDate)
+
+// ===== a source on the engine =====
+// A source's kind, the id of its record (a supplier's SupplierProfile row in effect) and its revision as the request binds it.
+const kindOf = source => source.sourceTypeEnumId
+const recordIdOf = source =>
+    source.sourceTypeEnumId === "PasSupplier" ? source.profile?.supplierProfileId || null : source.sourceId || null
+const revisionTextOf = source => String(source.revision ?? "")
+// The latest request of a source's record of its kind and organization at the source's revision now, or null.
+function approvalOf(source) {
+    const recordId = recordIdOf(source)
+    if (!recordId) return null
+    const latest = Array.from(
+        find(APPROVAL, {
+            approvalKindEnumId: kindOf(source),
+            recordEntityName: recordEntities[kindOf(source)],
+            recordId,
+            organizationPartyId: source.organizationPartyId
+        })
+            .orderBy(["-requestedDate", "-approvalId"])
+            .limit(1)
+            .list()
+    )[0]
+    return latest && latest.recordRevision === revisionTextOf(source) && factsMatch(latest, source) ? latest : null
 }
-// A source's approval at its revision: each step with the users whose approval counts (not expired), done when they reach
-// its quorum; the current step (the first not done); complete when every step is; refused when a decision refused it.
-function progress(source, at = now()) {
-    const plan = stepsFor(source, at)
-    const decisions = decisionsOf(source)
-    const steps = plan.steps.map(step => {
-        const approvals = decisions.filter(
-            row =>
-                row.decisionEnumId === "PadApproved" &&
-                (row.approvalPolicyId || null) === (step.purchaseApprovalPolicyId || null) &&
-                (!step.expiryDays || ms(row.decisionDate) + Number(step.expiryDays) * dayMs > at)
-        )
-        const userIds = [...new Set(approvals.map(row => row.decidedByUserId))]
-        return Object.assign({}, step, {userIds, done: userIds.length >= quorumOf(step)})
+// Whether a request was asked on the source's facts now: its currency and amount (an award's amount moves with the day's rates
+// alone, so only its currency). A request whose facts moved with no new revision is asked again.
+function factsMatch(approval, source) {
+    if ((approval.currencyUomId || null) !== (source.currencyUomId || null)) return false
+    if (source.sourceTypeEnumId === "PasAward") return true
+    return dec(approval.amount).compare(dec(source.amount)) === 0
+}
+// The request of a source waiting or approved at its revision, asked now when there is none (a refused one stays refused
+// until the source changes): asked as the record itself, so the self-approval rule reads the source's own authors.
+function ensure(source) {
+    const current = approvalOf(source)
+    if (current && ["ApvPending", "ApvApproved", "ApvRefused"].includes(current.statusId)) return current
+    // a request waiting on other facts at the same revision is withdrawn first
+    clearNotices(source)
+    const asked = engine().request({
+        approvalKindEnumId: kindOf(source),
+        recordEntityName: recordEntities[kindOf(source)],
+        recordId: recordIdOf(source),
+        organizationPartyId: source.organizationPartyId,
+        amount: source.amount ?? 0,
+        currencyUomId: source.currencyUomId || null,
+        systemRequest: true
     })
-    const current = steps.find(step => !step.done) || null
+    return one(APPROVAL, {approvalId: asked.approvalId})
+}
+// The approved, unexpired deciders of each step of an approval ({approvalStepId: [userId]}), and its decisions.
+function votesOf(approvalId) {
+    const decisions = approvalId ? rows(DECISION, {approvalId}) : []
+    const at = now()
+    const votes = {}
+    for (const row of decisions)
+        if (row.decisionEnumId === "AdrApproved" && (row.expireDate == null || ms(row.expireDate) > at))
+            (votes[row.approvalStepId] = votes[row.approvalStepId] || []).push(row.decidedByUserId)
+    return {votes, decisions}
+}
+// A source's approval at its revision: each step in force (its rule's approver, group, quorum, self-approval, separation and
+// expiry) with the users whose approval counts (not expired), done when they reach its quorum; the current step (the first
+// not done); complete when the request is approved; refused when it was refused at the revision; the missing policy and the
+// no-policy rule. Read from the engine: the request at the revision, else the route it would take; an amount with no record
+// from the rules themselves (stepsFor).
+function progress(source) {
+    const recordId = recordIdOf(source)
+    if (!recordId) {
+        const plan = stepsFor(source)
+        const steps = plan.steps.map(step =>
+            Object.assign({}, step, {userIds: [], done: false, eligibleCount: null, approverNames: ""})
+        )
+        return {
+            noPolicy: plan.noPolicy,
+            missing: plan.missing,
+            steps,
+            current: steps[0] || null,
+            complete: false,
+            refused: false,
+            decisions: [],
+            approvalId: null
+        }
+    }
+    const approval = approvalOf(source)
+    const summary = approval
+        ? engine().summaryOf(approval)
+        : engine().previewRoute({
+              approvalKindEnumId: kindOf(source),
+              recordId,
+              organizationPartyId: source.organizationPartyId,
+              amount: source.amount ?? 0,
+              currencyUomId: source.currencyUomId || null
+          })
+    const {votes, decisions} = votesOf(approval?.approvalId)
+    const steps = Array.from(summary.steps || []).map(step => {
+        const rule = step.approvalPolicyId ? one(POLICY, {approvalPolicyId: step.approvalPolicyId}) : null
+        const userIds = step.approvalStepId ? unique(votes[step.approvalStepId] || []) : []
+        return {
+            approvalStepId: step.approvalStepId || null,
+            approvalPolicyId: step.approvalPolicyId || null,
+            noPolicy: !step.approvalPolicyId,
+            sequenceNum: Number(step.sequenceNum || 1),
+            quorum: Number(step.quorum || 1),
+            approverUserId: rule?.approverUserId || null,
+            approverUserGroupId: rule?.approverUserGroupId || null,
+            selfApprovalAllowed: rule?.selfApprovalAllowed || null,
+            separateApprover: rule?.separateApprover || null,
+            expiryDays: rule?.expiryDays ?? null,
+            description: rule?.description || null,
+            userIds,
+            done: !!step.done,
+            approverNames: step.approverNames || "",
+            eligibleCount: step.done ? null : Array.from(step.approverPartyIds || []).length
+        }
+    })
+    const statusId = approval ? summary.statusId : null
     return {
-        noPolicy: plan.noPolicy,
-        missing: plan.missing,
+        noPolicy: steps.length === 1 && steps[0].noPolicy,
+        missing: !steps.length,
         steps,
-        current,
-        complete: !plan.missing && steps.length > 0 && !current,
-        refused: decisions.some(row => row.decisionEnumId === "PadRefused"),
-        decisions
+        current: statusId === "ApvApproved" ? null : steps.find(step => !step.done) || null,
+        complete: statusId === "ApvApproved",
+        refused: statusId === "ApvRefused",
+        decisions,
+        approvalId: approval?.approvalId || null
     }
 }
+const stages = state => [...new Set(state.steps.map(step => step.sequenceNum))].sort((a, b) => a - b)
 const stepText = (state, step) =>
     state.noPolicy
         ? "one approval"
         : "step " +
-          (state.steps.indexOf(step) + 1) +
+          (stages(state).indexOf(step.sequenceNum) + 1) +
           " of " +
-          state.steps.length +
+          stages(state).length +
           (quorumOf(step) > 1 ? ", " + quorumOf(step) + " approvers" : "")
 // Why the user may not decide the current step of a source, or null: the approver the step names, its group, the source's
-// placer without self-approval (the step's setting, else the buying policy's), a second approval of the same step and,
-// where the step separates its approver, a user who decided an earlier step of the revision.
+// author without self-approval (the step's setting, else the buying policy's), a second approval of the same step and,
+// where the step separates its approver, a user who decided another step of the revision. The engine checks the rest (its
+// staff, the permission, the route) when the decision is made.
 function refusalFor(source, state, userId, partyId) {
     const step = state.current
     if (!step) return null
@@ -221,8 +371,7 @@ function refusalFor(source, state, userId, partyId) {
         return ["SELF_APPROVAL", "You entered, submitted or revised " + source.label + "; another approver decides it"]
     if (step.userIds.includes(userId)) return ["ALREADY_DECIDED", "You already approved this step of " + source.label]
     if (step.separateApprover === "Y") {
-        const earlier = state.steps.slice(0, state.steps.indexOf(step))
-        if (earlier.some(other => other.userIds.includes(userId)))
+        if (state.steps.some(other => other.sequenceNum !== step.sequenceNum && other.userIds.includes(userId)))
             return [
                 "SEPARATION_REQUIRED",
                 "You approved an earlier step of " + source.label + "; another approver takes this one"
@@ -230,30 +379,69 @@ function refusalFor(source, state, userId, partyId) {
     }
     return null
 }
+// A decision of the step waiting of a source, by the caller, through the engine (after the caller's own checks and
+// refusalFor): the request asked first when there is none at the revision, the buying policy row in effect kept beside each
+// decision (PurchaseApprovalFact). Answers the engine's {approvalId, approvalDecisionId, statusId, complete}.
+function decideSource(source, decision, reason) {
+    const approval = ensure(source)
+    const decided = engine().decide({
+        approvalId: approval.approvalId,
+        recordEntityName: recordEntities[kindOf(source)],
+        recordId: recordIdOf(source),
+        decision,
+        reason
+    })
+    if (!decided.repeated) {
+        const policyRow = policyModule.effective(source.organizationPartyId).row
+        for (const approvalDecisionId of Array.from(decided.approvalDecisionIds || []))
+            call("create#" + FACT, {
+                approvalDecisionId,
+                organizationPartyId: source.organizationPartyId,
+                purchasePolicyId: policyRow?.purchasePolicyId ?? null
+            })
+    }
+    return decided
+}
 
 // ===== sources =====
+// The categories of products, in effect now.
+function categoriesOf(productIds) {
+    const ids = unique(productIds)
+    if (!ids.length) return []
+    return unique(
+        Array.from(find("mantle.product.category.ProductCategoryMember").condition("productId", "in", ids).list())
+            .filter(row => lib.active(row))
+            .map(row => row.productCategoryId)
+    )
+}
+// Who wrote a purchase order's current revision: who entered it, who placed it (the audit log of its status to OrderPlaced),
+// and who applied a change under a Change hold of the current revision, released or not (the order's ApprovalContributor rows
+// since that hold was placed: a release does not make its reviser an approver; SEC-BAP-110).
+function orderAuthors(order) {
+    const revision = Number(order.orderRevision ?? 1)
+    const placers = rows("moqui.entity.EntityAuditLog", {
+        changedEntityName: ORDER,
+        changedFieldName: "statusId",
+        pkPrimaryValue: order.orderId,
+        newValueText: "OrderPlaced"
+    }).map(row => row.changedByUserId)
+    const holds = rows("mantle.order.OrderHoldReason", {orderId: order.orderId}).filter(
+        hold => !blank(hold.appliedRevision) && Number(hold.appliedRevision) === revision
+    )
+    const since = holds.length ? Math.min(...holds.map(hold => ms(hold.placedDate) ?? 0)) : null
+    const revisers =
+        since == null
+            ? []
+            : rows("mantle.approval.ApprovalContributor", {recordEntityName: ORDER, recordId: order.orderId})
+                  .filter(row => (ms(row.lastDate) ?? 0) >= since)
+                  .map(row => row.userId)
+    return unique(usersOfParty(order.enteredByPartyId).concat(placers, revisers))
+}
 // A purchase order as a source (po from PurchaseOrders.js purchaseOrder): its total, currency, facility and the categories of
-// its lines' products, the revision and the user who entered or placed it.
+// its lines' products, the revision and the users who wrote it.
 function orderSource(po) {
     const order = one(ORDER, {orderId: po.orderId})
-    const productIds = [
-        ...new Set(
-            rows(ITEM, {orderId: po.orderId})
-                .map(item => item.productId)
-                .filter(Boolean)
-        )
-    ]
-    const categoryIds = productIds.length
-        ? [
-              ...new Set(
-                  Array.from(
-                      find("mantle.product.category.ProductCategoryMember").condition("productId", "in", productIds).list()
-                  )
-                      .filter(row => lib.active(row))
-                      .map(row => row.productCategoryId)
-              )
-          ]
-        : []
+    const categoryIds = categoriesOf(rows(ITEM, {orderId: po.orderId}).map(item => item.productId))
     return {
         sourceEntityName: ORDER,
         sourceId: po.orderId,
@@ -267,24 +455,18 @@ function orderSource(po) {
         revision: Number(order.orderRevision ?? 1),
         statusId: order.statusId,
         label: "purchase order " + po.orderId,
-        // who entered or placed it, and who applied the current revision (every Change hold of it, released or not, by its
-        // changedByUserIds: a release does not make its reviser an approver; SEC-BAP-110)
+        sourceText: "purchase order " + po.orderId,
+        authors: () => orderAuthors(order),
         submittedBy: (userId, partyId) =>
-            orders().placedBy(order, userId, partyId) ||
-            rows("mantle.order.OrderHoldReason", {orderId: po.orderId})
-                .filter(hold => !blank(hold.appliedRevision) && Number(hold.appliedRevision) === Number(order.orderRevision ?? 1))
-                .some(hold =>
-                    String(hold.changedByUserIds || "")
-                        .split(",")
-                        .includes(userId)
-                )
+            (!!partyId && order.enteredByPartyId === partyId) || orderAuthors(order).includes(userId)
     }
 }
-// A supplier as a source of an organization: its revision is the count of its profile rows (each change starts one), and the
-// user who submitted it is the one who started the profile row in effect.
-function supplierSource(organizationPartyId, supplierPartyId) {
+// A supplier as a source of an organization: its record is its profile row in effect, its revision the count of its profile
+// rows (each change starts one), and the user who submitted it is the one who started the profile row in effect (or the
+// profile row given: the hook's).
+function supplierSource(organizationPartyId, supplierPartyId, profileRow = null) {
     const profileRows = rows(PROFILE, {organizationPartyId, supplierPartyId})
-    const current = lib.rowInEffect(profileRows)
+    const current = profileRow || lib.rowInEffect(profileRows)
     return {
         sourceEntityName: PARTY,
         sourceId: String(supplierPartyId),
@@ -299,136 +481,206 @@ function supplierSource(organizationPartyId, supplierPartyId) {
         profile: current,
         statusId: current?.approvalStatusId || null,
         label: "supplier " + partyName(supplierPartyId),
+        sourceText: "supplier " + partyName(supplierPartyId),
+        authors: () => (current?.createdByUserId ? [current.createdByUserId] : []),
         submittedBy: userId => !!current && current.createdByUserId === userId
     }
 }
+// A source rebuilt from the record of its kind (the hook's: it runs with no caller scope), or null.
+function sourceOfRecord(kind, recordId) {
+    if (blank(recordId)) return null
+    switch (kind) {
+        case "PasOrder": {
+            const part = rows("mantle.order.OrderPart", {orderId: recordId}).find(row => orders().isPurchasePart(row))
+            return part
+                ? orderSource({
+                      orderId: String(recordId),
+                      part,
+                      organizationPartyId: part.customerPartyId,
+                      supplierPartyId: part.vendorPartyId
+                  })
+                : null
+        }
+        case "PasAgreement": {
+            const pa = agreements().agreementRow(recordId)
+            return pa ? agreements().agreementSource(pa) : null
+        }
+        case "PasRequest": {
+            const request = one(REQUEST, {requestId: recordId})
+            return request
+                ? requests().requestSource({
+                      request,
+                      requestId: String(recordId),
+                      organizationPartyId: request.organizationPartyId
+                  })
+                : null
+        }
+        case "PasAward":
+            return awards().pendingAwardSource(recordId)
+        case "PasSupplier": {
+            const profile = one(PROFILE, {supplierProfileId: recordId})
+            return profile ? supplierSource(profile.organizationPartyId, profile.supplierPartyId, profile) : null
+        }
+    }
+    return null
+}
 
 // ===== notifications =====
-// The message of a source's approval waiting: the source, its revision, the organization, supplier and amount, the step.
-function messageOf(source, state) {
+// The message of a source's approval waiting: the source, its revision, the organization, supplier and amount (the engine adds
+// the request, its steps and stepText). A source of its own wording (P10's request, P12's award) adds its fields.
+function messageOf(source) {
     const message = {
         sourceEntityName: source.sourceEntityName,
         sourceId: source.sourceId,
+        sourceText: source.sourceText || source.label,
         sourceRevision: source.revision,
         organizationPartyId: source.organizationPartyId,
         organizationName: partyName(source.organizationPartyId),
         supplierPartyId: source.supplierPartyId,
         supplierName: partyName(source.supplierPartyId),
         amountText: money(source.amount, source.currencyUomId),
-        currencyUomId: source.currencyUomId,
-        stepText: state.current ? stepText(state, state.current) : "",
-        approvalPolicyId: state.current?.purchaseApprovalPolicyId || null
+        currencyUomId: source.currencyUomId
     }
     if (source.sourceEntityName === ORDER) message.orderId = source.sourceId
-    // P10: a source's own fields for its topic's title and link (a request's id, name and revision time)
     if (source.message) Object.assign(message, source.message)
     if (source.sourceEntityName === AGREEMENT) message.agreementId = source.sourceId
     return message
 }
-// The approvers' messages of a source are read once its step is decided: each unread copy is marked read, so the approval
-// leaves every approver's list.
-function clearNotices(source) {
-    let cleared = 0
+// The unread approval notices of a source (its kind's topic, its record).
+function unreadCount(source) {
     const messageIds = rows("moqui.security.user.NotificationMessage", {
-        topic: source.topic || topics[source.sourceEntityName],
-        recordEntityName: source.sourceEntityName,
-        recordId: source.sourceId
+        topic: topics[kindOf(source)],
+        recordEntityName: recordEntities[kindOf(source)],
+        recordId: recordIdOf(source)
     }).map(row => row.notificationMessageId)
-    if (!messageIds.length) return cleared
-    for (const user of Array.from(
-        find("moqui.security.user.NotificationMessageUser")
-            .condition("notificationMessageId", "in", messageIds)
-            .condition("viewedDate", "is-null", null)
-            .list()
-    )) {
-        call("update#moqui.security.user.NotificationMessageUser", {
-            notificationMessageId: user.notificationMessageId,
-            userId: user.userId,
-            viewedDate: ec.user.nowTimestamp
-        })
-        cleared++
-    }
-    return cleared
+    if (!messageIds.length) return 0
+    return find("moqui.security.user.NotificationMessageUser")
+        .condition("notificationMessageId", "in", messageIds)
+        .condition("viewedDate", "is-null", null)
+        .count()
 }
-// The step waiting of a source, to its approvers who may decide it (the placer left out unless self-approval is allowed,
-// and those the step's separation or quorum refuses): one message for a step one approval decides, one per approver for a
-// quorum, so one approver's decision does not read the others' copies. A failure is logged and the change stays.
-function notify(source, state = null) {
+// A source sent for approval: asked at its revision when it has no request there (the engine sends the step waiting to who may
+// decide it), else its step waiting sent again to whoever does not have it unread. Nothing for a missing policy, a decided
+// revision or a source with no record. A failure is logged and the change stays. Answers how many approvers have it.
+function notify(source) {
     try {
-        state = state || progress(source)
-        clearNotices(source)
-        if (!state.current || state.refused) return {notifiedCount: 0}
-        const step = state.current
-        const userIds = stepApprovers(source.organizationPartyId, step)
-            .filter(user => !refusalFor(source, state, user.userId, user.partyId))
-            .map(user => user.userId)
-        if (!userIds.length) return {notifiedCount: 0}
-        // a source of its own wording (P13) quotes stored names (a supplier's): a notification's title is a template expanded as
-        // a script when it is sent, so the wording is taken from the message by name and nothing in it runs
-        const message = Object.assign({}, messageOf(source, state), source.title ? {noticeTitle: source.title(state)} : {})
-        const batches = quorumOf(step) > 1 ? userIds.map(userId => [userId]) : [userIds]
-        for (const batch of batches) {
-            const notice = ec
-                .makeNotificationMessage()
-                .topic(source.topic || topics[source.sourceEntityName])
-                .message(message)
-                .record(source.sourceEntityName, source.sourceId)
-                .actorUserId(ec.user.userId)
-                .userIds(batch)
-            // P13: a source of its own wording (an agreement on the purchase order topic)
-            if (source.title) notice.title("${noticeTitle}")
-            notice.send()
+        if (!recordIdOf(source)) return {notifiedCount: 0}
+        const current = approvalOf(source)
+        if (current && ["ApvApproved", "ApvRefused"].includes(current.statusId)) return {notifiedCount: 0}
+        if (current?.statusId === "ApvPending") engine().notify(current)
+        else {
+            if (progress(source).missing) return {notifiedCount: 0}
+            ensure(source)
         }
-        return {notifiedCount: userIds.length}
+        return {notifiedCount: unreadCount(source)}
     } catch (error) {
         ec.logger.error("Approval notice of " + source.label + " was not sent: " + error.message)
         return {notifiedCount: 0}
     }
 }
+// A source no longer waiting (cancelled, suspended): its request waiting withdrawn, so it leaves every approver's list. A
+// decided request is the engine's, its notices read already.
+function clearNotices(source) {
+    const recordId = recordIdOf(source)
+    if (!recordId) return 0
+    return engine().recordChanged(kindOf(source), recordId, {recordEntityName: recordEntities[kindOf(source)], always: true})
+}
+// A source's earlier revisions decided no longer (a key field changed): their requests waiting superseded and an approval
+// voided, with the reason. Answers how many it closed.
+function supersede(source, reason) {
+    const recordId = recordIdOf(source)
+    if (!recordId) return 0
+    return engine().recordChanged(kindOf(source), recordId, {
+        recordEntityName: recordEntities[kindOf(source)],
+        voidApproved: true,
+        reason
+    })
+}
+
+// ===== history =====
+// Every decision of a record of a kind (an order's, an agreement's, a request's), newest first, with the revision it decided,
+// the step of its rule and whether a later revision superseded or voided its request.
+function historyRows(kind, recordId) {
+    const approvals = rows(APPROVAL, {
+        approvalKindEnumId: kind,
+        recordEntityName: recordEntities[kind],
+        recordId: String(recordId)
+    })
+    const byId = Object.fromEntries(approvals.map(row => [row.approvalId, row]))
+    if (!approvals.length) return []
+    return Array.from(find(DECISION).condition("approvalId", "in", Object.keys(byId)).list())
+        .sort((a, b) => ms(b.decisionDate) - ms(a.decisionDate))
+        .map(row => {
+            const approval = byId[row.approvalId]
+            const closed = ["ApvSuperseded", "ApvVoided"].includes(approval.statusId)
+            return {
+                approvalDecisionId: row.approvalDecisionId,
+                decisionEnumId: row.decisionEnumId,
+                decisionText: engine().decisionTexts[row.decisionEnumId] || row.decisionEnumId,
+                revision: approval.recordRevision,
+                decidedByUserId: row.decidedByUserId,
+                byText: userName(row.decidedByUserId),
+                decisionDate: row.decisionDate,
+                dateText: lib.dateText(row.decisionDate),
+                reason: row.reason || "",
+                stepText: row.approvalPolicyId ? "Step " + row.sequenceNum : "",
+                approvalPolicyId: row.approvalPolicyId || null,
+                supersededDate: closed ? approval.closedDate : null,
+                supersededText: closed ? "Superseded " + lib.dateText(approval.closedDate) : ""
+            }
+        })
+}
+// The records of a kind among recordIds whose latest request was refused at their revision now (revisionOf: recordId to the
+// revision), for a page of records in one query: a Set of recordIds.
+function refusedAtRevision(kind, recordIds, revisionOf) {
+    const ids = unique(Array.from(recordIds || []).map(String))
+    const refused = new Set()
+    if (!ids.length) return refused
+    const latest = {}
+    for (const row of Array.from(
+        find(APPROVAL, {approvalKindEnumId: kind, recordEntityName: recordEntities[kind]}).condition("recordId", "in", ids).list()
+    )) {
+        const before = latest[row.recordId]
+        if (!before || ms(row.requestedDate) > ms(before.requestedDate)) latest[row.recordId] = row
+    }
+    const refusedRows = Object.values(latest).filter(row => row.statusId === "ApvRefused")
+    if (!refusedRows.length) return refused
+    const revisions = revisionOf(refusedRows.map(row => row.recordId))
+    for (const row of refusedRows) if (row.recordRevision === String(revisions[row.recordId] ?? "")) refused.add(row.recordId)
+    return refused
+}
 
 // ===== a key-field change after a decision =====
 // handle#PurchaseApprovalRevision, the SECA on increment#OrderRevision: a commercial change of a purchase order (not a
-// status, file or note) after a decision supersedes the decisions of earlier revisions, and a placed order sent for approval
-// goes back to its first step's approvers at the new revision. An order with neither a decision nor an approval notice
-// returns at once, and so does an order with no purchase part (a sales order: every order's revision passes here, and
-// NotificationMessage has no index on its record). No permission check: it runs as any user.
+// status, file or note) supersedes its request waiting at the earlier revision and voids an approval of it, and a placed
+// order goes back to its first step's approvers at the new revision. An order never asked for returns at once, and so does
+// an order with no purchase part (a sales order: every order's revision passes here). No permission check: it runs as any
+// user.
 function revisionChanged(p) {
     if (["status", "content", "note"].includes(p.revisionKind) || blank(p.orderId)) return {supersededCount: 0}
     const part = rows("mantle.order.OrderPart", {orderId: p.orderId}).find(row => orders().isPurchasePart(row))
     if (!part) return {supersededCount: 0}
-    const decisions = rows(DECISION, {sourceEntityName: ORDER, sourceId: p.orderId}).filter(row => !row.supersededDate)
-    const noticed =
-        find("moqui.security.user.NotificationMessage", {
-            topic: topics[ORDER],
-            recordEntityName: ORDER,
-            recordId: p.orderId
-        }).count() > 0
-    if (!decisions.length && !noticed) return {supersededCount: 0}
+    if (!find(APPROVAL, {approvalKindEnumId: "PasOrder", recordEntityName: ORDER, recordId: p.orderId}).count())
+        return {supersededCount: 0}
     const order = one(ORDER, {orderId: p.orderId})
     const revision = Number(order?.orderRevision ?? 1)
-    const stale = decisions.filter(row => Number(row.sourceRevision) < revision)
-    for (const row of stale)
-        call("update#" + DECISION, {
-            purchaseApprovalDecisionId: row.purchaseApprovalDecisionId,
-            supersededDate: ec.user.nowTimestamp
-        })
+    const supersededCount = engine().recordChanged("PasOrder", String(p.orderId), {
+        recordEntityName: ORDER,
+        voidApproved: true,
+        reason: "Revision " + revision
+    })
     // a placed order's approvers are sent the new revision: its earlier decisions no longer count, and an earlier notice would
     // be refused as stale
-    if ((stale.length || noticed) && order.statusId === "OrderPlaced") {
-        try {
-            notify(
-                orderSource({
-                    orderId: String(p.orderId),
-                    part,
-                    organizationPartyId: part.customerPartyId,
-                    supplierPartyId: part.vendorPartyId
-                })
-            )
-        } catch (error) {
-            ec.logger.error("Purchase order " + p.orderId + " was not resubmitted for approval: " + error.message)
-        }
-    }
-    return {supersededCount: stale.length}
+    if (order.statusId === "OrderPlaced")
+        notify(
+            orderSource({
+                orderId: String(p.orderId),
+                part,
+                organizationPartyId: part.customerPartyId,
+                supplierPartyId: part.vendorPartyId
+            })
+        )
+    return {supersededCount}
 }
 
 // ===== budget =====
@@ -525,8 +777,7 @@ function wholeOf(value, label, minimum) {
     return number
 }
 function validate(values) {
-    if (!oneWith("moqui.basic.Enumeration", {enumId: values.sourceTypeEnumId || "_NA_"}, {enumTypeId: "PurchaseApprovalSource"}))
-        denied("POLICY_INVALID", "Choose what the policy approves")
+    if (!kinds.includes(values.sourceTypeEnumId)) denied("POLICY_INVALID", "Choose what the policy approves")
     values.fromAmount = amountOf(values.fromAmount, "from amount")
     values.thruAmount = amountOf(values.thruAmount, "through amount")
     if (values.thruAmount != null && values.thruAmount.compare(dec(values.fromAmount)) <= 0)
@@ -564,18 +815,38 @@ const sameAmount = (a, b) => (a == null && b == null) || (a != null && b != null
 const overlaps = (a, b) =>
     (b.thruAmount == null || dec(a.fromAmount).compare(dec(b.thruAmount)) < 0) &&
     (a.thruAmount == null || dec(b.fromAmount).compare(dec(a.thruAmount)) < 0)
-// store#PurchaseApprovalPolicy: a new step row from its date; given a row (purchaseApprovalPolicyId), the next version of it
-// (the row ends where the next starts), or with endPolicy Y the row ended. Refuses a band that overlaps another band of the
-// same scope without being the same band, two rows for one step of a band (POLICY_AMBIGUOUS), and a step fewer eligible
-// approvers than its quorum hold PURCHASE_APPROVE for (NO_ELIGIBLE_APPROVER).
+// The ApprovalPolicy fields of a store#PurchaseApprovalPolicy row.
+const policyValues = values => ({
+    organizationPartyId: values.organizationPartyId,
+    approvalKindEnumId: values.sourceTypeEnumId,
+    fromAmount: values.fromAmount,
+    thruAmount: values.thruAmount,
+    currencyUomId: values.currencyUomId,
+    sequenceNum: values.sequenceNum,
+    approverRoleEnumId: roleOf(values),
+    approverUserId: values.approverUserId,
+    approverUserGroupId: values.approverUserGroupId,
+    quorum: values.quorum,
+    selfApprovalAllowed: values.selfApprovalAllowed,
+    separateApprover: values.separateApprover,
+    expiryDays: values.expiryDays,
+    description: values.description
+})
+// store#PurchaseApprovalPolicy: a new step rule from its date (an ApprovalPolicy row of the kind and its PurchaseApprovalRule);
+// given a rule (approvalPolicyId), the next version of it (the rule ends where the next starts), or with endPolicy Y the rule
+// ended. Refuses a band that overlaps another band of the same scope without being the same band, two rules for one step of a
+// band (POLICY_AMBIGUOUS), and a step fewer eligible approvers than its quorum hold PURCHASE_APPROVE for
+// (NO_ELIGIBLE_APPROVER). The waiting requests of the kind are routed again by the rules in effect.
 function storePolicy(p) {
     requirePermission("PURCHASE_POLICY_EDIT")
     const reason = text(p.changeReason)
     if (!reason) denied("REASON_REQUIRED", "Give the reason for the change")
     let replaced = null
-    if (!blank(p.purchaseApprovalPolicyId)) {
-        replaced = one(POLICY, {purchaseApprovalPolicyId: p.purchaseApprovalPolicyId})
-        if (!replaced) denied("POLICY_UNAVAILABLE", "Approval policy " + p.purchaseApprovalPolicyId + " is not available")
+    if (!blank(p.approvalPolicyId)) {
+        const row = one(POLICY, {approvalPolicyId: p.approvalPolicyId})
+        if (!row || !kinds.includes(row.approvalKindEnumId))
+            denied("POLICY_UNAVAILABLE", "Approval policy " + p.approvalPolicyId + " is not available")
+        replaced = ruleView(row)
         requireOrganization(replaced.organizationPartyId)
         if (replaced.thruDate && ms(replaced.thruDate) <= now()) denied("POLICY_ENDED", "The approval policy has ended")
     }
@@ -584,13 +855,9 @@ function storePolicy(p) {
         const thru = blank(p.thruDate) ? now() : ms(p.thruDate)
         if (!Number.isFinite(thru) || thru <= ms(replaced.fromDate)) denied("POLICY_INVALID", "A policy ends after it starts")
         auditReason(["thruDate"])
-        call("update#" + POLICY, {
-            purchaseApprovalPolicyId: replaced.purchaseApprovalPolicyId,
-            thruDate: thru,
-            changeReason: reason,
-            changedByUserId: ec.user.userId
-        })
-        return {purchaseApprovalPolicyId: replaced.purchaseApprovalPolicyId, ended: true}
+        call("update#" + POLICY, {approvalPolicyId: replaced.approvalPolicyId, thruDate: thru})
+        rerouteSafely(replaced.organizationPartyId, replaced.approvalKindEnumId)
+        return {approvalPolicyId: replaced.approvalPolicyId, ended: true}
     }
     const values = {}
     for (const field of policyFields) values[field] = replaced ? (replaced[field] ?? null) : null
@@ -605,13 +872,14 @@ function storePolicy(p) {
     if (thruMillis != null && thruMillis <= fromMillis) denied("POLICY_INVALID", "A policy ends after it starts")
     if (replaced && ms(replaced.fromDate) >= fromMillis)
         denied("POLICY_INVALID", "The new version starts after the one it replaces")
-    // the rows of the scope in effect from the start, but the one replaced
-    const others = rows(POLICY, {organizationPartyId: values.organizationPartyId, sourceTypeEnumId: values.sourceTypeEnumId})
-        .filter(row => row.purchaseApprovalPolicyId !== replaced?.purchaseApprovalPolicyId)
+    // the rules of the scope in effect from the start, but the one replaced
+    const others = rows(POLICY, {organizationPartyId: values.organizationPartyId, approvalKindEnumId: values.sourceTypeEnumId})
+        .filter(row => row.approvalPolicyId !== replaced?.approvalPolicyId && row.approverRoleEnumId !== "AprFallback")
         .filter(
             row =>
                 (row.thruDate == null || ms(row.thruDate) > fromMillis) && (thruMillis == null || ms(row.fromDate) < thruMillis)
         )
+        .map(ruleView)
         .filter(row => sameScope(row, values))
     for (const other of others) {
         const sameBand =
@@ -619,14 +887,12 @@ function storePolicy(p) {
         if (!sameBand && overlaps(other, values))
             denied(
                 "POLICY_AMBIGUOUS",
-                "The band overlaps approval policy " +
-                    other.purchaseApprovalPolicyId +
-                    "'s; bands of one scope meet or are the same"
+                "The band overlaps approval policy " + other.approvalPolicyId + "'s; bands of one scope meet or are the same"
             )
         if (sameBand && Number(other.sequenceNum || 1) === values.sequenceNum)
             denied(
                 "POLICY_AMBIGUOUS",
-                "Approval policy " + other.purchaseApprovalPolicyId + " is already step " + values.sequenceNum + " of the band"
+                "Approval policy " + other.approvalPolicyId + " is already step " + values.sequenceNum + " of the band"
             )
     }
     const eligible = stepApprovers(values.organizationPartyId, values)
@@ -643,39 +909,52 @@ function storePolicy(p) {
                 approverText(values) +
                 ", holding PURCHASE_APPROVE)"
         )
-    auditReason(policyFields.concat(["fromDate", "thruDate", "changeReason"]))
-    if (replaced)
-        call("update#" + POLICY, {
-            purchaseApprovalPolicyId: replaced.purchaseApprovalPolicyId,
-            thruDate: fromMillis,
-            changeReason: reason,
-            changedByUserId: ec.user.userId
-        })
+    auditReason(Object.keys(policyValues(values)).concat(ruleFields, ["fromDate", "thruDate"]))
+    if (replaced) call("update#" + POLICY, {approvalPolicyId: replaced.approvalPolicyId, thruDate: fromMillis})
     const created = call(
         "create#" + POLICY,
-        Object.assign({}, values, {
+        Object.assign(policyValues(values), {
             fromDate: fromMillis,
             thruDate: thruMillis,
             changeReason: reason,
-            changedByUserId: ec.user.userId
+            createdByUserId: ec.user.userId
         })
     )
-    return {purchaseApprovalPolicyId: created.purchaseApprovalPolicyId, ended: false}
+    if (values.productCategoryId || values.facilityId)
+        call("create#" + RULE, {
+            approvalPolicyId: created.approvalPolicyId,
+            productCategoryId: values.productCategoryId,
+            facilityId: values.facilityId
+        })
+    rerouteSafely(values.organizationPartyId, values.sourceTypeEnumId)
+    return {approvalPolicyId: created.approvalPolicyId, ended: false}
+}
+// The waiting requests of an organization's kind routed again after a rule changed (a step no longer covered is asked for, the
+// notices follow); a failure is logged and the change stays.
+function rerouteSafely(organizationPartyId, kind) {
+    try {
+        engine().reroute(organizationPartyId, kind)
+        // an order rule routes the agreements of an organization that has no agreement rule
+        for (const [dependent, ruleKind] of Object.entries(ruleKinds))
+            if (ruleKind === kind) engine().reroute(organizationPartyId, dependent)
+    } catch (error) {
+        ec.logger.error("Purchase approvals of " + organizationPartyId + " were not routed again: " + error.message)
+    }
 }
 
 // ===== preview#PurchaseApproval =====
 function stepRows(source, state) {
     return state.steps.map(step => {
-        const eligible = stepApprovers(source.organizationPartyId, step)
+        const eligible = step.eligibleCount == null ? stepApprovers(source.organizationPartyId, step) : null
         return {
-            purchaseApprovalPolicyId: step.purchaseApprovalPolicyId || null,
+            approvalPolicyId: step.approvalPolicyId || null,
             sequenceNum: step.sequenceNum,
             approverText: step.noPolicy ? "A purchase approver" : approverText(step),
             quorum: quorumOf(step),
             approvedCount: step.userIds.length,
             approvedByText: step.userIds.map(userName).join(", "),
-            eligibleText: eligible.map(user => userName(user.userId)).join(", "),
-            eligibleCount: eligible.length,
+            eligibleText: eligible ? eligible.map(user => userName(user.userId)).join(", ") : step.approverNames,
+            eligibleCount: eligible ? eligible.length : step.eligibleCount,
             separateApprover: step.separateApprover === "Y",
             selfApprovalText:
                 step.selfApprovalAllowed === "Y"
@@ -722,7 +1001,7 @@ function preview(p) {
             submittedBy: () => false
         }
     }
-    const state = progress(source.sourceId ? source : Object.assign({}, source, {sourceEntityName: "_NA_", sourceId: "_NA_"}))
+    const state = progress(source)
     let budget = {result: "NONE", budgetRows: []}
     const budgetReader = access.has("PURCHASE_APPROVE") || access.has("ACCOUNTING_VIEW") || access.has("BUDGET_EDIT")
     if (po && budgetReader) budget = budgetCheck(po)
@@ -750,7 +1029,7 @@ function preview(p) {
             complete: state.complete,
             refused: state.refused,
             currentStepText: state.current ? stepText(state, state.current) : "",
-            canDecide: !!state.current && access.has("PURCHASE_APPROVE") && !refusal,
+            canDecide: !!state.current && !state.refused && access.has("PURCHASE_APPROVE") && !refusal,
             refusalText: refusal ? refusal[1] : "",
             stepRows: stepRows(source, state),
             budgetResult: budget.result,
@@ -816,24 +1095,11 @@ function decideSupplier(p) {
     const partyId = ec.user.userAccount?.partyId || null
     const refusal = refusalFor(source, state, ec.user.userId, partyId)
     if (refusal) denied(refusal[0], refusal[1])
-    const policyRow = policyModule.effective(organizationPartyId).row
-    const created = call("create#" + DECISION, {
-        sourceEntityName: PARTY,
-        sourceId: supplierPartyId,
-        sourceRevision: source.revision,
-        organizationPartyId,
-        decisionEnumId: decision === "approve" ? "PadApproved" : "PadRefused",
-        decisionDate: ec.user.nowTimestamp,
-        decidedByUserId: ec.user.userId,
-        decidedByPartyId: partyId,
-        reason,
-        purchasePolicyId: policyRow?.purchasePolicyId ?? null,
-        approvalPolicyId: state.current?.purchaseApprovalPolicyId || null,
-        stepSeqId: state.current ? String(state.current.sequenceNum) : null
-    })
+    const decided = decideSource(source, decision, reason)
     let approvalStatusId = "SupaPending"
     if (decision === "refuse") approvalStatusId = "SupaRejected"
-    else if (progress(source).complete) approvalStatusId = "SupaApproved"
+    else if (decided.complete) approvalStatusId = "SupaApproved"
+    // a status change starts a profile row, a new revision: the decision stays on the revision it decided
     if (approvalStatusId !== "SupaPending")
         ec.resource.script("component://mr-mantle/service/mantle/party/SupplierProfile.js").storeDecision({
             organizationPartyId,
@@ -841,10 +1107,7 @@ function decideSupplier(p) {
             approvalStatusId,
             changeReason: reason || (decision === "approve" ? "Approved" : "Refused")
         })
-    // a status change starts a profile row, a new revision: the decision stays on the revision it decided
-    if (approvalStatusId === "SupaPending") notify(source)
-    else clearNotices(source)
-    return {purchaseApprovalDecisionId: created.purchaseApprovalDecisionId, approvalStatusId}
+    return {approvalDecisionId: decided.approvalDecisionId, approvalStatusId}
 }
 // suspend#Supplier: Suspended, with a dated purchase block and its reason (check#SupplierUsable stops it); once the block
 // ends the supplier is submitted and approved again.
@@ -853,6 +1116,8 @@ function suspendSupplier(p) {
     const reason = text(p.reason)
     if (!reason) denied("REASON_REQUIRED", "Give the reason for the suspension")
     const fromDate = blank(p.fromDate) ? ec.user.nowTimestamp : p.fromDate
+    // the request waiting withdrawn first: the suspension starts a profile row, a new record
+    clearNotices(supplierSource(organizationPartyId, supplierPartyId))
     call("mantle.party.SupplierServices.store#SupplierProfile", {
         organizationPartyId,
         supplierPartyId,
@@ -862,15 +1127,13 @@ function suspendSupplier(p) {
         purchaseBlockReason: reason,
         changeReason: reason
     })
-    clearNotices(supplierSource(organizationPartyId, supplierPartyId))
     return {approvalStatusId: "SupaSuspended"}
 }
 
 // ===== the topics' handlers (F23) =====
-// approve#PurchaseSource and refuse#PurchaseSource: the framework calls them as the user deciding a PurchaseOrderApproval or
-// PurchaseSupplierApproval notice; each decides the source at the revision in the message, so a superseded one is refused
-// naming the current revision.
-function decideSource(p, decision) {
+// approve#PurchaseSource and refuse#PurchaseSource: the framework calls them as the user deciding a purchase approval notice;
+// each decides the source at the revision in the message, so a superseded one is refused naming the current revision.
+function decideSourceOfNotice(p, decision) {
     requirePermission("PURCHASE_APPROVE")
     const message = p.message || {}
     if (p.recordEntityName === ORDER)
@@ -887,10 +1150,10 @@ function decideSource(p, decision) {
             decision,
             reason: text(p.reason)
         })
-    if (p.recordEntityName === PARTY)
+    if (p.recordEntityName === PROFILE || p.recordEntityName === PARTY)
         return call("mantle.order.PurchaseServices.decide#SupplierApproval", {
             organizationPartyId: message.organizationPartyId,
-            supplierPartyId: p.recordId,
+            supplierPartyId: message.supplierPartyId || (p.recordEntityName === PARTY ? p.recordId : null),
             sourceRevision: message.sourceRevision ?? null,
             decision,
             reason: text(p.reason)
@@ -915,6 +1178,95 @@ function decideSource(p, decision) {
     denied("SOURCE_INVALID", "Not a purchase approval")
 }
 
+// ===== the hook (answer#ApprovalKind, mantle.approval.ApprovalServices define#Kind) =====
+// The revision of a kind's record as its source reads it, cheaply: an order's and an agreement's counter, a request's last
+// line change, an award's submission, a supplier's count of profile rows.
+function revisionOfRecord(kind, recordId) {
+    switch (kind) {
+        case "PasOrder":
+            return String(one(ORDER, {orderId: recordId})?.orderRevision ?? 1)
+        case "PasAgreement":
+            return String(one(AGREEMENT, {agreementId: recordId})?.agreementRevision ?? 1)
+        case "PasRequest":
+            return String(requests().revisionOf(recordId))
+        case "PasAward":
+            return String(awards().pendingAwardRevision(recordId) ?? "")
+        case "PasSupplier": {
+            const profile = one(PROFILE, {supplierProfileId: recordId})
+            return profile
+                ? String(
+                      rows(PROFILE, {organizationPartyId: profile.organizationPartyId, supplierPartyId: profile.supplierPartyId})
+                          .length
+                  )
+                : "0"
+        }
+    }
+    return null
+}
+// One hook operation of a Purchasing kind: its revision, its notice (Purchasing's titles name the amount, as they always have),
+// the rules whose category and facility fit the source with their rank (the most specific kept), no default step once rules are
+// in effect (a missing policy), the buying policy's self-approval where a rule says nothing, and the source's authors as every
+// step's contributors.
+function answerKind(p) {
+    const kind = String(p.approvalKindEnumId || "")
+    if (!kinds.includes(kind)) throw new Error("Not a purchase kind of approval: " + kind)
+    const recordId = p.recordId == null ? null : String(p.recordId)
+    switch (p.hookOperation) {
+        case "kind":
+            return {
+                decidePermissionIds: [],
+                readPermissionIds: [],
+                defaultRoleText: "A purchase approver",
+                roleTexts: {AprPermission: "A purchase approver", AprUser: "Named approver", AprGroup: "Approver group"},
+                ruleKindEnumId: ruleKinds[kind] || null
+            }
+        case "revision":
+            return recordId ? {revision: revisionOfRecord(kind, recordId)} : {}
+        case "describe": {
+            const source = sourceOfRecord(kind, recordId)
+            if (!source) return {label: recordEntities[kind] + " " + recordId, message: {}}
+            return {label: source.label, message: messageOf(source)}
+        }
+        case "facts": {
+            const source = sourceOfRecord(kind, recordId)
+            const ids = Array.from(p.approvalPolicyIds || []).map(String)
+            // a rule that names a currency fits only a source in it, a rule with no amount band too (the engine's band match
+            // leaves a rule with no band to any currency)
+            const currencyFits = approvalPolicyId => {
+                const policy = one(POLICY, {approvalPolicyId})
+                return !policy?.currencyUomId || policy.currencyUomId === (text(p.currencyUomId) || null)
+            }
+            const matched = ids
+                .filter(currencyFits)
+                .map(approvalPolicyId => ({approvalPolicyId, rule: ruleOf(approvalPolicyId)}))
+                .filter(row => !source || factsFit(row.rule, source))
+                .map(row => ({approvalPolicyId: row.approvalPolicyId, rank: rank(row.rule)}))
+            const buying = p.organizationPartyId ? policyModule.effective(p.organizationPartyId).policy : {}
+            const authors = source?.authors ? source.authors() : []
+            return {
+                matchedPolicies: matched,
+                // a rule's category and facility are part of its meaning
+                ruleMeanings: Object.fromEntries(
+                    ids.map(approvalPolicyId => {
+                        const rule = ruleOf(approvalPolicyId)
+                        return [approvalPolicyId, (rule?.productCategoryId || "") + "|" + (rule?.facilityId || "")]
+                    })
+                ),
+                defaultApplies: Number(p.ruleCount || 0) > 0 ? false : null,
+                selfApprovalAllowed: buying?.selfApprovalAllowed || null,
+                excludedPartyIds: [],
+                contributorsByPolicy: Object.fromEntries(ids.concat(["default"]).map(key => [key, authors]))
+            }
+        }
+        case "candidates":
+            return {candidatePartyIds: null}
+        case "completed":
+            // each source's own decision service acts on the engine's answer
+            return {}
+    }
+    throw new Error("Unknown approval hook operation " + p.hookOperation)
+}
+
 const operations = {
     storePolicy,
     preview,
@@ -922,17 +1274,24 @@ const operations = {
     decideSupplier,
     suspendSupplier,
     revisionChanged,
-    approveSource: p => decideSource(p, "approve"),
-    refuseSource: p => decideSource(p, "refuse")
+    answerKind,
+    approveSource: p => decideSourceOfNotice(p, "approve"),
+    refuseSource: p => decideSourceOfNotice(p, "refuse")
 }
 ;({
+    kinds,
     orderSource,
     supplierSource,
     progress,
     refusalFor,
+    decideSource,
     stepText,
     notify,
     clearNotices,
+    supersede,
+    historyRows,
+    refusedAtRevision,
+    rulesInEffect,
     notifyNewSupplier,
     reserveBudget,
     execute: (op, parameters) => {

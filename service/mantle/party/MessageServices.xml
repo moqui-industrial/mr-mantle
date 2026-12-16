@@ -8,7 +8,9 @@
             the same four is answered and nothing is queued again. The source (a MessageDeliverySource whose enumCode is its
             build service) makes the message's parameters at each attempt. A transactional notice needs no marketing consent;
             another needs its purpose granted when it is handed off. sendNow tries it at once, in its own
-            transaction.</description>
+            transaction. inTransaction queues it in the caller's transaction (plans/Data-Model-Review.md M7: the business change,
+            its result and the work for each destination commit together, a rollback leaves nothing to send), and the caller
+            attempts it once that commits (never with sendNow).</description>
         <in-parameters>
             <parameter name="eventKey" required="true"/>
             <parameter name="sourceEnumId" required="true"/>
@@ -35,6 +37,11 @@
             <parameter name="consentContactMechId"><description>The address the topic's consent is read for (P9)</description></parameter>
             <parameter name="bodyParameters" type="Map"><description>For a source with no build service: the template's
                 parameters, kept with the delivery (never a secret)</description></parameter>
+            <parameter name="consentOptOut" type="Boolean" default="false"><description>With marketingPurposeEnumId: a notice the
+                recipient asked for (R11: the forum's), sent unless the purpose is withdrawn for siteId or everywhere</description></parameter>
+            <parameter name="recordEntityName"><description>The record the event is about, with recordId (an invoice)</description></parameter>
+            <parameter name="recordId"/>
+            <parameter name="inTransaction" type="Boolean" default="false"/>
             <parameter name="sendNow" type="Boolean" default="false"/>
         </in-parameters>
         <out-parameters>
@@ -49,12 +56,14 @@
             <set field="stateEnumId" from="out.stateEnumId"/>
         </actions>
     </service>
-    <service verb="attempt" noun="Delivery" allow-remote="false" operation="message.delivery.attempt">
-        <description>One attempt of a queued or retrying delivery, under its lock: its source builds the message, the consent
-            is snapshotted, a suppressed destination is refused (impl-marketing P3: the delivery suppressed, nothing handed off; a
-            hard bounce for every delivery, another block for a promotional one only),
-            send#EmailTemplate hands it off, and its outcome is recorded (sent; retryable, again later;
-            permanent, failed; anything else uncertain, kept for review). Another state is left as it is.</description>
+    <service verb="attempt" noun="Delivery" allow-remote="false" operation="message.delivery.attempt" transaction="ignore">
+        <description>One attempt of a queued or retrying delivery in three steps (plans/Data-Model-Review.md M7). Under its lock in
+            a transaction of its own: its source builds the message, the consent is snapshotted, a suppressed destination is
+            refused (impl-marketing P3: the delivery suppressed, nothing handed off; a hard bounce for every delivery, another
+            block for a promotional one only), and what is to be sent is claimed (the delivery sending under a lease, the
+            attempt's row pending with its random key), committed before anything leaves. Then send#EmailTemplate hands it off,
+            the key in its X-Mantle-Delivery header, and its outcome is recorded in another transaction (sent; retryable, again
+            later with backoff; permanent, failed; anything else uncertain, kept for review). Another state is left as it is.</description>
         <in-parameters><parameter name="deliveryId" required="true"/></in-parameters>
         <out-parameters><parameter name="stateEnumId"/></out-parameters>
         <actions>
@@ -104,19 +113,24 @@
         </actions>
     </service>
     <service verb="run" noun="Deliveries" allow-remote="false" operation="message.delivery.run">
-        <description>The run_MessageDeliveries job: the queued and retrying deliveries that are due, oldest first, each in its
-            own transaction; an uncertain one is never tried again here.</description>
+        <description>The run_MessageDeliveries job. First the deliveries left sending past their lease (a worker that stopped
+            between the claim and the answer), each settled in its own transaction by its last attempt's stored message (sent
+            with its Message-ID, refused, or never handed off: tried again), else uncertain for review: an expired lease never
+            proves a refusal. Then the queued and retrying deliveries that are due, an organization or site at a time in turn,
+            oldest first, each in its own transaction; an uncertain one is never tried again here.</description>
         <in-parameters><parameter name="limit" type="Integer"/></in-parameters>
         <out-parameters>
             <parameter name="attempted" type="Integer"/>
             <parameter name="sent" type="Integer"/>
             <parameter name="failed" type="Integer"/>
+            <parameter name="reconciled" type="Integer"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/party/MessageDeliveries.js').execute('runDeliveries', context)"/>
             <set field="attempted" from="out.attempted"/>
             <set field="sent" from="out.sent"/>
             <set field="failed" from="out.failed"/>
+            <set field="reconciled" from="out.reconciled"/>
         </actions>
     </service>
     <service verb="resolve" noun="Delivery" allow-remote="false">

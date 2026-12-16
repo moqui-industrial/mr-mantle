@@ -85,10 +85,12 @@ along with this software (see the LICENSE.md file). If not, see
             <resource name="identifications">
                 <method type="get"><entity name="mantle.party.PartyIdentification" operation="list"/></method>
                 <method type="post"><entity name="mantle.party.PartyIdentification" operation="create"/></method>
-                <id name="partyIdTypeEnumId">
+                <!-- by its id: a party may have more than one of a type (K2), so the list takes partyIdTypeEnumId as a
+                    parameter and the old path by type is not kept (plans/data-model-review/Party.md, Public paths) -->
+                <id name="partyIdentificationId">
                     <method type="get"><entity name="mantle.party.PartyIdentification" operation="one"/></method>
-                    <method type="patch"><entity name="mantle.party.PartyIdentification" operation="update"/></method>
-                    <method type="delete"><entity name="mantle.party.PartyIdentification" operation="delete"/></method>
+                    <method type="patch"><service name="mantle.party.PartyServices.update#PartyIdentification"/></method>
+                    <method type="delete"><service name="mantle.party.PartyServices.delete#PartyIdentification"/></method>
                 </id>
             </resource>
             <resource name="badges">
@@ -402,11 +404,13 @@ along with this software (see the LICENSE.md file). If not, see
             </resource>
             <resource name="identifications">
                 <method type="get"><entity name="mantle.product.ProductIdentification" operation="list"/></method>
-                <method type="post"><entity name="mantle.product.ProductIdentification" operation="create"/></method>
-                <id name="productIdTypeEnumId">
+                <!-- through store#ProductIdentifier: its format, uniqueness and "one own row per type, never scoped" checks -->
+                <method type="post"><service name="mantle.product.ProductServices.store#ProductIdentifier"/></method>
+                <!-- by its id: a product may have more than one of a type, its other identifications among them (K2) -->
+                <id name="productIdentificationId">
                     <method type="get"><entity name="mantle.product.ProductIdentification" operation="one"/></method>
-                    <method type="patch"><entity name="mantle.product.ProductIdentification" operation="update"/></method>
-                    <method type="delete"><entity name="mantle.product.ProductIdentification" operation="delete"/></method>
+                    <method type="patch"><service name="mantle.product.ProductServices.update#ProductIdentification"/></method>
+                    <method type="delete"><service name="mantle.product.ProductServices.delete#ProductIdentification"/></method>
                 </id>
             </resource>
             <resource name="prices">

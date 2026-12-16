@@ -81,7 +81,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </seca>
 
-    <!-- Return processing on approval. With the organization's PartyAcctgPreference.returnSettlementRequired (D11) it
+    <!-- Return processing on approval. With the organization's AccountingPolicy.returnSettlementRequired (D11) it
         only creates the return shipment: responses come from settle#Return. A supplier return has no responses to process. -->
     <seca id="ReturnApprovedProcess" service="update#mantle.order.return.ReturnHeader" when="post-service">
         <condition><expression>statusChanged &amp;&amp; statusId == 'ReturnApproved'</expression></condition>

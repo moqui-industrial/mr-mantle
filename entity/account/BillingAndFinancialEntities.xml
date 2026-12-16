@@ -96,8 +96,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="actionEnumId" type="id" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <field name="changeReason" type="text-medium" enable-audit-log="true"/>
-        <field name="changedByUserId" type="id"/>
+        <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="Customer" related="mantle.party.Party">
@@ -115,32 +115,41 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <entity entity-name="CreditHoldDecision" package="mantle.account.billing" cache="never">
-        <description>A credit manager's decision on an order held for credit: the order (and part), the decision, its reason,
-            who decided and when, how long it stands, and the exposure and limit the decision was made on.</description>
-        <field name="creditHoldDecisionId" type="id" is-pk="true"/>
-        <field name="orderId" type="id"/>
-        <field name="orderPartSeqId" type="id"/>
+    <!-- A credit hold's release is the one approval model's (plans/Data-Model-Review.md M5, R43; People.md 3.5): kind
+        AakCreditHold, an Approval of the hold (mantle.order.OrderHoldReason) asked by the hold itself and decided by the credit
+        manager in one action (release#CreditHold), with the facts it was decided on here, keyed by its decision. The order's
+        enterer and placer are contributors of the step and do not release it unless the organization allows self-approval. A
+        release stands while the approval holds (Approvals.js holds: not past its decision's expireDate). -->
+    <entity entity-name="CreditHoldRelease" package="mantle.account.billing" cache="never">
+        <description>The facts a credit hold's release (an ApprovalDecision of kind AakCreditHold) was decided on: the hold,
+            the customer, the exposure and the limit then, in the currency of the customer's policy. Until when it stands is the
+            decision's expireDate.</description>
+        <field name="approvalDecisionId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"><description>The approval's: the
+            organization filter of the release</description></field>
         <field name="orderHoldReasonId" type="id"/>
-        <field name="organizationPartyId" type="id"/>
         <field name="customerPartyId" type="id"/>
-        <field name="decisionEnumId" type="id"/>
-        <field name="reason" type="text-medium"/>
-        <field name="decidedByUserId" type="id"/>
-        <field name="decidedDate" type="date-time"/>
-        <field name="expireDate" type="date-time"/>
         <field name="exposureAmount" type="currency-amount"/>
         <field name="creditLimit" type="currency-amount"/>
         <field name="currencyUomId" type="id"/>
-        <relationship type="one" related="mantle.order.OrderHeader"/>
-        <relationship type="one" related="mantle.order.OrderHoldReason"/>
-        <relationship type="one" title="CreditDecision" related="moqui.basic.Enumeration">
-            <key-map field-name="decisionEnumId" related="enumId"/></relationship>
-        <index name="CREDIT_HOLD_DECISION_CUSTOMER">
-            <index-field name="organizationPartyId"/><index-field name="customerPartyId"/></index>
+        <relationship type="one" related="mantle.approval.ApprovalDecision" short-alias="decision"/>
+        <relationship type="one-nofk" related="mantle.order.OrderHoldReason" short-alias="hold"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Customer" related="mantle.party.Party" short-alias="customer">
+            <key-map field-name="customerPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Currency" related="moqui.basic.Uom" short-alias="currency">
+            <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <index name="CREDIT_RELEASE_HOLD"><index-field name="orderHoldReasonId"/></index>
+        <index name="CREDIT_RELEASE_CUSTOMER"><index-field name="customerPartyId"/></index>
         <seed-data>
-            <moqui.basic.EnumerationType description="Credit Decision" enumTypeId="CreditDecision"/>
-            <moqui.basic.Enumeration enumId="CrdRelease" enumTypeId="CreditDecision" sequenceNum="1" description="Released"/>
+            <!-- the kind's enumeration type, as entity/approval/ApprovalEntities.xml seeds it: this file loads before that one -->
+            <moqui.basic.EnumerationType description="Approval Kind" enumTypeId="ApprovalKind"/>
+            <moqui.basic.Enumeration enumId="AakCreditHold" description="Credit hold release" sequenceNum="31" enumTypeId="ApprovalKind"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="AakCreditHold" recordEntityName="mantle.order.OrderHoldReason"
+                    hookServiceName="mantle.account.CreditServices.answer#ApprovalKind" decidePermissionId="CREDIT_HOLD_RELEASE"
+                    defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.order.OrderHoldReason" disabled="Y" ownerText="Mantle reference only"/>
         </seed-data>
     </entity>
 

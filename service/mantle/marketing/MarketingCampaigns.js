@@ -7,9 +7,10 @@
 //   (ORGANIZATION_DENIED). A read needs a Marketing read (MARKETING_VIEW, MARKETING_AUDIENCE_VIEW or MARKETING_REPORT_VIEW).
 // - Revisions: every write names the revision it read (expectedRevision, the campaign's lastUpdatedStamp in millis): none
 //   REVISION_REQUIRED, another STALE_REVISION naming the current one.
-// - The organization: one effective MarketingOrganization MarketingCampaignParty row, which organizationPartyId copies (X12);
-//   store#CampaignParty ends the row and starts the next, refused while the campaign has costs, associations or child campaigns
-//   (ORGANIZATION_IN_USE): they belong to the organization they were made in.
+// - The organization: organizationPartyId alone (plans/Data-Model-Review.md 12 #48), audit-logged; no MarketingOrganization
+//   MarketingCampaignParty row is written or read for it (the Java import converts the role to the field, its rows kept as
+//   history). store#CampaignParty with the organization role changes the field, refused while the campaign has costs,
+//   associations or child campaigns (ORGANIZATION_IN_USE): they belong to the organization they were made in.
 // - A material change (the organization, parent, dates, currency, budget, a manager) raises campaignRevision, which supersedes the
 //   approvals of the earlier revision (MarketingApprovals.supersede); an approved campaign returns to Planned for review; an in
 //   progress campaign takes no material change (CAMPAIGN_IN_PROGRESS) and a completed or cancelled one no change (CAMPAIGN_CLOSED).
@@ -135,6 +136,7 @@ function materialChange(row, reason) {
     approvals.supersede("campaign", row.marketingCampaignId, campaignRevision)
     // whoever makes the revision is one of its authors (MarketingApprovals: the separation policy)
     const fields = {campaignRevision, revisedByUserId: ec.user.userId || null}
+    approvals.contribute("campaign", row.marketingCampaignId)
     if (row.statusId === "MKTG_CAMP_APPROVED") {
         fields.statusId = "MKTG_CAMP_PLANNED"
         fields.statusId_changeReason = "Returned to review: " + reason
@@ -298,8 +300,9 @@ function create(p) {
         createdByUserId: ec.user.userId,
         revisedByUserId: ec.user.userId
     }).marketingCampaignId
+    approvals.contribute("campaign", marketingCampaignId, true)
     const now = ec.user.nowTimestamp
-    call("create#" + PARTY, {marketingCampaignId, partyId: organizationPartyId, roleTypeId: roles.organization, fromDate: now})
+    // the organization is the field alone (12 #48): no party row of its own
     ensureRole(managerPartyId, roles.manager)
     call("create#" + PARTY, {marketingCampaignId, partyId: managerPartyId, roleTypeId: roles.manager, fromDate: now})
     return {marketingCampaignId}
@@ -383,8 +386,8 @@ function storeBudget(p) {
 }
 
 // ===== store#CampaignParty =====
-// Adds (action add) or ends (action end) a dated row of a role: the organization (its successor, mirrored to organizationPartyId),
-// a manager or a contributor, a person who works for the campaign's organization. A change of the organization or a manager is
+// Adds (action add) or ends (action end) a dated row of a role: a manager or a contributor, a person who works for the campaign's
+// organization; the organization role names the campaign's next organization, its organizationPartyId (no party row, 12 #48). A change of the organization or a manager is
 // material; the last manager is not ended while the policy requires one (MANAGER_REQUIRED).
 function storeParty(p) {
     const userScope = editor()
@@ -410,14 +413,12 @@ function storeParty(p) {
             row.parentCampaignId
         )
             denied("ORGANIZATION_IN_USE", "Campaign " + id + " has costs, links or related campaigns of its organization")
-        for (const current of currentParties(id, roleTypeId))
-            call("update#" + PARTY, {marketingCampaignPartyId: current.marketingCampaignPartyId, thruDate: now})
         // the people of the old organization end with it
         for (const role of [roles.manager, roles.contributor])
             for (const current of currentParties(id, role))
                 if (!worksFor(current.partyId, partyId))
                     call("update#" + PARTY, {marketingCampaignPartyId: current.marketingCampaignPartyId, thruDate: now})
-        call("create#" + PARTY, {marketingCampaignId: id, partyId, roleTypeId, fromDate: now})
+        // the field alone, its history in the audit log
         Object.assign(fields, {organizationPartyId: partyId, organizationPartyId_changeReason: "Organization changed"})
         Object.assign(fields, materialChange(row, "its organization changed"))
         call("update#" + CAMPAIGN, fields)
@@ -742,7 +743,9 @@ function get(p) {
     const asOf = p.asOf ? dateOf(p.asOf, "The date") : ec.user.nowTimestamp
     const asOfMs = lib.ms(asOf)
     const policy = approvals.policyOf(row.organizationPartyId, asOf)
+    // never a row of the retired organization role (12 #48: the organization is the field; such a row is imported history)
     const partyRows = rows(PARTY, {marketingCampaignId: id})
+        .filter(party => party.roleTypeId !== roles.organization)
         .filter(party => (lib.ms(party.fromDate) ?? 0) <= asOfMs)
         .sort((a, b) => (lib.ms(a.fromDate) ?? 0) - (lib.ms(b.fromDate) ?? 0))
     const names = lib.partyNames(partyRows.map(party => party.partyId))
@@ -796,7 +799,7 @@ function get(p) {
     const pending = approvals.pendingRequest(approvals.targetKinds.campaign, id, revision)
     const problems = approvals.campaignProblems(row, policy)
     const edit = caps.campaignEdit && marketingAccess.covers(userScope, row.organizationPartyId)
-    const authorIds = approvals.targetKinds.campaign.authors(row).concat([pending?.decidedByUserId].filter(Boolean))
+    const authorIds = approvals.authorsOf("campaign", row).concat([pending?.requestedByUserId].filter(Boolean))
     const own = authorIds.includes(ec.user.userId)
     return {
         campaign: Object.assign(

@@ -1,0 +1,325 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+<!-- One approval model (plans/Data-Model-Review.md M5, R4, R14; the design is plans/data-model-review/People.md 3.5): a kind
+    of approval a domain registers with its hook service (ApprovalKind), an organization's dated rules (ApprovalPolicy), a
+    request for approval of a record at a revision (Approval) with the steps it asked for (ApprovalStep) and who wrote what each
+    covers (ApprovalStepContributor), each decision of a step (ApprovalDecision), the people a step was given to beside its
+    route (ApprovalStepAssignment), and the authors of a record who do not decide it (ApprovalContributor). An approval, its
+    steps and its decisions are never deleted, so their relationships to each other and to the kind keep foreign keys. The inbox is derived from the current eligible candidates and grants
+    nothing: a decision checks authority again. mantle/approval/Approvals.js reads and writes them; a domain calls it after its
+    own checks, and the hook contract is in mantle/approval/ApprovalServices.xml define#Kind. -->
+    <entity entity-name="ApprovalKind" package="mantle.approval" use="configuration" cache="true">
+        <description>A kind of approval: the registry row a domain adds for each thing it asks approval of, keyed by its
+            Enumeration of type ApprovalKind. The subject's entity, the hook service that answers its revision, its notice text,
+            the parties it keeps from deciding, the domain's match facts, the default step's candidates and what a completed
+            approval does; the notice topic of a step waiting; the permission a decider holds (and readPermissionId too, when
+            set); the step taken when no rule is in effect (none: a request with no rule is refused); and the defaults of
+            self-approval and of a separate approver per step where a rule says nothing.</description>
+        <field name="approvalKindEnumId" type="id" is-pk="true"/>
+        <field name="recordEntityName" type="text-medium"><description>The full name of the subject's entity: one kind, one
+            entity (a kind with two subjects is two kinds that may share a topic)</description></field>
+        <field name="hookServiceName" type="text-medium"><description>A service implementing
+            mantle.approval.ApprovalServices.define#Kind</description></field>
+        <field name="topic" type="text-medium"><description>The NotificationTopic of a step waiting</description></field>
+        <field name="decidePermissionId" type="id"><description>A decider holds it (or one of the hook's
+            decidePermissionIds)</description></field>
+        <field name="readPermissionId" type="id"><description>A decider holds this one too, when set</description></field>
+        <field name="defaultRoleEnumId" type="id"><description>ApprovalApproverRole of the one step taken when no rule is in
+            effect (the hook may name its candidates); empty: a request with no rule is refused</description></field>
+        <field name="selfApprovalAllowed" type="text-indicator"><description>The kind's default where a rule says nothing; N
+            or empty: a second eligible approver decides</description></field>
+        <field name="separateApprover" type="text-indicator"><description>The kind's default where a rule says nothing: Y, a
+            decider of one sequenceNum decides no other of the same approval</description></field>
+        <relationship type="one" title="ApprovalKind" related="moqui.basic.Enumeration" short-alias="kindEnum">
+            <key-map field-name="approvalKindEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="DefaultRole" related="moqui.basic.Enumeration" short-alias="defaultRole">
+            <key-map field-name="defaultRoleEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="Decide" related="moqui.security.UserPermission" short-alias="decidePermission">
+            <key-map field-name="decidePermissionId" related="userPermissionId"/></relationship>
+        <relationship type="one-nofk" title="Read" related="moqui.security.UserPermission" short-alias="readPermission">
+            <key-map field-name="readPermissionId" related="userPermissionId"/></relationship>
+        <seed-data>
+            <moqui.basic.EnumerationType description="Approval Kind" enumTypeId="ApprovalKind"/>
+            <moqui.basic.EnumerationType description="Approval Approver Role" enumTypeId="ApprovalApproverRole"/>
+            <moqui.basic.Enumeration enumId="AprUser" description="User" sequenceNum="1" enumTypeId="ApprovalApproverRole"/>
+            <moqui.basic.Enumeration enumId="AprGroup" description="Member of a user group" sequenceNum="2" enumTypeId="ApprovalApproverRole"/>
+            <moqui.basic.Enumeration enumId="AprParty" description="Named person" sequenceNum="3" enumTypeId="ApprovalApproverRole"/>
+            <moqui.basic.Enumeration enumId="AprManager" description="Manager" sequenceNum="4" enumTypeId="ApprovalApproverRole"/>
+            <moqui.basic.Enumeration enumId="AprDepartmentHead" description="Department head" sequenceNum="5" enumTypeId="ApprovalApproverRole"/>
+            <moqui.basic.Enumeration enumId="AprPermission" description="Holder of a permission" sequenceNum="6" enumTypeId="ApprovalApproverRole"/>
+            <moqui.basic.Enumeration enumId="AprFallback" description="Fallback" sequenceNum="7" enumTypeId="ApprovalApproverRole"/>
+        </seed-data>
+    </entity>
+
+    <entity entity-name="ApprovalPolicy" package="mantle.approval" cache="never">
+        <description>One rule of an organization's kind of approval, dated: a required approval by quorum approvers. The rows
+            in effect that match a subject (its department or one of the units above it, its person, its amount band in its
+            currency, and the domain's own facts through the kind's hook) and have the most specific scope are its route; rows of
+            one sequenceNum are decided in any order (parallel rules), and a later sequenceNum waits for every earlier one
+            (steps). An AprFallback row is not a step: it names who decides a step no one else may. A change ends the row in
+            effect and starts the next; a row not yet in effect changes in place, each field audited.</description>
+        <field name="approvalPolicyId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" enable-audit-log="true"/>
+        <field name="approvalKindEnumId" type="id" enable-audit-log="true"/>
+        <field name="departmentPartyId" type="id" enable-audit-log="true"><description>This unit and those under it; empty for
+            any</description></field>
+        <field name="subjectPartyId" type="id" enable-audit-log="true"><description>One person's override (People's
+            employee)</description></field>
+        <field name="fromAmount" type="currency-amount" enable-audit-log="true"><description>Included; empty is zero</description></field>
+        <field name="thruAmount" type="currency-amount" enable-audit-log="true"><description>Not included; empty: no limit</description></field>
+        <field name="currencyUomId" type="id" enable-audit-log="true"/>
+        <field name="sequenceNum" type="number-integer" enable-audit-log="true"><description>From 1; rows sharing it are
+            parallel</description></field>
+        <field name="approverRoleEnumId" type="id" enable-audit-log="true"><description>ApprovalApproverRole: AprUser, AprGroup,
+            AprParty, AprManager (of the subject party), AprDepartmentHead, AprPermission (any holder of approverPermissionId, else
+            of the kind's, on the organization's staff), AprFallback (not a step: who decides one no one else may)</description></field>
+        <field name="approverUserId" type="id" enable-audit-log="true"/>
+        <field name="approverUserGroupId" type="id" enable-audit-log="true"/>
+        <field name="approverPartyId" type="id" enable-audit-log="true"/>
+        <field name="approverPermissionId" type="id" enable-audit-log="true"/>
+        <field name="alternatePartyId" type="id" enable-audit-log="true"><description>Decides when fewer of the role may than
+            the votes the step needs</description></field>
+        <field name="quorum" type="number-integer" enable-audit-log="true"><description>Distinct approvers needed; empty is 1</description></field>
+        <field name="selfApprovalAllowed" type="text-indicator" enable-audit-log="true"><description>Y, N, empty: the kind's</description></field>
+        <field name="separateApprover" type="text-indicator" enable-audit-log="true"><description>Y: not a decider of another
+            sequenceNum of this approval; empty: the kind's</description></field>
+        <field name="expiryDays" type="number-integer" enable-audit-log="true"><description>Days a decision of the row stands:
+            after them it counts neither toward the quorum nor at the action; empty: no expiry</description></field>
+        <field name="fromDate" type="date-time" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <field name="description" type="text-medium"/>
+        <field name="changeReason" type="text-long"><description>Why the row starts (M4's one form of a dated policy); an end's
+            reason is thruDate's on the audit row</description></field>
+        <field name="createdByUserId" type="id"/>
+        <relationship type="one" related="mantle.approval.ApprovalKind" short-alias="kind"/>
+        <!-- one-nofk to rows other components may delete (a party, an enumeration); the kind, a code-owned registry row, is
+            never deleted -->
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="ApprovalApproverRole" related="moqui.basic.Enumeration" short-alias="approverRole">
+            <key-map field-name="approverRoleEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="Department" related="mantle.party.Party" short-alias="department">
+            <key-map field-name="departmentPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Subject" related="mantle.party.Party" short-alias="subject">
+            <key-map field-name="subjectPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Approver" related="mantle.party.Party" short-alias="approver">
+            <key-map field-name="approverPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Alternate" related="mantle.party.Party" short-alias="alternate">
+            <key-map field-name="alternatePartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Approver" related="moqui.security.UserAccount" short-alias="approverUser">
+            <key-map field-name="approverUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="Approver" related="moqui.security.UserGroup" short-alias="approverGroup">
+            <key-map field-name="approverUserGroupId" related="userGroupId"/></relationship>
+        <relationship type="one-nofk" title="Approver" related="moqui.security.UserPermission" short-alias="approverPermission">
+            <key-map field-name="approverPermissionId" related="userPermissionId"/></relationship>
+        <relationship type="one-nofk" related="moqui.basic.Uom" short-alias="currency">
+            <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <index name="APPR_POL_ORG_KIND"><index-field name="organizationPartyId"/><index-field name="approvalKindEnumId"/></index>
+        <index name="APPR_POL_APPROVER"><index-field name="approverPartyId"/></index>
+    </entity>
+
+    <entity entity-name="Approval" package="mantle.approval" cache="never">
+        <description>A request for approval of a record (its full entity name and single key, a registered record type) at a
+            revision, as the kind's hook computes it, for an organization. One waits per record, kind and organization (activeKey).
+            Its statuses: waiting; approved; refused; returned (sent back to be corrected and asked again); superseded (the record
+            changed before it was decided); voided (the record changed, or the approval was withdrawn, after it was
+            approved).</description>
+        <field name="approvalId" type="id" is-pk="true"/>
+        <field name="approvalKindEnumId" type="id"/>
+        <field name="recordEntityName" type="text-medium"/>
+        <field name="recordId" type="id"/>
+        <field name="recordRevision" type="text-medium"><description>What the request is bound to (R4: one text field); a
+            fingerprint longer than 255 characters is stored as its hash</description></field>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
+        <field name="departmentPartyId" type="id"><description>The scope it routes by, as the record had it when asked</description></field>
+        <field name="subjectPartyId" type="id"><description>The person it is about; never one of its approvers unless a rule
+            allows self-approval</description></field>
+        <field name="amount" type="currency-amount"><description>What an amount band is matched on; empty for a kind without</description></field>
+        <field name="currencyUomId" type="id"/>
+        <field name="requestedByUserId" type="id"/>
+        <field name="requestedByPartyId" type="id"/>
+        <field name="requestedDate" type="date-time"/>
+        <field name="effectiveDate" type="date-time"/>
+        <field name="justification" type="text-long"/>
+        <field name="statusId" type="id" enable-audit-log="true"/>
+        <field name="closedDate" type="date-time"/>
+        <field name="closeReason" type="text-long"><description>A void's or a withdrawal's reason</description></field>
+        <field name="activeKey" type="text-medium"><description>The record, kind and organization, hashed, while it waits; empty
+            once closed: its unique index refuses a second waiting request</description></field>
+        <relationship type="one" related="mantle.approval.ApprovalKind" short-alias="kind"/>
+        <relationship type="one" title="Approval" related="moqui.basic.StatusItem" short-alias="status">
+            <key-map field-name="statusId"/></relationship>
+        <relationship type="one-nofk" related="mantle.record.RecordLinkType" short-alias="recordType"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="RequestedBy" related="moqui.security.UserAccount" short-alias="requestedBy">
+            <key-map field-name="requestedByUserId" related="userId"/></relationship>
+        <index name="APPR_RECORD"><index-field name="recordEntityName"/><index-field name="recordId"/></index>
+        <index name="APPR_ORG_STATUS"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
+        <index name="APPR_REQUESTER"><index-field name="requestedByUserId"/><index-field name="statusId"/></index>
+        <index name="APPR_ACTIVE" unique="true"><index-field name="activeKey"/></index>
+        <seed-data>
+            <moqui.basic.StatusType description="Approval" statusTypeId="Approval"/>
+            <moqui.basic.StatusItem statusId="ApvPending" description="Waiting" sequenceNum="1" statusTypeId="Approval"/>
+            <moqui.basic.StatusItem statusId="ApvApproved" description="Approved" sequenceNum="2" statusTypeId="Approval"/>
+            <moqui.basic.StatusItem statusId="ApvRefused" description="Refused" sequenceNum="3" statusTypeId="Approval"/>
+            <moqui.basic.StatusItem statusId="ApvReturned" description="Returned for correction" sequenceNum="4" statusTypeId="Approval"/>
+            <moqui.basic.StatusItem statusId="ApvSuperseded" description="Superseded by a change" sequenceNum="5" statusTypeId="Approval"/>
+            <moqui.basic.StatusItem statusId="ApvVoided" description="Voided" sequenceNum="6" statusTypeId="Approval"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ApvPending" toStatusId="ApvApproved" transitionName="Approve"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ApvPending" toStatusId="ApvRefused" transitionName="Refuse"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ApvPending" toStatusId="ApvReturned" transitionName="Return"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ApvPending" toStatusId="ApvSuperseded" transitionName="Supersede"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ApvPending" toStatusId="ApvVoided" transitionName="Withdraw"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ApvApproved" toStatusId="ApvVoided" transitionName="Void"/>
+            <!-- R14: an approval found unmet at the action asks only for the unmet requirement at the same revision -->
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ApvApproved" toStatusId="ApvPending" transitionName="Reopen"/>
+            <!-- R14: a refused approval asked again at the same revision keeps the decisions of its other steps (reask) -->
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ApvRefused" toStatusId="ApvPending" transitionName="Ask again"/>
+        </seed-data>
+    </entity>
+
+    <entity entity-name="ApprovalStep" package="mantle.approval" cache="never">
+        <description>A requirement an approval asked for, kept as it was asked: the rule row (none for the kind's default
+            step), its sequenceNum, the rule's meaning when asked (ruleRevision), its quorum, expiry, self-approval and separation,
+            and requirementsJson (version 1: the effective rule, the facts it matched on, the route and the contributors when it
+            was asked). A rule changed later does not change what an earlier step asked; a requirement no step covers is asked
+            for as a new step of the same approval.</description>
+        <field name="approvalStepId" type="id" is-pk="true"/>
+        <field name="approvalId" type="id"/>
+        <field name="approvalPolicyId" type="id"/>
+        <field name="sequenceNum" type="number-integer"/>
+        <field name="ruleRevision" type="text-medium"/>
+        <field name="quorum" type="number-integer"/>
+        <field name="expiryDays" type="number-integer"/>
+        <field name="selfApprovalAllowed" type="text-indicator"/>
+        <field name="separateApprover" type="text-indicator"/>
+        <field name="requirementsJson" type="text-very-long"/>
+        <relationship type="one" related="mantle.approval.Approval" short-alias="approval"/>
+        <relationship type="one-nofk" related="mantle.approval.ApprovalPolicy" short-alias="policy"/>
+        <index name="APPR_STEP_STAGE"><index-field name="approvalId"/><index-field name="sequenceNum"/></index>
+    </entity>
+
+    <entity entity-name="ApprovalStepContributor" package="mantle.approval" cache="never">
+        <description>Who wrote what a step covers, taken when the step is asked for: they do not decide it unless its rule allows
+            self-approval. Two parallel steps of one approval can have different authors (a sales rule's lines): the kind's hook
+            names each rule's (facts contributorsByPolicy), and a step of a kind that names none has every contributor of the
+            record, read again at each evaluation as well. A contributor of one step may decide another, unless separation keeps
+            them from it.</description>
+        <field name="approvalStepId" type="id" is-pk="true"/>
+        <field name="userId" type="id" is-pk="true"/>
+        <field name="partyId" type="id"/>
+        <relationship type="one" related="mantle.approval.ApprovalStep" short-alias="step"/>
+        <relationship type="one-nofk" related="moqui.security.UserAccount" short-alias="user"/>
+    </entity>
+
+    <entity entity-name="ApprovalStepAssignment" package="mantle.approval" cache="never">
+        <description>A step given to someone by a person with the authority to, beside its route, when no one of the route,
+            the alternate or the fallback may decide it. Kept: the candidates are derived from it, and each assignee still meets
+            the step's current authority, separation and quorum.</description>
+        <field name="approvalStepAssignmentId" type="id" is-pk="true"/>
+        <field name="approvalStepId" type="id"/>
+        <field name="assignedUserId" type="id" enable-audit-log="true"/>
+        <field name="assignedByUserId" type="id"/>
+        <field name="reason" type="text-long"/>
+        <field name="fromDate" type="date-time"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.approval.ApprovalStep" short-alias="step"/>
+        <relationship type="one-nofk" title="Assigned" related="moqui.security.UserAccount" short-alias="assignedUser">
+            <key-map field-name="assignedUserId" related="userId"/></relationship>
+        <index name="APPR_STEP_ASGN"><index-field name="approvalStepId"/></index>
+    </entity>
+
+    <entity entity-name="ApprovalDecision" package="mantle.approval" cache="never">
+        <description>One immutable decision of a requested step, the kind's default step included: who decided, how they came
+            to it (the route, the alternate, the fallback, an assignment, an authority the kind's hook admits), what, when, why, at which revision, and until when it
+            stands. A quorum counts distinct deciding parties; a decision past its expireDate counts neither toward it nor at the
+            action, and stays as history.</description>
+        <field name="approvalDecisionId" type="id" is-pk="true"/>
+        <field name="approvalId" type="id"/>
+        <field name="approvalStepId" type="id"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"><description>The approval's,
+            copied: the organization filter of a decision, as the folded decision rows had</description></field>
+        <field name="approvalPolicyId" type="id"><description>Provenance only</description></field>
+        <field name="sequenceNum" type="number-integer"/>
+        <field name="approverRoleEnumId" type="id"><description>How the decider came to it</description></field>
+        <field name="approverViaEnumId" type="id"><description>ApprovalVia: the route, the alternate, the fallback, an
+            assignment</description></field>
+        <field name="decisionEnumId" type="id"><description>ApprovalDecisionResult: AdrApproved, AdrRefused, AdrReturned</description></field>
+        <field name="decisionDate" type="date-time"/>
+        <field name="decidedByUserId" type="id"/>
+        <field name="decidedByPartyId" type="id"><description>Whose decision it is: what a quorum counts</description></field>
+        <field name="decisionSourceEnumId" type="id"><description>ApprovalDecisionSource: AdsPerson, AdsPolicy (a policy applied
+            it, no one decided), AdsImport</description></field>
+        <field name="recordedByUserId" type="id"><description>Who entered another person's decision; empty when they entered it</description></field>
+        <field name="recordRevision" type="text-medium"><description>Copied from the approval: the decision stands alone</description></field>
+        <field name="reason" type="text-long"/>
+        <field name="isSelfApproved" type="text-indicator"><description>Y: the decider was the requester, the subject or a
+            contributor and the rule allowed it</description></field>
+        <field name="expireDate" type="date-time"><description>decisionDate plus the rule's expiryDays; a domain's own date for
+            a decision that stands for a time</description></field>
+        <relationship type="one" related="mantle.approval.Approval" short-alias="approval"/>
+        <relationship type="one" related="mantle.approval.ApprovalStep" short-alias="step"/>
+        <relationship type="one-nofk" related="mantle.approval.ApprovalPolicy" short-alias="policy"/>
+        <relationship type="one-nofk" title="ApprovalVia" related="moqui.basic.Enumeration" short-alias="via">
+            <key-map field-name="approverViaEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="ApprovalDecisionResult" related="moqui.basic.Enumeration" short-alias="decision">
+            <key-map field-name="decisionEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="ApprovalDecisionSource" related="moqui.basic.Enumeration" short-alias="source">
+            <key-map field-name="decisionSourceEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="DecidedBy" related="moqui.security.UserAccount" short-alias="decidedBy">
+            <key-map field-name="decidedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <index name="APPR_DEC_APPROVAL"><index-field name="approvalId"/></index>
+        <index name="APPR_DEC_USER"><index-field name="decidedByUserId"/><index-field name="decisionDate"/></index>
+        <seed-data>
+            <moqui.basic.EnumerationType description="Approval Decision Result" enumTypeId="ApprovalDecisionResult"/>
+            <moqui.basic.Enumeration enumId="AdrApproved" description="Approved" sequenceNum="1" enumTypeId="ApprovalDecisionResult"/>
+            <moqui.basic.Enumeration enumId="AdrRefused" description="Refused" sequenceNum="2" enumTypeId="ApprovalDecisionResult"/>
+            <moqui.basic.Enumeration enumId="AdrReturned" description="Returned for correction" sequenceNum="3" enumTypeId="ApprovalDecisionResult"/>
+            <moqui.basic.EnumerationType description="Approval Via" enumTypeId="ApprovalVia"/>
+            <moqui.basic.Enumeration enumId="AviRoute" description="The route" sequenceNum="1" enumTypeId="ApprovalVia"/>
+            <moqui.basic.Enumeration enumId="AviAlternate" description="The step's alternate" sequenceNum="2" enumTypeId="ApprovalVia"/>
+            <moqui.basic.Enumeration enumId="AviFallback" description="The fallback" sequenceNum="3" enumTypeId="ApprovalVia"/>
+            <moqui.basic.Enumeration enumId="AviAssignment" description="An assignment" sequenceNum="4" enumTypeId="ApprovalVia"/>
+            <!-- admitted by the kind's own membership test (mayDecide: an all-organizations holder, an administrator), not listed -->
+            <moqui.basic.Enumeration enumId="AviAuthority" description="Their authority over every organization" sequenceNum="5" enumTypeId="ApprovalVia"/>
+            <moqui.basic.EnumerationType description="Approval Decision Source" enumTypeId="ApprovalDecisionSource"/>
+            <moqui.basic.Enumeration enumId="AdsPerson" description="A person decided" sequenceNum="1" enumTypeId="ApprovalDecisionSource"/>
+            <moqui.basic.Enumeration enumId="AdsPolicy" description="A policy applied it" sequenceNum="2" enumTypeId="ApprovalDecisionSource"/>
+            <moqui.basic.Enumeration enumId="AdsImport" description="Imported" sequenceNum="3" enumTypeId="ApprovalDecisionSource"/>
+        </seed-data>
+    </entity>
+
+    <entity entity-name="ApprovalContributor" package="mantle.approval" cache="never">
+        <description>A user who made or changed a record that is, or will be, a subject of approval, written by the domain in
+            the transaction of the change and read by the one self-approval rule: no contributor decides an approval of the
+            record, unless its rule allows self-approval. An approval does not clear them; a kind whose content starts again
+            (a pay term since its last publication) counts them from a date by lastDate. Replaces the user-id text lists (D2).</description>
+        <field name="recordEntityName" type="text-medium" is-pk="true"/>
+        <field name="recordId" type="id" is-pk="true"/>
+        <field name="userId" type="id" is-pk="true"/>
+        <field name="partyId" type="id"/>
+        <field name="isCreator" type="text-indicator"/>
+        <field name="firstDate" type="date-time"/>
+        <field name="lastDate" type="date-time"><description>Their latest change</description></field>
+        <field name="lastRevision" type="text-medium"><description>The record's revision after it, where the domain has one</description></field>
+        <relationship type="one-nofk" related="moqui.security.UserAccount" short-alias="user"/>
+        <index name="APPR_CONTRIB_USER"><index-field name="userId"/></index>
+    </entity>
+</entities>

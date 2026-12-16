@@ -329,7 +329,15 @@ feature("paying a received bill nobody approved records its payer, or is refused
                 books.set({invoiceId, organizationPartyId: org, direction: "payable", statusId: "InvoiceReceived"})
             return invoiceId
         }
-        const view = invoiceId => one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId, organizationPartyId: org})
+        // the book with its approval (the one approval model's AakPayable) and the revision the approval is bound to
+        const approvals = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
+        const view = invoiceId => {
+            const row = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").map(
+                one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId, organizationPartyId: org}))
+            const approval = approvals.bookApproval(row)
+            const approved = approval.approvalId && one("mantle.approval.Approval", {approvalId: approval.approvalId})
+            return Object.assign(row, approval, {approvalRevision: approved?.recordRevision || null})
+        }
         const canPay = invoiceId => native("get#InvoiceBasicInfo", {invoiceId, activeOrgId: org}).canRecordPayments
         const payment = (forInvoiceId, statusId, amount = "45") => ({forInvoiceId, statusId, amount, effectiveDate, amountUomId: "USD",
             fromPartyId: org, toPartyId: supplier, paymentInstrumentEnumId: "PiCompanyCheck", paymentTypeEnumId: "PtInvoicePayment"})
@@ -381,7 +389,7 @@ feature("paying a received bill nobody approved records its payer, or is refused
         automatic.includes("APPROVAL_REQUIRED")
         book.statusId == "InvoicePmtSent"
         book.approvedByUserId == userId && book.approvedDate != null && book.isSelfApproved == "Y"
-        book.approvedSourceVersion == version
+        book.approvalRevision == version
         // the checks of any bill's approval
         empty.includes("INVOICE_EMPTY")
     }
@@ -463,7 +471,7 @@ feature("an AP user sends a bill for approval and an approver approves it once r
 feature("with the receipt billing rule a receipt bills only a self-billing supplier, for accepted quantity only", {
     when() {
         login("john.doe")
-        svc("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, receiptInvoiceSelfBilledOnly: "Y"})
+        svc("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: {receiptInvoiceSelfBilledOnly: "Y"}, changeReason: "Spec switch"})
         const plain = purchase(supplier, true)
         const plainBills = shipmentBills(plain.shipmentId)
         const self = purchase(selfBilled, true)
@@ -490,7 +498,7 @@ feature("with the receipt billing rule a receipt bills only a self-billing suppl
         const fromReceipt = native("create#InvoiceFromSource", {orderId: plain.orderId, basis: "received"})
         const receiptLines = rows("mantle.account.invoice.InvoiceItem", {invoiceId: fromReceipt.invoiceId})
         login("john.doe")
-        svc("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, receiptInvoiceSelfBilledOnly: "N"})
+        svc("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: {receiptInvoiceSelfBilledOnly: "N"}, changeReason: "Spec switch"})
         return {plainBills, selfBills, lines, rejectedBills, upload, conflicting, keptReference, receiptLines}
     },
     then({plainBills, selfBills, lines, rejectedBills, upload, conflicting, keptReference, receiptLines}) {
@@ -548,7 +556,7 @@ feature("a repeat upload for a receipt is refused, naming its bill, also once th
 feature("each delivery of an order is billed on its receipt, and a retry with the same key answers the first bill", {
     when() {
         login("john.doe")
-        svc("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, receiptInvoiceSelfBilledOnly: "Y"})
+        svc("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: {receiptInvoiceSelfBilledOnly: "Y"}, changeReason: "Spec switch"})
         const po = purchase(supplier, false)
         deliver(po.orderId, 4, 0)
         login(users.ap)
@@ -561,7 +569,7 @@ feature("each delivery of an order is billed on its receipt, and a retry with th
         const third = refused("mantle.account.InvoiceServices.create#InvoiceFromSource", {orderId: po.orderId, basis: "received"})
         const quantity = invoiceId => rows("mantle.account.invoice.InvoiceItem", {invoiceId})[0]?.quantity?.toNumber()
         login("john.doe")
-        svc("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, receiptInvoiceSelfBilledOnly: "N"})
+        svc("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: {receiptInvoiceSelfBilledOnly: "N"}, changeReason: "Spec switch"})
         return {first, retry, second, third, firstQuantity: quantity(first.invoiceId), secondQuantity: quantity(second.invoiceId)}
     },
     then({first, retry, second, third, firstQuantity, secondQuantity}) {
@@ -606,8 +614,9 @@ feature("an approver who repriced an imported bill is refused its approval, nami
         login("john.doe")
         user("repricer", ["PAYABLE_EDIT", "PAYABLE_VIEW", "ACCOUNTING_VIEW", "INVOICE_APPROVE"])
         const imported = bill("REPRICE-1", "40")
-        const importer = one("mantle.account.invoice.InvoiceOrganization",
-            {invoiceId: imported.invoiceId, organizationPartyId: org, direction: "payable"}).draftChangedByUserIds
+        // who drafted or changed it: its contributors on the one approval model
+        const importer = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
+            .contributorsOf("mantle.account.invoice.Invoice", imported.invoiceId)
         const line = rows("mantle.account.invoice.InvoiceItem", {invoiceId: imported.invoiceId})[0]
         login(users.repricer)
         native("store#InvoiceDraftItem", {invoiceId: imported.invoiceId, invoiceItemSeqId: line.invoiceItemSeqId,

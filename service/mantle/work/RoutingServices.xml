@@ -58,6 +58,9 @@
             <parameter name="valid" type="Boolean"/>
             <parameter name="findings" type="List"/>
             <parameter name="methodReleaseDecisionId" type="String"/>
+            <parameter name="released" type="Boolean"><description>A release: false when its approval waits for more
+                approvers (an organization's rule of WakBomRelease or WakRoutingRelease)</description></parameter>
+            <parameter name="approvalId" type="String"><description>A release: its approval</description></parameter>
             <parameter name="stampedLines" type="List"/>
             <parameter name="workCenter" type="Map"/>
             <parameter name="workCenterRate" type="Map"/>
@@ -206,6 +209,9 @@
             <parameter name="valid" type="Boolean"/>
             <parameter name="findings" type="List"/>
             <parameter name="methodReleaseDecisionId" type="String"/>
+            <parameter name="released" type="Boolean"><description>A release: false when its approval waits for more
+                approvers (an organization's rule of WakBomRelease or WakRoutingRelease)</description></parameter>
+            <parameter name="approvalId" type="String"><description>A release: its approval</description></parameter>
             <parameter name="stampedLines" type="List"/>
             <parameter name="workCenter" type="Map"/>
             <parameter name="workCenterRate" type="Map"/>
@@ -364,11 +370,14 @@
             <parameter name="notified" type="Boolean"/>
             <parameter name="notificationMessageId"/>
             <parameter name="message"/>
+            <parameter name="approvalId"><description>The request: an approval of the release (the one approval model, kind
+                WakRoutingRelease), decided by the release</description></parameter>
         </out-parameters>
         <actions>
             <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/product/MethodReleases.js').execute('requestRouting', context)"/>
             <set field="valid" from="result.valid"/>
             <set field="findings" from="result.findings"/>
+            <set field="approvalId" from="result.approvalId"/>
             <set field="notified" from="result.notified"/>
             <set field="notificationMessageId" from="result.notificationMessageId"/>
             <set field="message" from="result.message"/>

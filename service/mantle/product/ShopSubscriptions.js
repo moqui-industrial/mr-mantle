@@ -692,9 +692,9 @@ function makeBase(contract) {
     }).orderId
     const header = find(ORDER, {orderId: baseOrderId}).forUpdate(true).one()
     header.set("orderPurposeEnumId", "OrpRecurringTemplate")
-    header.set("recurCronExpression", "0 0 2 * * ?")
-    header.set("recurAutoInvoice", "N")
     header.update()
+    // its cadence is its recurrence (OrderRecurrence, Mantle's extension of the order, K5)
+    call("store#mantle.order.OrderRecurrence", {orderId: baseOrderId, recurCronExpression: "0 0 2 * * ?", recurAutoInvoice: "N"})
     // the renewals keep the accepted price (no promotion) and are a known customer's
     for (const part of find("mantle.order.OrderPart", {orderId: baseOrderId}).list()) {
         part.set("disablePromotions", "Y")
@@ -1325,10 +1325,10 @@ function stopRenewal(contract, reason, refuseInFlight = true) {
     })
     // the base is no longer scheduled: the native job never selects it again
     if (contract.baseOrderId) {
-        const base = find(ORDER, {orderId: contract.baseOrderId}).forUpdate(true).one()
-        if (base) {
-            base.set("recurCronExpression", null)
-            base.update()
+        const recurrence = find("mantle.order.OrderRecurrence", {orderId: contract.baseOrderId}).forUpdate(true).one()
+        if (recurrence) {
+            recurrence.set("recurCronExpression", null)
+            recurrence.update()
         }
     }
 }

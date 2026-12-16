@@ -203,7 +203,7 @@ spec({
             selfBillingIndicator: "Y",
             fromDate: new Date(Number(ec.user.nowTimestamp) - 60000)
         })
-        call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, receiptInvoiceSelfBilledOnly: "Y"})
+        call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: {receiptInvoiceSelfBilledOnly: "Y"}, changeReason: "Spec switch"})
         ec.artifactExecution.enableAuthz()
     },
     setup() {

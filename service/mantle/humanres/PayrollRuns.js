@@ -152,7 +152,7 @@ function shortDay(dayText) {
     return ec.l10n.format(new Date(Date.UTC(y, m - 1, d, 12)), "d MMM", null, "UTC")
 }
 
-// a fingerprint short enough for an approval's sourceRevision (63 characters)
+// a fingerprint short enough for an approval's recordRevision
 const revisionText = value => String(lib.hash(value)).slice(0, 48)
 
 // ===== access =====
@@ -175,11 +175,8 @@ function runIn(userScope, payrollRunId) {
     return run
 }
 const groupOfRun = run => one(GROUP, {payrollGroupId: run.payrollGroupId})
-function withPreparer(run) {
-    const userIds = splitIds(run.preparedByUserIds)
-    if (ec.user.userId && !userIds.includes(ec.user.userId)) userIds.push(ec.user.userId)
-    return userIds.join(",") || null
-}
+// who made, selected or calculated a run (or imported into it) prepared it: a contributor of it, who never approves it
+const prepared = (payrollRunId, creator = false) => approvals().contribute(RUN, payrollRunId, {creator})
 // P26 review: an approved run one of whose slips a correction run (not cancelled) corrects keeps its approval: its slips stand as
 // the originals the corrections pay the change from, so a later change is corrected too, never recalculated into the original.
 function checkUncorrected(run) {
@@ -294,11 +291,11 @@ function createRun(p) {
         cutoffDate: blank(p.cutoffDate) ? null : new Date(ec.user.timestampMillis(p.cutoffDate)),
         activeRunKey,
         description: text(p.description) || null,
-        preparedByUserIds: ec.user.userId || null,
         operationKey,
         createdByUserId: ec.user.userId,
         createdDate: ec.user.nowTimestamp
     })
+    prepared(created.payrollRunId, true)
     const run = one(RUN, {payrollRunId: created.payrollRunId})
     const selected = syncPopulation(run, group, period, zone, initialIds)
     return {payrollRunId: run.payrollRunId, repeated: false, selectedCount: selected.addedCount}
@@ -400,11 +397,11 @@ function reopenForChange(run, statusId) {
     call("update#" + RUN, {
         payrollRunId: run.payrollRunId,
         statusId,
-        preparedByUserIds: withPreparer(run),
         approvedRevision: null,
         approvedDate: null
     })
-    approvals().sourceChanged(KIND, run.payrollRunId, RUN, true)
+    prepared(run.payrollRunId)
+    approvals().recordChanged(KIND, run.payrollRunId, true)
 }
 // The population brought in step with the group (refresh), employments excluded with a reason (excludeIds), or included again
 // (includeIds); the pay date changed (payDate). Each is a change the approval binds, so the run is reviewed again.
@@ -1532,14 +1529,13 @@ function submitRun(p) {
         denied("SOURCE_CHANGED", "Some results changed since they were calculated; calculate again")
     const asked = approvals().request({
         approvalKindEnumId: KIND,
-        sourceEntityName: RUN,
-        sourceId: run.payrollRunId,
+        recordId: run.payrollRunId,
         organizationPartyId: run.organizationPartyId,
         effectiveDate: null,
         justification: text(p.justification) || null,
         operationKey: text(p.operationKey) || null
     })
-    return {payrollRunId: run.payrollRunId, peopleApprovalId: asked.peopleApprovalId, waitingText: asked.waitingText || ""}
+    return {payrollRunId: run.payrollRunId, approvalId: asked.approvalId, waitingText: asked.waitingText || ""}
 }
 
 // ===== approve#Run and return#Run =====
@@ -1557,12 +1553,12 @@ function decideRun(p, decision) {
         denied("NOT_IN_REVIEW", "Only a run in review is approved or returned")
     const decided = call("mantle.humanres.PeopleApprovalServices.record#Decision", {
         approvalKindEnumId: KIND,
-        sourceEntityName: RUN,
-        peopleApprovalId: text(p.peopleApprovalId) || text(message.peopleApprovalId) || null,
-        sourceId: run.payrollRunId,
+        approvalId: text(p.approvalId) || text(message.approvalId) || null,
+        recordId: run.payrollRunId,
         decision,
         reason: text(p.reason) || null,
-        sourceRevision: text(p.sourceRevision) || text(message.sourceRevision) || null,
+        recordRevision: text(p.recordRevision) || text(message.recordRevision) || null,
+        approvalStepIds: p.approvalStepIds || message.approvalStepIds || null,
         operationKey: text(p.operationKey) || null
     })
     if (!decided.repeated) {
@@ -1577,7 +1573,7 @@ function decideRun(p, decision) {
             })
             // P26: the approved results become slips (preview slips in preview mode)
             slips().makeSlips(one(RUN, {payrollRunId: run.payrollRunId}))
-        } else if (decided.statusId === "PapRefused")
+        } else if (decided.statusId === "ApvReturned")
             call("update#" + RUN, {payrollRunId: run.payrollRunId, returnedReason: text(p.reason) || null})
     }
     const after = one(RUN, {payrollRunId: run.payrollRunId})
@@ -1637,11 +1633,11 @@ function createCorrection(p) {
         correctsPayslipId: original.payslipId,
         correctionReason: reason,
         description: text(p.description) || null,
-        preparedByUserIds: ec.user.userId || null,
         operationKey,
         createdByUserId: ec.user.userId,
         createdDate: ec.user.nowTimestamp
     })
+    prepared(created.payrollRunId, true)
     const run = one(RUN, {payrollRunId: created.payrollRunId})
     const selected = syncPopulation(run, group, period, zone, [original.partyRelationshipId])
     if (!selected.addedCount)
@@ -1682,7 +1678,7 @@ function cancelRun(p) {
         cancelReason: reason,
         activeRunKey: null
     })
-    approvals().sourceChanged(KIND, run.payrollRunId, RUN, true)
+    approvals().recordChanged(KIND, run.payrollRunId, true)
     return {payrollRunId: run.payrollRunId, statusId: "PrnCancelled", releasedCount, repeated: false}
 }
 
@@ -1766,7 +1762,7 @@ function getRun(p) {
         employerCost: total("employerCostAmount")
     }
     const totalsText = Object.fromEntries(Object.entries(totals).map(([key, value]) => [key, moneyText(value, currencyUomId)]))
-    const approval = approvals().sourceSummary(KIND, run.payrollRunId, RUN)
+    const approval = approvals().summary(KIND, run.payrollRunId)
     const approvedNow = run.statusId === "PrnApproved"
     const approvalHolds = approvedNow && run.approvedRevision === runRevision(run.payrollRunId, prints)
     // P28: an external run's population and results are its import's, never changed here
@@ -2005,7 +2001,7 @@ const operations = {
     cancelRun,
     createCorrection,
     approveRun: p => decideRun(p, "approve"),
-    returnRun: p => decideRun(p, "refuse")
+    returnRun: p => decideRun(p, "return")
 }
 function run(op, p) {
     if (!Object.hasOwn(operations, op)) throw new Error("Unknown pay run operation " + op)

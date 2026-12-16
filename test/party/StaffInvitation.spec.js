@@ -423,7 +423,9 @@ feature("an existing account is linked after it signs in, not duplicated; a prop
     },
     then({anonymous, linked, tampered, next, future, periods}) {
         periods.length == 2
-        periods.some(p => p.userGroupMemberId == future.userGroupMemberId && ec.user.timestampMillis(p.fromDate) == next && !p.thruDate)
+        periods.some(
+            p => p.userGroupMemberId == future.userGroupMemberId && ec.user.timestampMillis(p.fromDate) == next && !p.thruDate
+        )
         periods.some(p => p.userGroupMemberId != future.userGroupMemberId && ec.user.timestampMillis(p.thruDate) == next)
         anonymous.summary.accountMode == "signIn"
         anonymous.accept.reasonCode == "ACCOUNT_EXISTS"
@@ -473,7 +475,11 @@ feature("a bundle whose group requires a factor leaves the acceptance at the fac
 // against the inviter again at acceptance; the operator, who does not hold it, was refused above
 feature("a holder of a sealed permission (ADMIN) invites into a group that grants it, and the acceptance gives the membership", {
     when() {
-        const sent = invite("sealedHolder", {firstName: "Hal", lastName: "Holder", bundleGroupIdList: ["SINV_SEALED"]}, "john.doe")
+        const sent = invite(
+            "sealedHolder",
+            {firstName: "Hal", lastName: "Holder", bundleGroupIdList: ["SINV_SEALED"]},
+            "john.doe"
+        )
         const accepted = as(null, () =>
             result(S + "accept#Invitation", {
                 token: tokens.sealedHolder,
@@ -488,5 +494,89 @@ feature("a holder of a sealed permission (ADMIN) invites into a group that grant
         sent.applied == true
         accepted.applied == true
         rows("moqui.security.UserGroupMember", {userId: accepted.userId, userGroupId: "SINV_SEALED"}).length == 1
+    }
+})
+
+// plans/Data-Model-Review.md M7, 12 #41: with a mail server the invitation's mail is one delivery of the outbound ledger, queued
+// with the invitation and sent once it commits; its build makes the link's token at the attempt (only the hash kept, and no
+// stored message keeps the link), and a resend's delivery replaces the earlier send's, whose retry is suppressed
+feature("with a mail server the invitation's mail is a queued delivery whose attempt makes the link, kept in no stored message", {
+    when() {
+        const capture = ec.factory.getTool("MailCapture")
+        const template = rows("moqui.basic.email.EmailTemplate", {emailTemplateId: "MANTLE_STAFF_INVITATION"})[0]
+        if (!rows("moqui.basic.email.EmailServer", {emailServerId: "SINV_SMTP"}).length)
+            call("create#moqui.basic.email.EmailServer", {
+                emailServerId: "SINV_SMTP",
+                smtpHost: "127.0.0.1",
+                smtpPort: "9",
+                smtpStartTls: "N"
+            })
+        call("update#moqui.basic.email.EmailTemplate", {
+            emailTemplateId: "MANTLE_STAFF_INVITATION",
+            emailServerId: "SINV_SMTP",
+            fromAddress: "staff@example.com"
+        })
+        capture.enable()
+        capture.clear()
+        try {
+            const sent = as("sinv.operator." + run, () =>
+                result(S + "invite#User", {
+                    emailAddress: email("mailed"),
+                    organizationPartyId: orgId,
+                    firstName: "Mia",
+                    lastName: "Mailed",
+                    bundleGroupIdList: ["SINV_BUNDLE"],
+                    baseUrl: "https://boss.example.com"
+                })
+            )
+            assert(ec.factory.waitWorkerPoolEmpty(50), "Invitation mail worker pool did not drain")
+            const delivery = rows("mantle.party.MessageDelivery", {deliveryId: sent.deliveryId})[0]
+            const attempt = rows("mantle.party.MessageDeliveryAttempt", {deliveryId: sent.deliveryId})[0]
+            const message = capture.last() || {}
+            const token = tokenOf(
+                (String(message.body || "").match(/https:\/\/boss\.example\.com\/i\/[A-Za-z0-9_-]+/) || [""])[0]
+            )
+            const row = invitation(sent.invitationId)
+            // a resend: the earlier send's delivery, tried again, is no longer the invitation's
+            const resent = as("sinv.operator." + run, () =>
+                result(S + "resend#Invitation", {
+                    invitationId: sent.invitationId,
+                    expectedRevision: String(ec.user.timestampMillis(row.lastUpdatedStamp))
+                })
+            )
+            assert(ec.factory.waitWorkerPoolEmpty(50), "Invitation mail worker pool did not drain")
+            call("update#mantle.party.MessageDelivery", {
+                deliveryId: sent.deliveryId,
+                stateEnumId: "MdsRetry",
+                nextAttemptDate: new Date(Date.now() - 1000)
+            })
+            call("mantle.party.MessageServices.attempt#Delivery", {deliveryId: sent.deliveryId})
+            return {
+                sent,
+                delivery,
+                attempt,
+                token,
+                hashMatches: !!token && ec.user.singleUseCodeHash(token) === row.tokenHash,
+                resent,
+                replaced: rows("mantle.party.MessageDelivery", {deliveryId: sent.deliveryId})[0],
+                resentDelivery: rows("mantle.party.MessageDelivery", {deliveryId: resent.deliveryId})[0]
+            }
+        } finally {
+            call("update#moqui.basic.email.EmailTemplate", {
+                emailTemplateId: "MANTLE_STAFF_INVITATION",
+                emailServerId: template.emailServerId,
+                fromAddress: template.fromAddress || ""
+            })
+        }
+    },
+    then({sent, delivery, attempt, token, hashMatches, resent, replaced, resentDelivery}) {
+        sent.applied == true && sent.mailSent == true && sent.linkPending == false
+        delivery.sourceEnumId == "MdsrcUserInvitation" && delivery.recordId == sent.invitationId
+        delivery.stateEnumId == "MdsSent"
+        attempt.emailMessageId == null
+        token.length > 20 && hashMatches
+        resent.applied == true && resent.deliveryId != sent.deliveryId
+        resentDelivery.stateEnumId == "MdsSent"
+        replaced.stateEnumId == "MdsSuppressed"
     }
 })

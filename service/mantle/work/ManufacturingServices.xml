@@ -344,7 +344,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="produce" noun="AvailableAssemblies">
         <description>Receive the assemblies the work effort's issued components can make and, with a shipment, pack them
-            to it. With the owner's PartyAcctgPreference.kitCostFromComponents (impl-warehouse F41, off by default) each
+            to it. With the owner's WarehousePolicy.kitCostFromComponents (its operation policy) (impl-warehouse F41, off by default) each
             kit is received at the cost of the component issuances it uses (KitCost.js), so the components leave work in
             process exactly; otherwise with no cost, as before.</description>
         <in-parameters>
@@ -357,7 +357,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"/>
             <set field="kitCost" from="ec.resource.script('component://mr-mantle/service/mantle/work/KitCost.js')"/>
-            <set field="costKits" from="kitCost.enabled(workEffort.ownerPartyId)"/>
+            <set field="costKits" from="kitCost.enabled(workEffort.ownerPartyId, workEffort.facilityId)"/>
 
             <service-call name="mantle.work.ManufacturingServices.get#ConsumedAssetRemaining"
                     in-map="{workEffortId:workEffortId}" out-map="context"/>

@@ -187,20 +187,99 @@ function recordRevision(budgetId, revisionSeqId, description) {
     })
 }
 
-// Whether the user wrote any of a budget's amounts: its creator is not alone in being refused its approval, as an invoice's
-// changers are not (SEC-BOS-126; plans/Data-Model-Review.md, fault S3). BudgetItem.amount is audited on create and update,
-// so the audit log knows who wrote each; a budget is approved once, from its draft, so every row is the draft's. Until the
-// approval model's contributor rows (plans/Data-Model-Review.md, M5) take this over.
-function changedItemsBy(budgetId, userId) {
-    if (!userId) return false
-    return (
-        find("moqui.entity.EntityAuditLog")
-            .condition({changedEntityName: ITEM, pkPrimaryValue: budgetId, changedByUserId: userId})
-            .disableAuthz()
-            .count() > 0
-    )
+// ---------- approval (plans/Data-Model-Review.md M5: the one approval model, kind AakBudget) ----------
+
+const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
+const accountingApprovers = () => ec.resource.script("component://mr-mantle/service/mantle/account/AccountingApprovers.js")
+const KIND = "AakBudget"
+// Who wrote a draft budget is its contributor (ApprovalContributor): its creator, and whoever changes its header, items or
+// details while it is a draft. None of them approves it unless the organization allows self-approval (plans §12 #39, fault
+// S3: not the creator alone). Written in the transaction of the change; a write refused after it rolls it back.
+function contribute(budgetId, creator = false) {
+    const budget = budgetId && one(BUDGET, {budgetId})
+    if (!budget || (budget.statusId && budget.statusId !== "BudgetDraft")) return
+    approvals().contribute(BUDGET, budgetId, {creator})
+}
+// A budget's revision, what its approval is bound to: a hash of what an approver sees, its header and each item and detail by id
+// with its account, period and amounts, so an item deleted, added or changed is a new revision (not the newest stamp alone: a
+// deletion leaves that as it was, and an earlier vote would count on content its voter never saw).
+const valueText = value => (value == null ? null : String(value))
+function revisionOf(budgetId) {
+    const budget = one(BUDGET, {budgetId})
+    if (!budget) return "0"
+    const fields = (row, names) => names.map(name => valueText(row[name]))
+    const byKey = (a, b) => String(a[0]).localeCompare(String(b[0]))
+    const items = rows(ITEM, {budgetId})
+        .map(row =>
+            fields(row, [
+                "budgetItemSeqId",
+                "budgetItemTypeEnumId",
+                "itemTypeEnumId",
+                "glAccountId",
+                "subTimePeriodId",
+                "amount",
+                "productId",
+                "quantity",
+                "quantityUomId"
+            ])
+        )
+        .sort(byKey)
+    const details = rows("mantle.other.budget.BudgetItemDetail", {budgetId})
+        .map(row =>
+            fields(row, ["budgetItemDetailId", "budgetItemSeqId", "facilityId", "assetId", "amount", "productId", "quantity"])
+        )
+        .sort(byKey)
+    const header = fields(budget, [
+        "budgetId",
+        "organizationPartyId",
+        "budgetTypeEnumId",
+        "timePeriodId",
+        "subTimePeriodTypeId",
+        "currencyUomId",
+        "description",
+        "comments"
+    ])
+    return "v1:" + ec.resource.digestText(JSON.stringify({header, items, details}), "sha256")
+}
+// answer#ApprovalKind, the hook of AakBudget (mantle.approval.ApprovalServices.define#Kind): the revision, the words of a
+// budget, and the organization's self-approval policy (allowAccountingSelfApproval) where a rule says nothing.
+function answerKind(p) {
+    const budgetId = p.recordId == null ? null : String(p.recordId)
+    switch (p.hookOperation) {
+        case "kind":
+            // its approvers are accounting's users of the organization, and an all-organizations holder decides too
+            return {defaultRoleText: "Budget approver", approvers: true, holdsPermission: true}
+        case "approvers":
+        case "mayDecide":
+        case "holdsPermission":
+            return accountingApprovers().answer(p)
+        case "revision":
+            return budgetId ? {revision: revisionOf(budgetId)} : {}
+        case "describe": {
+            const budget = budgetId ? one(BUDGET, {budgetId}) : null
+            const label = "budget " + (budget?.description || budgetId)
+            return {label, message: {budgetId, subjectText: "a budget", budgetText: budget?.description || budgetId}}
+        }
+        case "facts":
+            return {
+                selfApprovalAllowed:
+                    p.organizationPartyId && policy.preference(p.organizationPartyId).allowAccountingSelfApproval === "Y"
+                        ? "Y"
+                        : null
+            }
+        case "candidates":
+        case "completed":
+            return {}
+    }
+    throw new Error("Unknown approval hook operation " + p.hookOperation)
 }
 
+// approve: BUDGET_APPROVE in the budget's organization, a draft with an amount for at least one account whose sub periods add
+// up; the approval is the engine's: asked by the budget itself (no requester: a draft is approved, not submitted) and decided
+// by the caller, who must be a candidate of its step waiting (a holder of BUDGET_APPROVE among the organization's users or an
+// all-organizations holder, AccountingApprovers.js, or who a rule names) and not one of its writers unless the organization
+// allows self-approval. When the approval is complete the budget is approved as revision 0 with its PDF; while a rule asks for
+// more approvers it stays a draft, waiting.
 function approve(p) {
     const scope = budgetScope(p.budgetId, "BUDGET_APPROVE", true)
     if (scope.statusId !== "BudgetDraft") denied("STATE_TRANSITION_INVALID", "Only a draft budget is approved")
@@ -208,24 +287,30 @@ function approve(p) {
     if (!items.length) denied("BUDGET_EMPTY", "A budget needs an amount for at least one account")
     requireDistribution(items, scope.budget.currencyUomId)
     const preference = policy.preference(scope.organizationPartyId)
-    const changedItems = changedItemsBy(p.budgetId, ec.user.userId)
-    const selfApproved = scope.budget.createdByUserId === ec.user.userId || changedItems
-    if (selfApproved && preference.allowAccountingSelfApproval !== "Y")
+    const writers = approvals().contributorsOf(BUDGET, p.budgetId)
+    const created = scope.budget.createdByUserId === ec.user.userId
+    if ((created || writers.includes(ec.user.userId)) && preference.allowAccountingSelfApproval !== "Y")
         denied(
             "SELF_APPROVAL_DENIED",
-            changedItems
-                ? "You changed this budget's amounts; another finance approver must approve it"
-                : "Another finance approver must approve this budget"
+            created
+                ? "Another finance approver must approve this budget"
+                : "You changed this budget; another finance approver must approve it"
         )
+    const engine = approvals()
+    const asked = engine.summary(KIND, p.budgetId, scope.organizationPartyId)
+    const approvalId =
+        asked?.waiting
+            ? asked.approvalId
+            : engine.request({
+                  approvalKindEnumId: KIND,
+                  recordId: p.budgetId,
+                  organizationPartyId: scope.organizationPartyId,
+                  systemRequest: true
+              }).approvalId
+    const decided = engine.decide({approvalId, recordId: p.budgetId, decision: "approve", reason: p.changeReason || null})
+    if (!decided.complete) return {statusId: "BudgetDraft", approvalId, approvalStatusId: decided.statusId}
     if (scope.budget.statusId !== "BudgetDraft") call("update#" + BUDGET, {budgetId: p.budgetId, statusId: "BudgetDraft"})
     call("update#" + BUDGET, {budgetId: p.budgetId, statusId: "BudgetApproved"})
-    call("create#mantle.other.budget.BudgetReview", {
-        budgetId: p.budgetId,
-        partyId: ec.user.userAccount?.partyId || null,
-        budgetReviewResultEnumId: "BrrApproved",
-        reviewDate: ec.user.nowTimestamp,
-        isSelfApproved: selfApproved ? "Y" : "N"
-    })
     const revisionSeqId = nextRevisionSeqId(p.budgetId)
     recordRevision(p.budgetId, revisionSeqId, p.changeReason || "Approved")
     for (const item of items)
@@ -238,7 +323,7 @@ function approve(p) {
             revisionReason: "Approved"
         })
     const stored = storeDocument(scope, revisionSeqId)
-    return {statusId: "BudgetApproved", revisionSeqId, budgetContentId: stored}
+    return {statusId: "BudgetApproved", revisionSeqId, budgetContentId: stored, approvalId, approvalStatusId: decided.statusId}
 }
 
 function changeState(p) {
@@ -362,6 +447,8 @@ function update(p) {
         values.timePeriodId = period.timePeriodId
     }
     call("update#" + BUDGET, values)
+    // a header editor of a draft is one of its writers, who does not approve it (S3, #39)
+    contribute(scope.budget.budgetId)
     return {budgetId: scope.budget.budgetId}
 }
 
@@ -466,12 +553,17 @@ function storePolicy(p) {
         glAccountId: (replaced ? replaced.glAccountId : p.glAccountId) || null,
         stageEnumId: (replaced ? replaced.stageEnumId : p.stageEnumId) || null,
         actionEnumId: p.actionEnumId,
-        thresholdPercent: p.thresholdPercent != null && p.thresholdPercent !== "" ? dec(p.thresholdPercent) : dec(100),
+        // a threshold not given is the one of the row replaced (100 for a first row)
+        thresholdPercent:
+            p.thresholdPercent != null && p.thresholdPercent !== ""
+                ? dec(p.thresholdPercent)
+                : replaced?.thresholdPercent != null
+                  ? dec(replaced.thresholdPercent)
+                  : dec(100),
         fromDate: p.fromDate || now,
         thruDate: p.thruDate || null,
         description: p.description || replaced?.description || null,
-        changeReason: reason,
-        changedByUserId: ec.user.userId
+        changeReason: reason
     }
     if (!oneWith("moqui.basic.Enumeration", {enumId: fields.actionEnumId || "_NA_"}, {enumTypeId: "BudgetControlAction"}))
         denied("ACTION_REQUIRED", "Choose Ignore, Warn or Stop")
@@ -509,6 +601,8 @@ function storePolicy(p) {
         policy.audit(["thruDate"], reason)
         call("update#" + POLICY, {budgetControlPolicyId: replaced.budgetControlPolicyId, thruDate: fields.fromDate})
     }
+    // the reason on the row that starts (createdByUserId is filled on create)
+    policy.audit(["actionEnumId", "thresholdPercent", "fromDate", "thruDate", "changeReason"], reason)
     return {budgetControlPolicyId: call("create#" + POLICY, fields).budgetControlPolicyId}
 }
 
@@ -1037,7 +1131,8 @@ function convertInvoice(p) {
     if (!invoice) denied("INVOICE_UNAVAILABLE", "Invoice is not available")
     const organizationPartyId = invoice.toPartyId
     commitScope({organizationPartyId})
-    const revision = invoice.approvedSourceVersion || wf.fingerprint(invoice)
+    // the bill's approved version: its draft's fingerprint, what its approval (AakPayable) is bound to
+    const revision = wf.fingerprint(invoice)
     const base = {
         organizationPartyId,
         recordEntityName: INVOICE,
@@ -1538,7 +1633,14 @@ const operations = {
     releaseClosed,
     lowerSource,
     reverseInvoice,
-    editScope: p => ({organizationPartyId: editScope(p).organizationPartyId}),
+    // the writers of a draft's amounts check their scope here first, and are its contributors
+    editScope: p => {
+        const organizationPartyId = editScope(p).organizationPartyId
+        if (p.budgetId) contribute(p.budgetId)
+        return {organizationPartyId}
+    },
+    contributeCreator: p => contribute(p.budgetId, true),
+    answerKind,
     check,
     recordBlocked,
     variance,

@@ -621,7 +621,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="decide" noun="Request" allow-remote="false">
         <description>A leave request decided, under its employment's lock. approve or refuse: the step waiting, through
-            PeopleApprovalServices.record#Decision at the request's revision (sourceRevision from a notice); the last approval of a
+            PeopleApprovalServices.record#Decision at the request's revision (recordRevision from a notice); the last approval of a
             request recounts its days, checks the other requests of its days and the balance with the other reservations (refused
             with the problem, nothing recorded: BALANCE_INSUFFICIENT, OVERLAP, BLOCKED_DAY, NOTHING_CHARGED) and posts the leave
             taken once (when the policy keeps a balance), approves it and projects it (WetTimeOff "Out of office" work efforts the
@@ -637,8 +637,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="leaveRequestId" required="true"/>
             <parameter name="decision"><description>approve (the default), refuse, withdraw or cancel</description></parameter>
             <parameter name="reason" allow-html="none"/>
-            <parameter name="peopleApprovalId"/>
-            <parameter name="sourceRevision"/>
+            <parameter name="approvalId"/>
+            <parameter name="recordRevision"/>
+            <parameter name="approvalStepIds"/>
             <parameter name="expectedRevision"/>
             <parameter name="operationKey"/>
         </in-parameters>

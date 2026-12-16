@@ -504,6 +504,21 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- ===== production's approvals on the one approval model (ProductionApprovals.js; plans/Data-Model-Review.md M5) ===== -->
+    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+        <description>The hook of production's kinds of approval (ApprovalKind WakProductionLoss, WakOverproduction,
+            WakDowntime, WakScheduleChange, WakSubstitution, WakAmendment, WakStagedRelease, WakStartOverride and WakCostReview;
+            ProductionApprovals.js answerKind), which the approval engine calls with authorization disabled: each record's
+            revision and words from the module of its form, the production policy's allowSelfApproval as the kind's
+            self-approval where no rule says otherwise (S3), an amendment's two default steps (a method approver, then a
+            supervisor), and who decides: the holders of the kind's permission among the users of the run's organization, and
+            a holder the production service admitted to the record.</description>
+        <implements service="mantle.approval.ApprovalServices.define#Kind"/>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/ProductionApprovals.js').answerKind(context))</script>
+        </actions>
+    </service>
+
     <!-- ===== the production policy and reason codes (impl-manufacturing P4; ProductionPolicy.js) ===== -->
     <service verb="get" noun="ProductionPolicy" allow-remote="false">
         <description>The production policy in effect (design-manufacturing ProductionSettings) for an organization, at one of
@@ -784,7 +799,13 @@ along with this software (see the LICENSE.md file). If not, see
             (INSPECTION_PENDING, INSPECTION_FAILED) and an in-process gate not passed (QUALITY_GATE_OPEN), before the
             quantities; a release refuses an operation template that is not published (TEMPLATE_UNAVAILABLE); unrelease and
             cancel count the run's inspections as facts. requestStaged (PRODUCTION_PLAN) asks the supervisors to approve a staged release
-            of a short draft (ProductionStagedRelease); approveStaged (PRODUCTION_SUPERVISE) approves it at the next revision.
+            of a short draft: an approval of the run at its revision (the one approval model, kind WakStagedRelease;
+            ProductionStagedRelease tells who may decide it), the planner its requester; approveStaged (PRODUCTION_SUPERVISE)
+            decides the request waiting, or with none is one action naming who asked (requestedByUserId: an active planner of
+            the run's organization, the askers of get#ProductionLifecycle's approveStaged row; the supervisor when none is named:
+            R40; REQUESTER_INVALID for anyone else), and who asked never approves it unless the production policy's allowSelfApproval is Y
+            (SELF_APPROVAL_DENIED; plans/Data-Model-Review.md S3); it holds while the run stays at that revision and every
+            requirement in force is met, which the release checks again.
             Refuses a run outside the user's organizations (RECORD_UNAVAILABLE), a legacy run (no BOM and no run lines, made
             by ManufacturingServices.create#ProductionRun: LEGACY_RUN, MR-Upgrade D6), no revision (REVISION_REQUIRED) or a changed
             one (REVISION_CHANGED), an action from another status (STATUS_INVALID, RUN_NOT_DRAFT), a generic transition such as
@@ -807,10 +828,13 @@ along with this software (see the LICENSE.md file). If not, see
                 material not issued as a variance</description></parameter>
             <parameter name="closeUnreportedOperations" type="Boolean" default-value="false"><description>complete: close the
                 operations not completed on the shop floor with the work order</description></parameter>
+            <parameter name="requestedByUserId"><description>approveStaged with no request waiting: who asked for the staged
+                release, an active planner (PRODUCTION_PLAN) of the run's organization (the caller when none is named)</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="result" type="Map"><description>resultCode (RELEASED, REEXPLODED, UNRELEASED, STARTED, HELD,
-                RESUMED, CANCELLED, COMPLETED, CLOSED, REQUESTED or APPROVED), workEffortId, action, fromStatusId, statusId, revision; for a
+                RESUMED, CANCELLED, COMPLETED, CLOSED, REQUESTED, APPROVED, or REVIEWED when an approval rule asks for more),
+                workEffortId, approvalId (a staged release's), action, fromStatusId, statusId, revision; for a
                 release releaseDate, operationWorkEffortIds, staged and shortages; and the operation fields.</description>
             </parameter>
         </out-parameters>
@@ -1105,8 +1129,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="review" noun="ProductionCosts" allow-remote="false">
         <description>Put a production run's costs up for Accounting's cost close (design-manufacturing ProductionCosts
             CloseReview; Accounting's ProductionCostClose posts it, P15): the run's cost-review status PcrRequested with the
-            date, the user, the revision, the proposed accounting date (today when empty) and a note, audit-logged run
-            fields, and the ProductionCostReview notice with the run and its revision to the organization's users holding
+            proposed accounting date (today when empty) and a note, audit-logged run fields, and the review's approval of the
+            run at its revision (the one approval model, kind WakCostReview; plans/Data-Model-Review.md M5), the caller its
+            requester, whose ProductionCostReview notice the engine sends to the organization's users holding
             PRODUCTION_COST_POST. A closed fiscal period of the accounting date is a warning (PERIOD_CLOSED). A retry with the
             same operation key answers the first. Requires PRODUCTION_COST_REVIEW (PERMISSION_DENIED); refuses a run outside
             the user's organizations (RECORD_UNAVAILABLE), a changed revision (REVISION_CHANGED), a draft (RUN_NOT_RELEASED),
@@ -1153,10 +1178,14 @@ along with this software (see the LICENSE.md file). If not, see
             reason with an asset records the asset's one open outage, or links it, in the same transaction
             (ResourceBookingServices.record#ResourceUnavailability). close: the end of an open stop (now when empty); its
             request, maintenance and outage stay open and no timer starts; an ended stop longer than its reason's approval
-            threshold (minutes, of the reason row at its start) needs approval (approvalRequired). approve: a supervisor's
-            approval of such a stop. correct: a new row with the corrected interval,
+            threshold (minutes, of the reason row at its start) needs approval (approvalRequired), which is asked of the one
+            approval model when it ends (kind WakDowntime, its reporter the requester; plans/Data-Model-Review.md M5). approve:
+            a supervisor's decision of that approval (with changeReason as its reason), not the reporter's unless the
+            production policy allows self-approval (SELF_APPROVAL_DENIED; S3); APPROVED once it is complete, WAITING while a
+            rule asks for more approvers; the stop's revision does not move. correct: a new row with the corrected interval,
             reason, equipment and note, keeping the reporter and report date, and the corrected row kept with its values,
-            marked PdtCorrected and superseded by the new one. A retry with the same operation key answers the first.
+            marked PdtCorrected and superseded by the new one; the corrected row's approval is closed and the new row asks its
+            own. A retry with the same operation key answers the first.
             Requires PRODUCTION_OPERATE or PRODUCTION_SUPERVISE to open and close, PRODUCTION_SUPERVISE to approve and
             correct (PERMISSION_DENIED); refuses an unknown action (ACTION_INVALID), a center, equipment, run or stop outside the
             user's organizations (RECORD_UNAVAILABLE), a facility that is not a work center (CENTER_INVALID), stock or another
@@ -1185,7 +1214,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="result" type="Map"><description>resultCode OPENED, RECORDED (opened with its end), CLOSED,
-                APPROVED or CORRECTED, productionDowntimeId (the new row of a correction, correctedDowntimeId the one it
+                APPROVED, WAITING (approved, another approver still asked) or CORRECTED, productionDowntimeId (the new row of a correction, correctedDowntimeId the one it
                 corrects), statusId, revision, facilityId, assetId, workEffortId, operationWorkEffortId, reasonCode,
                 equipmentFault, approvalRequired (ended, longer than its threshold and not approved),
                 resourceUnavailabilityId, outageLinked (an open outage of the asset was linked), suggestMaintenance (an
@@ -1517,12 +1546,17 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="approve" noun="ProductionException" allow-remote="false">
         <description>A supervisor's decision on the record (design-manufacturing Approvals, F40): a loss waiting for approval
             (productionLossId) approved, its effect applied now, or refused with a reason; or an overproduction request
-            (productionQuantityEventId) approved for its quantity, or the quantity given, which the output line may then take
-            beyond its target and tolerance, or refused. The decision marks the notices read. A retry with the same operation
-            key answers the first. Requires PRODUCTION_SUPERVISE; refuses a record outside the user's organizations or missing
-            (RECORD_UNAVAILABLE, RECORD_REQUIRED), one already decided (NOT_PENDING), another decision (DECISION_INVALID), a
-            refusal without a reason (REASON_REQUIRED), a run no longer open (RUN_NOT_OPEN) and the loss's own
-            refusals; with workEffortId, a record of another work order (RECORD_UNAVAILABLE).</description>
+            (productionQuantityEventId) approved for the quantity it asks, which the output line may then take beyond its target
+            and tolerance once every step approved it, or refused; a quantity given must be the request's (QUANTITY_CHANGED: a
+            smaller one is refused and asked again). The decision is one of its approval (the one approval model, kind
+            WakProductionLoss or WakOverproduction; plans/Data-Model-Review.md M5): the effect is applied only once the approval
+            is complete (APPROVED), a rule asking more approvers leaving it waiting (WAITING), and the engine's notices follow. A
+            retry with the same operation key answers the first. Requires PRODUCTION_SUPERVISE; refuses a record outside the
+            user's organizations or missing (RECORD_UNAVAILABLE, RECORD_REQUIRED), one already decided (NOT_PENDING), another
+            decision (DECISION_INVALID), a refusal without a reason (REASON_REQUIRED), a run no longer open (RUN_NOT_OPEN), the
+            one who recorded it unless the production policy allows self-approval (SELF_APPROVAL_DENIED; S3), one the approval's
+            route does not name (NOT_APPROVER) and the loss's own refusals; with workEffortId, a record of another work order
+            (RECORD_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="operationKey" required="true"/>
             <parameter name="workEffortId"><description>The work order the caller checked: the record must be
@@ -1530,12 +1564,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="productionLossId"/>
             <parameter name="productionQuantityEventId"/>
             <parameter name="decision"><description>approve (default) or refuse</description></parameter>
-            <parameter name="quantity" type="BigDecimal"/>
+            <parameter name="quantity" type="BigDecimal"><description>An overproduction request's quantity, when given: the
+                request's own</description></parameter>
             <parameter name="reason"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="result" type="Map"><description>resultCode APPROVED or REFUSED, workEffortId, the record's id,
-                its effects and the operation fields.</description></parameter>
+            <parameter name="result" type="Map"><description>resultCode APPROVED, WAITING or REFUSED, approvalId,
+                approvalStatusId, workEffortId, the record's id, its effects and the operation fields.</description></parameter>
         </out-parameters>
         <actions>
             <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/work/ProductionQuantities.js')
@@ -2130,13 +2165,24 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="override" noun="ProductionOperationStart" allow-remote="false">
         <description>A supervisor's override of an operation's start checks (impl-manufacturing §4, design §13): the reason,
             recorded and audit-logged on the operation, lets it start without the required skills and, with acknowledgment,
-            without the instruction acknowledgment; every other check still holds. A retry with the same operation key answers the first. Requires
+            without the instruction acknowledgment; every other check still holds. The override is one action by the
+            supervisor (plans/Data-Model-Review.md R40): an approval of the operation (the one approval model, kind
+            WakStartOverride) asked by the person who asked for the override, whom the supervisor names (requestedByUserId: an
+            active user of the operation's or the run's assignees; the supervisor when none is named), about the operation's
+            assignee (subjectPartyId: the asker's party, else the first assignee), and approved by the supervisor at once; no
+            request waits. The start reads the override only while that approval holds, and not for the supervisor who gave it
+            unless allowSelfApproval is Y. A retry with the same operation key answers the first. Requires
             PRODUCTION_SUPERVISE (PERMISSION_DENIED); refuses an operation outside the user's organizations
-            (RECORD_UNAVAILABLE), one complete or cancelled (OPERATION_CLOSED) and no reason (REASON_REQUIRED).</description>
+            (RECORD_UNAVAILABLE), one complete or cancelled (OPERATION_CLOSED), no reason (REASON_REQUIRED), a requester who is
+            not an active assignee (REQUESTER_INVALID), an override of the supervisor's own start (they asked for it, or they
+            are assigned to the operation) unless the production policy's allowSelfApproval is Y (SELF_APPROVAL_DENIED; S3), and
+            one an organization's rule would leave waiting for more approvers (APPROVAL_REQUIRED: R40, one action).</description>
         <in-parameters>
             <parameter name="operationKey" required="true"/>
             <parameter name="operationWorkEffortId" required="true"/>
             <parameter name="reason"/>
+            <parameter name="requestedByUserId"><description>Who asked for the override: an active user of the operation's or
+                the run's assignees (overrideAskers of get#ProductionOperation; the caller when none is named)</description></parameter>
             <parameter name="acknowledgment" type="Boolean"><description>Also waive the instruction
                 acknowledgment</description></parameter>
         </in-parameters>
@@ -2363,10 +2409,12 @@ along with this software (see the LICENSE.md file). If not, see
             and any other product is refused. Applying it adds a material line of the substitute beside the original (its
             operation and BOM line, substituteOfLineId), lowers the original by what moved, rewrites the WeptConsume rows so
             planning does not count the demand twice, and counts the revision up; on a released run this is an amendment of
-            its lines, audit-logged. A supervisor's own request where the policy's allowSelfApproval is Y, or one under a policy
-            with substituteApproval N, applies at once; a supervisor's approval of their own request is refused
-            (SELF_APPROVAL_DENIED) unless allowSelfApproval is Y; otherwise the organization's supervisors are told (ProductionSubstitution) and the decision revalidates the
-            request. A retry with the same operation key answers the first. Refuses a run outside the user's organizations
+            its lines, audit-logged. A request is an approval of the change (the one approval model, kind WakSubstitution,
+            the requester never its approver unless allowSelfApproval is Y: plans/Data-Model-Review.md S3). A supervisor's own
+            request where the policy's allowSelfApproval is Y is approved, as self-approved, and applies at once, as one under a
+            policy with substituteApproval N does without an approval; a supervisor's approval of their own request is refused
+            (SELF_APPROVAL_DENIED) unless allowSelfApproval is Y; otherwise the engine tells the organization's supervisors
+            (ProductionSubstitution) and the decision revalidates the request. A retry with the same operation key answers the first. Refuses a run outside the user's organizations
             (RECORD_UNAVAILABLE), a closed one (RUN_CLOSED), a released one under strictRelease (STRICT_RELEASE), a changed
             revision (REVISION_REQUIRED, REVISION_CHANGED, CHANGE_STALE), a line of another run or a substitute line
             (LINE_INVALID), a product the rule does not allow (SUBSTITUTE_NOT_ALLOWED), a quantity beyond what the line has
@@ -2434,12 +2482,14 @@ along with this software (see the LICENSE.md file). If not, see
         <description>An audit-logged amendment of a released run's remaining lines and operations to its method as of
             methodDate (design §12.1, R-MFG-36; the amendment policy of impl-manufacturing §4): request (PRODUCTION_PLAN or
             METHOD_EDIT) at the run's revision, with a reason and the preview's key, records the remap (preview#ProductionAmendment)
-            and a change notice when Products' ChangeNotices is on; approve (METHOD_APPROVE or PRODUCTION_SUPERVISE) gives
-            the user's reviews, a method approver's and a production supervisor's, each revalidating the remap, and the
-            amendment applies when both are given (one user holding both gives both): only unexecuted lines and operations
+            and a change notice when Products' ChangeNotices is on, and asks its approval (the one approval model, kind
+            WakAmendment: two steps in order, a method approver's and then a production supervisor's; the requester decides
+            neither unless the production policy's allowSelfApproval is Y, SELF_APPROVAL_DENIED); approve (METHOD_APPROVE or
+            PRODUCTION_SUPERVISE) gives the user's reviews of the step waiting, each revalidating the remap, and the
+            amendment applies when both are given (one user holding both gives both in one call): only unexecuted lines and operations
             change, the original facts keep their lines and operations, the WeptConsume/WeptProduce rows are rewritten, and
             the run's method date, routing and method refs move at the next revision. The method approvers are told first
-            (ProductionAmendment), then the supervisors. refuse (either permission) ends it with a reason. A retry with the same
+            (ProductionAmendment), then the supervisors. refuse (an approver of the step waiting) ends it with a reason. A retry with the same
             operation key answers the first. Refuses a run outside the user's organizations (RECORD_UNAVAILABLE), a draft or
             closed run (AMEND_NOT_RELEASED), one released under strictRelease (STRICT_RELEASE: a method change needs a linked
             new run), a changed revision (REVISION_REQUIRED, REVISION_CHANGED, CHANGE_STALE) or remap (PREVIEW_CHANGED), a

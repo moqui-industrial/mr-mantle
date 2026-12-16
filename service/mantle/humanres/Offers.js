@@ -34,8 +34,7 @@ const OFFER = "mantle.humanres.recruitment.EmploymentOffer",
     OPENING = "mantle.humanres.recruitment.JobOpening",
     OPENING_POSITION = "mantle.humanres.recruitment.JobOpeningPosition",
     POSITION = "mantle.humanres.position.EmplPosition",
-    LETTER = "mantle.humanres.employment.EmploymentLetter",
-    DECISION = "mantle.humanres.approval.PeopleApprovalDecision"
+    LETTER = "mantle.humanres.employment.EmploymentLetter"
 const offerKind = "PakOffer"
 const statusTexts = {
     OfrDraft: "Draft",
@@ -112,7 +111,7 @@ const holdsPay = (offer, letter) => letter?.includesPay === "Y" || (offer.payAmo
 const changesPay = (userScope, kinds) => kinds.includes("payroll") && !!userScope.capabilities.payrollEdit
 const hires = (userScope, kinds) => kinds.includes("hr") && !!userScope.capabilities.hrEdit
 // The latest approval of an offer as its record shows it (Approvals.js: state, steps, decisions, canDecide); null when none.
-const approvalOf = offer => approvals().sourceSummary(offerKind, offer.employmentOfferId)
+const approvalOf = offer => approvals().summary(offerKind, offer.employmentOfferId)
 // An offer the caller reads, with how: as recruiter, HR or payroll of its employer, or as an approver of the step waiting (or who
 // decided a step of it), who reads it without pay. Refused alike when missing (RECORD_UNAVAILABLE).
 function readableOffer(userScope, employmentOfferId) {
@@ -125,7 +124,9 @@ function readableOffer(userScope, employmentOfferId) {
         approval = approvalOf(offer)
         const decided =
             !!approval &&
-            find(DECISION, {peopleApprovalId: approval.peopleApprovalId, decidedByUserId: ec.user.userId}).count() > 0
+            approvals()
+                .decisionsOf(offerKind, offer.employmentOfferId)
+                .some(row => row.approvalId === approval.approvalId && row.decidedByUserId === ec.user.userId)
         if (!approval?.canDecide && !decided) unavailable(id)
         kinds = ["approver"]
     }
@@ -379,7 +380,7 @@ function storeOffer(p) {
     if (offer.statusId !== "OfrDraft")
         Object.assign(update, {statusId: "OfrDraft", statusId_changeReason: "Terms changed", approvedDate: null})
     call("update#" + OFFER, Object.assign({employmentOfferId: offer.employmentOfferId}, update))
-    approvals().sourceChanged(offerKind, offer.employmentOfferId)
+    approvals().recordChanged(offerKind, offer.employmentOfferId)
     return {employmentOfferId: offer.employmentOfferId, statusId: update.statusId || offer.statusId, changed: true}
 }
 
@@ -535,11 +536,12 @@ function changeOfferState(p) {
         const reason = text(p.reason) || null
         const decided = call("mantle.humanres.PeopleApprovalServices.record#Decision", {
             approvalKindEnumId: offerKind,
-            peopleApprovalId: text(p.peopleApprovalId) || null,
-            sourceId: id,
+            approvalId: text(p.approvalId) || null,
+            recordId: id,
             decision: action,
             reason,
-            sourceRevision: text(p.sourceRevision) || null,
+            recordRevision: text(p.recordRevision) || null,
+            approvalStepIds: p.approvalStepIds || null,
             operationKey: text(p.operationKey) || null
         })
         if (decided.repeated) return answer(true)
@@ -550,7 +552,7 @@ function changeOfferState(p) {
                 approvedDate: ec.user.nowTimestamp,
                 decisionReason: null
             })
-        else if (decided.statusId === "PapRefused")
+        else if (decided.statusId === "ApvRefused")
             call("update#" + OFFER, {
                 employmentOfferId: id,
                 statusId: "OfrDraft",
@@ -572,7 +574,7 @@ function changeOfferState(p) {
         offer = one(OFFER, {employmentOfferId: id})
         approvals().request({
             approvalKindEnumId: offerKind,
-            sourceId: id,
+            recordId: id,
             organizationPartyId: offer.organizationPartyId,
             departmentPartyId: offer.departmentPartyId || null,
             subjectPartyId: offer.partyId,
@@ -590,7 +592,7 @@ function changeOfferState(p) {
             statusId_changeReason: text(p.reason) || "Withdrawn",
             decisionReason: text(p.reason) || null
         })
-        approvals().sourceChanged(offerKind, id)
+        approvals().recordChanged(offerKind, id)
         return answer(false)
     }
     if (action === "issue") {
@@ -663,8 +665,9 @@ function decideOfferNotice(p, action) {
     return changeOfferState({
         employmentOfferId: p.recordId,
         action,
-        peopleApprovalId: message.peopleApprovalId,
-        sourceRevision: message.sourceRevision,
+        approvalId: message.approvalId,
+        recordRevision: message.recordRevision,
+        approvalStepIds: message.approvalStepIds,
         reason: p.reason
     })
 }

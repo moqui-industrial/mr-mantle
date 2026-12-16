@@ -26,7 +26,7 @@ spec({
     setupSpec() {
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        for (const name of ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "RACE"])
+        for (const name of ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "RACE", "VERIFY"])
             call("create#mantle.party.Party", {partyId: party(name), partyTypeEnumId: "PtyPerson"})
         call("create#mantle.party.contact.ContactMech", {
             contactMechId: "SPEC_PCM_EMAIL",
@@ -169,9 +169,11 @@ feature("a replacement binds to the selected purpose and carries a scheduled exp
         r.created.postalPartyContactMechId === r.postal.partyContactMechId
         Number(r.rows[0].thruDate) === now
         r.rows[1].thruDate == null
-        r.rows[0].allowSolicitation === "Y"
+        // one address's flag on each of its rows is its consent's (12 #26): the later N, a withdrawal of the address
+        r.rows[0].allowSolicitation === "N"
         r.rows[1].allowSolicitation === "N"
-        r.rows[2].allowSolicitation == null
+        // the replaced address's refusal applies to the new one: a withdrawal recorded for it
+        r.rows[2].allowSolicitation === "N"
         r.rows[2].contactMechId === r.updated.emailContactMechId
         Number(r.rows[2].thruDate) === now + 100
     }
@@ -305,5 +307,22 @@ feature("merging parties retains a different recipient and closes an exact dupli
         r.rows[0].thruDate == null
         Number(r.rows[1].thruDate) === now
         r.rows[2].thruDate == null
+    }
+})
+
+feature("a verify code is kept on the contact and never written to the audit log", {
+    when() {
+        const code = "SPEC-VERIFY-" + now
+        const id = store({...key("VERIFY"), verifyCode: code, verifyCodeDate: now, verifyCodeAttempts: 0})
+        call("update#" + entity, {partyContactMechId: id, verifyCode: code + "-2", verifyCodeAttempts: 1})
+        const audits = Array.from(ec.entity.find("moqui.entity.EntityAuditLog").condition({changedEntityName: entity}).list())
+        return {code, contact: row(id), audits, ownAudits: audits.filter(log => log.pkPrimaryValue == id)}
+    },
+    then({code, contact, audits, ownAudits}) {
+        contact.verifyCode == code + "-2"
+        // the contact's own fields are audited, and no row holds the code or names its field
+        ownAudits.length > 0
+        !audits.some(log => log.changedFieldName == "verifyCode")
+        !audits.some(log => String(log.newValueText || "").includes(code) || String(log.oldValueText || "").includes(code))
     }
 })

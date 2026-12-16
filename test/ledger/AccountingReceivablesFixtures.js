@@ -29,10 +29,7 @@ function fixtures(prefix) {
         organizationPartyId: org,
         filterDate: ec.user.nowTimestamp
     })
-    call("update#mantle.ledger.config.PartyAcctgPreference", {
-        organizationPartyId: org,
-        postingGuardEnabled: "Y"
-    })
+    call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: {postingGuardEnabled: "Y"}, changeReason: "Spec switch"})
     call("create#mantle.party.Party", {partyId: customer, partyTypeEnumId: "PtyOrganization"})
     call("create#mantle.party.Organization", {partyId: customer, organizationName: prefix + " customer"})
     call("create#mantle.party.PartyRole", {partyId: customer, roleTypeId: "Customer"})

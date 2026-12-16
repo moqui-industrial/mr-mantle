@@ -399,15 +399,11 @@ function respondCustomerQuote(p) {
 // defaults and the commercial revision a quote's issue binds, and the site's canonical host, from which every link is made.
 function appReadiness(p) {
     const organization = !!p.targetId && !!one("mantle.party.PartyRole", {partyId: p.targetId, roleTypeId: "OrgInternal"})
-    const preference = organization
-        ? lib.call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId: p.targetId})
-              .partyAcctgPreference
-        : null
     return {
         checks: [
             {name: "organization", ready: organization},
             {name: "sales defaults", ready: organization && !!issues.policyOf(p.targetId)?.salesPolicyId},
-            {name: "commercial revision", ready: organization && preference?.salesCommercialRevisionOnly === "Y"},
+            {name: "commercial revision", ready: organization && issues.commercialRevisionOn(p.targetId)},
             {name: "canonical host", ready: !!apps().pageUrl(p.siteId, p.app || "sales", "/")}
         ]
     }
@@ -478,7 +474,9 @@ const enumName = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.d
 const httpsUrl = lib.httpsUrl
 // The order's sales part when it is a customer's order of the organization as above, else null.
 function customerOrderPart(order, organizationPartyId, customerPartyId) {
-    if (!order || order.productStoreId || !order.placedDate || order.recurCronExpression) return null
+    // never a recurring base (a cadence on its OrderRecurrence)
+    if (!order || order.productStoreId || !order.placedDate) return null
+    if (one("mantle.order.OrderRecurrence", {orderId: order.orderId})?.recurCronExpression) return null
     if (!shownStatuses.includes(order.statusId) || excludedPurposes.includes(order.orderPurposeEnumId)) return null
     const parts = rows(PART, {orderId: order.orderId}).sort((a, b) =>
         String(a.orderPartSeqId).localeCompare(String(b.orderPartSeqId))

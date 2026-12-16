@@ -1,7 +1,10 @@
-// Customer invoice print, send#Invoice (the frozen PDF, the supporting files sent with it, one message per address),
-// process#InvoiceBatch, the store notice beside it, and customer statements.
+// Customer invoice print, send#Invoice (the frozen PDF, the supporting files sent with it, one delivery of the outbound ledger
+// per address, attempted after the commit: drained() waits for it), process#InvoiceBatch, the store notice beside it, and
+// customer statements. The ledger's own rules for an invoice's deliveries are InvoiceDeliveryLedger's.
 const helper = () => ec.resource.script("component://mr-mantle/test/ledger/AccountingReceivablesFixtures.js")
 const native = (name, p) => helper().call("mantle.account.InvoiceServices." + name, p)
+// the deliveries a send queued are attempted once it commits, in the service worker pool
+const drained = () => assert(ec.factory.waitWorkerPoolEmpty(50), "Invoice mail worker pool did not drain")
 const capture = ec.factory.getTool("MailCapture")
 let f, first, sendParameters, invoiceId, issued, selectedContent, extraContent
 function file(invoiceId, id, name, bytes) {
@@ -74,7 +77,7 @@ feature("the print is Mantle's template over get#InvoicePrintInfo, with the line
         denied.includes("PERMISSION_DENIED")
     }
 })
-feature("send#Invoice finalizes, freezes its PDF and sends each valid address past a bad one", {
+feature("send#Invoice finalizes, freezes its PDF and queues each valid address past a bad one, sent after the commit", {
     when() {
         login(f.users.ar)
         const invoice = helper().draft(f)
@@ -90,6 +93,7 @@ feature("send#Invoice finalizes, freezes its PDF and sends each valid address pa
             lastUpdatedStamp: invoice.lastUpdatedStamp
         }
         first = native("send#Invoice", sendParameters)
+        drained()
         const stored = helper().lib.one("mantle.record.RecordContent", {recordContentId: first.invoiceContentId})
         const pdf = ec.resource.getLocationReference(stored.contentLocation)
         const emails = helper().lib.rows("mantle.account.invoice.InvoiceEmailMessage", {invoiceId})
@@ -100,6 +104,7 @@ feature("send#Invoice finalizes, freezes its PDF and sends each valid address pa
         first.failureCount == 1
         first.statusId == "InvoiceSent"
         first.recipientResults.some(row => row.recipient == "bad-address" && row.reasonCode == "RECIPIENT_INVALID")
+        first.recipientResults.some(row => row.recipient == "customer@example.com" && row.status == "queued" && row.deliveryId)
         count == 1
         message.toList.join() == "customer@example.com"
         message.fromAddress == "accounts@native.example"
@@ -110,7 +115,11 @@ feature("send#Invoice finalizes, freezes its PDF and sends each valid address pa
         stored.contentLocation.startsWith("dbresource://mantle/content/invoice-issued/" + invoiceId + "/")
         size > 100
         emails.length == 1
-        emails[0].emailMessageId == first.recipientResults.find(row => row.status != "failed").emailMessageId
+        emails[0].emailMessageId ==
+            helper().lib.one("mantle.party.MessageDeliveryAttempt", {
+                deliveryId: first.recipientResults.find(row => row.status != "failed").deliveryId,
+                attemptSeqId: "001"
+            }).emailMessageId
     }
 })
 feature("a paid invoice copy uses the already issued PDF and preserves its settled status", {
@@ -120,6 +129,7 @@ feature("a paid invoice copy uses the already issued PDF and preserves its settl
         const original = native("send#Invoice", Object.assign(sendRequest(invoice, "copy-issue"), {
             toAddresses: "copy@example.com"
         }))
+        drained()
         const key = {invoiceContentId:original.invoiceContentId,invoiceId:invoice.invoiceId,organizationPartyId:f.org}
         const row = helper().lib.one("mantle.record.RecordContent",{recordContentId:original.invoiceContentId})
         const before = ec.resource.digest(row.contentLocation,"sha256")
@@ -136,6 +146,7 @@ feature("a paid invoice copy uses the already issued PDF and preserves its settl
         const ordinary = helper().rejected("mantle.account.InvoiceServices.send#Invoice", request)
         capture.clear()
         const copy = native("send#Invoice", Object.assign({}, request, {copyOnly: true}))
+        drained()
         return {original,ordinary,copy,refused,before,after:ec.resource.digestBytes(kept.contentBytes),hash:row.contentHash,count: capture.count(), attachment: capture.last()?.attachmentNames?.[0]}
     },
     then({original, ordinary, copy, count, attachment,refused,before,after,hash}) {
@@ -220,15 +231,21 @@ feature("an address the mail server does not take stays queued and a retry keeps
         const invoice = helper().draft(f)
         const parameters = Object.assign(sendRequest(invoice, "native-queued"), {toAddresses: "outbox@example.com"})
         const queued = native("send#Invoice", parameters)
+        drained()
         const replay = native("send#Invoice", parameters)
+        drained()
         capture.enable()
-        return {queued, replay}
+        const delivery = helper().lib.one("mantle.party.MessageDelivery", {deliveryId: queued.recipientResults[0].deliveryId})
+        return {queued, replay, delivery}
     },
-    then({queued, replay}) {
+    then({queued, replay, delivery}) {
         queued.successCount == 1
         queued.statusId == "InvoiceSent"
         queued.recipientResults[0].status == "queued"
-        replay.recipientResults[0].emailMessageId == queued.recipientResults[0].emailMessageId
+        replay.recipientResults[0].deliveryId == queued.recipientResults[0].deliveryId
+        // the server did not take it: the ledger tries it again later, the one delivery
+        delivery.stateEnumId == "MdsRetry"
+        delivery.attemptCount == 1
     }
 })
 feature("supporting file choices carry versions for a sender only", {
@@ -270,6 +287,7 @@ feature("the files sent are the bytes reviewed, frozen as immutable copies the s
         parameters.toAddresses = "first@example.com,second@example.com"
         capture.clear()
         issued = native("send#Invoice", parameters)
+        drained()
         const names = capture.getMessages().map(message => message.attachmentNames.join())
         ec.resource.getLocationReference(selectedContent.location).putBytes(new Uint8Array([67, 104, 97, 110, 103, 101]))
         const copy = helper().lib.one("mantle.record.RecordContent", {
@@ -492,13 +510,45 @@ feature("a store's finalized notice is sent once, and not for an invoice send#In
         sent.recipientResults[0].recipient == "store@example.com"
     }
 })
+// review of M7 (AGENTS.md failure tolerance): a store notice that cannot be queued is logged and never rolls back the finalize
+// it follows; here its source is not a delivery source for the call, so the queue refuses it
+feature("a store notice that cannot be queued leaves the invoice finalized, with nothing queued", {
+    when() {
+        login(f.users.ar)
+        const invoice = helper().draft(f, "15")
+        // the source is not a delivery source for the call: the queue refuses it
+        const retype = enumTypeId => helper().call("update#moqui.basic.Enumeration", {enumId: "MdsrcInvoiceStoreEmail", enumTypeId})
+        retype("PartyConsentPurpose")
+        let finalized
+        try {
+            finalized = native("change#InvoiceState", {
+                invoiceId: invoice.invoiceId,
+                action: "finalize",
+                lastUpdatedStamp: helper().lib.one(helper().lib.invoiceEntity, {invoiceId: invoice.invoiceId}).lastUpdatedStamp
+            })
+        } finally {
+            retype("MessageDeliverySource")
+        }
+        drained()
+        return {
+            finalized,
+            stored: helper().lib.one(helper().lib.invoiceEntity, {invoiceId: invoice.invoiceId}),
+            deliveries: helper().lib.rows("mantle.party.MessageDelivery", {
+                recordEntityName: "mantle.account.invoice.Invoice",
+                recordId: invoice.invoiceId
+            })
+        }
+    },
+    then({finalized, stored, deliveries}) {
+        finalized.statusId == "InvoiceFinalized"
+        stored.statusId == "InvoiceFinalized"
+        deliveries.length == 0
+    }
+})
 feature("statements are by customer and currency, for a receivables editor", {
     when() {
         const statementFixture = helper().fixtures("NATIVE_STMT")
-        helper().call("update#mantle.ledger.config.PartyAcctgPreference", {
-            organizationPartyId: statementFixture.org,
-            postingGuardEnabled: "N"
-        })
+        helper().call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: statementFixture.org, settings: {postingGuardEnabled: "N"}, changeReason: "Spec switch"})
         for (const [amount, currency] of [
             ["31", "USD"],
             ["24", "EUR"]

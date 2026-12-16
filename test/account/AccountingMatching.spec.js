@@ -143,7 +143,11 @@ spec({
             filterDate: ec.user.nowTimestamp
         })
         // receipts do not bill themselves here: bills come from the supplier and are matched
-        svc("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, receiptInvoiceSelfBilledOnly: "Y"})
+        svc("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+            organizationPartyId: org,
+            settings: {receiptInvoiceSelfBilledOnly: "Y"},
+            changeReason: "Spec switch"
+        })
         party(supplier, "Matching supplier", "Supplier")
         party(legacySupplier, "Legacy supplier", "Supplier")
         svc("create#mantle.facility.Facility", {facilityId: facility, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})

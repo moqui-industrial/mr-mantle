@@ -11,6 +11,10 @@ const PROMISE = "mantle.account.invoice.CollectionPromise"
 const LEVEL = "mantle.account.invoice.DunningLevel"
 const RUN = "mantle.account.invoice.DunningRun"
 const NOTICE = "mantle.account.invoice.DunningNotice"
+// the invoices each names, a row per invoice (D2)
+const ACTIVITY_INVOICE = ACTIVITY + "Invoice",
+    PROMISE_INVOICE = PROMISE + "Invoice",
+    NOTICE_INVOICE = NOTICE + "Invoice"
 const OPEN_STATUSES = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"]
 const PURPOSES = {call: "WepPhoneCall", email: "WepEmail", todo: "WepToDo"}
 const RUN_LIMIT = 2000
@@ -59,6 +63,29 @@ function customerInvoices(scope, ids) {
     )
         denied("INVOICE_UNAVAILABLE", "An invoice is not one of the customer's")
     return found
+}
+// The invoice ids of records by owner key text ({key: [invoiceId, ...]}, each sorted), read 500 owners at a time.
+function invoicesOf(entity, ownerField, ownerIds, conditions = {}) {
+    const out = {}
+    const ids = [...new Set(ownerIds.filter(Boolean))]
+    for (let i = 0; i < ids.length; i += 500)
+        for (const row of find(entity, conditions).condition(ownerField, "in", ids.slice(i, i + 500)).list())
+            (out[row[ownerField]] ??= []).push(row.invoiceId)
+    for (const list of Object.values(out)) list.sort()
+    return out
+}
+// A notice's invoices, sorted.
+function noticeInvoiceIds(dunningRunId, noticeSeqId) {
+    return rows(NOTICE_INVOICE, {dunningRunId, noticeSeqId})
+        .map(row => row.invoiceId)
+        .sort()
+}
+// A notice names exactly these invoices: the others' rows go, the missing ones are added.
+function setNoticeInvoices(key, invoiceIds) {
+    const wanted = new Set(invoiceIds)
+    const have = noticeInvoiceIds(key.dunningRunId, key.noticeSeqId)
+    for (const invoiceId of have) if (!wanted.has(invoiceId)) call("delete#" + NOTICE_INVOICE, {...key, invoiceId})
+    for (const invoiceId of wanted) if (!have.includes(invoiceId)) call("create#" + NOTICE_INVOICE, {...key, invoiceId})
 }
 function userPartyId() {
     return ec.user.userAccount?.partyId || null
@@ -124,9 +151,10 @@ function link(workEffortId, scope, outcomeEnumId, invoices) {
         workEffortId,
         organizationPartyId: scope.organizationPartyId,
         customerPartyId: scope.customerPartyId,
-        outcomeEnumId,
-        invoiceIds: invoices.map(row => row.invoiceId).join(",") || null
+        outcomeEnumId
     })
+    for (const invoiceId of new Set(invoices.map(row => row.invoiceId)))
+        call("create#" + ACTIVITY_INVOICE, {workEffortId, invoiceId})
 }
 
 // A customer's promise to pay an amount by a day, or, with collectionPromiseId and cancel Y, its cancellation.
@@ -160,7 +188,6 @@ function storePromise(p) {
         currencyUomId,
         amount,
         promisedDate: promisedDay,
-        invoiceIds: invoices.map(row => row.invoiceId).join(",") || null,
         note:
             String(p.note || "")
                 .trim()
@@ -170,6 +197,8 @@ function storePromise(p) {
         createdDate: ec.user.nowTimestamp,
         workEffortId: p.workEffortId || null
     })
+    for (const invoiceId of new Set(invoices.map(row => row.invoiceId)))
+        call("create#" + PROMISE_INVOICE, {collectionPromiseId: created.collectionPromiseId, invoiceId})
     return {collectionPromiseId: created.collectionPromiseId}
 }
 
@@ -246,6 +275,7 @@ function customerCollections(p) {
           )
         : []
     const names = lib.partyNames(assignees.map(row => row.partyId))
+    const activityInvoices = invoicesOf(ACTIVITY_INVOICE, "workEffortId", ids)
     const outcomes = Object.fromEntries(
         rows("moqui.basic.Enumeration", {enumTypeId: "CollectionOutcome"}).map(row => [row.enumId, row.description])
     )
@@ -263,7 +293,7 @@ function customerCollections(p) {
                 purposeEnumId: effort.purposeEnumId,
                 outcomeEnumId: link.outcomeEnumId,
                 outcomeText: outcomes[link.outcomeEnumId] || "",
-                invoiceIds: link.invoiceIds || "",
+                invoiceIds: (activityInvoices[link.workEffortId] || []).join(","),
                 done,
                 cancelled: effort.statusId === "WeCancelled",
                 dateText: when ? lib.entityLib.dateText(when) : "",
@@ -279,6 +309,12 @@ function customerCollections(p) {
             .limit(50)
             .list()
     )
+    const promiseInvoices = invoicesOf(
+        PROMISE_INVOICE,
+        "collectionPromiseId",
+        promises.map(row => row.collectionPromiseId)
+    )
+    for (const promise of promises) promise.invoiceIds = (promiseInvoices[promise.collectionPromiseId] || []).join(",")
     const disputed = Array.from(
         find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: scope.organizationPartyId, direction: "receivable", toPartyId: scope.customerPartyId})
             .condition("disputedDate", "is-not-null", null)
@@ -318,15 +354,19 @@ function storeLevel(p) {
         String(p.changeReason || "")
             .trim()
             .slice(0, 255) || null
+    // the row ended keeps the reason it started for; why it ended is its thruDate's change reason in the audit log
     const end = () => {
-        if (current)
-            call("update#" + LEVEL, {dunningLevelId: current.dunningLevelId, thruDate: ec.user.nowTimestamp, changeReason})
+        if (!current) return
+        lib.policy.audit(["thruDate"], changeReason)
+        call("update#" + LEVEL, {dunningLevelId: current.dunningLevelId, thruDate: ec.user.nowTimestamp})
     }
     if (p.ended === "Y") {
         if (!current) denied("LEVEL_UNAVAILABLE", "Choose the level to end")
         end()
         return {dunningLevelId: current.dunningLevelId}
     }
+    // a change keeps what it is not given
+    p = lib.entityLib.keepUnsent(p, current, ["description", "daysOverdueFrom", "cadenceDays", "emailTemplateId", "excludeDisputed"])
     const days = Number(p.daysOverdueFrom)
     if (!Number.isInteger(days) || days < 1) denied("DAYS_INVALID", "A level starts one or more days overdue")
     const cadence = Number(p.cadenceDays ?? 7)
@@ -343,6 +383,10 @@ function storeLevel(p) {
         denied("LEVEL_DUPLICATE", "Another level starts at " + days + " days overdue")
     end()
     const levels = levelsInEffect(organizationPartyId).filter(row => row.dunningLevelId !== current?.dunningLevelId)
+    lib.policy.audit(
+        ["organizationPartyId", "sequenceNum", "description", "daysOverdueFrom", "cadenceDays", "emailTemplateId", "excludeDisputed", "fromDate"],
+        changeReason
+    )
     const created = call("create#" + LEVEL, {
         organizationPartyId,
         sequenceNum: levels.filter(row => Number(row.daysOverdueFrom) < days).length + 1,
@@ -353,7 +397,6 @@ function storeLevel(p) {
         excludeDisputed: p.excludeDisputed === "N" ? "N" : "Y",
         fromDate: ec.user.nowTimestamp,
         changeReason,
-        changedByUserId: ec.user.userId,
         previousLevelId: current?.dunningLevelId || null
     })
     return {dunningLevelId: created.dunningLevelId}
@@ -460,11 +503,11 @@ function previewDunning(p) {
         incomplete: incomplete ? "Y" : "N"
     })
     let seq = 0
-    const add = values =>
-        call(
-            "create#" + NOTICE,
-            Object.assign({dunningRunId: run.dunningRunId, noticeSeqId: String(++seq).padStart(4, "0")}, values)
-        )
+    const add = ({invoiceIds, ...values}) => {
+        const key = {dunningRunId: run.dunningRunId, noticeSeqId: String(++seq).padStart(4, "0")}
+        call("create#" + NOTICE, Object.assign({}, key, values))
+        for (const invoiceId of new Set(invoiceIds)) call("create#" + NOTICE_INVOICE, {...key, invoiceId})
+    }
     let noticeCount = 0,
         excludedCount = 0
     const customerIds = [...new Set(invoices.map(row => row.toPartyId))]
@@ -495,7 +538,7 @@ function previewDunning(p) {
                     excludedReason: reason,
                     dunningLevelId: level?.dunningLevelId || null,
                     levelSequenceNum: level?.sequenceNum ?? null,
-                    invoiceIds: set.map(line => line.invoiceId).join(","),
+                    invoiceIds: set.map(line => line.invoiceId),
                     overdueAmount: set.reduce((sum, line) => sum.add(line.overdueAmount), toDecimal(0)),
                     oldestDueDate: set.map(line => line.dueDateText).sort()[0] || null
                 })
@@ -549,7 +592,7 @@ function previewDunning(p) {
                 statusId: "DntPending",
                 dunningLevelId: level.dunningLevelId,
                 levelSequenceNum: level.sequenceNum,
-                invoiceIds: invoiceIds.join(","),
+                invoiceIds,
                 overdueAmount: ec.l10n.roundCurrency(overdueAmount, currencyUomId),
                 oldestDueDate: included.map(line => line.dueDateText).sort()[0],
                 noticeKey,
@@ -641,8 +684,7 @@ function sendDunning(p) {
                 statusId: "DntSent",
                 emailMessageId,
                 sentDate: ec.user.nowTimestamp,
-                overdueAmount: prepared.overdueAmount,
-                invoiceIds: prepared.invoiceIds
+                overdueAmount: prepared.overdueAmount
             })
             result("DntSent", null)
         } catch (error) {
@@ -703,7 +745,7 @@ function prepareNotice(p) {
     const asOf = dayText(run.asOfDate)
     const update = values =>
         call("update#" + NOTICE, Object.assign({dunningRunId: p.dunningRunId, noticeSeqId: p.noticeSeqId}, values))
-    const ids = idList(notice.invoiceIds)
+    const ids = noticeInvoiceIds(notice.dunningRunId, notice.noticeSeqId)
     const level = one(LEVEL, {dunningLevelId: notice.dunningLevelId})
     const open = Array.from(find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: run.organizationPartyId, direction: "receivable"}).condition("invoiceId", "in", ids).orderBy("invoiceDate,invoiceId").list()).filter(
         row => OPEN_STATUSES.includes(row.statusId) && toDecimal(row.unpaidTotal ?? 0).compare(0) > 0
@@ -745,10 +787,15 @@ function prepareNotice(p) {
     })
     // the reminder is sent from the organization's billing email: with none, a send would be refused for its empty From
     if (!issuer?.emailAddress) return fail("SENDER_REQUIRED", "The organization has no billing email address to send from")
+    // once it can be sent, the notice names the invoices it is prepared, and then sent, for; a failed notice keeps its own
+    setNoticeInvoices(
+        {dunningRunId: p.dunningRunId, noticeSeqId: p.noticeSeqId},
+        lines.map(line => line.invoiceId)
+    )
     return {
         ready: true,
         overdueAmount: ec.l10n.roundCurrency(overdueAmount, notice.currencyUomId),
-        invoiceIds: lines.map(line => line.invoiceId).join(","),
+        invoiceIds: lines.map(line => line.invoiceId),
         email: {
             emailTemplateId: level?.emailTemplateId || "MANTLE_DUNNING_EMAIL",
             toAddresses: addresses.join(","),
@@ -771,6 +818,10 @@ function getRun(p) {
         lib.display(row)
     )
     const names = lib.partyNames(notices.map(row => row.customerPartyId))
+    const noticeInvoices = invoicesOf(NOTICE_INVOICE, "noticeSeqId", notices.map(row => row.noticeSeqId), {
+        dunningRunId: run.dunningRunId
+    })
+    for (const notice of notices) notice.invoiceIds = (noticeInvoices[notice.noticeSeqId] || []).join(",")
     const statuses = Object.fromEntries(
         rows("moqui.basic.StatusItem", {statusTypeId: "DunningNotice"}).map(row => [row.statusId, row.description])
     )

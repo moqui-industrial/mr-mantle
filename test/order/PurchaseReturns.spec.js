@@ -174,7 +174,7 @@ spec({
             sourcePartyId: "DefaultSettings",
             baseCurrencyUomId: "USD"
         })
-        svc("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, receiptInvoiceSelfBilledOnly: "Y"})
+        svc("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: {receiptInvoiceSelfBilledOnly: "Y"}, changeReason: "Spec switch"})
         party(otherOrg, "Purchase returns other organization", "OrgInternal")
         party(supplier, "Purchase returns supplier", "Supplier")
         svc("create#mantle.facility.Facility", {facilityId: facility, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})

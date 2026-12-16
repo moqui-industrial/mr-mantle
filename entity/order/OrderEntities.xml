@@ -95,9 +95,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="enteredByPartyId" type="id"/>
 
         <field name="parentOrderId" type="id"><description>The original/parent order this is based on, used for all order clones including recurring orders</description></field>
-        <field name="recurCronExpression" type="text-medium"><description>If populated is a recurring order, automatically cloned if in Approved status</description></field>
-        <field name="lastOrderedDate" type="date-time"><description>For recurring orders the date/time of the most recent clone/recurrence</description></field>
-        <field name="recurAutoInvoice" type="text-indicator"><description>If Y and cloned recurring order successfully auto-approved then also invoice/bill the order immediately</description></field>
+        <!-- recurCronExpression, lastOrderedDate and recurAutoInvoice are a recurring base's: OrderRecurrence (K5) -->
 
         <field name="remainingSubTotal" type="currency-amount"/>
         <field name="grandTotal" type="currency-amount"/>
@@ -305,47 +303,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="displayId" type="text-short"/>
         <relationship type="one" related="mantle.order.OrderHeader" short-alias="orderHeader"/>
         <relationship type="one" related="moqui.service.message.SystemMessage" short-alias="systemMessage"/>
-    </entity>
-
-    <entity entity-name="OrderDecision" package="mantle.order" cache="never">
-        <field name="orderId" type="id" is-pk="true"/>
-        <field name="decisionDate" type="date-time" is-pk="true"/>
-        <field name="decisionByPartyId" type="id"/>
-        <field name="statusId" type="id"><description>OrderHeader status the decision is meant for</description></field>
-        <field name="invalidatedDate" type="date-time"/>
-        <field name="approvedAmount" type="number-decimal"/>
-        <relationship type="one" related="mantle.order.OrderHeader" short-alias="orderHeader"/>
-        <relationship type="one" title="DecisionBy" related="mantle.party.Party" short-alias="decisionByParty">
-            <key-map field-name="decisionByPartyId" related="partyId"/></relationship>
-        <!-- has title OrderHeader to use same statuses as OrderHeader -->
-        <relationship type="one" title="OrderHeader" related="moqui.basic.StatusItem" short-alias="status"/>
-        <relationship type="many" related="mantle.order.OrderDecisionReason" short-alias="decisionReasons">
-            <key-map field-name="orderId"/><key-map field-name="decisionDate"/></relationship>
-    </entity>
-
-    <entity entity-name="OrderDecisionReason" package="mantle.order" cache="never">
-        <field name="orderId" type="id" is-pk="true"/>
-        <field name="decisionDate" type="date-time" is-pk="true"/>
-        <field name="decisionReasonEnumId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.order.OrderHeader" short-alias="orderHeader"/>
-        <relationship type="one" related="mantle.order.OrderDecision" short-alias="orderDecision"/>
-        <relationship type="one" title="OrderDecisionReason" related="moqui.basic.Enumeration">
-            <key-map field-name="decisionReasonEnumId"/></relationship>
-        <seed-data>
-            <moqui.basic.EnumerationType description="Order Decision Reason" enumTypeId="OrderDecisionReason"/>
-
-            <moqui.basic.Enumeration description="Fraud" enumId="OdrFraud" enumTypeId="OrderDecisionReason"/>
-            <moqui.basic.Enumeration description="Payment Not Received" enumId="OdrPayment" enumTypeId="OrderDecisionReason"/>
-            <moqui.basic.Enumeration description="Other" enumId="OdrOther" enumTypeId="OrderDecisionReason"/>
-
-            <moqui.basic.Enumeration description="Order Approved Reasons" enumId="EngOrderReasonApproved" enumTypeId="EnumGroup"/>
-            <moqui.basic.EnumGroupMember enumGroupEnumId="EngOrderReasonApproved" enumId="OdrOther"/>
-
-            <moqui.basic.Enumeration description="Order Rejected Reasons" enumId="EngOrderReasonRejected" enumTypeId="EnumGroup"/>
-            <moqui.basic.EnumGroupMember enumGroupEnumId="EngOrderReasonRejected" enumId="OdrFraud"/>
-            <moqui.basic.EnumGroupMember enumGroupEnumId="EngOrderReasonRejected" enumId="OdrPayment"/>
-            <moqui.basic.EnumGroupMember enumGroupEnumId="EngOrderReasonRejected" enumId="OdrOther"/>
-        </seed-data>
     </entity>
 
     <entity entity-name="OrderItem" package="mantle.order" short-alias="orderItems" cache="never">
@@ -685,7 +642,8 @@ along with this software (see the LICENSE.md file). If not, see
     never released by another app's decision (mantle.order.OrderServices.hold#Order, release#OrderHold). -->
     <entity entity-name="OrderHoldReason" package="mantle.order" cache="never">
         <description>Why an order (or one of its parts) is on hold: a credit, change, purchase or manual reason, the record that
-            caused it (sourceId: a credit check, a change request, a revision), who placed it and when, and who released it,
+            caused it (sourceId: a change request, a revision, a payment; a credit hold's release is an approval of the hold,
+            kind AakCreditHold), who placed it and when, and who released it,
             when and why. The order is on OrderHold while any reason is open; release#OrderHold releases one reason and moves
             the order back (to returnStatusId, Approved by default) only when no other reason is open.</description>
         <field name="orderHoldReasonId" type="id" is-pk="true"/>

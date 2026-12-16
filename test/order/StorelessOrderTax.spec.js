@@ -1,5 +1,5 @@
 // X1, a storeless order's tax (impl-sales P7; design-sales §5, CX-PRICING; mantle.other.TaxServices calculate#OrderSalesTax,
-// SalesTax.js order): an order without a store is taxed through its seller's gateway (PartyAcctgPreference.taxGatewayConfigId)
+// SalesTax.js order): an order without a store is taxed through its seller's gateway (AccountingPolicy.taxGatewayConfigId)
 // and retaxed by the native order rules on each line change, a shipping charge line the rep enters too; a store order is taxed
 // through its store's gateway as before; a storeless order of a seller with no gateway gets no tax line and no error, as before.
 // Cancelling an approved one, with nothing issued, says nothing of the tax it leaves (mr-marble SEL-UI-005).
@@ -63,7 +63,11 @@ spec({
         ec.artifactExecution.disableAuthz()
         organization(seller, "Storeless seller")
         organization(plain, "Seller without a gateway")
-        call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: seller, taxGatewayConfigId: "LOCAL"})
+        call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+            organizationPartyId: seller,
+            settings: {taxGatewayConfigId: "LOCAL"},
+            changeReason: "Spec switch"
+        })
         make("mantle.party.Party", {partyId: customer, partyTypeEnumId: "PtyOrganization"})
         make("mantle.party.Organization", {partyId: customer, organizationName: "Utah customer"})
         make("mantle.party.PartyRole", {partyId: customer, roleTypeId: "Customer"})

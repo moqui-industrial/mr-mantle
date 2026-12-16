@@ -5,7 +5,11 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const {find, one, rows, call, denied, has} = lib
 const POLICY = "mantle.account.billing.CustomerCreditPolicy"
-const DECISION = "mantle.account.billing.CreditHoldDecision"
+// a credit hold's release is the one approval model's (plans/Data-Model-Review.md M5, R43): kind AakCreditHold on the hold,
+// with the facts it was decided on in CreditHoldRelease, keyed by its decision
+const KIND = "AakCreditHold"
+const RELEASE = "mantle.account.billing.CreditHoldRelease"
+const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
 const I = lib.invoiceEntity
 const aging = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/Aging.js")
 const HOLD = "mantle.order.OrderHoldReason"
@@ -193,13 +197,32 @@ function evaluate(p) {
     if (!worst) return pass
     return Object.assign(worst, {held: heldPartSeqIds.length > 0, heldPartSeqIds})
 }
-// A release decision for the order (or the part) that stands now.
+// A release decision for the order (or the part) that stands now: the release of one of its credit holds whose approval still
+// holds (Approvals.js holds: approved, not past its decision's expireDate), with the facts it was decided on
+// ({approvalDecisionId, exposureAmount, currencyUomId}), the newest first; null when none does.
 function standingRelease(orderId, orderPartSeqId) {
-    return rows(DECISION, {orderId, decisionEnumId: "CrdRelease"}).find(
-        row =>
-            (!row.orderPartSeqId || row.orderPartSeqId === orderPartSeqId) &&
-            (row.expireDate == null || lib.ms(row.expireDate) > lib.ms(ec.user.nowTimestamp))
-    )
+    const held = rows(HOLD, {orderId, holdTypeEnumId: "OhtCredit"})
+        .filter(row => !row.orderPartSeqId || row.orderPartSeqId === orderPartSeqId)
+        .sort((a, b) => (lib.ms(b.placedDate) ?? 0) - (lib.ms(a.placedDate) ?? 0))
+    const engine = approvals()
+    for (const hold of held) {
+        const standing = engine.holds(KIND, hold.orderHoldReasonId)
+        if (!standing.holds) continue
+        const decision = Array.from(
+            find("mantle.approval.ApprovalDecision", {approvalId: standing.approvalId, decisionEnumId: "AdrApproved"})
+                .orderBy("-decisionDate")
+                .limit(1)
+                .list()
+        )[0]
+        const facts = decision ? one(RELEASE, {approvalDecisionId: decision.approvalDecisionId}) : null
+        if (decision)
+            return {
+                approvalDecisionId: decision.approvalDecisionId,
+                exposureAmount: facts?.exposureAmount ?? null,
+                currencyUomId: facts?.currencyUomId || null
+            }
+    }
+    return null
 }
 function evaluatePart(p, header, part, multiPart) {
     const organizationPartyId = part.vendorPartyId,
@@ -234,7 +257,7 @@ function evaluatePart(p, header, part, multiPart) {
     if (decision && !outgrown)
         return Object.assign(base, {
             resultEnumId: "pass",
-            reasons: [{code: "CREDIT_RELEASED", message: "released by the credit decision " + decision.creditHoldDecisionId}],
+            reasons: [{code: "CREDIT_RELEASED", message: "released by the credit decision " + decision.approvalDecisionId}],
             warning: null,
             exposure: null,
             overdueDays: null
@@ -287,11 +310,16 @@ function heldOrder(p, permission) {
     return {part, reason, organizationPartyId: part.vendorPartyId, customerPartyId: part.customerPartyId}
 }
 
-// Release a credit hold with a reason: the decision is recorded with the exposure it was made on and until when it
-// stands (the credit check passes the order, or its part, while it does), the hold released (release#OrderHold, which
-// returns the order to where it was when no other reason is open) and its notifications marked read. An order back in
-// Placed then goes through Mantle's automatic approval (autoApprove#Order), which approves it when its payments cover it
-// and its checks pass; otherwise it waits for an approver.
+const accountingApprovers = () => ec.resource.script("component://mr-mantle/service/mantle/account/AccountingApprovers.js")
+
+// Release a credit hold with a reason: its approval (kind AakCreditHold) is asked by the hold itself and decided by the caller
+// at once, who must be a candidate of its step (a holder of CREDIT_HOLD_RELEASE among the organization's users, or an
+// all-organizations holder, with no rule) and not the order's enterer or placer unless the organization allows self-approval (SELF_APPROVAL); the decision stands until
+// expireDate (the credit check passes the order, or its part, while it does) and CreditHoldRelease keeps the exposure and
+// limit it was made on. The hold is then released (release#OrderHold, which returns the order to where it was when no other
+// reason is open) and its notifications marked read. An order back in Placed then goes through Mantle's automatic approval
+// (autoApprove#Order), which approves it when its payments cover it and its checks pass; otherwise it waits for an approver.
+// An organization whose rules ask for more than one approver keeps the hold until the approval is complete (pending).
 function release(p) {
     const reasonText = String(p.reason || "").trim()
     if (!reasonText) denied("REASON_REQUIRED", "Give the reason for releasing the hold")
@@ -303,24 +331,46 @@ function release(p) {
     const policy = policyFor(scope.organizationPartyId, scope.customerPartyId)
     const currencyUomId = policy?.currencyUomId || header.currencyUomId
     const numbers = exposure(scope.organizationPartyId, scope.customerPartyId, currencyUomId)
-    const decision = call("create#mantle.account.billing.CreditHoldDecision", {
-        orderId: p.orderId,
-        orderPartSeqId: scope.reason.orderPartSeqId || null,
-        orderHoldReasonId: scope.reason.orderHoldReasonId,
-        organizationPartyId: scope.organizationPartyId,
-        customerPartyId: scope.customerPartyId,
-        decisionEnumId: "CrdRelease",
+    const holdId = scope.reason.orderHoldReasonId
+    const engine = approvals()
+    const asked = engine.summary(KIND, holdId, scope.organizationPartyId)
+    const approvalId = asked?.waiting
+        ? asked.approvalId
+        : engine.request({
+              approvalKindEnumId: KIND,
+              recordId: holdId,
+              organizationPartyId: scope.organizationPartyId,
+              amount: numbers.exposure,
+              currencyUomId,
+              systemRequest: true
+          }).approvalId
+    const decided = engine.decide({
+        approvalId,
+        recordId: holdId,
+        decision: "approve",
         reason: reasonText.slice(0, 255),
-        decidedByUserId: ec.user.userId,
-        decidedDate: ec.user.nowTimestamp,
-        expireDate: p.expireDate || null,
-        exposureAmount: numbers.exposure,
-        creditLimit: policy?.creditLimit ?? null,
-        currencyUomId
+        expireDate: p.expireDate || null
     })
-    call("update#" + HOLD, {orderHoldReasonId: scope.reason.orderHoldReasonId, sourceId: decision.creditHoldDecisionId})
+    for (const approvalDecisionId of decided.approvalDecisionIds)
+        call("create#" + RELEASE, {
+            approvalDecisionId,
+            organizationPartyId: scope.organizationPartyId,
+            orderHoldReasonId: holdId,
+            customerPartyId: scope.customerPartyId,
+            exposureAmount: numbers.exposure,
+            creditLimit: policy?.creditLimit ?? null,
+            currencyUomId
+        })
+    if (!decided.complete)
+        return {
+            approvalId,
+            approvalDecisionId: decided.approvalDecisionId,
+            approvalStatusId: decided.statusId,
+            statusId: header.statusId,
+            stillHeld: true
+        }
     const released = call("mantle.order.OrderServices.release#OrderHold", {
-        orderHoldReasonId: scope.reason.orderHoldReasonId,
+        orderHoldReasonId: holdId,
         releaseComment: reasonText.slice(0, 255)
     })
     ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js").execute("clearNotices", {
@@ -335,10 +385,109 @@ function release(p) {
         ? one("mantle.order.OrderPart", {orderId: p.orderId, orderPartSeqId: scope.reason.orderPartSeqId})
         : null
     return {
-        creditHoldDecisionId: decision.creditHoldDecisionId,
+        approvalId,
+        approvalDecisionId: decided.approvalDecisionId,
+        approvalStatusId: decided.statusId,
         statusId: (partAfter || after).statusId,
         stillHeld: released.stillHeld
     }
+}
+// The recent releases of a customer's holds by the organization, newest first, as a reader sees them: the order (and part),
+// who released it, when, why, until when, and the exposure and limit it was decided on.
+function releasesOf(organizationPartyId, customerPartyId, limit = 20) {
+    const facts = rows(RELEASE, {customerPartyId})
+    if (!facts.length) return []
+    const byId = Object.fromEntries(facts.map(row => [row.approvalDecisionId, row]))
+    const decisions = Array.from(
+        find("mantle.approval.ApprovalDecision")
+            .condition("approvalDecisionId", "in", Object.keys(byId))
+            .orderBy("-decisionDate")
+            .list()
+    )
+    const out = []
+    for (const decision of decisions) {
+        const approval = one("mantle.approval.Approval", {approvalId: decision.approvalId})
+        if (approval?.organizationPartyId !== organizationPartyId) continue
+        const fact = byId[decision.approvalDecisionId]
+        const hold = one(HOLD, {orderHoldReasonId: fact.orderHoldReasonId})
+        out.push(
+            lib.display({
+                approvalDecisionId: decision.approvalDecisionId,
+                approvalId: decision.approvalId,
+                orderId: hold?.orderId || null,
+                orderPartSeqId: hold?.orderPartSeqId || null,
+                orderHoldReasonId: fact.orderHoldReasonId,
+                organizationPartyId,
+                customerPartyId,
+                decisionEnumId: decision.decisionEnumId,
+                reason: decision.reason,
+                decidedByUserId: decision.decidedByUserId,
+                decidedDate: decision.decisionDate,
+                expireDate: decision.expireDate,
+                exposureAmount: fact.exposureAmount,
+                creditLimit: fact.creditLimit,
+                currencyUomId: fact.currencyUomId
+            })
+        )
+        if (out.length >= limit) break
+    }
+    return out
+}
+// answer#ApprovalKind, the hook of AakCreditHold (mantle.approval.ApprovalServices.define#Kind): a hold's revision is its
+// placement (its release changes the row, not what was decided), its words (an order held for credit, never an amount),
+// the order's enterer and placer as the authors of every step (a second person releases), and the organization's
+// allowAccountingSelfApproval as its self-approval policy where a rule says nothing.
+function answerKind(p) {
+    const holdId = p.recordId == null ? null : String(p.recordId)
+    const hold = holdId ? one(HOLD, {orderHoldReasonId: holdId}) : null
+    switch (p.hookOperation) {
+        case "kind":
+            // its approvers are accounting's users of the organization, and an all-organizations holder decides too
+            return {defaultRoleText: "Credit manager", approvers: true, holdsPermission: true}
+        case "approvers":
+        case "mayDecide":
+        case "holdsPermission":
+            return accountingApprovers().answer(p)
+        case "revision":
+            return hold ? {revision: "placed:" + String(lib.ms(hold.placedDate) ?? 0)} : {}
+        case "describe":
+            return {
+                label: "credit hold of order " + (hold?.orderId || holdId),
+                message: {orderId: hold?.orderId || null, orderPartSeqId: hold?.orderPartSeqId || null, subjectText: "a credit hold"}
+            }
+        case "facts": {
+            const authors = hold ? orderAuthors(hold.orderId) : []
+            const byPolicy = {default: authors}
+            for (const approvalPolicyId of Array.from(p.approvalPolicyIds || [])) byPolicy[approvalPolicyId] = authors
+            return {
+                contributorsByPolicy: byPolicy,
+                selfApprovalAllowed:
+                    p.organizationPartyId && lib.policy.preference(p.organizationPartyId).allowAccountingSelfApproval === "Y"
+                        ? "Y"
+                        : null
+            }
+        }
+        case "candidates":
+        case "completed":
+            return {}
+    }
+    throw new Error("Unknown approval hook operation " + p.hookOperation)
+}
+// The users who entered or placed an order: the enterer party's accounts and whoever moved it to Placed (its audit log).
+function orderAuthors(orderId) {
+    const header = one("mantle.order.OrderHeader", {orderId})
+    if (!header) return []
+    const users = header.enteredByPartyId ? rows("moqui.security.UserAccount", {partyId: header.enteredByPartyId}).map(row => row.userId) : []
+    for (const row of Array.from(
+        find("moqui.entity.EntityAuditLog", {
+            changedEntityName: "mantle.order.OrderHeader",
+            changedFieldName: "statusId",
+            pkPrimaryValue: orderId,
+            newValueText: "OrderPlaced"
+        }).list()
+    ))
+        if (row.changedByUserId) users.push(row.changedByUserId)
+    return [...new Set(users)]
 }
 
 // A customer's credit for a reader: the policy in effect and its history, the exposure in its currency (the
@@ -380,12 +529,7 @@ function status(p) {
                 })
             )
         }
-    const decisions = Array.from(
-        find("mantle.account.billing.CreditHoldDecision", {organizationPartyId, customerPartyId})
-            .orderBy("-decidedDate")
-            .limit(20)
-            .list()
-    ).map(row => lib.display(row))
+    const decisions = releasesOf(organizationPartyId, customerPartyId)
     const available =
         policy?.creditLimit != null && numbers
             ? ec.l10n.roundCurrency(toDecimal(policy.creditLimit).subtract(numbers.exposure), currencyUomId)
@@ -403,8 +547,9 @@ function status(p) {
     }
 }
 
-// Store a customer's policy (or, isDefault, the organization's default): the row in effect ends and the next starts,
-// unless nothing changed; ended ends it.
+// Store a customer's policy (or, isDefault, the organization's default): the row in effect ends and the next starts, with the
+// reason and each setting not sent kept, unless nothing changed; ended ends it. Why a row ended is the change reason of its thruDate in the audit log; its own
+// reason stays (createdByUserId, filled on create, is who started it).
 function store(p) {
     const isDefault = !!p.isDefault
     const organizationPartyId = lib.organization(p.organizationPartyId, isDefault ? "ACCOUNTING_ADMIN" : null)
@@ -418,6 +563,12 @@ function store(p) {
     }
     const changeReason = String(p.changeReason || "").trim()
     if (!changeReason) denied("CHANGE_REASON_REQUIRED", "Give the reason for the change")
+    const reasons = Object.fromEntries(
+        ["currencyUomId", "creditLimit", "overdueDaysLimit", "actionEnumId", "fromDate", "thruDate", "changeReason"].map(field => [
+            field + "_changeReason",
+            changeReason
+        ])
+    )
     const lockKey = {organizationPartyId}
     find("mantle.party.Party", {partyId: organizationPartyId}).forNoKeyUpdate(true).one()
     let query = find(POLICY, lockKey).condition(cf().makeConditionDate("fromDate", "thruDate", ec.user.nowTimestamp))
@@ -430,13 +581,25 @@ function store(p) {
             call("update#" + POLICY, {
                 customerCreditPolicyId: row.customerCreditPolicyId,
                 thruDate: ec.user.nowTimestamp,
-                changeReason
+                thruDate_changeReason: changeReason
             })
     }
     if (p.ended === "Y") {
         end()
         return {customerCreditPolicyId: null, changed: current.length > 0}
     }
+    // a setting not sent is the one of the row in effect (M4); one sent empty is cleared. A service's parameter that was not passed
+    // reads as null, so a sent one is told by its presence (Object.hasOwn), not by its value. A request that sends none stores
+    // nothing.
+    const settings = ["currencyUomId", "actionEnumId", "creditLimit", "overdueDaysLimit"]
+    if (!settings.some(field => Object.hasOwn(p, field))) denied("POLICY_EMPTY", "Give a credit limit or overdue days")
+    p = Object.assign(
+        {},
+        p,
+        Object.fromEntries(
+            settings.map(field => [field, Object.hasOwn(p, field) || current.length !== 1 ? p[field] : current[0][field]])
+        )
+    )
     const preference = lib.policy.preference(organizationPartyId)
     const currencyUomId = p.currencyUomId || preference.baseCurrencyUomId
     if (!currencyUomId) denied("CURRENCY_REQUIRED", "Choose the currency of the limit")
@@ -472,12 +635,12 @@ function store(p) {
         actionEnumId,
         fromDate: ec.user.nowTimestamp,
         changeReason,
-        changedByUserId: ec.user.userId
+        ...reasons
     })
     return {customerCreditPolicyId: created.customerCreditPolicyId, changed: true}
 }
 
-const operations = {evaluate, release, status, store}
+const operations = {evaluate, release, status, store, answerKind}
 ;({
     policyFor,
     exposure,

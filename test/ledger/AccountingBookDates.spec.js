@@ -365,10 +365,11 @@ feature("adopting controls leaves already posted legacy timestamps and fiscal mo
         login("john.doe")
         const legacy = helper().fixtures("NATIVE_BOOK_LEGACY")
         const legacyPeriods = bookPeriods(legacy.org)
-        call("update#mantle.ledger.config.PartyAcctgPreference", {
+        call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: legacy.org, realTimeGlSummary: "Y"})
+        call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
             organizationPartyId: legacy.org,
-            postingGuardEnabled: "N",
-            realTimeGlSummary: "Y"
+            settings: {postingGuardEnabled: "N"},
+            changeReason: "Spec switch"
         })
         call("update#moqui.security.UserAccount", {userId: legacy.users.ar, timeZone: "America/Chicago"})
         call("update#moqui.security.UserAccount", {userId: legacy.users.approve, timeZone: "UTC"})
@@ -386,7 +387,11 @@ feature("adopting controls leaves already posted legacy timestamps and fiscal mo
         const legacyOctober = reports(legacy.org, oldOctober.timePeriodId)
         const legacyNovember = reports(legacy.org, oldNovember.timePeriodId)
         login("john.doe")
-        call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: legacy.org, postingGuardEnabled: "Y"})
+        call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+            organizationPartyId: legacy.org,
+            settings: {postingGuardEnabled: "Y"},
+            changeReason: "Spec switch"
+        })
         login(legacy.users.approve)
         ledger("recalculate#GlAccountOrgTimePeriodAmounts", {timePeriodId: oldOctober.timePeriodId})
         ledger("recalculate#GlAccountOrgTimePeriodAmounts", {timePeriodId: oldNovember.timePeriodId})

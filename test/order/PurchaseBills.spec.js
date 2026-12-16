@@ -111,7 +111,11 @@ spec({
             organizationPartyId: org,
             filterDate: ec.user.nowTimestamp
         })
-        svc("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, receiptInvoiceSelfBilledOnly: "Y"})
+        svc("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+            organizationPartyId: org,
+            settings: {receiptInvoiceSelfBilledOnly: "Y"},
+            changeReason: "Spec switch"
+        })
         party(otherOrg, "Purchase bills other organization", "OrgInternal")
         party(supplier, "Purchase bills supplier", "Supplier")
         svc("create#mantle.facility.Facility", {facilityId: facility, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})

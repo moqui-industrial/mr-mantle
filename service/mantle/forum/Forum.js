@@ -1627,15 +1627,21 @@ methods.publishPost = (p) => {
                     scopeId,
                 })?.watchLevel,
         )
-        if (
-            !one(F + 'ForumPreference', trackKey) &&
-            !inherited.includes('Watching')
-        )
-            create(F + 'ForumPreference', {
-                ...trackKey,
-                watchLevel: 'Tracking',
-                revision: 1,
-            })
+        // a topic row with only the member's email settings keeps them and gains the level
+        const tracked = one(F + 'ForumPreference', trackKey)
+        if (!tracked?.watchLevel && !inherited.includes('Watching')) {
+            if (tracked)
+                update(tracked, {
+                    watchLevel: 'Tracking',
+                    revision: Number(tracked.revision || 0) + 1,
+                })
+            else
+                create(F + 'ForumPreference', {
+                    ...trackKey,
+                    watchLevel: 'Tracking',
+                    revision: 1,
+                })
+        }
         if (savedDraft) savedDraft.delete()
         return {
             postId,
@@ -1928,51 +1934,124 @@ methods.markRead = (p) => {
         ),
     }
 }
+/* The forum's mail on the delivery ledger (decision R11): its email and digests are MessageDelivery rows of the forum's
+   sources, shown in the forum's terms. revision is the row's last change, the expectedRevision of resolveDelivery. */
+const MAIL_STATES = {
+    MdsQueued: 'pending',
+    MdsRetry: 'retry',
+    MdsSending: 'sending',
+    MdsSent: 'sent',
+    MdsFailed: 'failed',
+    MdsSuppressed: 'suppressed',
+    MdsUncertain: 'uncertain',
+}
+const worker = () =>
+    ec.resource.script(
+        'component://mr-mantle/service/mantle/forum/DeliveryWorker.js',
+    )
+const mailFind = (siteId) =>
+    find('mantle.party.MessageDelivery', { siteId }).condition(
+        'sourceEnumId',
+        'in',
+        worker().FORUM_SOURCES,
+    )
+const mailRow = (v) => ({
+    deliveryId: v.deliveryId,
+    outboxId: v.recordId,
+    channel: v.sourceEnumId === worker().SOURCES.digest ? 'digest' : 'email',
+    state: MAIL_STATES[v.stateEnumId] || v.stateEnumId,
+    attempts: Number(v.attemptCount || 0),
+    revision: millis(v.lastUpdatedStamp),
+    dueAt: v.nextAttemptDate,
+    lastError: v.lastError,
+})
 methods.findDeliveries = (p) => {
     site(p.siteId, true)
     const pg = page(p, 'deliveries:' + p.siteId),
         list = Array.from(
-            find(F + 'ForumDelivery', { siteId: p.siteId })
-                .orderBy('-dueAt,deliveryId')
+            mailFind(p.siteId)
+                .orderBy('-createdDate,deliveryId')
                 .offset(pg.offset)
                 .limit(pg.limit + 1)
                 .list(),
         )
     return {
-        deliveryList: list
-            .slice(0, pg.limit)
-            .map((v) =>
-                pick(
-                    v,
-                    'deliveryId outboxId channel state attempts revision dueAt lastError',
-                ),
-            ),
+        deliveryList: list.slice(0, pg.limit).map(mailRow),
         nextCursor:
             list.length > pg.limit ? pg.next(pg.offset + pg.limit) : null,
     }
 }
+/* The latest PartyConsent of the site's forum notices of a member for the site itself (R11), or null. */
+function siteConsent(siteId, partyId) {
+    return (
+        Array.from(
+            find('mantle.party.PartyConsent', {
+                partyId,
+                purposeEnumId: 'PcpForumNotice',
+                siteId,
+                contactMechId: null,
+                contactListId: null,
+            })
+                .orderBy('-consentDate,-partyConsentId')
+                .limit(1)
+                .list(),
+        )[0] || null
+    )
+}
+/* The member's grant or withdrawal of the site's forum mail (R11), recorded only when it changes the site's state: a withdrawal
+   when none stands, a grant only over a withdrawal. A global withdrawal stays whatever the site's row says. */
+function recordSiteConsent(
+    siteId,
+    partyId,
+    granted,
+    sourceEnumId,
+    evidenceText,
+) {
+    const latest = siteConsent(siteId, partyId)
+    if (
+        granted
+            ? latest?.statusId !== 'PconWithdrawn'
+            : latest?.statusId === 'PconWithdrawn'
+    )
+        return
+    ec.service
+        .sync()
+        .throwOnError(true)
+        .name('mantle.party.ConsentServices.record#PartyConsent')
+        .parameters({
+            partyId,
+            purposeEnumId: 'PcpForumNotice',
+            statusId: granted ? 'PconGranted' : 'PconWithdrawn',
+            siteId,
+            sourceEnumId,
+            evidenceText,
+        })
+        .disableAuthz()
+        .call()
+}
 methods.getPreferences = (p) => {
     site(p.siteId)
+    const partyId = requireUser()
     const key = {
         siteId: p.siteId,
-        partyId: requireUser(),
+        partyId,
         scopeType: p.scopeType || 'site',
         scopeId: p.scopeId || '_SITE_',
     }
-    const preference = one(F + 'ForumPreference', key),
-        delivery = one(F + 'ForumDeliveryPreference', key)
+    const preference = one(F + 'ForumPreference', key)
     return {
         preferences: pick(preference, 'watchLevel revision'),
-        delivery: pick(
-            delivery,
-            'emailMode digestPeriod includeOwn suppressed revision',
-        ),
-        revision: Math.max(
-            Number(preference?.revision || 0),
-            Number(delivery?.revision || 0),
-        ),
+        // suppressed: the member stopped the site's forum mail (their PartyConsent of the site, or a global withdrawal)
+        delivery: {
+            ...pick(preference, 'emailMode digestPeriod includeOwn revision'),
+            suppressed: worker().forumStopped(p.siteId, partyId) ? 'Y' : 'N',
+        },
+        revision: Number(preference?.revision || 0),
     }
 }
+/* One scope's settings, the watch group and the email group each saved or cleared on its own (clearWatch, clearEmail: back to
+   inherited). The site's email group is also the member's consent to the site's forum mail: a mode there grants it again after
+   a stop, None withdraws it. A narrower scope never lifts the site's stop or a block of the address. */
 methods.setPreferences = (p) => {
     site(p.siteId)
     const partyId = requireUser()
@@ -1987,15 +2066,13 @@ methods.setPreferences = (p) => {
         invalid('Invalid preference scope')
     if (key.scopeType === 'category') category(key.scopeId, p.siteId)
     if (key.scopeType === 'topic') topic(key.scopeId, p.siteId, false, true)
-    const oldPreference = one(F + 'ForumPreference', key),
-        oldDelivery = one(F + 'ForumDeliveryPreference', key),
-        current = Math.max(
-            Number(oldPreference?.revision || 0),
-            Number(oldDelivery?.revision || 0),
-        )
+    const old = one(F + 'ForumPreference', key, true),
+        current = Number(old?.revision || 0)
     if (Number(p.expectedRevision || 0) !== current)
         fail('Conflict', 'Preferences changed; reload and compare')
-    if (p.watchLevel != null) {
+    const values = { ...key, revision: current + 1 }
+    if (p.clearWatch === true) values.watchLevel = null
+    else if (p.watchLevel != null) {
         if (
             ![
                 'Muted',
@@ -2006,18 +2083,19 @@ methods.setPreferences = (p) => {
             ].includes(p.watchLevel)
         )
             invalid('Invalid watch level')
-        const values = {
-            ...key,
-            watchLevel: p.watchLevel,
-            revision: current + 1,
-        }
-        oldPreference
-            ? update(oldPreference, values)
-            : create(F + 'ForumPreference', values)
+        values.watchLevel = p.watchLevel
     }
-    if (p.emailMode != null || p.digestPeriod != null || p.includeOwn != null) {
-        const emailMode =
-            p.emailMode ?? oldDelivery?.emailMode ?? 'Notifications'
+    let emailMode = null
+    if (p.clearEmail === true) {
+        values.emailMode = null
+        values.digestPeriod = null
+        values.includeOwn = null
+    } else if (
+        p.emailMode != null ||
+        p.digestPeriod != null ||
+        p.includeOwn != null
+    ) {
+        emailMode = p.emailMode ?? old?.emailMode ?? 'Notifications'
         if (
             !['None', 'Notifications', 'Digest', 'EveryPost'].includes(
                 emailMode,
@@ -2033,39 +2111,29 @@ methods.setPreferences = (p) => {
             !['daily', 'weekly'].includes(p.digestPeriod)
         )
             invalid('Digest period must be daily or weekly')
-        // Choosing a mode again is the explicit change that lifts an earlier opt-out.
-        const values = {
-            ...key,
-            emailMode,
-            digestPeriod:
-                p.digestPeriod ?? oldDelivery?.digestPeriod ?? 'daily',
-            includeOwn:
-                p.includeOwn != null
-                    ? p.includeOwn === true
-                        ? 'Y'
-                        : 'N'
-                    : (oldDelivery?.includeOwn ?? 'N'),
-            suppressed:
-                p.emailMode != null ? 'N' : (oldDelivery?.suppressed ?? 'N'),
-            revision: current + 1,
-        }
-        oldDelivery
-            ? update(oldDelivery, values)
-            : create(F + 'ForumDeliveryPreference', values)
-        // A site-wide stop (an unsubscribe or a hard bounce) lasts until the member chooses a mode again.
-        if (p.emailMode != null && key.scopeType !== 'site') {
-            const siteRow = one(F + 'ForumDeliveryPreference', {
-                ...key,
-                scopeType: 'site',
-                scopeId: '_SITE_',
-            })
-            if (siteRow?.suppressed === 'Y')
-                update(siteRow, {
-                    suppressed: 'N',
-                    revision: Number(siteRow.revision || 0) + 1,
-                })
-        }
+        values.emailMode = emailMode
+        values.digestPeriod = p.digestPeriod ?? old?.digestPeriod ?? 'daily'
+        values.includeOwn =
+            p.includeOwn != null
+                ? p.includeOwn === true
+                    ? 'Y'
+                    : 'N'
+                : (old?.includeOwn ?? 'N')
     }
+    old ? update(old, values) : create(F + 'ForumPreference', values)
+    // the site's email mode is the member's choice of the site's forum mail (R11)
+    if (
+        key.scopeType === 'site' &&
+        p.emailMode != null &&
+        p.clearEmail !== true
+    )
+        recordSiteConsent(
+            p.siteId,
+            partyId,
+            emailMode !== 'None',
+            'PcsForm',
+            'Forum email settings: ' + emailMode,
+        )
     return methods.getPreferences(p)
 }
 
@@ -2471,31 +2539,54 @@ methods.revokeInvitation = (p) => {
     update(v, { revokedAt: now() })
     return { revoked: true }
 }
+/* A site's staff on its forum mail: a failed delivery queued again (retry), an uncertain one settled by what the provider shows
+   (confirmed-sent, or confirmed-not-sent, which the ledger tries again), with the evidence as the reason; the ledger keeps who
+   resolved it, and the site's moderation log the decision. */
 methods.resolveDelivery = (p) => {
     site(p.siteId, true)
     const delivery = one(
-        F + 'ForumDelivery',
-        { siteId: p.siteId, deliveryId: p.deliveryId },
+        'mantle.party.MessageDelivery',
+        { deliveryId: p.deliveryId },
         true,
     )
-    if (!delivery) missing()
-    revision(delivery, p.expectedRevision)
+    if (
+        !delivery ||
+        delivery.siteId !== p.siteId ||
+        !worker().FORUM_SOURCES.includes(delivery.sourceEnumId)
+    )
+        missing()
+    const before = millis(delivery.lastUpdatedStamp)
+    if (p.expectedRevision == null || Number(p.expectedRevision) !== before)
+        fail('Conflict', 'State changed; reload and compare before saving')
     if (!p.reason) invalid('A reconciliation reason is required')
-    let state
-    if (delivery.state === 'failed' && p.decision === 'retry') state = 'retry'
+    if (delivery.stateEnumId === 'MdsFailed' && p.decision === 'retry')
+        ec.service
+            .sync()
+            .throwOnError(true)
+            .name('mantle.party.MessageServices.requeue#DeliveryStep')
+            .parameters({ deliveryId: delivery.deliveryId })
+            .disableAuthz()
+            .call()
     else if (
-        delivery.state === 'uncertain' &&
+        delivery.stateEnumId === 'MdsUncertain' &&
         ['confirmed-sent', 'confirmed-not-sent'].includes(p.decision)
     )
-        state = p.decision === 'confirmed-sent' ? 'sent' : 'retry'
+        // the site's staff are its reviewers (site(..., true)), so the ledger's own organization check is not asked
+        ec.resource
+            .script(
+                'component://mr-mantle/service/mantle/party/MessageDeliveries.js',
+            )
+            .execute('resolveDelivery', {
+                deliveryId: delivery.deliveryId,
+                outcome: p.decision === 'confirmed-sent' ? 'sent' : 'retry',
+                note: p.reason,
+                checkReach: false,
+            })
     else fail('Conflict', 'Reconcile only a failed or uncertain delivery')
-    const next = Number(delivery.revision || 0) + 1
-    update(delivery, {
-        state,
-        revision: next,
-        attempts: state === 'retry' ? 0 : delivery.attempts,
-        dueAt: now(),
+    const after = one('mantle.party.MessageDelivery', {
+        deliveryId: delivery.deliveryId,
     })
+    const next = millis(after.lastUpdatedStamp)
     audit(
         p.siteId,
         null,
@@ -2503,10 +2594,13 @@ methods.resolveDelivery = (p) => {
         p.deliveryId,
         p.decision,
         p.reason,
-        Number(delivery.revision) - 1,
+        before,
         next,
     )
-    return { state, revision: next }
+    return {
+        state: MAIL_STATES[after.stateEnumId] || after.stateEnumId,
+        revision: next,
+    }
 }
 methods.storeMailSettings = (p) => {
     site(p.siteId, true)
@@ -2571,15 +2665,23 @@ methods.applyOptOut = (p) => {
                       scopeId: '_SITE_',
                   }
                 : pick(v, 'siteId partyId scopeType scopeId'),
-        old = one(F + 'ForumDeliveryPreference', key, true),
+        old = one(F + 'ForumPreference', key, true),
         values = {
             ...key,
             emailMode: 'None',
-            suppressed: 'Y',
-            optOutAt: now(),
             revision: Number(old?.revision || 0) + 1,
         }
-    old ? update(old, values) : create(F + 'ForumDeliveryPreference', values)
+    // the scope's email group says None (its watch group is left); a stop of the whole site is also the member's withdrawal
+    // of the site's forum mail (R11), which only the member's own choice of a mode for the site lifts
+    old ? update(old, values) : create(F + 'ForumPreference', values)
+    if (key.scopeType === 'site')
+        recordSiteConsent(
+            v.siteId,
+            v.partyId,
+            false,
+            'PcsEmailLink',
+            'The unsubscribe link of a forum email',
+        )
     return { suppressed: true }
 }
 
@@ -5558,18 +5660,19 @@ function processInbound(ctx) {
                 headerValues(headers, 'references').join(' '),
             ).reverse(),
         ]) {
+            // the member's forum email this replies to (the ledger's delivery of the post's outbox)
             const d = Array.from(
-                find(F + 'ForumDelivery', {
+                find('mantle.party.MessageDelivery', {
                     siteId,
-                    partyId: ua.partyId,
-                    channel: 'email',
-                    providerId: ref,
+                    recipientPartyId: ua.partyId,
+                    sourceEnumId: worker().SOURCES.notice,
+                    providerMessageId: ref,
                 })
                     .limit(1)
                     .list(),
             )[0]
-            const box = d
-                ? one(F + 'ForumOutbox', { outboxId: d.outboxId })
+            const box = d?.recordId
+                ? one(F + 'ForumOutbox', { outboxId: d.recordId })
                 : null
             const st = box
                 ? one(F + 'ForumPostState', {
@@ -5795,71 +5898,94 @@ function feedback(siteId, ua, text) {
         )
     }
 }
-/* A delivery report for one of our messages: a permanent failure stops email to that member until they choose again. */
-/* The hard bounces of a member's deliveries that stop the member's forum mail (SEC-PFS-106). */
+/* A delivery report for one of the forum's messages (the ledger's delivery of a forum source, by its Message-ID): a permanent
+   failure is the delivery's hard bounce fact (MessageDeliveryReceipt); the member's third writes a block of the address for
+   every organization (MessageSuppression), which every sender meets, the forum's own mail too (decision R11). */
+/* The hard bounces that block an address (SEC-PFS-106, fault S5's accepted rule): a report is no authenticated sender's word,
+   and one leaked Message-ID is enough to write one, so one report marks that delivery alone, and the third hard bounce of the
+   site's forum mail to the same address writes the block. Counted by the address the deliveries went to, not by the member: a
+   member's old address that bounced never blocks the new one. */
 const BOUNCES_TO_SUPPRESS = 3
 function bounce(siteId, parts) {
+    const D = 'mantle.party.MessageDelivery'
     const text = parts.map((b) => b.contentText || '').join('\n')
     const permanent = /^Status:\s*5\.\d+\.\d+/im.test(text)
     for (const ref of messageIds(text)) {
         const d = Array.from(
-            find(F + 'ForumDelivery', {
-                siteId,
-                channel: 'email',
-                providerId: ref,
-            })
+            find(D, { siteId, providerMessageId: ref })
+                .condition('sourceEnumId', 'in', worker().FORUM_SOURCES)
                 .limit(1)
                 .list(),
         )[0]
         if (!d) continue
         if (!permanent) return 'Temporary delivery report for ' + d.deliveryId
-        update(d, {
-            state: 'failed',
-            lastError: 'Hard bounce reported',
-            revision: Number(d.revision || 0) + 1,
-        })
-        // a report is no authenticated sender's word, and one leaked Message-ID is enough to write one (SEC-PFS-106): the
-        // member's forum mail stops only once reports name three of their deliveries; one report fails that delivery alone
-        const reported = find(F + 'ForumDelivery', {
-            siteId,
-            partyId: d.partyId,
-            channel: 'email',
-            state: 'failed',
-            lastError: 'Hard bounce reported',
-        })
-            .limit(3)
+        if (
+            !one('mantle.party.MessageDeliveryReceipt', {
+                deliveryId: d.deliveryId,
+                receiptEnumId: 'MdrHardBounce',
+            })
+        ) {
+            create('mantle.party.MessageDeliveryReceipt', {
+                deliveryId: d.deliveryId,
+                receiptEnumId: 'MdrHardBounce',
+                receiptDate: now(),
+                detail: 'Hard bounce reported to the forum',
+            })
+            // the delivery's strongest later fact moves only forward (a complaint stays)
+            if (
+                !d.receiptEnumId ||
+                ['MdrDelivered', 'MdrSoftBounce'].includes(d.receiptEnumId)
+            )
+                update(one(D, { deliveryId: d.deliveryId }, true), {
+                    receiptEnumId: 'MdrHardBounce',
+                    receiptDate: now(),
+                })
+        }
+        // the address this delivery went to (the ledger keeps it from the attempt); a delivery without one counts its member's
+        const reported = find(
+            D,
+            d.toAddress
+                ? { siteId, toAddress: d.toAddress, receiptEnumId: 'MdrHardBounce' }
+                : { siteId, recipientPartyId: d.recipientPartyId, toAddress: null, receiptEnumId: 'MdrHardBounce' },
+        )
+            .condition('sourceEnumId', 'in', worker().FORUM_SOURCES)
+            .limit(BOUNCES_TO_SUPPRESS)
             .count()
         if (reported < BOUNCES_TO_SUPPRESS)
-            return 'Hard bounce for delivery ' + d.deliveryId + ' (' + reported + ' of ' + BOUNCES_TO_SUPPRESS + ')'
-        // the address stops for every sender, as a Marketing message's hard bounce stops it (plans/Data-Model-Review.md,
-        // fault S5; until forum mail is MessageDelivery rows, decision R11): a block of every organization, from the report
-        const address = Array.from(
-            find('moqui.security.UserAccount', { partyId: d.partyId }).orderBy('userId').limit(100).list(),
-        ).find((u) => u.disabled !== 'Y' && u.emailAddress)?.emailAddress
+            return (
+                'Hard bounce for delivery ' +
+                d.deliveryId +
+                ' (' +
+                reported +
+                ' of ' +
+                BOUNCES_TO_SUPPRESS +
+                ')'
+            )
+        // the address the delivery went to (the ledger keeps it), else the member's account address
+        const address =
+            d.toAddress ||
+            Array.from(
+                find('moqui.security.UserAccount', {
+                    partyId: d.recipientPartyId,
+                })
+                    .orderBy('userId')
+                    .limit(100)
+                    .list(),
+            ).find((u) => u.disabled !== 'Y' && u.emailAddress)?.emailAddress
         if (address)
-            ec.resource.script('component://mr-mantle/service/mantle/party/MessageSuppressions.js').addFromIntake({
-                destination: address,
-                reasonEnumId: 'MsrHardBounce',
-                sourceRef: 'forum delivery ' + d.deliveryId,
-                evidenceText: 'Forum delivery reports: ' + BOUNCES_TO_SUPPRESS + ' hard bounces of the member\'s mail',
-            })
-        const key = {
-            siteId,
-            partyId: d.partyId,
-            scopeType: 'site',
-            scopeId: '_SITE_',
-        }
-        const pref = one(F + 'ForumDeliveryPreference', key, true)
-        const values = {
-            ...key,
-            emailMode: 'None',
-            suppressed: 'Y',
-            optOutAt: now(),
-            revision: Number(pref?.revision || 0) + 1,
-        }
-        pref
-            ? update(pref, values)
-            : create(F + 'ForumDeliveryPreference', values)
+            ec.resource
+                .script(
+                    'component://mr-mantle/service/mantle/party/MessageSuppressions.js',
+                )
+                .addFromIntake({
+                    destination: address,
+                    reasonEnumId: 'MsrHardBounce',
+                    sourceRef: 'forum delivery ' + d.deliveryId,
+                    evidenceText:
+                        'Forum delivery reports: ' +
+                        BOUNCES_TO_SUPPRESS +
+                        " hard bounces of the member's mail",
+                })
         return 'Hard bounce for delivery ' + d.deliveryId
     }
     return null
@@ -6029,6 +6155,8 @@ function execute(operation, p) {
         'active',
         'locked',
         'includeOwn',
+        'clearWatch',
+        'clearEmail',
         'dryRun',
         'mine',
         'sourceFrozen',

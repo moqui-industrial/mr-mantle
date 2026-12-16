@@ -18,7 +18,8 @@ const P = "mantle.order.PurchaseServices.",
     O = "mantle.order.OrderServices.",
     B = "mantle.other.BudgetServices."
 const ORDER = "mantle.order.OrderHeader",
-    DECISION = "mantle.order.purchase.PurchaseApprovalDecision"
+    POLICY = "mantle.approval.ApprovalPolicy",
+    DECISION = "mantle.approval.ApprovalDecision"
 const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
 const one = (entity, conditions) => find(entity, conditions).one()
 const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
@@ -86,9 +87,32 @@ function placedOrder(quantity, glAccountId) {
 }
 const statusOf = orderId => one(ORDER, {orderId}).statusId
 const revisionOf = orderId => Number(one(ORDER, {orderId}).orderRevision)
+// the approval decisions of a record of a kind (the one approval model), oldest first, each with its approval's status and
+// its buying policy row (PurchaseApprovalFact)
+function decisionsOf(approvalKindEnumId, recordId) {
+    const approvals = rows("mantle.approval.Approval", {approvalKindEnumId, recordId})
+    const statusOf = Object.fromEntries(approvals.map(row => [row.approvalId, row.statusId]))
+    return approvals
+        .flatMap(row => rows(DECISION, {approvalId: row.approvalId}))
+        .sort((a, b) => Number(a.decisionDate) - Number(b.decisionDate))
+        .map(row =>
+            Object.assign({}, row.getMap ? row.getMap() : row, {
+                approvalStatusId: statusOf[row.approvalId],
+                purchasePolicyId:
+                    one("mantle.order.purchase.PurchaseApprovalFact", {approvalDecisionId: row.approvalDecisionId})
+                        ?.purchasePolicyId || null
+            })
+        )
+}
+// a supplier's approval notices are of its profile row: those whose message names it
+const supplierMessages = (topic, supplierPartyId) =>
+    rows("moqui.security.user.NotificationMessage", {topic}).filter(
+        row => JSON.parse(row.messageJson || "{}").supplierPartyId === supplierPartyId
+    )
 // the unread approval messages of a record, by user
 function waiting(topic, recordId) {
-    const ids = rows("moqui.security.user.NotificationMessage", {topic, recordId}).map(row => row.notificationMessageId)
+    const messages = topic === "PurchaseSupplierApproval" ? supplierMessages(topic, recordId) : rows("moqui.security.user.NotificationMessage", {topic, recordId})
+    const ids = messages.map(row => row.notificationMessageId)
     if (!ids.length) return []
     return Array.from(
         find("moqui.security.user.NotificationMessageUser")
@@ -101,10 +125,26 @@ function waiting(topic, recordId) {
 }
 // the message of a record's latest revision
 function messageOf(topic, recordId) {
-    const messages = rows("moqui.security.user.NotificationMessage", {topic, recordId}).map(row =>
+    const found = topic === "PurchaseSupplierApproval" ? supplierMessages(topic, recordId) : rows("moqui.security.user.NotificationMessage", {topic, recordId})
+    const messages = found.map(row =>
         JSON.parse(row.messageJson || "{}")
     )
     return messages.sort((a, b) => Number(b.sourceRevision) - Number(a.sourceRevision))[0] || {}
+}
+// R14 at the action: the approval gate's warning of an approved order before and after a third step is added to its band (the
+// step ended again after)
+function gateAfterRule(orderId) {
+    const warnings = () =>
+        Array.from(call(P + "check#PurchaseApprovalRequired", {orderId}).approveWarnings || []).map(String)
+    const before = warnings()
+    const added = policyStep({fromAmount: 100, sequenceNum: 3, description: "Added after the approval"})
+    const after = warnings()
+    run(state.admin, P + "store#PurchaseApprovalPolicy", {
+        approvalPolicyId: added.approvalPolicyId,
+        endPolicy: "Y",
+        changeReason: "Spec"
+    })
+    return {before, after}
 }
 const policyStep = values =>
     run(
@@ -203,21 +243,17 @@ feature(
             const noCurrency = policyStep({fromAmount: 1000, sequenceNum: 1, currencyUomId: null})
             const startsAt = Number(ec.user.nowTimestamp) + 2000
             const changed = run(state.admin, P + "store#PurchaseApprovalPolicy", {
-                purchaseApprovalPolicyId: small.purchaseApprovalPolicyId,
+                approvalPolicyId: small.approvalPolicyId,
                 description: "Up to 100, any approver",
                 fromDate: startsAt,
                 changeReason: "Clearer name"
             })
-            const ended = one("mantle.order.purchase.PurchaseApprovalPolicy", {
-                purchaseApprovalPolicyId: small.purchaseApprovalPolicyId
-            })
-            const next = one("mantle.order.purchase.PurchaseApprovalPolicy", {
-                purchaseApprovalPolicyId: changed.purchaseApprovalPolicyId
-            })
+            const ended = one(POLICY, {approvalPolicyId: small.approvalPolicyId})
+            const next = one(POLICY, {approvalPolicyId: changed.approvalPolicyId})
             const audit = rows("moqui.entity.EntityAuditLog", {
-                changedEntityName: "mantle.order.purchase.PurchaseApprovalPolicy",
-                pkPrimaryValue: changed.purchaseApprovalPolicyId,
-                changedFieldName: "description"
+                changedEntityName: POLICY,
+                pkPrimaryValue: small.approvalPolicyId,
+                changedFieldName: "thruDate"
             })
             const previewLarge = run(state.admin, P + "preview#PurchaseApproval", {
                 organizationPartyId: org,
@@ -274,6 +310,8 @@ feature(
             Number(r.next.fromDate) == r.startsAt
             r.next.fromAmount == 0
             r.next.thruAmount == 100
+            r.next.description == "Up to 100, any approver"
+            r.next.approvalKindEnumId == "PasOrder" && r.next.approverRoleEnumId == "AprPermission"
             r.audit.some(row => row.changeReason == "Clearer name")
             r.previewLarge.preview.stepRows.length == 2
             r.previewLarge.preview.stepRows[1].separateApprover == true
@@ -298,7 +336,7 @@ feature(
             const direct = run(state.first, O + "approve#Order", {orderId})
             const again = run(state.first, P + "decide#PurchaseApproval", {orderId})
             const second = run(state.second, P + "decide#PurchaseApproval", {orderId, orderRevision: revisionOf(orderId)})
-            const decisions = rows(DECISION, {sourceEntityName: ORDER, sourceId: orderId})
+            const decisions = decisionsOf("PasOrder", orderId)
             // an order in another currency under the USD bands: no band compares its amount (no conversion), so no policy
             // covers it and the approval is refused
             const euroId = placedOrder(20)
@@ -316,7 +354,8 @@ feature(
                 second,
                 decisions,
                 status: statusOf(orderId),
-                after: waiting("PurchaseOrderApproval", orderId)
+                after: waiting("PurchaseOrderApproval", orderId),
+                gate: gateAfterRule(orderId)
             }
         },
         then(r) {
@@ -332,9 +371,12 @@ feature(
             r.second.error == ""
             r.second.statusId == "OrderApproved"
             r.decisions.length == 2
-            r.decisions.every(row => row.approvalPolicyId && row.purchasePolicyId == state.purchasePolicyId && row.decisionEnumId == "PadApproved")
+            r.decisions.every(row => row.approvalPolicyId && row.purchasePolicyId == state.purchasePolicyId && row.decisionEnumId == "AdrApproved")
+            r.decisions.every(row => row.approvalStatusId == "ApvApproved")
             r.status == "OrderApproved"
             r.after.length == 0
+            r.gate.before.length == 0
+            r.gate.after[0].includes("PURCHASE_APPROVAL_REQUIRED")
             r.euro.error.includes("POLICY_MISSING")
             r.euro.error.includes("amount in EUR")
         }
@@ -351,7 +393,7 @@ feature(
             const item = rows("mantle.order.OrderItem", {orderId})[0]
             call(O + "update#OrderItem", {orderId, orderItemSeqId: item.orderItemSeqId, quantity: 21})
             const revised = revisionOf(orderId)
-            const decision = rows(DECISION, {sourceEntityName: ORDER, sourceId: orderId})[0]
+            const decision = decisionsOf("PasOrder", orderId)[0]
             const resent = waiting("PurchaseOrderApproval", orderId)
             const stale = run(state.second, P + "approve#PurchaseSource", {
                 recordEntityName: ORDER,
@@ -369,17 +411,28 @@ feature(
                 message: messageOf("PurchaseOrderApproval", orderId),
                 reason: "Wrong supplier"
             })
-            return {reviewed, revised, decision, resent, stale, noReason, refused, status: statusOf(orderId)}
+            return {
+                reviewed,
+                revised,
+                decision,
+                resent,
+                stale,
+                noReason,
+                refused,
+                status: statusOf(orderId),
+                afterRefusal: waiting("PurchaseOrderApproval", orderId)
+            }
         },
         then(r) {
             r.revised > r.reviewed
-            r.decision.supersededDate != null
+            r.decision.approvalStatusId == "ApvSuperseded"
             r.resent.join(",") == [state.first, state.second].sort().join(",")
             r.stale.error.includes("STALE_REVISION")
             r.stale.error.includes("revision " + r.revised)
             r.noReason.error.includes("REASON_REQUIRED")
             r.refused.error == ""
             r.status == "OrderRejected"
+            r.afterRefusal.length == 0
         }
     }
 )
@@ -425,7 +478,7 @@ feature(
                 budgetOverrideReason: "Urgent repair",
                 operationKey: orderId + "-approve"
             })
-            const decisionCount = rows(DECISION, {sourceEntityName: ORDER, sourceId: orderId}).length
+            const decisionCount = decisionsOf("PasOrder", orderId).length
             const reserved = rows("mantle.other.budget.BudgetCommitment", {recordEntityName: "mantle.order.OrderHeader", recordId: orderId, statusId: "BcReserved"})
             const cancelled = run(state.buyer, P + "cancel#PurchaseOrder", {orderId, reason: "No longer needed"})
             const released = rows("mantle.other.budget.BudgetCommitment", {recordEntityName: "mantle.order.OrderHeader", recordId: orderId, statusId: "BcReleased"})
@@ -450,7 +503,7 @@ feature(
             r.overridden.error == ""
             r.overridden.statusId == "OrderApproved"
             r.retried.alreadyApplied == true
-            r.retried.purchaseApprovalDecisionId == r.overridden.purchaseApprovalDecisionId
+            r.retried.approvalDecisionId == r.overridden.approvalDecisionId
             r.decisionCount == 1
             r.reserved.length == 1
             r.reserved[0].stageEnumId == "BcsOrder"
@@ -566,5 +619,125 @@ feature("a user who may both enter and approve a supplier does not approve their
         own.error.includes("SELF_APPROVAL")
         afterOwn.approvalStatusId == "SupaPending" && afterOwn.createdByUserId == both
         other.error == "" && after.approvalStatusId == "SupaApproved"
+    }
+})
+
+feature(
+    "on the one approval model: with no rule the buying policy's self-approval lets an author approve, marked self-approved; a rule that refuses it, its quorum of two and its expiry: an expired vote no longer counts, and its approver may vote again",
+    {
+        when() {
+            const selfOrg = prefix + "_SELF_ORG"
+            organization(selfOrg, "Purchase Approval Spec Self Org", "OrgInternal")
+            call("create#mantle.order.purchase.PurchasePolicy", {
+                organizationPartyId: selfOrg,
+                fromDate: Number(ec.user.nowTimestamp) - 1000,
+                supplierApprovalRequired: "Y",
+                selfApprovalAllowed: "Y",
+                changeReason: "Spec"
+            })
+            const author = user("SELF_AUTHOR", ["SUPPLIER_PROFILE_EDIT", "PURCHASE_APPROVE"], selfOrg)
+            const voterA = user("SELF_A", ["PURCHASE_APPROVE"], selfOrg)
+            const voterB = user("SELF_B", ["PURCHASE_APPROVE"], selfOrg)
+            const admin = user("SELF_ADMIN", ["PURCHASE_POLICY_EDIT"], selfOrg)
+            const supplierOf = name =>
+                run(author, "mantle.party.SupplierServices.create#Supplier", {organizationPartyId: selfOrg, organizationName: name})
+                    .partyId
+            const decide = (username, supplierPartyId) =>
+                run(username, P + "decide#SupplierApproval", {organizationPartyId: selfOrg, supplierPartyId, decision: "approve"})
+            const latestDecision = supplierPartyId => {
+                const profileIds = rows("mantle.party.supplier.SupplierProfile", {organizationPartyId: selfOrg, supplierPartyId}).map(
+                    row => row.supplierProfileId
+                )
+                return profileIds
+                    .flatMap(id => decisionsOf("PasSupplier", id))
+                    .sort((a, b) => Number(b.decisionDate) - Number(a.decisionDate))[0]
+            }
+            // no rule in effect: the default step, self-approval as the buying policy allows it
+            const first = supplierOf("Self Spec Supplier One")
+            const own = decide(author, first)
+            const ownDecision = latestDecision(first)
+            // a rule that refuses self-approval, of two approvers whose votes stand a day
+            const rule = run(admin, P + "store#PurchaseApprovalPolicy", {
+                organizationPartyId: selfOrg,
+                sourceTypeEnumId: "PasSupplier",
+                sequenceNum: 1,
+                quorum: 2,
+                expiryDays: 1,
+                selfApprovalAllowed: "N",
+                changeReason: "Spec"
+            })
+            const second = supplierOf("Self Spec Supplier Two")
+            const refusedOwn = decide(author, second)
+            const byA = decide(voterA, second)
+            const preview = run(voterB, P + "preview#PurchaseApproval", {organizationPartyId: selfOrg, supplierPartyId: second})
+                .preview
+            const againA = decide(voterA, second)
+            // A's vote lapses: B's alone does not meet the quorum, and A votes again
+            call("update#mantle.approval.ApprovalDecision", {
+                approvalDecisionId: latestDecision(second).approvalDecisionId,
+                expireDate: Number(ec.user.nowTimestamp) - 60000
+            })
+            const byB = decide(voterB, second)
+            const afterB = rows("mantle.party.supplier.SupplierProfile", {organizationPartyId: selfOrg, supplierPartyId: second})
+                .sort((a, b) => Number(b.fromDate) - Number(a.fromDate))[0].approvalStatusId
+            const lastA = decide(voterA, second)
+            return {own, ownDecision, rule, refusedOwn, byA, preview, againA, byB, afterB, lastA}
+        },
+        then(r) {
+            r.own.error == ""
+            r.own.approvalStatusId == "SupaApproved"
+            r.ownDecision.isSelfApproved == "Y"
+            r.ownDecision.approvalPolicyId == null
+            r.rule.error == ""
+            r.refusedOwn.error.includes("SELF_APPROVAL")
+            r.byA.error == ""
+            r.byA.approvalStatusId == "SupaPending"
+            r.preview.stepRows.length == 1
+            r.preview.stepRows[0].approvedCount == 1
+            r.preview.currentStepText == "step 1 of 1, 2 approvers"
+            r.againA.error.includes("ALREADY_DECIDED")
+            r.byB.error == ""
+            r.afterB == "SupaPending"
+            r.lastA.error == ""
+            r.lastA.approvalStatusId == "SupaApproved"
+        }
+    }
+)
+
+feature("a rule of one currency and no amount band covers only that currency: an order in another has no policy, in the preview and the route", {
+    when() {
+        const currencyOrg = prefix + "_CURRENCY_ORG"
+        organization(currencyOrg, "Purchase Approval Spec Currency Org", "OrgInternal")
+        const approver = user("CURRENCY_APPROVER", ["PURCHASE_APPROVE", "PURCHASE_POLICY_EDIT"], currencyOrg)
+        // a USD rule for any amount (no band), as a row: any purchase approver of the organization decides it
+        call("create#" + POLICY, {
+            organizationPartyId: currencyOrg,
+            approvalKindEnumId: "PasOrder",
+            currencyUomId: "USD",
+            sequenceNum: 1,
+            approverRoleEnumId: "AprPermission",
+            fromDate: since
+        })
+        const preview = currencyUomId =>
+            run(approver, P + "preview#PurchaseApproval", {
+                organizationPartyId: currencyOrg,
+                sourceTypeEnumId: "PasOrder",
+                amount: 30,
+                currencyUomId
+            }).preview
+        // the engine's route through the purchase hook's facts (what a placed order is asked and decided by)
+        const route = currencyUomId =>
+            ec.resource
+                .script("component://mr-mantle/service/mantle/approval/Approvals.js")
+                .requirementsFor({approvalKindEnumId: "PasOrder", organizationPartyId: currencyOrg, amount: 30, currencyUomId})
+        return {usd: preview("USD"), eur: preview("EUR"), usdRoute: route("USD"), eurRoute: route("EUR")}
+    },
+    then(r) {
+        r.usd.missing == false
+        r.usd.stepRows.length == 1
+        r.eur.missing == true
+        r.usdRoute.required == true
+        r.eurRoute.required == false
+        r.eurRoute.basis == "none"
     }
 })

@@ -557,6 +557,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="backorderEnumId" type="id" enable-audit-log="true"/>
         <field name="blindCount" type="text-indicator" enable-audit-log="true"/>
         <field name="autoPrint" type="text-indicator" enable-audit-log="true"/>
+        <field name="kitCostFromComponents" type="text-indicator" enable-audit-log="true">
+            <description>Operation policy, moved from PartyAcctgPreference (plans/Data-Model-Review.md R42). Y: a pick-assembly
+                kit made at pack (produce#AvailableAssemblies, for every caller) is received at the cost of the component
+                issuances it uses (each issuance's quantity times its asset's acquireCost), divided by the kit quantity at the
+                four decimals acquireCost keeps, a remainder received apart on its own unit, so the components leave work in
+                process exactly and the kit's issue posts its cost of goods sold (KitCost.js). N, the default: the kit is
+                received with no cost (AtrNoAcquireCost).</description></field>
         <!-- reservation policy (store#ReservationPolicy) -->
         <field name="reservationOrderEnumId" type="id" enable-audit-log="true"/>
         <field name="reservationAutoEnumId" type="id" enable-audit-log="true"/>

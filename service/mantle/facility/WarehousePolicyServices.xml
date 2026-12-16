@@ -110,7 +110,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A dated operation policy change for an organization (facilityId empty) or a facility: receipt and
             delivery steps (1 to 3), the receiving, quarantine and staging locations (a facility's, of those location
             types), over-receipt and over-shipment tolerances in percent (0 to 100; zero with no row), the backorder choice
-            (WarehouseBackorder), blind counts and auto-print. An empty field inherits. Takes STOCK_POLICY_MANAGE in the
+            (WarehouseBackorder), blind counts, auto-print, the stock request check and the kit cost from components. An empty
+            field inherits. Takes STOCK_POLICY_MANAGE in the
             organization. Refuses a stale period or schedule, a start in the past and a second row at the same time.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
@@ -133,6 +134,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="autoPrint"/>
             <parameter name="inventoryRequestCheck"><description>Y: a stock request (RqtInventory) must name a facility
                 of the user's organizations (create#Request, update#Request; impl-warehouse P15)</description></parameter>
+            <parameter name="kitCostFromComponents"><description>Y: a kit assembled at pack is received at its components' cost
+                (KitCost.js; moved from PartyAcctgPreference, R42)</description></parameter>
             <parameter name="changeReason" required="true"/>
         </in-parameters>
         <out-parameters>

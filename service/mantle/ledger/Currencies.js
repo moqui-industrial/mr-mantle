@@ -11,10 +11,10 @@ const T = "mantle.ledger.transaction.AcctgTrans",
 const FX_TYPES = ["GatForExGain", "GatForExLoss"]
 // the transaction types of post#PaymentApplication's postings
 const APPLICATION_TYPES = ["AttOutgoingPaymentAp", "AttIncomingPaymentAp", "AttPaymentInOutAppl", "AttInvoiceInOutAppl"]
-// The decimal text of a rate: up to 12 places, without trailing zeros.
-function rateText(value) {
-    const text = String(toDecimal(value).setScale(12, "HALF_UP"))
-    return text.includes(".") ? text.replace(/0+$/, "").replace(/\.$/, "") : text
+// A rate as a decimal at the 12 places a number-rate field (NUMERIC(28,12)) keeps, rounded half up: what is stored is what
+// is read back, so a kept rate compares equal (eq) to the one taken.
+function rateOf(value) {
+    return toDecimal(value).setScale(12, "HALF_UP")
 }
 // The conversion row of a pair in effect at a time: the latest start at or before it, not ended by then.
 function effective(uomId, toUomId, at) {
@@ -40,14 +40,14 @@ function rateOn(fromUomId, toUomId, day) {
     const direct = effective(fromUomId, toUomId, at)
     if (direct && direct.conversionFactor != null)
         return {
-            rate: toDecimal(rateText(String(direct.conversionFactor))),
+            rate: rateOf(direct.conversionFactor),
             rateDate: direct.fromDate,
             rateSource: direct.rateSource || "Manual"
         }
     const inverse = effective(toUomId, fromUomId, at)
-    if (inverse && inverse.conversionFactor != null && Number(inverse.conversionFactor) > 0)
+    if (inverse && inverse.conversionFactor != null && toDecimal(inverse.conversionFactor).compare(0) > 0)
         return {
-            rate: toDecimal(rateText(toDecimal(1).divide(toDecimal(String(inverse.conversionFactor)), 12, "HALF_UP"))),
+            rate: rateOf(toDecimal(1).divide(toDecimal(inverse.conversionFactor), 12, "HALF_UP")),
             rateDate: inverse.fromDate,
             rateSource: (inverse.rateSource || "Manual") + " (inverse)"
         }
@@ -56,11 +56,12 @@ function rateOn(fromUomId, toUomId, day) {
 function missingText(fromUomId, toUomId, day) {
     return "No exchange rate from " + fromUomId + " to " + toUomId + " on " + day
 }
-// A decimal rate text that is a positive number, else null (F422).
-function positiveRate(text) {
-    if (text == null || !/^\d+(\.\d+)?$/.test(String(text).trim())) return null
-    const value = toDecimal(String(text).trim())
-    return value.compare(0) > 0 ? value : null
+// A kept rate (a decimal, or plain decimal text from a caller) that is a positive number, else null (F422).
+function positiveRate(value) {
+    if (value == null) return null
+    if (typeof value === "string" && !/^\d+(\.\d+)?$/.test(value.trim())) return null
+    const rate = toDecimal(typeof value === "string" ? value.trim() : value)
+    return rate.compare(0) > 0 ? rate : null
 }
 const INVOICE_TYPES = [
     "AttSalesInvoice",
@@ -129,7 +130,7 @@ function documentRate(kind, id, organizationPartyId, exceptTxId = null, keep = t
     }
     const keptRate = stored.exchangeRateToUomId === base ? positiveRate(stored.exchangeRate) : null
     const kept = keptRate && {
-        exchangeRate: rateText(keptRate),
+        exchangeRate: rateOf(keptRate),
         exchangeRateDate: stored.exchangeRateDate,
         exchangeRateSource: stored.exchangeRateSource
     }
@@ -142,8 +143,8 @@ function documentRate(kind, id, organizationPartyId, exceptTxId = null, keep = t
         return kept
     const found = rateOn(currency, base, day)
     if (!found) return kept || null
-    const out = {exchangeRate: rateText(found.rate), exchangeRateDate: found.rateDate, exchangeRateSource: found.rateSource}
-    if (keep && (!kept || kept.exchangeRate !== out.exchangeRate || stored.exchangeRateSource !== out.exchangeRateSource))
+    const out = {exchangeRate: rateOf(found.rate), exchangeRateDate: found.rateDate, exchangeRateSource: found.rateSource}
+    if (keep && (!kept || !kept.exchangeRate.eq(out.exchangeRate) || stored.exchangeRateSource !== out.exchangeRateSource))
         if (invoice) call("update#" + entity, Object.assign({[key]: id, exchangeRateToUomId: base}, out))
         else books.set({paymentId: id, organizationPartyId, direction: stored.direction, exchangeRateToUomId: base, ...out})
     return out
@@ -159,7 +160,7 @@ function assetRate(asset, base, fallbackDay) {
     if (!found) return null
     call("update#mantle.product.asset.Asset", {
         assetId: asset.assetId,
-        exchangeRate: rateText(found.rate),
+        exchangeRate: rateOf(found.rate),
         exchangeRateDate: found.rateDate,
         exchangeRateSource: found.rateSource,
         exchangeRateToUomId: base
@@ -272,7 +273,7 @@ function convert(p) {
         acctgTransId: tx.acctgTransId,
         amountUomId: base,
         originalCurrencyUomId: tx.amountUomId,
-        exchangeRate: rateText(found.rate),
+        exchangeRate: rateOf(found.rate),
         exchangeRateDate: found.rateDate,
         exchangeRateSource: found.rateSource
     })
@@ -400,7 +401,7 @@ function convertApplication(p) {
     const rates = documents.map(([kind, id]) => {
         if (kind !== "due") return documentRate(kind, id, org, tx.acctgTransId, keep)
         const rate = rateOn(tx.amountUomId, base, lib.postingDay(tx))
-        return rate && {exchangeRate: rateText(rate.rate), exchangeRateDate: rate.rateDate, exchangeRateSource: rate.rateSource}
+        return rate && {exchangeRate: rateOf(rate.rate), exchangeRateDate: rate.rateDate, exchangeRateSource: rate.rateSource}
     })
     const missingIndex = rates.findIndex(rate => !rate)
     if (missingIndex >= 0) {
@@ -591,7 +592,7 @@ function refreshRates(p) {
     const pref = lib.preference(org),
         base = pref.baseCurrencyUomId
     if (!base) denied("BASE_CURRENCY_REQUIRED", "Choose the organization's base currency")
-    const providerService = pref.rateProviderServiceName
+    const providerService = lib.accountingPolicy(org).rateProviderServiceName
     if (!providerService) denied("RATE_PROVIDER_MISSING", "Choose an exchange rate provider in the accounting preferences")
     const provider = one("moqui.basic.Enumeration", {enumTypeId: "ExchangeRateProvider", enumCode: providerService})
     if (!provider) denied("RATE_PROVIDER_MISSING", "The exchange rate provider is not a known provider")
@@ -638,7 +639,7 @@ function proposeRates(p) {
             skipped.push(uomId)
             continue
         }
-        const conversionFactor = rateText(quotes[base].divide(quotes[uomId], 12, "HALF_UP"))
+        const conversionFactor = rateOf(quotes[base].divide(quotes[uomId], 12, "HALF_UP"))
         const earlier = Array.from(
             find(PROPOSAL, {organizationPartyId: org, uomId, toUomId: base, rateDate})
                 .condition("statusId", "in", ["RateProposed", "RateAccepted"])

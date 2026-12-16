@@ -464,7 +464,7 @@ feature("a mid-period salary change splits the period by calendar days", {
 feature("a payroll approver approves the exact run, never a preparer, and a changed input invalidates the approval", {
     when() {
         const submitted = run(state.payroll, S + "submit#Run", {payrollRunId: state.runId, justification: "March"})
-        const approval = one("mantle.humanres.approval.PeopleApproval", {peopleApprovalId: submitted.peopleApprovalId})
+        const approval = one("mantle.approval.Approval", {approvalId: submitted.approvalId})
         const notices = rows("moqui.security.user.NotificationMessage", {topic: "PayrollRunApproval", recordId: state.runId})
         const noticeUsers = notices.flatMap(notice =>
             rows("moqui.security.user.NotificationMessageUser", {notificationMessageId: notice.notificationMessageId}).map(
@@ -477,7 +477,7 @@ feature("a payroll approver approves the exact run, never a preparer, and a chan
         const byHr = run(state.hr, S + "approve#Run", {payrollRunId: state.runId})
         const approved = run(state.approver, S + "approve#Run", {
             payrollRunId: state.runId,
-            sourceRevision: approval.sourceRevision
+            recordRevision: approval.recordRevision
         })
         const holding = run(state.payroll, S + "get#Run", {payrollRunId: state.runId})
         login("john.doe")
@@ -607,17 +607,17 @@ feature("an approval decides only its own run: another run's request never appro
         const submitted = run(state.payroll, S + "submit#Run", {payrollRunId: state.run2, justification: "March allowances"})
         const crossed = run(state.approver, S + "approve#Run", {
             payrollRunId: state.runId,
-            peopleApprovalId: submitted.peopleApprovalId
+            approvalId: submitted.approvalId
         })
         const first = one("mantle.humanres.payroll.PayrollRun", {payrollRunId: state.runId})
-        const request = one("mantle.humanres.approval.PeopleApproval", {peopleApprovalId: submitted.peopleApprovalId})
+        const request = one("mantle.approval.Approval", {approvalId: submitted.approvalId})
         // a run its request waits on but no longer in review (here put back to draft by hand) is decided by no one
         call("update#mantle.humanres.payroll.PayrollRun", {payrollRunId: state.run2, statusId: "PrnDraft"})
         const notInReview = run(state.approver, S + "approve#Run", {
             payrollRunId: state.run2,
-            peopleApprovalId: submitted.peopleApprovalId
+            approvalId: submitted.approvalId
         })
-        const requestAfter = one("mantle.humanres.approval.PeopleApproval", {peopleApprovalId: submitted.peopleApprovalId})
+        const requestAfter = one("mantle.approval.Approval", {approvalId: submitted.approvalId})
         call("update#mantle.humanres.payroll.PayrollRun", {payrollRunId: state.run2, statusId: "PrnReview"})
         return {submitted, crossed, first, request, notInReview, requestAfter}
     },
@@ -625,9 +625,9 @@ feature("an approval decides only its own run: another run's request never appro
         submitted.error == ""
         code(crossed) == "RECORD_UNAVAILABLE"
         first.statusId == "PrnReview"
-        request.statusId == "PapPending"
+        request.statusId == "ApvPending"
         code(notInReview) == "NOT_IN_REVIEW"
-        requestAfter.statusId == "PapPending"
+        requestAfter.statusId == "ApvPending"
     }
 })
 

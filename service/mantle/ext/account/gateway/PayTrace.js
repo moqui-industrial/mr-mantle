@@ -951,7 +951,8 @@ function levelThree(gw, source, currencyUomId) {
     const commodityOf = productId =>
         (productId &&
             Array.from(
-                find("mantle.product.ProductIdentification", {productId, productIdTypeEnumId: "PidtCommodityCode"})
+                // the product's own code of the type (isOther empty, K2)
+                find("mantle.product.ProductIdentification", {productId, productIdTypeEnumId: "PidtCommodityCode", isOther: null})
                     .limit(1)
                     .list()
             )[0]?.idValue) ||

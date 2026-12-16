@@ -507,11 +507,11 @@ feature(
             const own = decide(state.payApprover, first.employmentChangeId)
             const firstApproved = decide(state.approver, first.employmentChangeId)
             // an employer's rule routes a pay change to the manager: Mia decides it and reads its salary, and nothing else of Ana's pay
-            call("create#mantle.humanres.approval.PeopleApprovalPolicy", {
+            call("create#mantle.approval.ApprovalPolicy", {
                 organizationPartyId: orgA,
                 approvalKindEnumId: "PakPayChange",
                 sequenceNum: 1,
-                approverRoleEnumId: "ParManager",
+                approverRoleEnumId: "AprManager",
                 fromDate: since
             })
             const routed = payChange(state.payroll, state.anaEmp, state.ana, {effectiveDate: dayText(5), salaryAmount: "4600"})
@@ -542,7 +542,8 @@ feature(
                     preview.revision === payRevision
                 ],
                 waitingStatus: waiting?.statusId,
-                waitingAmount: String(waiting?.salaryAmount),
+                // the salary asked for is the change's EmploymentChangePay (K5), not a field of the change
+                waitingAmount: String(rows("mantle.humanres.employment.EmploymentChangePay", {employmentChangeId: asked.employmentChangeId})[0]?.salaryAmount),
                 noticeCount: notices.length,
                 title,
                 routedTo,

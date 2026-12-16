@@ -190,6 +190,7 @@ function allocationPlan(scope, source, target, amount, postingByKey, recordByKey
 }
 function validatePolicy(scope, date, plans, lock = false) {
     const pref = policy.preference(scope.organizationPartyId)
+    const switches = policy.accountingPolicy(scope.organizationPartyId)
     if (pref.baseCurrencyUomId !== scope.currencyUomId)
         denied("CURRENCY_MISMATCH", "Settlement requires the organization's base currency")
     const fiscal = guard.fiscal(scope.organizationPartyId, date.timestamp, lock, [], date.day)
@@ -206,7 +207,7 @@ function validatePolicy(scope, date, plans, lock = false) {
     const accounts = accountIds.map(id => {
         const checked = policy.account(scope.organizationPartyId, id, date.timestamp)
         if (
-            pref.requiredLedgerDimensionsEnabled === "Y" &&
+            switches.requiredLedgerDimensionsEnabled === "Y" &&
             (checked.assignment.facilityRequired === "Y" || checked.assignment.costCenterRequired === "Y")
         )
             denied("DIMENSION_REQUIRED", "Settlement account " + id + " requires ledger dimensions")
@@ -216,7 +217,10 @@ function validatePolicy(scope, date, plans, lock = false) {
         }
     })
     return {
-        preference: policy.pick(map(pref), ["baseCurrencyUomId", "postingGuardEnabled", "requiredLedgerDimensionsEnabled"]),
+        preference: Object.assign(
+            policy.pick(map(pref), ["baseCurrencyUomId"]),
+            policy.pick(switches, ["postingGuardEnabled", "requiredLedgerDimensionsEnabled"])
+        ),
         periods: fiscal.periods.map(row => policy.pick(map(row), ["timePeriodId", "isClosed"])),
         locks: lockOut.locks.map(row => policy.pick(map(row), ["accountingLockId", "lockThroughDate", "isHard"])),
         accounts
@@ -613,12 +617,16 @@ function createAdjustment(row, plan, request) {
         promptDiscount: !!row.promptDiscount
     })
     if (!row.promptDiscount) {
-        // made by an approver of invoices, the write-off is approved by them; made under the tolerance, by no one, so the
-        // tolerance counts it (SEC-BOS-127)
+        // made by an approver of invoices, the write-off is approved by them, who made it (self-approved): SEC-BOS-127 makes the
+        // maker's approval the decision (the settlement checked INVOICE_APPROVE), so it is recorded whatever the organization's
+        // rules would route (a settlement applies its write-off in the same confirm, and waits for no one); made under the
+        // tolerance, by no one, so the tolerance counts it
         const organizations = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
         const key = {invoiceId: made.invoiceId, organizationPartyId: request.organizationPartyId, direction: request.direction}
         if (lib.has("INVOICE_APPROVE"))
-            organizations.set({...key, approvedByUserId: ec.user.userId || null, approvedDate: ec.user.nowTimestamp})
+            ec.resource
+                .script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
+                .approveBook(key, true, "AdsPerson", true)
         if (receivable)
             call("update#" + I, {invoiceId: made.invoiceId, statusId: "InvoiceFinalized", statusId_changeReason: row.reason})
         else for (const statusId of ["InvoiceReceived", "InvoiceApproved"])

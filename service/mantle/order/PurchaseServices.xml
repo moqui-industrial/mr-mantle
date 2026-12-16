@@ -330,9 +330,10 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="decide" noun="PurchaseApproval" allow-remote="false">
         <description>A purchase approver's decision on the step waiting of a placed purchase order at its revision (design
             ApprovalPolicies; impl-purchasing P3, P4). The steps are those the organization's approval policy selects for the
-            order's amount, currency, categories and facility (PurchaseApprovalPolicy), else the no-policy rule's one step by
-            any holder of PURCHASE_APPROVE. The decision is kept as a PurchaseApprovalDecision bound to the revision, the
-            buying policy row and the approval policy's step. A refusal, with its reason, rejects the order (reject#Order,
+            order's amount, currency, categories and facility (the PasOrder ApprovalPolicy rows with their
+            PurchaseApprovalRule), else the no-policy rule's one step by any holder of PURCHASE_APPROVE. The decision is an
+            ApprovalDecision of the order's Approval at its revision (mantle.approval), with the buying policy row in effect
+            (PurchaseApprovalFact). A refusal, with its reason, rejects the order (reject#Order,
             OrderPlaced to OrderRejected). An approval that leaves a step waiting sends it to its approvers
             (PurchaseOrderApproval) and answers pendingStepText; one that completes the last step reserves the budget of the
             lines with no request at the PO stage (mantle.other.BudgetServices.reserve#Commitment, keyed by the revision: a
@@ -346,7 +347,7 @@ along with this software (see the LICENSE.md file). If not, see
             where the step separates them (SEPARATION_REQUIRED), a refusal without a reason (REASON_REQUIRED) and a decision
             other than approve or refuse (DECISION_INVALID). P13: with agreementId (and agreementRevision) in place of the
             order, a purchase agreement's draft or changed revision is decided the same way, by the organization's purchase
-            order steps for its value (§4); the last step activates a draft, sets its approved revision and stores its PDF
+            agreement steps (PasAgreement) for its value (§4); the last step activates a draft, sets its approved revision and stores its PDF
             as AgreementContent (agreementContentId); a refusal leaves it as it was. It refuses a template
             (TEMPLATE_NO_APPROVAL) and an agreement waiting for no approval (AGREEMENT_NOT_PENDING).</description>
         <in-parameters>
@@ -365,7 +366,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="orderId"/>
             <parameter name="orderRevision" type="Integer"/>
-            <parameter name="purchaseApprovalDecisionId"/>
+            <parameter name="approvalDecisionId"/>
             <parameter name="statusId"/>
             <parameter name="pendingStepText"><description>The step still waiting, when the approval did not complete
                 it</description></parameter>
@@ -380,7 +381,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="decided" from="ec.resource.script(module).execute('decide', context)"/>
             <set field="orderId" from="decided.orderId"/>
             <set field="orderRevision" from="decided.orderRevision"/>
-            <set field="purchaseApprovalDecisionId" from="decided.purchaseApprovalDecisionId"/>
+            <set field="approvalDecisionId" from="decided.approvalDecisionId"/>
             <set field="statusId" from="decided.statusId"/>
             <set field="pendingStepText" from="decided.pendingStepText"/>
             <set field="creditHeld" from="decided.creditHeld"/>
@@ -408,20 +409,22 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ===== P4: approval policies and supplier onboarding (PurchaseApprovals.js; design-purchasing ApprovalPolicies,
         Approvals, Supplier360; impl-purchasing P4) ===== -->
     <service verb="store" noun="PurchaseApprovalPolicy" allow-remote="false">
-        <description>An approval step of an organization's purchase orders, requests, awards or suppliers, effective-dated
-            (PurchaseApprovalPolicy): its amount band (from, included, up to thru, not included) and currency, an optional
+        <description>An approval step of an organization's purchase orders, agreements, requests, awards or suppliers
+            (sourceTypeEnumId, the kind of approval: PasOrder, PasAgreement, PasRequest, PasAward, PasSupplier),
+            effective-dated: an ApprovalPolicy row of the kind (mantle.approval) with its PurchaseApprovalRule for a category
+            or facility. Its amount band (from, included, up to thru, not included) and currency, an optional
             product category or facility, the step's sequence in its band, its approver (a user, else a user group's members,
             else any purchase approver of the organization, each holding PURCHASE_APPROVE), quorum, self-approval (Y, N, or
             empty for the buying policy's), separation from an earlier step's approver and expiry days. A new row starts at
-            fromDate (now by default); given purchaseApprovalPolicyId, the next version of that row (it ends where the next
+            fromDate (now by default); given approvalPolicyId, the next version of that row (it ends where the next
             starts), or with endPolicy Y that row ended at thruDate (now by default). Each key field is audit-logged with the
-            reason. Requires PURCHASE_POLICY_EDIT (PERMISSION_DENIED); refuses an organization outside the user's
+            reason, and the kind's waiting requests are routed again. Requires PURCHASE_POLICY_EDIT (PERMISSION_DENIED); refuses an organization outside the user's
             (RECORD_UNAVAILABLE), no reason (REASON_REQUIRED), an unknown or ended row (POLICY_UNAVAILABLE, POLICY_ENDED), an
             invalid value or a start in the past (POLICY_INVALID), a band that overlaps another band of the same scope
             without being it, or a second row for one step of a band (POLICY_AMBIGUOUS), and a step with fewer eligible
             approvers than its quorum (NO_ELIGIBLE_APPROVER).</description>
         <in-parameters>
-            <parameter name="purchaseApprovalPolicyId"/>
+            <parameter name="approvalPolicyId"/>
             <parameter name="endPolicy"/>
             <parameter name="organizationPartyId"/>
             <parameter name="sourceTypeEnumId"/>
@@ -443,13 +446,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="changeReason"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="purchaseApprovalPolicyId"/>
+            <parameter name="approvalPolicyId"/>
             <parameter name="ended" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="module" value="component://mr-mantle/service/mantle/order/PurchaseApprovals.js"/>
             <set field="stored" from="ec.resource.script(module).execute('storePolicy', context)"/>
-            <set field="purchaseApprovalPolicyId" from="stored.purchaseApprovalPolicyId"/>
+            <set field="approvalPolicyId" from="stored.approvalPolicyId"/>
             <set field="ended" from="stored.ended"/>
         </actions>
     </service>
@@ -511,7 +514,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A purchase approver's decision on a Pending supplier of an organization at its revision (the count of its
             profile rows), by the steps of the organization's supplier approval policy (PasSupplier), else one step by any
             purchase approver, checked as decide#PurchaseApproval checks an order's (approver, group, self-approval: the user
-            who submitted it, separation, quorum). The decision is kept as a PurchaseApprovalDecision; the last step's
+            who submitted it, separation, quorum). The decision is an ApprovalDecision of the supplier's profile row in
+            effect (the record of its PasSupplier Approval); the last step's
             approval sets the profile Approved and a refusal, with its reason, Rejected; a step left waiting goes to its
             approvers. Requires PURCHASE_APPROVE (PERMISSION_DENIED); refuses an organization outside the user's
             (RECORD_UNAVAILABLE), another organization's supplier (SUPPLIER_UNAVAILABLE), one that is not Pending
@@ -525,20 +529,20 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="reason"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="purchaseApprovalDecisionId"/>
+            <parameter name="approvalDecisionId"/>
             <parameter name="approvalStatusId"/>
         </out-parameters>
         <actions>
             <set field="module" value="component://mr-mantle/service/mantle/order/PurchaseApprovals.js"/>
             <set field="decided" from="ec.resource.script(module).execute('decideSupplier', context)"/>
-            <set field="purchaseApprovalDecisionId" from="decided.purchaseApprovalDecisionId"/>
+            <set field="approvalDecisionId" from="decided.approvalDecisionId"/>
             <set field="approvalStatusId" from="decided.approvalStatusId"/>
         </actions>
     </service>
     <service verb="suspend" noun="Supplier" allow-remote="false">
         <description>Suspend a supplier of an organization: its profile Suspended with a dated purchase block (from now or
-            fromDate, through thruDate when given) and its reason, so check#SupplierUsable stops it; its approval notices are
-            read. Once the block ends it is submitted and approved again. Requires SUPPLIER_PROFILE_EDIT (PERMISSION_DENIED);
+            fromDate, through thruDate when given) and its reason, so check#SupplierUsable stops it; its request waiting is
+            withdrawn. Once the block ends it is submitted and approved again. Requires SUPPLIER_PROFILE_EDIT (PERMISSION_DENIED);
             refuses an organization outside the user's (RECORD_UNAVAILABLE), another organization's supplier
             (SUPPLIER_UNAVAILABLE) and no reason (REASON_REQUIRED).</description>
         <in-parameters>
@@ -555,9 +559,10 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="approve" noun="PurchaseSource" allow-remote="false">
-        <description>The approve service of the PurchaseOrderApproval and PurchaseSupplierApproval topics (F23), which the
-            framework's approve#NotificationMessage calls as the user: decide#PurchaseApproval (a purchase order) or
-            decide#SupplierApproval (a supplier) at the revision in the message (sourceRevision), so a superseded revision
+        <description>The approve service of the purchase approval topics (F23), which the framework's
+            approve#NotificationMessage calls as the user: decide#PurchaseApproval (a purchase order or agreement),
+            decide#SupplierApproval (a supplier's profile row, the message naming the supplier and organization),
+            decide#PurchaseRequestApproval or decide#AwardApproval at the revision in the message (sourceRevision), so a superseded revision
             is refused naming the current one. Requires PURCHASE_APPROVE (PERMISSION_DENIED); refuses another record
             (SOURCE_INVALID) and as the decide services do.</description>
         <in-parameters>
@@ -592,11 +597,23 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="decision" value="refused"/>
         </actions>
     </service>
+    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+        <description>The hook of Purchasing's kinds of approval (ApprovalKind.hookServiceName of PasOrder, PasAgreement,
+            PasRequest, PasAward and PasSupplier; PurchaseApprovals.js answerKind), which the approval engine calls with
+            authorization disabled: each source's revision, its notice's fields, the rules whose category and facility fit
+            it (the most specific kept), no default step once rules of the kind are in effect (a missing policy), the
+            buying policy's self-approval where a rule says nothing, and the users who entered, placed, filed, submitted or
+            revised it as every step's contributors.</description>
+        <implements service="mantle.approval.ApprovalServices.define#Kind"/>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseApprovals.js').execute('answerKind', context))</script>
+        </actions>
+    </service>
     <service verb="handle" noun="PurchaseApprovalRevision" allow-remote="false">
         <description>Internal to the Purchase SECA on increment#OrderRevision: a commercial change (not a status, file or
-            note) of a purchase order supersedes the approval decisions of earlier revisions (supersededDate), and a placed
-            order sent for approval starts again at its first step, sent to its approvers at the new revision. An order with
-            neither a decision nor an approval notice returns at once. No permission of its own: it runs as any user. A
+            note) of a purchase order supersedes its request waiting at an earlier revision and voids an approval of one
+            (mantle.approval recordChanged), and a placed order is asked again at its first step, sent to its approvers at
+            the new revision. An order never asked for returns at once. No permission of its own: it runs as any user. A
             failure to notify is logged and the change stays.</description>
         <in-parameters>
             <parameter name="orderId"/>

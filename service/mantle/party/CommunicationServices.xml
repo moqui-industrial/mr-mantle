@@ -2879,7 +2879,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (entityName === 'mantle.product.ProductIdentifierPolicy') {
                     ec.resource.script('component://mr-mantle/service/mantle/product/CatalogPolicy.js').organization({organizationPartyId:value.organizationPartyId},'read')
                 }
-                if (entityName === 'mantle.product.ProductOtherIdentification') {
+                if (entityName === 'mantle.product.ProductIdentification') {
                     const catalog = ec.resource.script('component://mr-mantle/service/mantle/product/CatalogPolicy.js')
                     catalog.product(value.productId,catalog.scope())
                 }

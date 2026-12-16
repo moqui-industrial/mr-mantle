@@ -228,7 +228,7 @@ feature("a document an author saves and shares shows each reader their own organ
             calc("close#CalcDocument", { roomId: opened.out.roomId })
             return { errors: opened.errors + save.errors, definitionId: save.out.definitionId, otherWay: otherWay.errors }
         })
-        const stored = JSON.stringify(ec.entity.find("moqui.report.Definition").condition("definitionId", "cgs-sales-orders").one().getMap())
+        const stored = JSON.stringify(ec.entity.find("moqui.report.ReportDefinition").condition("definitionId", "cgs-sales-orders").one().getMap())
         const readAs = (username) => as(username, () => {
             const opened = calc("open#CalcDocument", { profileId: "sales", definitionId: "cgs-sales-orders" })
             if (opened.errors) return { errors: opened.errors, texts: [] }
@@ -256,7 +256,7 @@ feature("a document an author saves and shares shows each reader their own organ
             return { errors, vic: reasons[users.Vic], otto: reasons[users.Otto] }
         })
         // the document is its author's to delete; the spec takes its rows away
-        for (const entityName of ["moqui.report.DefinitionVersion", "moqui.report.Definition"])
+        for (const entityName of ["moqui.report.ReportDefinitionVersion", "moqui.report.ReportDefinition"])
             ec.entity.find(entityName).condition("definitionId", "cgs-sales-orders").deleteAll()
         return { saved, stored, vic, otto, paul, scopes, audience }
     },
@@ -312,7 +312,7 @@ feature("a document is edited together: readers of one organization share a room
         const ottoUndo = edit("cgs.otto", ottoRoom, [{ op: "undo" }])
         edit("cgs.ann", annRoom, [{ op: "undo" }])
         const ottoAfter = total("cgs.otto", ottoRoom)
-        for (const entityName of ["moqui.calc.CalcDocumentEdit", "moqui.calc.CalcDocumentHead", "moqui.report.DefinitionVersion", "moqui.report.Definition"])
+        for (const entityName of ["moqui.calc.CalcDocumentEdit", "moqui.calc.CalcDocumentHead", "moqui.report.ReportDefinitionVersion", "moqui.report.ReportDefinition"])
             ec.entity.find(entityName).condition("definitionId", "cgs-together").deleteAll()
         return { annRoom, vicRoom, ottoRoom, typed, vic, otto, vicEdit, ottoUndo, ottoAfter }
     },
@@ -355,7 +355,7 @@ feature("a range of a document read as a report's table is the caller's own rows
         // a choice is kept only for a profile the user holds
         const choice = as("cgs.vic", () => calc("set#CalcProfile", { profileId: "sales" }).errors)
         const badChoice = as("cgs.paul", () => calc("set#CalcProfile", { profileId: "sales" }).errors)
-        for (const entityName of ["moqui.report.DefinitionVersion", "moqui.report.Definition"])
+        for (const entityName of ["moqui.report.ReportDefinitionVersion", "moqui.report.ReportDefinition"])
             ec.entity.find(entityName).condition("definitionId", "cgs-frame-orders").deleteAll()
         return { vic, otto, paul, named, notHeld, choice, badChoice }
     },

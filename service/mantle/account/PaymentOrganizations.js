@@ -140,8 +140,18 @@ function maintain(action) {
 function sync(p, old) {
     maintain(() => syncBooks(p, old))
 }
+// A party merge moving a payment from the merged party to the survivor (PeriodGuard.js merging, set by merge#Parties alone):
+// the same counterparty, so not a new trade, when only the parties changed and neither moved party has a book of its own
+// (an internal organization's books are its own trade). Any other change of a party stays guarded (PAYMENT_LEG_FIXED).
+function mergeMove(p, old) {
+    if (!old || !ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").merging()) return false
+    if (!changed(p, old, ["fromPartyId", "toPartyId"])) return false
+    if (changed(p, old, tradeKeys.filter(key => key !== "fromPartyId" && key !== "toPartyId"))) return false
+    const moved = ["fromPartyId", "toPartyId"].filter(key => p[key] !== old[key]).map(key => old[key])
+    return !forPayment(p.paymentId).some(row => moved.includes(row.organizationPartyId))
+}
 function syncBooks(p, old) {
-    const identity = !old || changed(p, old, tradeKeys)
+    const identity = !old || (changed(p, old, tradeKeys) && !mergeMove(p, old))
     if (p.isGroupPayment === "Y" || old?.isGroupPayment === "Y") {
         if (old && (identity || changed(p, old, ["isGroupPayment","orderId","orderPartSeqId"]))) fixed()
         if (p.paymentTypeEnumId !== "PtInvoicePayment" || p.overrideOrgPartyId || p.refundForPaymentId || p.forInvoiceId) unavailable()

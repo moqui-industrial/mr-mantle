@@ -287,7 +287,7 @@ along with this software (see the LICENSE.md file). If not, see
             reviewer's assessment by a development editor); finalize (the reviewer, their assessment submitted and nothing waiting:
             a People approval of kind PakReview when the template asks, PeopleReviewStep, else finalized); approve and refuse (an
             approver of the step waiting, never the review's reviewer (SELF_APPROVAL), through PeopleApprovalServices.record#Decision
-            at the review's revision, peopleApprovalId and sourceRevision from the notice; the last approval finalizes it, a refusal with its reason returns the reviewer's
+            at the review's revision, approvalId and recordRevision from the notice; the last approval finalizes it, a refusal with its reason returns the reviewer's
             assessment); release (the reviewer or a development editor of a finalized review: the employee-visible review rendered
             once and stored as its page and PDF, without a private note, the person told); acknowledge (the person, with an optional
             comment); reassign (a development editor: the reviewer changed to partyId with the reason, audit-logged; the new reviewer
@@ -305,8 +305,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="dueDate"/>
             <parameter name="reason"/>
             <parameter name="comment"/>
-            <parameter name="peopleApprovalId"/>
-            <parameter name="sourceRevision"/>
+            <parameter name="approvalId"/>
+            <parameter name="recordRevision"/>
+            <parameter name="approvalStepIds"/>
             <parameter name="operationKey"/>
             <parameter name="expectedRevision"/>
         </in-parameters>

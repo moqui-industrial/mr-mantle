@@ -1,7 +1,6 @@
 const policy = () => ec.resource.script("component://mr-mantle/service/mantle/product/CatalogPolicy.js"),
     P = "mantle.product.ProductIdentifierPolicy",
-    I = "mantle.product.ProductIdentification",
-    O = "mantle.product.ProductOtherIdentification"
+    I = "mantle.product.ProductIdentification"
 const find = (n, p = {}) => policy().find(n, p),
     one = (n, p) => policy().one(n, p),
     rows = (n, p = {}) => policy().rows(n, p),
@@ -167,7 +166,8 @@ function validate(p) {
     const code = canonical(value, p.productIdTypeEnumId, cfg.format),
         candidates = variants(code)
     if (value && p.checkUniqueness !== false) {
-        for (const entity of [I, O])
+        // every identification of every product, its own and its other ones (one entity, K2)
+        for (const entity of [I])
             for (const existing of Array.from(find(entity).condition("idValue", "in", candidates).list())) {
                 if (existing.productId === p.productId) continue
                 const other = one("mantle.product.Product", {productId: existing.productId})
@@ -200,15 +200,23 @@ function store(p) {
         product = policy().product(p.productId, s, true)
     find("moqui.basic.EnumerationType", {enumTypeId: "ProductIdentificationType"}).forUpdate(true).one()
     find("mantle.product.Product", {productId: product.productId}).forUpdate(true).one()
+    // the product's own identifier of a type is never scoped (K2): a store's or a segment's code is an other one
+    if (!p.other && (p.productStoreId || p.marketSegmentId))
+        throw new Error("IDENTIFIER_SCOPE_OTHER: A store's or a segment's code is an other identifier of the product")
     const checked = validate(Object.assign({}, p, {forAssignment: true}))
     if (!checked.valid) throw new Error(checked.issues.join("; "))
+    // the product's own identifier of a type is its one row with isOther empty, never scoped (K2: the legacy key's rule kept
+    // as a check); an other one is named by its id
     const old =
-        p.other && p.productOtherIdentId
-            ? one(O, {productOtherIdentId: p.productOtherIdentId})
+        p.other && p.productIdentificationId
+            ? one(I, {productIdentificationId: p.productIdentificationId})
             : !p.other
-              ? one(I, {productId: p.productId, productIdTypeEnumId: p.productIdTypeEnumId})
+              ? own(p.productId, p.productIdTypeEnumId)
               : null
-    if (p.other && p.productOtherIdentId && old?.productId !== p.productId) throw new Error("Identifier is not on this product")
+    if (p.other && p.productIdentificationId && (old?.productId !== p.productId || old?.isOther !== "Y"))
+        throw new Error("Identifier is not on this product")
+    if (old && old.productIdTypeEnumId !== p.productIdTypeEnumId)
+        throw new Error("IDENTIFIER_TYPE_FIXED: An identifier keeps its type; add another of the new type")
     if (p.productStoreId) {
         const store = one("mantle.product.store.ProductStore", {productStoreId: p.productStoreId})
         if (!store || (!s.systemAdmin && !s.organizationPartyIds.includes(store.organizationPartyId)))
@@ -217,40 +225,53 @@ function store(p) {
     const why = p.changeReason || "Catalog identifier assignment",
         data = {productId: p.productId, productIdTypeEnumId: p.productIdTypeEnumId, idValue: checked.normalizedValue}
     policy().audit(["idValue"], why)
+    // a changed value stays as an other identification of the product, so its scans still find it
     if (
         old?.idValue &&
         old.idValue !== data.idValue &&
-        !rows(O, {
+        !rows(I, {
             productId: p.productId,
             idValue: old.idValue,
+            isOther: "Y",
             productStoreId: old.productStoreId || null,
             marketSegmentId: old.marketSegmentId || null
         }).length
     )
-        call("create#" + O, {
+        call("create#" + I, {
             productId: p.productId,
             productIdTypeEnumId: old.productIdTypeEnumId,
             idValue: old.idValue,
+            isOther: "Y",
             productStoreId: old.productStoreId || null,
             marketSegmentId: old.marketSegmentId || null
         })
     if (p.other)
         Object.assign(data, {
-            productOtherIdentId: p.productOtherIdentId,
             productStoreId: p.productStoreId || null,
             marketSegmentId: p.marketSegmentId || null
         })
-    const entity = p.other ? O : I,
-        out = call((p.other && !p.productOtherIdentId ? "create#" : "store#") + entity, data),
-        keys = p.other
-            ? {productOtherIdentId: p.productOtherIdentId || out.productOtherIdentId}
-            : {productId: p.productId, productIdTypeEnumId: p.productIdTypeEnumId}
+    if (old) {
+        // a change keeps the row, its product, type and kind (create-only)
+        data.productIdentificationId = old.productIdentificationId
+        delete data.productId
+        delete data.productIdTypeEnumId
+    } else if (p.other) data.isOther = "Y"
+    const out = call((old ? "update#" : "create#") + I, data),
+        keys = {productIdentificationId: old?.productIdentificationId || out.productIdentificationId}
     ec.resource
         .script("component://mr-mantle/service/mantle/product/MethodPolicy.js")
-        .recordAudit(entity, keys, ["idValue", "productStoreId", "marketSegmentId"], old ? map(old) : {}, data, why)
-    return Object.assign({}, out, {idValue: data.idValue})
+        .recordAudit(I, keys, ["idValue", "productStoreId", "marketSegmentId"], old ? map(old) : {}, data, why)
+    return Object.assign({}, out, keys, {idValue: data.idValue})
+}
+// the product's own identifier of a type: its row with isOther empty, or null
+function own(productId, productIdTypeEnumId) {
+    return (
+        rows(I, {productId, productIdTypeEnumId})
+            .filter(r => r.isOther !== "Y")
+            .sort((a, b) => String(a.productIdentificationId).localeCompare(String(b.productIdentificationId)))[0] || null
+    )
 }
 function execute(op, p) {
     return {settings, storePolicy, validate, store}[op](p)
 }
-;({execute, current, canonical, variants, retailTypes})
+;({execute, current, canonical, variants, retailTypes, own})

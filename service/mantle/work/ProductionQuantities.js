@@ -14,7 +14,10 @@
 //   movement), received or held output of an open run issued back to it (so the loss reaches production variance at the cost
 //   close), and process loss (a quantity only); and rework. A loss above its reason's threshold waits for a supervisor.
 // - approve#ProductionException: a supervisor's decision on a pending loss or an overproduction request (F40, decided on the
-//   record).
+//   record). Each is an approval of the one model (mantle.approval, ProductionApprovals.js; plans/Data-Model-Review.md M5): kind
+//   WakProductionLoss on the loss, WakOverproduction on the overproduction request's quantity event. Its requester (who
+//   recorded it) never decides it unless the production policy allows self-approval (S3); its notice goes to the
+//   organization's supervisors under the kind's topic, and the effect is applied only when the engine answers it complete.
 // - find#ProductionLosses: the losses of the user's organizations.
 // - complete in transition#ProductionOrder (completeCheck, complete): target = accepted good + produced-held + remaining +
 //   terminal loss for each output line (§12.2), with nothing held, no loss waiting, no operation running and the material
@@ -69,7 +72,9 @@ const yes = value => value === true || value === "true" || value === "Y"
 const when = value => lib.dateText(value)
 const production = () => ec.resource.script("component://mr-mantle/service/mantle/work/Production.js")
 const productionPolicy = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionPolicy.js")
-const payables = () => ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js")
+const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionApprovals.js")
+const LOSS_KIND = "WakProductionLoss",
+    OVER_KIND = "WakOverproduction"
 const statusText = statusId => (statusId ? one(STATUS, {statusId})?.description || statusId : "")
 // a work order's and an operation's status in Manufacturing's words (StatusLabels.js productionRun, productionOperation)
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
@@ -381,9 +386,6 @@ function complete(run, p, why) {
                 reasonCategoryEnumId: "PrcProcessLoss",
                 comments: "Finish remainder with approved loss",
                 statusId: "PlsApproved",
-                requestedByUserId: ec.user.userId,
-                approvedByUserId: ec.user.userId,
-                approvedDate: ec.user.nowTimestamp,
                 lossDate: ec.user.nowTimestamp,
                 createdByUserId: ec.user.userId
             })
@@ -448,30 +450,78 @@ function quantityEvent(run, line, type, quantity, fields = {}) {
         )
     ).productionQuantityEventId
 }
-function notifySupervisors(topic, run, recordEntityName, recordId, message) {
-    try {
-        return payables().execute("notify", {
-            topic,
-            permission: "PRODUCTION_SUPERVISE",
-            organizationPartyId: run.organizationPartyId,
-            recordEntityName,
-            recordId,
-            message: Object.assign(
-                {workEffortId: run.workEffortId, workEffortName: run.workEffortName || run.workEffortId},
-                message
-            )
-        })
-    } catch (error) {
-        ec.logger.error("Work order " + run.workEffortId + " notice " + topic + " was not sent: " + error.message)
-        return null
+// ===== the approvals (ProductionApprovals.js: kinds WakProductionLoss and WakOverproduction) =====
+// The run of a loss or of a quantity event.
+const runOfRecord = row => (row ? one(WORK, {workEffortId: row.workEffortId}) : null)
+// The words of a loss's or an overproduction request's notice: its work order, product and quantity (never an amount).
+function lossWords(productionLossId) {
+    const loss = one(LOSS, {productionLossId})
+    const run = runOfRecord(loss)
+    const name = productName(loss?.productId)
+    return {
+        label: "loss of " + text(loss?.quantity) + " " + name + " on work order " + (loss?.workEffortId || ""),
+        message: {
+            workEffortId: run?.workEffortId || null,
+            workEffortName: run?.workEffortName || run?.workEffortId || null,
+            productionLossId,
+            quantity: text(loss?.quantity),
+            productName: name,
+            lossType: enumText(loss?.lossTypeEnumId),
+            reasonName: loss?.reasonName || null
+        }
     }
 }
-function clearNotices(topic, recordEntityName, recordId) {
+function overproductionWords(productionQuantityEventId) {
+    const event = one(QEVENT, {productionQuantityEventId})
+    const run = runOfRecord(event)
+    const line = event?.productionRunLineId ? one(LINE, {productionRunLineId: event.productionRunLineId}) : null
+    const name = productName(line?.productId)
+    let figures = null
     try {
-        payables().execute("clearNotices", {topic, recordEntityName, recordId})
+        figures = run && line ? outputFigures(run, line) : null
     } catch (error) {
-        ec.logger.error("Notices " + topic + " of " + recordId + " were not cleared: " + error.message)
+        ec.logger.warn("Overproduction request " + productionQuantityEventId + " figures were not read: " + error.message)
     }
+    return {
+        label: "overproduction of " + text(event?.quantity) + " " + name + " on work order " + (event?.workEffortId || ""),
+        message: {
+            workEffortId: run?.workEffortId || null,
+            workEffortName: run?.workEffortName || run?.workEffortId || null,
+            productionQuantityEventId,
+            productionRunLineId: event?.productionRunLineId || null,
+            quantity: text(event?.quantity),
+            productName: name,
+            target: figures ? text(figures.target) : null,
+            tolerance: figures ? text(figures.tolerance) : null
+        }
+    }
+}
+// The kinds' facts for the hook: a loss's revision is what it is (its type, line and quantity: never changed but for its
+// status), an overproduction request's the run revision and quantity it was asked at.
+const approvalKinds = {
+    WakProductionLoss: {
+        run: productionLossId => runOfRecord(one(LOSS, {productionLossId})),
+        revision: productionLossId => {
+            const loss = one(LOSS, {productionLossId})
+            return loss ? [loss.lossTypeEnumId, loss.productionRunLineId || "", text(loss.quantity)].join(":") : "0"
+        },
+        describe: lossWords
+    },
+    WakOverproduction: {
+        run: productionQuantityEventId => runOfRecord(one(QEVENT, {productionQuantityEventId})),
+        revision: productionQuantityEventId => {
+            const event = one(QEVENT, {productionQuantityEventId})
+            return event ? "r" + String(event.runRevision ?? 0) + ":" + text(event.quantity) : "0"
+        },
+        describe: overproductionWords
+    }
+}
+// The request of a record's approval waiting, asked now (by who recorded it) when none waits: a record written before its
+// approval was asked of the engine.
+function waitingApproval(kind, recordId, run, requesterUserId) {
+    const asked = approvals().summary(kind, recordId, run)
+    if (asked?.statusId === "ApvPending") return asked
+    return approvals().ask(kind, recordId, run, {requestedByUserId: requesterUserId || null})
 }
 
 // ===== the losses =====
@@ -554,15 +604,12 @@ function lossPlan(userScope, run, p) {
             denied("LINE_INVALID", "A " + enumText(type).toLowerCase() + " is recorded on an output line")
     }
     const reason = lossReason(run, type, p)
-    // above the reason's threshold (a percent of the line's quantity) a loss waits for a supervisor, unless one records it
-    // and the policy lets a supervisor approve their own (allowSelfApproval; plans/Data-Model-Review.md, fault S3)
+    // above the reason's threshold (a percent of the line's quantity) a loss is asked for approval (WakProductionLoss); a
+    // supervisor who records it decides it at once where the policy lets a supervisor approve their own (allowSelfApproval;
+    // plans/Data-Model-Review.md, fault S3), as a self-approval
     const base = dec(line.stockQuantity)
     const percent = base.compare(0) > 0 ? quantity.multiply(toDecimal(100)).divide(base, 6, "HALF_UP") : zero()
     const exceptional = reason.threshold != null && percent.compare(dec(reason.threshold)) > 0
-    const supervisor =
-        exceptional &&
-        access.has("PRODUCTION_SUPERVISE") &&
-        productionPolicy().selfApprovalAllowed(run.ownerPartyId, run.facilityId)
     return {
         type,
         quantity,
@@ -570,11 +617,12 @@ function lossPlan(userScope, run, p) {
         line,
         asset,
         reason,
-        pending: exceptional && !supervisor,
-        approvedBySupervisor: exceptional && supervisor
+        pending: exceptional,
+        selfApprovable: exceptional && access.has("PRODUCTION_SUPERVISE") && approvals().selfAllowed(run)
     }
 }
-// A loss written from its plan: pending (a supervisor is notified) or applied now.
+// A loss written from its plan: pending, its approval asked (the supervisors are notified), or applied now; a supervisor's own
+// exceptional loss the policy lets them approve is decided by them in the same call.
 function writeLoss(userScope, run, plan, p) {
     const asset = plan.asset
     const loss = call("create#" + LOSS, {
@@ -594,23 +642,25 @@ function writeLoss(userScope, run, plan, p) {
         reasonCategoryEnumId: plan.reason.category,
         comments: str(p.comments),
         statusId: plan.pending ? "PlsPending" : "PlsApproved",
-        requestedByUserId: ec.user.userId,
-        approvedByUserId: plan.approvedBySupervisor ? ec.user.userId : null,
-        approvedDate: plan.approvedBySupervisor ? ec.user.nowTimestamp : null,
         reworkWorkEffortId: plan.type === "PltRework" ? str(p.reworkWorkEffortId) : null,
         lossDate: ec.user.nowTimestamp,
         createdByUserId: ec.user.userId
     })
-    const row = one(LOSS, {productionLossId: loss.productionLossId})
+    let row = one(LOSS, {productionLossId: loss.productionLossId})
     if (plan.pending) {
-        notifySupervisors("ProductionLossApproval", run, LOSS, row.productionLossId, {
-            productionLossId: row.productionLossId,
-            quantity: text(plan.quantity),
-            productName: productName(row.productId),
-            lossType: enumText(plan.type),
-            reasonName: plan.reason.reasonName
-        })
-        return {loss: row, effects: {}}
+        approvals().ask(LOSS_KIND, row.productionLossId, run, {justification: str(p.comments) || plan.reason.reasonName})
+        let complete = false
+        if (plan.selfApprovable) {
+            try {
+                complete = !!approvals().decide(LOSS_KIND, row.productionLossId, run, "approve").complete
+            } catch (error) {
+                // a rule that asks someone else (a named approver, a quorum) leaves it waiting
+                if (!["SELF_APPROVAL", "NOT_APPROVER"].includes(lib.reasonCode(error))) throw error
+            }
+        }
+        if (!complete) return {loss: row, effects: {}}
+        call("update#" + LOSS, {productionLossId: row.productionLossId, statusId: "PlsApproved"})
+        row = one(LOSS, {productionLossId: row.productionLossId})
     }
     return {loss: row, effects: applyLoss(userScope, run, row)}
 }
@@ -818,21 +868,15 @@ function recordQuantity(p) {
     const excess = total.subtract(figures.receivable)
     const answer = {workEffortId: run.workEffortId, productionRunLineId: line.productionRunLineId, operationWorkEffortId}
     if (excess.compare(0) > 0) {
-        // beyond the target and tolerance: a request a supervisor decides (approve#ProductionException), nothing recorded
+        // beyond the target and tolerance: a request a supervisor decides (approve#ProductionException), nothing recorded;
+        // its approval (WakOverproduction) is asked of the engine, which tells the supervisors
         const eventId = quantityEvent(run, line, "PqetOverproduction", excess, {
             operationWorkEffortId,
             approvalStatusEnumId: "PapPending",
             reasonCode: p.reasonCode,
             reason: p.reason
         })
-        notifySupervisors("ProductionOverproduction", run, QEVENT, eventId, {
-            productionQuantityEventId: eventId,
-            productionRunLineId: line.productionRunLineId,
-            quantity: text(excess),
-            productName: productName(line.productId),
-            target: text(figures.target),
-            tolerance: text(figures.tolerance)
-        })
+        approvals().ask(OVER_KIND, eventId, run, {justification: str(p.reason)})
         return posting.complete(
             begun.op,
             run.ownerPartyId,
@@ -954,28 +998,28 @@ function approveException(p) {
         if (settled) return settled
         if (loss.statusId !== "PlsPending")
             denied("NOT_PENDING", "Loss " + loss.productionLossId + " is " + statusText(loss.statusId))
+        if (decision === "approve" && !openStatuses.includes(run.statusId))
+            denied("RUN_NOT_OPEN", "Work order " + run.workEffortId + " is " + runText(run.statusId))
+        // the engine decides it (the requester refused unless the policy allows self-approval, a rule's steps and quorum);
+        // the loss takes effect only once its approval is complete
+        waitingApproval(LOSS_KIND, loss.productionLossId, run, loss.createdByUserId)
+        const decided = approvals().refusingOwn(
+            () => approvals().decide(LOSS_KIND, loss.productionLossId, run, decision, str(p.reason)),
+            "loss " + loss.productionLossId
+        )
         let effects = {}
-        if (decision === "approve") {
-            productionPolicy().refuseOwnApproval(
-                run.ownerPartyId,
-                run.facilityId,
-                loss.requestedByUserId,
-                "loss " + loss.productionLossId
-            )
-            if (!openStatuses.includes(run.statusId))
-                denied("RUN_NOT_OPEN", "Work order " + run.workEffortId + " is " + runText(run.statusId))
-            effects = applyLoss(userScope, run, loss)
-        }
-        call("update#" + LOSS, {
-            productionLossId: loss.productionLossId,
-            statusId: decision === "approve" ? "PlsApproved" : "PlsRefused",
-            statusId_changeReason: str(p.reason),
-            approvedByUserId: ec.user.userId,
-            approvedDate: ec.user.nowTimestamp
-        })
-        clearNotices("ProductionLossApproval", LOSS, loss.productionLossId)
+        const applied = decision === "approve" && decided.complete
+        if (applied) effects = applyLoss(userScope, run, loss)
+        if (applied || decision === "refuse")
+            call("update#" + LOSS, {
+                productionLossId: loss.productionLossId,
+                statusId: applied ? "PlsApproved" : "PlsRefused",
+                statusId_changeReason: str(p.reason)
+            })
         return posting.complete(begun.op, run.ownerPartyId, LOSS, loss.productionLossId, {
-            resultCode: decision === "approve" ? "APPROVED" : "REFUSED",
+            resultCode: decision === "refuse" ? "REFUSED" : applied ? "APPROVED" : "WAITING",
+            approvalId: decided.approvalId,
+            approvalStatusId: decided.statusId,
             workEffortId: run.workEffortId,
             productionLossId: loss.productionLossId,
             assetIssuanceId: effects.assetIssuanceId || null,
@@ -1000,35 +1044,43 @@ function approveException(p) {
             "Overproduction request " + event.productionQuantityEventId + " is " + enumText(event.approvalStatusEnumId)
         )
     const line = lineOf(run, event.productionRunLineId, outputRoles, true)
-    const quantity = blank(p.quantity) ? dec(event.quantity) : dec(p.quantity)
-    if (decision === "approve") {
-        productionPolicy().refuseOwnApproval(
-            run.ownerPartyId,
-            run.facilityId,
-            event.requestedByUserId || event.createdByUserId,
-            "overproduction request " + event.productionQuantityEventId
+    // every approver decides the quantity asked for (it is the request's revision): a different one is refused, so the
+    // quantity the line takes is the one each step approved
+    const quantity = dec(event.quantity)
+    if (decision === "approve" && !blank(p.quantity) && dec(p.quantity).compare(quantity) !== 0)
+        denied(
+            "QUANTITY_CHANGED",
+            "Overproduction request " +
+                event.productionQuantityEventId +
+                " asks for " +
+                text(quantity) +
+                "; approve that quantity, or refuse it and have a new request made"
         )
-        if (quantity.compare(0) <= 0) denied("QUANTITY_INVALID", "Give a quantity above zero")
+    // the engine decides it; the line may take more only once its approval is complete
+    waitingApproval(OVER_KIND, event.productionQuantityEventId, run, event.createdByUserId)
+    const decided = approvals().refusingOwn(
+        () => approvals().decide(OVER_KIND, event.productionQuantityEventId, run, decision, str(p.reason)),
+        "overproduction request " + event.productionQuantityEventId
+    )
+    const applied = decision === "approve" && decided.complete
+    if (applied)
         call("update#" + LINE, {
             productionRunLineId: line.productionRunLineId,
-            overApprovedQuantity: dec(line.overApprovedQuantity).add(quantity),
-            overApprovedByUserId: ec.user.userId,
-            overApprovedDate: ec.user.nowTimestamp
+            overApprovedQuantity: dec(line.overApprovedQuantity).add(quantity)
         })
-    }
-    call("update#" + QEVENT, {
-        productionQuantityEventId: event.productionQuantityEventId,
-        approvalStatusEnumId: decision === "approve" ? "PapApproved" : "PapRefused",
-        approvedByUserId: ec.user.userId,
-        approvedDate: ec.user.nowTimestamp
-    })
-    clearNotices("ProductionOverproduction", QEVENT, event.productionQuantityEventId)
+    if (applied || decision === "refuse")
+        call("update#" + QEVENT, {
+            productionQuantityEventId: event.productionQuantityEventId,
+            approvalStatusEnumId: applied ? "PapApproved" : "PapRefused"
+        })
     return posting.complete(begun.op, run.ownerPartyId, QEVENT, event.productionQuantityEventId, {
-        resultCode: decision === "approve" ? "APPROVED" : "REFUSED",
+        resultCode: decision === "refuse" ? "REFUSED" : applied ? "APPROVED" : "WAITING",
+        approvalId: decided.approvalId,
+        approvalStatusId: decided.statusId,
         workEffortId: run.workEffortId,
         productionQuantityEventId: event.productionQuantityEventId,
         productionRunLineId: line.productionRunLineId,
-        approvedQuantity: decision === "approve" ? text(quantity) : null
+        approvedQuantity: applied ? text(quantity) : null
     })
 }
 
@@ -1375,8 +1427,7 @@ function read(p) {
                 over: text(figures.over),
                 tolerance: text(figures.tolerance),
                 approvedOver: text(figures.approvedOver),
-                receivable: text(atLeastZero(figures.receivable)),
-                overApprovedByUserId: line.overApprovedByUserId || null
+                receivable: text(atLeastZero(figures.receivable))
             }
         })
     const materialRows = lines
@@ -1617,6 +1668,7 @@ const operations = {
     labels
 }
 ;({
+    approvalKinds,
     receivableLeft,
     outputFigures,
     completeCheck,

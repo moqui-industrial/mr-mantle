@@ -45,120 +45,75 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="SERVACCEPT_ITEM"><index-field name="orderId"/><index-field name="orderItemSeqId"/></index>
     </entity>
 
-<!-- Purchase approval policies (design-purchasing ApprovalPolicies, Approvals; impl-purchasing P4, §2): the effective-dated
-    steps an organization's purchase orders, requests, awards and suppliers are approved in, by amount band, currency,
-    category or facility, each step with its approvers, quorum, self-approval, separation and expiry, its key fields
-    audit-logged; and the decision's record of being superseded by a later revision. PurchaseApprovals.js reads and writes
-    them (mantle.order.PurchaseServices store#PurchaseApprovalPolicy, preview#PurchaseApproval, decide#PurchaseApproval). -->
-    <entity entity-name="PurchaseApprovalPolicy" package="mantle.order.purchase" cache="never">
-        <description>One approval step of an organization's purchase source type (a purchase order, request, award or
-            supplier), effective-dated: a source whose amount is in the band (fromAmount up to, not including, thruAmount; no
-            thruAmount is no upper limit) in the currency, and of the category or facility when one is set, is approved in the
-            steps of its band by sequenceNum. Each step is decided by quorum distinct approvers: the user named, else the
-            members of the user group named, else any holder of PURCHASE_APPROVE in the organization, each holding
-            PURCHASE_APPROVE. A change ends the row in effect and starts the next (store#PurchaseApprovalPolicy); a decision
-            keeps the row it was evaluated against. With no row in effect for an organization and source type, one purchase
-            approver decides (the no-policy rule).</description>
-        <field name="purchaseApprovalPolicyId" type="id" is-pk="true"/>
-        <field name="organizationPartyId" type="id" enable-audit-log="true"/>
-        <field name="sourceTypeEnumId" type="id" enable-audit-log="true"><description>PurchaseApprovalSource: PasOrder,
-            PasRequest, PasAward, PasSupplier</description></field>
-        <field name="fromAmount" type="currency-amount" enable-audit-log="true"><description>The band's lower amount,
-            included; empty is zero</description></field>
-        <field name="thruAmount" type="currency-amount" enable-audit-log="true"><description>The band's upper amount, not
-            included; empty has no upper limit</description></field>
-        <field name="currencyUomId" type="id" enable-audit-log="true"><description>The band's currency; a source in another
-            currency is not in the band</description></field>
-        <field name="productCategoryId" type="id" enable-audit-log="true"><description>Only a source with a line of a product
-            in the category</description></field>
-        <field name="facilityId" type="id" enable-audit-log="true"><description>Only a source for the facility</description>
-        </field>
-        <field name="sequenceNum" type="number-integer" enable-audit-log="true"><description>The step's place in its band,
-            from 1</description></field>
-        <field name="approverUserId" type="id" enable-audit-log="true"/>
-        <field name="approverUserGroupId" type="id" enable-audit-log="true"/>
-        <field name="quorum" type="number-integer" enable-audit-log="true"><description>The distinct approvers the step
-            needs (1 when empty)</description></field>
-        <field name="selfApprovalAllowed" type="text-indicator" enable-audit-log="true"><description>Y: the user who entered
-            or placed the source may decide the step; N: never; empty: as the buying policy's selfApprovalAllowed</description>
-        </field>
-        <field name="separateApprover" type="text-indicator" enable-audit-log="true"><description>Y: a user who decided an
-            earlier step of the source's revision may not decide this one</description></field>
-        <field name="expiryDays" type="number-integer" enable-audit-log="true"><description>Days a step's approval stays good
-            while later steps are waiting; empty never expires</description></field>
-        <field name="fromDate" type="date-time" enable-audit-log="true"/>
-        <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <field name="description" type="text-medium" enable-audit-log="true"/>
-        <field name="changeReason" type="text-long" enable-audit-log="true"/>
-        <field name="changedByUserId" type="id"/>
-        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
-            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
-        <relationship type="one" title="PurchaseApprovalSource" related="moqui.basic.Enumeration" short-alias="sourceType">
-            <key-map field-name="sourceTypeEnumId" related="enumId"/></relationship>
-        <relationship type="one-nofk" title="Currency" related="moqui.basic.Uom" short-alias="currencyUom">
-            <key-map field-name="currencyUomId" related="uomId"/></relationship>
+<!-- Purchase approvals over the one approval model (mantle.approval, entity/approval/ApprovalEntities.xml; plans/Data-Model-Review.md
+    M5; design-purchasing ApprovalPolicies, Approvals; impl-purchasing P4, §2): five kinds, each an Enumeration of type ApprovalKind
+    and an ApprovalKind row: a purchase order (PasOrder), a purchase agreement (PasAgreement), a purchase request (PasRequest), an
+    award of an RFQ's quotes (PasAward, on the RFQ) and a supplier (PasSupplier, on its SupplierProfile row in effect). Each kind's
+    rules are the organization's ApprovalPolicy rows of it: an amount band in a currency and the steps of the band by sequenceNum,
+    each step decided by quorum distinct approvers (a user named, AprUser; the members of a group, AprGroup; else any holder of
+    PURCHASE_APPROVE on the organization's staff, AprPermission), with self-approval (Y, N, or empty: as the buying policy),
+    separation and expiry; a rule's category and facility are its PurchaseApprovalRule. With no rule in effect the kind's default
+    step, one purchase approver, decides (the no-policy rule), except an award, which with no rule needs no approval; rules in
+    effect none of which fits are a missing policy. Purchasing's hook (mantle.order.PurchaseServices.answer#ApprovalKind,
+    PurchaseApprovals.js) answers each source's revision, its notice, the rules that fit its categories and facility (the most
+    specific kept), the buying policy's self-approval and who entered, placed, filed or revised it; a decision's buying policy row
+    is its PurchaseApprovalFact. The approval of an award has no default step: commit#Award asks it only with a rule in effect. -->
+    <extend-entity entity-name="ApprovalKind" package="mantle.approval">
+        <seed-data>
+            <moqui.basic.Enumeration enumId="PasOrder" description="Purchase order" sequenceNum="21" enumTypeId="ApprovalKind"/>
+            <moqui.basic.Enumeration enumId="PasRequest" description="Purchase request" sequenceNum="22" enumTypeId="ApprovalKind"/>
+            <moqui.basic.Enumeration enumId="PasAward" description="Award" sequenceNum="23" enumTypeId="ApprovalKind"/>
+            <moqui.basic.Enumeration enumId="PasSupplier" description="Supplier" sequenceNum="24" enumTypeId="ApprovalKind"/>
+            <moqui.basic.Enumeration enumId="PasAgreement" description="Purchase agreement" sequenceNum="25" enumTypeId="ApprovalKind"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="PasOrder" recordEntityName="mantle.order.OrderHeader"
+                    hookServiceName="mantle.order.PurchaseServices.answer#ApprovalKind" topic="PurchaseOrderApproval"
+                    decidePermissionId="PURCHASE_APPROVE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="PasAgreement" recordEntityName="mantle.party.agreement.Agreement"
+                    hookServiceName="mantle.order.PurchaseServices.answer#ApprovalKind" topic="PurchaseOrderApproval"
+                    decidePermissionId="PURCHASE_APPROVE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="PasRequest" recordEntityName="mantle.request.Request"
+                    hookServiceName="mantle.order.PurchaseServices.answer#ApprovalKind" topic="PurchaseRequestApproval"
+                    decidePermissionId="PURCHASE_APPROVE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="PasAward" recordEntityName="mantle.request.Request"
+                    hookServiceName="mantle.order.PurchaseServices.answer#ApprovalKind" topic="PurchaseAwardApproval"
+                    decidePermissionId="PURCHASE_APPROVE" selfApprovalAllowed="N" separateApprover="N"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="PasSupplier" recordEntityName="mantle.party.supplier.SupplierProfile"
+                    hookServiceName="mantle.order.PurchaseServices.answer#ApprovalKind" topic="PurchaseSupplierApproval"
+                    decidePermissionId="PURCHASE_APPROVE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.party.supplier.SupplierProfile" disabled="Y" ownerText="Mantle reference only"/>
+        </seed-data>
+    </extend-entity>
+
+    <entity entity-name="PurchaseApprovalRule" package="mantle.order.purchase" cache="never">
+        <description>A purchase approval rule's own match facts (an ApprovalPolicy row of a purchase kind): only a source with a
+            line of a product in the category, or for the facility. Of the rules that fit a source, those naming both are the
+            most specific, then a category, then a facility, then neither; the most specific are its steps. Written with its
+            rule by store#PurchaseApprovalPolicy; a rule's change starts a new rule and a new row.</description>
+        <field name="approvalPolicyId" type="id" is-pk="true"/>
+        <field name="productCategoryId" type="id" enable-audit-log="true"/>
+        <field name="facilityId" type="id" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.approval.ApprovalPolicy" short-alias="policy"/>
         <relationship type="one-nofk" related="mantle.product.category.ProductCategory"/>
         <relationship type="one-nofk" related="mantle.facility.Facility"/>
-        <relationship type="one-nofk" title="Approver" related="moqui.security.UserAccount" short-alias="approverUser">
-            <key-map field-name="approverUserId" related="userId"/></relationship>
-        <relationship type="one-nofk" title="Approver" related="moqui.security.UserGroup" short-alias="approverUserGroup">
-            <key-map field-name="approverUserGroupId" related="userGroupId"/></relationship>
-        <index name="PUR_APR_POL_ORG"><index-field name="organizationPartyId"/><index-field name="sourceTypeEnumId"/></index>
-        <seed-data>
-            <moqui.basic.EnumerationType description="Purchase Approval Source" enumTypeId="PurchaseApprovalSource"/>
-            <moqui.basic.Enumeration enumId="PasOrder" description="Purchase order" sequenceNum="1"
-                    enumTypeId="PurchaseApprovalSource"/>
-            <moqui.basic.Enumeration enumId="PasRequest" description="Purchase request" sequenceNum="2"
-                    enumTypeId="PurchaseApprovalSource"/>
-            <moqui.basic.Enumeration enumId="PasAward" description="Award" sequenceNum="3"
-                    enumTypeId="PurchaseApprovalSource"/>
-            <moqui.basic.Enumeration enumId="PasSupplier" description="Supplier" sequenceNum="4"
-                    enumTypeId="PurchaseApprovalSource"/>
-        </seed-data>
     </entity>
 
-<!-- Purchase orders (design-purchasing §6; impl-purchasing P3, F7, F18, F36, F42): the approval decision, a fact of its own
-    (§2), the audit log on the purchase order's key fields Mantle did not log (the header's revision, a line's unit,
-    cancelled quantity and description), so the order as of a date and time is read back from the audit log
-    (mantle.order.OrderServices.get#PurchaseOrderPrint), the buying policy's commercial revision flag, and the content type
-    of an issued purchase order's PDF (send#PurchaseOrder). -->
-    <entity entity-name="PurchaseApprovalDecision" package="mantle.order.purchase" cache="never">
-        <description>One approval decision on a purchase source (a purchase order now; requests, awards and agreements in
-            later phases) at a revision: who decided, what, when and why, and the policy rows it was evaluated against.
-            Written only by mantle.order.PurchaseServices.decide#PurchaseApproval. A decision is current while the source's
-            revision is the one it names; check#PurchaseApprovalRequired reads it.</description>
-        <field name="purchaseApprovalDecisionId" type="id" is-pk="true"/>
-        <field name="sourceEntityName" type="text-medium"><description>mantle.order.OrderHeader for a purchase
-            order</description></field>
-        <field name="sourceId" type="id"/>
-        <field name="sourceRevision" type="number-integer"><description>The source's revision the decision is bound to
-            (OrderHeader.orderRevision)</description></field>
-        <field name="organizationPartyId" type="id"/>
-        <field name="decisionEnumId" type="id"/>
-        <field name="decisionDate" type="date-time"/>
-        <field name="decidedByUserId" type="id"/>
-        <field name="decidedByPartyId" type="id"/>
-        <field name="reason" type="text-long"/>
-        <field name="purchasePolicyId" type="id"><description>The PurchasePolicy row in effect, empty
-            when the organization has none</description></field>
-        <field name="approvalPolicyId" type="id"><description>The approval policy row and step (P4); empty under the
-            no-policy rule, one step by a purchase approver</description></field>
-        <field name="stepSeqId" type="id"/>
-        <field name="operationKey" type="text-short"/>
-        <relationship type="one" related="mantle.order.purchase.PurchasePolicy"/>
-        <relationship type="one" title="PurchaseApprovalDecision" related="moqui.basic.Enumeration" short-alias="decision">
-            <key-map field-name="decisionEnumId" related="enumId"/></relationship>
+<!-- Purchase orders (design-purchasing §6; impl-purchasing P3, F7, F18, F36, F42): the buying policy row a decision was made
+    under (PurchaseApprovalFact, beside the one approval model's decision), the audit log on the purchase order's key fields
+    Mantle did not log (the header's revision, a line's unit, cancelled quantity and description), so the order as of a date
+    and time is read back from the audit log (mantle.order.OrderServices.get#PurchaseOrderPrint), the buying policy's
+    commercial revision flag, and the content type of an issued purchase order's PDF (send#PurchaseOrder). -->
+    <entity entity-name="PurchaseApprovalFact" package="mantle.order.purchase" cache="never">
+        <description>The buying policy row in effect when a purchase approval decision (an ApprovalDecision of a purchase kind)
+            was made, empty when the organization had none. Written with the decision by PurchaseApprovals.js.</description>
+        <field name="approvalDecisionId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"><description>The approval's
+            organization: the fact's organization filter</description></field>
+        <field name="purchasePolicyId" type="id"/>
+        <relationship type="one" related="mantle.approval.ApprovalDecision" short-alias="decision"/>
         <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
-        <relationship type="one-nofk" title="DecidedBy" related="moqui.security.UserAccount" short-alias="decidedBy">
-            <key-map field-name="decidedByUserId" related="userId"/></relationship>
-        <index name="PUR_APR_DEC_SOURCE"><index-field name="sourceId"/><index-field name="sourceRevision"/></index>
+        <relationship type="one-nofk" related="mantle.order.purchase.PurchasePolicy"/>
         <seed-data>
-            <moqui.basic.EnumerationType description="Purchase Approval Decision" enumTypeId="PurchaseApprovalDecision"/>
-            <moqui.basic.Enumeration enumId="PadApproved" description="Approved" sequenceNum="1"
-                    enumTypeId="PurchaseApprovalDecision"/>
-            <moqui.basic.Enumeration enumId="PadRefused" description="Refused" sequenceNum="2"
-                    enumTypeId="PurchaseApprovalDecision"/>
             <!-- the PDF of a purchase order as sent, stored once per print (send#PurchaseOrder) -->
             <moqui.basic.Enumeration enumId="OctPurchaseOrderIssued" description="Issued purchase order"
                     enumTypeId="OrderContentType"/>

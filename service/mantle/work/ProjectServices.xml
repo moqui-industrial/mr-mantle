@@ -1738,7 +1738,7 @@ along with this software (see the LICENSE.md file). If not, see
             is left as it is, and clearFields (a list or comma text of description, estimatedStartDate, estimatedCompletionDate)
             empties those. A release keeps a version no other release of its project has; the due date is not before the start.
             A status moves by the Default flow. A milestone whose gate requires approval (WstApprovalRequired Y) is not reached
-            (Complete or Closed) until its latest request is approved (approve#MilestoneApproval reaches it).</description>
+            (Complete or Closed) while its approval does not hold (approve#MilestoneApproval reaches it).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="workEffortName"/>
@@ -1778,13 +1778,11 @@ along with this software (see the LICENSE.md file). If not, see
             const end = millis('estimatedCompletionDate' in fields ? fields.estimatedCompletionDate : plan.estimatedCompletionDate)
             if (start != null && end != null && !Number.isNaN(start) && !Number.isNaN(end) && end < start) { ec.message.addError(ec.l10n.localize('The due date is not before the start')); return }
             if (statusId && statusId !== plan.statusId) {
-                // a gated milestone is reached only by its approval (approve#MilestoneApproval)
+                // a gated milestone is reached only while its approval holds (approve#MilestoneApproval; R14: checked at the action)
                 if (plan.workEffortTypeEnumId === 'WetMilestone' && ['WeComplete', 'WeClosed'].includes(statusId) && !['WeComplete', 'WeClosed'].includes(plan.statusId)
                         && ec.entity.find('mantle.work.effort.WorkEffortSetting').condition('workEffortId', workEffortId).condition('settingTypeEnumId', 'WstApprovalRequired')
                             .disableAuthz().one()?.settingValue === 'Y') {
-                    const latest = Array.from(ec.entity.find('mantle.work.effort.WorkEffortApproval').condition('workEffortId', workEffortId)
-                            .orderBy('-requestedDate').orderBy('-workEffortApprovalId').limit(1).disableAuthz().list())[0]
-                    if (latest?.statusId !== 'WeaApproved') {
+                    if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js').holds('WakMilestone', workEffortId).holds) {
                         ec.message.addError(ec.resource.expand('${name} needs approval before it is reached: ask for it', '', {name: plan.workEffortName || workEffortId})); return }
                 }
                 fields.statusId = statusId
@@ -3513,11 +3511,13 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- ========== Milestone gates, the estimate, milestone billing and the project's money (impl-projects.md P8b) ==========
         A milestone's gate (design-projects.md §4 MilestoneDetail, §15 Milestone approval): its WorkEffortSetting WstApprovalRequired
-        (Y) and WstApproverParty (a party on the project: a manager or a client contact); the requests are WorkEffortApproval rows.
-        A gated milestone is reached (Complete) only by the approval of its request: update#Milestone refuses Complete or Closed
-        before it, and approve#MilestoneApproval reaches it. The approver's own user decides, or one who manages the project (or holds
-        MILESTONE_APPROVE, or ADMIN) records the approver's decision (recordedFor Y): until client users sign in (impl-projects.md P10)
-        the manager records the client's approval.
+        (Y) and WstApproverParty (a party on the project: a manager or a client contact); a request is an approval of the one model
+        (mantle.approval, kind WakMilestone on the milestone; WorkApprovals.js), with MilestoneApprovalFact naming the approver asked
+        and the file put to them. A gated milestone is reached (Complete) only while its approval holds: update#Milestone refuses
+        Complete or Closed before it, and approve#MilestoneApproval reaches it. The approver's own user decides, or one who manages the
+        project (or holds MILESTONE_APPROVE, or ADMIN) records the approver's decision for them (the decision is the approver's party,
+        the manager its recordedByUserId): until client users sign in (impl-projects.md P10) the manager records the client's
+        approval. The one who asked never decides it (SELF_APPROVAL), nor records it.
         The estimate (send#EstimateForApproval) is a file of the project's Estimate milestone (the estimateMilestoneId of its profile; made
         when missing, gated, the approver the project's ClientManager, else its Customer), and its gate's request; its approval moves
         the project from In Planning to Approved and the project's open or proposed sales orders to Approved.
@@ -3532,7 +3532,8 @@ along with this software (see the LICENSE.md file). If not, see
             current party of the project, one who manages it, a holder of MILESTONE_APPROVE, ADMIN), canDecide (the approver's own user;
             or, recording it for the approver, one who manages the project, a holder of MILESTONE_APPROVE, ADMIN), canSetGate (one who
             manages the project, MILESTONE_APPROVE, ADMIN), isApprover. gate: required, approverPartyId, approverName, the latest request
-            (approval: its fields, with statusId) and approved (the latest request approved), awaiting (the latest requested). An error
+            (approval: WorkApprovals.milestoneRequestOf's fields, with the Approval's statusId) and approved (the latest request approved
+            and still holding), awaiting (the latest waiting). An error
             "not available" when the user does not see it, unless need is none.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
@@ -3572,12 +3573,14 @@ along with this software (see the LICENSE.md file). If not, see
                         canRequest = manages || Array.from(vis.memberProjectIds || []).includes(projectId)
                         canDecide = manages || isApprover
                         milestone = row.getMap()
-                        const latest = Array.from(ec.entity.find('mantle.work.effort.WorkEffortApproval').condition('workEffortId', workEffortId)
-                                .orderBy('-requestedDate').orderBy('-workEffortApprovalId').limit(1).list())[0] || null
+                        const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
+                        const latest = approvals.latestMilestoneRequest(workEffortId)
                         const party = approverPartyId ? ec.entity.find('mantle.party.PartyDetail').condition('partyId', approverPartyId).one() : null
+                        // approved: the latest approval still holds (R14: the gate given to another approver asks again)
                         gate = {required: settings.WstApprovalRequired === 'Y', approverPartyId: approverPartyId,
                             approverName: party ? (party.organizationName || [party.firstName, party.lastName].filter((part) => part).join(' ') || party.pseudoId || approverPartyId) : '',
-                            approval: latest ? latest.getMap() : null, approved: latest?.statusId === 'WeaApproved', awaiting: latest?.statusId === 'WeaRequested'}
+                            approval: latest, approved: latest?.statusId === 'ApvApproved' && approvals.holds('WakMilestone', workEffortId).holds,
+                            awaiting: latest?.statusId === 'ApvPending'}
                     }
                 }
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
@@ -3592,7 +3595,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="MilestoneGate">
         <description>A milestone's gate: whether reaching it needs approval (approvalRequired Y or N) and the approver, a party with a
             current role on the project (a manager or a client contact); by one who manages the project. A gate is not taken off while
-            a request waits (cancel it first).</description>
+            a request waits (cancel it first); a request waiting for another approver is withdrawn.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="approvalRequired"/>
@@ -3616,6 +3619,9 @@ along with this software (see the LICENSE.md file). If not, see
                 if (required && !approverPartyId && !access.gate.approverPartyId) { ec.message.addError(ec.l10n.localize('Choose the approver')); return }
                 ec.service.sync().name('mantle.work.ProjectServices.store#ProjectSetting').parameters({workEffortId: workEffortId,
                     settingTypeEnumId: 'WstApprovalRequired', settingValue: required ? 'Y' : 'N'}).call()
+                // a gate given to another approver is a new question: a request waiting for the one before is withdrawn
+                if (approverPartyId != null && access.gate.awaiting && (approverPartyId || null) !== (access.gate.approverPartyId || null))
+                    ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js').withdraw('WakMilestone', workEffortId, ec.l10n.localize('The gate was given to another approver'))
                 if (approverPartyId != null) ec.service.sync().name('mantle.work.ProjectServices.store#ProjectSetting').parameters({workEffortId: workEffortId,
                     settingTypeEnumId: 'WstApproverParty', settingValue: approverPartyId || ''}).call()
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
@@ -3623,16 +3629,16 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="request" noun="MilestoneApproval">
-        <description>Asks the approver of a gated milestone to approve it (a WorkEffortApproval, Requested): by the project's team; the
-            milestone open (not reached, closed or cancelled) and no request waiting. workEffortContentId: the file to approve (the
-            estimate). The approver's users get MilestoneApproval in the tray (a client contact has none until impl-projects.md P10:
-            the manager then records the decision).</description>
+        <description>Asks the approver of a gated milestone to approve it (an approval of kind WakMilestone, waiting, with its
+            MilestoneApprovalFact): by the project's team; the milestone open (not reached, closed or cancelled) and no request waiting.
+            workEffortContentId: the file to approve (the estimate). The approver's users get MilestoneApproval in the tray (a client
+            contact has none until impl-projects.md P10: the manager then records the decision for them).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="comments"/>
             <parameter name="workEffortContentId"/>
         </in-parameters>
-        <out-parameters><parameter name="workEffortApprovalId"/></out-parameters>
+        <out-parameters><parameter name="approvalId"/></out-parameters>
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
@@ -3647,46 +3653,49 @@ along with this software (see the LICENSE.md file). If not, see
             if (['WeComplete', 'WeClosed', 'WeCancelled'].includes(access.milestone.statusId)) { ec.message.addError(L('The milestone is not open')); return }
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
-                workEffortApprovalId = ec.service.sync().name('create#mantle.work.effort.WorkEffortApproval').parameters({workEffortId: workEffortId,
-                    approverPartyId: gate.approverPartyId, statusId: 'WeaRequested', workEffortContentId: workEffortContentId || null,
-                    requestedByUserId: ec.user.userId || null, requestedDate: ec.user.nowTimestamp, requestComments: comments || null}).call()?.workEffortApprovalId
+                approvalId = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js').askMilestone(workEffortId, gate.approverPartyId, comments || null, workEffortContentId || null).approvalId
+            } catch (error) {
+                if (!error?.moquiRefusal) throw error
+                ec.message.addError(String(error.message).replace(/^[A-Z][A-Z0-9_]+: /, '')); return
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
-            if (!ec.message.hasError() && workEffortApprovalId)
-                ec.service.sync().name('mantle.work.ProjectServices.notify#MilestoneApproval').parameters({workEffortApprovalId: workEffortApprovalId, change: 'requested'}).call()
+            if (!ec.message.hasError() && approvalId)
+                ec.service.sync().name('mantle.work.ProjectServices.notify#MilestoneApproval').parameters({approvalId: approvalId, change: 'requested'}).call()
         ]]></script></actions>
     </service>
 
     <service verb="approve" noun="MilestoneApproval">
-        <description>The approver's approval of a milestone's waiting request (workEffortApprovalId, or the milestone's waiting one by
-            workEffortId), by the approver's user or recorded for them (get#MilestoneApprovalAccess canDecide): the request Approved,
-            then the milestone reached (Complete) when open. When it is the project's Estimate milestone, the project moves from In
-            Planning to Approved and its open or proposed sales orders (OrderItemWorkEffort) to Approved. All in one transaction.</description>
+        <description>The approver's approval of a milestone's waiting request (approvalId, or the milestone's waiting one by
+            workEffortId), by the approver's user or recorded for them by one who manages the project (get#MilestoneApprovalAccess
+            canDecide; the engine then checks again: never the one who asked, SELF_APPROVAL), then the milestone reached (Complete)
+            when open. When it is the project's Estimate milestone, the project moves from In Planning to Approved and its open or
+            proposed sales orders (OrderItemWorkEffort) to Approved. All in one transaction.</description>
         <in-parameters>
-            <parameter name="workEffortApprovalId"/>
+            <parameter name="approvalId"/>
             <parameter name="workEffortId"/>
             <parameter name="comments"/>
         </in-parameters>
-        <out-parameters><parameter name="workEffortApprovalId"/><parameter name="projectMoved" type="Boolean"/></out-parameters>
+        <out-parameters><parameter name="approvalId"/><parameter name="projectMoved" type="Boolean"/></out-parameters>
         <actions><script><![CDATA[
             projectMoved = false
             const L = (text) => ec.l10n.localize(text)
+            const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
-                const request = workEffortApprovalId ? ec.entity.find('mantle.work.effort.WorkEffortApproval').condition('workEffortApprovalId', workEffortApprovalId).forUpdate(true).one()
-                    : Array.from(ec.entity.find('mantle.work.effort.WorkEffortApproval').condition('workEffortId', workEffortId || '_NA_').condition('statusId', 'WeaRequested')
-                        .orderBy('-requestedDate').forUpdate(true).list())[0] || null
-                if (request == null) { ec.message.addError(L('No approval waits on this milestone')); return }
-                workEffortApprovalId = request.workEffortApprovalId
-                ec.service.sync().name('mantle.work.WorkEffortServices.check#WorkEffortOpen').parameters({workEffortId: request.workEffortId}).call()
+                const approval = approvalId ? ec.entity.find('mantle.approval.Approval').condition({approvalId: approvalId, approvalKindEnumId: 'WakMilestone'}).one()
+                    : approvals.latest('WakMilestone', 'mantle.work.effort.WorkEffort', workEffortId || '_NA_')
+                if (approval == null || approval.statusId !== 'ApvPending') { ec.message.addError(L('No approval waits on this milestone')); return }
+                approvalId = approval.approvalId
+                ec.service.sync().name('mantle.work.WorkEffortServices.check#WorkEffortOpen').parameters({workEffortId: approval.recordId}).call()
                 if (ec.message.hasError()) return
-                const access = ec.service.sync().name('mantle.work.ProjectServices.get#MilestoneApprovalAccess').parameters({workEffortId: request.workEffortId, need: 'decide'}).call() || {}
+                const access = ec.service.sync().name('mantle.work.ProjectServices.get#MilestoneApprovalAccess').parameters({workEffortId: approval.recordId, need: 'decide'}).call() || {}
                 if (ec.message.hasError()) return
-                if (request.statusId !== 'WeaRequested') { ec.message.addError(L('This approval was decided already')); return }
-                const userPartyId = ec.user.userAccount?.partyId || null
-                ec.service.sync().name('update#mantle.work.effort.WorkEffortApproval').parameters({workEffortApprovalId: workEffortApprovalId, statusId: 'WeaApproved',
-                    decidedByUserId: ec.user.userId || null, decidedDate: ec.user.nowTimestamp, decisionComments: comments || null,
-                    recordedFor: userPartyId && userPartyId === request.approverPartyId ? 'N' : 'Y'}).call()
-                if (ec.message.hasError()) return
+                let decided
+                try { decided = approvals.decideMilestone(approval.recordId, 'approve', comments || null) }
+                catch (error) {
+                    if (!error?.moquiRefusal) throw error
+                    ec.message.addError(String(error.message).replace(/^[A-Z][A-Z0-9_]+: /, '')); return
+                }
+                if (!decided.complete) return
                 const milestone = access.milestone
                 if (!['WeComplete', 'WeClosed', 'WeCancelled'].includes(milestone.statusId)) {
                     ec.service.sync().name('mantle.work.ProjectServices.update#Milestone').parameters({workEffortId: milestone.workEffortId, statusId: 'WeComplete'}).call()
@@ -3720,46 +3729,47 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                 }
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
-            ec.service.sync().name('mantle.work.ProjectServices.notify#MilestoneApproval').parameters({workEffortApprovalId: workEffortApprovalId, change: 'approved'}).call()
+            ec.service.sync().name('mantle.work.ProjectServices.notify#MilestoneApproval').parameters({approvalId: approvalId, change: 'approved'}).call()
         ]]></script></actions>
     </service>
 
     <service verb="refuse" noun="MilestoneApproval">
         <description>The approver's refusal of a milestone's waiting request, with the reason (required), by the approver's user or
-            recorded for them; the milestone stays open and a new request may follow.</description>
+            recorded for them; never by the one who asked. The milestone stays open and a new request may follow.</description>
         <in-parameters>
-            <parameter name="workEffortApprovalId"/>
+            <parameter name="approvalId"/>
             <parameter name="workEffortId"/>
             <parameter name="reason"/>
         </in-parameters>
-        <out-parameters><parameter name="workEffortApprovalId"/></out-parameters>
+        <out-parameters><parameter name="approvalId"/></out-parameters>
         <actions><script><![CDATA[
             const L = (text) => ec.l10n.localize(text)
             if (!String(reason || '').trim()) { ec.message.addError(L('Give the reason')); return }
+            const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
-                const request = workEffortApprovalId ? ec.entity.find('mantle.work.effort.WorkEffortApproval').condition('workEffortApprovalId', workEffortApprovalId).forUpdate(true).one()
-                    : Array.from(ec.entity.find('mantle.work.effort.WorkEffortApproval').condition('workEffortId', workEffortId || '_NA_').condition('statusId', 'WeaRequested')
-                        .orderBy('-requestedDate').forUpdate(true).list())[0] || null
-                if (request == null) { ec.message.addError(L('No approval waits on this milestone')); return }
-                workEffortApprovalId = request.workEffortApprovalId
-                ec.service.sync().name('mantle.work.WorkEffortServices.check#WorkEffortOpen').parameters({workEffortId: request.workEffortId}).call()
+                const approval = approvalId ? ec.entity.find('mantle.approval.Approval').condition({approvalId: approvalId, approvalKindEnumId: 'WakMilestone'}).one()
+                    : approvals.latest('WakMilestone', 'mantle.work.effort.WorkEffort', workEffortId || '_NA_')
+                if (approval == null || approval.statusId !== 'ApvPending') { ec.message.addError(L('No approval waits on this milestone')); return }
+                approvalId = approval.approvalId
+                ec.service.sync().name('mantle.work.WorkEffortServices.check#WorkEffortOpen').parameters({workEffortId: approval.recordId}).call()
                 if (ec.message.hasError()) return
-                ec.service.sync().name('mantle.work.ProjectServices.get#MilestoneApprovalAccess').parameters({workEffortId: request.workEffortId, need: 'decide'}).call()
+                ec.service.sync().name('mantle.work.ProjectServices.get#MilestoneApprovalAccess').parameters({workEffortId: approval.recordId, need: 'decide'}).call()
                 if (ec.message.hasError()) return
-                if (request.statusId !== 'WeaRequested') { ec.message.addError(L('This approval was decided already')); return }
-                const userPartyId = ec.user.userAccount?.partyId || null
-                ec.service.sync().name('update#mantle.work.effort.WorkEffortApproval').parameters({workEffortApprovalId: workEffortApprovalId, statusId: 'WeaRefused',
-                    decidedByUserId: ec.user.userId || null, decidedDate: ec.user.nowTimestamp, decisionComments: String(reason).trim(),
-                    recordedFor: userPartyId && userPartyId === request.approverPartyId ? 'N' : 'Y'}).call()
+                try { approvals.decideMilestone(approval.recordId, 'refuse', String(reason).trim()) }
+                catch (error) {
+                    if (!error?.moquiRefusal) throw error
+                    ec.message.addError(String(error.message).replace(/^[A-Z][A-Z0-9_]+: /, '')); return
+                }
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
-            if (!ec.message.hasError()) ec.service.sync().name('mantle.work.ProjectServices.notify#MilestoneApproval').parameters({workEffortApprovalId: workEffortApprovalId,
+            if (!ec.message.hasError()) ec.service.sync().name('mantle.work.ProjectServices.notify#MilestoneApproval').parameters({approvalId: approvalId,
                 change: 'refused', reason: String(reason).trim()}).call()
         ]]></script></actions>
     </service>
 
     <service verb="cancel" noun="MilestoneApproval">
-        <description>Withdraws a milestone's waiting request (as a new estimate replaces the one sent), by the project's team.</description>
+        <description>Withdraws a milestone's waiting request (as a new estimate replaces the one sent), by the project's team: the
+            approval closed, superseded, with the reason.</description>
         <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
         <out-parameters><parameter name="cancelledCount" type="Integer"/></out-parameters>
         <actions>
@@ -3769,19 +3779,19 @@ along with this software (see the LICENSE.md file). If not, see
             cancelledCount = 0
             ec.service.sync().name('mantle.work.ProjectServices.get#MilestoneApprovalAccess').parameters({workEffortId: workEffortId, need: 'request'}).call()
             if (ec.message.hasError()) return
+            const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
-                for (const request of ec.entity.find('mantle.work.effort.WorkEffortApproval').condition('workEffortId', workEffortId).condition('statusId', 'WeaRequested').forUpdate(true).list()) {
-                    ec.service.sync().name('update#mantle.work.effort.WorkEffortApproval').parameters({workEffortApprovalId: request.workEffortApprovalId, statusId: 'WeaCancelled',
-                        decidedByUserId: ec.user.userId || null, decidedDate: ec.user.nowTimestamp}).call()
-                    ec.service.sync().name('mantle.work.ProjectServices.notify#MilestoneApproval').parameters({workEffortApprovalId: request.workEffortApprovalId, change: 'cancelled'}).call()
-                    cancelledCount++
-                }
+                const waiting = approvals.latest('WakMilestone', 'mantle.work.effort.WorkEffort', workEffortId)
+                if (waiting?.statusId !== 'ApvPending') return
+                cancelledCount = approvals.withdraw('WakMilestone', workEffortId, ec.l10n.localize('Withdrawn by the team'))
+                ec.service.sync().name('mantle.work.ProjectServices.notify#MilestoneApproval').parameters({approvalId: waiting.approvalId, change: 'cancelled'}).call()
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
         ]]></script></actions>
     </service>
 
-    <!-- the decision services of the MilestoneApproval topic (org.moqui.ui.NotificationServices approve# and refuse#NotificationMessage) -->
+    <!-- the decision services of the MilestoneApproval topic (org.moqui.ui.NotificationServices approve# and refuse#NotificationMessage):
+        the record is the milestone, the message names the approval -->
     <service verb="approve" noun="MilestoneApprovalNotice">
         <in-parameters>
             <parameter name="recordEntityName"/><parameter name="recordId" required="true"/>
@@ -3789,7 +3799,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="decision"/></out-parameters>
         <actions>
-            <service-call name="mantle.work.ProjectServices.approve#MilestoneApproval" in-map="{workEffortApprovalId:recordId}"/>
+            <script>ec.service.sync().name('mantle.work.ProjectServices.approve#MilestoneApproval').parameters({workEffortId: recordId, approvalId: message?.approvalId || null}).call()</script>
             <set field="decision" value="approved"/>
         </actions>
     </service>
@@ -3800,18 +3810,18 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="decision"/></out-parameters>
         <actions>
-            <service-call name="mantle.work.ProjectServices.refuse#MilestoneApproval" in-map="{workEffortApprovalId:recordId, reason:reason}"/>
+            <script>ec.service.sync().name('mantle.work.ProjectServices.refuse#MilestoneApproval').parameters({workEffortId: recordId, approvalId: message?.approvalId || null, reason: reason}).call()</script>
             <set field="decision" value="refused"/>
         </actions>
     </service>
 
     <service verb="notify" noun="MilestoneApproval" allow-remote="false">
         <description>The notices of a milestone's approval (requested: MilestoneApproval to the approver's users; approved, refused and
-            cancelled: MilestoneDecision to the one who asked, not the one deciding), with workEffortId, milestoneName, rootWorkEffortId,
-            projectName, approverName, requesterName, actorName, decision and reasonSuffix; a decision marks the open approval notices
-            of the request decided. A failure is logged and the change stays.</description>
+            cancelled: MilestoneDecision to the one who asked, not the one deciding), with approvalId, workEffortId, milestoneName,
+            rootWorkEffortId, projectName, approverName, requesterName, actorName, decision and reasonSuffix, the milestone as the
+            record; a decision marks the open approval notices of the milestone decided. A failure is logged and the change stays.</description>
         <in-parameters>
-            <parameter name="workEffortApprovalId" required="true"/>
+            <parameter name="approvalId" required="true"/>
             <parameter name="change" required="true"/>
             <parameter name="reason"/>
         </in-parameters>
@@ -3821,11 +3831,12 @@ along with this software (see the LICENSE.md file). If not, see
             const L = (text) => ec.l10n.localize(text)
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
-                const row = ec.entity.find('mantle.work.effort.WorkEffortApproval').condition('workEffortApprovalId', workEffortApprovalId).one()
+                const approval = ec.entity.find('mantle.approval.Approval').condition({approvalId: approvalId, approvalKindEnumId: 'WakMilestone'}).one()
+                const row = approval ? ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js').milestoneRequestOf(approval) : null
                 if (!row) return
                 if (change !== 'requested') {
                     const messageIds = Array.from(ec.entity.find('moqui.security.user.NotificationMessage').condition('topic', 'MilestoneApproval')
-                            .condition('recordEntityName', 'mantle.work.effort.WorkEffortApproval').condition('recordId', workEffortApprovalId)
+                            .condition('recordEntityName', 'mantle.work.effort.WorkEffort').condition('recordId', row.workEffortId)
                             .selectField('notificationMessageId').list()).map((one) => one.notificationMessageId)
                     if (messageIds.length) for (const user of ec.entity.find('moqui.security.user.NotificationMessageUser').condition('notificationMessageId', 'in', messageIds)
                             .condition('viewedDate', 'is-null', null).list()) { user.viewedDate = ec.user.nowTimestamp; user.update() }
@@ -3837,7 +3848,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const milestone = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', row.workEffortId).one()
                 const project = milestone ? ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', milestone.rootWorkEffortId).one() : null
                 const requester = row.requestedByUserId ? ec.entity.find('moqui.security.UserAccount').condition('userId', row.requestedByUserId).one() : null
-                const message = {workEffortApprovalId: workEffortApprovalId, workEffortId: row.workEffortId, milestoneName: milestone?.workEffortName || row.workEffortId,
+                const message = {approvalId: approvalId, workEffortId: row.workEffortId, milestoneName: milestone?.workEffortName || row.workEffortId,
                     rootWorkEffortId: milestone?.rootWorkEffortId || null, projectName: project?.workEffortName || milestone?.rootWorkEffortId || '',
                     approverName: nameOf(row.approverPartyId), requesterName: requester?.userFullName || requester?.username || '',
                     actorName: ec.user.userAccount?.userFullName || ec.user.username || '',
@@ -3854,11 +3865,11 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 if (!userIds.length) return
                 const nm = ec.makeNotificationMessage().topic(topic).userIds(userIds).message(message)
-                nm.record('mantle.work.effort.WorkEffortApproval', workEffortApprovalId)
+                nm.record('mantle.work.effort.WorkEffort', row.workEffortId)
                 nm.send()
                 userIdList = userIds
             } catch (err) {
-                ec.logger.error(`Milestone approval ${workEffortApprovalId}: the ${change} notice was not sent: ${err && err.message ? err.message : err}`)
+                ec.logger.error(`Milestone approval ${approvalId}: the ${change} notice was not sent: ${err && err.message ? err.message : err}`)
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
         ]]></script></actions>
     </service>
@@ -3995,7 +4006,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="milestoneId"/>
             <parameter name="workEffortContentId"/>
-            <parameter name="workEffortApprovalId"/>
+            <parameter name="approvalId"/>
             <parameter name="emailedAddressList" type="List"/>
         </out-parameters>
         <actions><script><![CDATA[
@@ -4043,8 +4054,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (ec.message.hasError()) return
                 ec.service.sync().name('mantle.work.ProjectServices.cancel#MilestoneApproval').parameters({workEffortId: milestoneId}).call()
                 if (ec.message.hasError()) return
-                workEffortApprovalId = ec.service.sync().name('mantle.work.ProjectServices.request#MilestoneApproval').parameters({workEffortId: milestoneId,
-                    comments: comments || null, workEffortContentId: workEffortContentId}).call()?.workEffortApprovalId
+                approvalId = ec.service.sync().name('mantle.work.ProjectServices.request#MilestoneApproval').parameters({workEffortId: milestoneId,
+                    comments: comments || null, workEffortContentId: workEffortContentId}).call()?.approvalId
                 if (ec.message.hasError()) return
                 // the project's open orders are quotes now
                 for (const orderId of Array.from(new Set(Array.from(ec.entity.find('mantle.order.OrderItemWorkEffort').condition('workEffortId', workEffortId).list()).map((link) => link.orderId)))) {
@@ -4230,9 +4241,9 @@ along with this software (see the LICENSE.md file). If not, see
                     const settings = {}
                     for (const setting of ec.entity.find('mantle.work.effort.WorkEffortSetting').condition('workEffortId', link.workEffortId).list()) settings[setting.settingTypeEnumId] = setting.settingValue
                     const gateRequired = settings.WstApprovalRequired === 'Y'
-                    const latest = gateRequired ? Array.from(ec.entity.find('mantle.work.effort.WorkEffortApproval').condition('workEffortId', link.workEffortId)
-                            .orderBy('-requestedDate').orderBy('-workEffortApprovalId').limit(1).list())[0] : null
-                    const approved = !gateRequired || latest?.statusId === 'WeaApproved'
+                    const gateApprovals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
+                    const latest = gateRequired ? gateApprovals.latest('WakMilestone', 'mantle.work.effort.WorkEffort', link.workEffortId) : null
+                    const approved = !gateRequired || (latest?.statusId === 'ApvApproved' && gateApprovals.holds('WakMilestone', link.workEffortId).holds)
                     const reached = ['WeComplete', 'WeClosed'].includes(effort.statusId)
                     const due = reached && approved && !billed
                     line.sharedPercent = line.sharedPercent.add(percent)
@@ -4244,7 +4255,7 @@ along with this software (see the LICENSE.md file). If not, see
                         milestoneStatusId: effort.statusId, milestoneStatusText: statusText(effort.statusId), reached: reached,
                         reachedDate: effort.actualCompletionDate == null ? null : Number(String(effort.actualCompletionDate)),
                         dueDate: effort.estimatedCompletionDate == null ? null : Number(String(effort.estimatedCompletionDate)),
-                        gateRequired: gateRequired, approved: approved, awaiting: latest?.statusId === 'WeaRequested',
+                        gateRequired: gateRequired, approved: approved, awaiting: latest?.statusId === 'ApvPending',
                         orderId: link.orderId, orderItemSeqId: link.orderItemSeqId, itemDescription: item.itemDescription || '', lineTotal: line.total,
                         currencyUomId: line.currencyUomId, invoicePercent: link.invoicePercent != null ? toDecimal(link.invoicePercent) : null,
                         invoiceAmount: link.invoiceAmount != null ? toDecimal(link.invoiceAmount) : null, percent: percent, amount: amount,

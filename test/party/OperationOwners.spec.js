@@ -1,13 +1,11 @@
 // The owner services the framework's operation screens call as the caller (SEC-ADM-10): the store channel recovery
 // (StoreChannelServices.find#MessageRecoveryTargets, recover#StoreMessage), the delivery ledger's mail outcomes
-// (MessageServices.find#MailOutcomeOwners, recover#OwnedMailOutcome) and the forum's
-// (DeliveryWorkerServices.find#MailOutcomeOwners).
+// (MessageServices.find#MailOutcomeOwners, recover#OwnedMailOutcome), which owns the forum's mail too (decision R11).
 // Every user may call them (MantleOperationOwners, data/10-seed/PartyAndIdentity.xml), so an operator reaches them with no grant of
 // its own; each refuses a caller without its permission by its own check. Authorization on, spec-local users and records.
 // Run: ./moq test mr-mantle --spec OperationOwners
 const SC = "mantle.product.StoreChannelServices.",
-    MS = "mantle.party.MessageServices.",
-    FW = "mantle.forum.DeliveryWorkerServices."
+    MS = "mantle.party.MessageServices."
 const ids = {store: "OPO_STORE", remote: "OPO_REMOTE", message: "OPO_MSG", operator: "OPO_OPERATOR", plain: "OPO_PLAIN"}
 const since = "2026-01-01 00:00:00"
 
@@ -80,15 +78,13 @@ feature("an operator with no grant of the owner services of its own is answered 
     when() {
         return {
             targets: run(ids.operator, SC + "find#MessageRecoveryTargets", recoveryIds()),
-            ledger: run(ids.operator, MS + "find#MailOutcomeOwners", mailIds),
-            forum: run(ids.operator, FW + "find#MailOutcomeOwners", mailIds)
+            ledger: run(ids.operator, MS + "find#MailOutcomeOwners", mailIds)
         }
     },
-    then({targets, ledger, forum}) {
+    then({targets, ledger}) {
         targets.error == ""
         Array.from(targets.targetList).length == 1
         ledger.error == "" && Array.from(ledger.ownerList).length == 0
-        forum.error == "" && Array.from(forum.ownerList).length == 0
     }
 })
 
@@ -109,11 +105,10 @@ feature("a caller without an owner's permission is refused by the service's own 
                 ownerRef: "OPO_NO_SUCH_DELIVERY",
                 action: "sent",
                 reason: "spec"
-            }),
-            forum: run(ids.plain, FW + "find#MailOutcomeOwners", mailIds)
+            })
         }
     },
-    then({targets, retry, ledger, reconcile, forum}) {
+    then({targets, retry, ledger, reconcile}) {
         // the store's message is answered as held: no state, no detail, no retry
         targets.error == ""
         Array.from(targets.targetList)[0].detailVisible == false
@@ -122,6 +117,5 @@ feature("a caller without an owner's permission is refused by the service's own 
         !notAuthorized(retry) && /PERMISSION_DENIED|is required/.test(retry.error)
         !notAuthorized(ledger) && /PERMISSION_DENIED/.test(ledger.error)
         reconcile.error == "" && reconcile.applied == false && reconcile.reasonCode == "PERMISSION_DENIED"
-        !notAuthorized(forum) && /PERMISSION_DENIED/.test(forum.error)
     }
 })

@@ -14,7 +14,7 @@ function repost(p) {
     const asset = lib.one("mantle.product.asset.Asset", {
         assetId: issuance.assetId
     })
-    if (!asset || lib.preference(issuance.organizationPartyId).forwardIssuanceRepostEnabled !== "Y") return false
+    if (!asset || lib.accountingPolicy(issuance.organizationPartyId).forwardIssuanceRepostEnabled !== "Y") return false
     const history = Array.from(
         lib
             .find(T, {

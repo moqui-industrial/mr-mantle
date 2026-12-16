@@ -45,6 +45,9 @@
             <parameter name="recordVisible" type="Boolean" />
             <parameter name="record" type="Map" />
             <parameter name="canChange" type="Boolean" />
+            <parameter name="approvalId" type="String"><description>approve: the estimate's approval (kind AakStandardCost)</description></parameter>
+            <parameter name="approvalStatusId" type="String"><description>approve: ApvApproved, or ApvPending while an
+                organization's rule asks for more approvers (the estimate stays a draft)</description></parameter>
         </out-parameters>
     </service>
     <!-- the parameters the services below share: each implements this interface -->
@@ -183,6 +186,16 @@
         <implements service="mantle.product.CostServices.define#StandardCostParameters"/>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Costs.js').execute('approve',context))</script>
+        </actions>
+    </service>
+    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+        <description>The hook of a standard estimate's approval (ApprovalKind AakStandardCost; Costs.js answerKind), which the
+            approval engine calls with authorization disabled: the estimate's revision (its header and components), its words,
+            its authors (its contributors, drafter, editors and each component's), and the organization's dated
+            allowCostSelfApproval as its self-approval policy where a rule says nothing.</description>
+        <implements service="mantle.approval.ApprovalServices.define#Kind"/>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Costs.js').execute('answerKind',context))</script>
         </actions>
     </service>
     <service verb="get" noun="StandardCostPrint" allow-remote="false">

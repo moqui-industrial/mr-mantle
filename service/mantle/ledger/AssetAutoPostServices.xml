@@ -902,11 +902,10 @@ along with this software (see the LICENSE.md file). If not, see
                 reason (enumCode scrap) the asset type's scrap account, else found or shrinkage by sign -->
             <set field="varianceGlAccountId" from="null"/>
             <if condition="assetDetail.varianceReasonEnumId">
-                <entity-find-one entity-name="mantle.ledger.config.VarianceReasonGlAccount" value-field="reasonGlAccount">
-                    <field-map field-name="varianceReasonEnumId" from="assetDetail.varianceReasonEnumId"/>
-                    <field-map field-name="organizationPartyId"/>
-                </entity-find-one>
-                <set field="varianceGlAccountId" from="reasonGlAccount?.glAccountId"/>
+                <!-- the organization's row before its parents', nearest first (LedgerConfigRank.js) -->
+                <set field="varianceGlAccountId" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/LedgerConfigRank.js')
+                        .best('mantle.ledger.config.VarianceReasonGlAccount', organizationPartyId,
+                            {match:{varianceReasonEnumId:assetDetail.varianceReasonEnumId}, asOfDate:transactionDate})?.glAccountId"/>
                 <if condition="!varianceGlAccountId">
                     <entity-find-one entity-name="moqui.basic.Enumeration" value-field="varianceReason" cache="true">
                         <field-map field-name="enumId" from="assetDetail.varianceReasonEnumId"/>

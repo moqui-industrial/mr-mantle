@@ -47,8 +47,7 @@ const REQUEST = "mantle.request.Request",
     ORDER_ITEM = "mantle.order.OrderItem",
     PRICE = "mantle.product.ProductPrice",
     ASSOC = "mantle.product.ProductAssoc",
-    DECISION = "mantle.order.purchase.PurchaseApprovalDecision",
-    POLICY = "mantle.order.purchase.PurchaseApprovalPolicy",
+    POLICY = "mantle.approval.ApprovalPolicy",
     OPERATION = lib.operationEntity
 const quoteStatuses = ["OrderRequested", "OrderProposed"]
 const deadStatuses = ["OrderCancelled", "OrderRejected"]
@@ -1067,10 +1066,39 @@ function awardSource(rfq, plan, revision, submitterUserId, awardKey) {
         submittedBy: userId => userId === submitterUserId
     }
 }
+// The award of an RFQ waiting for its approval, or the latest one (the approval hook's: no caller scope): its QuoteAward
+// operation, else null.
+function awardOperationOf(requestId) {
+    const ops = Array.from(
+        find(OPERATION, {operationType: "QuoteAward", resultRecordId: String(requestId)}).orderBy("-submittedDate").list()
+    )
+    return ops.find(row => ["pending", "approved"].includes(row.status)) || ops[0] || null
+}
+// The revision the approval of an RFQ's award is bound to: the time it was submitted (null when none was).
+function pendingAwardRevision(requestId) {
+    const op = awardOperationOf(requestId)
+    const revision = op ? lib.json(op.resultJson, {}).sourceRevision : null
+    return revision == null ? null : Number(revision)
+}
+// The approval source of an RFQ's award, rebuilt from its operation (the approval hook's), or null.
+function pendingAwardSource(requestId) {
+    const op = awardOperationOf(requestId)
+    const request = one(REQUEST, {requestId: String(requestId)})
+    if (!op || !request) return null
+    const pending = lib.json(op.resultJson, {})
+    const rfq = {request, requestId: String(requestId), organizationPartyId: request.organizationPartyId}
+    try {
+        const plan = planAward(rfq, Array.from(pending.allocations || []), {quoteRevisions: ""})
+        return awardSource(rfq, plan, Number(pending.sourceRevision), op.userId, op.operationKey)
+    } catch (error) {
+        ec.logger.warn("Award of RFQ " + requestId + " could not be read for its approval: " + error.message)
+        return null
+    }
+}
 // Whether the organization's policy has award approval rows in effect (else an award places at once, P3/P4's gate meeting
 // each placed order).
 const awardPolicyInEffect = organizationPartyId =>
-    rows(POLICY, {organizationPartyId, sourceTypeEnumId: "PasAward"}).some(row => lib.active(row))
+    rows(POLICY, {organizationPartyId, approvalKindEnumId: "PasAward"}).some(row => lib.active(row))
 
 // ===== preview#Award and commit#Award =====
 function preview(p) {
@@ -1085,7 +1113,7 @@ function preview(p) {
     let approvalText = "No award approval: each placed quote meets the purchase order approval"
     if (approvalRequired && plan.groups.length) {
         const source = awardSource(rfq, plan, revision, ec.user.userId, null)
-        const state = approvalsScript().progress(Object.assign({}, source, {sourceId: "_NA_"}))
+        const state = approvalsScript().progress(Object.assign({}, source, {sourceId: null}))
         approvalText = !source.amountKnown
             ? "The award needs an exchange rate to the RFQ's currency for its approval"
             : state.missing
@@ -1188,7 +1216,8 @@ function commit(p) {
                 "RATE_MISSING",
                 "The award's approval needs an exchange rate from each quote's currency to " + source.currencyUomId
             )
-        const state = approvalsScript().progress(source)
+        // the steps the award's amount, categories and facility select (asked once the award is kept, below)
+        const state = approvalsScript().progress(Object.assign({}, source, {sourceId: null}))
         if (state.missing)
             denied("POLICY_MISSING", "No award approval policy covers " + money(source.amount, source.currencyUomId))
         // each quote's revision as submitted: a quote changed while the award waits fails SOURCE_CHANGED when it is placed
@@ -1227,7 +1256,7 @@ function commit(p) {
             resultRecordId: rfq.requestId,
             resultJson: JSON.stringify(result)
         })
-        const notified = approvalsScript().notify(source, state)
+        const notified = approvalsScript().notify(source)
         return Object.assign(result, {notifiedCount: notified.notifiedCount, alreadyApplied: false})
     }
     const result = placeAll(rfq, plan, operation.operationKey, null)
@@ -1518,21 +1547,8 @@ function recordDecision(p) {
     const partyId = ec.user.userAccount?.partyId || null
     const refusal = approvalsScript().refusalFor(source, state, ec.user.userId, partyId)
     if (refusal) denied(refusal[0], refusal[1])
-    const policyRow = policyModule.effective(rfq.organizationPartyId).row
-    call("create#" + DECISION, {
-        sourceEntityName: REQUEST,
-        sourceId: rfq.requestId,
-        sourceRevision: revision,
-        organizationPartyId: rfq.organizationPartyId,
-        decisionEnumId: decision === "approve" ? "PadApproved" : "PadRefused",
-        decisionDate: ec.user.nowTimestamp,
-        decidedByUserId: ec.user.userId,
-        decidedByPartyId: partyId,
-        reason,
-        purchasePolicyId: policyRow?.purchasePolicyId ?? null,
-        approvalPolicyId: state.current?.purchaseApprovalPolicyId || null,
-        stepSeqId: state.current ? String(state.current.sequenceNum) : null
-    })
+    // the decision of the step waiting through the one approval model (its buying policy row beside it)
+    const decided = approvalsScript().decideSource(source, decision, reason)
     if (decision === "refuse") {
         const refused = Object.assign({}, pending, {resultStatus: "REFUSED", reason, placedCount: 0})
         refused.groupRows = Array.from(pending.groupRows || []).map(row => Object.assign({}, row, {resultStatus: "REFUSED"}))
@@ -1888,6 +1904,8 @@ const operations = {compare, preview, commit, commitGroup, recordDecision, decid
 ;({
     basisOf,
     priceAt,
+    pendingAwardSource,
+    pendingAwardRevision,
     awardedStatus,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown award operation " + op)

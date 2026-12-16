@@ -11,6 +11,19 @@ const policy = () => ec.resource.script("component://mr-mantle/service/mantle/le
 const bookDay = value => policy().lib.bookDay(null, value)
 const calendar = value => policy().calendarDateText(value)
 const rows = (entity, key) => helper().lib.rows(entity, key)
+// a run's notices with the invoices each names (DunningNoticeInvoice), as comma separated text
+const noticeRows = key =>
+    rows("mantle.account.invoice.DunningNotice", key).map(notice =>
+        Object.assign(helper().lib.map(notice), {
+            invoiceIds: rows("mantle.account.invoice.DunningNoticeInvoice", {
+                dunningRunId: notice.dunningRunId,
+                noticeSeqId: notice.noticeSeqId
+            })
+                .map(row => row.invoiceId)
+                .sort()
+                .join(",")
+        })
+    )
 const prefix = "NATIVE_SETUP"
 const org = prefix + "_ORG",
     customer = prefix + "_CUST",
@@ -93,6 +106,8 @@ feature("finance administration sets up a new organization from the chart templa
             stored,
             stale,
             preference: one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org}),
+            // the posting guard of the organization's first AccountingPolicy (R42)
+            switches: ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js").accounting(org),
             run: rows("mantle.ledger.config.AccountingSetupRun", {organizationPartyId: org})[0],
             periods: helper()
                 .lib.find("mantle.party.time.TimePeriod", {partyId: org})
@@ -101,7 +116,7 @@ feature("finance administration sets up a new organization from the chart templa
                 .count()
         }
     },
-    then({denied, before, notTemplate, stored, stale, preference, run, periods}) {
+    then({denied, before, notTemplate, stored, stale, preference, switches, run, periods}) {
         denied.includes("PERMISSION_DENIED")
         before.setupRun == null
         before.configured == false
@@ -110,7 +125,7 @@ feature("finance administration sets up a new organization from the chart templa
         stored.runVersion == 1
         stale.includes("STALE_REVISION")
         preference.baseCurrencyUomId == "USD"
-        preference.postingGuardEnabled == "Y"
+        switches.postingGuardEnabled == "Y" && switches.policyOrganizationPartyId == preference.organizationPartyId
         run.statusId == "AsrDraft"
         run.sourcePartyId == "DefaultSettings"
         run.migrationGlAccountId == "913000000"
@@ -184,7 +199,9 @@ feature("open items: a bad row is named and the rest kept; importing again makes
         const denied = refused("import#OpenItems", {organizationPartyId: org, csvText})
         items = Object.fromEntries(first.rowResults.filter(row => row.invoiceId).map(row => [row.documentNumber, row.invoiceId]))
         const invoice = one("mantle.account.invoice.Invoice", {invoiceId: items["OLD-INV-1"]})
-        const bill = one("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: org, invoiceId: items["OLD-BILL-1"]})
+        // the opening bill with its approval, imported (AakPayable, AdsImport, self-approved)
+        const bill = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js").bookWithApproval(
+            one("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: org, invoiceId: items["OLD-BILL-1"]}))
         const posting = helper()
             .lib.find("mantle.ledger.transaction.AcctgTrans", {invoiceId: items["OLD-INV-1"], organizationPartyId: org})
             .one()
@@ -387,7 +404,7 @@ feature("aging, dunning and a payment run work on the imported items", {
         return {
             aging,
             payables,
-            notices: rows("mantle.account.invoice.DunningNotice", {dunningRunId: dunning.dunningRunId}),
+            notices: noticeRows({dunningRunId: dunning.dunningRunId}),
             runItems: rows("mantle.account.payment.PaymentRunItem", {paymentRunId: run.paymentRunId})
         }
     },
@@ -446,6 +463,7 @@ feature("a rolled-up organization inherits its configuration: it is not set up f
             row: code => readiness.readinessRows.find(row => row.code == code),
             own,
             firstOwn: one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: child}),
+            firstSwitches: ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js").accounting(child),
             run: rows("mantle.ledger.config.AccountingSetupRun", {organizationPartyId: child})[0]
         }
     },
@@ -462,7 +480,7 @@ feature("a rolled-up organization inherits its configuration: it is not set up f
         r.row("WIP_TRANSFER").status == "ok"
         r.row("CHART").status == "ok"
         r.row("POSTING_GUARD").status == "blocker"
-        r.firstOwn.returnSettlementRequired == "Y"
+        r.firstSwitches.returnSettlementRequired == "Y" && r.firstSwitches.policyOrganizationPartyId == r.firstOwn.organizationPartyId
         r.firstOwn.baseCurrencyUomId == "USD"
     }
 })
@@ -505,7 +523,13 @@ feature("turning self approval on takes ACCOUNTING_SELF_APPROVAL; keeping it on 
             organizationPartyId: org,
             settings: {allowAccountingSelfApproval: value},
             changeReason: "Spec self approval",
-            lastUpdatedStamp: one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org})?.lastUpdatedStamp
+            // the page's revision: the latest of the preference and the organization's dated switches (R42)
+            lastUpdatedStamp: new Date(
+                Math.max(
+                    Number(one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org})?.lastUpdatedStamp ?? 0),
+                    ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js").revision(org) ?? 0
+                )
+            )
         })
         login(users.admin)
         const adminOn = refused("store#Preferences", save("Y"))
@@ -581,7 +605,7 @@ feature("cloning configuration keeps the target's accounts and starts with self 
 feature("the payroll periods and tax classification are saved with the preferences and read back", {
     when() {
         login(users.admin)
-        const before = one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org})
+        const before = setup("get#Preferences", {organizationPartyId: org}).settings
         const saved = setup("store#Preferences", {
             organizationPartyId: org,
             settings: {hourlyTimePeriodTypeId: "PayrollWeek", taxFormEnumId: "TxfUsIrs1065"},
@@ -592,7 +616,7 @@ feature("the payroll periods and tax classification are saved with the preferenc
             organizationPartyId: org,
             settings: {taxFormEnumId: "TxcCCorp", hourlyTimePeriodTypeId: "FiscalMonth"},
             changeReason: "Spec wrong types",
-            lastUpdatedStamp: one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org}).lastUpdatedStamp
+            lastUpdatedStamp: saved.settings.lastUpdatedStamp
         })
         login("john.doe")
         return {saved, wrongType, after: one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org})}

@@ -243,11 +243,14 @@ spec({
         system(() => {
             organization(orgA, "Registrations A")
             organization(orgB, "Registrations B")
-            make("mantle.ledger.config.PartyAcctgPreference", {
-                organizationPartyId: orgA,
-                baseCurrencyUomId: "USD",
-                taxGatewayConfigId: "LOCAL"
-            })
+            make("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: orgA, baseCurrencyUomId: "USD"})
+            // A's tax gateway, its AccountingPolicy's (R42)
+            ec.service
+                .sync()
+                .name("mantle.ledger.LedgerServices.store#OrganizationSwitches")
+                .parameters({organizationPartyId: orgA, settings: {taxGatewayConfigId: "LOCAL"}, changeReason: "Spec gateway"})
+                .disableAuthz()
+                .call()
             make("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: orgB, baseCurrencyUomId: "USD"})
             // A's own address and its nexus, where a ticket is taxed (an event with no facility)
             ec.service
@@ -846,17 +849,19 @@ feature(
     {
         when() {
             // the user's call (Nov 15): the exemption is those two checks alone; a Sales order rule in effect still stops auto-approval
-            system(() =>
-                make("mantle.sales.policy.SalesApprovalPolicy", {
-                    salesApprovalPolicyId: prefix + "_RULE_A",
+            system(() => {
+                make("mantle.approval.ApprovalPolicy", {
+                    approvalPolicyId: prefix + "_RULE_A",
                     organizationPartyId: orgA,
-                    purposeEnumId: "SapOrder",
-                    ruleTypeEnumId: "SarAmount",
-                    thresholdAmount: "10",
+                    approvalKindEnumId: "SapOrder",
+                    sequenceNum: 1,
+                    approverRoleEnumId: "AprPermission",
+                    fromAmount: "10",
                     currencyUomId: "USD",
                     fromDate: new Date(Date.now() - 60000)
                 })
-            )
+                make("mantle.sales.policy.SalesApprovalRule", {approvalPolicyId: prefix + "_RULE_A", ruleTypeEnumId: "SarAmount"})
+            })
             const reserved = as(users.manager, E + "reserve#Registration", {
                 eventRegistrationOfferId: ids.paid.eventRegistrationOfferId,
                 ticketTypeId: ids.paid.ticketTypeId,
@@ -897,8 +902,8 @@ feature(
             system(() =>
                 ec.service
                     .sync()
-                    .name("update#mantle.sales.policy.SalesApprovalPolicy")
-                    .parameters({salesApprovalPolicyId: prefix + "_RULE_A", thruDate: new Date()})
+                    .name("update#mantle.approval.ApprovalPolicy")
+                    .parameters({approvalPolicyId: prefix + "_RULE_A", thruDate: new Date()})
                     .disableAuthz()
                     .call()
             )

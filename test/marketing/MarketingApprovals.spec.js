@@ -1,13 +1,16 @@
 // Marketing's approvals (impl-marketing P2, F42, §4 Nov 11; design-marketing §3 Approvals, §12 CampaignDefaults;
 // mantle.marketing.CampaignServices request#, decide#MarketingApproval, approve# and refuse#MarketingTarget over
-// MarketingApprovals.js), on Purchasing's rules: the approvers of the organization are told, the author not; a decision is bound to
+// MarketingApprovals.js), on the one approval model (kinds MakCampaign, MakSend, MakAutomation, MakPage): the approvers of the
+// organization are told, the author not; a decision is bound to
 // the revision it was asked at (a stale one refused naming the current one) and made once per draft; a material change ends the
 // approval and returns the campaign to review; the author never decides their own, except under the one-person-team flag, for a
 // campaign and a send to fewer than 500 recipients, recorded as a self-approval; the topic's handlers decide at the notice's
-// revision; another organization's approver and a non-approver are refused. Standalone: spec-local organizations and users.
+// revision; another organization's approver and a non-approver are refused; a rule of the organization asking a second approver
+// keeps an approved step while the next waits, and a start re-evaluates the approval (a rule added after it asks again).
+// Standalone: spec-local organizations and users.
 // Run: ./moq test mr-mantle --spec MarketingApprovals
 const lib = ec.resource.script("component://mr-mantle/test/marketing/MarketingSpecLib.js")
-const {row, rows, system, organization, user, as, C, revisionOf, campaign} = lib
+const {row, rows, make, run, system, organization, user, as, C, revisionOf, campaign} = lib
 const approvalsModule = "component://mr-mantle/service/mantle/marketing/MarketingApprovals.js"
 const prefix = "MKA"
 const orgA = prefix + "_ORG_A",
@@ -15,6 +18,17 @@ const orgA = prefix + "_ORG_A",
 const users = {}
 const CAMPAIGN = "mantle.marketing.campaign.MarketingCampaign"
 
+// The campaign's approvals (Approval rows of MakCampaign) and their decisions.
+const approvalsOf = marketingCampaignId =>
+    rows("mantle.approval.Approval", {
+        approvalKindEnumId: "MakCampaign",
+        recordEntityName: CAMPAIGN,
+        recordId: marketingCampaignId
+    })
+const decisionsOf = (marketingCampaignId, decisionEnumId) =>
+    approvalsOf(marketingCampaignId).flatMap(approval =>
+        rows("mantle.approval.ApprovalDecision", {approvalId: approval.approvalId, decisionEnumId})
+    )
 // The users told of a campaign's approval and whether each notice is still unread.
 function notices(marketingCampaignId) {
     const messageIds = rows("moqui.security.user.NotificationMessage", {
@@ -94,7 +108,10 @@ feature(
             reader.refusal.includes("PERMISSION_DENIED")
             other.refusal.includes("RECORD_UNAVAILABLE")
             noReason.refusal.includes("REASON_REQUIRED")
-            approved.refusal == "" && approved.selfApproval == false && status == "MKTG_CAMP_APPROVED"
+            approved.refusal == "" &&
+                approved.selfApproval == false &&
+                approved.complete == true &&
+                status == "MKTG_CAMP_APPROVED"
             again.refusal.includes("ALREADY_DECIDED")
             after[users.approver] == "read" && after[users.solo] == "read"
             decisions.decisions.length == 2 && decisions.decisions[0].decisionText == "Approved"
@@ -163,6 +180,50 @@ feature("whoever made a revision's material change does not approve it, the flag
     }
 })
 
+feature("an author of an earlier revision since the last approval does not approve the current one; one before it does (S3)", {
+    when() {
+        const id = campaign(users.author, orgA, {campaignName: "Two authors"})
+        const budget = (username, budgetedCost) =>
+            as(username, C + "store#CampaignBudget", {
+                marketingCampaignId: id,
+                expectedRevision: revisionOf(id).expectedRevision,
+                budgetedCost
+            })
+        // revision 2 by the one-person team's member, revision 3 by the author: the member wrote revision n-1
+        const second = budget(users.solo, "1800")
+        const third = budget(users.author, "1900")
+        request(users.author, id)
+        const byEarlier = decide(users.solo, id, "approve")
+        const approved = decide(users.approver, id, "approve")
+        // revision 4 after the approval: the member wrote only before it, so they decide it
+        const fourth = budget(users.author, "2000")
+        const asked = request(users.author, id)
+        const byBefore = decide(users.solo, id, "approve")
+        const contributors = rows("mantle.approval.ApprovalContributor", {recordEntityName: CAMPAIGN, recordId: id}).map(
+            found => found.userId
+        )
+        return {
+            second,
+            third,
+            byEarlier,
+            approved,
+            fourth,
+            asked,
+            byBefore,
+            contributors,
+            revision: revisionOf(id).targetRevision
+        }
+    },
+    then({second, third, byEarlier, approved, fourth, asked, byBefore, contributors, revision}) {
+        second.refusal == "" && third.refusal == "" && fourth.refusal == ""
+        contributors.includes(users.solo) && contributors.includes(users.author)
+        byEarlier.refusal.includes("SELF_APPROVAL")
+        approved.refusal == ""
+        asked.refusal == "" && revision == 4
+        byBefore.refusal == "" && byBefore.complete == true && byBefore.selfApproval == false
+    }
+})
+
 feature(
     "the author never approves their own but under the one-person-team flag, recorded as a self-approval; a send at 500 recipients never",
     {
@@ -174,11 +235,7 @@ feature(
             as(users.configurer, C + "store#MarketingPolicy", {organizationPartyId: orgA, selfApprovalAllowed: "Y"})
             const self = decide(users.solo, id, "approve")
             // by its kind too: a send of another spec may have the same id (P9)
-            const selfRow = rows("mantle.marketing.campaign.MarketingDecision", {
-                targetKindEnumId: "MdtCampaign",
-                targetId: id,
-                decisionEnumId: "MddApproved"
-            })[0]
+            const selfRow = decisionsOf(id, "AdrApproved")[0]
             // a send's rule (P8 sends it): under 500 with the flag on, never at 500, never with the flag off
             const approvals = ec.resource.script(approvalsModule)
             const on = {selfApprovalAllowed: "Y"}
@@ -194,7 +251,7 @@ feature(
         },
         then({own, self, selfRow, rule, limit}) {
             own.refusal.includes("SELF_APPROVAL")
-            self.refusal == "" && self.selfApproval == true && selfRow.selfApproval == "Y"
+            self.refusal == "" && self.selfApproval == true && selfRow.isSelfApproved == "Y"
             limit == 500
             rule.under == true && rule.at == false && rule.unknown == false
             rule.off == false && rule.none == false && rule.automation == false
@@ -228,17 +285,70 @@ feature("the topic's handlers decide at the notice's revision; a notice with non
             otherRecord,
             refused,
             status: revisionOf(id).row.statusId,
-            last: rows("mantle.marketing.campaign.MarketingDecision", {
-                targetKindEnumId: "MdtCampaign",
-                targetId: id,
-                decisionEnumId: "MddRefused"
-            })
+            last: decisionsOf(id, "AdrRefused"),
+            approval: approvalsOf(id)[0]
         }
     },
-    then({noRevision, otherRecord, refused, status, last}) {
+    then({noRevision, otherRecord, refused, status, last, approval}) {
         noRevision.refusal.includes("REVISION_REQUIRED")
         otherRecord.refusal.includes("SOURCE_INVALID")
         refused.refusal == "" && refused.decision == "refuse"
         status == "MKTG_CAMP_PLANNED" && last.length == 1 && last[0].reason == "Dates clash"
+        approval.statusId == "ApvRefused"
+    }
+})
+
+feature("a rule asking two approvers keeps the first approval while the second waits; a start re-evaluates the approval", {
+    when() {
+        const id = campaign(users.author, orgA, {campaignName: "Two approvers"})
+        // the organization's rule: two distinct holders of MARKETING_APPROVE
+        system(() =>
+            make("mantle.approval.ApprovalPolicy", {
+                organizationPartyId: orgA,
+                approvalKindEnumId: "MakCampaign",
+                sequenceNum: 1,
+                approverRoleEnumId: "AprPermission",
+                quorum: 2,
+                fromDate: "2000-01-01 00:00:00"
+            })
+        )
+        request(users.author, id)
+        const first = decide(users.approver, id, "approve")
+        const firstStatus = revisionOf(id).row.statusId
+        const second = decide(users.solo, id, "approve")
+        const approvedStatus = revisionOf(id).row.statusId
+        // a rule added after the approval (a step of a named user): the start finds it unmet
+        system(() =>
+            make("mantle.approval.ApprovalPolicy", {
+                organizationPartyId: orgA,
+                approvalKindEnumId: "MakCampaign",
+                sequenceNum: 2,
+                approverRoleEnumId: "AprUser",
+                approverUserId: users.approverB,
+                fromDate: "2000-01-01 00:00:00"
+            })
+        )
+        const start = as(users.author, C + "start#Campaign", {
+            marketingCampaignId: id,
+            expectedRevision: revisionOf(id).expectedRevision
+        })
+        return {first, firstStatus, second, approvedStatus, start}
+    },
+    then({first, firstStatus, second, approvedStatus, start}) {
+        first.refusal == "" && first.complete == false && firstStatus == "MKTG_CAMP_PLANNED"
+        second.refusal == "" && second.complete == true && approvedStatus == "MKTG_CAMP_APPROVED"
+        start.refusal.includes("APPROVAL_REQUIRED")
+    },
+    cleanup() {
+        system(() => {
+            for (const found of rows("mantle.approval.ApprovalPolicy", {
+                organizationPartyId: orgA,
+                approvalKindEnumId: "MakCampaign"
+            }))
+                run("update#mantle.approval.ApprovalPolicy", {
+                    approvalPolicyId: found.approvalPolicyId,
+                    thruDate: ec.user.nowTimestamp
+                })
+        })
     }
 })

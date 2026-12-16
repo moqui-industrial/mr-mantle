@@ -313,6 +313,10 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ContactListCommStatus" package="mantle.marketing.contact">
+        <description>A list message's state for one member: the history a Java database brings. Nothing writes it
+            (plans/Data-Model-Review.md 12 #47): Marketing's delivery of the outbound ledger, and a list send's unsubscribe token
+            (send#ContactListEmail), hold the list, recipient, address and Message-ID, which an unsubscribe by message reads
+            (create#UnsubscribeToken).</description>
         <field name="contactListId" type="id" is-pk="true"/>
         <field name="communicationEventId" type="id" is-pk="true"/>
         <field name="contactMechId" type="id" is-pk="true"/>
@@ -419,6 +423,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="PartyConsentPurpose" related="moqui.basic.Enumeration" short-alias="purpose">
             <key-map field-name="purposeEnumId"/></relationship>
         <index name="CNTLSTTKN_HASH" unique="true"><index-field name="tokenHash"/></index>
+        <!-- an unsubscribe by a list send's Message-ID finds its token (create#UnsubscribeToken, 12 #47) -->
+        <index name="CNTLSTTKN_MESSAGE"><index-field name="messageId"/></index>
         <index name="CNTLSTTKN_PARTY"><index-field name="partyId"/></index>
     </entity>
 </entities>

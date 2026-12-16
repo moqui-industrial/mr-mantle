@@ -19,8 +19,7 @@ const org = prefix + "_ORG",
     template = prefix + "_EMAIL"
 const P = "mantle.order.PurchaseServices.",
     O = "mantle.order.OrderServices."
-const ORDER = "mantle.order.OrderHeader",
-    DECISION = "mantle.order.purchase.PurchaseApprovalDecision"
+const ORDER = "mantle.order.OrderHeader"
 const capture = ec.factory.getTool("MailCapture")
 const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
 const one = (entity, conditions) => find(entity, conditions).one()
@@ -40,6 +39,11 @@ function withoutSender(partyId, fn) {
         end(null)
     }
 }
+// the approval decisions of a record of a kind (the one approval model), oldest first
+const decisionsOf = (approvalKindEnumId, recordId) =>
+    rows("mantle.approval.Approval", {approvalKindEnumId, recordId})
+        .flatMap(row => rows("mantle.approval.ApprovalDecision", {approvalId: row.approvalId}))
+        .sort((a, b) => Number(a.decisionDate) - Number(b.decisionDate))
 const state = {}
 let keySeq = 0
 const key = () => prefix + "-" + ++keySeq
@@ -305,7 +309,7 @@ feature(
                 orderRevision: revisionOf(orderId),
                 operationKey: key()
             })
-            const decision = rows(DECISION, {sourceEntityName: ORDER, sourceId: orderId})[0]
+            const decision = decisionsOf("PasOrder", orderId)[0]
             state.approvedId = orderId
             return {placed, orderApprove, undecided, self, stale, decided, decision, status: statusOf(orderId)}
         },
@@ -317,7 +321,7 @@ feature(
             stale.error.includes("STALE_REVISION")
             decided.error == ""
             decided.statusId == "OrderApproved"
-            decision.decisionEnumId == "PadApproved"
+            decision.decisionEnumId == "AdrApproved"
             decision.decidedByUserId == state.approver
             status == "OrderApproved"
         }

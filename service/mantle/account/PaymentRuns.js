@@ -25,6 +25,8 @@ const obligationKinds = ids =>
         ? ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollObligations.js").obligationKinds(ids)
         : {}
 const payrollOrigin = () => ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js")
+// the run's approval on the one approval model (AakPaymentRun): its decision, its approved total and its void
+const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
 
 // ---- Scope and values
 
@@ -105,16 +107,11 @@ function version(run) {
     })
 }
 const total = list => list.reduce((sum, row) => sum.add(row.paymentAmount || 0), toDecimal(0))
-// An approved run whose selection changes goes back to proposed, its approval voided with the reason.
+// An approved run whose selection changes goes back to proposed, its approval voided with the reason (ApvVoided).
 function voidApproval(run, reason) {
     if (run.statusId !== "PrunApproved") return false
-    call("update#" + R, {
-        paymentRunId: run.paymentRunId,
-        statusId: "PrunDraft",
-        approvalVoidedDate: ec.user.nowTimestamp,
-        approvalVoidReason: reason,
-        statusId_changeReason: reason
-    })
+    call("update#" + R, {paymentRunId: run.paymentRunId, statusId: "PrunDraft", statusId_changeReason: reason})
+    approvals().runChanged(run, reason)
     return true
 }
 function editable(run) {
@@ -147,21 +144,14 @@ function create(p) {
         createdByUserId: ec.user.userId,
         createdDate: ec.user.nowTimestamp
     })
+    approvals().contribute(R, made.paymentRunId, {creator: true})
     return Object.assign({paymentRunId: made.paymentRunId}, select({paymentRunId: made.paymentRunId}))
 }
 // The organization's approved bills open in the run's currency that are due through its date, or whose discount is open
 // on the pay date; each is selected or left out with its reason. A bill the user left out stays left out.
-// A user who changed the run's selection (changedByUserIds): none of them approves it (SEC-BOS-126).
-const changersOf = run =>
-    String(run.changedByUserIds || "")
-        .split(",")
-        .map(id => id.trim())
-        .filter(Boolean)
+// A user who changed the run's selection is its contributor (ApprovalContributor): none of them approves it (SEC-BOS-126).
 function recordChange(run) {
-    const userId = ec.user.userId
-    const changers = changersOf(run)
-    if (userId && !changers.includes(userId))
-        call("update#" + R, {paymentRunId: run.paymentRunId, changedByUserIds: changers.concat([userId]).join(",")})
+    approvals().contribute(R, run.paymentRunId)
 }
 function select(p) {
     const run = runScope(p, "PAYABLE_EDIT", true)
@@ -367,8 +357,9 @@ function approve(p) {
     const selected = selectedItems(run.paymentRunId)
     if (!selected.length) denied("RUN_EMPTY", "Select at least one bill")
     for (const item of selected) lib.requireNotHeld(item.invoiceId)
-    const changed = changersOf(run).includes(ec.user.userId)
-    const selfApproved = run.createdByUserId === ec.user.userId || changed
+    const contribution = approvals().contributionOf(R, run.paymentRunId)
+    const changed = contribution === "changer"
+    const selfApproved = run.createdByUserId === ec.user.userId || !!contribution
     if (selfApproved && lib.policy.preference(run.organizationPartyId).allowAccountingSelfApproval !== "Y")
         denied(
             "SELF_APPROVAL_DENIED",
@@ -377,17 +368,11 @@ function approve(p) {
                 : "Another finance approver must approve this payment run"
         )
     const approvedTotal = total(selected)
-    call("update#" + R, {
-        paymentRunId: run.paymentRunId,
-        statusId: "PrunApproved",
-        approvedByUserId: ec.user.userId,
-        approvedDate: ec.user.nowTimestamp,
-        approvedTotal,
-        approvedVersion: version(run),
-        isSelfApproved: selfApproved ? "Y" : "N",
-        approvalVoidedDate: null,
-        approvalVoidReason: null
-    })
+    // the user's decision of the run at its selection's version (the engine's revision of it), with its total; the run is
+    // approved once every step its organization's rules ask is (a quorum, a second step), and waits for them till then
+    const decided = approvals().approveRun(run, approvedTotal)
+    if (!decided.complete) return {statusId: run.statusId, approvedTotal, isSelfApproved: selfApproved ? "Y" : "N", waiting: true}
+    call("update#" + R, {paymentRunId: run.paymentRunId, statusId: "PrunApproved"})
     ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js").execute("clearNotices", {
         topic: "PaymentRunApproval",
         recordEntityName: R,
@@ -529,7 +514,7 @@ function claim(p) {
     if (run.executeOperationKey === p.operationKey && run.statusId === "PrunApproved") return {}
     if (run.statusId !== "PrunApproved" || run.executeOperationKey) denied("RUN_NOT_APPROVED", "Only an approved run is executed")
     if (p.lastUpdatedStamp != null && p.lastUpdatedStamp !== "") lib.policy.revision(run, p.lastUpdatedStamp)
-    if (version(run) !== run.approvedVersion) denied("RUN_CHANGED", "The run changed after its approval; approve it again")
+    if (!approvals().runHolds(run)) denied("RUN_CHANGED", "The run changed after its approval; approve it again")
     call("update#" + R, {paymentRunId: run.paymentRunId, executeOperationKey: p.operationKey})
     return {}
 }
@@ -936,8 +921,9 @@ function getRun(p) {
         canImportReturn: has("PAYMENT_EDIT") && returnImporter() && executing && run.paymentInstrumentEnumId === "PiAch",
         canCancel: has("PAYABLE_EDIT") && openRunStatuses.includes(run.statusId) && !executing
     }
+    const approval = approvals().runApproval(run)
     return {
-        run: Object.assign(lib.display(run), {
+        run: Object.assign(lib.display(Object.assign(lib.map(run), approval)), {
             statusText: statusText(run.statusId),
             instrumentText: enumText[run.paymentInstrumentEnumId] || run.paymentInstrumentEnumId,
             bankText: methods[run.paymentMethodId] || run.paymentMethodId,
@@ -958,8 +944,9 @@ function getRun(p) {
             executeOperationKey: capabilities.canResume ? run.executeOperationKey : null,
             fileTypeText: fileRow ? one("moqui.basic.Enumeration", {enumId: fileRow.fileTypeEnumId})?.description : null,
             fileEntryCount: fileRow?.entryCount ?? null,
-            approvedByName: run.approvedByUserId
-                ? one("moqui.security.UserAccount", {userId: run.approvedByUserId})?.userFullName || run.approvedByUserId
+            approvedByName: approval.approvedByUserId
+                ? one("moqui.security.UserAccount", {userId: approval.approvedByUserId})?.userFullName ||
+                  approval.approvedByUserId
                 : null,
             version: String(lib.ms(run.lastUpdatedStamp))
         }),
@@ -1021,4 +1008,4 @@ function run(op, parameters) {
     ec.context.putAll(out)
     return out
 }
-;({execute: run})
+;({execute: run, version})

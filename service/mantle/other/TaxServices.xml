@@ -86,7 +86,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="calculate" noun="OrderSalesTax">
         <description>An order's tax lines through its tax gateway: a store order's through the store's (as before), a storeless
-            order's (X1, impl-sales P7) through each part's seller (PartyAcctgPreference.taxGatewayConfigId, as an invoice's,
+            order's (X1, impl-sales P7) through each part's seller (AccountingPolicy.taxGatewayConfigId, as an invoice's,
             SalesTax.js gateway): the part's tax lines replaced by the gateway's results; a part whose seller names no gateway
             is left untouched. A storeless sale the gateway cannot tax is refused with its reason (TAX_ADDRESS_MISSING,
             TAX_RATE_MISSING, TAX_RATE_AMBIGUOUS).</description>
@@ -208,7 +208,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="check" noun="OrderTaxGateway" allow-remote="false" read-only="true">
         <description>Whether a storeless order (or one of its parts) is taxed through a seller's gateway (X1, impl-sales P7): a
-            part whose internal vendor's PartyAcctgPreference names a taxGatewayConfigId. False for a store order, whose store
+            part whose internal vendor's AccountingPolicy names a taxGatewayConfigId. False for a store order, whose store
             decides, and for a storeless order of sellers without a gateway. The order change rules retax a storeless order only
             when this is true, so no other storeless order changes.</description>
         <in-parameters>
@@ -222,7 +222,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="calculate" noun="InvoiceSalesTax">
         <description>Calculate a draft sales invoice's tax lines through its store's tax gateway, else its organization's
-            (PartyAcctgPreference.taxGatewayConfigId): one ItemSalesTax line under each taxed item for each authority, with
+            (AccountingPolicy.taxGatewayConfigId): one ItemSalesTax line under each taxed item for each authority, with
             the authority, rate version, base, rate and rounding. Lines the gateway calculated before are replaced, or kept
             when the results are the same. Answers a reason code without calculating for an invoice that is not a sales
             invoice (NOT_APPLICABLE), one billed from orders, whose tax came with the order (ORDER_TAX), and an
@@ -422,21 +422,29 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="Object.assign({taxAuthorityId:taxAuthorityId || null}, authorityFields)"/>
                 <set field="taxAuthorityId" from="createdAuthority.taxAuthorityId || taxAuthorityId"/>
             </else></if>
-            <entity-find-one entity-name="mantle.ledger.config.TaxAuthorityGlAccount" value-field="authorityAccount"
-                    for-update="true" disable-authz="true"/>
+            <!-- the organization's one row for the authority (an id of its own, K2), found by its fields under the organization's
+                lock, so two saves make no second row beside it -->
+            <script>ec.entity.find('mantle.party.Party').condition('partyId', organizationPartyId).disableAuthz().forNoKeyUpdate(true).one()</script>
+            <entity-find entity-name="mantle.ledger.config.TaxAuthorityGlAccount" list="authorityAccounts" for-update="true"
+                    disable-authz="true">
+                <econdition field-name="taxAuthorityId"/>
+                <econdition field-name="organizationPartyId"/>
+                <order-by field-name="taxAuthorityGlAccountId"/>
+            </entity-find>
+            <set field="authorityAccount" from="authorityAccounts[0] || null"/>
             <if condition="glAccountId &amp;&amp; authorityAccount == null">
-                <service-call name="create#mantle.ledger.config.TaxAuthorityGlAccount" disable-authz="true"
-                        in-map="{taxAuthorityId:taxAuthorityId, organizationPartyId:organizationPartyId,
-                            glAccountId:glAccountId}"/>
+                <!-- through the match tables' one writer (LedgerConfigStore.js) -->
+                <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/LedgerConfigStore.js').create(
+                    'mantle.ledger.config.TaxAuthorityGlAccount',
+                    {taxAuthorityId:taxAuthorityId, organizationPartyId:organizationPartyId, glAccountId:glAccountId})</script>
             </if>
             <if condition="glAccountId &amp;&amp; authorityAccount != null">
                 <service-call name="update#mantle.ledger.config.TaxAuthorityGlAccount" disable-authz="true"
-                        in-map="{taxAuthorityId:taxAuthorityId, organizationPartyId:organizationPartyId,
-                            glAccountId:glAccountId}"/>
+                        in-map="{taxAuthorityGlAccountId:authorityAccount.taxAuthorityGlAccountId, glAccountId:glAccountId}"/>
             </if>
             <if condition="!glAccountId &amp;&amp; authorityAccount != null">
                 <service-call name="delete#mantle.ledger.config.TaxAuthorityGlAccount" disable-authz="true"
-                        in-map="{taxAuthorityId:taxAuthorityId, organizationPartyId:organizationPartyId}"/>
+                        in-map="{taxAuthorityGlAccountId:authorityAccount.taxAuthorityGlAccountId}"/>
             </if>
             <if condition="isNexus || 'partyTaxId' in context">
                 <script>ec.entity.find('mantle.party.Party').condition('partyId', organizationPartyId).disableAuthz().forNoKeyUpdate(true).one()</script>
@@ -540,7 +548,7 @@ along with this software (see the LICENSE.md file). If not, see
                     minItemPrice:minItemPrice ?? replaced?.minItemPrice ?? null,
                     minPurchase:minPurchase ?? replaced?.minPurchase ?? null,
                     fromDate:fromDate || ec.user.nowTimestamp, thruDate:thruDate || null,
-                    description:description || replaced?.description || null}"/>
+                    description:description || replaced?.description || null, changeReason:changeReason}"/>
             <if condition="rateFields.productStoreId">
                 <entity-find-one entity-name="mantle.product.store.ProductStore" value-field="store" disable-authz="true">
                     <field-map field-name="productStoreId" from="rateFields.productStoreId"/></entity-find-one>
@@ -904,11 +912,11 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="firstName" from="partyDetail.organizationName ? partyDetail.organizationName : partyDetail.firstName + (partyDetail.middleName ? ' ' + partyDetail.middleName : '')"/>
             <set field="lastName" from="partyDetail.lastName || ''"/>
             <set field="suffix" from="partyDetail.suffix"/>
-            <entity-find-one entity-name="mantle.party.PartyIdentification" value-field="ssnPi">
-                <field-map field-name="partyId"/><field-map field-name="partyIdTypeEnumId" value="PtidSsn"/></entity-find-one>
+            <!-- a party may have more than one identification of a type: the open one, else the latest expiring (K2) -->
+            <set field="ssnPi" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyIdentifications.js').current(partyId, 'PtidSsn')"/>
             <set field="ssn" from="ssnPi?.idValue"/>
-            <entity-find-one entity-name="mantle.party.PartyIdentification" value-field="einPi">
-                <field-map field-name="partyId"/><field-map field-name="partyIdTypeEnumId" value="PtidFein"/></entity-find-one>
+            <!-- a party may have more than one identification of a type: the open one, else the latest expiring (K2) -->
+            <set field="einPi" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyIdentifications.js').current(partyId, 'PtidFein')"/>
             <set field="ein" from="einPi?.idValue"/>
 
             <service-call name="mantle.party.ContactServices.get#PartyContactInfo" out-map="homeContactInfo"
@@ -928,15 +936,15 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.party.PartyDetail" value-field="partyDetail"/>
             <set field="name" value="${partyDetail.organizationName||''}${partyDetail.firstName||''}${partyDetail.lastName ? ' ' + partyDetail.lastName : ''}"/>
-            <entity-find-one entity-name="mantle.party.PartyIdentification" value-field="einPi">
-                <field-map field-name="partyId"/><field-map field-name="partyIdTypeEnumId" value="PtidFein"/></entity-find-one>
+            <!-- a party may have more than one identification of a type: the open one, else the latest expiring (K2) -->
+            <set field="einPi" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyIdentifications.js').current(partyId, 'PtidFein')"/>
             <set field="ein" from="einPi?.idValue"/>
-            <entity-find-one entity-name="mantle.party.PartyIdentification" value-field="einPi">
-                <field-map field-name="partyId"/><field-map field-name="partyIdTypeEnumId" value="PtidFuid"/></entity-find-one>
-            <set field="uid" from="einPi?.idValue"/>
-            <entity-find-one entity-name="mantle.party.PartyIdentification" value-field="einPi">
-                <field-map field-name="partyId"/><field-map field-name="partyIdTypeEnumId" value="PtidFaic"/></entity-find-one>
-            <set field="federalAgentIndicatorCode" from="einPi?.idValue"/>
+            <!-- a party may have more than one identification of a type: the open one, else the latest expiring (K2) -->
+            <set field="uidPi" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyIdentifications.js').current(partyId, 'PtidFuid')"/>
+            <set field="uid" from="uidPi?.idValue"/>
+            <!-- a party may have more than one identification of a type: the open one, else the latest expiring (K2) -->
+            <set field="faicPi" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyIdentifications.js').current(partyId, 'PtidFaic')"/>
+            <set field="federalAgentIndicatorCode" from="faicPi?.idValue"/>
 
             <service-call name="mantle.party.ContactServices.get#PartyContactInfo" out-map="contactInfo"
                     in-map="{partyId:partyId, postalContactMechPurposeId:'PostalTax', telecomContactMechPurposeId:'PhoneTax',

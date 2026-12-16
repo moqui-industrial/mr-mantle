@@ -252,13 +252,13 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="payrollRunId"/>
-            <parameter name="peopleApprovalId"/>
+            <parameter name="approvalId"/>
             <parameter name="waitingText"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/PayrollRuns.js').execute('submitRun', context)"/>
             <set field="payrollRunId" from="out.payrollRunId"/>
-            <set field="peopleApprovalId" from="out.peopleApprovalId"/>
+            <set field="approvalId" from="out.approvalId"/>
             <set field="waitingText" from="out.waitingText"/>
         </actions>
     </service>
@@ -322,15 +322,16 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="approve" noun="Run" allow-remote="false">
         <description>The approver's approval of a run (PAYROLL_VIEW and PAYROLL_APPROVE; also the PayrollRunApproval topic's
             approve service, which approve#NotificationMessage calls as the user with the record and message), at the revision
-            read (the notice's sourceRevision): through PeopleApprovalServices.record#Decision, the last approval approves the run at
+            read (the notice's recordRevision): through PeopleApprovalServices.record#Decision, the last approval approves the run at
             that revision. Refuses who selected, calculated or asked (SELF_APPROVAL), anyone not the step's approver (NOT_APPROVER),
             a run changed since the request (SOURCE_CHANGED), a notice of another record (SOURCE_INVALID) and another employer's
             run (RECORD_UNAVAILABLE). P26: the approval makes the run's calculated employments payslips (preview slips in preview
             mode), and nobody whose own pay the run holds decides it (SELF_APPROVAL). No invoice or payment is made.</description>
         <in-parameters>
             <parameter name="payrollRunId"/>
-            <parameter name="peopleApprovalId"/>
-            <parameter name="sourceRevision"/>
+            <parameter name="approvalId"/>
+            <parameter name="recordRevision"/>
+            <parameter name="approvalStepIds"/>
             <parameter name="operationKey"/>
             <parameter name="recordEntityName"/>
             <parameter name="recordId"/>
@@ -357,8 +358,9 @@ along with this software (see the LICENSE.md file). If not, see
             refused and the run shows the reason until it is calculated again. Refused as approve#Run is.</description>
         <in-parameters>
             <parameter name="payrollRunId"/>
-            <parameter name="peopleApprovalId"/>
-            <parameter name="sourceRevision"/>
+            <parameter name="approvalId"/>
+            <parameter name="recordRevision"/>
+            <parameter name="approvalStepIds"/>
             <parameter name="reason"/>
             <parameter name="operationKey"/>
             <parameter name="recordEntityName"/>

@@ -9,6 +9,9 @@ const svc = (name, p) => helper().call(name, p)
 const refused = (name, p) => helper().rejected(name, p)
 const one = (entity, key) => helper().lib.one(entity, key)
 const rows = (entity, key) => helper().lib.rows(entity, key)
+// a credit memo's book with its approval on the one approval model (AakInvoice)
+const withApproval = row =>
+    ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js").bookWithApproval(row)
 const R = "mantle.order.ReturnServices."
 const prefix = "RETS"
 const org = prefix + "_ORG",
@@ -51,8 +54,16 @@ function user(kind, permissions) {
         fromDate: 0
     })
 }
+// the organization's preference (its approval switches) and its dated switches, wherever each is kept (AccountingPolicy,
+// SalesPolicy: R42)
 function preference(fields) {
-    svc("update#mantle.ledger.config.PartyAcctgPreference", Object.assign({organizationPartyId: org}, fields))
+    const own = ["invoiceApprovalRequired", "allowAccountingSelfApproval"]
+    const preferred = Object.fromEntries(Object.entries(fields).filter(([field]) => own.includes(field)))
+    const dated = Object.fromEntries(Object.entries(fields).filter(([field]) => !own.includes(field)))
+    if (Object.keys(preferred).length)
+        svc("update#mantle.ledger.config.PartyAcctgPreference", Object.assign({organizationPartyId: org}, preferred))
+    if (Object.keys(dated).length)
+        svc("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: dated, changeReason: "Spec switch"})
 }
 // A sales order of the lines, with a discount on the first one when given, paid by a delivered check for its total,
 // placed and approved.
@@ -409,7 +420,7 @@ feature("a credit without receipt needs a reason and an approver", {
             settleRequest(ids.returnB, lines, {receiptless: true, reason: "Lost by the carrier"})
         )
         const billing = billings(ids.returnB)[0]
-        const memo = one("mantle.account.invoice.InvoiceAndOrganization", {direction: "receivable", invoiceId: billing.invoiceId})
+        const memo = withApproval(one("mantle.account.invoice.InvoiceAndOrganization", {direction: "receivable", invoiceId: billing.invoiceId}))
         const item = one("mantle.order.return.ReturnItem", {returnId: ids.returnB, returnItemSeqId: seq})
         const header = one("mantle.order.return.ReturnHeader", {returnId: ids.returnB})
         login("john.doe")
@@ -965,7 +976,7 @@ feature("with invoice approval required the credit memo is approved by its settl
         login(users.ar)
         const ar = preview(ids.returnC, [])
         const settled = settleAs(users.issuer, ids.returnC, [])
-        const memo = one("mantle.account.invoice.InvoiceAndOrganization", {direction: "receivable", invoiceId: settled.creditInvoiceIds[0]})
+        const memo = withApproval(one("mantle.account.invoice.InvoiceAndOrganization", {direction: "receivable", invoiceId: settled.creditInvoiceIds[0]}))
         const original = rows("mantle.order.OrderItemBilling", {orderId: ids.saleC.orderId})[0].invoiceId
         login("john.doe")
         preference({invoiceApprovalRequired: "N", allowAccountingSelfApproval: "N"})

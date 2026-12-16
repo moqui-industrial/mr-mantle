@@ -5,11 +5,15 @@
 // included; a customer's return entered by an agent (submit#CustomerReturn, save#ReturnItem) and its policy evaluation, kept
 // on the return; the authorization (authorize#Return), which wraps Mantle's approve#Return (the return shipment), forces
 // immediate responses off unless the policy and the actor's settlement authority allow them, settles nothing and stores the
-// RMA as ReturnContent; an exception's approval on Purchasing's decision pattern (decide#ReturnException, the
-// ReturnExceptionApproval topic, bound to the return's revision); a remainder closed and a return cancelled before any
+// RMA as ReturnContent; an exception's approval on the one approval model (mantle.approval, kind RakReturnException:
+// request#ReturnException and decide#ReturnException through mantle/approval/Approvals.js, the ReturnExceptionApproval topic,
+// bound to the return's revision, with ReturnExceptionRequest; the authorization, a cancel and a closed remainder are the
+// return's own ReturnEvent rows, plans/Data-Model-Review.md §12 #37); a remainder closed and a return cancelled before any
 // effect; the RMA print and its mail. Each operation checks its permission and the return's organization itself, reads and
 // writes with artifact authorization off. Accounting settles (ReturnSettlement.js) and Warehouse receives (ReturnStock.js).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const engine = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
+const exceptionKind = "RakReturnException"
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {find, one, rows, call, denied, access, ms} = lib
 
@@ -18,7 +22,10 @@ const HEADER = "mantle.order.return.ReturnHeader",
     POLICY = "mantle.order.return.ReturnPolicy",
     REASON = "mantle.order.return.ReturnReasonPolicy",
     PARTY = "mantle.order.return.ReturnParty",
-    DECISION = "mantle.order.return.ReturnAuthorizationDecision",
+    EVENT = "mantle.order.return.ReturnEvent",
+    EXCEPTION_REQUEST = "mantle.order.return.ReturnExceptionRequest",
+    APPROVAL = "mantle.approval.Approval",
+    APPROVAL_DECISION = "mantle.approval.ApprovalDecision",
     files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js'),
     BILLING = "mantle.order.return.ReturnItemBilling"
 const readPermissions = ["SUPPORT_CASE_EDIT", "RETURN_AUTHORIZE", "RETURN_EXCEPTION_APPROVE", "RETURN_POLICY_EDIT"]
@@ -967,21 +974,22 @@ function clearNotices(returnId) {
             viewedDate: ec.user.nowTimestamp
         })
 }
-function decisionRow(header, decisionEnumId, fields) {
+// What happened to the return (ReturnEvent): an authorization, a cancellation, a remainder closed, with who and why.
+function eventRow(header, eventEnumId, fields) {
     return call(
-        "create#" + DECISION,
+        "create#" + EVENT,
         Object.assign(
             {
                 returnId: header.returnId,
                 organizationPartyId: header.vendorPartyId,
-                decisionEnumId,
-                decisionDate: ec.user.nowTimestamp,
-                decidedByUserId: ec.user.userId,
-                decidedByPartyId: ec.user.userAccount?.partyId || null
+                eventEnumId,
+                eventDate: ec.user.nowTimestamp,
+                userId: ec.user.userId,
+                partyId: ec.user.userAccount?.partyId || null
             },
             fields
         )
-    ).returnAuthorizationDecisionId
+    ).returnEventId
 }
 // The decision on the return's assignee's desk (ReturnDecision): an authorization or an exception decided by someone else.
 function notifyDecision(header, decisionText) {
@@ -1015,48 +1023,40 @@ function notifyDecision(header, decisionText) {
 // Service is set up for the organization, never the decision's reason).
 const customerNotice = (returnId, decision) =>
     ec.resource.script("component://mr-mantle/service/mantle/request/SupportNotices.js").queueReturnDecision(returnId, decision)
-// An exception asked for at the return's current revision: the request recorded, the approvers told (ReturnExceptionApproval,
-// its message naming the revision). A failure to notify is logged and the request stays.
+// An exception asked for at the return's current revision: its approval asked of the engine (a request waiting at an earlier
+// revision superseded, one waiting at this one standing) with what it asks (ReturnExceptionRequest), and the approvers who may
+// decide it told (ReturnExceptionApproval, its message naming the revision); answers how many may decide it.
 function requestExceptionCore(returnId, reason) {
     const header = one(HEADER, {returnId})
     const core = evaluateCore({returnId})
     if (!core.exceptions.length) denied("NO_EXCEPTION", "Return " + returnId + " needs no exception")
     const sourceRevision = revisionOf(returnId)
     const exceptionText = core.exceptions.map(code => exceptionTexts[code] || code).join(", ")
-    decisionRow(header, "RdExceptionRequested", {
-        sourceRevision,
-        reason: text(reason),
-        returnPolicyId: core.policy?.returnPolicyId || null,
-        policyFromDate: core.policy?.fromDate || null,
-        exceptionText
-    })
-    let notifiedCount = 0
+    let asked
     try {
-        clearNotices(returnId)
-        const userIds = exceptionApprovers(header.vendorPartyId, core.policy).filter(userId => userId !== ec.user.userId)
-        if (userIds.length) {
-            ec.makeNotificationMessage()
-                .topic("ReturnExceptionApproval")
-                .message({
-                    returnId,
-                    sourceRevision,
-                    organizationPartyId: header.vendorPartyId,
-                    organizationName: partyName(header.vendorPartyId),
-                    customerName: partyName(header.customerPartyId),
-                    exceptionText,
-                    reason: text(reason) || "",
-                    requestedByName: partyName(ec.user.userAccount?.partyId) || ec.user.username
-                })
-                .record(HEADER, returnId)
-                .actorUserId(ec.user.userId)
-                .userIds(userIds)
-                .send()
-            notifiedCount = userIds.length
-        }
+        asked = engine().request({
+            approvalKindEnumId: exceptionKind,
+            recordEntityName: HEADER,
+            recordId: returnId,
+            organizationPartyId: header.vendorPartyId,
+            justification: text(reason)
+        })
     } catch (error) {
-        ec.logger.error("Return exception notice of " + returnId + " was not sent: " + error.message)
+        if (lib.reasonCode(error) !== "APPROVAL_PENDING") throw error
+        ec.message.clearErrors()
+        asked = engine().summary(exceptionKind, returnId, header.vendorPartyId)
     }
-    return {returnId, sourceRevision, exceptionText, notifiedCount}
+    if (!one(EXCEPTION_REQUEST, {approvalId: asked.approvalId}))
+        call("create#" + EXCEPTION_REQUEST, {
+            approvalId: asked.approvalId,
+            organizationPartyId: header.vendorPartyId || null,
+            exceptionText,
+            returnPolicyId: core.policy?.returnPolicyId || null
+        })
+    const notifiedCount = (asked.steps || [])
+        .filter(step => step.stateText === "Waiting")
+        .reduce((count, step) => count + step.approverPartyIds.length, 0)
+    return {returnId, sourceRevision, exceptionText, notifiedCount, approvalId: asked.approvalId}
 }
 function requestException(p) {
     requirePermission(...enterPermissions)
@@ -1065,27 +1065,31 @@ function requestException(p) {
         denied("RETURN_NOT_OPEN", "Return " + header.returnId + " is " + statusText(header.statusId))
     return requestExceptionCore(header.returnId, p.reason)
 }
-// Whether the user asked for the return's exception at the revision (its RdExceptionRequested row) or entered the return (the
-// first status of its audit log).
-function exceptionAuthor(returnId, revision, userId) {
-    if (!userId) return false
-    if (
-        rows(DECISION, {returnId, sourceRevision: revision, decisionEnumId: "RdExceptionRequested"}).some(
-            row => row.decidedByUserId === userId
-        )
-    )
-        return true
+// Who entered the return (the first status of its audit log): a contributor of its exception, who does not decide it.
+function entererOf(returnId) {
     const entered = Array.from(
         find("moqui.entity.EntityAuditLog", {changedEntityName: HEADER, changedFieldName: "statusId", pkPrimaryValue: returnId})
             .orderBy("changedDate")
             .limit(1)
             .list()
     )[0]
-    return entered?.changedByUserId === userId
+    return entered?.changedByUserId || null
 }
+// The return's latest exception approval, or null.
+const latestException = returnId =>
+    Array.from(
+        find(APPROVAL, {approvalKindEnumId: exceptionKind, recordEntityName: HEADER, recordId: returnId})
+            .orderBy(["-requestedDate", "-approvalId"])
+            .limit(1)
+            .list()
+    )[0] || null
 // decide#ReturnException (RETURN_EXCEPTION_APPROVE): a manager approves or refuses the exceptions of an open return at its
 // revision; a stale revision is refused naming the current one (STALE_REVISION), and from a topic a message with no revision
-// is refused (REVISION_REQUIRED, F46). A refusal needs a reason.
+// is refused (REVISION_REQUIRED, F46). A refusal needs a reason. The engine decides who may: a holder on the organization's staff
+// (in the policy's exception group when it names one), not who asked for it nor who entered the return unless the
+// organization's ServicePolicy allows it (returnExceptionSelfApproval, off by default; SEC-BAP-112: SELF_APPROVAL). An exception
+// nobody asked for is asked as the return's own (no requester) and decided at once; one approved at this revision answers
+// another approval.
 function decide(p, fromTopic = false) {
     requirePermission("RETURN_EXCEPTION_APPROVE")
     const header = customerReturn(p.returnId, true)
@@ -1102,25 +1106,46 @@ function decide(p, fromTopic = false) {
     const decision = String(p.decision || "")
     if (!["approve", "refuse"].includes(decision)) denied("DECISION_INVALID", "Approve or refuse")
     if (decision === "refuse" && blank(p.reason)) denied("REASON_REQUIRED", "Give the reason for refusing")
-    // four eyes: who asked for the exception at this revision, or entered the return, does not approve it unless the
-    // organization's ServicePolicy allows it (returnExceptionSelfApproval, off by default; SEC-BAP-112)
-    const servicePolicy = ec.resource
-        .script("component://mr-mantle/service/mantle/request/SupportCases.js")
-        .policyOf(header.vendorPartyId)
-    const selfAllowed = servicePolicy?.returnExceptionSelfApproval === "Y"
-    if (decision === "approve" && !selfAllowed && exceptionAuthor(header.returnId, current, ec.user.userId))
-        denied("SELF_APPROVAL", "You asked for this exception or entered return " + header.returnId + "; another approver decides it")
     const core = evaluateCore({returnId: header.returnId})
     if (!core.exceptions.length) denied("NO_EXCEPTION", "Return " + header.returnId + " needs no exception")
     const exceptionText = core.exceptions.map(code => exceptionTexts[code] || code).join(", ")
-    const decisionId = decisionRow(header, decision === "approve" ? "RdExceptionApproved" : "RdExceptionRefused", {
-        sourceRevision: current,
-        reason: text(p.reason),
-        returnPolicyId: core.policy?.returnPolicyId || null,
-        policyFromDate: core.policy?.fromDate || null,
-        exceptionText
+    const latest = latestException(header.returnId)
+    if (latest?.statusId === "ApvApproved" && latest.recordRevision === current) {
+        if (decision !== "approve") denied("NOT_PENDING", "The exception of return " + header.returnId + " is approved already")
+        const first = rows(APPROVAL_DECISION, {approvalId: latest.approvalId}).find(row => row.decisionEnumId === "AdrApproved")
+        return {
+            returnId: header.returnId,
+            decision,
+            sourceRevision: current,
+            approvalId: latest.approvalId,
+            approvalDecisionId: first?.approvalDecisionId || null,
+            repeated: true
+        }
+    }
+    if (!latest || latest.statusId !== "ApvPending" || latest.recordRevision !== current) {
+        const asked = engine().request({
+            approvalKindEnumId: exceptionKind,
+            recordEntityName: HEADER,
+            recordId: header.returnId,
+            organizationPartyId: header.vendorPartyId,
+            systemRequest: true
+        })
+        call("create#" + EXCEPTION_REQUEST, {
+            approvalId: asked.approvalId,
+            organizationPartyId: header.vendorPartyId || null,
+            exceptionText,
+            returnPolicyId: core.policy?.returnPolicyId || null
+        })
+    }
+    const decided = engine().decide({
+        approvalKindEnumId: exceptionKind,
+        recordEntityName: HEADER,
+        recordId: header.returnId,
+        organizationPartyId: header.vendorPartyId,
+        recordRevision: current,
+        decision,
+        reason: text(p.reason)
     })
-    clearNotices(header.returnId)
     notifyDecision(
         header,
         decision === "approve" ? "Exception approved: " + exceptionText : "Exception refused: " + text(p.reason)
@@ -1130,7 +1155,9 @@ function decide(p, fromTopic = false) {
         returnId: header.returnId,
         decision,
         sourceRevision: current,
-        returnAuthorizationDecisionId: decisionId
+        approvalId: decided.approvalId,
+        approvalDecisionId: decided.approvalDecisionId,
+        repeated: !!decided.repeated
     }
 }
 // approve#ReturnException and refuse#ReturnException: the topic's handlers, called by the framework as the deciding user
@@ -1140,12 +1167,15 @@ function decideFromTopic(p, decision) {
     const message = p.message || {}
     return decide({returnId: p.recordId, sourceRevision: message.sourceRevision ?? null, decision, reason: p.reason}, true)
 }
-// An approved exception at the return's current revision, not refused later at it.
+// The return's exception approval that holds at its current revision ({approvalId, exceptionText}), else null: the engine
+// evaluates it at the action (its revision, every requirement in force met by decisions not expired).
 function exceptionApproved(returnId, revision) {
-    const decisions = rows(DECISION, {returnId, sourceRevision: revision})
-        .filter(row => ["RdExceptionApproved", "RdExceptionRefused"].includes(row.decisionEnumId))
-        .sort((a, b) => msOf(b.decisionDate) - msOf(a.decisionDate))
-    return decisions[0]?.decisionEnumId === "RdExceptionApproved" ? decisions[0] : null
+    const header = one(HEADER, {returnId})
+    const held = engine().holds(exceptionKind, returnId, header?.vendorPartyId || null)
+    if (!held.holds) return null
+    const approval = one(APPROVAL, {approvalId: held.approvalId})
+    if (approval?.recordRevision !== revision) return null
+    return {approvalId: held.approvalId, exceptionText: one(EXCEPTION_REQUEST, {approvalId: held.approvalId})?.exceptionText || null}
 }
 
 // ===== authorization =====
@@ -1253,13 +1283,12 @@ function authorize(p) {
         manualReview: core.manualReview ? "Y" : "N"
     })
     call("mantle.order.ReturnServices.approve#Return", {returnId: header.returnId})
-    const decisionId = decisionRow(header, "RdAuthorized", {
+    const returnEventId = eventRow(header, "RdAuthorized", {
         sourceRevision: revision,
         reason: text(p.reason),
         returnPolicyId: core.policy?.returnPolicyId || null,
         policyFromDate: core.policy?.fromDate || null,
-        exceptionText: exception ? exception.exceptionText : core.manualReview ? "no policy: manual review" : null,
-        operationKey: operation.operationKey
+        exceptionText: exception ? exception.exceptionText : core.manualReview ? "no policy: manual review" : null
     })
     let returnContentId = null
     try {
@@ -1280,7 +1309,7 @@ function authorize(p) {
         expireText: lib.dateText(stamp(core.expireMs)),
         immediateItems,
         returnContentId,
-        returnAuthorizationDecisionId: decisionId,
+        returnEventId,
         sourceRevision: revision
     }
     lib.complete(operation, HEADER, header.returnId, result)
@@ -1325,7 +1354,9 @@ function cancelReturn(p) {
     if (blank(p.reason) && header.statusId === "ReturnApproved") denied("REASON_REQUIRED", "Give the reason for cancelling")
     const revision = revisionOf(header.returnId)
     call("mantle.order.ReturnServices.cancel#Return", {returnId: header.returnId})
-    decisionRow(header, "RdCancelled", {sourceRevision: revision, reason: text(p.reason)})
+    eventRow(header, "RdCancelled", {sourceRevision: revision, reason: text(p.reason)})
+    // an exception waiting has nothing left to decide
+    engine().recordChanged(exceptionKind, header.returnId, {always: true})
     clearNotices(header.returnId)
     return {returnId: header.returnId, statusId: one(HEADER, {returnId: header.returnId}).statusId}
 }
@@ -1422,7 +1453,7 @@ function closeRemainder(p) {
             call("mantle.shipment.ShipmentServices.deliver#Shipment", {shipmentId})
         else call("mantle.shipment.ShipmentServices.cancel#Shipment", {shipmentId, undoIssueReceive: false})
     }
-    decisionRow(header, "RdRemainderClosed", {sourceRevision: revision, reason: text(p.reason)})
+    eventRow(header, "RdRemainderClosed", {sourceRevision: revision, reason: text(p.reason)})
     return {returnId: header.returnId, statusId: one(HEADER, {returnId: header.returnId}).statusId, closedItems: closed}
 }
 
@@ -1466,9 +1497,8 @@ function returnRow(header, amounts) {
     const assignment = currentRows(PARTY, {returnId: header.returnId, roleTypeId: "Assignee"})[0]
     const assigneePartyId = assignment?.partyId || null
     const orderIds = Array.from(new Set(items.map(item => item.orderId).filter(Boolean)))
-    const exceptionAsked = rows(DECISION, {returnId: header.returnId, decisionEnumId: "RdExceptionRequested"}).some(
-        row => row.sourceRevision === revisionOf(header.returnId)
-    )
+    const asked = latestException(header.returnId)
+    const exceptionAsked = asked?.statusId === "ApvPending" && asked.recordRevision === revisionOf(header.returnId)
     const expireMs = msOf(header.authorizationExpireDate)
     return {
         returnId: header.returnId,
@@ -1599,16 +1629,50 @@ function returnState(p) {
     requirePermission(...readPermissions)
     const header = customerReturn(p.returnId)
     const amounts = amountPermissions.some(permission => access.has(permission))
-    const decisions = rows(DECISION, {returnId: header.returnId})
-        .sort((a, b) => msOf(b.decisionDate) - msOf(a.decisionDate))
-        .map(row => ({
-            decisionText: enumText(row.decisionEnumId),
+    // what happened to it (its events) and its exceptions' requests and decisions (the approval model), newest first
+    const current = revisionOf(header.returnId)
+    const events = rows(EVENT, {returnId: header.returnId}).map(row => ({
+        at: msOf(row.eventDate),
+        decisionText: enumText(row.eventEnumId),
+        dateText: lib.dateText(row.eventDate),
+        byName: partyName(row.partyId) || row.userId || "",
+        reason: row.reason || "",
+        exceptionText: row.exceptionText || "",
+        current: row.sourceRevision === current
+    }))
+    const approvals = rows(APPROVAL, {approvalKindEnumId: exceptionKind, recordEntityName: HEADER, recordId: header.returnId})
+    const exceptionRows = approvals.flatMap(approval => {
+        const asked = one(EXCEPTION_REQUEST, {approvalId: approval.approvalId})
+        const isCurrent = ["ApvPending", "ApvApproved"].includes(approval.statusId) && approval.recordRevision === current
+        const decided = rows(APPROVAL_DECISION, {approvalId: approval.approvalId}).map(row => ({
+            at: msOf(row.decisionDate),
+            decisionText: row.decisionEnumId === "AdrApproved" ? "Exception approved" : "Exception refused",
             dateText: lib.dateText(row.decisionDate),
             byName: partyName(row.decidedByPartyId) || row.decidedByUserId || "",
             reason: row.reason || "",
-            exceptionText: row.exceptionText || "",
-            current: row.sourceRevision === revisionOf(header.returnId)
+            exceptionText: asked?.exceptionText || "",
+            current: isCurrent
         }))
+        // a request the return itself made (an exception decided with no one asking) shows its decision alone
+        if (!approval.requestedByUserId) return decided
+        return decided.concat({
+            at: msOf(approval.requestedDate),
+            decisionText: "Exception requested",
+            dateText: lib.dateText(approval.requestedDate),
+            byName: partyName(approval.requestedByPartyId) || approval.requestedByUserId || "",
+            reason: approval.justification || "",
+            exceptionText: asked?.exceptionText || "",
+            current: isCurrent
+        })
+    })
+    const decisions = events
+        .concat(exceptionRows)
+        .sort((a, b) => (b.at || 0) - (a.at || 0))
+        .map(row => {
+            const out = Object.assign({}, row)
+            delete out.at
+            return out
+        })
     let evaluation = null
     try {
         evaluation = evaluationResult(evaluateCore({returnId: header.returnId}))
@@ -1809,7 +1873,91 @@ function send(p) {
     return Object.assign(result, {alreadyApplied: false})
 }
 
+// ===== the approval kind's hook =====
+// answer#ApprovalKind (mantle.approval.ApprovalServices define#Kind) of RakReturnException: the return's revision (revisionOf),
+// its notice's words (ReturnExceptionApproval's message: the return, revision, organization, customer, the exceptions asked for,
+// the reason and who asked, never an amount), self-approval where the organization's ServicePolicy allows it
+// (returnExceptionSelfApproval), who entered the return as the author of every step (it does not decide it), and the default
+// step's candidates: the holders of RETURN_EXCEPTION_APPROVE who work for the organization, in the policy's exception group
+// when it names one.
+function answerKind(p) {
+    const returnId = p.recordId == null ? null : String(p.recordId)
+    const header = returnId ? one(HEADER, {returnId}) : null
+    // what the exception asks (its ReturnExceptionRequest; while it is being asked, the return's evaluation now)
+    const askedOf = approvalId => {
+        const asked = approvalId ? one(EXCEPTION_REQUEST, {approvalId}) : null
+        if (asked) return asked
+        try {
+            const core = evaluateCore({returnId})
+            return {
+                exceptionText: core.exceptions.map(code => exceptionTexts[code] || code).join(", "),
+                returnPolicyId: core.policy?.returnPolicyId || null
+            }
+        } catch (error) {
+            ec.message.clearErrors()
+            return {exceptionText: "", returnPolicyId: header?.returnPolicyId || null}
+        }
+    }
+    switch (p.hookOperation) {
+        case "kind":
+            return {decidePermissionIds: [], readPermissionIds: [], defaultRoleText: "Return exception approver", roleTexts: {}}
+        case "revision":
+            return {revision: returnId ? revisionOf(returnId) : "0"}
+        case "describe": {
+            if (!header) return {label: "return " + (returnId || ""), message: {}}
+            const approval = latestException(returnId)
+            const asked = askedOf(approval?.approvalId || null)
+            return {
+                label: "exception of return " + (header.displayId || returnId),
+                message: {
+                    returnId,
+                    sourceRevision: revisionOf(returnId),
+                    organizationPartyId: header.vendorPartyId,
+                    organizationName: partyName(header.vendorPartyId),
+                    customerName: partyName(header.customerPartyId),
+                    exceptionText: asked?.exceptionText || "",
+                    reason: approval?.justification || "",
+                    requestedByName: approval ? partyName(approval.requestedByPartyId) || approval.requestedByUserId || "" : ""
+                }
+            }
+        }
+        case "facts": {
+            const organizationPartyId = p.organizationPartyId || header?.vendorPartyId || null
+            const servicePolicy = organizationPartyId
+                ? ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js").policyOf(organizationPartyId)
+                : null
+            const enterer = returnId ? entererOf(returnId) : null
+            const authors = enterer ? [enterer] : []
+            const byPolicy = {default: authors}
+            for (const approvalPolicyId of Array.from(p.approvalPolicyIds || [])) byPolicy[approvalPolicyId] = authors
+            return {
+                matchedPolicies: null,
+                excludedPartyIds: [],
+                selfApprovalAllowed: servicePolicy?.returnExceptionSelfApproval === "Y" ? "Y" : null,
+                contributorsByPolicy: byPolicy
+            }
+        }
+        case "candidates": {
+            if (!header) return {candidatePartyIds: []}
+            const returnPolicyId = askedOf(p.approvalId || null).returnPolicyId || header.returnPolicyId || null
+            const policy = returnPolicyId ? one(POLICY, {returnPolicyId}) : null
+            const userIds = exceptionApprovers(header.vendorPartyId, policy)
+            const partyIds = userIds.length
+                ? Array.from(find("moqui.security.UserAccount").condition("userId", "in", userIds).list())
+                      .map(row => row.partyId)
+                      .filter(Boolean)
+                : []
+            return {candidatePartyIds: Array.from(new Set(partyIds))}
+        }
+        case "completed":
+            // decide#ReturnException acts on the engine's answer itself
+            return {}
+    }
+    throw new Error("Unknown approval hook operation " + p.hookOperation)
+}
+
 const operations = {
+    answerKind,
     findPolicies,
     savePolicy,
     saveReason,

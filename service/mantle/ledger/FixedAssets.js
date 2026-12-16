@@ -300,7 +300,7 @@ function storeClass(p) {
     )
     if (overlapping.length)
         denied("CLASS_OVERLAP", "Another version of this class covers these dates; start a new version of it or end it")
-    lib.audit(["usefulLifeYears", "salvagePercent", "depreciationTypeEnumId", "fromDate", "thruDate"], why)
+    lib.audit(["usefulLifeYears", "salvagePercent", "depreciationTypeEnumId", "fromDate", "thruDate", "changeReason"], why)
     if (replaced && (replaced.thruDate == null || ms(replaced.thruDate) > ms(fromDate)))
         call("update#" + CLASS, {fixedAssetClassId: replaced.fixedAssetClassId, thruDate: fromDate})
     const created = call(
@@ -316,7 +316,9 @@ function storeClass(p) {
                 usefulLifeYears: life,
                 salvagePercent: salvage,
                 depreciationTypeEnumId: method,
-                taxDepreciationTypeEnumId: taxMethod
+                taxDepreciationTypeEnumId: taxMethod,
+                // the reason on the version that starts; an end is the audit log's (createdByUserId, on create)
+                changeReason: why
             },
             accounts
         )

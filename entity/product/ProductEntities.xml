@@ -204,8 +204,6 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="productId"/></relationship>
         <relationship type="many" related="mantle.product.ProductIdentification" short-alias="identifications">
             <key-map field-name="productId"/></relationship>
-        <relationship type="many" related="mantle.product.ProductOtherIdentification" short-alias="otherIdentifications">
-            <key-map field-name="productId"/></relationship>
         <relationship type="many" related="mantle.product.ProductParty" short-alias="parties">
             <key-map field-name="productId"/></relationship>
         <relationship type="many" related="mantle.product.ProductPrice" short-alias="prices">
@@ -304,7 +302,6 @@ along with this software (see the LICENSE.md file). If not, see
             <detail relationship="dimensions"/>
             <detail relationship="geos"><detail relationship="geo"/></detail>
             <detail relationship="identifications"><detail relationship="type"/></detail>
-            <detail relationship="otherIdentifications"><detail relationship="type"/></detail>
             <detail relationship="parties"><detail relationship="party" use-master="basic"/><detail relationship="role"/></detail>
             <detail relationship="prices">
                 <detail relationship="type"/>
@@ -612,13 +609,30 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductIdentification" package="mantle.product">
-        <field name="productId" type="id" is-pk="true"/>
-        <field name="productIdTypeEnumId" type="id" is-pk="true"/>
+        <description>A product's identifiers, one row each (plans/Data-Model-Review.md K2, 12 #1; the legacy
+            ProductOtherIdentification merged in, as one identifier per type was too narrow). The product's own identifier of a
+            type is its row with isOther empty, at most one per type and never scoped (a check in store#ProductIdentifier, the
+            PRODUCT_ID_TYPE index). Every other row has isOther Y: a store's or a market segment's code, a parent product's, a
+            further code of the type, or a former value a renumbering kept so its scans still find the product. Lookups by
+            value read every row (PRODUCT_ID_VALUE).</description>
+        <field name="productIdentificationId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.product.ProductIdentification')"/>
+        <field name="productId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="productIdTypeEnumId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="idValue" type="text-medium"/>
+        <field name="isOther" type="text-indicator" create-only="true"/>
+        <field name="productStoreId" type="id"/>
+        <field name="marketSegmentId" type="id"/>
+        <field name="parentProductId" type="id"/>
         <relationship type="one" title="ProductIdentificationType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="productIdTypeEnumId"/></relationship>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
+        <relationship type="one" related="mantle.product.store.ProductStore" short-alias="productStore"/>
+        <relationship type="one" related="mantle.marketing.segment.MarketSegment" short-alias="marketSegment"/>
+        <relationship type="one" title="Parent" related="mantle.product.Product" short-alias="parentProduct">
+            <key-map field-name="parentProductId" related="productId"/></relationship>
         <index name="PRODUCT_ID_VALUE" unique="false"><index-field name="idValue"/></index>
+        <index name="PRODUCT_ID_TYPE" unique="false"><index-field name="productId"/><index-field name="productIdTypeEnumId"/></index>
         <seed-data>
             <!-- Product Identification Type -->
             <moqui.basic.EnumerationType description="Product Identification Type" enumTypeId="ProductIdentificationType"/>
@@ -641,24 +655,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <entity entity-name="ProductOtherIdentification" package="mantle.product">
-        <field name="productOtherIdentId" type="id" is-pk="true"/>
-        <field name="productId" type="id"/>
-        <field name="productStoreId" type="id"/>
-        <field name="productIdTypeEnumId" type="id"/>
-        <field name="marketSegmentId" type="id"/>
-        <field name="parentProductId" type="id"/>
-        <field name="idValue" type="text-medium"/>
-
-        <relationship type="one" title="ProductIdentificationType" related="moqui.basic.Enumeration" short-alias="type">
-            <key-map field-name="productIdTypeEnumId"/></relationship>
-        <relationship type="one" related="mantle.product.Product" short-alias="product"/>
-        <relationship type="one" related="mantle.product.store.ProductStore" short-alias="productStore"/>
-        <relationship type="one" related="mantle.marketing.segment.MarketSegment" short-alias="marketSegment"/>
-        <relationship type="one" title="Parent" related="mantle.product.Product" short-alias="parentProduct">
-            <key-map field-name="parentProductId" related="productId"/></relationship>
-        <index name="PRODUCT_STR_ID_VAL" unique="false"><index-field name="idValue"/></index>
-    </entity>
+    <!-- ProductOtherIdentification is merged into ProductIdentification (isOther Y; K2, 12 #1) -->
 
     <entity entity-name="ProductParameter" package="mantle.product">
         <description>Parameters for personalization and other information to track with purchase of Product</description>
@@ -686,7 +683,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="marketSegmentId" type="id"/>
         <field name="productStoreId" type="id"/>
         <field name="productUomDimensionId" type="id"><description>For options associated with a ProductUomDimension</description></field>
-        <field name="productOtherIdentId" type="id"><description>For options associated with a ProductOtherIdentification</description></field>
+        <field name="productOtherIdentId" type="id"><description>For options associated with an identification of the product
+            (legacy name: a ProductOtherIdentification, merged into ProductIdentification, K2)</description></field>
         <field name="parameterValue" type="text-medium"/>
         <field name="sequenceNum" type="number-integer"/>
         <relationship type="one" related="mantle.product.ProductParameter" short-alias="productParameter"/>
@@ -694,7 +692,11 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.marketing.segment.MarketSegment" short-alias="marketSegment"/>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="productStore"/>
         <relationship type="one" related="mantle.product.ProductUomDimension" short-alias="productUomDimension"/>
-        <relationship type="one" related="mantle.product.ProductOtherIdentification" short-alias="productOtherIdent"/>
+        <!-- one-nofk: Java's other identifications get new ids (java-identifications keeps the old ones in its key map), and
+            the ProductParameter family is retired (R2) and left out of the import, so a Java id here would name nothing; a
+            set that ever imports it maps the id through that key map -->
+        <relationship type="one-nofk" related="mantle.product.ProductIdentification" short-alias="productOtherIdent">
+            <key-map field-name="productOtherIdentId" related="productIdentificationId"/></relationship>
     </entity>
 
     <entity entity-name="ProductParameterSet" package="mantle.product">

@@ -24,10 +24,14 @@ const R = "mantle.request.RequestServices.",
     B = "mantle.other.BudgetServices.",
     O = "mantle.order.OrderServices."
 const REQUEST = "mantle.request.Request"
-const DECISION = "mantle.order.purchase.PurchaseApprovalDecision"
 const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
 const one = (entity, conditions) => find(entity, conditions).one()
 const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
+// the approval decisions of a record of a kind (the one approval model), oldest first
+const decisionsOf = (approvalKindEnumId, recordId) =>
+    rows("mantle.approval.Approval", {approvalKindEnumId, recordId})
+        .flatMap(row => rows("mantle.approval.ApprovalDecision", {approvalId: row.approvalId}))
+        .sort((a, b) => Number(a.decisionDate) - Number(b.decisionDate))
 const state = {}
 
 // a call as a user: its result with its error text ("" when it succeeds), in its own transaction
@@ -341,14 +345,14 @@ feature("a refusal leaves the request submitted with the refused decision; its a
             decision: "refuse",
             reason: "Use stock"
         })
-        const decision = rows(DECISION, {sourceEntityName: REQUEST, sourceId: requestId})[0] || {}
+        const decision = decisionsOf("PasRequest", requestId)[0] || {}
         return {refused, decision, unpriced, message, status: statusOf(requestId)}
     },
     then(r) {
         r.unpriced == "Line 01 with no amount"
         String(r.message.amountText).includes("line 01 with no amount")
         r.refused.error == ""
-        r.decision.decisionEnumId == "PadRefused"
+        r.decision.decisionEnumId == "AdrRefused"
         r.status == "ReqSubmitted"
     }
 })

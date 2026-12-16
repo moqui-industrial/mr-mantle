@@ -212,10 +212,12 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="send" noun="Invitation" authenticate="anonymous-all" allow-remote="false">
         <description>Internal, for send#Invitations, in its new transaction: one invitation, locked, sent when it is scheduled and
-            due (its link a new ExternalAccessCapability on the Support app's Feedback page of the organization's site, ending at
-            the invitation's expiry; a case reopened since is not sent, FinSuppressed; a send with no link, no site with the
-            Support app, or whose mail did not go is tried again on the next runs, FinFailed after three tries), or reminded when a reminder is due; anything else is left alone. done: sent, reminded, expired,
-            suppressed, failed or notDue.</description>
+            due, or reminded when a reminder is due: its mail one delivery of the outbound ledger, queued in this transaction and
+            attempted once it commits (plans/Data-Model-Review.md M7, 12 #41: its link a new ExternalAccessCapability on the Support
+            app's Feedback page of the organization's site, made by each attempt and ending at the invitation's expiry; the ledger
+            tries it again and keeps its outcome). A case reopened since is not sent, FinSuppressed; with no site with the Support
+            app it is tried again on the next runs, FinFailed after three tries. Anything else is left alone. done: sent, reminded,
+            expired, suppressed, failed or notDue.</description>
         <in-parameters><parameter name="invitationId" required="true"/></in-parameters>
         <out-parameters><parameter name="done"/><parameter name="error"/></out-parameters>
         <actions>
@@ -223,6 +225,26 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="done" from="out.done"/>
             <set field="error" from="out.error"/>
         </actions>
+    </service>
+
+    <service verb="build" noun="InvitationMessage" allow-remote="false">
+        <description>The outbound ledger's MdsrcFormInvitation build, at each attempt: suppressed once the invitation is answered,
+            withdrawn or expired, or when a later send replaced this one; else its link (a capability made for this attempt, which
+            ends the invitation's earlier ones; never stored) and the organization's message (subject, sender and body), sent with
+            MANTLE_CASE_FEEDBACK_EMAIL and kept in no stored message (storeMessage false).</description>
+        <in-parameters>
+            <parameter name="deliveryId" required="true"/>
+            <parameter name="eventKey"/>
+            <parameter name="recipientPartyId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="suppress"/>
+            <parameter name="toAddress"/>
+            <parameter name="storeMessage" type="Boolean"/>
+            <parameter name="bodyParameters" type="Map"/>
+            <parameter name="body" allow-html="any"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/request/CaseFeedback.js').execute('buildMessage', context))</script></actions>
     </service>
 
     <service verb="expire" noun="Invitation" authenticate="anonymous-all" allow-remote="false">

@@ -7,6 +7,19 @@ const collections = (name, p) => helper().call("mantle.account.CollectionService
 const refused = (name, p) => helper().rejected(name, p)
 const one = (entity, key) => helper().lib.one(entity, key)
 const rows = (entity, key) => helper().lib.rows(entity, key)
+// a run's notices with the invoices each names (DunningNoticeInvoice), as comma separated text
+const noticeRows = key =>
+    rows("mantle.account.invoice.DunningNotice", key).map(notice =>
+        Object.assign(helper().lib.map(notice), {
+            invoiceIds: rows("mantle.account.invoice.DunningNoticeInvoice", {
+                dunningRunId: notice.dunningRunId,
+                noticeSeqId: notice.noticeSeqId
+            })
+                .map(row => row.invoiceId)
+                .sort()
+                .join(",")
+        })
+    )
 const capture = ec.factory.getTool("MailCapture")
 const prefix = "NATIVE_COLL"
 // A calendar day from today in the AR users' time zone (America/Chicago unless the runner's user has one), whoever is
@@ -169,12 +182,24 @@ feature("a promise to pay is open until its day and cannot be dated in the past;
             invoiceIdList: [disputedId]
         })
         const after = collections("get#CustomerCollections", {organizationPartyId: f.org, customerPartyId: f.customer})
-        return {past, open, after, disputed: one("mantle.account.invoice.Invoice", {invoiceId: disputedId})}
+        return {
+            past,
+            open,
+            after,
+            disputed: one("mantle.account.invoice.Invoice", {invoiceId: disputedId}),
+            // the invoices each names are rows (D2): which promises and activities name an invoice is a find
+            promised: rows("mantle.account.invoice.CollectionPromiseInvoice", {invoiceId: overdueId}),
+            disputing: rows("mantle.account.invoice.CollectionActivityInvoice", {invoiceId: disputedId})
+        }
     },
-    then({past, open, after, disputed}) {
+    then({past, open, after, disputed, promised, disputing}) {
         past.includes("PROMISED_DATE_PAST")
         open.length == 1
         open[0].state == "open"
+        open[0].invoiceIds == overdueId
+        promised.length == 1 && promised[0].collectionPromiseId == open[0].collectionPromiseId
+        disputing.length == 1
+        after.activities.some(row => row.workEffortId == disputing[0].workEffortId && row.invoiceIds == disputedId)
         after.promises[0].state == "cancelled"
         disputed.disputedDate != null
         disputed.disputeNote == "Hours not agreed"
@@ -200,13 +225,33 @@ feature("the finance admin sets the dunning levels; AR cannot, and two levels ca
             "mantle.account.CollectionServices.store#Level",
             Object.assign({description: "Again", daysOverdueFrom: 30}, level)
         )
-        return {denied, first, secondLevel, duplicate}
+        // a change that gives only the wording keeps the rest; the new row holds its own reason and author, the ended one its own
+        const changed = collections("store#Level", {
+            organizationPartyId: f.org,
+            dunningLevelId: secondLevel.dunningLevelId,
+            description: "Second reminder, please pay",
+            changeReason: "Clearer wording"
+        })
+        return {
+            denied,
+            first,
+            secondLevel,
+            duplicate,
+            ended: one("mantle.account.invoice.DunningLevel", {dunningLevelId: secondLevel.dunningLevelId}),
+            successor: one("mantle.account.invoice.DunningLevel", {dunningLevelId: changed.dunningLevelId})
+        }
     },
-    then({denied, first, secondLevel, duplicate}) {
+    then({denied, first, secondLevel, duplicate, ended, successor}) {
         denied.includes("PERMISSION_DENIED")
         !!first.dunningLevelId
-        one("mantle.account.invoice.DunningLevel", {dunningLevelId: secondLevel.dunningLevelId}).sequenceNum == 2
+        ended.sequenceNum == 2
         duplicate.includes("LEVEL_DUPLICATE")
+        ended.thruDate != null && ended.changeReason == "Setup"
+        successor.dunningLevelId != secondLevel.dunningLevelId
+        successor.description == "Second reminder, please pay"
+        successor.cadenceDays == 14 && successor.daysOverdueFrom == 30 && successor.emailTemplateId == f.emailTemplateId
+        successor.changeReason == "Clearer wording" && successor.createdByUserId == f.users.financeadmin
+        successor.previousLevelId == secondLevel.dunningLevelId
     }
 })
 
@@ -256,7 +301,7 @@ feature("a failed recipient does not stop the others, and sending again sends on
             emailAddress: "billing@second.example",
             contactMechPurposeId: "EmailBilling"
         })
-        const failed = rows("mantle.account.invoice.DunningNotice", {dunningRunId: runId, customerPartyId: second})[0]
+        const failed = noticeRows({dunningRunId: runId, customerPartyId: second})[0]
         svc("update#mantle.account.invoice.DunningNotice", {
             dunningRunId: runId,
             noticeSeqId: failed.noticeSeqId,
@@ -272,7 +317,7 @@ feature("a failed recipient does not stop the others, and sending again sends on
             totalCount: capture.count(),
             last: capture.last(),
             run: one("mantle.account.invoice.DunningRun", {dunningRunId: runId}),
-            notices: rows("mantle.account.invoice.DunningNotice", {dunningRunId: runId})
+            notices: noticeRows({dunningRunId: runId})
         }
     },
     then({refusedDelivery, sent, repeated, firstCount, totalCount, last, run, notices}) {
@@ -299,7 +344,7 @@ feature("an invoice disputed after the preview is left out when the run is sent,
         const invoiceId = overdue(third, "60", 6)
         login(f.users.ar)
         const preview = collections("preview#Dunning", {organizationPartyId: f.org})
-        const notices = rows("mantle.account.invoice.DunningNotice", {dunningRunId: preview.dunningRunId})
+        const notices = noticeRows({dunningRunId: preview.dunningRunId})
         collections("record#Activity", {
             organizationPartyId: f.org,
             customerPartyId: third,
@@ -309,7 +354,7 @@ feature("an invoice disputed after the preview is left out when the run is sent,
         })
         capture.clear()
         const sent = collections("send#Dunning", {dunningRunId: preview.dunningRunId, operationKey: "dunning-disputed"})
-        const notice = rows("mantle.account.invoice.DunningNotice", {
+        const notice = noticeRows({
             dunningRunId: preview.dunningRunId,
             customerPartyId: third
         })[0]
@@ -342,7 +387,7 @@ feature("an instalment past due is reminded for its portion, and the credit chec
             svc("create#mantle.account.invoice.InvoiceDueSchedule", {invoiceId, scheduleSeqId, dueDate: day(offset), amount: 100})
         login(f.users.ar)
         const preview = collections("preview#Dunning", {organizationPartyId: f.org})
-        const notice = rows("mantle.account.invoice.DunningNotice", {
+        const notice = noticeRows({
             dunningRunId: preview.dunningRunId,
             customerPartyId: fourth
         })[0]
@@ -375,7 +420,7 @@ feature("a reminder sent by one organization does not keep another's reminder to
         const invoiceId = overdue(f.customer, "45", 4, other)
         login(other.users.ar)
         const preview = collections("preview#Dunning", {organizationPartyId: other.org})
-        return {notices: rows("mantle.account.invoice.DunningNotice", {dunningRunId: preview.dunningRunId}), invoiceId}
+        return {notices: noticeRows({dunningRunId: preview.dunningRunId}), invoiceId}
     },
     then({notices, invoiceId}) {
         notices.some(row => row.customerPartyId == f.customer && row.statusId == "DntPending" && row.invoiceIds == invoiceId)
@@ -387,7 +432,7 @@ feature("a notice left sending is settled by AR as failed or sent with a note; a
     when() {
         // the instalment's notice, its email's outcome unknown (as after an exception during the email call)
         const fourth = prefix + "_FOURTH"
-        const notice = rows("mantle.account.invoice.DunningNotice", {customerPartyId: fourth})[0]
+        const notice = noticeRows({customerPartyId: fourth})[0]
         const key = {dunningRunId: notice.dunningRunId, noticeSeqId: notice.noticeSeqId}
         const resolve = "mantle.account.CollectionServices.resolve#DunningNotice"
         const sending = () => {
@@ -436,6 +481,7 @@ feature("a reminder from an organization with no billing email is not sent, and 
         const fourth = prefix + "_NOSENDER"
         customer(fourth, "ap@fourth.example")
         overdue(fourth, "70", 6)
+        const disputed = overdue(fourth, "30", 6)
         // the organization's billing email, which a reminder is sent from, ended for this run
         login("john.doe")
         const billing = rows("mantle.party.contact.PartyContactMech", {partyId: f.org, contactMechPurposeId: "EmailBilling"})
@@ -446,17 +492,22 @@ feature("a reminder from an organization with no billing email is not sent, and 
         try {
             login(f.users.ar)
             const preview = collections("preview#Dunning", {organizationPartyId: f.org})
+            // one of its invoices disputed after the preview: a notice that cannot be sent keeps naming both
+            login("john.doe")
+            svc("update#mantle.account.invoice.Invoice", {invoiceId: disputed, disputedDate: ec.user.nowTimestamp})
+            login(f.users.ar)
             capture.clear()
             sent = collections("send#Dunning", {dunningRunId: preview.dunningRunId, operationKey: "dunning-no-sender"})
-            notice = rows("mantle.account.invoice.DunningNotice", {dunningRunId: preview.dunningRunId, customerPartyId: fourth})[0]
+            notice = noticeRows({dunningRunId: preview.dunningRunId, customerPartyId: fourth})[0]
         } finally {
             login("john.doe")
             for (const row of billing) svc("update#mantle.party.contact.PartyContactMech", {partyContactMechId: row.partyContactMechId, thruDate: null})
         }
-        return {sent, notice, count: capture.count(), billing: billing.length}
+        return {sent, notice, count: capture.count(), billing: billing.length, disputed}
     },
-    then({sent, notice, count, billing}) {
+    then({sent, notice, count, billing, disputed}) {
         billing > 0
+        notice.invoiceIds.split(",").length == 2 && notice.invoiceIds.includes(disputed)
         sent.results.some(row => row.reasonCode == "SENDER_REQUIRED")
         notice.statusId == "DntFailed" && notice.errorMessage.startsWith("SENDER_REQUIRED")
         count == 0

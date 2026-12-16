@@ -199,7 +199,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingReports.js').execute('attentionCounts', context))</script></actions>
     </service>
     <service verb="run" noun="MarketingAggregation" allow-remote="false" authenticate="anonymous-all" operation="marketing.report.aggregation.run">
-        <description>The reporting job (design §15.3): each campaign not closed, or closed in the last 30 days, the stalest first (at most 500 a run), has numSent (its sends' accepted promotional deliveries) and qualifiedLeadCount (its leads Sales qualified) recomputed whole with their time, each in a transaction of its own; one that fails is logged and the rest go on; the watermark aggregation keeps the run. Runs as the system.</description>
+        <description>The reporting job (design §15.3): each campaign not closed, or closed in the last 30 days, the never computed and then the stalest first (at most 500 a run), has its MarketingCampaignSummary (sentCount, its sends' accepted promotional deliveries, and qualifiedLeadCount, its leads Sales qualified) recomputed whole with their time, the campaign row untouched, each in a transaction of its own; one that fails is logged and the rest go on; the watermark aggregation keeps the run. Runs as the system.</description>
         <in-parameters>
             <parameter name="maxCampaigns" type="Integer"/>
         </in-parameters>

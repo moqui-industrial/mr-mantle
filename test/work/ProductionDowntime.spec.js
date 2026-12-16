@@ -3,7 +3,8 @@
 // maintenance Request; the fault records one outage of the robot, and a second fault on it links the same outage; closing
 // the stop leaves the request, the maintenance and the outage open and starts no timer; a no-material stop records no outage
 // and suggests no maintenance; a supervisor's correction keeps the original interval and reporter; a stop longer than its
-// reason's approval threshold waits for a supervisor's approval. Each refusal is checked
+// reason's approval threshold waits for a supervisor's approval (an approval of the one model, kind WakDowntime, which the
+// reporter does not decide unless the production policy allows self-approval). Each refusal is checked
 // on parameters that pass for a user who may. The users are in spec-local groups.
 const P = "mantle.work.ProductionServices."
 const DOWNTIME = "mantle.work.production.ProductionDowntime",
@@ -73,6 +74,22 @@ const store = (username, parameters) =>
 const open = (username, parameters) => store(username, Object.assign({action: "open", facilityId: line}, parameters))
 const answer = out => out.result || {}
 const downtime = productionDowntimeId => one(DOWNTIME, {productionDowntimeId})
+// a stop's latest approval (kind WakDowntime) and its decisions
+function approvalOf(productionDowntimeId) {
+    const approval = Array.from(
+        find("mantle.approval.Approval", {
+            approvalKindEnumId: "WakDowntime",
+            recordEntityName: DOWNTIME,
+            recordId: productionDowntimeId || "_NA_"
+        })
+            .orderBy("-requestedDate")
+            .list()
+    )[0]
+    const decisions = approval
+        ? Array.from(find("mantle.approval.ApprovalDecision", {approvalId: approval.approvalId}).orderBy("decisionDate").list())
+        : []
+    return {approval: approval || null, decisions}
+}
 
 spec({
     setupSpec() {
@@ -85,6 +102,7 @@ spec({
         }
         user("PDT_OPERATOR", ["PRODUCTION_OPERATE"])
         user("PDT_SUPERVISOR", ["PRODUCTION_SUPERVISE", "PRODUCTION_VIEW"])
+        user("PDT_SUPERVISOR2", ["PRODUCTION_SUPERVISE", "PRODUCTION_VIEW"])
         user("PDT_READER", ["PRODUCTION_VIEW"])
         user("PDT_OUTSIDER", ["PRODUCTION_OPERATE", "PRODUCTION_VIEW"], other)
         call("create#mantle.facility.Facility", {
@@ -375,7 +393,8 @@ feature("a stop longer than its reason's approval threshold waits for a supervis
         const waiting = run("pdt_supervisor", P + "find#ProductionDowntime", {facilityId: line, needsApproval: true})
         const operator = store("pdt_operator", approval)
         const approved = answer(store("pdt_supervisor", approval))
-        const twice = store("pdt_supervisor", Object.assign({}, approval, {expectedRevision: 3}))
+        // an approval is not a change of the stop: its revision stays
+        const twice = store("pdt_supervisor", approval)
         const none = store("pdt_supervisor", {
             action: "approve",
             productionDowntimeId: short.productionDowntimeId,
@@ -393,10 +412,28 @@ feature("a stop longer than its reason's approval threshold waits for a supervis
             twice: twice.error,
             none: none.error,
             listed: listed.downtimeList[0],
-            row: downtime(long.productionDowntimeId)
+            row: downtime(long.productionDowntimeId),
+            approvalBefore: openList.downtimeList[0].approvalId,
+            longApproval: approvalOf(long.productionDowntimeId),
+            shortApproval: approvalOf(short.productionDowntimeId)
         }
     },
-    then({long, opened, closed, short, waiting, operator, approved, twice, none, listed, row}) {
+    then({
+        long,
+        opened,
+        closed,
+        short,
+        waiting,
+        operator,
+        approved,
+        twice,
+        none,
+        listed,
+        row,
+        approvalBefore,
+        longApproval,
+        shortApproval
+    }) {
         long.approvalRequired == false
         opened.canApprove == false
         closed.approvalRequired == true
@@ -408,10 +445,48 @@ feature("a stop longer than its reason's approval threshold waits for a supervis
         approved.approvalRequired == false
         twice.includes("DOWNTIME_APPROVED")
         none.includes("APPROVAL_NOT_REQUIRED")
-        row.approvedByUserId == "PDT_SUPERVISOR"
         row.reportedByUserId == "PDT_OPERATOR"
+        Number(row.revision) == 2
+        // asked when it ended, for its reporter; decided by the supervisor; none for a stop under the threshold
+        approvalBefore == null
+        longApproval.approval.statusId == "ApvApproved"
+        longApproval.approval.requestedByUserId == "PDT_OPERATOR"
+        longApproval.decisions.length == 1
+        longApproval.decisions[0].decidedByUserId == "PDT_SUPERVISOR"
+        shortApproval.approval == null
         listed.approvalText == "Approved by PDT_SUPERVISOR"
         listed.canApprove == false
+    }
+})
+
+feature("a supervisor's own long stop is another supervisor's to approve, unless the policy allows self-approval", {
+    when() {
+        const own = answer(open("pdt_supervisor", {reasonCode: "PDT_JAM", fromDate: minutesAgo(50), thruDate: minutesAgo(10)}))
+        const approval = {action: "approve", productionDowntimeId: own.productionDowntimeId, expectedRevision: 1}
+        const ownDecision = store("pdt_supervisor", approval)
+        const other = answer(store("pdt_supervisor2", approval))
+        // with allowSelfApproval Y the reporter approves their own, recorded as a self-approval
+        const productionPolicyId = call("create#mantle.work.production.ProductionPolicy", {
+            organizationPartyId: org,
+            fromDate: since,
+            allowSelfApproval: "Y"
+        }).productionPolicyId
+        const allowed = answer(
+            open("pdt_supervisor", {reasonCode: "PDT_JAM", fromDate: minutesAgo(50), thruDate: minutesAgo(10)})
+        )
+        const self = answer(
+            store("pdt_supervisor", {action: "approve", productionDowntimeId: allowed.productionDowntimeId, expectedRevision: 1})
+        )
+        call("update#mantle.work.production.ProductionPolicy", {productionPolicyId, thruDate: ec.user.nowTimestamp})
+        return {own, ownDecision, other, self, selfApproval: approvalOf(allowed.productionDowntimeId)}
+    },
+    then({own, ownDecision, other, self, selfApproval}) {
+        own.approvalRequired == true
+        ownDecision.error.includes("SELF_APPROVAL_DENIED")
+        other.resultCode == "APPROVED"
+        self.resultCode == "APPROVED"
+        selfApproval.decisions[0].decidedByUserId == "PDT_SUPERVISOR"
+        selfApproval.decisions[0].isSelfApproved == "Y"
     }
 })
 

@@ -19,7 +19,8 @@ along with this software (see the LICENSE.md file). If not, see
             with no end of its own it ends where the next dated rate starts. The same rate stored again answers
             alreadyStored. Refuses a user without finance administration, a unit that is not a currency, the same
             currency twice, a factor that is not positive, a missing start or source, an end not after the start,
-            another rate starting at the same time and an end past the next rate's start.</description>
+            another rate starting at the same time and an end past the next rate's start. The factor is kept at 12 places,
+            rounded half up.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="uomId"/>
@@ -42,7 +43,12 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="changeReason" from="policy.reason(context)"/>
             <script>policy.currency(uomId)</script>
             <script>policy.currency(toUomId)</script>
-            <set field="factorPositive" from="conversionFactor != null &amp;&amp; toDecimal(conversionFactor).compare(0) &gt; 0"/>
+            <!-- a rate is kept at the 12 places of its number-rate field (NUMERIC(28,12)), rounded half up, so what is stored is
+                what a posting reads back; one that rounds to zero is not positive -->
+            <if condition="conversionFactor != null">
+                <set field="conversionFactor" from="toDecimal(conversionFactor).setScale(12, 'HALF_UP')"/>
+            </if>
+            <set field="factorPositive" from="conversionFactor != null &amp;&amp; conversionFactor.compare(0) &gt; 0"/>
             <set field="startValid" from="Number.isFinite(policy.ms(fromDate))"/>
             <if condition="uomId === toUomId || !factorPositive || !startValid || !String(rateSource || '').trim()">
                 <return error="true" message="Choose distinct currencies, a positive factor, an effective date and source"/>
@@ -183,7 +189,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========== Provider rates (AC-16): proposed by refresh#Rates, active once a finance user accepts them ========== -->
     <service verb="define" noun="RateProvider" type="interface">
         <description>An exchange rate provider: the rates of one currency (fromUomId) in others, for one day. Named by an
-            ExchangeRateProvider enumeration's enumCode, which PartyAcctgPreference.rateProviderServiceName holds.</description>
+            ExchangeRateProvider enumeration's enumCode, which AccountingPolicy.rateProviderServiceName holds.</description>
         <in-parameters>
             <parameter name="sourceText" allow-html="any"><description>The provider's file, already fetched (an upload
                 where the server has no outbound access); without it the provider fetches its own.</description></parameter>

@@ -70,7 +70,7 @@
         request#WorkProcessApproval asks. Commons' approvals inbox shows it first; approve#NotificationMessage and
         refuse#NotificationMessage call ProcessServices approve#WorkProcess and refuse#WorkProcess as the user deciding, which
         check their own permission and scope (a notice is no authority). The message holds workEffortId, workEffortName,
-        workEffortApprovalId and organizationName; no cost. Registered for Admin's Topics (impl-maintenance F52). -->
+        approvalId (its approval, kind WakProcedure) and organizationName; no cost. Registered for Admin's Topics (impl-maintenance F52). -->
     <moqui.security.user.NotificationTopic topic="WorkProcessApproval" inboxEnumId="NinNotifications" description="Maintenance procedure to approve"
             typeString="info" showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             approveServiceName="mantle.work.ProcessServices.approve#WorkProcess"

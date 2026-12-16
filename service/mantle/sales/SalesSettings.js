@@ -952,9 +952,7 @@ const readinessChecks = [
         checkKey: "sales.commercialRevision",
         title: "Commercial revision",
         run: organizationPartyId => {
-            const found =
-                call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference || null
-            if (found?.salesCommercialRevisionOnly !== "Y")
+            if (!approvals().switchOn(organizationPartyId, "salesCommercialRevisionOnly"))
                 return {
                     state: "warning",
                     reasonCode: "COMMERCIAL_REVISION_OFF",
@@ -1048,7 +1046,8 @@ readinessChecks.push(
         title: "Approval rules",
         run: organizationPartyId => {
             const policy = approvals().policyOf(organizationPartyId)
-            const ruleCount = find("mantle.sales.policy.SalesApprovalPolicy", {organizationPartyId})
+            const ruleCount = find("mantle.approval.ApprovalPolicy", {organizationPartyId})
+                .condition("approvalKindEnumId", "in", ["SapQuote", "SapOrder"])
                 .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
                 .count()
             if (policy?.orderApprovalRequired === "Y" && !ruleCount)

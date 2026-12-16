@@ -370,7 +370,7 @@ weekHours = {}
                         if (row) {
                             allocation = row.getMap()
                             const open = row.statusId === 'WealRequested' || row.statusId === 'WealAllocated'
-                            const mine = row.requestedByUserId === ec.user.userId
+                            const mine = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js').allocationApproval(row.workEffortAllocationId).requestedByUserId === ec.user.userId
                             canChange = open && (isApprover || (row.statusId === 'WealRequested' && mine && canRequest))
                             canCancel = canChange
                         }
@@ -391,8 +391,10 @@ weekHours = {}
     <service verb="create" noun="Allocation">
         <description>An allocation of a person (partyId) or a placeholder (no partyId: roleTypeId or skillTypeEnumId to staff) on a
             project or a work item of it (workEffortId), from fromDate to thruDate (days), at hoursPerWeek (above 0, at most 168) or
-            allocationPercent (above 0, at most 100). By a manager of the project it is Requested, and the approvers get
-            AllocationRequest; by an approver it is Allocated at once unless request is true. A person allocated is added to the
+            allocationPercent (above 0, at most 100). It is Requested, its approval asked (the one approval model, kind
+            WakAllocation, by the caller), and the approvers get AllocationRequest; one who approves allocations is never the approver
+            of their own request, so theirs is Allocated at once only where a rule of the organization allows self-approval (and
+            request is not true). A person allocated is added to the
             project in roleTypeId when not on it (each on its own: a failure is logged).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
@@ -424,16 +426,30 @@ weekHours = {}
                 roleTypeId: roleTypeId || null, skillTypeEnumId: skillTypeEnumId || null, fromDate: fromDate, thruDate: thruDate,
                 hoursPerWeek: hoursPerWeek, allocationPercent: allocationPercent}).call() || {}
             if (ec.message.hasError()) return
-            statusId = access.canApprove && !request ? 'WealAllocated' : 'WealRequested'
-            const now = ec.user.nowTimestamp
+            statusId = 'WealRequested'
+            const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
                 workEffortAllocationId = ec.service.sync().name('create#mantle.work.effort.WorkEffortAllocation').parameters({workEffortId: workEffortId,
                     rootWorkEffortId: root, partyId: partyId || null, roleTypeId: roleTypeId || null, emplPositionClassId: emplPositionClassId || null,
                     skillTypeEnumId: skillTypeEnumId || null, fromDate: checked.fromDay, thruDate: checked.thruDay,
                     hoursPerWeek: checked.allocationPercent != null ? null : checked.hoursPerWeek, allocationPercent: checked.allocationPercent,
-                    statusId: statusId, requestedByUserId: ec.user.userId, requestedDate: now, reviewedByUserId: statusId === 'WealAllocated' ? ec.user.userId : null,
-                    reviewedDate: statusId === 'WealAllocated' ? now : null, comments: comments || null}).call()?.workEffortAllocationId
+                    statusId: statusId, comments: comments || null}).call()?.workEffortAllocationId
+                if (ec.message.hasError() || !workEffortAllocationId) return
+                // its approval (the one approval model, kind WakAllocation): asked by the caller; an approver who asks allocates at once
+                // only where a rule of the organization allows self-approval (the engine refuses its requester otherwise), else it
+                // waits for another approver
+                approvals.ask('WakAllocation', workEffortAllocationId, comments || null)
+                if (access.canApprove && !request) {
+                    let decided = null
+                    try { decided = approvals.decide('WakAllocation', workEffortAllocationId, 'approve') }
+                    catch (error) { if (!error?.moquiRefusal) throw error }
+                    if (decided?.complete) {
+                        statusId = 'WealAllocated'
+                        ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters({workEffortAllocationId: workEffortAllocationId,
+                            statusId: statusId}).call()
+                    }
+                }
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
             if (ec.message.hasError() || !workEffortAllocationId) return
             if (partyId) ec.service.sync().name('mantle.work.ResourceServices.add#AllocationMember').parameters({workEffortAllocationId: workEffortAllocationId}).call()
@@ -531,7 +547,8 @@ weekHours = {}
     <service verb="update" noun="Allocation">
         <description>Changes an allocation's days, hours a week or percent, role, skill and comments (a value not given is kept;
             hoursPerWeek replaces a percent and allocationPercent hours). By an approver, or by its requester while it is
-            requested. A drag on the team planner calls it.</description>
+            requested. A drag on the team planner calls it. Who changes it is a contributor of its approval (WakAllocation): an
+            approver who changes a request does not approve it unless a rule of the organization allows self-approval.</description>
         <in-parameters>
             <parameter name="workEffortAllocationId" required="true"/>
             <parameter name="fromDate"/>
@@ -561,16 +578,22 @@ weekHours = {}
             if (skillTypeEnumId != null) fields.skillTypeEnumId = skillTypeEnumId || null
             if (comments != null) fields.comments = comments || null
             const wasDisabled = ec.artifactExecution.disableAuthz()
-            try { ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters(fields).call() }
-            finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
+            // a request waiting is asked of its new terms; who changed them wrote it, and does not approve it (its ApprovalContributor)
+            try {
+                const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
+                approvals.keepAllocationWaiting(workEffortAllocationId, () => ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters(fields).call())
+                if (!ec.message.hasError()) approvals.contribute('mantle.work.effort.WorkEffortAllocation', workEffortAllocationId)
+            } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
             if (!ec.message.hasError()) message = ec.l10n.localize('Allocation changed')
         ]]></script></actions>
     </service>
 
     <service verb="staff" noun="Allocation">
-        <description>Names the person of a placeholder (or another person for an allocation still requested): by an approver, who
-            allocates it too unless approve is false; by the requester of one still requested, who leaves it requested for the
-            approvers. The person is added to the project in the allocation's role when not on it.</description>
+        <description>Names the person of a placeholder (or another person for an allocation still requested), by an approver or by
+            the requester of one still requested. Who names the person wrote the allocation (a contributor of its approval, kind
+            WakAllocation), so it stays requested for another approver unless a rule of the organization allows self-approval, when
+            an approver allocates it too (unless approve is false). The person is added to the project in the allocation's role when
+            not on it.</description>
         <in-parameters>
             <parameter name="workEffortAllocationId" required="true"/>
             <parameter name="partyId" required="true"/>
@@ -587,14 +610,26 @@ weekHours = {}
             if (!ec.entity.find('mantle.party.Person').condition('partyId', partyId).disableAuthz().one()) {
                 ec.message.addError(ec.resource.expand('${partyId} is not a person', '', {partyId})); return }
             statusId = current.statusId
-            const fields = {workEffortAllocationId: workEffortAllocationId, partyId: partyId}
-            if (access.canApprove && approve && current.statusId === 'WealRequested') {
-                statusId = 'WealAllocated'
-                Object.assign(fields, {statusId: statusId, reviewedByUserId: ec.user.userId, reviewedDate: ec.user.nowTimestamp})
-            }
+            const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
             const wasDisabled = ec.artifactExecution.disableAuthz()
-            try { ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters(fields).call() }
-            finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
+            try {
+                // the person named, the request waiting asked of them; then an approver's decision of it (never of their own request,
+                // unless a rule of the organization allows it: the allocation then stays requested for another approver)
+                approvals.keepAllocationWaiting(workEffortAllocationId, () => ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation')
+                        .parameters({workEffortAllocationId: workEffortAllocationId, partyId: partyId}).call())
+                // who named the person wrote the allocation, and does not approve it (its ApprovalContributor)
+                if (!ec.message.hasError()) approvals.contribute('mantle.work.effort.WorkEffortAllocation', workEffortAllocationId)
+                if (!ec.message.hasError() && access.canApprove && approve && current.statusId === 'WealRequested') {
+                    let decided = null
+                    try { decided = approvals.decide('WakAllocation', workEffortAllocationId, 'approve') }
+                    catch (error) { if (!error?.moquiRefusal) throw error }
+                    if (decided?.complete) {
+                        statusId = 'WealAllocated'
+                        ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters({workEffortAllocationId: workEffortAllocationId,
+                            statusId: statusId}).call()
+                    }
+                }
+            } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
             if (ec.message.hasError()) return
             ec.service.sync().name('mantle.work.ResourceServices.add#AllocationMember').parameters({workEffortAllocationId: workEffortAllocationId}).call()
             if (statusId === 'WealAllocated' && current.statusId === 'WealRequested') ec.service.sync().name('mantle.work.ResourceServices.notify#Allocation')
@@ -607,8 +642,9 @@ weekHours = {}
     </service>
 
     <service verb="approve" noun="Allocation">
-        <description>Allocates a requested allocation (an approver); its requester and person get AllocationDecision, and its
-            approval notices are marked decided.</description>
+        <description>Allocates a requested allocation (an approver, never the one who asked unless a rule of the organization allows
+            it: the decision of its approval, kind WakAllocation); its requester and person get AllocationDecision, and its approval
+            notices are marked decided.</description>
         <in-parameters><parameter name="workEffortAllocationId" required="true"/></in-parameters>
         <out-parameters><parameter name="message"/></out-parameters>
         <actions><script><![CDATA[
@@ -618,8 +654,16 @@ weekHours = {}
             if (access.allocation.statusId !== 'WealRequested') { ec.message.addError(ec.l10n.localize('Only a requested allocation is approved')); return }
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
+                // the decision of its approval (WakAllocation): never by the one who asked unless a rule of the organization allows it
+                let decided
+                try { decided = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js').decide('WakAllocation', workEffortAllocationId, 'approve') }
+                catch (error) {
+                    if (!error?.moquiRefusal) throw error
+                    ec.message.addError(String(error.message).replace(/^[A-Z][A-Z0-9_]+: /, '')); return
+                }
+                if (!decided.complete) { message = ec.l10n.localize('Approved: another approval is still needed'); return }
                 ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters({workEffortAllocationId: workEffortAllocationId,
-                    statusId: 'WealAllocated', reviewedByUserId: ec.user.userId, reviewedDate: ec.user.nowTimestamp}).call()
+                    statusId: 'WealAllocated'}).call()
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
             if (ec.message.hasError()) return
             ec.service.sync().name('mantle.work.ResourceServices.add#AllocationMember').parameters({workEffortAllocationId: workEffortAllocationId}).call()
@@ -645,8 +689,14 @@ weekHours = {}
             if (access.allocation.statusId !== 'WealRequested') { ec.message.addError(L('Only a requested allocation is rejected')); return }
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
+                // the refusal of its approval (WakAllocation), with the reason
+                try { ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js').decide('WakAllocation', workEffortAllocationId, 'refuse', text) }
+                catch (error) {
+                    if (!error?.moquiRefusal) throw error
+                    ec.message.addError(String(error.message).replace(/^[A-Z][A-Z0-9_]+: /, '')); return
+                }
                 ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters({workEffortAllocationId: workEffortAllocationId,
-                    statusId: 'WealRejected', reviewedByUserId: ec.user.userId, reviewedDate: ec.user.nowTimestamp, reviewComments: text}).call()
+                    statusId: 'WealRejected'}).call()
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
             if (ec.message.hasError()) return
             ec.service.sync().name('mantle.work.ResourceServices.notify#Allocation').parameters({workEffortAllocationId: workEffortAllocationId, change: 'rejected',
@@ -666,6 +716,8 @@ weekHours = {}
             try {
                 ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters({workEffortAllocationId: workEffortAllocationId,
                     statusId: 'WealCancelled'}).call()
+                // a request waiting is withdrawn with it
+                ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js').withdraw('WakAllocation', workEffortAllocationId, ec.l10n.localize('The allocation was cancelled'))
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
             if (ec.message.hasError()) return
             ec.service.sync().name('mantle.work.ResourceServices.notify#Allocation').parameters({workEffortAllocationId: workEffortAllocationId, change: 'cancelled'}).call()
@@ -732,7 +784,9 @@ userIdList = []
                 const whoText = row.partyId ? nameOf(row.partyId) : ec.resource.expand('a ${role} to staff', '', {role: [roleText, skillText ? '(' + skillText + ')' : ''].filter((part) => part).join(' ') || L('person')})
                 const project = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', row.rootWorkEffortId).one()
                 const day = (value) => value ? ec.l10n.format(ec.l10n.parseTimestamp(dayOf(value) + ' 12:00:00.000', 'yyyy-MM-dd HH:mm:ss.SSS'), 'MMM d, yyyy') : ''
-                const requester = row.requestedByUserId ? ec.entity.find('moqui.security.UserAccount').condition('userId', row.requestedByUserId).one() : null
+                // who asked for it: its approval's requester (the one approval model, kind WakAllocation)
+                const requestedByUserId = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js').allocationApproval(workEffortAllocationId).requestedByUserId
+                const requester = requestedByUserId ? ec.entity.find('moqui.security.UserAccount').condition('userId', requestedByUserId).one() : null
                 const message = {workEffortAllocationId: workEffortAllocationId, rootWorkEffortId: row.rootWorkEffortId, projectName: project?.workEffortName || row.rootWorkEffortId,
                     partyId: row.partyId || null, whoText: whoText, hoursText: row.allocationPercent != null ? ec.l10n.format(row.allocationPercent, '#,##0.#') + ' %'
                         : ec.l10n.format(row.hoursPerWeek, '#,##0.##') + ' h', periodText: day(row.fromDate) + ' – ' + day(row.thruDate),
@@ -750,7 +804,7 @@ userIdList = []
                     // and only those who see the project (impl-projects.md F85): ADMIN, a current party of it, or a user of one of the
                     // organizations whose All users or General project it is (get#VisibleProjectInfo's rule); never a client contact
                     const accounts = userIds.length ? Array.from(ec.entity.find('moqui.security.UserAccount').condition('userId', 'in', userIds).limit(200).list())
-                            .filter((account) => account.disabled !== 'Y' && account.userId !== ec.user.userId && account.userId !== row.requestedByUserId) : []
+                            .filter((account) => account.disabled !== 'Y' && account.userId !== ec.user.userId && account.userId !== requestedByUserId) : []
                     const adminIds = accounts.length ? new Set(Array.from(ec.entity.find('moqui.security.UserGroupMember').condition('userGroupId', 'ADMIN')
                             .condition('userId', 'in', accounts.map((account) => account.userId)).conditionDate('fromDate', 'thruDate', null).list())
                             .map((one) => one.userId)) : new Set()
@@ -777,7 +831,7 @@ userIdList = []
                 } else {
                     topic = 'AllocationDecision'
                     const ids = new Set()
-                    if (row.requestedByUserId) ids.add(row.requestedByUserId)
+                    if (requestedByUserId) ids.add(requestedByUserId)
                     if (row.partyId) for (const account of ec.entity.find('moqui.security.UserAccount').condition('partyId', row.partyId).list()) ids.add(account.userId)
                     ids.delete(ec.user.userId)
                     userIds = Array.from(ids)
@@ -838,10 +892,14 @@ rowList = []; counts = {}
             if (fromDate) base.push(cf.makeCondition('thruDate', 'greater-equals', dayOf(fromDate)))
             if (thruDate) base.push(cf.makeCondition('fromDate', 'less-equals', dayOf(thruDate)))
             const open = ['WealRequested', 'WealAllocated']
+            // the allocations the user asked for (their approvals' requester, kind WakAllocation)
+            const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
+            const requestedIds = approvals.allocationsRequestedBy(ec.user.userId)
             const listConditions = {
                 requested: [cf.makeCondition('statusId', 'equals', 'WealRequested')],
                 unstaffed: [cf.makeCondition('partyId', 'is-null', null), cf.makeCondition('statusId', 'in', open)],
-                mine: [cf.makeCondition([cf.makeCondition('partyId', 'equals', me || '_NA_'), cf.makeCondition('requestedByUserId', 'equals', ec.user.userId || '_NA_')], 'or')],
+                mine: [cf.makeCondition([cf.makeCondition('partyId', 'equals', me || '_NA_'), cf.makeCondition('workEffortAllocationId', 'in',
+                    requestedIds.length ? requestedIds : ['_NA_'])], 'or')],
                 allocated: [cf.makeCondition('statusId', 'equals', 'WealAllocated')],
                 all: []
             }
@@ -855,6 +913,7 @@ rowList = []; counts = {}
                 }
                 if (withCounts) for (const key of Object.keys(listConditions)) counts[key] = find(listConditions[key]).count()
                 const rows = Array.from(find(listConditions[theList]).orderBy('fromDate').orderBy('rootWorkEffortId').limit(Number(limit) || 500).list())
+                const asked = approvals.allocationApprovals(rows.map((row) => row.workEffortAllocationId))
                 const cache = {}
                 const cached = (kind, id, read) => { const key = kind + '|' + id; if (!(key in cache)) cache[key] = id ? read(id) : null; return cache[key] }
                 const nameOf = (id) => cached('party', id, (partyId) => {
@@ -872,7 +931,9 @@ rowList = []; counts = {}
                     const item = row.workEffortId && row.workEffortId !== row.rootWorkEffortId ? projectOf(row.workEffortId) : null
                     const isOpen = open.includes(row.statusId)
                     const manages = all || managed.includes(row.rootWorkEffortId)
-                    const entry = row.getMap()
+                    const approval = asked[row.workEffortAllocationId] || {}
+                    const entry = Object.assign(row.getMap(), {requestedByUserId: approval.requestedByUserId || null, requestedDate: approval.requestedDate || null,
+                        reviewedByUserId: approval.reviewedByUserId || null, reviewedDate: approval.reviewedDate || null, reviewComments: approval.reviewComments || null})
                     rowList.push(Object.assign(entry, {fromDay: dayOf(row.fromDate), thruDay: dayOf(row.thruDate),
                         fromText: dayText(row.fromDate), thruText: dayText(row.thruDate), projectName: project?.workEffortName || row.rootWorkEffortId,
                         itemName: item ? item.workEffortName : null, personName: row.partyId ? nameOf(row.partyId) : null, isPlaceholder: !row.partyId,
@@ -880,9 +941,9 @@ rowList = []; counts = {}
                         statusLabel: statusText(row.statusId), hoursPerWeek: row.hoursPerWeek != null ? Number(String(row.hoursPerWeek)) : null,
                         allocationPercent: row.allocationPercent != null ? Number(String(row.allocationPercent)) : null,
                         hoursText: row.allocationPercent != null ? ec.l10n.format(row.allocationPercent, '#,##0.#') + ' %' : ec.l10n.format(row.hoursPerWeek, '#,##0.##') + ' h',
-                        requestedByName: row.requestedByUserId ? userName(row.requestedByUserId) : '', reviewedByName: row.reviewedByUserId ? userName(row.reviewedByUserId) : '',
-                        canApprove: isApprover && row.statusId === 'WealRequested',
-                        canChange: isOpen && (isApprover || (row.statusId === 'WealRequested' && row.requestedByUserId === ec.user.userId && manages))}))
+                        requestedByName: entry.requestedByUserId ? userName(entry.requestedByUserId) : '', reviewedByName: entry.reviewedByUserId ? userName(entry.reviewedByUserId) : '',
+                        canApprove: isApprover && row.statusId === 'WealRequested' && entry.requestedByUserId !== ec.user.userId,
+                        canChange: isOpen && (isApprover || (row.statusId === 'WealRequested' && entry.requestedByUserId === ec.user.userId && manages))}))
                 }
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
         ]]></script></actions>
@@ -1032,6 +1093,8 @@ const L = (text) => ec.l10n.localize(text)
                 const weekHoursOf = (row, capacity) => ec.service.sync().name('mantle.work.ResourceServices.get#AllocationWeeks').parameters({allocation: row.getMap ? row.getMap() : row,
                     capacity: capacity}).call()?.weekHours || {}
                 const usedProjects = new Set()
+                // who asked for each allocation (its approval's requester, kind WakAllocation)
+                const askedBy = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js').allocationApprovals(allocRows.map((row) => row.workEffortAllocationId))
                 const allocEntry = (row, capacity) => {
                     const shown = sees(row.rootWorkEffortId)
                     if (shown) usedProjects.add(row.rootWorkEffortId)
@@ -1042,7 +1105,7 @@ const L = (text) => ec.l10n.localize(text)
                         skillTypeEnumId: row.skillTypeEnumId || null, skillText: enumText(row.skillTypeEnumId), fromDay: dayOf(row.fromDate),
                         thruDay: dayOf(row.thruDate), hoursPerWeek: row.hoursPerWeek != null ? Number(String(row.hoursPerWeek)) : null,
                         allocationPercent: row.allocationPercent != null ? Number(String(row.allocationPercent)) : null, statusId: row.statusId,
-                        requestedByUserId: row.requestedByUserId || null, comments: row.comments || '', weekHours: weekHoursOf(row, capacity), hidden: false}
+                        requestedByUserId: askedBy[row.workEffortAllocationId]?.requestedByUserId || null, comments: row.comments || '', weekHours: weekHoursOf(row, capacity), hidden: false}
                         : {hidden: true, rootWorkEffortId: null, projectName: L('Other projects'), statusId: row.statusId, fromDay: dayOf(row.fromDate),
                             thruDay: dayOf(row.thruDate), weekHours: weekHoursOf(row, capacity)}
                 }

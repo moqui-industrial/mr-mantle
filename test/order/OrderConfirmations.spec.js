@@ -195,10 +195,11 @@ spec({
         })
         salesOrder(prefix + "_SO_STORE", true, prefix + "_STORE")
         // the other organization stores its confirmations at placement (orderConfirmationOnPlace); the spec's own is off
-        call("create#mantle.ledger.config.PartyAcctgPreference", {
+        call("create#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: otherOrg, baseCurrencyUomId: "USD"})
+        call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
             organizationPartyId: otherOrg,
-            baseCurrencyUomId: "USD",
-            orderConfirmationOnPlace: "Y"
+            settings: {orderConfirmationOnPlace: "Y"},
+            changeReason: "Spec confirmations"
         })
         salesOrder(prefix + "_SO_AUTO", false, null, otherOrg)
         call("create#mantle.order.OrderItem", Object.assign({orderId: prefix + "_SO_STORE", orderItemSeqId: "03"}, added))

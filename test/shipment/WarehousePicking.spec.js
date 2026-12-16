@@ -247,7 +247,7 @@ feature("a picker picks one line into the cart and short-picks another: Short, a
             shipmentItemSourceId: state.lineB, quantityShort: 1, locationSeqId: "PICK2"})
         const overShort = run("wpk_picker", T + "record#ShortPick", {operationKey: key(), shipmentId,
             shipmentItemSourceId: state.lineB, quantityShort: 2, locationSeqId: "PICK2", reasonEnumId: "SprFewer"})
-        const recount = short.result ? one("mantle.product.asset.PhysicalInventory",
+        const recount = short.result ? one("mantle.product.asset.PhysicalInventoryAndCount",
             {physicalInventoryId: short.result.physicalInventoryId}) : null
         state.cartAsset = rows("mantle.product.asset.Asset", {containerId: state.cart})[0]?.assetId
         return {wrongPlace, tooMany, reader, otherAsset, forged, picked, again, short, noReason, overShort, recount, beforeB,

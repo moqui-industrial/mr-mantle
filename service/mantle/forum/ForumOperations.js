@@ -47,7 +47,7 @@
     }
     /* Retention classes: the policy field, the rows it covers and what applying it does. */
     const RETENTION = {
-        deliveryDays: 'Delivery ledger rows (deleted)',
+        deliveryDays: 'In-app notice rows (deleted)',
         inboundDays: 'Inbound mail receipts (deleted)',
         deletedPostDays:
             'Text of deleted and rejected posts (replaced by a tombstone; revisions and audit kept)',
@@ -154,6 +154,20 @@
         )
         return { revision: next }
     }
+    /* The site's forum mail on the delivery ledger (decision R11), in the forum's terms. */
+    const MAIL = 'mantle.party.MessageDelivery'
+    const MAIL_SOURCES = ['MdsrcForumNotice', 'MdsrcForumDigest']
+    const MAIL_STATES = {
+        MdsQueued: 'pending',
+        MdsRetry: 'retry',
+        MdsSending: 'sending',
+        MdsSent: 'sent',
+        MdsFailed: 'failed',
+        MdsSuppressed: 'suppressed',
+        MdsUncertain: 'uncertain',
+    }
+    const mailFind = (siteId) =>
+        find(MAIL, { siteId }).condition('sourceEnumId', 'in', MAIL_SOURCES)
     /* The rows of one retention class past its period, as a find. */
     function retentionFind(siteId, cls, days) {
         const cutoff = stamp(millis(now()) - days * DAY)
@@ -274,10 +288,9 @@
         if (p.operation === 'rebuild-counters' || p.operation === 'export-site')
             out.topicCount = topicFind(p.siteId, p.contactListId).count()
         if (p.operation === 'retry-deliveries')
-            out.deliveryCount = find(F + 'ForumDelivery', {
-                siteId: p.siteId,
-                state: 'failed',
-            }).count()
+            out.deliveryCount = mailFind(p.siteId)
+                .condition('stateEnumId', 'MdsFailed')
+                .count()
         if (p.operation === 'retention') {
             out.retention = retentionCounts(p.siteId)
             out.policyRevision = Number(retentionPolicy(p.siteId).revision || 0)
@@ -375,10 +388,7 @@
                 )
             case 'op-retry-deliveries':
                 return after(
-                    find(F + 'ForumDelivery', {
-                        siteId: run.siteId,
-                        state: 'failed',
-                    }),
+                    mailFind(run.siteId).condition('stateEnumId', 'MdsFailed'),
                     'deliveryId',
                 )
             case 'op-retention':
@@ -426,17 +436,22 @@
                     return
                 }
                 case 'op-retry-deliveries': {
-                    const d = one(
-                        F + 'ForumDelivery',
-                        { deliveryId: itemId },
-                        true,
+                    // a failed forum mail of the site queued again on the ledger
+                    const d = one(MAIL, { deliveryId: itemId })
+                    if (
+                        d?.siteId === run.siteId &&
+                        MAIL_SOURCES.includes(d.sourceEnumId) &&
+                        d.stateEnumId === 'MdsFailed'
                     )
-                    if (d?.state === 'failed')
-                        update(d, {
-                            state: 'retry',
-                            dueAt: now(),
-                            revision: Number(d.revision || 0) + 1,
-                        })
+                        ec.service
+                            .sync()
+                            .throwOnError(true)
+                            .name(
+                                'mantle.party.MessageServices.requeue#DeliveryStep',
+                            )
+                            .parameters({ deliveryId: itemId })
+                            .disableAuthz()
+                            .call()
                     return
                 }
                 case 'op-retention':
@@ -793,21 +808,23 @@
             )
         else if (section === 'preferences')
             value = {
-                watch: rows(
-                    F + 'ForumPreference',
-                    { siteId, partyId },
-                    2000,
-                ).map((v) => pick(v, 'scopeType scopeId watchLevel')),
-                delivery: rows(
-                    F + 'ForumDeliveryPreference',
-                    { siteId, partyId },
-                    2000,
-                ).map((v) =>
-                    pick(
-                        v,
-                        'scopeType scopeId emailMode digestPeriod includeOwn suppressed',
+                watch: rows(F + 'ForumPreference', { siteId, partyId }, 2000)
+                    .filter((v) => v.watchLevel)
+                    .map((v) => pick(v, 'scopeType scopeId watchLevel')),
+                delivery: rows(F + 'ForumPreference', { siteId, partyId }, 2000)
+                    .filter((v) => v.emailMode)
+                    .map((v) =>
+                        pick(
+                            v,
+                            'scopeType scopeId emailMode digestPeriod includeOwn',
+                        ),
                     ),
-                ),
+                // the member's grants and withdrawals of the site's forum mail (R11)
+                consent: rows(
+                    'mantle.party.PartyConsent',
+                    { partyId, siteId, purposeEnumId: 'PcpForumNotice' },
+                    2000,
+                ).map((v) => pick(v, 'statusId consentDate sourceEnumId')),
             }
         else invalid('Unknown export section')
         writeJson(dir + '/' + section + '.json', value)
@@ -833,34 +850,46 @@
                     revision: Number(profile.revision || 0) + 1,
                 })
         } else if (step === 'delivery') {
-            const old = one(
-                F + 'ForumDeliveryPreference',
-                {
-                    siteId,
-                    partyId,
-                    scopeType: 'site',
-                    scopeId: '_SITE_',
-                },
-                true,
-            )
-            const fields = {
-                emailMode: 'None',
-                suppressed: 'Y',
-                optOutAt: now(),
+            // the site's email stops: the email group None, the member's withdrawal of the site's forum mail (R11), and
+            // whatever is still to be sent suppressed
+            const key = {
+                siteId,
+                partyId,
+                scopeType: 'site',
+                scopeId: '_SITE_',
             }
+            const old = one(F + 'ForumPreference', key, true)
             if (old)
                 update(old, {
-                    ...fields,
+                    emailMode: 'None',
                     revision: Number(old.revision || 0) + 1,
                 })
             else
-                create(F + 'ForumDeliveryPreference', {
-                    siteId,
-                    partyId,
-                    scopeType: 'site',
-                    scopeId: '_SITE_',
-                    ...fields,
+                create(F + 'ForumPreference', {
+                    ...key,
+                    emailMode: 'None',
                     revision: 1,
+                })
+            ec.service
+                .sync()
+                .throwOnError(true)
+                .name('mantle.party.ConsentServices.record#PartyConsent')
+                .parameters({
+                    partyId,
+                    purposeEnumId: 'PcpForumNotice',
+                    statusId: 'PconWithdrawn',
+                    siteId,
+                    sourceEnumId: 'PcsStaff',
+                    evidenceText: 'Erasure request ' + config.requestId,
+                })
+                .disableAuthz()
+                .call()
+            mailFind(siteId)
+                .condition('recipientPartyId', partyId)
+                .condition('stateEnumId', 'in', ['MdsQueued', 'MdsRetry'])
+                .updateAll({
+                    stateEnumId: 'MdsSuppressed',
+                    lastError: 'Erasure',
                 })
             find(F + 'ForumDelivery', { siteId, partyId })
                 .condition('state', 'in', ['pending', 'retry'])
@@ -1504,6 +1533,16 @@
                     .limit(100001)
                     .list(),
             )
+            // the in-app notices and the site's mail on the ledger
+            const mail = Array.from(
+                ranged(mailFind(p.siteId), 'createdDate', from, thru)
+                    .limit(100001)
+                    .list(),
+            )
+            for (const m of mail)
+                deliveries.push({
+                    state: MAIL_STATES[m.stateEnumId] || m.stateEnumId,
+                })
             const byState = {}
             for (const d of deliveries.slice(0, 100000))
                 byState[d.state] = (byState[d.state] || 0) + 1
@@ -1630,6 +1669,32 @@
                 d.reason,
                 d.attempts,
             ])
+            // the site's mail on the ledger, after the in-app notices
+            for (const m of Array.from(
+                ranged(mailFind(p.siteId), 'createdDate', from, thru)
+                    .orderBy('createdDate')
+                    .limit(10000)
+                    .list(),
+            ))
+                lines.push([
+                    m.createdDate
+                        ? new Date(millis(m.createdDate)).toISOString()
+                        : '',
+                    m.deliveryId,
+                    m.sourceEnumId === 'MdsrcForumDigest' ? 'digest' : 'email',
+                    MAIL_STATES[m.stateEnumId] || m.stateEnumId,
+                    (() => {
+                        try {
+                            return (
+                                JSON.parse(m.parametersJson || '{}').reason ||
+                                ''
+                            )
+                        } catch (e) {
+                            return ''
+                        }
+                    })(),
+                    Number(m.attemptCount || 0),
+                ])
         } else invalid('Choose the activity, moderation or deliveries report')
         const exportId = id()
         const location = storageRoot() + '/exports/' + exportId + '.csv'

@@ -188,20 +188,25 @@ feature("recurring orders", {
         // run on the first of the month at 06:00; a base order never run has no last ordered date, so it is due
         call("mantle.order.OrderServices.update#OrderRecur", { orderId: r.orderId, recurCronExpression: "0 0 6 1 * ?", recurAutoInvoice: "Y" })
         const bad = errorOf("mantle.order.OrderServices.update#OrderRecur", { orderId: r.orderId, recurCronExpression: "not a cron" })
-        const recur = header(r.orderId)
+        // the cadence and the last order are the base's recurrence (OrderRecurrence, K5), not its header
+        const recurrence = () => ec.entity.find("mantle.order.OrderRecurrence").condition("orderId", r.orderId).useCache(false).one()
+        const recur = recurrence()
         const copy = call("mantle.order.OrderServices.create#RecurringOrder", { baseOrderId: r.orderId })
         call("mantle.order.OrderServices.create#RecurringOrders", {})
-        const base = header(r.orderId)
+        const base = recurrence()
         const display = call("mantle.order.OrderInfoServices.get#OrderDisplayInfo", { orderId: r.orderId })
         return { bad, recur, copy, base, display }
     },
     then({ bad, recur, copy, base, display }) {
         display.recurCronDescription.length > 0
+        display.orderRecurrence.recurAutoInvoice == "Y"
         bad.includes("Invalid Cron expression")
         recur.recurCronExpression == "0 0 6 1 * ?"
         copy.orderId != null
         base.lastOrderedDate != null
         header(copy.orderId).parentOrderId != null
+        header(copy.orderId).recurOccurrenceDate != null
+        ec.entity.find("mantle.order.OrderRecurrence").condition("orderId", copy.orderId).count() == 0
     },
 })
 

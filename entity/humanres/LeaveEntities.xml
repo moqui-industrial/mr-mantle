@@ -224,7 +224,7 @@ along with this software (see the LICENSE.md file). If not, see
             schedule less its holidays: recounted at the approval), its state (LeaveRequestStatus: waiting for approval, approved,
             refused, withdrawn, cancellation asked, cancelled) and the person's reason, which is theirs, their approvers' and HR's to
             read and reaches no AI tool (ai-opt-out, design-people PE-21). Approval is a People approval of kind PakLeave
-            (PeopleApproval, bound to the request's revision). The approval posts the consumption once (consumptionEntryId), a
+            (an Approval, bound to the request's revision). The approval posts the consumption once (consumptionEntryId), a
             cancellation of approved leave its reversal once (reversalEntryId): ledger entries are never changed or deleted. Approved
             leave is projected as WetTimeOff work efforts (each segment's workEffortId), which capacity and calendars read, with no
             reason and no leave type.</description>

@@ -1116,9 +1116,10 @@
             if (!core.listMember(contactListId, partyId))
                 create(LIST + "ContactListParty", {contactListId, partyId, fromDate: now(), statusId: "CLPT_ACCEPTED"})
             const key = {siteId, partyId, scopeType: "category", scopeId: contactListId}
-            const old = one(F + "ForumDeliveryPreference", key, true)
-            const values = {...key, emailMode: "EveryPost", suppressed: "N", revision: Number(old?.revision || 0) + 1}
-            old ? update(old, values) : create(F + "ForumDeliveryPreference", {digestPeriod: "daily", includeOwn: "N", ...values})
+            const old = one(F + "ForumPreference", key, true)
+            const values = {...key, emailMode: "EveryPost", revision: Number(old?.revision || 0) + 1}
+            if (old) update(old, {digestPeriod: old.digestPeriod || "daily", includeOwn: old.includeOwn || "N", ...values})
+            else create(F + "ForumPreference", {digestPeriod: "daily", includeOwn: "N", ...values})
         }
     }
 

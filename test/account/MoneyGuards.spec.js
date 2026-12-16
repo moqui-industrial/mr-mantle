@@ -129,9 +129,16 @@ function intercompanyInvoice(toPartyId, extra = {}) {
             extra
         )
     )
-    if (extra.draftedByUserId) {
-        books.restore({invoiceId: made.invoiceId, direction: "receivable", ...extra})
-        books.restore({invoiceId: made.invoiceId, direction: "payable", draftedByUserId: extra.draftedByUserId})
+    // its drafter (the invoice's contributor) and the seller's approval of its receivable book, on the one approval model
+    const approvals = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
+    if (extra.draftedByUserId) approvals.setDrafter(made.invoiceId, extra.draftedByUserId)
+    if (extra.approvedByUserId) {
+        const caller = ec.user.username
+        login(extra.approvedByUserId)
+        ec.artifactExecution.disableAuthz()
+        approvals.approveBook({invoiceId: made.invoiceId, organizationPartyId: f.org, direction: "receivable"}, false)
+        login(caller)
+        ec.artifactExecution.disableAuthz()
     }
     settle().call("mantle.account.InvoiceServices.create#InvoiceItem", {
         invoiceId: made.invoiceId,
@@ -231,7 +238,7 @@ feature(
                 buyerView,
                 sellerView,
                 selfApproved,
-                ownRow: books.requireSide(own, buyer.org, "payable")
+                ownRow: books.project(row(own), books.requireSide(own, buyer.org, "payable"))
             }
         },
         then({
@@ -258,7 +265,7 @@ feature(
             noReceive.includes("STATE_TRANSITION_INVALID")
             selfApproval.includes("SELF_APPROVAL_DENIED")
             approved.statusId == "InvoiceApproved" && invoice.statusId == "InvoiceFinalized"
-            sellerView.statusId == "InvoiceFinalized" && sellerView.isSelfApproved == null
+            sellerView.statusId == "InvoiceFinalized" && sellerView.isSelfApproved == "N"
             buyerView.statusId == "InvoiceApproved" && buyerView.isSelfApproved == "N"
             approved.isSelfApproved == "N"
             buyerView.approvedByUserId == buyApprover && sellerView.approvedByUserId == f.users.approve
@@ -473,8 +480,9 @@ feature("a supplier credit consumes the buyer's write-off tolerance", {
     when() {
         const h = settle()
         const original = h.invoice(f, "10", "payable")
-        const preference = {organizationPartyId: f.org, writeOffToleranceAmount: "4"}
-        h.call("update#mantle.ledger.config.PartyAcctgPreference", preference)
+        const tolerance = value =>
+            h.call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: f.org, settings: {writeOffToleranceAmount: value}, changeReason: "Spec tolerance"})
+        tolerance("4")
         try {
             h.call("create#mantle.account.invoice.Invoice", {
                 invoiceTypeEnumId: "InvoiceCreditMemo",
@@ -489,7 +497,7 @@ feature("a supplier credit consumes the buyer's write-off tolerance", {
             const above = h.lib.writeOffTolerated(f.org, "2", "USD", original)
             return {within, above}
         } finally {
-            h.call("update#mantle.ledger.config.PartyAcctgPreference", {...preference, writeOffToleranceAmount: null})
+            tolerance(null)
         }
     },
     then({within, above}) {

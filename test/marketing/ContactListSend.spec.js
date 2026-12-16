@@ -155,12 +155,11 @@ feature("send#ContactListEmail: each subscribed member once, the others left out
         comm.communicationEventTypeId == "Email"
         comm.fromPartyId == orgId
         comm.subject == "October"
-        statuses.length == 2
-        statuses.every((row) => row.statusId == "CeSent" && row.messageId)
-        statuses.map((row) => row.messageId).sort() == messages.map((mail) => mail.messageId).sort()
-        statuses.find((row) => row.partyId === party.Fay).contactMechId == email.Fay2
+        // 12 #47: no ContactListCommStatus row; each message's token holds its Message-ID, party and address
+        statuses.length == 0
         tokens.length == 2
-        tokens.every((row) => statuses.some((status) => status.messageId === row.messageId && status.partyId === row.partyId))
+        tokens.map((row) => row.messageId).sort() == messages.map((mail) => mail.messageId).sort()
+        tokens.find((row) => row.partyId === party.Fay).contactMechId == email.Fay2
         tokens.every((row) => row.tokenHash !== tokenIn(sentTo("ann.sendspec@example.com")[0].body))
     },
 })

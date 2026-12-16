@@ -1,36 +1,43 @@
-// Marketing's approvals (mantle.marketing.CampaignServices; IronStone Marketing design §3 Approvals, §12 CampaignDefaults, §14.1
-// MarketingDecision; impl-marketing P2, F42, §4 Nov 11), on Purchasing's rules (PurchaseApprovals.js): a decision is bound to the
-// revision of its target it was asked at, a material change of the target supersedes the earlier revision's requests and
-// decisions, and the author never decides their own draft but under the one-person team's flag.
+// Marketing's approvals (mantle.marketing.CampaignServices; IronStone Marketing design §3 Approvals, §12 CampaignDefaults;
+// impl-marketing P2, F42, §4 Nov 11) on the one approval model (mantle.approval; plans/Data-Model-Review.md M5): each target is
+// an ApprovalKind on its own record (MakCampaign, MakSend, MakAutomation, MakPage), its request an Approval bound to the target's
+// revision, its decisions ApprovalDecisions; this module is the domain's adapter and the kinds' hook (answerKind).
 //
 // - A target is a campaign (P2), a send (P8), an automation (P11) or a landing page's optional review (P15): targetKinds below says
-//   how each is read, its revision, its author, its organization, its recipients and what an approval or a refusal does to it.
-// - request: the author asks for approval at the target's current revision (APPROVAL_PENDING when one is pending at it); the
-//   holders of MARKETING_APPROVE who work for its organization are told (the kind's topic), the author left out where they may
-//   not decide. A failure to notify is logged and the request stays.
+//   how each is read, its revision, its authors, its organization, its recipients and what an approval or a refusal does to it.
+// - request: the author asks for approval at the target's current revision (APPROVAL_PENDING when one waits at it); the engine
+//   asks the kind's default step (one holder of MARKETING_APPROVE) unless the organization has rules of the kind, and tells who
+//   may decide it (the kind's topic): the holders of MARKETING_APPROVE who work for the target's organization, its authors left
+//   out where they may not decide. A failure to notify is logged and the request stays.
 // - decide: a holder of MARKETING_APPROVE in the target's organization approves or refuses (a refusal needs its reason,
-//   REASON_REQUIRED) the pending request at the revision named: a revision that is not the current one STALE_REVISION (naming
-//   it), none pending APPROVAL_NOT_REQUESTED, one already decided ALREADY_DECIDED (the request read locked, so two concurrent
-//   decisions decide once), an author (its creator, the maker of its revision's material change, the requester) SELF_APPROVAL unless the organization's MarketingPolicy has the one-person-team flag on
-//   and, for a send, it has fewer than 500 recipients; such a decision is recorded as a self-approval (selfApproval Y).
-// - supersede: a material change of a target (CampaignServices: a campaign's organization, parent, dates, currency, budget or
-//   manager) marks the earlier revision's live requests and decisions superseded and reads their notices.
+//   REASON_REQUIRED) the waiting request at the revision named: a revision that is not the current one STALE_REVISION (naming
+//   it), none waiting APPROVAL_NOT_REQUESTED, one already decided ALREADY_DECIDED (the target read locked and the approval locked
+//   by the engine, so two concurrent decisions decide once). The authors (every user who wrote it since its last approval,
+//   ApprovalContributor rows written by each material change, a page's saved versions: the hook's contributors of every step,
+//   authorsOf) and the requester never decide it (SELF_APPROVAL) unless the organization's
+//   MarketingPolicy has the one-person-team flag on and, for a send, it has fewer than 500 recipients (the hook's self-approval
+//   answer); such a decision is the engine's self-approval (isSelfApproved Y).
+// - supersede: a material change of a target (a campaign's organization, parent, dates, currency, budget or manager; a send's or an
+//   automation's revision) closes its waiting request (ApvSuperseded) and voids its approval (ApvVoided), notices read.
+// - currentApproval: whether the target's approval still holds at the action that consumes it (a campaign's start, a send's
+//   release and resume, an automation's activation): approved at its revision now, with every requirement in force met (R14).
 // - decisions: a target's requests and decisions, newest first, for a reader of its organization.
 //
 // Refusals carry reason codes (EntityLib.js denied).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const {find, one, rows, denied, call} = lib
+const engine = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
 
-const DECISION = "mantle.marketing.campaign.MarketingDecision"
+const APPROVAL = "mantle.approval.Approval"
+const DECISION = "mantle.approval.ApprovalDecision"
+const CONTRIBUTOR = "mantle.approval.ApprovalContributor"
 const CAMPAIGN = "mantle.marketing.campaign.MarketingCampaign"
 const POLICY = "mantle.marketing.campaign.MarketingPolicy"
 // the user's call (§4 Nov 11): under the one-person-team flag an author approves their own send to fewer than this many recipients
 const selfApprovalLimit = 500
 
 const text = value => (value == null ? "" : String(value).trim())
-const nowMs = () => lib.ms(ec.user.nowTimestamp)
-const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 const organizationName = partyId => (partyId ? one("mantle.party.Organization", {partyId})?.organizationName || partyId : "")
 
 // ===== policy =====
@@ -75,11 +82,11 @@ function campaignProblems(campaign, policy) {
     }
     return problems
 }
-// Each kind of target: its decision target enum, topic, how it is read and what a decision does to it.
+// Each kind of target: its kind of approval, topic, how it is read and what a decision does to it.
 const targetKinds = {
     campaign: {
         name: "Campaign",
-        enumId: "MdtCampaign",
+        approvalKindEnumId: "MakCampaign",
         topic: "MarketingCampaignApproval",
         entity: CAMPAIGN,
         read: (targetId, lock) => {
@@ -116,7 +123,7 @@ const targetKinds = {
     // a ready promotional profile; its recipients are those counted at that preparation
     send: {
         name: "Send",
-        enumId: "MdtSend",
+        approvalKindEnumId: "MakSend",
         topic: "MarketingSendApproval",
         entity: "mantle.marketing.campaign.CampaignSend",
         read: (targetId, lock) => sendKind().read(targetId, lock),
@@ -137,7 +144,7 @@ const targetKinds = {
     // profile, a send step and the trigger's source; it has no recipient count, so it is never self-approved (selfApprovalAdmits)
     automation: {
         name: "Automation",
-        enumId: "MdtAutomation",
+        approvalKindEnumId: "MakAutomation",
         topic: "MarketingAutomationApproval",
         entity: "mantle.marketing.automation.MarketingAutomation",
         read: (targetId, lock) => automationKind().read(targetId, lock),
@@ -159,15 +166,15 @@ const targetKinds = {
     // recipient count, so it is never self-approved
     page: {
         name: "Landing page",
-        enumId: "MdtPage",
+        approvalKindEnumId: "MakPage",
         topic: "MarketingPageReview",
         entity: "mantle.public.PublicSitePage",
         editCapability: "contentEdit",
         read: (targetId, lock) => pageKind().read(targetId, lock),
         revision: row => pageKind().revision(row),
-        versionName: row => pageKind().versionName(row),
         organization: row => row.organizationPartyId,
         authors: row => pageKind().authors(row),
+        authorsSince: (row, sinceMs) => pageKind().authorsSince(row, sinceMs),
         label: row => row.title || row.sitePageId,
         recipientCount: () => null,
         requestable: row => pageKind().requestable(row),
@@ -185,7 +192,49 @@ const kindOf = kindKey => {
     if (!Object.hasOwn(targetKinds, kindKey)) denied("KIND_UNAVAILABLE", "Approval of " + kindKey + " is not available")
     return targetKinds[kindKey]
 }
-const kindByEnum = enumId => Object.entries(targetKinds).find(([, kind]) => kind.enumId === enumId)?.[0] || null
+// ===== authors (S3: every user who wrote the target since its last approval) =====
+// A user's material change of a target (its creation with creator): an ApprovalContributor row of it, in the change's transaction.
+function contribute(kindKey, targetId, creator = false) {
+    if (!text(targetId) || !ec.user.userId) return
+    engine().contribute(kindOf(kindKey).entity, text(targetId), {creator})
+}
+const targetIdOf = (kind, row) => String(Object.values(kind.linkFields(row))[0])
+// When the target was last approved: its latest approving decision of an approval that was approved (approved now, or voided by a
+// later change); null when it never was.
+function lastApprovedMs(kind, targetId) {
+    let last = null
+    for (const approval of rows(APPROVAL, {
+        approvalKindEnumId: kind.approvalKindEnumId,
+        recordEntityName: kind.entity,
+        recordId: targetId
+    })) {
+        if (!["ApvApproved", "ApvVoided"].includes(approval.statusId)) continue
+        for (const decision of rows(DECISION, {approvalId: approval.approvalId, decisionEnumId: "AdrApproved"})) {
+            const at = lib.ms(decision.decisionDate)
+            if (at != null && (last == null || at > last)) last = at
+        }
+    }
+    return last
+}
+// The authors of a target's revision now, who never decide it unless the one-person-team flag admits them: every user who wrote
+// it since its last approval (its ApprovalContributor rows; a page's saved versions), the maker of the current revision, and, until it
+// is first approved, its creator (a target made before its authors were recorded has only these two). An author of an earlier
+// revision that was approved may decide a later one.
+function authorsOf(kindKey, row) {
+    const kind = kindOf(kindKey)
+    const targetId = targetIdOf(kind, row)
+    const since = lastApprovedMs(kind, targetId)
+    const written = kind.authorsSince
+        ? kind.authorsSince(row, since)
+        : rows(CONTRIBUTOR, {recordEntityName: kind.entity, recordId: targetId})
+              .filter(entry => since == null || (lib.ms(entry.lastDate) ?? 0) > since)
+              .map(entry => entry.userId)
+    const recorded = since == null ? kind.authors(row) : [row.revisedByUserId].filter(Boolean)
+    return Array.from(new Set(written.concat(recorded).filter(Boolean)))
+}
+
+const kindByEnum = approvalKindEnumId =>
+    Object.entries(targetKinds).find(([, kind]) => kind.approvalKindEnumId === approvalKindEnumId)?.[0] || null
 
 // A target the caller may act on in their scope: missing or outside it RECORD_UNAVAILABLE, a reader's scope.
 function targetOf(userScope, kindKey, targetId, lock = false) {
@@ -196,39 +245,54 @@ function targetOf(userScope, kindKey, targetId, lock = false) {
     return {kind, row}
 }
 
-// The live (not superseded) rows of a target.
-function liveRows(kind, targetId) {
-    return Array.from(
-        find(DECISION, {targetKindEnumId: kind.enumId, targetId})
-            .condition("supersededDate", "is-null", null)
-            .orderBy("-decisionDate")
-            .list()
-    )
+// The target's organization, from its row (null when it cannot be read).
+function organizationOfTarget(kind, targetId) {
+    const row = targetId ? kind.read(targetId) : null
+    return row ? kind.organization(row) : null
 }
-// The live request at a revision with no decision yet, or null.
+// The waiting request of a target at a revision (an Approval, ApvPending), or null.
 function pendingRequest(kind, targetId, revision) {
-    const live = liveRows(kind, targetId)
-    const decided = new Set(live.filter(row => row.requestDecisionId).map(row => row.requestDecisionId))
     return (
-        live.find(
-            row =>
-                row.decisionEnumId === "MddRequested" &&
-                Number(row.targetRevision) === revision &&
-                !decided.has(row.marketingDecisionId)
-        ) || null
+        Array.from(
+            find(APPROVAL, {
+                approvalKindEnumId: kind.approvalKindEnumId,
+                recordEntityName: kind.entity,
+                recordId: targetId,
+                statusId: "ApvPending"
+            })
+                .orderBy("-requestedDate")
+                .list()
+        ).find(row => Number(row.recordRevision) === Number(revision)) || null
     )
 }
-// The live approval of a target at its revision, or null: what a campaign's start needs (CampaignServices).
-function currentApproval(kindKey, targetId, revision) {
+// The approval of a target that still holds at the action (R14: approved at its revision now, every requirement in force met by
+// unexpired decisions), with its requester and deciders, or null: what a campaign's start, a send's release and resume and an
+// automation's activation need. revision: the target's revision the caller read, which it must be at.
+function currentApproval(kindKey, targetId, revision = null) {
     const kind = kindOf(kindKey)
-    return (
-        liveRows(kind, targetId).find(row => row.decisionEnumId === "MddApproved" && Number(row.targetRevision) === revision) ||
-        null
+    const organizationPartyId = organizationOfTarget(kind, targetId)
+    if (!organizationPartyId) return null
+    const held = engine().holds(kind.approvalKindEnumId, targetId, organizationPartyId)
+    if (!held.holds) return null
+    const approval = one(APPROVAL, {approvalId: held.approvalId})
+    if (!approval || (revision != null && Number(approval.recordRevision) !== Number(revision))) return null
+    const approvedRows = rows(DECISION, {approvalId: approval.approvalId, decisionEnumId: "AdrApproved"}).sort(
+        (a, b) => (lib.ms(a.decisionDate) ?? 0) - (lib.ms(b.decisionDate) ?? 0)
     )
+    const last = approvedRows[approvedRows.length - 1] || null
+    return {
+        approvalId: approval.approvalId,
+        approvalDecisionId: last?.approvalDecisionId || null,
+        recordRevision: Number(approval.recordRevision),
+        requestedByUserId: approval.requestedByUserId || null,
+        decidedByUserId: last?.decidedByUserId || null,
+        decidedByUserIds: Array.from(new Set(approvedRows.map(row => row.decidedByUserId).filter(Boolean))),
+        isSelfApproved: approvedRows.some(row => row.isSelfApproved === "Y")
+    }
 }
 
-// ===== notices =====
-// The holders of MARKETING_APPROVE who work for the organization (an agent or employee), enabled.
+// ===== the kinds' hook (CampaignServices answer#ApprovalKind, mantle.approval.ApprovalServices define#Kind) =====
+// The holders of MARKETING_APPROVE who work for the organization (an agent or employee), enabled: a step's approvers, notified.
 function approvers(organizationPartyId) {
     const groupIds = rows("moqui.security.UserGroupPermission", {userPermissionId: "MARKETING_APPROVE"})
         .filter(row => lib.active(row))
@@ -247,57 +311,98 @@ function approvers(organizationPartyId) {
     }
     return Array.from(userIds)
 }
-// Reads every unread notice of the kind's topic on the target, so they leave each approver's list (a decision, a supersession).
-function clearNotices(kind, targetId) {
-    const messageIds = rows("moqui.security.user.NotificationMessage", {
-        topic: kind.topic,
-        recordEntityName: kind.entity,
-        recordId: targetId
-    }).map(row => row.notificationMessageId)
-    if (!messageIds.length) return
-    for (const user of Array.from(
-        find("moqui.security.user.NotificationMessageUser")
-            .condition("notificationMessageId", "in", messageIds)
-            .condition("viewedDate", "is-null", null)
-            .list()
-    ))
-        call("update#moqui.security.user.NotificationMessageUser", {
-            notificationMessageId: user.notificationMessageId,
-            userId: user.userId,
-            viewedDate: ec.user.nowTimestamp
-        })
-}
-// Tells the approvers of the target's organization; the author left out unless they may decide their own. The number told.
-function notify(kindKey, kind, row, revision, policy, authorIds) {
-    try {
-        const selfAllowed = selfApprovalAdmits(policy, kindKey, kind.recipientCount(row))
-        const userIds = approvers(kind.organization(row)).filter(userId => selfAllowed || !authorIds.includes(userId))
-        if (!userIds.length) return 0
-        const targetId = row[Object.keys(kind.linkFields(row))[0]]
-        ec.makeNotificationMessage()
-            .topic(kind.topic)
-            .message(
-                Object.assign(
+const productAccess = () => ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
+// The hook of the four kinds: the target's revision (its own counter: campaignRevision, sendRevision, automationRevision, the
+// page's saved versions), its words (the notice's fields: never an audience or an address), its authors as the contributors of
+// every step (whoever made it and its current revision's change), the one-person-team flag as the self-approval where no rule
+// says otherwise (a campaign, a send to fewer than 500 recipients; never an automation or a page), and who decides: the holders
+// of MARKETING_APPROVE who work for the target's organization (notified), and a holder the Marketing service admitted to the
+// target (its scope checked first).
+function answerKind(p) {
+    const kindKey = kindByEnum(text(p.approvalKindEnumId))
+    if (!kindKey) throw new Error("Not a Marketing kind of approval: " + p.approvalKindEnumId)
+    const kind = targetKinds[kindKey]
+    const targetId = text(p.recordId) || null
+    const row = () => (targetId ? kind.read(targetId) : null)
+    switch (p.hookOperation) {
+        case "kind":
+            return {defaultRoleText: "Marketing approver", approvers: true, holdsPermission: true}
+        case "approvers":
+            if (!(p.isDefault === true || p.isDefault === "true" || text(p.approverRoleEnumId) === "AprPermission"))
+                return {candidateUserIds: null}
+            return {candidateUserIds: approvers(text(p.organizationPartyId))}
+        case "mayDecide":
+            return {
+                mayDecide:
+                    !!text(p.userId) &&
+                    productAccess().heldBy([text(p.userId)], [text(p.approverPermissionId) || "MARKETING_APPROVE"]).length > 0
+            }
+        case "holdsPermission":
+            return {
+                heldUserIds: productAccess().heldBy(
+                    Array.from(p.userIds || []),
+                    Array.from(p.permissionIds || []),
+                    Array.from(p.requiredPermissionIds || [])
+                )
+            }
+        case "revision": {
+            const target = row()
+            return target ? {revision: String(kind.revision(target))} : {}
+        }
+        case "describe": {
+            const target = row()
+            if (!target) return {label: kind.name.toLowerCase() + " " + (targetId || ""), message: {}}
+            const organizationPartyId = kind.organization(target)
+            return {
+                label: kind.name.toLowerCase() + " " + kind.label(target),
+                message: Object.assign(
                     {
                         targetKind: kindKey,
                         targetId,
-                        targetRevision: revision,
-                        targetName: kind.label(row),
-                        organizationPartyId: kind.organization(row),
-                        organizationName: organizationName(kind.organization(row))
+                        targetRevision: kind.revision(target),
+                        targetName: kind.label(target),
+                        organizationPartyId,
+                        organizationName: organizationName(organizationPartyId)
                     },
-                    kind.linkFields(row)
+                    kind.linkFields(target)
                 )
-            )
-            .record(kind.entity, targetId)
-            .actorUserId(ec.user.userId)
-            .userIds(userIds)
-            .send()
-        return userIds.length
-    } catch (error) {
-        ec.logger.error("Marketing approval notice of " + kindKey + " " + kind.label(row) + " was not sent: " + error.message)
-        return 0
+            }
+        }
+        case "facts": {
+            const target = row()
+            const authors = target ? authorsOf(kindKey, target) : []
+            const byPolicy = {default: authors}
+            for (const approvalPolicyId of Array.from(p.approvalPolicyIds || [])) byPolicy[approvalPolicyId] = authors
+            const organizationPartyId = text(p.organizationPartyId) || (target ? kind.organization(target) : null)
+            return {
+                contributorsByPolicy: byPolicy,
+                selfApprovalAllowed:
+                    target && selfApprovalAdmits(policyOf(organizationPartyId), kindKey, kind.recipientCount(target)) ? "Y" : null
+            }
+        }
+        case "candidates":
+        case "completed":
+            // decide below acts on the engine's answer itself
+            return {}
     }
+    throw new Error("Unknown approval hook operation " + p.hookOperation)
+}
+
+// ===== notices =====
+// The users told of a request (the engine's notice of its kind's topic on the target naming the approval).
+function notifiedOf(kind, targetId, approvalId) {
+    let count = 0
+    for (const message of rows("moqui.security.user.NotificationMessage", {
+        topic: kind.topic,
+        recordEntityName: kind.entity,
+        recordId: targetId
+    })) {
+        if (lib.json(message.messageJson, {})?.approvalId !== approvalId) continue
+        count += find("moqui.security.user.NotificationMessageUser", {
+            notificationMessageId: message.notificationMessageId
+        }).count()
+    }
+    return count
 }
 
 // ===== request#MarketingApproval =====
@@ -318,26 +423,15 @@ function request(p) {
     if (problems.length) denied("NOT_READY", kind.name + " " + targetId + " cannot be approved yet: " + problems.join(", "))
     if (pendingRequest(kind, targetId, revision))
         denied("APPROVAL_PENDING", kind.name + " " + targetId + " already awaits approval at revision " + revision)
-    const marketingDecisionId = call("create#" + DECISION, {
-        targetKindEnumId: kind.enumId,
-        targetId,
-        targetRevision: revision,
+    const asked = engine().request({
+        approvalKindEnumId: kind.approvalKindEnumId,
+        recordId: targetId,
         organizationPartyId: kind.organization(row),
-        decisionEnumId: "MddRequested",
-        targetVersionName: kind.versionName ? kind.versionName(row) : null,
-        recipientCount: kind.recipientCount(row),
-        marketingPolicyId: policy?.marketingPolicyId || null,
-        policyFromDate: policy?.fromDate || null,
-        decisionDate: ec.user.nowTimestamp,
-        decidedByUserId: ec.user.userId,
-        decidedByPartyId: ec.user.userAccount?.partyId || null,
-        reason: text(p.reason) || null
-    }).marketingDecisionId
+        justification: text(p.reason) || null
+    })
     // P8: a kind whose state shows a request (a send awaits approval)
     if (kind.requested) kind.requested(row)
-    const authorIds = Array.from(new Set(kind.authors(row).concat([ec.user.userId])))
-    const notifiedCount = notify(kindKey, kind, row, revision, policy, authorIds)
-    return {marketingDecisionId, targetRevision: revision, notifiedCount}
+    return {approvalId: asked.approvalId, targetRevision: revision, notifiedCount: notifiedOf(kind, targetId, asked.approvalId)}
 }
 
 // ===== decide#MarketingApproval =====
@@ -351,7 +445,7 @@ function decide(p) {
     const reason = text(p.reason)
     if (decision === "refuse" && !reason) denied("REASON_REQUIRED", "A refusal needs its reason")
     const targetId = text(p.targetId)
-    // the target read locked: two decisions of one draft at once decide once
+    // the target read locked: two decisions of one draft at once decide once (the engine locks the approval too)
     const {row} = targetOf(userScope, kindKey, targetId, true)
     const revision = kind.revision(row)
     if (p.targetRevision == null || p.targetRevision === "")
@@ -360,49 +454,44 @@ function decide(p) {
         denied("STALE_REVISION", kind.name + " " + targetId + " is at revision " + revision + "; review it again")
     const pending = pendingRequest(kind, targetId, revision)
     if (!pending) {
-        const decided = liveRows(kind, targetId).some(
-            row => row.requestDecisionId && Number(row.targetRevision) === revision && row.decisionEnumId !== "MddRequested"
-        )
+        const decided = rows(APPROVAL, {
+            approvalKindEnumId: kind.approvalKindEnumId,
+            recordEntityName: kind.entity,
+            recordId: targetId
+        }).some(row => Number(row.recordRevision) === revision && ["ApvApproved", "ApvRefused"].includes(row.statusId))
         if (decided) denied("ALREADY_DECIDED", kind.name + " " + targetId + " revision " + revision + " is already decided")
         denied("APPROVAL_NOT_REQUESTED", kind.name + " " + targetId + " does not await approval")
     }
-    const policy = policyOf(kind.organization(row))
-    const recipientCount = kind.recipientCount(row)
-    const authorIds = Array.from(new Set(kind.authors(row).concat([pending.decidedByUserId].filter(Boolean))))
-    const own = authorIds.includes(ec.user.userId)
-    if (own && !selfApprovalAdmits(policy, kindKey, recipientCount))
-        denied(
-            "SELF_APPROVAL",
-            "You wrote or submitted " + kind.name.toLowerCase() + " " + targetId + "; another approver decides it"
-        )
+    // the engine's decision: the caller one who may decide the step waiting (not an author or the requester unless the
+    // one-person-team flag admits them: SELF_APPROVAL), at the revision the caller reviewed (and the steps a notice named)
+    const decided = engine().decide({
+        approvalId: pending.approvalId,
+        approvalKindEnumId: kind.approvalKindEnumId,
+        recordId: targetId,
+        recordEntityName: kind.entity,
+        decision,
+        reason: reason || null,
+        recordRevision: String(revision),
+        approvalStepIds: p.approvalStepIds || null
+    })
     if (decision === "approve") {
-        const problems = kind.problems(row, policy)
+        // what approval needs, checked again: a refusal undoes the decision with the service's transaction
+        const problems = kind.problems(row, policyOf(kind.organization(row)))
         if (problems.length) denied("NOT_READY", kind.name + " " + targetId + " cannot be approved: " + problems.join(", "))
-    }
-    const marketingDecisionId = call("create#" + DECISION, {
-        targetKindEnumId: kind.enumId,
-        targetId,
+        if (decided.complete) kind.approved(row)
+    } else kind.refused(row)
+    const recorded = one(DECISION, {approvalDecisionId: decided.approvalDecisionId})
+    return {
+        approvalId: decided.approvalId,
+        approvalDecisionId: decided.approvalDecisionId,
+        decision,
         targetRevision: revision,
-        organizationPartyId: kind.organization(row),
-        decisionEnumId: decision === "approve" ? "MddApproved" : "MddRefused",
-        requestDecisionId: pending.marketingDecisionId,
-        targetVersionName: kind.versionName ? kind.versionName(row) : null,
-        selfApproval: own ? "Y" : "N",
-        recipientCount,
-        marketingPolicyId: policy?.marketingPolicyId || null,
-        policyFromDate: policy?.fromDate || null,
-        decisionDate: ec.user.nowTimestamp,
-        decidedByUserId: ec.user.userId,
-        decidedByPartyId: ec.user.userAccount?.partyId || null,
-        reason: reason || null
-    }).marketingDecisionId
-    if (decision === "approve") kind.approved(row)
-    else kind.refused(row)
-    clearNotices(kind, targetId)
-    return {marketingDecisionId, decision, targetRevision: revision, selfApproval: own}
+        complete: !!decided.complete,
+        selfApproval: recorded?.isSelfApproved === "Y"
+    }
 }
-// The topics' handlers (approve#MarketingTarget, refuse#MarketingTarget): decide at the revision the notice names; a notice with none
-// is refused (REVISION_REQUIRED), one of another record too (SOURCE_INVALID).
+// The topics' handlers (approve#MarketingTarget, refuse#MarketingTarget): decide at the revision the notice names, only the steps
+// it named; a notice with none is refused (REVISION_REQUIRED), one of another record too (SOURCE_INVALID).
 function decideNotice(p, decision) {
     const message = p.message || {}
     const kindKey = text(message.targetKind)
@@ -417,6 +506,7 @@ function decideNotice(p, decision) {
         targetKind: kindKey,
         targetId: text(p.recordId),
         targetRevision: message.targetRevision,
+        approvalStepIds: message.approvalStepIds || null,
         decision,
         reason: p.reason
     })
@@ -425,21 +515,19 @@ const approveNotice = p => decideNotice(p, "approve")
 const refuseNotice = p => decideNotice(p, "refuse")
 
 // ===== supersede (a material change) =====
-// Marks the live requests and decisions of revisions before the target's new one superseded and reads their notices; the count.
+// A material change of the target, whatever revision it moves to: its waiting request superseded and its approval voided (the
+// notices read); the count closed.
 function supersede(kindKey, targetId, newRevision) {
     const kind = kindOf(kindKey)
-    let count = 0
-    for (const row of liveRows(kind, targetId)) {
-        if (Number(row.targetRevision) >= newRevision) continue
-        call("update#" + DECISION, {marketingDecisionId: row.marketingDecisionId, supersededDate: ec.user.nowTimestamp})
-        count++
-    }
-    if (count) clearNotices(kind, targetId)
-    return count
+    return engine().recordChanged(kind.approvalKindEnumId, targetId, {
+        always: true,
+        voidApproved: true,
+        reason: "Revision " + newRevision
+    })
 }
 
 // ===== get#Decisions =====
-const decisionText = {MddRequested: "Approval requested", MddApproved: "Approved", MddRefused: "Refused"}
+const decisionText = {AdrApproved: "Approved", AdrRefused: "Refused", AdrReturned: "Returned"}
 // A target's requests and decisions, newest first (as of a date for a print: rows decided by then), each with who and why.
 function decisions(p) {
     const userScope = marketingAccess.scope()
@@ -450,50 +538,104 @@ function decisions(p) {
     const {row} = targetOf(userScope, kindKey, targetId)
     return {decisions: decisionRows(kind, targetId, p.asOf), targetRevision: kind.revision(row)}
 }
+// Each request (an Approval) and each of its decisions, newest first: a request or decision of a revision a later change ended
+// is superseded (its approval superseded or voided by then).
 function decisionRows(kind, targetId, asOf) {
     const asOfMs = asOf ? lib.ms(asOf) : null
-    const found = rows(DECISION, {targetKindEnumId: kind.enumId, targetId})
-        .filter(row => asOfMs == null || (lib.ms(row.decisionDate) ?? 0) <= asOfMs)
-        .sort((a, b) => (lib.ms(b.decisionDate) ?? 0) - (lib.ms(a.decisionDate) ?? 0))
-    const names = lib.partyNames(found.map(row => row.decidedByPartyId))
-    return found.map(row => {
-        const superseded = !!row.supersededDate && (asOfMs == null || lib.ms(row.supersededDate) <= asOfMs)
-        return {
-            marketingDecisionId: row.marketingDecisionId,
-            decisionEnumId: row.decisionEnumId,
-            decisionText:
-                (decisionText[row.decisionEnumId] || row.decisionEnumId) + (row.selfApproval === "Y" ? " (self-approval)" : ""),
-            targetRevision: row.targetRevision,
-            selfApproval: row.selfApproval === "Y",
-            decisionDateText: lib.dateText(row.decisionDate),
-            decidedByName: names[row.decidedByPartyId] || row.decidedByUserId || "",
-            reason: row.reason || "",
-            superseded,
-            supersededDateText: superseded ? lib.dateText(row.supersededDate) : "",
-            stateText: superseded ? "Ended by a later change" : "Current"
+    const by = dateValue => asOfMs == null || (lib.ms(dateValue) ?? 0) <= asOfMs
+    const found = []
+    for (const approval of rows(APPROVAL, {
+        approvalKindEnumId: kind.approvalKindEnumId,
+        recordEntityName: kind.entity,
+        recordId: targetId
+    })) {
+        if (!by(approval.requestedDate)) continue
+        const ended = ["ApvSuperseded", "ApvVoided"].includes(approval.statusId) && by(approval.closedDate)
+        const shared = {
+            approvalId: approval.approvalId,
+            targetRevision: Number(approval.recordRevision),
+            superseded: ended,
+            supersededDateText: ended ? lib.dateText(approval.closedDate) : "",
+            stateText: ended ? "Ended by a later change" : "Current"
         }
+        found.push(
+            Object.assign({}, shared, {
+                approvalDecisionId: null,
+                decisionEnumId: null,
+                decisionText: "Approval requested",
+                selfApproval: false,
+                date: approval.requestedDate,
+                order: 0,
+                partyId: approval.requestedByPartyId,
+                userId: approval.requestedByUserId,
+                reason: approval.justification || ""
+            })
+        )
+        rows(DECISION, {approvalId: approval.approvalId})
+            .filter(row => by(row.decisionDate))
+            .forEach((row, index) =>
+                found.push(
+                    Object.assign({}, shared, {
+                        approvalDecisionId: row.approvalDecisionId,
+                        decisionEnumId: row.decisionEnumId,
+                        decisionText:
+                            (decisionText[row.decisionEnumId] || row.decisionEnumId) +
+                            (row.isSelfApproved === "Y" ? " (self-approval)" : ""),
+                        selfApproval: row.isSelfApproved === "Y",
+                        date: row.decisionDate,
+                        order: index + 1,
+                        partyId: row.decidedByPartyId,
+                        userId: row.decidedByUserId,
+                        reason: row.reason || ""
+                    })
+                )
+            )
+    }
+    found.sort((a, b) => (lib.ms(b.date) ?? 0) - (lib.ms(a.date) ?? 0) || b.order - a.order)
+    const names = lib.partyNames(found.map(row => row.partyId).filter(Boolean))
+    return found.map(row => {
+        const out = Object.assign({}, row, {
+            decisionDateText: lib.dateText(row.date),
+            decidedByName: names[row.partyId] || row.userId || ""
+        })
+        for (const field of ["date", "order", "partyId", "userId"]) delete out[field]
+        return out
     })
 }
-// The approvals awaiting a decision in the organizations named, by kind (Home's card and attention): the live requests with no
-// decision, at their target's current revision.
+// The requests awaiting a decision in the organizations named, of every Marketing kind (Home's card and attention), each with its
+// kind (targetKindEnumId: the kind of approval), target, revision and date.
 function pendingRows(organizationPartyIds) {
     if (!organizationPartyIds.length) return []
-    const live = Array.from(
-        find(DECISION)
+    return Array.from(
+        find(APPROVAL)
+            .condition(
+                "approvalKindEnumId",
+                "in",
+                Object.values(targetKinds).map(kind => kind.approvalKindEnumId)
+            )
             .condition("organizationPartyId", "in", organizationPartyIds)
-            .condition("supersededDate", "is-null", null)
+            .condition("statusId", "ApvPending")
+            .orderBy("requestedDate")
             .list()
-    )
-    const decided = new Set(live.filter(row => row.requestDecisionId).map(row => row.requestDecisionId))
-    return live.filter(row => row.decisionEnumId === "MddRequested" && !decided.has(row.marketingDecisionId))
+    ).map(row => ({
+        approvalId: row.approvalId,
+        targetKindEnumId: row.approvalKindEnumId,
+        targetId: row.recordId,
+        targetRevision: Number(row.recordRevision),
+        decisionDate: row.requestedDate,
+        requestedByUserId: row.requestedByUserId || null
+    }))
 }
 
-const operations = {request, decide, approveNotice, refuseNotice, decisions}
+const operations = {request, decide, approveNotice, refuseNotice, decisions, answerKind}
 ;({
     execute: (op, parameters) => {
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown marketing approval operation " + op)
         return operations[op](parameters || {})
     },
+    answerKind,
+    contribute,
+    authorsOf,
     selfApprovalLimit,
     selfApprovalAdmits,
     policyOf,

@@ -1302,16 +1302,22 @@ function getCompensation(p) {
         partyRelationshipId: employment.partyRelationshipId,
         changeKindEnumId: "EckPayChange",
         statusId: "EchRequested"
-    }).map(row => ({
-        employmentChangeId: row.employmentChangeId,
-        effectiveDateText: dateText(row.effectiveDate),
-        salaryText: salaryText({
-            amount: row.salaryAmount,
-            currencyUomId: row.salaryCurrencyUomId,
-            timePeriodTypeId: row.salaryPeriodTypeId
-        }),
-        reason: row.reason || ""
-    }))
+    }).map(row => {
+        // the salary of a pay change is its EmploymentChangePay (K5); this answer is payroll's (the caller read pay above)
+        const pay = one("mantle.humanres.employment.EmploymentChangePay", {employmentChangeId: row.employmentChangeId})
+        return {
+            employmentChangeId: row.employmentChangeId,
+            effectiveDateText: dateText(row.effectiveDate),
+            salaryText: pay
+                ? salaryText({
+                      amount: pay.salaryAmount,
+                      currencyUomId: pay.salaryCurrencyUomId,
+                      timePeriodTypeId: pay.salaryPeriodTypeId
+                  })
+                : "",
+            reason: row.reason || ""
+        }
+    })
     const readiness = readinessOf(fact, at)
     const current = fact.salary
     return {

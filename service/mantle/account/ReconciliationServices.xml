@@ -1369,7 +1369,9 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Add or change a bank match rule of the organization, or end it (ended Y). A rule needs its match text;
             one that applies on its own (autoApply) needs the party whose payments it finds. Refuses a bank account of
             another organization, an amount range that ends before it starts and an unknown or private party. Its fields
-            are audit-logged. Needs BANK_RECONCILE in the organization.</description>
+            are audit-logged with the reason, which a new rule keeps as its own (changeReason; createdByUserId is who added it);
+            a change or an end leaves the rule's own reason and is the audit log's. Needs BANK_RECONCILE in the
+            organization.</description>
         <in-parameters>
             <parameter name="bankMatchRuleId"/>
             <parameter name="organizationPartyId" required="true"/>
@@ -1383,6 +1385,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="partyId"/>
             <parameter name="autoApply" default-value="N"/>
             <parameter name="ended" default-value="N"/>
+            <parameter name="changeReason"/>
         </in-parameters>
         <out-parameters>
             <parameter name="bankMatchRuleId"/>
@@ -1397,7 +1400,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true" message="RULE_UNAVAILABLE: The bank rule is not available"/></if>
                 <if condition="ended == 'Y'">
                     <service-call name="update#mantle.account.method.BankMatchRule" disable-authz="true"
-                            in-map="{bankMatchRuleId:bankMatchRuleId, thruDate:ec.user.nowTimestamp}"/>
+                            in-map="{bankMatchRuleId:bankMatchRuleId, thruDate:ec.user.nowTimestamp,
+                                thruDate_changeReason:changeReason || null}"/>
                     <return/>
                 </if>
             </if>
@@ -1419,12 +1423,14 @@ along with this software (see the LICENSE.md file). If not, see
                     description:description || null, sequenceNum:sequenceNum ?? 10, matchText:matchText,
                     directionEnumId:directionEnumId || null, amountFrom:amountFrom, amountThru:amountThru,
                     partyId:partyId || null, autoApply:autoApply == 'Y' ? 'Y' : 'N'}"/>
+            <set field="reasons" from="changeReason ? Object.fromEntries(Object.keys(values)
+                    .map(field =&gt; [field + '_changeReason', changeReason])) : {}"/>
             <if condition="bankMatchRuleId">
                 <service-call name="update#mantle.account.method.BankMatchRule" disable-authz="true"
-                        in-map="Object.assign({bankMatchRuleId:bankMatchRuleId}, values)"/>
+                        in-map="Object.assign({bankMatchRuleId:bankMatchRuleId}, values, reasons)"/>
                 <else>
                     <service-call name="create#mantle.account.method.BankMatchRule" out-map="created" disable-authz="true"
-                            in-map="Object.assign({fromDate:ec.user.nowTimestamp}, values)"/>
+                            in-map="Object.assign({fromDate:ec.user.nowTimestamp, changeReason:changeReason || null}, values, reasons)"/>
                     <set field="bankMatchRuleId" from="created.bankMatchRuleId"/>
                 </else>
             </if>

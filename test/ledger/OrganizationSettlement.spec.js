@@ -311,7 +311,7 @@ feature("a settlement is voided by a user of both organizations alone, and after
             .find(row => row.timePeriodTypeId === "FiscalMonth").timePeriodId
         const guard = on => {
             for (const f of [c, d])
-                call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: f.org, postingGuardEnabled: on})
+                call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: f.org, settings: {postingGuardEnabled: on}, changeReason: "Spec switch"})
         }
         guard("N")
         login(c.users.treasury)

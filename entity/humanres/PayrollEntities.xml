@@ -109,8 +109,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="liabilityGlAccountId" type="id"/>
         <field name="publishedDate" type="date-time"><description>When it was published: its approval's (impl-people P22 review)</description></field>
         <field name="publishedByUserId" type="id"><description>Who asked to publish it</description></field>
-        <field name="draftedByUserIds" type="text-long"><description>Each user who changed the draft or its examples, comma
-            separated: none of them decides its publishing (impl-people P22 review)</description></field>
         <relationship type="one" related="mantle.humanres.payroll.PayrollComponent" short-alias="component"/>
         <relationship type="one" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one" title="PayrollComponentBasis" related="moqui.basic.Enumeration" short-alias="basis">
@@ -159,8 +157,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="createdDate" type="date-time"/>
         <field name="publishedDate" type="date-time"><description>When its draft lines were last published: their approval's</description></field>
         <field name="publishedByUserId" type="id"><description>Who last asked to publish its draft lines</description></field>
-        <field name="draftedByUserIds" type="text-long"><description>Each user who changed the structure or its lines since it was
-            last published, comma separated: none of them decides its publishing (impl-people P22 review)</description></field>
         <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="Currency" related="moqui.basic.Uom" short-alias="currency">
@@ -445,8 +441,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="operationKey" type="text-medium"><description>The preparation or adjustment's key: a retry answers the first</description></field>
         <field name="createdByUserId" type="id"/>
         <field name="createdDate" type="date-time"/>
-        <field name="changedByUserIds" type="text-medium"><description>Each user who made or changed an adjustment, comma separated:
-            none of them decides it</description></field>
         <field name="payrollRunId" type="id"><description>The pay run whose calculation took the input (impl-people P25): another run
             does not take it while that run is live, and a change of it invalidates that run's approval</description></field>
         <relationship type="one" related="mantle.humanres.employment.Employment" short-alias="employment"/>
@@ -545,8 +539,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="cutoffDate" type="date-time"/>
         <field name="activeRunKey" type="text-medium"><description>group:period:kind of a live regular run; unique</description></field>
         <field name="description" type="text-medium"/>
-        <field name="preparedByUserIds" type="text-long"><description>Each user who selected the population or calculated, comma
-            separated: none of them approves the run</description></field>
         <field name="approvedRevision" type="text-medium"><description>The revision the approval was made at</description></field>
         <field name="approvedDate" type="date-time"/>
         <field name="returnedReason" type="text-long"><description>Why the approver returned it, when they did</description></field>

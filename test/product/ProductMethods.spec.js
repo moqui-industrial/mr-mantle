@@ -272,6 +272,60 @@ feature("dated replacements preserve old requirements, reject stale approvals an
         old.thruDate != null
     }
 })
+feature("a release request is an approval of the BOM (WakBomRelease): one who asked may not release it, another approver's release decides it; with none waiting the BOM asks it itself, and one who wrote the draft since its last release may not release it", {
+    when() {
+        // an engineer who also approves methods, on the organization's staff
+        ec.artifactExecution.disableAuthz()
+        call("create#mantle.party.Party", {partyId: "MTH_BOTH", partyTypeEnumId: "PtyPerson"})
+        call("create#mantle.party.Person", {partyId: "MTH_BOTH", firstName: "MTH_BOTH"})
+        call("create#moqui.security.UserAccount", {userId: "MTH_BOTH", username: "mth_both", partyId: "MTH_BOTH",
+            currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394", passwordHashType: "SHA"})
+        for (const group of ["NATIVE_METHOD_EDIT", "NATIVE_METHOD_APPROVE"])
+            call("create#moqui.security.UserGroupMember", {userId: "MTH_BOTH", userGroupId: group, fromDate: "2000-01-01T00:00:00Z"})
+        call("create#mantle.party.PartyRelationship", {fromPartyId: "MTH_BOTH", toPartyId: "MTH_ORG", relationshipTypeEnumId: "PrtAgent",
+            toRoleTypeId: "OrgInternal", fromDate: "2000-01-01T00:00:00Z"})
+        const before = as("mth_reader", () => call(S + "get#BomDetail", {productBomId: bomId}))
+        const recorded = one("mantle.approval.ApprovalDecision", {approvalId: before.releaseHistory[0].approvalId})
+        const current = before.bomItemRows[0].bomItemId
+        as("mth_engineer", () => invoke(S + "store#BomItem", {bomItemId: current, quantity: 5, changeReason: "Still more raw material"}))
+        const asked = as("mth_both", () => invoke(S + "request#BomRelease", {productBomId: bomId, changeReason: "Release the 5"}))
+        const own = as("mth_both", () => {
+            const d = call(S + "get#BomDetail", {productBomId: bomId})
+            return invoke(S + "release#BomDraft", {productBomId: bomId, expectedRevision: d.expectedRevision, changeReason: "My own"})
+        })
+        const byApprover = as("mth_approver", () => {
+            const d = call(S + "get#BomDetail", {productBomId: bomId})
+            return invoke(S + "release#BomDraft", {productBomId: bomId, expectedRevision: d.expectedRevision, changeReason: "Third approved method"})
+        })
+        // an author of the draft since the last release (mth_both changes a line) may not release it, asking or not; another approver does
+        const authored = as("mth_both", () => {
+            const line = call(S + "get#BomDetail", {productBomId: bomId}).bomItemRows[0].bomItemId
+            invoke(S + "store#BomItem", {bomItemId: line, quantity: 6, changeReason: "Six of the raw material"})
+            const d = call(S + "get#BomDetail", {productBomId: bomId})
+            return invoke(S + "release#BomDraft", {productBomId: bomId, expectedRevision: d.expectedRevision, changeReason: "My own edit"})
+        })
+        const byOther = as("mth_approver", () => {
+            const d = call(S + "get#BomDetail", {productBomId: bomId})
+            return invoke(S + "release#BomDraft", {productBomId: bomId, expectedRevision: d.expectedRevision, changeReason: "Another's edit"})
+        })
+        return {recorded, asked, own, byApprover, authored, byOther, approval: one("mantle.approval.Approval", {approvalId: asked.approvalId}),
+            decision: one("mantle.approval.ApprovalDecision", {approvalId: asked.approvalId}),
+            release: one("mantle.work.method.MethodReleaseDecision", {methodReleaseDecisionId: byApprover.methodReleaseDecisionId})}
+    },
+    then({recorded, asked, own, byApprover, authored, byOther, approval, decision, release}) {
+        // the earlier releases, with no request, were each asked by the BOM itself and decided by the approver
+        recorded.decisionSourceEnumId == "AdsPerson" && recorded.decidedByUserId == "MTH_APPROVER"
+        authored.error.includes("SELF_APPROVAL")
+        byOther.error == "" && byOther.released == true
+        asked.error == "" && asked.approvalId != null
+        own.error.includes("may not decide your own request")
+        byApprover.error == "" && byApprover.released == true
+        approval.approvalKindEnumId == "WakBomRelease" && approval.statusId == "ApvApproved" && approval.requestedByUserId == "MTH_BOTH"
+        decision.decidedByUserId == "MTH_APPROVER" && decision.reason == "Third approved method"
+        release.approvalId == asked.approvalId
+        byApprover.releaseHistory[0].approvedByUserId == "MTH_APPROVER"
+    }
+})
 feature("kits stay read only in where-used and never become manufacturing BOMs", {
     when() {
         return as("mth_engineer", () => ({

@@ -296,7 +296,10 @@ along with this software (see the LICENSE.md file). If not, see
                     <field-map field-name="productStoreId"/>
                 </entity-find-one>
                 <set field="priceUomId" from="priceUomId || orderHeader?.currencyUomId || productStore?.defaultCurrencyUomId || ec.user.getPreference('CurrencyDefault') || 'USD'"/>
-                <set field="pricePurposeEnumId" from="pricePurposeEnumId || (orderHeader?.recurCronExpression ? 'PppRecurring' : 'PppPurchase')"/>
+                <!-- a recurring base's cadence is on its recurrence (OrderRecurrence, K5) -->
+                <entity-find-one entity-name="mantle.order.OrderRecurrence" value-field="orderRecurrence">
+                    <field-map field-name="orderId"/></entity-find-one>
+                <set field="pricePurposeEnumId" from="pricePurposeEnumId || (orderRecurrence?.recurCronExpression ? 'PppRecurring' : 'PppPurchase')"/>
                 <if condition="orderPartSeqId">
                     <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
                     <set field="vendorPartyId" from="(vendorPartyId || orderPart?.vendorPartyId) || productStore?.organizationPartyId"/>

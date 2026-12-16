@@ -225,9 +225,23 @@ feature("the run's creator, a user who changed its selection and a user without 
         const notApprover = refused("approve#Run", {paymentRunId: runId, lastUpdatedStamp: stamp()})
         login(users.runApprover)
         const approved = runs("approve#Run", {paymentRunId: runId, lastUpdatedStamp: stamp()})
-        return {notice, noPermission, self, notApprover, approved, changer}
+        // M5: the run's approval was asked and decided through the one approval model's route, its total the decision's fact
+        const approval = rows("mantle.approval.Approval", {recordId: runId, approvalKindEnumId: "AakPaymentRun"}).find(
+            row => row.statusId === "ApvApproved"
+        )
+        const decision = rows("mantle.approval.ApprovalDecision", {approvalId: approval.approvalId})[0]
+        const fact = one("mantle.account.payment.PaymentRunApprovalFact", {approvalDecisionId: decision.approvalDecisionId})
+        const routed = [
+            decision.approverViaEnumId,
+            decision.decisionSourceEnumId,
+            decision.decidedByUserId === users.runApprover,
+            decision.organizationPartyId === f.org && fact.organizationPartyId === f.org,
+            num(fact.approvedTotal)
+        ]
+        return {notice, noPermission, self, notApprover, approved, changer, routed}
     },
-    then({notice, noPermission, self, notApprover, approved, changer}) {
+    then({notice, noPermission, self, notApprover, approved, changer, routed}) {
+        routed == ["AviRoute", "AdsPerson", true, true, 790]
         changer.includes("SELF_APPROVAL_DENIED")
         notice.notificationMessageId != null
         noPermission.includes("PERMISSION_DENIED")
@@ -246,16 +260,63 @@ feature("a supplier's bank-detail change voids the run's approval and the run ta
             accountNumber: "4440999"
         }).paymentMethodId
         const after = one("mantle.account.payment.PaymentRun", {paymentRunId: runId})
+        // the run's approval on the one approval model (AakPaymentRun), voided with the reason
+        const approval = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js").runApproval(after)
         const item = rows("mantle.account.payment.PaymentRunItem", {paymentRunId: runId}).find(row => row.invoiceId === billA)
-        login(users.runApprover)
-        runs("approve#Run", {paymentRunId: runId, lastUpdatedStamp: after.lastUpdatedStamp})
-        return {changed, after, item}
+        // approved again by an administrator off the organization's staff who holds PAYMENT_RUN_APPROVE only as an administrator
+        // (ProductAccess.has; no group grants it): the hook's holdsPermission and mayDecide admit them to the routed step
+        login("john.doe")
+        const admin = prefix + "_ADMIN"
+        helper().call("create#mantle.party.Party", {partyId: admin, partyTypeEnumId: "PtyPerson"})
+        helper().call("create#moqui.security.UserAccount", {userId: admin, username: admin, partyId: admin,
+            timeZone: "America/Chicago", currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394", passwordHashType: "SHA"})
+        helper().call("create#moqui.security.UserGroupMember", {userId: admin, userGroupId: "ADMIN", fromDate: 0})
+        const adminGrant = rows("moqui.security.UserGroupPermission", {userGroupId: "ADMIN", userPermissionId: "PAYMENT_RUN_APPROVE"})
+        login(admin)
+        const reapproved = runs("approve#Run", {paymentRunId: runId, lastUpdatedStamp: after.lastUpdatedStamp})
+        const decided = rows("mantle.approval.Approval", {recordId: runId, approvalKindEnumId: "AakPaymentRun", statusId: "ApvApproved"})
+            .flatMap(row => rows("mantle.approval.ApprovalDecision", {approvalId: row.approvalId}))
+            .filter(row => row.decidedByUserId === admin)
+        login("john.doe")
+        return {changed, after, approval, item, adminGrant: adminGrant.length, reapproved, decided}
     },
-    then({changed, after, item}) {
+    then({changed, after, approval, item, adminGrant, reapproved, decided}) {
+        adminGrant == 0
+        reapproved.statusId == "PrunApproved"
+        // admitted by its authority over every organization, not listed (AviAuthority)
+        decided.length == 1 && decided[0].approverViaEnumId == "AviAuthority"
         changed != bankA
         after.statusId == "PrunDraft"
-        after.approvalVoidReason.includes("Bank details of Run supplier A changed")
+        approval.approvalVoidReason.includes("Bank details of Run supplier A changed")
+        approval.approvedTotal == null
         item.toPaymentMethodId == changed
+    }
+})
+
+// M5: the approval is an AakPaymentRun approval bound to the version of the selection; execution checks it holds
+feature("execution refuses a run whose selection no longer matches its approval, and runs it once it matches again", {
+    when() {
+        login("john.doe")
+        const approvals = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
+        const run = one("mantle.account.payment.PaymentRun", {paymentRunId: runId})
+        const item = rows("mantle.account.payment.PaymentRunItem", {paymentRunId: runId}).find(row => row.selectedIndicator === "Y")
+        const key = {paymentRunId: runId, paymentRunItemSeqId: item.paymentRunItemSeqId}
+        const decision = approvals.runApproval(run)
+        // the amount changed behind the run's services: the approval no longer holds
+        helper().call("update#mantle.account.payment.PaymentRunItem", Object.assign({}, key, {paymentAmount: "1"}))
+        const changedHolds = approvals.runHolds(run)
+        login(users.treasury)
+        const changed = refused("execute#Run", {paymentRunId: runId, operationKey: prefix + "-CHANGED"})
+        login("john.doe")
+        helper().call("update#mantle.account.payment.PaymentRunItem", Object.assign({}, key, {paymentAmount: item.paymentAmount}))
+        return {decision, changedHolds, changed, holds: approvals.runHolds(run)}
+    },
+    then({decision, changedHolds, changed, holds}) {
+        // approved last by the administrator of the feature before
+        decision.approvedByUserId == prefix + "_ADMIN" && decision.isSelfApproved == "N" && decision.approvedTotal != null
+        changedHolds == false
+        changed.includes("RUN_CHANGED")
+        holds == true
     }
 })
 

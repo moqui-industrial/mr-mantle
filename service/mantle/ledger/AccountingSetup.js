@@ -7,8 +7,9 @@ const {one, rows, find, map, call, pick, ms, hash} = lib
 const {oneWith} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const C = "mantle.ledger.config.",
     PREF = C + "PartyAcctgPreference"
+// PartyAcctgPreference's fields a save takes; the dated switches beside them are AccountingPolicy's and DocumentPolicy's
+// (OrganizationPolicies.js policyFields), and those of other domains are SalesPolicy's and WarehousePolicy's (R42).
 const preferenceFields = [
-    "writeOffToleranceAmount",
     "baseCurrencyUomId",
     "localCurrencyUomId",
     "fiscalYearStartMonth",
@@ -22,27 +23,8 @@ const preferenceFields = [
     "orderIdPrefix",
     "glAccountCodeMask",
     "errorGlJournalId",
-    "postingGuardEnabled",
-    "requiredLedgerDimensionsEnabled",
-    "forwardIssuanceRepostEnabled",
-    "forwardReceiptRepostEnabled",
     "allowAccountingSelfApproval",
     "invoiceApprovalRequired",
-    "inventoryRevaluationEnabled",
-    "receiptInvoiceSelfBilledOnly",
-    "returnSettlementRequired",
-    "orderConfirmationOnPlace",
-    "salesInvoiceFinalizedAtShip",
-    "kitCostFromComponents",
-    "projectCostPostingEnabled",
-    "taxGatewayConfigId",
-    "invoicePayGatewayConfigId",
-    "invoiceDocumentTemplate",
-    "paymentDocumentTemplate",
-    "documentLocale",
-    "documentFooter",
-    "invoiceEmailTemplateId",
-    "rateProviderServiceName",
     // payroll periods and tax classification (Marble's Accounting Preferences)
     "hourlyTimePeriodTypeId",
     "salaryTimePeriodTypeId",
@@ -51,6 +33,9 @@ const preferenceFields = [
     "employerClassEnumId",
     "payrollTaxFormEnumId"
 ]
+const organizationPolicies = ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
+const policyFields = [...organizationPolicies.accountingFields, ...organizationPolicies.documentFields]
+const configStore = ec.resource.script("component://mr-mantle/service/mantle/ledger/LedgerConfigStore.js")
 const mappingEntity = descriptor => (descriptor[0].includes(".") ? descriptor[0] : C + descriptor[0])
 const mappings = {
     assignment: [
@@ -97,6 +82,28 @@ const mappings = {
         ["maintenanceCostPolicyId"],
         ["maintenanceKindEnumId", "facilityId", "glAccountId", "fromDate", "thruDate"]
     ]
+}
+// The match tables with an id of their own (K2): their key fields above are the dimensions a row is found by, one row per
+// combination, and the store and the clone find a row by them. An asset mapping (an id from the start) is one row per asset type,
+// class and asset the same way.
+const sequencedIds = {
+    item: "itemTypeGlAccountId",
+    invoice: "invoiceTypeTransTypeId",
+    payment: "paymentTypeGlAccountId",
+    instrument: "paymentInstrumentGlAccountId",
+    variance: "varianceReasonGlAccountId",
+    asset: "assetTypeGlAccountId"
+}
+const combinationFields = kind => (kind === "asset" ? ["assetTypeEnumId", "classEnumId", "assetId"] : mappings[kind][1])
+// The organization's row of a combination (null when none), the first by id where older loads left two.
+function combinationRow(entity, kind, organizationPartyId, values, forUpdate = false) {
+    const fields = combinationFields(kind)
+    const conditions = Object.fromEntries(fields.filter(f => values[f] != null && values[f] !== "").map(f => [f, values[f]]))
+    return (
+        Array.from(
+            find(entity, Object.assign({organizationPartyId}, conditions)).forUpdate(forUpdate).orderBy(sequencedIds[kind]).list()
+        ).find(row => fields.every(f => (row[f] ?? "") === (values[f] ?? ""))) || null
+    )
 }
 // What each mapping kind is called on the screens.
 const mappingLabels = {
@@ -404,7 +411,19 @@ function storeMapping(p) {
     }
     find("mantle.party.Party", {partyId: s.organizationPartyId}).forNoKeyUpdate(true).one()
     const key = pick(values, ["organizationPartyId", ...descriptor[1]])
-    const old = descriptor[1].every(f => values[f]) ? find(entity, key).forUpdate(true).one() : null
+    const idField = sequencedIds[p.mappingKind]
+    let old
+    if (idField && p.mappingKind !== "asset") {
+        // found by its dimensions under the organization lock, so a combination has one row
+        old = combinationRow(entity, p.mappingKind, s.organizationPartyId, values, true)
+        if (old) values[idField] = old[idField]
+    } else old = descriptor[1].every(f => values[f]) ? find(entity, key).forUpdate(true).one() : null
+    if (p.mappingKind === "asset") {
+        // one row per asset type, class and asset: a new row of a combination saved before is refused, as is an edit onto one
+        const same = combinationRow(entity, "asset", s.organizationPartyId, old ? Object.assign(map(old), values) : values, true)
+        if (same && same.assetTypeGlAccountId !== old?.assetTypeGlAccountId)
+            throw new Error("MAPPING_EXISTS: The organization already maps this asset type, class and asset")
+    }
     if (old) lib.revision(old, p.lastUpdatedStamp)
     // a maintenance expense row is ended, not rewritten: an edit changes only its end
     if (old && p.mappingKind === "maintenance")
@@ -416,8 +435,50 @@ function storeMapping(p) {
             )
                 throw new Error("End this maintenance expense mapping and add a new one to change its " + field)
     lib.audit(Object.keys(values), why)
-    call((old ? "update#" : "create#") + entity, values)
+    // a new maintenance expense row keeps the reason it started for; an end is the audit log's (createdByUserId, on create)
+    if (!old && p.mappingKind === "maintenance") values.changeReason = why
+    if (p.mappingKind === "category") categoryConflict(s.organizationPartyId, values)
+    // a new row of a match table through its one writer, which refuses a second row of the combination (LedgerConfigStore.js)
+    if (!old && configStore.tableOf(entity)) configStore.create(entity, values)
+    else call((old ? "update#" : "create#") + entity, values)
     return {complete: true}
+}
+// A category mapping refused at save (CATEGORY_MAPPING_CONFLICT) when a product in the category now is also in another category of
+// the organization mapped for the same account type to other accounts: posting would find the two of one rank and refuse
+// (LedgerConfigRank.js). A product put into both later is refused at posting, the save cannot know of it.
+function categoryConflict(organizationPartyId, values) {
+    const CATEGORY = "mantle.ledger.config.ProductCategoryGlAccount",
+        MEMBER = "mantle.product.category.ProductCategoryMember"
+    const answer = row => JSON.stringify([row.glAccountId || null, row.contraGlAccountId || null])
+    const others = rows(CATEGORY, {organizationPartyId, glAccountTypeEnumId: values.glAccountTypeEnumId}).filter(
+        row => row.productCategoryId !== values.productCategoryId && answer(row) !== answer(values)
+    )
+    if (!others.length) return
+    const members = Array.from(
+        find(MEMBER, {productCategoryId: values.productCategoryId})
+            .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+            .selectField("productId")
+            .limit(5000)
+            .list()
+    ).map(row => row.productId)
+    for (let start = 0; start < members.length; start += 500)
+        for (const other of others) {
+            const both = Array.from(
+                find(MEMBER, {productCategoryId: other.productCategoryId})
+                    .condition("productId", "in", members.slice(start, start + 500))
+                    .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+                    .limit(1)
+                    .list()
+            )[0]
+            if (both)
+                throw new Error(
+                    "CATEGORY_MAPPING_CONFLICT: Product " +
+                        both.productId +
+                        " is also in category " +
+                        other.productCategoryId +
+                        ", which maps this account type to other accounts"
+                )
+        }
 }
 function clone(p) {
     const sourceAccess = lib.scope({}, "admin"),
@@ -444,6 +505,19 @@ function clone(p) {
                 {organizationPartyId: target}
             )
         })
+    // the dated switches in effect for the source: the destination's first row of each kind, when it has none of its own
+    for (const [kind, policy] of Object.entries(organizationPolicies.kinds)) {
+        const sourceRow = organizationPolicies.rowOf(kind, source).row
+        if (!sourceRow) continue
+        if (rows(policy.entity, {organizationPartyId: target}).length) conflicts.push({kind: kind + "Policy", key: target})
+        else
+            copies.push({
+                entity: policy.entity,
+                values: Object.assign(pick(map(sourceRow), [...policy.flags, ...policy.values]), {
+                    organizationPartyId: target
+                })
+            })
+    }
     for (const kind of kinds) {
         const descriptor = mappings[kind]
         if (!descriptor) throw new Error("Unknown posting mapping kind")
@@ -476,14 +550,26 @@ function clone(p) {
                 })
                 continue
             }
-            const old = one(mappingEntity(descriptor), pick(values, ["organizationPartyId", ...descriptor[1]]))
+            // a maintenance expense row is the destination's own when one of its kind and facility starts at the same time (its
+            // id is the source's, which names no row of the destination)
+            const old = sequencedIds[kind]
+                ? combinationRow(mappingEntity(descriptor), kind, target, values)
+                : kind === "maintenance"
+                  ? rows(mappingEntity(descriptor), {organizationPartyId: target}).find(
+                        other =>
+                            (other.maintenanceKindEnumId ?? null) === (values.maintenanceKindEnumId ?? null) &&
+                            (other.facilityId ?? null) === (values.facilityId ?? null) &&
+                            ms(other.fromDate) === ms(values.fromDate)
+                    ) || null
+                  : one(mappingEntity(descriptor), pick(values, ["organizationPartyId", ...descriptor[1]]))
             if (old)
                 conflicts.push({
                     kind,
                     key: descriptor[1].map(f => row[f]).join(" / ")
                 })
             else {
-                if (kind === "asset") delete values.assetTypeGlAccountId
+                // the copy has an id of its own, never the source's
+                if (sequencedIds[kind]) delete values[sequencedIds[kind]]
                 if (kind === "maintenance") delete values.maintenanceCostPolicyId
                 copies.push({entity: mappingEntity(descriptor), values})
             }
@@ -528,7 +614,14 @@ function clone(p) {
                     glJournalName: "Error journal",
                     glJournalTypeEnumId: "GLJRNL_ERROR"
                 }).glJournalId
-            call("create#" + copy.entity, copy.values)
+            // a dated switch row (AccountingPolicy, DocumentPolicy) starts now; a maintenance expense row keeps its own dates,
+            // and each new row carries the clone's reason
+            const switchEntities = Object.values(organizationPolicies.kinds).map(kind => kind.entity)
+            if (switchEntities.includes(copy.entity))
+                Object.assign(copy.values, {fromDate: ec.user.nowTimestamp, changeReason: lib.reason(p)})
+            else if (copy.entity === mappingEntity(mappings.maintenance)) copy.values.changeReason = lib.reason(p)
+            if (configStore.tableOf(copy.entity)) configStore.create(copy.entity, copy.values)
+            else call("create#" + copy.entity, copy.values)
         }
     }
     return {
@@ -562,6 +655,7 @@ const operations = {readiness, mappingList, storeMapping, clone, maskedIdentifie
 ;({
     mappings,
     preferenceFields,
+    policyFields,
     execute: (op, p) => {
         if (!operations[op]) throw new Error("Unknown accounting setup operation " + op)
         return operations[op](p)

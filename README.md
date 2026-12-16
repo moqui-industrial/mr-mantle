@@ -33,9 +33,9 @@ It has no screens of its own. To see it at work, run one of those applications.
   filter sets. Their definitions load first in `10-seed/`, and their customizable filter rules load in `15-seed-initial/`.
 - **The Universal Service Library** (`service/mantle/<package>/`): the business logic, in service XML with
   JavaScript, by package: `account`, `ledger`, `order`, `party`, `product`, `facility`, `shipment`, `work`,
-  `humanres`, `request`, `sales`, `marketing`, `forum`, `smithy`, `public`, `pass`, `search` and `other`. The ECA
-  rules that tie them together (an invoice posting to the ledger, for one) are in `service/`,
-  with the REST API in `mantle.rest.xml`.
+  `humanres`, `approval` (the one approval model the domains' approvals use), `request`, `sales`, `marketing`,
+  `forum`, `smithy`, `public`, `pass`, `search` and `other`. The ECA rules that tie them together (an invoice
+  posting to the ledger, for one) are in `service/`, with the REST API in `mantle.rest.xml`.
 - **Integrations**, apart from the packages whose interfaces they implement:
   - bank files (NACHA, Positive Pay, BAI, OFX) in `service/mantle/ext/account/`;
   - payment processors in `ext/account/gateway/`: [Authorize.Net](docs/AuthorizeNet.md), [PayTrace](docs/PayTrace.md);

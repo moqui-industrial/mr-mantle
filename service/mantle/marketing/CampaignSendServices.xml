@@ -390,7 +390,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="handOff" noun="Recipient" allow-remote="false">
-        <description>Internal to dispatch#Send, in a transaction of its own: a recipient of the page's claim, still waiting, of a send still sending (else stopped), handed to the ledger as a promotional delivery of source MdsrcCampaignSend keyed by its send and execution key (an existing delivery for the key answered: a recipient is handed off once), naming the organization, profile and the topic's consent within the organization, with its ContactListCommStatus; or skipped with its verdict's reason.</description>
+        <description>Internal to dispatch#Send, in a transaction of its own: a recipient of the page's claim, still waiting, of a send still sending (else stopped), handed to the ledger as a promotional delivery of source MdsrcCampaignSend keyed by its send and execution key (an existing delivery for the key answered: a recipient is handed off once), naming the organization, profile and the topic's consent within the organization (no ContactListCommStatus row, 12 #47); or skipped with its verdict's reason.</description>
         <in-parameters>
             <parameter name="campaignRecipientId" required="true"/>
             <parameter name="claimKey" required="true"/>

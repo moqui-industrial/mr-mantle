@@ -254,7 +254,7 @@ feature("a month's depreciation posts each asset once; one fails to calculate, o
 
 feature("a depreciation that goes to the error journal leaves no depreciation row or amount (F38)", {
     when() {
-        call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: f.org, postingGuardEnabled: "N"})
+        call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: f.org, settings: {postingGuardEnabled: "N"}, changeReason: "Spec switch"})
         try {
             const out = call("mantle.ledger.AssetAutoPostServices.calculateAndPost#FixedAssetDepreciation", {
                 assetId: "P12_PRESS",
@@ -271,7 +271,7 @@ feature("a depreciation that goes to the error journal leaves no depreciation ro
                 press: asset("P12_PRESS")
             }
         } finally {
-            call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: f.org, postingGuardEnabled: "Y"})
+            call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: f.org, settings: {postingGuardEnabled: "Y"}, changeReason: "Spec switch"})
         }
     },
     then({out, unposted, row, press}) {

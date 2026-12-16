@@ -195,7 +195,7 @@ spec({
             organizationPartyId: org,
             filterDate: ec.user.nowTimestamp
         })
-        call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, returnSettlementRequired: "Y"})
+        call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: {returnSettlementRequired: "Y"}, changeReason: "Spec switch"})
         user("WSH_SHIPPER", ["SHIPMENT_SHIP"])
         user("WSH_PACKER", ["SHIPMENT_PACK"])
         user("WSH_READER", [])

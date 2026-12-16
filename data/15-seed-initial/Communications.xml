@@ -62,11 +62,8 @@
   <moqui.service.job.ServiceJob jobName="pass_dispatch_operations" description="Advance forum operation runs: rebuilds, retries, retention, exports and erasure" serviceName="mantle.forum.OperationServices.dispatch#Jobs" cronExpression="0 * * * * ?" paused="N" errorHistoryOnly="Y"/>
   <moqui.service.job.ServiceJob jobName="pass_send_digests" description="Prepare due forum digests from currently accessible topics" serviceName="mantle.forum.DeliveryWorkerServices.send#Digests" cronExpression="0 0 * * * ?" paused="N" errorHistoryOnly="Y"/>
   <moqui.service.job.ServiceJob jobName="pass_expire_held_mail" description="Drop mail held for a sender who is no account that nobody claimed in 30 days" serviceName="mantle.forum.DeliveryServices.expire#HeldMail" cronExpression="0 20 3 * * ?" paused="N" errorHistoryOnly="Y"/>
-  <!-- The forum's delivery worker as an owner of mail send outcomes (the framework's moqui.server.MailOutcomeOwner; mr-boss
-    impl-admin P12 R1): it tries a failed notice again itself, so the mail queue sends none of a site's notice template again -->
-  <moqui.server.MailOutcomeOwner ownerKey="forumDeliveries" title="Forum notices" sequenceNum="20"
-      description="Forum notifications and digests, which the forum's delivery worker tries again on its own"
-      ownerService="mantle.forum.DeliveryWorkerServices.find#MailOutcomeOwners"/>
+  <!-- The forum's notifications and digests are the delivery ledger's (decision R11): its attempts own their mail outcomes
+    (mantleDeliveryLedger), so the forum registers no owner of its own. -->
 
     <!-- Comms' templates, sending profiles and bounce intake (impl-marketing P6, F13, F14, F18, F76; design-marketing §5, §12, §15.1,
         §15.3; mantle.party.MessageServices): the ledger's template source, whose build renders a template's content in effect; the

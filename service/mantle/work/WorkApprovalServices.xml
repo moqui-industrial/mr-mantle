@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- The one approval model (plans/Data-Model-Review.md M5; entity/approval/ApprovalEntities.xml; the engine is
+    mantle/approval/Approvals.js, which a domain's module calls after its own checks). This file holds the contract a kind's
+<!-- Work's approvals on the one approval model (plans/Data-Model-Review.md M5, R35; WorkApprovals.js): the hook of the kinds
+    WakMilestone, WakProcedure, WakRoutingRelease, WakBomRelease and WakAllocation. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+        <description>The hook of work's kinds of approval (WorkApprovals.js answerKind), which the approval engine calls with
+            authorization disabled: each record's revision (a gate's approver, a procedure's latest authored change, a method's
+            draft fingerprint, an allocation's terms) and words; a gate's approver party and their users as its one step's
+            candidates, who need no permission; for the others, the holders of the kind's permission among the users of the
+            record's organization, a holder the domain's service admitted, and who holds a permission as ProductAccess.has reads
+            it; a procedure's self-approval (MaintenancePolicy.procedureSelfApproval) and its authors counted from its last
+            approval.</description>
+        <implements service="mantle.approval.ApprovalServices.define#Kind"/>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js').answerKind(context))</script>
+        </actions>
+    </service>
+</services>

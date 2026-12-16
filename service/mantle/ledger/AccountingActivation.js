@@ -307,7 +307,8 @@ function readiness(p) {
     const org = scope.organizationPartyId
     if (!org) return {readinessRows: [], blockerCount: 1, warningCount: 0, ready: false, organizationPartyId: null}
     const run = setupRun(org)
-    const preference = policy.preference(org)
+    const preference = policy.preference(org),
+        switches = policy.accountingPolicy(org)
     const openingDay = run?.openingDate ? policy.calendarDateText(run.openingDate) : policy.todayOf(org)
     const openingStamp = dayStamp(openingDay, org)
     const chain = policy.organizationChain(org)
@@ -348,7 +349,7 @@ function readiness(p) {
         [
             "POSTING_GUARD",
             () =>
-                preference.postingGuardEnabled === "Y"
+                switches.postingGuardEnabled === "Y"
                     ? ["ok", "On: opening items and balances post under the period and lock checks"]
                     : ["blocker", "Turn on the posting guard in the preferences"]
         ],
@@ -484,7 +485,7 @@ function readiness(p) {
         [
             "TAX_METHOD",
             () => {
-                if (preference.taxGatewayConfigId) return ["ok", "Organization gateway " + preference.taxGatewayConfigId]
+                if (switches.taxGatewayConfigId) return ["ok", "Organization gateway " + switches.taxGatewayConfigId]
                 const storeGateway = find("mantle.product.store.ProductStore", {organizationPartyId: org})
                     .condition("taxGatewayConfigId", "is-not-null", null)
                     .count()

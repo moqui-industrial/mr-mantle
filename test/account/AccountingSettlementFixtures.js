@@ -41,7 +41,9 @@ function invoice(f, amount = "100", direction = "receivable", extra = {}) {
     })
     const key = {invoiceId: made.invoiceId, organizationPartyId: f.org, direction}
     const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
-    books.set({...key, draftedByUserId: ec.user.userId})
+    // the user who made it is its drafter (an ApprovalContributor of the invoice)
+    ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
+        .contributeInvoice(made.invoiceId, {creator: true})
     if (receivable) call("update#mantle.account.invoice.Invoice", {invoiceId: made.invoiceId, statusId: "InvoiceFinalized"})
     else books.set({...key, statusId: "InvoiceApproved"})
     return made.invoiceId

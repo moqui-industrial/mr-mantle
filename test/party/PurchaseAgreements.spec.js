@@ -363,3 +363,129 @@ feature(
         }
     }
 )
+
+feature(
+    "an organization with no agreement rule approves an agreement by its purchase order rules; an agreement rule takes over",
+    {
+        when() {
+            const POLICY = "mantle.approval.ApprovalPolicy"
+            const named = user("BAND", ["PURCHASE_APPROVE", "PURCHASE_ORDER_APPROVE", "SUPPLIER_PRICE_VIEW"])
+            // the organization's purchase order rule: one band, decided by the user it names
+            const orderRule = call("create#" + POLICY, {
+                organizationPartyId: org,
+                approvalKindEnumId: "PasOrder",
+                fromAmount: 0,
+                currencyUomId: "USD",
+                sequenceNum: 1,
+                approverRoleEnumId: "AprUser",
+                approverUserId: named,
+                fromDate: since
+            }).approvalPolicyId
+            const draft = () => {
+                const created = run(state.buyer, A + "store#PurchaseAgreement", {
+                    organizationPartyId: org,
+                    otherPartyId: supplier,
+                    currencyUomId: "USD",
+                    fromDate: since
+                })
+                run(state.buyer, A + "store#AgreementItem", {
+                    agreementId: created.agreementId,
+                    productId: product,
+                    quantity: 10,
+                    amountCap: 100,
+                    price: 8
+                })
+                return created.agreementId
+            }
+            const byOrderRule = draft()
+            const previewed = run(state.approver, P + "preview#PurchaseApproval", {agreementId: byOrderRule}).preview
+            const notNamed = run(state.approver, P + "decide#PurchaseApproval", {agreementId: byOrderRule})
+            const byNamed = run(named, P + "decide#PurchaseApproval", {agreementId: byOrderRule})
+            // an agreement rule of the organization: agreements are its alone now, any purchase approver deciding
+            const agreementRule = call("create#" + POLICY, {
+                organizationPartyId: org,
+                approvalKindEnumId: "PasAgreement",
+                sequenceNum: 1,
+                approverRoleEnumId: "AprPermission",
+                fromDate: since
+            }).approvalPolicyId
+            const byAgreementRule = draft()
+            const taken = run(state.approver, P + "decide#PurchaseApproval", {agreementId: byAgreementRule})
+            const decision = rows("mantle.approval.ApprovalDecision", {decidedByUserId: state.approver}).find(
+                row => one("mantle.approval.Approval", {approvalId: row.approvalId}).recordId === byAgreementRule
+            )
+            for (const approvalPolicyId of [orderRule, agreementRule])
+                call("update#" + POLICY, {approvalPolicyId, thruDate: ec.user.nowTimestamp})
+            return {previewed, notNamed, byNamed, taken, decision, orderRule, agreementRule}
+        },
+        then(r) {
+            r.previewed.stepRows.length == 1
+            r.previewed.stepRows[0].approvalPolicyId == r.orderRule
+            r.notNamed.error != ""
+            r.byNamed.error == ""
+            r.byNamed.statusId == "AgmStActive"
+            r.taken.error == ""
+            r.taken.statusId == "AgmStActive"
+            r.decision.approvalPolicyId == r.agreementRule
+        }
+    }
+)
+
+feature("a change of the purchase order rule an agreement is approved by reroutes the agreement's waiting approval", {
+    when() {
+        const POLICY = "mantle.approval.ApprovalPolicy"
+        const first = user("REROUTE_A", ["PURCHASE_APPROVE", "PURCHASE_ORDER_APPROVE", "SUPPLIER_PRICE_VIEW"])
+        const second = user("REROUTE_B", ["PURCHASE_APPROVE", "PURCHASE_ORDER_APPROVE", "SUPPLIER_PRICE_VIEW"])
+        const orderRule = call("create#" + POLICY, {
+            organizationPartyId: org,
+            approvalKindEnumId: "PasOrder",
+            fromAmount: 0,
+            currencyUomId: "USD",
+            sequenceNum: 1,
+            approverRoleEnumId: "AprUser",
+            approverUserId: first,
+            fromDate: since
+        }).approvalPolicyId
+        const agreementId = run(state.buyer, A + "store#PurchaseAgreement", {
+            organizationPartyId: org,
+            otherPartyId: supplier,
+            currencyUomId: "USD",
+            fromDate: since
+        }).agreementId
+        run(state.buyer, A + "store#AgreementItem", {agreementId, productId: product, quantity: 10, amountCap: 100, price: 8})
+        const engine = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
+        login(state.buyer)
+        ec.artifactExecution.disableAuthz()
+        const asked = ec.transaction.runRequireNew(null, "The spec's agreement approval request failed", () =>
+            engine().request({approvalKindEnumId: "PasAgreement", recordId: agreementId, organizationPartyId: org,
+                amount: 80, currencyUomId: "USD"}))
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        const approverOf = () =>
+            engine().summaryOf(one("mantle.approval.Approval", {approvalId: asked.approvalId})).steps.flatMap(step =>
+                step.approverPartyIds)
+        const before = approverOf()
+        // the order rule handed to another approver: the agreement's waiting step goes to them
+        const changed = run("john.doe", P + "store#PurchaseApprovalPolicy", {
+            approvalPolicyId: orderRule,
+            approverUserId: second,
+            changeReason: "Handed over"
+        })
+        const after = approverOf()
+        // the reroute sent the step's notice to the new approver (a summary alone reads the rules as they are now)
+        const noticeIds = rows("moqui.security.user.NotificationMessage", {recordId: agreementId}).map(row => row.notificationMessageId)
+        const notified = noticeIds.length
+            ? Array.from(find("moqui.security.user.NotificationMessageUser").condition("notificationMessageId", "in", noticeIds).list())
+                  .map(row => row.userId)
+            : []
+        for (const approvalPolicyId of [orderRule, changed.approvalPolicyId].filter(Boolean))
+            call("update#" + POLICY, {approvalPolicyId, thruDate: ec.user.nowTimestamp})
+        return {before, changed, after, first, second, notified}
+    },
+    then({before, changed, after, first, second, notified}) {
+        before == [first]
+        changed.error == ""
+        after == [second]
+        notified.includes(first) && notified.includes(second)
+    }
+})

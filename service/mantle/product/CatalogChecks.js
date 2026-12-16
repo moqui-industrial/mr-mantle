@@ -182,7 +182,8 @@ function validate(p) {
                     add(product, "requiredFields", "error", "Required field is empty: " + field, "Fill " + field)
         })
         run(product, "identifiers", () => {
-            for (const n of ["mantle.product.ProductIdentification", "mantle.product.ProductOtherIdentification"])
+            // its own identifiers and its other ones, one entity (K2)
+            for (const n of ["mantle.product.ProductIdentification"])
                 for (const r of rows(n, {productId: product.productId})) {
                     const result = call("mantle.product.ProductServices.validate#ProductIdentifier", {
                         productId: product.productId,
@@ -311,8 +312,8 @@ function validate(p) {
                 ec.resource.script("component://mr-mantle/service/mantle/product/Packaging.js").content(r, s, date)
             for (const r of rows("moqui.basic.UomConversion", {uomId: product.amountUomId}).filter(r => active(r, date)))
                 if (
-                    !Number.isFinite(Number(r.conversionFactor)) ||
-                    Number(r.conversionFactor) <= 0 ||
+                    r.conversionFactor == null ||
+                    toDecimal(r.conversionFactor).compare(0) <= 0 ||
                     (toDecimal(r.conversionOffset || 0).compare(0) !== 0 &&
                         one("moqui.basic.Uom", {uomId: r.uomId})?.uomTypeEnumId !== "UT_TEMP_MEASURE")
                 )

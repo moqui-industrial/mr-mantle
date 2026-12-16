@@ -61,7 +61,15 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="preferenceFields"
                     from="ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingSetup.js').preferenceFields"/>
             <set field="settings" from="policy.pick(policy.map(preference),
-                    preferenceFields.concat(['organizationPartyId', 'lastUpdatedStamp']))"/>
+                    preferenceFields.concat(['organizationPartyId']))"/>
+            <!-- the dated switches in effect (AccountingPolicy, DocumentPolicy: R42), and one revision for the preference and the
+                organization's own policy rows, which store#Preferences checks -->
+            <set field="organizationPolicies" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')"/>
+            <script>Object.assign(settings, organizationPolicies.accounting(organizationPartyId), organizationPolicies.document(organizationPartyId))
+                delete settings.policyOrganizationPartyId
+                const revisionMillis = [policy.ms(ownPreference?.lastUpdatedStamp), organizationPolicies.revision(organizationPartyId)]
+                    .filter(value =&gt; value != null)
+                settings.lastUpdatedStamp = revisionMillis.length ? new Date(Math.max(...revisionMillis)) : null</script>
             <set field="inherited" from="!ownPreference"/>
             <set field="costingMessage"
                     value="Inventory postings use actual asset acquire cost regardless of the COGS preference."/>
@@ -100,17 +108,28 @@ along with this software (see the LICENSE.md file). If not, see
                     for-update="true" disable-authz="true">
                 <field-map field-name="organizationPartyId" from="scope.organizationPartyId"/>
             </entity-find-one>
-            <script>policy.revision(oldPreference, lastUpdatedStamp)</script>
-            <set field="preferenceFields"
-                    from="ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingSetup.js').preferenceFields"/>
+            <set field="organizationPolicies" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')"/>
+            <!-- one revision for the preference and the organization's own AccountingPolicy and DocumentPolicy rows (get#Preferences'
+                settings.lastUpdatedStamp): a page read before any of them changed is refused -->
+            <script>
+                const revisionMillis = [policy.ms(oldPreference?.lastUpdatedStamp), organizationPolicies.revision(scope.organizationPartyId)]
+                    .filter(value =&gt; value != null)
+                if (revisionMillis.length &amp;&amp; (lastUpdatedStamp == null || policy.ms(lastUpdatedStamp) !== Math.max(...revisionMillis)))
+                    policy.denied('STALE_REVISION', 'Record changed; reload before saving')
+            </script>
+            <set field="setup" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingSetup.js')"/>
+            <set field="preferenceFields" from="setup.preferenceFields"/>
             <set field="preferenceValues" from="policy.pick(settings || {}, preferenceFields)"/>
+            <!-- the dated switches (AccountingPolicy, DocumentPolicy: R42), published as a successor below -->
+            <set field="policyValues" from="policy.pick(settings || {}, setup.policyFields)"/>
+            <set field="givenValues" from="Object.assign({}, preferenceValues, policyValues)"/>
             <set field="invalidFlag" from="['postingGuardEnabled', 'requiredLedgerDimensionsEnabled',
                     'forwardIssuanceRepostEnabled', 'forwardReceiptRepostEnabled', 'allowAccountingSelfApproval',
                     'invoiceApprovalRequired',
                     'inventoryRevaluationEnabled', 'receiptInvoiceSelfBilledOnly',
-                    'returnSettlementRequired', 'salesInvoiceFinalizedAtShip', 'projectCostPostingEnabled',
-                    'realTimeGlSummary', 'kitCostFromComponents', 'orderConfirmationOnPlace']
-                    .find(field => preferenceValues[field] != null &amp;&amp; !['Y', 'N'].includes(preferenceValues[field]))"/>
+                    'returnSettlementRequired', 'projectCostPostingEnabled', 'realTimeGlSummary']
+                    .find(field => givenValues[field] != null &amp;&amp; givenValues[field] !== '' &amp;&amp;
+                        !['Y', 'N'].includes(givenValues[field]))"/>
             <if condition="invalidFlag">
                 <return error="true" message="Choose Enabled or Disabled for ${invalidFlag}"/>
             </if>
@@ -123,8 +142,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="SELF_APPROVAL_PERMISSION: ACCOUNTING_SELF_APPROVAL is required to turn self approval on"/>
             </if>
             <!-- the write-off tolerance (SEC-BOS-127): an amount of 0 or more, empty for none -->
-            <if condition="preferenceValues.writeOffToleranceAmount === ''"><script>preferenceValues.writeOffToleranceAmount = null</script></if>
-            <if condition="preferenceValues.writeOffToleranceAmount != null &amp;&amp; !(/^\d+(\.\d+)?$/.test(String(preferenceValues.writeOffToleranceAmount).trim()))">
+            <if condition="policyValues.writeOffToleranceAmount === ''"><script>policyValues.writeOffToleranceAmount = null</script></if>
+            <if condition="policyValues.writeOffToleranceAmount != null &amp;&amp; !(/^\d+(\.\d+)?$/.test(String(policyValues.writeOffToleranceAmount).trim()))">
                 <return error="true" message="TOLERANCE_INVALID: The write-off tolerance is an amount, 0 or more"/>
             </if>
             <!-- an enforced or yearly sequence needs a counter of its own, not built: refused rather than kept and not applied
@@ -188,18 +207,18 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true" message="Choose an error journal in this organization"/>
                 </if>
             </if>
-            <if condition="preferenceValues.taxGatewayConfigId">
+            <if condition="policyValues.taxGatewayConfigId">
                 <entity-find-one entity-name="mantle.other.tax.TaxGatewayConfig" value-field="taxGateway" disable-authz="true">
-                    <field-map field-name="taxGatewayConfigId" from="preferenceValues.taxGatewayConfigId"/>
+                    <field-map field-name="taxGatewayConfigId" from="policyValues.taxGatewayConfigId"/>
                 </entity-find-one>
                 <if condition="taxGateway == null"><return error="true" message="Choose a sales tax gateway"/></if>
             </if>
             <!-- invoice payment on the Billing pages goes through one of the organization's own gateway bindings -->
-            <if condition="preferenceValues.invoicePayGatewayConfigId">
+            <if condition="policyValues.invoicePayGatewayConfigId">
                 <entity-find entity-name="mantle.account.method.PaymentGatewayOrganization" list="payBindingList"
                         disable-authz="true">
                     <econdition field-name="organizationPartyId" from="scope.organizationPartyId"/>
-                    <econdition field-name="paymentGatewayConfigId" from="preferenceValues.invoicePayGatewayConfigId"/>
+                    <econdition field-name="paymentGatewayConfigId" from="policyValues.invoicePayGatewayConfigId"/>
                     <econdition field-name="isEnabled" operator="not-equals" value="N" or-null="true"/>
                     <date-filter/>
                 </entity-find>
@@ -208,17 +227,17 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </if>
             <!-- a rate provider is one of the ExchangeRateProvider enumerations, never any service a name could reach -->
-            <if condition="preferenceValues.rateProviderServiceName">
+            <if condition="policyValues.rateProviderServiceName">
                 <entity-find entity-name="moqui.basic.Enumeration" list="rateProviderList" limit="1" disable-authz="true">
                     <econdition field-name="enumTypeId" value="ExchangeRateProvider"/>
-                    <econdition field-name="enumCode" from="preferenceValues.rateProviderServiceName"/>
+                    <econdition field-name="enumCode" from="policyValues.rateProviderServiceName"/>
                 </entity-find>
                 <if condition="!rateProviderList.length">
                     <return error="true" message="Choose an exchange rate provider"/>
                 </if>
             </if>
             <iterate list="['invoiceDocumentTemplate', 'paymentDocumentTemplate']" entry="templateField">
-                <if condition="preferenceValues[templateField] &amp;&amp; preferenceValues[templateField] !== 'standard'">
+                <if condition="policyValues[templateField] &amp;&amp; policyValues[templateField] !== 'standard'">
                     <return error="true" message="Choose an approved document template"/>
                 </if>
             </iterate>
@@ -234,10 +253,17 @@ along with this software (see the LICENSE.md file). If not, see
                         fields keep its currency, costing and fiscal year (find#PartyAcctgPreference reads the own row whole) -->
                     <set field="preferenceValues" from="Object.assign(policy.pick(policy.map(inheritedPreference),
                             preferenceFields.filter(field => field !== 'errorGlJournalId')), preferenceValues)"/>
+                    <!-- and its dated switches those of the preference it inherited, read before its own row makes them its own -->
+                    <set field="policyValues" from="Object.assign(
+                            policy.pick(organizationPolicies.accounting(scope.organizationPartyId), setup.policyFields),
+                            policy.pick(organizationPolicies.document(scope.organizationPartyId), setup.policyFields), policyValues)"/>
                     <service-call name="create#mantle.ledger.config.PartyAcctgPreference" in-map="preferenceValues"
                             disable-authz="true"/>
                 </else>
             </if>
+            <!-- the dated switches: a successor from now of each kind a value changed in, keeping the rest (OrganizationPolicies.js) -->
+            <script>organizationPolicies.store('accounting', scope.organizationPartyId, policyValues, changeReason)
+                organizationPolicies.store('document', scope.organizationPartyId, policyValues, changeReason)</script>
             <service-call name="mantle.ledger.SetupServices.get#Preferences" out-map="context" disable-authz="true"
                     in-map="{organizationPartyId:scope.organizationPartyId}"/>
         </actions>
@@ -384,7 +410,8 @@ along with this software (see the LICENSE.md file). If not, see
                 </else>
             </if>
             <set field="linesChanged" from="ec.resource.script(paymentTerms).execute('storeLines', {settlementTermId:settlementTermId,
-                lines:lines, changeReason:changeReason}).linesChanged"/>
+                organizationPartyId:policy.organization(context, 'admin').organizationPartyId, lines:lines,
+                changeReason:changeReason}).linesChanged"/>
         </actions>
     </service>
     <service verb="get" noun="PaymentMethods" allow-remote="false">
@@ -705,7 +732,9 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="Object.keys(basisChanges).length">
                         <service-call name="mantle.ledger.SetupServices.store#Preferences" disable-authz="true"
                                 in-map="{organizationPartyId:organizationPartyId, settings:basisChanges,
-                                    changeReason:'Accounting setup', lastUpdatedStamp:ownPreference.lastUpdatedStamp}"/>
+                                    changeReason:'Accounting setup', lastUpdatedStamp:new Date(Math.max(policy.ms(ownPreference.lastUpdatedStamp),
+                                        ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+                                            .revision(organizationPartyId) ?? 0))}"/>
                     </if>
                 </else>
             </if>
@@ -946,7 +975,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="SETUP_ACTIVATED: Accounting is activated; open items are not imported now"/>
             </if>
             <!-- the posting guard dates an open item's posting on the opening day (its accountingDate) -->
-            <if condition="policy.preference(organizationPartyId).postingGuardEnabled != 'Y'">
+            <if condition="policy.accountingPolicy(organizationPartyId).postingGuardEnabled != 'Y'">
                 <return error="true" message="POSTING_GUARD_REQUIRED: Turn on the posting guard before importing open items"/>
             </if>
             <set field="side" from="String(direction || '').trim().toLowerCase()"/>
@@ -1036,9 +1065,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="update#mantle.account.invoice.Invoice" disable-authz="true"
                         in-map="{invoiceId:invoiceId, statusId:'InvoiceFinalized', statusId_changeReason:'Open item at accounting setup'}"/>
             </then><else>
+                <!-- the bill's approval is the import's (AakPayable, AdsImport), marked self-approved: its importer recorded it -->
                 <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').set({
-                    invoiceId, organizationPartyId, direction:'payable', statusId:'InvoiceApproved', approvedByUserId:ec.user.userId,
-                    approvedDate:ec.user.nowTimestamp, isSelfApproved:'Y', statusId_changeReason:'Open item at accounting setup'})</script>
+                    invoiceId, organizationPartyId, direction:'payable', statusId:'InvoiceApproved',
+                    statusId_changeReason:'Open item at accounting setup'})
+                ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceApprovals.js').approveBook(
+                    {invoiceId, organizationPartyId, direction:'payable'}, true, 'AdsImport')</script>
             </else></if>
             <!-- the posting completes, or the row is refused with its reason -->
             <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="postings" disable-authz="true">

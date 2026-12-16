@@ -254,7 +254,7 @@ feature("a shared invoice exposes the line to either book and the approval only 
             make("mantle.record.RecordContent", {recordEntityName: invoice, recordId: invoiceId, contentTypeEnumId: "IctReceipt"})
             ec.entity.find(invoice).condition("invoiceId", invoiceId).one().set("statusId", "InvoiceSent").update()
             ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
-                .restore({invoiceId, organizationPartyId: orgB, direction: "payable", statusId: "InvoiceApproved", approvedByUserId: users.other})
+                .restore({invoiceId, organizationPartyId: orgB, direction: "payable", statusId: "InvoiceApproved"})
         })
         const failures = []
         for (const [who, active, allowance] of [["one", null, [orgA]], ["other", null, [orgB]], ["both", null, [orgA, orgB]],
@@ -270,8 +270,7 @@ feature("a shared invoice exposes the line to either book and the approval only 
                     if (rows.map(row => row.organizationPartyId).join() !== allowance.join()) failures.push([who, suffix, "visibility"])
                     for (const row of rows) {
                         const buyer = row.organizationPartyId === orgB
-                        if ((row.approvedByUserId || null) !== (buyer ? users.other : null) ||
-                            row.statusId !== (buyer ? "InvoiceApproved" : "InvoiceSent")) failures.push([who, suffix, "state"])
+                        if (row.statusId !== (buyer ? "InvoiceApproved" : "InvoiceSent")) failures.push([who, suffix, "state"])
                     }
                 }
             })

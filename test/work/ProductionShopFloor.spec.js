@@ -29,6 +29,8 @@ const org = "PSF_ORG",
 const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
 const one = (entity, conditions) => find(entity, conditions).one()
 const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
+// a method is released by another METHOD_APPROVE holder than who wrote its draft (WakBomRelease, WakRoutingRelease)
+const methods = () => ec.resource.script("component://mr-mantle/test/work/MethodReleaseLib.js")
 const n = value => (value == null ? null : Number(String(value)))
 const since = "2000-01-01T00:00:00Z"
 const state = {}
@@ -284,7 +286,7 @@ spec({
                 changeReason: "Spec operation"
             })
             const detail = call(R + "get#RoutingDetail", {workEffortId: routeId})
-            call(R + "release#RoutingDraft", {
+            methods().release(R + "release#RoutingDraft", {
                 workEffortId: routeId,
                 expectedRevision: detail.expectedRevision,
                 changeReason: "Spec"
@@ -303,7 +305,11 @@ spec({
                 changeReason: "Spec line"
             })
             const bom = call(B + "get#BomDetail", {productBomId})
-            call(B + "release#BomDraft", {productBomId, expectedRevision: bom.expectedRevision, changeReason: "Spec release"})
+            methods().release(B + "release#BomDraft", {
+                productBomId,
+                expectedRevision: bom.expectedRevision,
+                changeReason: "Spec release"
+            })
         })
         // the policy: piece rate and the labor cost hook for the organization, the hook off at the second plant
         const policies = [
@@ -394,11 +400,36 @@ feature("the queue shows the operations by state, and a start waits for the skil
             operationWorkEffortId: r.assemble,
             reason: "Trained today"
         })
+        // R40: one action by the supervisor, who names who asked; their own override is refused (allowSelfApproval N)
+        const ownOverride = run("psf_super", P + "override#ProductionOperationStart", {
+            operationKey: key(),
+            operationWorkEffortId: r.assemble,
+            reason: "My own call"
+        })
+        // who asked is an active assignee of the operation
+        call("create#mantle.work.effort.WorkEffortParty", {
+            workEffortId: r.assemble,
+            partyId: "PSF_OPERATOR",
+            roleTypeId: "Assignee",
+            fromDate: since
+        })
         const override = run("psf_super", P + "override#ProductionOperationStart", {
             operationKey: key(),
             operationWorkEffortId: r.assemble,
-            reason: "Trained today, certificate to follow"
+            reason: "Trained today, certificate to follow",
+            requestedByUserId: "PSF_OPERATOR"
         })
+        const overrideApproval = Array.from(
+            find("mantle.approval.Approval", {approvalKindEnumId: "WakStartOverride", recordId: r.assemble})
+                .orderBy("-requestedDate")
+                .list()
+        )[0]
+        const overrideDecisions = rows("mantle.approval.ApprovalDecision", {approvalId: overrideApproval?.approvalId || "_NA_"})
+        // the start reads the override only while its approval holds: a reason changed without one lets nothing pass
+        const approvedReason = one(WORK, {workEffortId: r.assemble}).productionStartOverride
+        call("update#" + WORK, {workEffortId: r.assemble, productionStartOverride: "Changed without approval"})
+        const tampered = read("psf_operator", r.assemble)
+        call("update#" + WORK, {workEffortId: r.assemble, productionStartOverride: approvedReason})
         const unread = run("psf_operator", P + "start#ProductionOperation", {
             operationKey: key(),
             operationWorkEffortId: r.assemble
@@ -455,7 +486,11 @@ feature("the queue shows the operations by state, and a start waits for the skil
             packEarly,
             skill,
             operatorOverride,
+            ownOverride,
             override,
+            overrideApproval,
+            overrideDecisions,
+            tampered,
             unread,
             instructions,
             wrong,
@@ -490,8 +525,14 @@ feature("the queue shows the operations by state, and a start waits for the skil
         x.packEarly.error.includes("Assemble")
         x.skill.error.includes("SKILL_MISSING")
         x.operatorOverride.error.includes("PERMISSION_DENIED")
+        x.ownOverride.error.includes("SELF_APPROVAL_DENIED")
         x.override.error == ""
         x.override.result.resultCode == "OVERRIDDEN"
+        x.overrideApproval.requestedByUserId == "PSF_OPERATOR"
+        x.overrideApproval.statusId == "ApvApproved"
+        x.overrideDecisions.length == 1
+        x.overrideDecisions[0].decidedByUserId == "PSF_SUPER"
+        check(x.tampered, "SKILL_MISSING").blocking == true
         x.unread.error.includes("ACKNOWLEDGMENT_REQUIRED")
         x.instructions.instructionRows.length == 1
         x.instructions.instructionRows[0].body.includes("12 Nm")
@@ -776,7 +817,9 @@ feature(
             const reopened = run("psf_super", T + "reopen#Timesheet", {timesheetId, reason: "Wrong week"})
             // in id order: the recording, then its reversal
             const afterReopen = Array.from(
-                find(EVENT, {sourceRecordEntityName: TIME, sourceRecordId: entry.timeEntryId}).orderBy("productionCostEventId").list()
+                find(EVENT, {sourceRecordEntityName: TIME, sourceRecordId: entry.timeEntryId})
+                    .orderBy("productionCostEventId")
+                    .list()
             )
             state.off = off
             return {
@@ -948,7 +991,9 @@ feature("under completeOnFinalReceipt the last operation done on the shop floor 
             organizationPartyId: org,
             facilityId: plant2,
             completeOnFinalReceipt: "Y",
-            productionPolicyId: inEffect.productionPolicyId, expectedRevision: inEffect.expectedRevision, scheduleRevision: inEffect.scheduleRevision,
+            productionPolicyId: inEffect.productionPolicyId,
+            expectedRevision: inEffect.expectedRevision,
+            scheduleRevision: inEffect.scheduleRevision,
             changeReason: "Spec final receipt"
         })
         tick()
@@ -961,7 +1006,9 @@ feature("under completeOnFinalReceipt the last operation done on the shop floor 
                 organizationPartyId: org,
                 facilityId: plant2,
                 completeOnFinalReceipt: "N",
-                productionPolicyId: flagged.productionPolicyId, expectedRevision: flagged.expectedRevision, scheduleRevision: flagged.scheduleRevision,
+                productionPolicyId: flagged.productionPolicyId,
+                expectedRevision: flagged.expectedRevision,
+                scheduleRevision: flagged.scheduleRevision,
                 changeReason: "Spec final receipt off"
             })
             tick()
@@ -1161,5 +1208,95 @@ feature("the operation reads are refused outside the user's organizations and wi
         x.reader.productionOperation.can.start == false
         x.readerStart.error.includes("PERMISSION_DENIED")
         x.closedStart.error.includes("RUN_NOT_RUNNING") || x.closedStart.error.includes("OPERATION_CLOSED")
+    }
+})
+
+// R40's limits (the last feature: it sets the plant's allowSelfApproval Y): the one named as having asked is an active assignee
+// of the operation; a supervisor assigned to it does not override its start; an organization's rule asking for more than one
+// supervisor refuses the override, leaving nothing waiting; the supervisor who gave an override does not start under it; and
+// with allowSelfApproval Y their own override is approved as given, marked self-approved, and lets their own start pass
+feature("a start override names an assignee, never waits, and is not its supervisor's own unless the policy allows it", {
+    when() {
+        const r = runningRun(plant)
+        const assign = (workEffortId, partyId) =>
+            call("create#mantle.work.effort.WorkEffortParty", {workEffortId, partyId, roleTypeId: "Assignee", fromDate: since})
+        assign(r.assemble, "PSF_OPERATOR")
+        assign(r.pack, "PSF_OPERATOR")
+        assign(r.pack, "PSF_SUPER")
+        const override = (operationWorkEffortId, requestedByUserId, reason) =>
+            run("psf_super", P + "override#ProductionOperationStart", {
+                operationKey: key(),
+                operationWorkEffortId,
+                reason,
+                acknowledgment: true,
+                requestedByUserId
+            })
+        const askers = (read("psf_super", r.assemble).overrideAskers || []).map(row => row.value)
+        const notAssignee = override(r.assemble, "PSF_READER", "Asked by a reader")
+        const assignedSupervisor = override(r.pack, "PSF_OPERATOR", "The supervisor is assigned")
+        // a rule of two supervisors: the override is refused and nothing waits
+        const approvalPolicyId = call("create#mantle.approval.ApprovalPolicy", {
+            organizationPartyId: org,
+            approvalKindEnumId: "WakStartOverride",
+            sequenceNum: 1,
+            approverRoleEnumId: "AprPermission",
+            quorum: 2,
+            fromDate: since
+        }).approvalPolicyId
+        const ruled = override(r.assemble, "PSF_OPERATOR", "Two supervisors asked")
+        const ruledApprovals = rows("mantle.approval.Approval", {approvalKindEnumId: "WakStartOverride", recordId: r.assemble})
+        call("delete#mantle.approval.ApprovalPolicy", {approvalPolicyId})
+        const given = override(r.assemble, "PSF_OPERATOR", "Trained today")
+        const byOperator = read("psf_operator", r.assemble)
+        const bySupervisor = read("psf_super", r.assemble)
+        // the plant lets supervisors approve their own: an override of their own operation, self-approved, and their start
+        const policy = run("psf_admin", P + "store#ProductionPolicy", {
+            organizationPartyId: org,
+            facilityId: plant,
+            allowSelfApproval: "Y",
+            changeReason: "Supervisors approve their own"
+        })
+        tick()
+        const own = override(r.pack, null, "My own call")
+        const ownApproval = Array.from(
+            find("mantle.approval.Approval", {approvalKindEnumId: "WakStartOverride", recordId: r.pack})
+                .orderBy("-requestedDate")
+                .list()
+        )[0]
+        const supervisorAfter = read("psf_super", r.assemble)
+        return {
+            askers,
+            notAssignee,
+            assignedSupervisor,
+            ruled,
+            ruledApprovals: ruledApprovals.length,
+            given,
+            byOperator,
+            bySupervisor,
+            policy,
+            own,
+            ownApproval,
+            ownDecisions: rows("mantle.approval.ApprovalDecision", {approvalId: ownApproval?.approvalId || "_NA_"}),
+            supervisorAfter
+        }
+    },
+    then(x) {
+        x.askers.includes("PSF_OPERATOR") && !x.askers.includes("PSF_READER")
+        x.notAssignee.error.includes("REQUESTER_INVALID")
+        x.assignedSupervisor.error.includes("SELF_APPROVAL_DENIED")
+        x.ruled.error.includes("APPROVAL_REQUIRED")
+        x.ruledApprovals == 0
+        x.given.error == ""
+        x.given.result.resultCode == "OVERRIDDEN"
+        check(x.byOperator, "SKILL_MISSING").ok == true
+        // the supervisor who gave it does not start under it (allowSelfApproval N)
+        check(x.bySupervisor, "SKILL_MISSING").blocking == true
+        x.policy.error == ""
+        x.own.error == ""
+        x.own.result.resultCode == "OVERRIDDEN"
+        x.ownApproval.requestedByUserId == "PSF_SUPER"
+        x.ownDecisions.length == 1
+        x.ownDecisions[0].isSelfApproved == "Y"
+        check(x.supervisorAfter, "SKILL_MISSING").ok == true
     }
 })

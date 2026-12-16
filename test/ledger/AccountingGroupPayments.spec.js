@@ -293,7 +293,8 @@ feature("a shared payment reconciles in each seller's book, and a missing postin
                     .condition({paymentId, organizationPartyId: org, direction: "receivable"})
                     .condition("debitGlAccountClassEnumId", "ACCOUNTS_RECEIVABLE")
                     .condition("creditGlAccountClassEnumId", "ACCOUNTS_RECEIVABLE")
-                    .condition("appliedDate", "less-equals", ec.user.nowTimestamp)
+                    // the fixtures' noon, not now: a run before noon would leave today's application out
+                    .condition("appliedDate", "less-equals", lead.timestamp)
                     .selectField("paymentId,amountApplied,debitMinusCredit,creditMinusDebit").list()
             )
             const period = h.lib.find("mantle.party.time.TimePeriod", {partyId: org, timePeriodTypeId: "FiscalMonth"})
@@ -360,7 +361,7 @@ feature("an internal sale is paid in the side named: the buyer's payment needs i
             set("N")
             const paidId = sale()
             h.call(pay, {...buyer, invoiceId: paidId, amount: "12", effectiveDate})
-            return {refusals, offered, waiting, received, paid: states(paidId), book: books.requireSide(paidId, lead.org, "payable")}
+            return {refusals, offered, waiting, received, paid: states(paidId), book: ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js").bookWithApproval(books.requireSide(paidId, lead.org, "payable"))}
         } finally {
             login("john.doe")
             set("N")

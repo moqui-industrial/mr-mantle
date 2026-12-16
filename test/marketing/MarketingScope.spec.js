@@ -386,7 +386,8 @@ feature("adoption assigns each unowned record once, by reason code per record, a
             ])
         adoptedCount == 2
         ids(again) == ids(["ALREADY_OWNED"])
-        ids(partyIds) == ids([orgA])
+        // the organization is the field alone (12 #48): adoption writes no MarketingOrganization row
+        partyIds.length == 0
         campaignOrganization == orgA
         listAfter.canSeeHeader == true && listAfter.canPost == true
         refused.refusal.includes("PERMISSION_DENIED")

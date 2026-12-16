@@ -61,7 +61,6 @@ const LEAVE_POLICY = "mantle.humanres.leave.LeavePolicy"
 const CLAIM = "mantle.humanres.expense.ExpenseClaim"
 const ADVANCE = "mantle.humanres.expense.EmployeeAdvance"
 const INVOICE = "mantle.account.invoice.InvoiceAndOrganization"
-const APPROVAL = "mantle.humanres.approval.PeopleApproval"
 const KIND = "PakPayAdjustment"
 
 const day = 24 * 60 * 60 * 1000
@@ -762,10 +761,11 @@ function createInput(member, group, period, values, operationKey) {
         correctionOfInputId: values.correctionOfInputId || null,
         operationKey: operationKey || null,
         createdByUserId: ec.user.userId,
-        createdDate: ec.user.nowTimestamp,
-        changedByUserIds: values.isAdjustment ? ec.user.userId : null
+        createdDate: ec.user.nowTimestamp
     })
     const payrollInputId = created.payrollInputId
+    // an adjustment's maker is a contributor of it, who does not decide it
+    if (values.isAdjustment) approvals().contribute(INPUT, payrollInputId, {creator: true})
     // an adjustment's entitlement is its own until it is made
     if (!values.entitlementKey) {
         const key = "ADJ:" + payrollInputId
@@ -1381,8 +1381,7 @@ function storeAdjustment(p) {
 function askApproval(lead, reason) {
     approvals().request({
         approvalKindEnumId: KIND,
-        sourceEntityName: INPUT,
-        sourceId: lead.payrollInputId,
+        recordId: lead.payrollInputId,
         organizationPartyId: lead.organizationPartyId,
         subjectPartyId: lead.partyId,
         effectiveDate: lead.inputDate ? new Date(dayStart(lib.calendarDateText(lead.inputDate), ec.user.timeZone)) : null,
@@ -1414,7 +1413,7 @@ function changeAdjustment(userScope, p) {
         if (!live.length) denied("NOT_LIVE", "This adjustment is " + (statusTexts[lead.statusId] || lead.statusId).toLowerCase())
         if (!reason) denied("REASON_REQUIRED", "Give the reason for withdrawing it")
         for (const input of live) releaseInput(input, "PinVoided", reason)
-        approvals().sourceChanged(KIND, lead.payrollInputId, INPUT, true)
+        approvals().recordChanged(KIND, lead.payrollInputId, true)
         return adjustmentAnswer(one(INPUT, {payrollInputId: lead.payrollInputId}), false)
     }
     if (series.some(input => input.statusId !== "PinProposed"))
@@ -1451,14 +1450,14 @@ function changeAdjustment(userScope, p) {
         )
         changes.payrollComponentId = text(p.payrollComponentId)
     }
-    const changedBy = unique(splitIds(lead.changedByUserIds).concat([ec.user.userId])).join(",")
-    for (const input of series)
-        call("update#" + INPUT, Object.assign({payrollInputId: input.payrollInputId, changedByUserIds: changedBy}, changes))
+    for (const input of series) call("update#" + INPUT, Object.assign({payrollInputId: input.payrollInputId}, changes))
+    // who changed it is a contributor of the series' lead, who does not decide it
+    approvals().contribute(INPUT, lead.payrollInputId)
     for (const source of rows(SOURCE, {payrollInputId: lead.payrollInputId}))
         if (source.recordEntityName === ADVANCE && changes.amount)
             call("update#" + SOURCE, {payrollInputSourceId: source.payrollInputSourceId, amount: changes.amount})
     const changed = one(INPUT, {payrollInputId: lead.payrollInputId})
-    approvals().sourceChanged(KIND, lead.payrollInputId, INPUT)
+    approvals().recordChanged(KIND, lead.payrollInputId)
     askApproval(changed, changed.reason)
     return adjustmentAnswer(one(INPUT, {payrollInputId: lead.payrollInputId}), false)
 }
@@ -1524,7 +1523,7 @@ function findAdjustments(p) {
     const summaries = {}
     for (const [leadId] of leads)
         try {
-            summaries[leadId] = approvals().sourceSummary(KIND, leadId, INPUT)
+            summaries[leadId] = approvals().summary(KIND, leadId)
         } catch (error) {
             ec.logger.error("The approval of pay adjustment " + leadId + " was not read: " + error.message)
         }
@@ -1599,12 +1598,12 @@ function decideAdjustment(p) {
     lockEmployment(lead.partyRelationshipId)
     const decided = call("mantle.humanres.PeopleApprovalServices.record#Decision", {
         approvalKindEnumId: KIND,
-        sourceEntityName: INPUT,
-        peopleApprovalId: text(p.peopleApprovalId) || null,
-        sourceId: lead.payrollInputId,
+        approvalId: text(p.approvalId) || null,
+        recordId: lead.payrollInputId,
         decision,
         reason: text(p.reason) || null,
-        sourceRevision: text(p.sourceRevision) || null,
+        recordRevision: text(p.recordRevision) || null,
+        approvalStepIds: p.approvalStepIds || null,
         operationKey: text(p.operationKey) || null
     })
     if (!decided.repeated) {
@@ -1622,12 +1621,12 @@ function decideAdjustment(p) {
         }
         if (decided.complete)
             for (const input of series) call("update#" + INPUT, {payrollInputId: input.payrollInputId, statusId: "PinApproved"})
-        else if (decided.statusId === "PapRefused") for (const input of series) releaseInput(input, "PinRefused", text(p.reason))
+        else if (decided.statusId === "ApvRefused") for (const input of series) releaseInput(input, "PinRefused", text(p.reason))
     }
     const after = one(INPUT, {payrollInputId: lead.payrollInputId})
     return {
         payrollInputId: lead.payrollInputId,
-        peopleApprovalId: decided.peopleApprovalId,
+        approvalId: decided.approvalId,
         statusId: after.statusId,
         approved: after.statusId === "PinApproved",
         repeated: !!decided.repeated
@@ -1640,8 +1639,9 @@ function decideNotice(p, decision) {
         payrollInputId: text(p.recordId),
         decision,
         reason: p.reason,
-        peopleApprovalId: message.peopleApprovalId,
-        sourceRevision: message.sourceRevision
+        approvalId: message.approvalId,
+        recordRevision: message.recordRevision,
+        approvalStepIds: message.approvalStepIds,
     })
 }
 

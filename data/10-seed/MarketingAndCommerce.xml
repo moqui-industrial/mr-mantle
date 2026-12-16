@@ -89,8 +89,9 @@
             transitionName="Return Marketing Campaign to Review"/>
     <!-- The approval topics (design §3 Approvals, F42): Marketing's, seeded here with their decision services, which the framework's
         approve#NotificationMessage and refuse#NotificationMessage call as the user (CampaignServices approve#MarketingTarget and
-        refuse#MarketingTarget, deciding at the revision the notice names). Sent to the holders of MARKETING_APPROVE who work for the
-        target's organization, the author left out where they may not decide; a title names the campaign or send only, never an
+        refuse#MarketingTarget, deciding at the revision and the steps the notice names). Sent by the approval engine (kinds MakCampaign,
+        MakSend, MakAutomation, MakPage) to who may decide the step waiting: the holders of MARKETING_APPROVE who work for the target's
+        organization, its authors and requester left out where they may not decide; a title names the campaign or send only, never an
         audience or an address. MarketingSendApproval (P8) and MarketingAutomationApproval (P11) are seeded now, sent by those phases.
         The BOSS links are Marketing's setup (mr-boss BossSetupMarketingData). -->
     <moqui.security.user.NotificationTopic topic="MarketingCampaignApproval" inboxEnumId="NinNotifications"
@@ -174,6 +175,15 @@
         checks the recipient's consent within the organization and every suppression at each attempt. -->
     <moqui.basic.Enumeration enumId="MdsrcCampaignSend" description="Campaign send" sequenceNum="40"
             enumTypeId="MessageDeliverySource" enumCode="mantle.marketing.CampaignSendServices.build#CampaignDelivery"/>
+    <!-- The forum's email (decision R11; service/mantle/forum/DeliveryWorker.js): a post's notice to a member and a member's digest,
+        queued by the forum's fan-out with the post's outbox (recordEntityName mantle.forum.ForumOutbox) and built at each attempt:
+        the member's access and preference again, the verified address, the site's mail settings, a fresh unsubscribe token, the
+        thread and list headers. Sent unless the member's site stop (PartyConsent PcpForumNotice of the site, or global) or a block of
+        every organization says no. -->
+    <moqui.basic.Enumeration enumId="MdsrcForumNotice" description="Forum notice" sequenceNum="50"
+            enumTypeId="MessageDeliverySource" enumCode="mantle.forum.DeliveryWorkerServices.build#ForumNotice"/>
+    <moqui.basic.Enumeration enumId="MdsrcForumDigest" description="Forum digest" sequenceNum="51"
+            enumTypeId="MessageDeliverySource" enumCode="mantle.forum.DeliveryWorkerServices.build#ForumDigest"/>
     <moqui.basic.email.EmailTemplate emailTemplateId="MANTLE_CAMPAIGN_SEND" description="Campaign send message"
             emailServerId="SYSTEM" subject=""/>
     <!-- ===== end of Marketing P9 ===== -->

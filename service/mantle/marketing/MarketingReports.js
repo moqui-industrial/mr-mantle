@@ -29,6 +29,7 @@ const salesAccess = () => ec.resource.script("component://mr-mantle/service/mant
 const {find, one, rows, denied, call, ms} = lib
 
 const CAMPAIGN = "mantle.marketing.campaign.MarketingCampaign"
+const SUMMARY = "mantle.marketing.campaign.MarketingCampaignSummary"
 const SEND = "mantle.marketing.campaign.CampaignSend"
 const RECIPIENT = "mantle.marketing.campaign.CampaignRecipient"
 const VARIANT = "mantle.marketing.campaign.CampaignExperimentVariant"
@@ -352,6 +353,7 @@ function campaignPerformance(p) {
     const rowsOut = []
     for (const campaign of campaigns) {
         const ids = includeChildren ? familyOf(campaign) : [campaign.marketingCampaignId]
+        const summary = one(SUMMARY, {marketingCampaignId: campaign.marketingCampaignId})
         const measures = campaignMeasures(ids, period)
         const decisions = decisionsOf([campaign.organizationPartyId], period, ids)
         const orderIds = decisions.map(row => row.orderId)
@@ -398,9 +400,10 @@ function campaignPerformance(p) {
             netText: amountsText(amountsOf(groups, "net")),
             roiPercent: roi.roiPercent,
             roiText: roi.roiPercent == null ? roi.roiNote : roi.roiPercent + " %",
-            numSent: campaign.numSent == null ? null : Number(campaign.numSent),
-            numSentText: campaign.numSent == null ? ec.l10n.localize("Not computed yet") : String(campaign.numSent),
-            summaryText: lib.dateText(campaign.summaryDate)
+            // the aggregation's summary (MarketingCampaignSummary, D4): none is "not computed yet", not zero
+            numSent: summary?.sentCount == null ? null : Number(summary.sentCount),
+            numSentText: summary?.sentCount == null ? ec.l10n.localize("Not computed yet") : String(summary.sentCount),
+            summaryText: lib.dateText(summary?.summaryDate)
         })
     }
     return Object.assign(
@@ -1180,9 +1183,10 @@ function attentionCounts(p) {
 }
 
 // ===== run#MarketingAggregation (the reporting job, design §15.3) =====
-// Each campaign's derived summaries, recomputed whole (rebuildable): numSent, its sends' accepted promotional deliveries of all time,
-// and qualifiedLeadCount, its leads Sales qualified. The campaigns not closed, and those closed in the last 30 days, the stalest
-// first, at most 500 a run; each on its own.
+// Each campaign's derived summaries, recomputed whole (rebuildable) into its MarketingCampaignSummary (D4): sentCount, its sends'
+// accepted promotional deliveries of all time, and qualifiedLeadCount, its leads Sales qualified. The campaigns not closed, and those
+// closed in the last 30 days (by the campaign's own stamp, which a refresh no longer moves), the never computed first and then the
+// stalest, at most 500 a run; each on its own.
 function runMarketingAggregation(p) {
     const since = new Date(ms(ec.user.nowTimestamp) - 30 * DAY)
     const cf = ec.entity.conditionFactory
@@ -1198,10 +1202,21 @@ function runMarketingAggregation(p) {
                     "or"
                 )
             )
-            .orderBy("summaryDate")
-            .limit(Math.min(Number(p.maxCampaigns) || 500, 2000))
+            .limit(5000)
             .list()
     )
+    const summaries = new Map(
+        campaigns.length
+            ? Array.from(
+                  find(SUMMARY)
+                      .condition("marketingCampaignId", "in", campaigns.map(row => row.marketingCampaignId))
+                      .list()
+              ).map(row => [row.marketingCampaignId, ms(row.summaryDate) ?? -Infinity])
+            : []
+    )
+    const stamp = row => (summaries.has(row.marketingCampaignId) ? summaries.get(row.marketingCampaignId) : -Infinity)
+    campaigns.sort((a, b) => stamp(a) - stamp(b) || String(a.marketingCampaignId).localeCompare(String(b.marketingCampaignId)))
+    campaigns.length = Math.min(campaigns.length, Math.min(Number(p.maxCampaigns) || 500, 2000))
     let itemCount = 0
     const failed = []
     for (const campaign of campaigns) {
@@ -1218,8 +1233,9 @@ function runMarketingAggregation(p) {
                 const qualifiedLeadCount = find(OPPORTUNITY, {marketingCampaignId: campaign.marketingCampaignId})
                     .condition("convertedDate", "is-not-null", null)
                     .count()
-                find(CAMPAIGN, {marketingCampaignId: campaign.marketingCampaignId}).updateAll({
-                    numSent,
+                call("store#" + SUMMARY, {
+                    marketingCampaignId: campaign.marketingCampaignId,
+                    sentCount: numSent,
                     qualifiedLeadCount,
                     summaryDate: ec.user.nowTimestamp
                 })

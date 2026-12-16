@@ -96,9 +96,10 @@
     <moqui.basic.StatusItem statusId="PcrRequested" statusTypeId="ProductionCostReview" description="Review requested"
             sequenceNum="1"/>
 
-    <!-- Sent by review#ProductionCosts to the run organization's users holding PRODUCTION_COST_POST, Accounting's cost close
-        permission, with the run, its revision and the proposed accounting date; the run is its record. Decided on the
-        record (the cost close), so it has no approve service (impl-manufacturing F40). An app adds its linkTemplate. -->
+    <!-- Sent by the approval engine for review#ProductionCosts's request (kind WakCostReview) to the run organization's users
+        holding PRODUCTION_COST_POST, Accounting's cost close permission, with the run, its revision and the proposed
+        accounting date; the run is its record. Decided on the record (the cost close), so it has no approve service
+        (impl-manufacturing F40). An app adds its linkTemplate. -->
     <moqui.security.user.NotificationTopic topic="ProductionCostReview" inboxEnumId="NinNotifications"
             description="Production cost review" typeString="info" showAlert="Y" persistOnSend="Y" receiveNotifications="Y"
             isPrivate="Y" titleTemplate="Work order ${workEffortLabel} is ready for its cost close"/>

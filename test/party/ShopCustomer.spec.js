@@ -437,11 +437,9 @@ feature("a card is added through the gateway's hosted setup once; ending one nam
                 customerPartyId: ids.buyer,
                 productStoreId: ids.store
             })
-            call("update#mantle.order.OrderHeader", {
-                orderId: order.orderId,
-                recurCronExpression: "0 0 0 1 * ?",
-                orderName: "Monthly guide"
-            })
+            call("update#mantle.order.OrderHeader", {orderId: order.orderId, orderName: "Monthly guide"})
+            // its cadence is its recurrence (OrderRecurrence, K5)
+            call("store#mantle.order.OrderRecurrence", {orderId: order.orderId, recurCronExpression: "0 0 0 1 * ?"})
             call("mantle.order.OrderServices.add#OrderPartPayment", {
                 orderId: order.orderId,
                 orderPartSeqId: order.orderPartSeqId,

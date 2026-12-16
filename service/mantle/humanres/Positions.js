@@ -388,7 +388,7 @@ function getPosition(p) {
         .sort((a, b) => rank[a.state] - rank[b.state] || (b.fromMs ?? 0) - (a.fromMs ?? 0))
     // P5: the seat's latest activation request, and whether an HR editor may ask for one (a planned seat not ended, with none
     // waiting); an approver of the step waiting may decide it here (canDecide)
-    const approval = approvals().sourceSummary(approvalKind, position.emplPositionId)
+    const approval = approvals().summary(approvalKind, position.emplPositionId)
     row.canRequestApproval =
         !!row.canEdit && row.statusId === "EmpsPlanned" && row.state !== "ended" && !(approval && approval.waiting)
     return {position: row, holders: holderRows, approval, asOfDate: at}
@@ -535,7 +535,7 @@ function storePosition(p) {
     if (Object.keys(changes).length > 1) {
         call("update#" + POSITION, changes)
         // new terms supersede an activation request made at the earlier revision (P5)
-        approvals().sourceChanged(approvalKind, position.emplPositionId)
+        approvals().recordChanged(approvalKind, position.emplPositionId)
     }
     return {
         emplPositionId: position.emplPositionId,
@@ -664,19 +664,8 @@ function requestPositionApproval(p) {
     const position = one(POSITION, {emplPositionId: text(p.emplPositionId)})
     if (!position || !userScope.organizationPartyIds.includes(position.organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Position " + text(p.emplPositionId) + " is not available")
-    if (text(p.operationKey)) {
-        const first = rows("mantle.humanres.approval.PeopleApproval", {
-            sourceEntityName: POSITION,
-            sourceId: position.emplPositionId,
-            operationKey: text(p.operationKey)
-        }).find(row => row.requestedByUserId === ec.user.userId)
-        if (first)
-            return approvals().request({
-                approvalKindEnumId: approvalKind,
-                sourceId: position.emplPositionId,
-                operationKey: text(p.operationKey)
-            })
-    }
+    const first = approvals().retried({approvalKindEnumId: approvalKind, recordId: position.emplPositionId, operationKey: p.operationKey})
+    if (first) return first
     if (position.statusId !== "EmpsPlanned" || (ms(position.thruDate) ?? Infinity) <= nowMs())
         denied("NOT_PLANNED", "Only a planned position that has not ended is asked to be activated")
     const revision = String(stampOf(position))
@@ -685,7 +674,7 @@ function requestPositionApproval(p) {
     if (!text(p.justification)) denied("JUSTIFICATION_REQUIRED", "Say why the position is needed")
     return approvals().request({
         approvalKindEnumId: approvalKind,
-        sourceId: position.emplPositionId,
+        recordId: position.emplPositionId,
         organizationPartyId: position.organizationPartyId,
         departmentPartyId: position.departmentPartyId,
         effectiveDate: p.effectiveDate,
@@ -699,25 +688,26 @@ function requestPositionApproval(p) {
 function decidePositionApproval(p) {
     const decided = call("mantle.humanres.PeopleApprovalServices.record#Decision", {
         approvalKindEnumId: approvalKind,
-        peopleApprovalId: text(p.peopleApprovalId) || null,
-        sourceId: text(p.emplPositionId) || null,
+        approvalId: text(p.approvalId) || null,
+        recordId: text(p.emplPositionId) || null,
         decision: text(p.decision) || "approve",
         reason: text(p.reason) || null,
-        sourceRevision: text(p.sourceRevision) || null,
+        recordRevision: text(p.recordRevision) || null,
+        approvalStepIds: p.approvalStepIds || null,
         operationKey: text(p.operationKey) || null
     })
-    const position = one(POSITION, {emplPositionId: decided.sourceId})
+    const position = one(POSITION, {emplPositionId: decided.recordId})
     let activated = false
     if (decided.complete && !decided.repeated && position && position.statusId === "EmpsPlanned") {
         call("update#" + POSITION, {emplPositionId: position.emplPositionId, statusId: "EmpsActive"})
         activated = true
     }
     return {
-        peopleApprovalId: decided.peopleApprovalId,
-        peopleApprovalDecisionId: decided.peopleApprovalDecisionId,
+        approvalId: decided.approvalId,
+        approvalDecisionId: decided.approvalDecisionId,
         statusId: decided.statusId,
-        emplPositionId: decided.sourceId,
-        positionStatusId: one(POSITION, {emplPositionId: decided.sourceId})?.statusId || null,
+        emplPositionId: decided.recordId,
+        positionStatusId: one(POSITION, {emplPositionId: decided.recordId})?.statusId || null,
         activated,
         repeated: decided.repeated
     }
@@ -729,8 +719,9 @@ function decideNotice(p, decision) {
     if (p.recordEntityName && p.recordEntityName !== POSITION) denied("SOURCE_INVALID", "Not a position approval")
     return decidePositionApproval({
         emplPositionId: p.recordId,
-        peopleApprovalId: message.peopleApprovalId,
-        sourceRevision: message.sourceRevision,
+        approvalId: message.approvalId,
+        recordRevision: message.recordRevision,
+        approvalStepIds: message.approvalStepIds,
         decision,
         reason: p.reason
     })

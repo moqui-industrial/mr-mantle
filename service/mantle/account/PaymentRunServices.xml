@@ -99,14 +99,18 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="approve" noun="Run" allow-remote="false">
         <description>Approve a proposed run as it is: its total and the version of its selection (bank, pay date,
             instrument, each bill's amounts and supplier account), which execution checks; its PaymentRunApproval
-            notifications are marked read. Refuses a stale lastUpdatedStamp, an empty run, a held bill in it and the run's
-            creator unless the organization allows self-approval. Needs PAYMENT_RUN_APPROVE.</description>
+            notifications are marked read. The user's decision is the approval's (mantle.approval, AakPaymentRun): with another
+            step of the organization's rules waiting (a quorum, a second step) the run stays proposed and waiting is true.
+            Refuses a stale lastUpdatedStamp, an empty run, a held bill in it and the run's creator or a changer unless the
+            organization allows self-approval, and a user who is not one of the step's approvers. Needs
+            PAYMENT_RUN_APPROVE.</description>
         <implements service="mantle.account.PaymentRunServices.define#RunParameters"/>
         <in-parameters><parameter name="lastUpdatedStamp" type="Timestamp" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="statusId"/>
             <parameter name="approvedTotal" type="BigDecimal"/>
             <parameter name="isSelfApproved"/>
+            <parameter name="waiting" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="runs" value="component://mr-mantle/service/mantle/account/PaymentRuns.js"/>

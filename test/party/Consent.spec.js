@@ -712,3 +712,75 @@ feature("a scoped grant is that organization's alone and never undoes a global w
         ofOrg.every((row) => row.listList.every((entry) => entry.contactListId != list.other))
     },
 })
+
+// R11, M9: a consent row of a site answers only for that site: never for another site, an organization or the party as a whole,
+// and a global withdrawal wins over a site's later grant
+feature("a site's consent answers for its site alone, and a global withdrawal wins over it", {
+    when() {
+        at(31)
+        for (const siteId of ["CONSENTSPEC_SITE_A", "CONSENTSPEC_SITE_B"])
+            if (!ec.entity.find("mantle.public.PublicSite").condition({ siteId }).one()) call("create#mantle.public.PublicSite", { siteId })
+        const record = (fields) => call(`${CONSENT}.record#PartyConsent`, Object.assign({ partyId: party.Evan, purposeEnumId: "PcpForumNotice" }, fields))
+        record({ siteId: "CONSENTSPEC_SITE_A", statusId: "PconWithdrawn", sourceEnumId: "PcsEmailLink" })
+        const state = (siteId, organizationPartyId) => call(`${CONSENT}.get#PartyConsentState`, { partyId: party.Evan, siteId, organizationPartyId })
+        const forum = (out) => out.consentList.find((row) => row.purposeEnumId == "PcpForumNotice" && !row.contactMechId) || null
+        const both = (() => { try { record({ siteId: "CONSENTSPEC_SITE_A", organizationPartyId: orgId, statusId: "PconGranted" }); return "" }
+            catch (error) { ec.message.clearErrors(); return String(error.message) } })()
+        const before = { siteA: forum(state("CONSENTSPEC_SITE_A")), siteB: forum(state("CONSENTSPEC_SITE_B")),
+            org: forum(state(null, orgId)), global: forum(state(null, null)) }
+        at(32)
+        record({ statusId: "PconWithdrawn", sourceEnumId: "PcsStaff" })
+        at(33)
+        record({ siteId: "CONSENTSPEC_SITE_B", statusId: "PconGranted", sourceEnumId: "PcsForm" })
+        const history = call(`${CONSENT}.get#PartyConsentHistory`, { partyId: party.Evan, organizationPartyIds: [orgId], pageNoLimit: true }).historyList
+        return { before, both, siteB: forum(state("CONSENTSPEC_SITE_B")), history }
+    },
+    then({ before, both, siteB, history }) {
+        before.siteA.statusId == "PconWithdrawn" && before.siteA.siteId == "CONSENTSPEC_SITE_A" && before.siteA.scoped == true
+        before.siteB == null
+        before.org == null
+        before.global == null
+        both.includes("not both")
+        // the global withdrawal at 32 wins over site B's grant at 33
+        siteB.statusId == "PconWithdrawn" && siteB.siteId == null
+        // an organization's registry never shows a site's row
+        !history.some((row) => row.purposeEnumId == "PcpForumNotice" && row.siteId)
+    },
+})
+
+// 12 #26 (and its review): whether an address may be solicited is its consent's. A contact service's N records the address's
+// withdrawal; its Y grants nothing (a grant is store#PartyConsent's, with its permission and evidence) and the flag says what the
+// rows give; a grant through store#PartyConsent sets the flag, with no second row for it
+feature("a contact's Y grants nothing, its N withdraws, and the flag follows the consent rows", {
+    when() {
+        at(41)
+        const address = call("mantle.party.ContactServices.create#EmailAddress", { partyId: party.Dale,
+            emailAddress: "dale.solicit.consentspec@example.com", contactMechPurposeId: "EmailBilling", allowSolicitation: "Y" })
+        const rowsOf = () => consentRows("Dale", { contactMechId: address.contactMechId, purposeEnumId: "PcpMarketingEmail" })
+        const afterY = { rows: rowsOf(), flag: solicitation("Dale", address.contactMechId) }
+        at(42)
+        const pcm = ec.entity.find("mantle.party.contact.PartyContactMech").condition({ partyId: party.Dale, contactMechId: address.contactMechId })
+            .condition(ec.entity.conditionFactory.makeConditionDate("fromDate", "thruDate", null)).one()
+        call("mantle.party.ContactServices.store#PartyContactMech", { partyContactMechId: pcm.partyContactMechId, partyId: party.Dale,
+            contactMechId: address.contactMechId, contactMechPurposeId: "EmailBilling", allowSolicitation: "N" })
+        const afterN = { rows: rowsOf(), flag: solicitation("Dale", address.contactMechId) }
+        // a Y over the withdrawal changes nothing either
+        at(43)
+        call("mantle.party.ContactServices.store#PartyContactMech", { partyContactMechId: pcm.partyContactMechId, partyId: party.Dale,
+            contactMechId: address.contactMechId, contactMechPurposeId: "EmailBilling", allowSolicitation: "Y" })
+        const againY = { rows: rowsOf(), flag: solicitation("Dale", address.contactMechId) }
+        at(44)
+        call(STORE, { partyId: party.Dale, contactMechId: address.contactMechId, purposeEnumId: "PcpMarketingEmail", statusId: "PconGranted",
+            sourceEnumId: "PcsForm", evidenceText: "Signed up again" })
+        const state = call(`${CONSENT}.get#PartyConsentState`, { partyId: party.Dale })
+        return { afterY, afterN, againY, granted: { rows: rowsOf(), flag: solicitation("Dale", address.contactMechId) },
+            stated: state.addressList.find((row) => row.contactMechId == address.contactMechId) }
+    },
+    then({ afterY, afterN, againY, granted, stated }) {
+        afterY.rows.length == 0 && afterY.flag.every((value) => value == null)
+        afterN.rows.length == 1 && afterN.rows[0].statusId == "PconWithdrawn" && afterN.flag.every((value) => value == "N")
+        againY.rows.length == 1 && againY.flag.every((value) => value == "N")
+        granted.rows.length == 2 && granted.flag.every((value) => value == "Y")
+        stated.allowSolicitation == "Y"
+    },
+})

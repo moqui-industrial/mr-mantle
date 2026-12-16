@@ -3,7 +3,7 @@
 // through Mantle's breakDown#Assembly, which lowers the kit receipt (update#AssetAndReceipt, repost#Asset), and the
 // component issuances it used are cancelled here, newest first, by the slices KitCost.js valued the kits at (F30): of each
 // component the issued quantity from (kits received − kits reversed) × its quantity to kits received × its quantity, in
-// issue order. Both reposts are dated deltas only with the kit owner's PartyAcctgPreference forwardIssuanceRepostEnabled
+// issue order. Both reposts are dated deltas only with the kit owner's AccountingPolicy forwardIssuanceRepostEnabled
 // (Accounting P2a, IssuanceAdjustments.js) and forwardReceiptRepostEnabled (ReceiptAdjustments.js, F32), so the posted
 // history stays and an open period takes the reversing entries now; the reversal is refused naming a flag that is off.
 // It is refused too for a kit that is not a pick assembly, more than is on hand (a unit already sold or shipped), a kit asset
@@ -33,8 +33,14 @@ const str = value => (blank(value) ? null : String(value).trim())
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const sum = (list, value) => list.reduce((total, row) => total.add(dec(value(row))), zero())
 const productName = productId => (productId ? one(PRODUCT, {productId})?.productName || productId : "")
-const preference = organizationPartyId =>
-    call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId})?.partyAcctgPreference || {}
+// the owner's base currency (its preference) and forward reposts (AccountingPolicy in effect now, R42)
+const switchesOf = organizationPartyId =>
+    Object.assign(
+        {},
+        call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId})?.partyAcctgPreference?.getMap?.() ||
+            {},
+        call("mantle.ledger.LedgerServices.find#AccountingPolicy", {organizationPartyId})?.accountingPolicy || {}
+    )
 
 // The kit asset in the user's scope (its facility's owner), locked when asked; a missing one and one outside are alike.
 function kitOf(userScope, assetId, lock) {
@@ -59,7 +65,7 @@ function plan(userScope, p, lock = false) {
     const effort = receipts.length ? one(WORK, {workEffortId: receipts[0].workEffortId}) : null
     if (!effort || effort.purposeEnumId !== "WepPickAssembly")
         denied("ASSEMBLY_UNSUPPORTED", "Asset " + asset.assetId + " was not received from a pick assembly")
-    const flags = preference(asset.ownerPartyId)
+    const flags = switchesOf(asset.ownerPartyId)
     if (flags.forwardIssuanceRepostEnabled !== "Y")
         denied(
             "FORWARD_REPOST_REQUIRED",

@@ -684,8 +684,8 @@ along with this software (see the LICENSE.md file). If not, see
             template, else the web request's root; with unsubscribeMailto the mailto too; validDays), the email with the
             List-Unsubscribe and List-Unsubscribe-Post headers (RFC 2369, RFC 8058; given to send#EmailTemplate as
             extraHeaders) and the bodyParameters plus unsubscribeUrl, partyId, contactListId, contactListName,
-            organizationName and communicationEventId, a ContactListCommStatus row with the Message-ID, and the Message-ID
-            on the token. ${unsubscribeUrl} and the other bodyParameters are expanded in a given body; a body without the
+            organizationName and communicationEventId, and the Message-ID on the token, which an unsubscribe by Message-ID reads
+            (no ContactListCommStatus row is written, plans/Data-Model-Review.md 12 #47). ${unsubscribeUrl} and the other bodyParameters are expanded in a given body; a body without the
             link gets a short footer with it. A member whose send fails is logged and listed in failedPartyIdList, and the
             others are still sent.
         </description>
@@ -824,8 +824,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="send" noun="ContactListPartyEmail" allow-remote="false">
         <description>
             Internal, for send#ContactListEmail: one member's email of a list send, in its own transaction: the unsubscribe
-            token, the email (send#EmailTemplate with the List-Unsubscribe headers as extraHeaders), its ContactListCommStatus
-            (CeSent with the Message-ID, CeReady when the server sent nothing) and the Message-ID on the token.
+            token, the email (send#EmailTemplate with the List-Unsubscribe headers as extraHeaders) and the Message-ID on the
+            token (12 #47: no ContactListCommStatus row; the token holds the list, party, address and message).
         </description>
         <in-parameters>
             <parameter name="contactListId" required="true"/>
@@ -877,10 +877,6 @@ along with this software (see the LICENSE.md file). If not, see
             if (ec.message.hasError()) return
             emailMessageId = out?.emailMessageId || null
             messageId = out?.messageId || null
-            ec.service.sync().name('store#mantle.marketing.contact.ContactListCommStatus').parameters({contactListId: contactListId,
-                communicationEventId: communicationEventId, contactMechId: contactMechId, partyId: partyId, messageId: messageId,
-                statusId: messageId ? 'CeSent' : 'CeReady'}).call()
-            if (ec.message.hasError()) return
             if (messageId) {
                 const tokenRow = ec.entity.find('mantle.marketing.contact.ContactListToken').condition('contactListTokenId', link.contactListTokenId).one()
                 if (tokenRow != null) { tokenRow.set('messageId', messageId); tokenRow.update() }

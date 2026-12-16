@@ -7,17 +7,21 @@
 //   setting are read by the phases that send, accept and approve (P10, P11, P13). Follow-up 5: its default facility (a warehouse,
 //   store or plant the organization owns) is given to a Sales order part that names none when it is made and before it is placed
 //   (applyDefaultFacility), so reservation and the shipment's origin have one; facilityRefusal is the one check of a part's facility.
-// - SalesApprovalPolicy: an organization's dated rules, each of one purpose (SapQuote: a quote's exception, decided before it is
-//   proposed; SapOrder: the final approval of a sales order, a person's approve#Order) and one bounded type: SarAmount (the total at
-//   or above a threshold in its currency), SarDiscount (a line's price at or beyond a percent under its calculated price), SarPriceFloor
-//   (a line's price under the product's cost and a margin; a line whose cost is not known needs approval; the cost is read here and
-//   never answered) and SarFreeLine (a free or zero-price line). With no quote rule in effect, a manual price on a quote needs an
-//   approver other than its author (SarOverride, design §9 "until configured").
-// - A requirement is a rule a quote meets at its current revision; its approval is an OrderDecision of purpose SapQuote bound to that
-//   revision and rule (SdrApproved or SdrRefused), an approval asked an SdrRequested row of the rule. A later revision supersedes
-//   every decision (the SECA on increment#OrderRevision marks invalidatedDate, and currency is read by revision anyway). The approver holds
-//   SALES_APPROVE in the quote's organization (and is in the rule's group when it names one) and is not its author (its owner, who
-//   asked for the approval, or who entered a line the rule names) unless the rule allows it.
+// - Approval rules: an organization's dated rules on the one approval model (mantle.approval, plans/Data-Model-Review.md M5): an
+//   ApprovalPolicy of kind SapQuote (a quote's exception, decided before it is proposed) or SapOrder (the final approval of a sales
+//   order, a person's approve#Order) with its bounded type (SalesApprovalRule): SarAmount (the total at or above the rule's fromAmount
+//   in its currency), SarDiscount (a line's price at or beyond a percent under its calculated price), SarPriceFloor (a line's price
+//   under the product's cost and a margin; a line whose cost is not known needs approval; the cost is read here and never answered)
+//   and SarFreeLine (a free or zero-price line). With no quote rule in effect, a manual price on a quote needs an approver other than
+//   its author (SarOverride, design §9 "until configured"): the kind's default step.
+// - A requirement is a rule the order meets at its current revision; every one is required, in any order (parallel steps). Its
+//   approval is one mantle.approval Approval of the kind for the order's seller bound to the revision, a step per requirement, each
+//   decision with the facts it saw (SalesApprovalFact). A later revision supersedes a waiting approval and voids an approved one (the
+//   SECA on increment#OrderRevision), and a rule set since is asked for on the same revision (R14). The approver holds SALES_APPROVE
+//   (a quote) or SALES_ORDER_APPROVE or ORDER_APPROVE (an order) in the organization, is in the rule's group when it names one, and is
+//   not an author of what the step covers (its owner, who asked, who priced or changed the lines the rule names; for an order who
+//   entered and placed it) unless the rule allows it. This module's hook (answerKind) tells the engine which rules an order meets and
+//   who wrote what each covers.
 // - The SalesQuoteApproval topic (data/15-seed-initial/Notifications.xml) carries the request to the approvers; its title names the quote and the
 //   customer and never an amount; its handlers decide at the revision in the message.
 // - Sales' pre-approval warnings (§4 Nov 11): for an order whose seller has a rule in effect, an unresolved quote requirement of an
@@ -28,15 +32,19 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const {find, one, rows, denied, call, ms} = lib
 
+const engine = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
+
 const POLICY = "mantle.sales.policy.SalesPolicy"
 const THRESHOLD = "mantle.sales.policy.SalesPolicyThreshold"
-const RULE = "mantle.sales.policy.SalesApprovalPolicy"
-const DECISION = "mantle.order.OrderDecision"
+const RULE = "mantle.approval.ApprovalPolicy"
+const RULE_TYPE = "mantle.sales.policy.SalesApprovalRule"
+const FACT = "mantle.sales.policy.SalesApprovalFact"
+const APPROVAL = "mantle.approval.Approval"
+const DECISION = "mantle.approval.ApprovalDecision"
 const ORDER = "mantle.order.OrderHeader"
 const PART = "mantle.order.OrderPart"
 const ITEM = "mantle.order.OrderItem"
 const PART_PARTY = "mantle.order.OrderPartParty"
-const topic = "SalesQuoteApproval"
 const purposes = {quote: "SapQuote", order: "SapOrder"}
 const ruleTypes = ["SarAmount", "SarDiscount", "SarPriceFloor", "SarFreeLine"]
 const overrideRule = "SarOverride"
@@ -47,7 +55,6 @@ const ruleKinds = {
     SarFreeLine: "free line",
     SarOverride: "manual price"
 }
-const results = {requested: "SdrRequested", approved: "SdrApproved", refused: "SdrRefused"}
 // P10: a quote being revised (Proposed to Being changed, revise#Quote) is a draft again
 const draftStatuses = ["OrderOpen", "OrderBeingChanged"]
 const taxTypes = ["ItemSalesTax", "ItemVatTax"]
@@ -69,9 +76,21 @@ const policyFields = [
     "rfqAcknowledge",
     "rfqAcknowledgeTextLocation",
     // follow-up 5: the facility a Sales order part ships from when it names none
-    "defaultFacilityId"
+    "defaultFacilityId",
+    // the selling organization's order switches, moved from PartyAcctgPreference (R42)
+    "orderConfirmationOnPlace",
+    "salesInvoiceFinalizedAtShip",
+    "salesCommercialRevisionOnly"
 ]
-const flagFields = ["responsePoRequired", "orderApprovalRequired", "approveNetTermsOrders", "rfqAcknowledge"]
+const flagFields = [
+    "responsePoRequired",
+    "orderApprovalRequired",
+    "approveNetTermsOrders",
+    "rfqAcknowledge",
+    "orderConfirmationOnPlace",
+    "salesInvoiceFinalizedAtShip",
+    "salesCommercialRevisionOnly"
+]
 const dayFields = ["quoteValidityDays", "intakeRetentionDays", "reminderDays"]
 const ruleFields = [
     "purposeEnumId",
@@ -160,6 +179,21 @@ function requireRevision(order, given) {
 function policyOf(organizationPartyId, at = nowMs()) {
     return organizationPartyId ? lib.rowInEffect(rows(POLICY, {organizationPartyId}), at) : null
 }
+// Whether one of the selling organization's order switches is on now (R42: the order confirmation at placement, the sales
+// invoice finalized at ship, the commercial revision): its SalesPolicy in effect when that sets it, else the nearest rollup
+// parent's that does, walking the parents as the accounting preference these came from was inherited
+// (OrganizationPolicies.js rollupChain); off when none sets it.
+function switchOn(organizationPartyId, field) {
+    if (!organizationPartyId) return false
+    const chain = ec.resource
+        .script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
+        .rollupChain(organizationPartyId)
+    for (const partyId of chain) {
+        const value = policyOf(partyId)?.[field]
+        if (value != null && value !== "") return value === "Y"
+    }
+    return false
+}
 function thresholdsOf(salesPolicyId) {
     return salesPolicyId
         ? rows(THRESHOLD, {salesPolicyId}).map(row => ({currencyUomId: row.currencyUomId, thresholdAmount: row.thresholdAmount}))
@@ -217,6 +251,11 @@ function policyValues(organizationPartyId, replaced, p) {
 // and writes nothing. Each change names the revision of the row it replaces (REVISION_CHANGED).
 function storePolicy(p) {
     const {organizationPartyId} = configurer(p.organizationPartyId)
+    return publishPolicy(organizationPartyId, p)
+}
+// The publication of store#SalesPolicy for an organization already authorized (or for Mantle's own writers: the order switches
+// of OrganizationPolicies.js storeSwitches).
+function publishPolicy(organizationPartyId, p) {
     const reason = text(p.changeReason)
     const fromMillis = fromNow(p.fromDate, "The start")
     const current = policyOf(organizationPartyId, fromMillis)
@@ -347,14 +386,13 @@ function applyDefaultFacility(orderId) {
     return applied
 }
 
-// get#SalesPolicy: the organization's defaults in effect, the scheduled ones and the earlier ones (each with who and why), the
-// effective commercial revision flag (X2, F9) and where it is set, for a configurer of the organization.
+// get#SalesPolicy: the organization's defaults in effect, the scheduled ones and the earlier ones (each with who and why), and the
+// commercial revision flag (X2, F9) of the defaults in effect, for a configurer of the organization.
 function getPolicy(p) {
     const {organizationPartyId} = configurer(p.organizationPartyId)
     const now = nowMs()
     const all = rows(POLICY, {organizationPartyId}).sort((a, b) => (ms(b.fromDate) ?? 0) - (ms(a.fromDate) ?? 0))
     const current = all.find(row => inEffect(row, now)) || null
-    const preference = commercialRevisionOf(organizationPartyId)
     return {
         organizationPartyId,
         organizationName: partyName(organizationPartyId),
@@ -364,48 +402,76 @@ function getPolicy(p) {
             .filter(row => (ms(row.thruDate) ?? Infinity) <= now)
             .slice(0, 20)
             .map(policyView),
-        commercialRevisionOnly: preference.on,
-        commercialRevisionOwnerName: preference.ownerPartyId ? partyName(preference.ownerPartyId) : "",
-        commercialRevisionOwn: preference.ownerPartyId === organizationPartyId
+        commercialRevisionOnly: switchOn(organizationPartyId, "salesCommercialRevisionOnly")
     }
 }
-// The effective commercial revision flag of a seller (OrderServices increment#OrderRevision reads it through
-// find#PartyAcctgPreference, which takes a parent organization's row when the seller has none): {on, ownerPartyId}.
-function commercialRevisionOf(organizationPartyId) {
-    const found =
-        call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference || null
-    return {on: found?.salesCommercialRevisionOnly === "Y", ownerPartyId: found?.organizationPartyId || null}
-}
-// store#SalesCommercialRevision: the seller's own PartyAcctgPreference.salesCommercialRevisionOnly (X2, F9: a quote is issued only
-// where it is on), audit-logged with the reason; a seller that takes its preference from a parent organization is refused
-// (PREFERENCE_INHERITED), as the flag would change every organization of that parent.
+// store#SalesCommercialRevision: the seller's SalesPolicy.salesCommercialRevisionOnly (X2, F9: a quote is issued only where it is
+// on), published from now as a successor of the defaults in effect, which keeps their other values, with the reason. Turning it to
+// the value it has changes nothing.
 function storeCommercialRevision(p) {
     const {organizationPartyId} = configurer(p.organizationPartyId)
-    const reason = text(p.changeReason)
-    if (!reason) denied("REASON_REQUIRED", "Give the reason for the change")
-    const own = one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId})
-    if (!own) {
-        const effective = commercialRevisionOf(organizationPartyId)
-        denied(
-            "PREFERENCE_INHERITED",
-            "The organization takes its accounting preference from " +
-                (partyName(effective.ownerPartyId) || "another organization") +
-                "; set it there"
-        )
-    }
-    call("update#mantle.ledger.config.PartyAcctgPreference", {
-        organizationPartyId,
-        salesCommercialRevisionOnly: flag(p.commercialRevisionOnly) ? "Y" : "N",
-        salesCommercialRevisionOnly_changeReason: reason
+    const on = flag(p.commercialRevisionOnly)
+    const current = policyOf(organizationPartyId)
+    if (current?.salesCommercialRevisionOnly === (on ? "Y" : "N")) return {commercialRevisionOnly: on}
+    publishPolicy(organizationPartyId, {
+        revision: current ? stamp(current) : null,
+        salesCommercialRevisionOnly: on ? "Y" : "N",
+        changeReason: p.changeReason
     })
-    return {commercialRevisionOnly: flag(p.commercialRevisionOnly)}
+    return {commercialRevisionOnly: on}
 }
 
 // ===== approval rules =====
+// A Sales rule is a mantle.approval rule (ApprovalPolicy of kind SapQuote or SapOrder) with its type (SalesApprovalRule): read as
+// one map in the words of the rule form (purposeEnumId is the kind, thresholdAmount the rule's fromAmount).
+function ruleRows(conditions) {
+    const policies = rows(RULE, conditions)
+        .filter(row => Object.values(purposes).includes(row.approvalKindEnumId))
+        .sort(
+            (a, b) =>
+                (ms(a.fromDate) ?? 0) - (ms(b.fromDate) ?? 0) ||
+                String(a.approvalPolicyId).localeCompare(String(b.approvalPolicyId))
+        )
+    if (!policies.length) return []
+    const types = Object.fromEntries(
+        Array.from(
+            find(RULE_TYPE)
+                .condition(
+                    "approvalPolicyId",
+                    "in",
+                    policies.map(row => row.approvalPolicyId)
+                )
+                .list()
+        ).map(row => [row.approvalPolicyId, row])
+    )
+    return policies
+        .filter(row => !!types[row.approvalPolicyId])
+        .map(row => {
+            const type = types[row.approvalPolicyId]
+            return {
+                approvalPolicyId: row.approvalPolicyId,
+                organizationPartyId: row.organizationPartyId,
+                purposeEnumId: row.approvalKindEnumId,
+                ruleTypeEnumId: type.ruleTypeEnumId,
+                thresholdAmount: row.fromAmount ?? null,
+                currencyUomId: row.currencyUomId || null,
+                discountPercent: type.discountPercent ?? null,
+                floorMarginPercent: type.floorMarginPercent ?? null,
+                approverUserGroupId: row.approverUserGroupId || null,
+                selfApprovalAllowed: row.selfApprovalAllowed || null,
+                description: row.description || null,
+                fromDate: row.fromDate,
+                thruDate: row.thruDate,
+                changeReason: row.changeReason || null,
+                changedByUserId: row.createdByUserId || null,
+                lastUpdatedStamp: row.lastUpdatedStamp
+            }
+        })
+}
 function rulesOf(organizationPartyId, purposeEnumId = null, at = nowMs()) {
     if (!organizationPartyId) return []
-    return rows(RULE, purposeEnumId ? {organizationPartyId, purposeEnumId} : {organizationPartyId}).filter(row =>
-        inEffect(row, at)
+    return ruleRows(purposeEnumId ? {organizationPartyId, approvalKindEnumId: purposeEnumId} : {organizationPartyId}).filter(
+        row => inEffect(row, new Date(at))
     )
 }
 function approverText(rule) {
@@ -434,7 +500,7 @@ function ruleText(rule) {
 }
 function ruleView(row) {
     return {
-        salesApprovalPolicyId: row.salesApprovalPolicyId,
+        approvalPolicyId: row.approvalPolicyId,
         purposeEnumId: row.purposeEnumId,
         purposeText: enumText(row.purposeEnumId),
         ruleTypeEnumId: row.ruleTypeEnumId,
@@ -508,18 +574,45 @@ function ruleValues(replaced, p) {
     values.selfApprovalAllowed = flag(values.selfApprovalAllowed) ? "Y" : "N"
     return values
 }
-// store#SalesApprovalPolicy: a new rule from its date; given a rule (salesApprovalPolicyId), its next version (the rule ends where
-// the next starts), or with endPolicy Y the rule ended (from thruDate, now when empty). Each change has its reason and names the
-// revision it read; an ended rule is not changed.
+// A rule's row (ApprovalPolicy) and its type (SalesApprovalRule) from the form's values: one step of the kind, decided in parallel
+// with the others (sequenceNum 1), by the group's members (AprGroup) or with none by the kind's permission holders on the
+// organization's staff (AprPermission); the amount type's threshold is the band's lower end in its currency.
+const policyValuesOf = values => ({
+    approvalKindEnumId: values.purposeEnumId,
+    fromAmount: values.thresholdAmount,
+    currencyUomId: values.currencyUomId,
+    sequenceNum: 1,
+    approverRoleEnumId: values.approverUserGroupId ? "AprGroup" : "AprPermission",
+    approverUserGroupId: values.approverUserGroupId,
+    selfApprovalAllowed: values.selfApprovalAllowed,
+    description: values.description
+})
+const typeValuesOf = values => ({
+    ruleTypeEnumId: values.ruleTypeEnumId,
+    discountPercent: values.discountPercent,
+    floorMarginPercent: values.floorMarginPercent
+})
+// The waiting approvals of the organization's kind follow a rule changed: a rule added is asked for on the same revision, and the
+// notices follow who may decide (the engine's reroute; a failure is logged there and the change stays).
+function rerouteAfter(organizationPartyId, purposeEnumId) {
+    try {
+        engine().reroute(organizationPartyId, purposeEnumId)
+    } catch (error) {
+        ec.logger.error("Sales approvals of " + organizationPartyId + " were not routed again: " + error.message)
+    }
+}
+// store#SalesApprovalPolicy: a new rule from its date; given a rule (approvalPolicyId), its next version (the rule ends where the
+// next starts), or with endPolicy Y the rule ended (from thruDate, now when empty). Each change has its reason (an end's on the audit
+// row of thruDate) and names the revision it read; an ended rule is not changed.
 function storeRule(p) {
     let replaced = null
-    if (!blank(p.salesApprovalPolicyId)) {
-        replaced = one(RULE, {salesApprovalPolicyId: String(p.salesApprovalPolicyId)})
-        if (!replaced) denied("RECORD_UNAVAILABLE", "Approval rule " + p.salesApprovalPolicyId + " is not available")
+    if (!blank(p.approvalPolicyId)) {
+        replaced = ruleRows({approvalPolicyId: String(p.approvalPolicyId)})[0] || null
+        if (!replaced) denied("RECORD_UNAVAILABLE", "Approval rule " + p.approvalPolicyId + " is not available")
     }
     const {userScope, organizationPartyId} = configurer(replaced ? replaced.organizationPartyId : p.organizationPartyId)
     if (replaced && !salesAccess.covers(userScope, replaced.organizationPartyId))
-        denied("RECORD_UNAVAILABLE", "Approval rule " + p.salesApprovalPolicyId + " is not available")
+        denied("RECORD_UNAVAILABLE", "Approval rule " + p.approvalPolicyId + " is not available")
     const reason = text(p.changeReason)
     if (!reason) denied("REASON_REQUIRED", "Give the reason for the change")
     if (replaced && blank(p.revision)) denied("REVISION_REQUIRED", "Open the rule again and change it from there")
@@ -530,13 +623,12 @@ function storeRule(p) {
         const thru = blank(p.thruDate) ? nowMs() : fromNow(p.thruDate, "The end")
         if (thru <= (ms(replaced.fromDate) ?? 0)) denied("DATE_INVALID", "A rule ends after it starts")
         call("update#" + RULE, {
-            salesApprovalPolicyId: replaced.salesApprovalPolicyId,
+            approvalPolicyId: replaced.approvalPolicyId,
             thruDate: new Date(thru),
-            changeReason: reason,
-            changedByUserId: ec.user.userId,
             thruDate_changeReason: reason
         })
-        return {salesApprovalPolicyId: replaced.salesApprovalPolicyId, ended: true}
+        rerouteAfter(replaced.organizationPartyId, replaced.purposeEnumId)
+        return {approvalPolicyId: replaced.approvalPolicyId, ended: true}
     }
     const values = ruleValues(replaced, p)
     const fromMillis = fromNow(p.fromDate, "The start")
@@ -547,23 +639,34 @@ function storeRule(p) {
         denied("DATE_INVALID", "The new version starts after the one it replaces")
     if (replaced)
         call("update#" + RULE, {
-            salesApprovalPolicyId: replaced.salesApprovalPolicyId,
+            approvalPolicyId: replaced.approvalPolicyId,
             thruDate: new Date(fromMillis),
-            changeReason: reason,
-            changedByUserId: ec.user.userId,
             thruDate_changeReason: reason
         })
+    const policy = policyValuesOf(values)
     const created = call(
         "create#" + RULE,
-        Object.assign({}, values, auditReasons(ruleFields.concat(["fromDate", "thruDate", "changeReason"]), reason), {
-            organizationPartyId,
-            fromDate: new Date(fromMillis),
-            thruDate: thruMillis == null ? null : new Date(thruMillis),
-            changeReason: reason,
-            changedByUserId: ec.user.userId
-        })
+        Object.assign(
+            {},
+            policy,
+            auditReasons(Object.keys(policy).concat(["organizationPartyId", "fromDate", "thruDate"]), reason),
+            {
+                organizationPartyId,
+                fromDate: new Date(fromMillis),
+                thruDate: thruMillis == null ? null : new Date(thruMillis),
+                changeReason: reason,
+                createdByUserId: ec.user.userId
+            }
+        )
     )
-    return {salesApprovalPolicyId: created.salesApprovalPolicyId, ended: false}
+    const type = typeValuesOf(values)
+    call(
+        "create#" + RULE_TYPE,
+        Object.assign({approvalPolicyId: created.approvalPolicyId}, type, auditReasons(Object.keys(type), reason))
+    )
+    rerouteAfter(organizationPartyId, values.purposeEnumId)
+    if (replaced && replaced.purposeEnumId !== values.purposeEnumId) rerouteAfter(organizationPartyId, replaced.purposeEnumId)
+    return {approvalPolicyId: created.approvalPolicyId, ended: false}
 }
 // find#SalesApprovalPolicies: the organization's rules (in effect and scheduled; ended too with includeEnded Y), for a configurer, an
 // approver or a Sales reader of the organization (the rules tell a rep what needs approval).
@@ -574,7 +677,7 @@ function findRules(p) {
     if (!organizationPartyId) denied("ORGANIZATION_DENIED", "Choose the organization")
     salesAccess.requireOrganization(userScope, organizationPartyId)
     const now = nowMs()
-    const ruleList = rows(RULE, {organizationPartyId})
+    const ruleList = ruleRows({organizationPartyId})
         .filter(row => flag(p.includeEnded) || (ms(row.thruDate) ?? Infinity) > now)
         .sort(
             (a, b) =>
@@ -664,12 +767,13 @@ function lineFinding(rule, item, context) {
             return null
     }
 }
-// The users who entered or changed the order's lines (all, or those of seqIds) since its last approval of the purpose (the
-// audit log of OrderItem's quantity, price and product): each is an author of a requirement those lines meet, so an editor
-// of a quote's quantities does not approve its amount rule, a refusal between included (SEC-BAP-113).
+// The users who entered or changed the order's lines (all, or those of seqIds) since its last approval of the kind (the audit log
+// of OrderItem's quantity, price and product): each is an author of a requirement those lines meet, so an editor of a quote's
+// quantities does not approve its amount rule, a refusal between included (SEC-BAP-113).
 function lineEditors(orderId, purposeEnumId, seqIds = null) {
-    const decided = rows(DECISION, {orderId, decisionPurposeEnumId: purposeEnumId})
-        .filter(row => row.decisionResultEnumId === results.approved)
+    const decided = engine()
+        .decisionsOfRecord(ORDER, orderId, purposeEnumId)
+        .filter(row => row.decisionEnumId === "AdrApproved")
         .map(row => Number(ms(row.decisionDate) || 0))
     const since = decided.length ? Math.max(...decided) : 0
     let query = find("moqui.entity.EntityAuditLog")
@@ -686,14 +790,15 @@ function lineEditors(orderId, purposeEnumId, seqIds = null) {
     )
 }
 // The requirements of an order of an organization for a purpose at its current lines and total: each rule it meets, with its inputs,
-// the lines it names and their authors; with no quote rule in effect, a quote's manual prices (SarOverride).
+// the lines it names and their authors; with no quote rule in effect, a quote's manual prices (SarOverride, the kind's default
+// step: its key is "default").
 function requirementsOf(order, part, purposeEnumId) {
     const organizationPartyId = part.vendorPartyId
     const context = {organizationPartyId, currencyUomId: order.currencyUomId}
-    let rules = rulesOf(organizationPartyId, purposeEnumId).map(row => lib.map(row))
+    let rules = rulesOf(organizationPartyId, purposeEnumId)
     const configured = rules.length > 0
     if (!configured && purposeEnumId === purposes.quote)
-        rules = [{salesApprovalPolicyId: null, purposeEnumId, ruleTypeEnumId: overrideRule, selfApprovalAllowed: "N"}]
+        rules = [{approvalPolicyId: null, purposeEnumId, ruleTypeEnumId: overrideRule, selfApprovalAllowed: "N"}]
     const lines = linesOf(order.orderId)
     const found = []
     for (const rule of rules) {
@@ -717,8 +822,8 @@ function requirementsOf(order, part, purposeEnumId) {
         }
         authorUserIds.push(...lineEditors(order.orderId, purposeEnumId, rule.ruleTypeEnumId === "SarAmount" ? null : lineSeqIds))
         found.push({
-            key: rule.salesApprovalPolicyId || "default",
-            salesApprovalPolicyId: rule.salesApprovalPolicyId || null,
+            key: keyOf(rule),
+            approvalPolicyId: rule.approvalPolicyId || null,
             purposeEnumId,
             ruleTypeEnumId: rule.ruleTypeEnumId,
             ruleText: ruleText(rule),
@@ -732,108 +837,90 @@ function requirementsOf(order, part, purposeEnumId) {
     }
     return {configured, requirements: found}
 }
-// The quote's decisions of a purpose at a revision, not superseded, newest first.
-function decisionsAt(orderId, revision, purposeEnumId = purposes.quote) {
-    return rows(DECISION, {orderId, decisionPurposeEnumId: purposeEnumId})
-        .filter(row => Number(row.orderRevision) === revision && !row.invalidatedDate)
-        .sort((a, b) => ms(b.decisionDate) - ms(a.decisionDate))
+// A requirement's key: its rule, "default" for the manual-price rule of an organization with no quote rule (the kind's default step).
+const keyOf = row => row.approvalPolicyId || "default"
+const stepKey = step => step.approvalPolicyId || "default"
+// The order's Sales part of a seller (a vendor of the order), or null.
+const partOf = (orderId, organizationPartyId) =>
+    rows(PART, {orderId}).find(part => !organizationPartyId || part.vendorPartyId === organizationPartyId) || null
+// The latest approval of a kind of the order for its seller at the order's current revision (waiting, approved or refused), or null:
+// one of an earlier revision, superseded or voided asks nothing of the order now.
+function currentApproval(purposeEnumId, order, organizationPartyId) {
+    const latest = Array.from(
+        find(APPROVAL)
+            .condition({approvalKindEnumId: purposeEnumId, recordEntityName: ORDER, recordId: order.orderId, organizationPartyId})
+            .orderBy(["-requestedDate", "-approvalId"])
+            .limit(1)
+            .list()
+    )[0]
+    if (!latest || latest.recordRevision !== String(revisionOf(order))) return null
+    return ["ApvPending", "ApvApproved", "ApvRefused"].includes(latest.statusId) ? latest : null
 }
-const keyOf = row => row.salesApprovalPolicyId || "default"
-// Each requirement's state at the revision by its rule's latest row: approved, refused, or requested (its approval asked, again after
-// a refusal too), else required. A rule set after an approval was asked is required until it is asked for itself.
-function withStates(requirements, decisions) {
+// Each requirement's state in the approval at the order's revision (the engine's steps of it): approved (its step done), refused (its
+// step's latest decision a refusal), requested (a step waiting), else required (not asked yet, or again after a refusal). A rule set
+// after an approval was asked is required until a step asks for it (a request, a reroute, a decision).
+function withStates(requirements, approval) {
+    const summary = approval ? engine().summaryOf(approval) : null
+    const decisions = approval
+        ? rows(DECISION, {approvalId: approval.approvalId}).sort((a, b) => (ms(b.decisionDate) ?? 0) - (ms(a.decisionDate) ?? 0))
+        : []
     return requirements.map(requirement => {
-        const latest = decisions.find(row => keyOf(row) === requirement.key) || null
-        const requested = decisions.find(row => row.decisionResultEnumId === results.requested && keyOf(row) === requirement.key)
-        const state = !latest
-            ? "required"
-            : latest.decisionResultEnumId === results.approved
-              ? "approved"
-              : latest.decisionResultEnumId === results.refused
-                ? "refused"
-                : "requested"
+        const step = (summary?.steps || []).find(row => stepKey(row) === requirement.key) || null
+        const stepId = step?.approvalStepId || null
+        const stepDecisions = stepId ? decisions.filter(row => row.approvalStepId === stepId) : []
+        const latest = stepDecisions[0] || null
+        const state = step?.done
+            ? "approved"
+            : latest?.decisionEnumId === "AdrRefused"
+              ? "refused"
+              : stepId && approval.statusId === "ApvPending"
+                ? "requested"
+                : "required"
+        const decision =
+            state === "approved"
+                ? stepDecisions.find(row => row.decisionEnumId === "AdrApproved") || null
+                : state === "refused"
+                  ? latest
+                  : null
         return Object.assign({}, requirement, {
             state,
-            decision: latest && latest.decisionResultEnumId !== results.requested ? latest : null,
-            requestedByUserId: requested?.decisionByUserId || null
+            decision,
+            approvalStepId: stepId,
+            approvalId: approval?.approvalId || null,
+            requestedByUserId: approval?.requestedByUserId || null
         })
     })
 }
-// The parties and users who may not approve a quote's requirement unless its rule allows it: its owner, who asked for its approval
-// at the revision, who priced the lines it names, and who entered or changed them (for an amount rule, any line) since the last
-// decision (lineEditors, SEC-BAP-113).
-function authorsOf(quote, requirement, decisions) {
+// The parties and users who may not approve a quote's requirement unless its rule allows it: its owner, who asked for its approval at
+// the revision, who priced the lines it names, and who entered or changed them (for an amount rule, any line) since the last
+// approval (lineEditors, SEC-BAP-113).
+function authorsOf(quote, requirement) {
     const owner = rows(PART_PARTY, {orderId: quote.order.orderId, roleTypeId: salesAccess.quoteRoles.owner}).map(
         row => row.partyId
     )
-    const requesters = decisions.filter(row => row.decisionResultEnumId === results.requested).map(row => row.decisionByUserId)
-    return {partyIds: owner, userIds: requesters.concat(requirement.authorUserIds).filter(Boolean)}
+    return {partyIds: owner, userIds: [requirement.requestedByUserId].concat(requirement.authorUserIds).filter(Boolean)}
 }
 const isMember = (userGroupId, userId) =>
     rows("moqui.security.UserGroupMember", {userGroupId, userId}).some(row => lib.active(row))
 // Why the user may not decide a requirement (a reason code and message), or null.
-function decideRefusal(userScope, quote, requirement, decisions, userId = ec.user.userId, partyId = userScope.partyId) {
+function decideRefusal(userScope, quote, requirement, userId = ec.user.userId, partyId = userScope.partyId) {
     if (!userScope.capabilities.approve)
         return {code: "PERMISSION_DENIED", message: "A sales approver (SALES_APPROVE) decides it"}
     if (requirement.approverUserGroupId && !isMember(requirement.approverUserGroupId, userId))
         return {code: "APPROVER_INVALID", message: requirement.approverText + " decides it"}
     if (!requirement.selfApprovalAllowed) {
-        const authors = authorsOf(quote, requirement, decisions)
+        const authors = authorsOf(quote, requirement)
         if ((partyId && authors.partyIds.includes(partyId)) || authors.userIds.includes(userId))
             return {code: "SELF_APPROVAL", message: "Another approver decides a quote you made or priced"}
     }
     return null
 }
-// The approvers a requirement goes to: active holders of SALES_APPROVE who work for the organization (an agent, employee or member),
-// in the rule's group when it names one, the authors left out unless the rule allows them.
-function approversOf(quote, requirement, decisions) {
-    const groupIds = rows("moqui.security.UserGroupPermission", {userPermissionId: "SALES_APPROVE"})
-        .filter(row => lib.active(row))
-        .map(row => row.userGroupId)
-    if (!groupIds.length) return []
-    const userIds = Array.from(
-        new Set(
-            Array.from(find("moqui.security.UserGroupMember").condition("userGroupId", "in", groupIds).list())
-                .filter(row => lib.active(row))
-                .map(row => row.userId)
-        )
-    )
-    if (!userIds.length) return []
-    const accounts = Array.from(find("moqui.security.UserAccount").condition("userId", "in", userIds).list()).filter(
-        row => row.partyId && row.disabled !== "Y"
-    )
-    if (!accounts.length) return []
-    const members = new Set(
-        Array.from(
-            find("mantle.party.PartyRelationship", {toPartyId: quote.organizationPartyId})
-                .condition("relationshipTypeEnumId", "in", ["PrtAgent", "PrtEmployee", "PrtMember"])
-                .condition(
-                    "fromPartyId",
-                    "in",
-                    accounts.map(row => row.partyId)
-                )
-                .list()
-        )
-            .filter(row => lib.active(row))
-            .map(row => row.fromPartyId)
-    )
-    const authors = authorsOf(quote, requirement, decisions)
-    return accounts
-        .filter(row => members.has(row.partyId))
-        .filter(row => !requirement.approverUserGroupId || isMember(requirement.approverUserGroupId, row.userId))
-        .filter(
-            row =>
-                requirement.selfApprovalAllowed ||
-                (!authors.partyIds.includes(row.partyId) && !authors.userIds.includes(row.userId))
-        )
-        .map(row => row.userId)
-}
+const stateTexts = {approved: "Approved", refused: "Refused", requested: "Waiting for approval", required: "Needs approval"}
 // The quote's approval at its current revision: its requirements with their states and who may decide them.
 function approvalOf(userScope, quote) {
     const revision = revisionOf(quote.order)
     const {configured, requirements} = requirementsOf(quote.order, quote.part, purposes.quote)
-    const decisions = decisionsAt(quote.order.orderId, revision)
-    const states = withStates(requirements, decisions)
+    const states = withStates(requirements, currentApproval(purposes.quote, quote.order, quote.organizationPartyId))
     const draft = draftStatuses.includes(quote.order.statusId)
     const open = states.filter(row => row.state !== "approved")
     return {
@@ -846,10 +933,11 @@ function approvalOf(userScope, quote) {
         refused: states.some(row => row.state === "refused"),
         canRequest: draft && quote.canEdit && states.some(row => row.state === "required" || row.state === "refused"),
         requirements: states.map(row => {
-            const refusal = draft && row.state !== "approved" ? decideRefusal(userScope, quote, row, decisions) : null
+            const refusal = draft && row.state !== "approved" ? decideRefusal(userScope, quote, row) : null
             return {
                 key: row.key,
-                salesApprovalPolicyId: row.salesApprovalPolicyId,
+                approvalPolicyId: row.approvalPolicyId,
+                approvalStepId: row.approvalStepId,
                 ruleTypeEnumId: row.ruleTypeEnumId,
                 ruleText: row.ruleText,
                 inputs: row.inputs,
@@ -857,14 +945,10 @@ function approvalOf(userScope, quote) {
                 approverText: row.approverText,
                 selfApprovalAllowed: row.selfApprovalAllowed,
                 state: row.state,
-                stateText: L(
-                    {approved: "Approved", refused: "Refused", requested: "Waiting for approval", required: "Needs approval"}[
-                        row.state
-                    ]
-                ),
-                decidedByName: row.decision ? userName(row.decision.decisionByUserId) : "",
+                stateText: L(stateTexts[row.state]),
+                decidedByName: row.decision ? userName(row.decision.decidedByUserId) : "",
                 decidedText: row.decision ? lib.dateText(row.decision.decisionDate) : "",
-                reason: row.decision?.reasonText || "",
+                reason: row.decision?.reason || "",
                 canDecide: draft && row.state !== "approved" && !refusal,
                 decideRefusal: refusal?.message || ""
             }
@@ -898,40 +982,65 @@ function summary(userScope, quote) {
     }
 }
 
-// ===== asking and deciding =====
-// The approvers' unread notices of a quote, read once it is decided or changed.
-function clearNotices(orderId) {
-    const messageIds = rows("moqui.security.user.NotificationMessage", {topic, recordEntityName: ORDER, recordId: orderId}).map(
-        row => row.notificationMessageId
-    )
-    if (!messageIds.length) return 0
-    let cleared = 0
-    for (const user of Array.from(
-        find("moqui.security.user.NotificationMessageUser")
-            .condition("notificationMessageId", "in", messageIds)
-            .condition("viewedDate", "is-null", null)
-            .list()
-    )) {
-        call("update#moqui.security.user.NotificationMessageUser", {
-            notificationMessageId: user.notificationMessageId,
-            userId: user.userId,
-            viewedDate: ec.user.nowTimestamp
-        })
-        cleared++
+// ===== asking and deciding (mantle.approval: one approval of the kind for the order's seller at its revision) =====
+// The approval of a kind of the order waiting at its revision with a step for every requirement in force: the one waiting (a rule
+// set since asked for on it), an approved one a rule set since leaves unmet (its unmet requirements alone asked for, R14), else a new
+// request. With system the order asks (a decider deciding a quote nobody asked for, a sales order at its approval), so the decider is
+// not its requester and the authors alone are kept from deciding it.
+function ensureWaiting(purposeEnumId, order, part, options = {}) {
+    const organizationPartyId = part.vendorPartyId
+    const current = currentApproval(purposeEnumId, order, organizationPartyId)
+    if (current && current.statusId !== "ApvRefused") {
+        engine().askUnmet(purposeEnumId, order.orderId, organizationPartyId)
+        return one(APPROVAL, {approvalId: current.approvalId})
     }
-    return cleared
+    // refused at the order's revision now: asked again only by the requester's request#QuoteApproval (reask), keeping the
+    // approvals of the other rules that still stand (R14), the refused rule's step and any unmet ones asked anew; a decision
+    // path answers the refusal, so an approver does not undo a refusal by deciding again
+    if (current && !options.reask)
+        denied("REFUSED", "This approval was refused at the order's revision; its requester asks for it again")
+    if (current) {
+        engine().reask(purposeEnumId, order.orderId, organizationPartyId)
+        return one(APPROVAL, {approvalId: current.approvalId})
+    }
+    const asked = engine().request({
+        approvalKindEnumId: purposeEnumId,
+        recordEntityName: ORDER,
+        recordId: order.orderId,
+        organizationPartyId,
+        amount: order.grandTotal ?? 0,
+        currencyUomId: order.currencyUomId,
+        justification: options.note || null,
+        systemRequest: !!options.system
+    })
+    return one(APPROVAL, {approvalId: asked.approvalId})
 }
-// A decision date free on the order (OrderDecision's key is the order and the time).
-function freeDate(orderId, base = nowMs()) {
-    let at = base
-    while (one(DECISION, {orderId, decisionDate: new Date(at)})) at++
-    return new Date(at)
+// The step ids of the requirements chosen in an approval, each the caller's to decide now (the engine's route: SALES_APPROVE or the
+// kind's permission, the rule's group, on the organization's staff, not an author), else NOT_APPROVER.
+function stepsToDecide(approval, chosen) {
+    const summary = engine().summaryOf(approval)
+    const stepIds = chosen.map(row => (summary.steps || []).find(step => stepKey(step) === row.key)?.approvalStepId || null)
+    const mine = Array.from(summary.approvalStepIds || [])
+    if (stepIds.some(stepId => !stepId || !mine.includes(stepId)))
+        denied("NOT_APPROVER", "This approval is decided by someone else in the organization")
+    return stepIds
 }
-// request#QuoteApproval: the rep asks for each requirement not asked for or refused at the quote's revision (an SdrRequested row of
-// its rule at the revision), and one SalesQuoteApproval notice, naming the quote and the customer and never an amount, replaces the
-// earlier one and goes to the approvers of every rule still waiting (ruleKeys: what deciding the notice decides). Needs
-// SALES_QUOTE_EDIT on a draft the caller sees, at its current revision; a quote that needs no approval or is approved, and one whose
-// every open rule is asked for already, are refused.
+// What each decision saw (SalesApprovalFact): the order's status and when its rules were evaluated, with the decision's
+// organization (the seller: its organization filter).
+function recordFacts(approvalDecisionIds, order) {
+    for (const approvalDecisionId of approvalDecisionIds || [])
+        call("create#" + FACT, {
+            approvalDecisionId,
+            organizationPartyId: one(DECISION, {approvalDecisionId})?.organizationPartyId || null,
+            orderStatusId: order.statusId,
+            evaluatedDate: ec.user.nowTimestamp
+        })
+}
+// request#QuoteApproval: the rep asks for each requirement not asked for or refused at the quote's revision (a request of kind
+// SapQuote, or the rules set since asked for on the one waiting or approved), and the engine's one SalesQuoteApproval notice, naming
+// the quote and the customer and never an amount, goes to the approvers of every step waiting (its approvalStepIds: what deciding
+// the notice decides). Needs SALES_QUOTE_EDIT on a draft the caller sees, at its current revision; a quote that needs no approval or
+// is approved, and one whose every open rule is asked for already, are refused.
 function requestApproval(p) {
     const userScope = salesAccess.scope()
     const quote = salesAccess.requireQuote(userScope, text(p.orderId), true)
@@ -941,70 +1050,27 @@ function requestApproval(p) {
     const revision = revisionOf(quote.order)
     const {requirements} = requirementsOf(quote.order, quote.part, purposes.quote)
     if (!requirements.length) denied("APPROVAL_NOT_NEEDED", "Quote " + quote.order.orderId + " needs no approval")
-    let decisions = decisionsAt(quote.order.orderId, revision)
-    const states = withStates(requirements, decisions)
+    const states = withStates(requirements, currentApproval(purposes.quote, quote.order, quote.organizationPartyId))
     const open = states.filter(row => row.state !== "approved")
     if (!open.length) denied("APPROVAL_NOT_NEEDED", "Quote " + quote.order.orderId + " is approved")
     const asking = open.filter(row => row.state === "required" || row.state === "refused")
     if (!asking.length) denied("APPROVAL_REQUESTED", "Its approval is asked already")
-    let at = nowMs()
-    for (const row of asking) {
-        const decisionDate = freeDate(quote.order.orderId, at)
-        at = decisionDate.getTime() + 1
-        call("create#" + DECISION, {
-            orderId: quote.order.orderId,
-            decisionDate,
-            decisionByPartyId: userScope.partyId,
-            decisionByUserId: ec.user.userId,
-            statusId: quote.order.statusId,
-            orderRevision: revision,
-            organizationPartyId: quote.organizationPartyId,
-            decisionPurposeEnumId: purposes.quote,
-            salesApprovalPolicyId: row.salesApprovalPolicyId,
-            ruleTypeEnumId: row.ruleTypeEnumId,
-            evaluatedDate: ec.user.nowTimestamp,
-            decisionResultEnumId: results.requested,
-            reasonText: text(p.note)
-        })
-    }
-    decisions = decisionsAt(quote.order.orderId, revision)
-    const userIds = Array.from(new Set(open.flatMap(row => approversOf(quote, row, decisions))))
-    let notifiedCount = 0
-    try {
-        clearNotices(quote.order.orderId)
-        if (userIds.length) {
-            ec.makeNotificationMessage()
-                .topic(topic)
-                .message({
-                    orderId: quote.order.orderId,
-                    sourceRevision: revision,
-                    quoteName: quote.order.orderName || quote.order.orderId,
-                    customerName: partyName(quote.customerPartyId),
-                    organizationName: partyName(quote.organizationPartyId),
-                    // the kinds of the rules, never an amount (a notice's title names the quote alone)
-                    ruleText: Array.from(new Set(open.map(row => L(ruleKinds[row.ruleTypeEnumId] || "approval")))).join(", "),
-                    // the rules asked for: deciding the notice decides these and no rule set after it was sent
-                    ruleKeys: open.map(row => row.key),
-                    requestedByName: partyName(userScope.partyId) || userName(ec.user.userId)
-                })
-                .record(ORDER, quote.order.orderId)
-                .actorUserId(ec.user.userId)
-                .userIds(userIds)
-                .send()
-            notifiedCount = userIds.length
-        }
-    } catch (error) {
-        ec.logger.error("Approval notice of quote " + quote.order.orderId + " was not sent: " + error.message)
-    }
+    const approval = ensureWaiting(purposes.quote, quote.order, quote.part, {note: text(p.note), reask: true})
+    const asked = engine().summaryOf(approval)
+    const notifiedCount = new Set(
+        (asked.steps || []).filter(step => !step.done).flatMap(step => Array.from(step.approverPartyIds || []))
+    ).size
     return {orderId: quote.order.orderId, orderRevision: revision, notifiedCount}
 }
-// decide#Quote: approve or refuse the quote's requirements at the revision read (one rule with salesApprovalPolicyId, "default" for
-// the manual-price rule; the open ones of a list with salesApprovalPolicyIds, the notice's rules; else every open one), each an
-// OrderDecision bound to the revision, rule and time with the reason (a refusal needs one). Every rule chosen must be the caller's
-// to decide, or none is decided: a notice decided leaves every approver's list, so it never decides some rules and strands the rest. Needs SALES_APPROVE in the quote's organization; refuses a quote not a draft (QUOTE_NOT_DRAFT), an
-// expired one (QUOTE_EXPIRED), a missing or stale revision naming the current one (REVISION_REQUIRED, REVISION_CHANGED), a rule the
-// quote no longer meets (APPROVAL_NOT_NEEDED), the author unless the rule allows it (SELF_APPROVAL) and one outside the rule's group
-// (APPROVER_INVALID). The same operation key answers the first result.
+// decide#Quote: approve or refuse the quote's requirements at the revision read (one rule with approvalPolicyId, "default" for the
+// manual-price rule; the open ones of a list with approvalPolicyIds; a notice's steps with approvalStepIds; else every open one), each
+// a decision of its step of the quote's approval (asked for by the quote itself when nobody asked) with the reason (a refusal needs
+// one) and the facts it saw. Every rule chosen must be the caller's to decide, or none is decided: a notice decided leaves every
+// approver's list, so it never decides some rules and strands the rest. Needs SALES_APPROVE in the quote's organization; refuses a
+// quote not a draft (QUOTE_NOT_DRAFT), an expired one (QUOTE_EXPIRED), a missing or stale revision naming the current one
+// (REVISION_REQUIRED, REVISION_CHANGED), a rule the quote no longer meets (APPROVAL_NOT_NEEDED), the author unless the rule allows it
+// (SELF_APPROVAL), one outside the rule's group (APPROVER_INVALID) and one the engine's route does not name (NOT_APPROVER). The same
+// operation key answers the first result.
 function decide(p) {
     const userScope = salesAccess.scope()
     salesAccess.requireCapability(userScope, "approve")
@@ -1015,8 +1081,9 @@ function decide(p) {
         ? lib.operation(p, "SalesQuoteDecide", quote.organizationPartyId, {
               orderId: quote.order.orderId,
               orderRevision: p.orderRevision ?? null,
-              salesApprovalPolicyId: p.salesApprovalPolicyId ?? null,
-              salesApprovalPolicyIds: keysOf(p.salesApprovalPolicyIds),
+              approvalPolicyId: p.approvalPolicyId ?? null,
+              approvalPolicyIds: keysOf(p.approvalPolicyIds),
+              approvalStepIds: keysOf(p.approvalStepIds),
               decision
           })
         : null
@@ -1030,57 +1097,45 @@ function decide(p) {
     if (decision === "refuse" && !reason) denied("REASON_REQUIRED", "Give the reason for the refusal")
     const revision = revisionOf(quote.order)
     const {requirements} = requirementsOf(quote.order, quote.part, purposes.quote)
-    const decisions = decisionsAt(quote.order.orderId, revision)
-    const states = withStates(requirements, decisions)
-    const wanted = text(p.salesApprovalPolicyId)
-    const listed = keysOf(p.salesApprovalPolicyIds)
+    const states = withStates(requirements, currentApproval(purposes.quote, quote.order, quote.organizationPartyId))
+    const wanted = text(p.approvalPolicyId)
+    const listed = keysOf(p.approvalPolicyIds)
+    const steps = keysOf(p.approvalStepIds)
     const chosen = wanted
         ? states.filter(row => row.key === wanted)
-        : states.filter(row => row.state !== "approved" && (!listed || listed.includes(row.key)))
+        : states.filter(
+              row =>
+                  row.state !== "approved" &&
+                  (!listed || listed.includes(row.key)) &&
+                  (!steps || (!!row.approvalStepId && steps.includes(row.approvalStepId)))
+          )
     if (!chosen.length)
         denied("APPROVAL_NOT_NEEDED", "Quote " + quote.order.orderId + " needs no such approval at revision " + revision)
     for (const row of chosen) {
-        const refusal = decideRefusal(userScope, quote, row, decisions)
+        const refusal = decideRefusal(userScope, quote, row)
         if (refusal) denied(refusal.code, refusal.message)
     }
-    const allowed = chosen
-    const resultEnumId = decision === "approve" ? results.approved : results.refused
-    let at = nowMs()
-    for (const row of allowed) {
-        const decisionDate = freeDate(quote.order.orderId, at)
-        at = decisionDate.getTime() + 1
-        call("create#" + DECISION, {
-            orderId: quote.order.orderId,
-            decisionDate,
-            decisionByPartyId: userScope.partyId,
-            decisionByUserId: ec.user.userId,
-            statusId: quote.order.statusId,
-            orderRevision: revision,
-            organizationPartyId: quote.organizationPartyId,
-            decisionPurposeEnumId: purposes.quote,
-            salesApprovalPolicyId: row.salesApprovalPolicyId,
-            ruleTypeEnumId: row.ruleTypeEnumId,
-            evaluatedDate: ec.user.nowTimestamp,
-            decisionResultEnumId: resultEnumId,
-            reasonText: reason,
-            operationKey: text(p.operationKey)
-        })
-    }
-    const after = withStates(requirements, decisionsAt(quote.order.orderId, revision))
-    // the notices leave the approvers' lists once nothing waits on them: every rule decided, or one refused
-    if (decision === "refuse" || after.every(row => row.state === "approved" || row.state === "refused"))
-        clearNotices(quote.order.orderId)
+    const approval = ensureWaiting(purposes.quote, quote.order, quote.part, {system: true})
+    const decided = engine().decide({
+        approvalId: approval.approvalId,
+        approvalStepIds: stepsToDecide(approval, chosen),
+        decision,
+        reason,
+        recordRevision: String(revision)
+    })
+    recordFacts(decided.approvalDecisionIds, quote.order)
+    const after = withStates(requirements, currentApproval(purposes.quote, quote.order, quote.organizationPartyId))
     const result = {
         orderId: quote.order.orderId,
         orderRevision: revision,
-        decidedCount: allowed.length,
-        decisionResultEnumId: resultEnumId,
+        decidedCount: Array.from(decided.approvalDecisionIds || []).length,
+        decisionEnumId: decided.decisionEnumId,
         approved: after.every(row => row.state === "approved")
     }
     if (operation) lib.complete(operation, ORDER, quote.order.orderId, result)
     return Object.assign(result, {alreadyApplied: false})
 }
-// A list of rule keys (a List parameter or a message's array), or null.
+// A list of rule keys or step ids (a List parameter or a message's array), or null.
 function keysOf(value) {
     if (value == null || typeof value === "string" || typeof value.length !== "number") return null
     const keys = Array.from(value)
@@ -1089,25 +1144,26 @@ function keysOf(value) {
     return keys.length ? keys : null
 }
 // The SalesQuoteApproval topic's handlers (approve#QuoteMessage, refuse#QuoteMessage), called by the framework as the user deciding
-// the notice: the decision at the revision the message names, never the current one, of the rules the message asked for (ruleKeys),
-// never one set after it was sent; each must be the approver's to decide, else none is (decide#Quote).
+// the notice: the decision at the revision the message names (recordRevision), never the current one, of the steps it asked for
+// (approvalStepIds), never one asked after it was sent; each must be the approver's to decide, else none is (decide#Quote).
 function decideMessage(p, decision) {
     if (p.recordEntityName && p.recordEntityName !== ORDER) denied("SOURCE_INVALID", "Not a quote approval")
     const message = p.message || {}
-    if (message.sourceRevision == null || message.sourceRevision === "")
+    if (message.recordRevision == null || message.recordRevision === "")
         denied("REVISION_REQUIRED", "The approval names no revision of the quote; open it to decide")
-    const ruleKeys = keysOf(message.ruleKeys)
-    if (!ruleKeys) denied("SOURCE_INVALID", "The approval names no rule of the quote; open it to decide")
+    const stepIds = keysOf(message.approvalStepIds)
+    if (!stepIds) denied("SOURCE_INVALID", "The approval names no rule of the quote; open it to decide")
     return decide({
         orderId: p.recordId,
-        orderRevision: message.sourceRevision,
-        salesApprovalPolicyIds: ruleKeys,
+        orderRevision: message.recordRevision,
+        approvalStepIds: stepIds,
         decision,
         reason: p.reason
     })
 }
 // The approvals a quote needs before it is proposed (propose#Quote's guard, design §5 "a direct service call cannot propose an
-// unapproved quote"): APPROVAL_REQUIRED naming the rules still open at its revision.
+// unapproved quote"): APPROVAL_REQUIRED naming the rules still open at its revision, a rule set since an approval among them (R14:
+// the requirements in force at the action).
 function requireApproved(userScope, quote) {
     const approval = approvalOf(userScope, quote)
     const open = approval.requirements.filter(row => row.state !== "approved")
@@ -1122,21 +1178,28 @@ function requireApproved(userScope, quote) {
     return approval
 }
 // ===== rules on the native order =====
-// handle#SalesApprovalRevision, the SECA on increment#OrderRevision: a commercial change of a quote supersedes the decisions of its
-// earlier revisions (invalidatedDate) and reads their notices, so a stale approval leaves the approvers' lists. Any other order
-// returns at once (every order's revision passes here). No permission check: it runs as any user.
+// handle#SalesApprovalRevision, the SECA on increment#OrderRevision: a commercial change of an order supersedes its Sales approvals
+// waiting at an earlier revision and voids those approved (the engine's recordChanged, which reads their notices), so a stale
+// approval leaves the approvers' lists. An order with no Sales approval returns at once (every order's revision passes here). No
+// permission check: it runs as any user.
 function revisionChanged(p) {
     if (blank(p.orderId) || ["status", "content", "note"].includes(p.revisionKind)) return {supersededCount: 0}
-    const order = one(ORDER, {orderId: String(p.orderId)})
-    if (!order || order.orderPurposeEnumId !== salesAccess.quotePurpose) return {supersededCount: 0}
-    const revision = revisionOf(order)
-    const stale = rows(DECISION, {orderId: order.orderId}).filter(
-        row => row.orderRevision != null && Number(row.orderRevision) < revision && !row.invalidatedDate
+    const orderId = String(p.orderId)
+    const kinds = Object.values(purposes)
+    if (
+        !find(APPROVAL)
+            .condition({recordEntityName: ORDER, recordId: orderId})
+            .condition("approvalKindEnumId", "in", kinds)
+            .count()
     )
-    for (const row of stale)
-        call("update#" + DECISION, {orderId: row.orderId, decisionDate: row.decisionDate, invalidatedDate: ec.user.nowTimestamp})
-    if (stale.length) clearNotices(order.orderId)
-    return {supersededCount: stale.length}
+        return {supersededCount: 0}
+    let closed = 0
+    for (const kind of kinds)
+        closed += engine().recordChanged(kind, orderId, {
+            voidApproved: true,
+            reason: "The order changed after it was approved"
+        })
+    return {supersededCount: closed}
 }
 // check#SalesPreApprove, the SECA on check#OrderPreApprove (§4 Nov 11, F60): for each sales part of a seller with a Sales rule in
 // effect, the quote rules an accepted quote meets without a current approval and the order rules the order meets, as warnings; none
@@ -1145,10 +1208,7 @@ function revisionChanged(p) {
 // A warning's rule: its kind and id, never its threshold, the order's amounts or a cost (a warning reaches whoever reads the order's
 // pre-approval check and the server log; the quote's approval box shows the inputs to its readers).
 const warningRule = row =>
-    L(ruleKinds[row.ruleTypeEnumId] || "approval") +
-    " " +
-    L("rule") +
-    (row.salesApprovalPolicyId ? " " + row.salesApprovalPolicyId : "")
+    L(ruleKinds[row.ruleTypeEnumId] || "approval") + " " + L("rule") + (row.approvalPolicyId ? " " + row.approvalPolicyId : "")
 function preApproveWarnings(p) {
     const order = blank(p.orderId) ? null : one(ORDER, {orderId: String(p.orderId)})
     if (!order) return {approveWarnings: []}
@@ -1160,7 +1220,7 @@ function preApproveWarnings(p) {
         if (order.orderPurposeEnumId === salesAccess.quotePurpose) {
             const {configured, requirements} = requirementsOf(order, part, purposes.quote)
             if (configured) {
-                const states = withStates(requirements, decisionsAt(order.orderId, revisionOf(order)))
+                const states = withStates(requirements, currentApproval(purposes.quote, order, part.vendorPartyId))
                 for (const row of states.filter(found => found.state !== "approved"))
                     warnings.push(L("Sales approval needed") + ": " + warningRule(row))
             }
@@ -1173,30 +1233,32 @@ function preApproveWarnings(p) {
 
 // ===== P11: a sales order's approval (impl-sales P11, §4 Nov 11; design-sales §1.1, §6 OrderDetail) =====
 // The seller's approval setting (SalesPolicy.orderApprovalRequired): Y, no sales order of the seller is approved automatically and a
-// person's approval needs SALES_ORDER_APPROVE and a current decision of every order rule (SapOrder) the order meets; N or no policy,
-// every caller approves as built. Read for each part's seller (its vendor) by approve#Order, autoApprove#Order and the callers that
-// approve as built (SalesOrders.js).
+// person's approval needs SALES_ORDER_APPROVE and a current approval of every order rule (kind SapOrder) the order meets; N or no
+// policy, every caller approves as built. Read for each part's seller (its vendor) by approve#Order, autoApprove#Order and the callers
+// that approve as built (SalesOrders.js).
 const orderGateOn = organizationPartyId => policyOf(organizationPartyId)?.orderApprovalRequired === "Y"
-// The order rules an order meets at its revision for its part's seller, with their states (approved, refused, required); none for a
-// seller with no order rule in effect.
+// The order rules an order meets at its revision for its part's seller, with their states (approved, refused, requested, required);
+// none for a seller with no order rule in effect.
 function orderRequirements(order, part) {
     if (!rulesOf(part.vendorPartyId, purposes.order).length) return []
     const {requirements} = requirementsOf(order, part, purposes.order)
-    return withStates(requirements, decisionsAt(order.orderId, revisionOf(order), purposes.order))
+    return withStates(requirements, currentApproval(purposes.order, order, part.vendorPartyId))
 }
+// Who placed the order: the users of the audit log's change of its status to placed.
+const placersOf = orderId =>
+    rows("moqui.entity.EntityAuditLog", {
+        changedEntityName: ORDER,
+        changedFieldName: "statusId",
+        pkPrimaryValue: orderId,
+        newValueText: "OrderPlaced"
+    }).map(row => row.changedByUserId)
 // The parties and users who may not decide an order rule unless it allows it: the order's owner, who entered it and who placed it,
 // and who entered a line the rule names.
 function orderAuthors(order, requirement) {
     const owners = rows(PART_PARTY, {orderId: order.orderId, roleTypeId: salesAccess.quoteRoles.owner}).map(row => row.partyId)
-    const placers = rows("moqui.entity.EntityAuditLog", {
-        changedEntityName: ORDER,
-        changedFieldName: "statusId",
-        pkPrimaryValue: order.orderId,
-        newValueText: "OrderPlaced"
-    }).map(row => row.changedByUserId)
     return {
         partyIds: owners.concat(order.enteredByPartyId ? [order.enteredByPartyId] : []),
-        userIds: placers.concat(requirement.authorUserIds).filter(Boolean)
+        userIds: placersOf(order.orderId).concat(requirement.authorUserIds).filter(Boolean)
     }
 }
 // Why the user may not decide an order rule ({code, message}), or null.
@@ -1223,18 +1285,14 @@ function orderApprovalOf(userScope, order, part) {
             const refusal = row.state === "approved" ? null : orderDecideRefusal(userScope, order, row)
             return {
                 key: row.key,
-                salesApprovalPolicyId: row.salesApprovalPolicyId,
+                approvalPolicyId: row.approvalPolicyId,
                 ruleTypeEnumId: row.ruleTypeEnumId,
                 ruleText: row.ruleText,
                 inputsText: row.inputs.join(" · "),
                 approverText: row.approverText,
                 state: row.state,
-                stateText: L(
-                    {approved: "Approved", refused: "Refused", requested: "Waiting for approval", required: "Needs approval"}[
-                        row.state
-                    ]
-                ),
-                decidedByName: row.decision ? userName(row.decision.decisionByUserId) : "",
+                stateText: L(stateTexts[row.state]),
+                decidedByName: row.decision ? userName(row.decision.decidedByUserId) : "",
                 canDecide: row.state !== "approved" && !refusal,
                 decideRefusal: refusal?.message || ""
             }
@@ -1242,7 +1300,7 @@ function orderApprovalOf(userScope, order, part) {
     }
 }
 // approve#Order's sales direction for a part whose seller has the setting on: null when the user may approve it, else the refusal.
-// SALES_ORDER_APPROVE in an organization of the user's sales scope, and every order rule the order meets decided at its revision.
+// SALES_ORDER_APPROVE in an organization of the user's sales scope, and every order rule the order meets approved at its revision.
 function orderApproveRefusal(order, part) {
     if (!ec.user.hasPermission("SALES_ORDER_APPROVE"))
         return (
@@ -1265,40 +1323,220 @@ function orderApproveRefusal(order, part) {
         )
     return null
 }
-// The decisions approve#SalesOrder records before the native approval: an SdrApproved OrderDecision of purpose SapOrder for each
-// order rule the order meets and has not approved at its revision, each the user's to decide (refused naming the first that is
-// not). Answers the number of rule decisions recorded. P12 review (the user's call of Nov 14: a decision on every approval, rule or
-// not): with no rule left to decide, one approval decision of purpose SapOrder with no rule records who approved it, so
-// the approver keeps read-only sight of every order they approved (SalesAccess.js orderOf); no requirement reads a decision with no
-// policy for an order (only a quote's unconfigured manual-price rule has no policy).
+// The decisions approve#SalesOrder records before the native approval: an approval of kind SapOrder of the order at its revision,
+// asked for by the order itself, with the user's decision of each order rule it meets and has not approved at its revision, each the
+// user's to decide (refused naming the first that is not). Answers the number of rule decisions recorded. P12 review (the user's call
+// of Nov 14: a decision on every approval, rule or not): with no rule the order meets, the user's approval is recorded where none was
+// required (the engine's record), so the approver keeps read-only sight of every order they approved (SalesAccess.js orderOf).
 function decideOrderRules(userScope, order, part) {
-    const open = orderRequirements(order, part).filter(row => row.state !== "approved")
+    const states = orderRequirements(order, part)
+    const open = states.filter(row => row.state !== "approved")
     for (const row of open) {
         const refusal = orderDecideRefusal(userScope, order, row)
         if (refusal) denied(refusal.code, refusal.message)
     }
-    let at = nowMs()
-    const record = row => {
-        const decisionDate = freeDate(order.orderId, at)
-        at = decisionDate.getTime() + 1
-        call("create#" + DECISION, {
-            orderId: order.orderId,
-            decisionDate,
-            decisionByPartyId: userScope.partyId,
-            decisionByUserId: ec.user.userId,
-            statusId: order.statusId,
-            orderRevision: revisionOf(order),
+    if (!states.length) {
+        const recorded = engine().record({
+            approvalKindEnumId: purposes.order,
+            recordEntityName: ORDER,
+            recordId: order.orderId,
             organizationPartyId: part.vendorPartyId,
-            decisionPurposeEnumId: purposes.order,
-            salesApprovalPolicyId: row?.salesApprovalPolicyId || null,
-            ruleTypeEnumId: row?.ruleTypeEnumId || null,
-            evaluatedDate: ec.user.nowTimestamp,
-            decisionResultEnumId: results.approved
+            amount: order.grandTotal ?? 0,
+            currencyUomId: order.currencyUomId
         })
+        recordFacts([recorded.approvalDecisionId], order)
+        return 0
     }
-    for (const row of open) record(row)
-    if (!open.length) record(null)
+    if (!open.length) return 0
+    const approval = ensureWaiting(purposes.order, order, part, {system: true})
+    const decided = engine().decide({
+        approvalId: approval.approvalId,
+        approvalStepIds: stepsToDecide(approval, open),
+        decision: "approve",
+        recordRevision: String(revisionOf(order))
+    })
+    recordFacts(decided.approvalDecisionIds, order)
     return open.length
+}
+
+// ===== the hook of Sales' kinds of approval (answer#ApprovalKind, mantle.approval.ApprovalServices.define#Kind) =====
+// The users of the parties' accounts.
+function usersOf(partyIds) {
+    const ids = Array.from(new Set(partyIds.filter(Boolean)))
+    if (!ids.length) return []
+    return Array.from(find("moqui.security.UserAccount").condition("partyId", "in", ids).selectField("userId").list()).map(
+        row => row.userId
+    )
+}
+// Who wrote what every rule of the kind covers on the order, beside each rule's line authors: its owner (a quote's, an order's) and,
+// for a sales order, who entered and who placed it.
+function baseAuthors(order, purposeEnumId) {
+    const owners = rows(PART_PARTY, {orderId: order.orderId, roleTypeId: salesAccess.quoteRoles.owner}).map(row => row.partyId)
+    if (purposeEnumId !== purposes.order) return usersOf(owners)
+    return usersOf(owners.concat(order.enteredByPartyId ? [order.enteredByPartyId] : [])).concat(placersOf(order.orderId))
+}
+// The permissions that decide a step of each kind (the kind's own and the hook's decidePermissionIds).
+const kindPermissions = {SapQuote: ["SALES_APPROVE"], SapOrder: ["SALES_ORDER_APPROVE", "ORDER_APPROVE"]}
+const RELATIONSHIP = "mantle.party.PartyRelationship"
+// The users who hold one of the permissions through an active group membership and whose party works in the organization as
+// Sales' scope reads it (get#PartyInternalOrgIds: an agent, employee or member of it, or of an internal organization it rolls up
+// to): who decides a Sales step routed to the kind's permission. The engine still checks each one's account, permission, self,
+// authorship and separation.
+function scopeHolders(permissions, organizationPartyId) {
+    if (!organizationPartyId) return []
+    const groupIds = Array.from(
+        find("moqui.security.UserGroupPermission").condition("userPermissionId", "in", permissions).list()
+    )
+        .filter(row => lib.active(row))
+        .map(row => row.userGroupId)
+    if (!groupIds.length) return []
+    const userIds = Array.from(
+        new Set(
+            Array.from(find("moqui.security.UserGroupMember").condition("userGroupId", "in", groupIds).list())
+                .filter(row => lib.active(row))
+                .map(row => row.userId)
+        )
+    )
+    if (!userIds.length) return []
+    const accounts = Array.from(find("moqui.security.UserAccount").condition("userId", "in", userIds).list()).filter(
+        row => row.partyId && row.disabled !== "Y"
+    )
+    if (!accounts.length) return []
+    // the organization and the internal organizations it rolls up to: membership of a parent reaches its direct children
+    const parents = Array.from(
+        find(RELATIONSHIP).condition({relationshipTypeEnumId: "PrtOrgRollup", fromPartyId: organizationPartyId}).list()
+    )
+        .filter(row => lib.active(row))
+        .map(row => row.toPartyId)
+        .filter(partyId => !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"}))
+    const members = new Set(
+        Array.from(
+            find(RELATIONSHIP)
+                .condition("relationshipTypeEnumId", "in", ["PrtAgent", "PrtEmployee", "PrtMember"])
+                .condition("toPartyId", "in", [organizationPartyId].concat(parents))
+                .condition("fromPartyId", "in", Array.from(new Set(accounts.map(row => row.partyId))))
+                .list()
+        )
+            .filter(row => lib.active(row))
+            .map(row => row.fromPartyId)
+    )
+    return accounts.filter(row => members.has(row.partyId)).map(row => row.userId)
+}
+const kindTexts = {
+    SapQuote: {defaultRoleText: "A sales approver", roleTexts: {AprPermission: "A sales approver", AprGroup: "Approver group"}},
+    SapOrder: {defaultRoleText: "An order approver", roleTexts: {AprPermission: "An order approver", AprGroup: "Approver group"}}
+}
+function answerKind(p) {
+    const purposeEnumId = p.approvalKindEnumId
+    if (!Object.values(purposes).includes(purposeEnumId)) throw new Error("Not a Sales kind of approval: " + purposeEnumId)
+    const order = p.recordId ? one(ORDER, {orderId: String(p.recordId)}) : null
+    switch (p.hookOperation) {
+        case "kind":
+            return {
+                // ORDER_APPROVE decides an order rule as SALES_ORDER_APPROVE does (orderDecideRefusal)
+                decidePermissionIds: purposeEnumId === purposes.order ? ["ORDER_APPROVE"] : [],
+                readPermissionIds: [],
+                defaultRoleText: L(kindTexts[purposeEnumId].defaultRoleText),
+                roleTexts: Object.fromEntries(Object.entries(kindTexts[purposeEnumId].roleTexts).map(([k, v]) => [k, L(v)])),
+                // a step routed to the kind's permission is decided as Sales' scope says (approvers, mayDecide)
+                approvers: true,
+                // and who holds the kind's permissions, as ProductAccess.has reads a user's (an administrator holds every one)
+                holdsPermission: true
+            }
+        case "revision":
+            return {revision: String(revisionOf(order))}
+        case "describe": {
+            if (!order) return {label: "order " + p.recordId}
+            const part = partOf(order.orderId, null)
+            const quote = purposeEnumId === purposes.quote
+            const requirements = part ? requirementsOf(order, part, purposeEnumId).requirements : []
+            const latest = Array.from(
+                find(APPROVAL)
+                    .condition({approvalKindEnumId: purposeEnumId, recordEntityName: ORDER, recordId: order.orderId})
+                    .orderBy(["-requestedDate", "-approvalId"])
+                    .limit(1)
+                    .list()
+            )[0]
+            return {
+                label: (quote ? L("quote") : L("sales order")) + " " + (order.orderName || order.orderId),
+                message: {
+                    orderId: order.orderId,
+                    quoteName: order.orderName || order.orderId,
+                    customerName: partyName(part?.customerPartyId),
+                    organizationName: partyName(part?.vendorPartyId),
+                    // the kinds of the rules, never an amount (a notice's title names the quote alone)
+                    ruleText: Array.from(new Set(requirements.map(row => L(ruleKinds[row.ruleTypeEnumId] || "approval")))).join(
+                        ", "
+                    ),
+                    requestedByName: latest?.requestedByPartyId
+                        ? partyName(latest.requestedByPartyId)
+                        : latest?.requestedByUserId
+                          ? userName(latest.requestedByUserId)
+                          : ""
+                }
+            }
+        }
+        case "facts": {
+            const part = order ? partOf(order.orderId, text(p.organizationPartyId)) : null
+            if (!part) return {matchedPolicies: [], defaultApplies: false, excludedPartyIds: []}
+            const {requirements} = requirementsOf(order, part, purposeEnumId)
+            const authors = baseAuthors(order, purposeEnumId)
+            const contributorsByPolicy = {}
+            for (const row of requirements) contributorsByPolicy[row.key] = Array.from(new Set(authors.concat(row.authorUserIds)))
+            return {
+                // every rule the order meets, in parallel; the amount band is the engine's
+                matchedPolicies: requirements
+                    .filter(row => row.approvalPolicyId)
+                    .map(row => ({approvalPolicyId: row.approvalPolicyId, rank: 0})),
+                // a rule's type, discount and floor margin are part of its meaning
+                ruleMeanings: Object.fromEntries(
+                    Array.from(p.approvalPolicyIds || []).map(approvalPolicyId => {
+                        const rule = one(RULE_TYPE, {approvalPolicyId: String(approvalPolicyId)})
+                        return [
+                            String(approvalPolicyId),
+                            [rule?.ruleTypeEnumId, rule?.discountPercent, rule?.floorMarginPercent]
+                                .map(value => (value == null ? "" : String(value)))
+                                .join("|")
+                        ]
+                    })
+                ),
+                // the manual-price rule of a quote whose organization has no quote rule (the kind's default step)
+                defaultApplies: requirements.some(row => row.key === "default"),
+                excludedPartyIds: [],
+                contributorsByPolicy
+            }
+        }
+        case "candidates":
+            return {candidatePartyIds: null}
+        case "approvers": {
+            // a rule naming a user or a group is the engine's to route; one routed to a permission (and the default step) goes to
+            // its holders who work in the seller organization
+            if (p.approverRoleEnumId && p.approverRoleEnumId !== "AprPermission") return {candidateUserIds: null}
+            const permissions = p.approverPermissionId ? [String(p.approverPermissionId)] : kindPermissions[purposeEnumId]
+            return {candidateUserIds: scopeHolders(permissions, text(p.organizationPartyId) || null)}
+        }
+        case "mayDecide": {
+            // beside them, the caller whose Sales scope is every organization (a system administrator, a holder of
+            // SALES_ALL_ORGANIZATIONS) decides a permission step; never a step of a named user or group
+            if (p.approverRoleEnumId && p.approverRoleEnumId !== "AprPermission") return {mayDecide: false}
+            const caller = text(p.userId) === (ec.user.userId || "")
+            return {mayDecide: caller && (salesAccess.scope().allOrganizations || lib.access.systemAdmin())}
+        }
+        case "holdsPermission":
+            return {
+                heldUserIds: ec.resource
+                    .script("component://mr-mantle/service/mantle/product/ProductAccess.js")
+                    .heldBy(
+                        Array.from(p.userIds || []),
+                        Array.from(p.permissionIds || []),
+                        Array.from(p.requiredPermissionIds || [])
+                    )
+            }
+        case "completed":
+            // Sales acts on the engine's answer in decide#Quote and approve#SalesOrder
+            return {}
+    }
+    throw new Error("Unknown approval hook operation " + p.hookOperation)
 }
 
 const operations = {
@@ -1312,12 +1550,17 @@ const operations = {
     decide,
     approveMessage: p => decideMessage(p, "approve"),
     refuseMessage: p => decideMessage(p, "refuse"),
+    answerKind,
     revisionChanged,
     preApproveWarnings
 }
 ;({
     // for SalesQuotes.js and SalesIntake.js, never a service's parameters
     policyOf,
+    // the order switches for the order, shipment and invoice services (R42), and their writer for Mantle's own (no user checks)
+    switchOn,
+    publishPolicy,
+    stamp,
     // follow-up 5: a Sales order part's facility (SalesQuotes.js, SalesOrders.js, SalesQuoteIssues.js, SalesRecurrence.js)
     facilityName,
     facilityRefusal,

@@ -92,8 +92,8 @@ along with this software (see the LICENSE.md file). If not, see
     </extend-entity>
 
     <extend-entity entity-name="PaymentOrganization" package="mantle.account.payment">
-        <field name="exchangeRate" type="text-short" enable-audit-log="update">
-            <description>The decimal rate the payment posted at, to exchangeRateToUomId.</description></field>
+        <field name="exchangeRate" type="number-rate" enable-audit-log="update">
+            <description>The rate the payment posted at, at 12 places, to exchangeRateToUomId.</description></field>
         <field name="exchangeRateDate" type="date-time" enable-audit-log="update"/>
         <field name="exchangeRateSource" type="text-medium" enable-audit-log="update"/>
         <field name="exchangeRateToUomId" type="id" enable-audit-log="update"/>

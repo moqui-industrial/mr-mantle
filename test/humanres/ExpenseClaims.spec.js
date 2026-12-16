@@ -782,7 +782,16 @@ feature("the HR officer who made an employee's claim and its lines does not deci
             entered,
             refused,
             enteredState: claimRow(entered.invoiceId).statusEnumId,
-            changers: claimRow(entered.invoiceId).changedByUserIds,
+            // who entered the claim's amounts is a contributor of it, who does not decide it
+            changers: Array.from(
+                ec.entity
+                    .find("mantle.approval.ApprovalContributor")
+                    .condition({recordEntityName: "mantle.humanres.expense.ExpenseClaim", recordId: entered.invoiceId})
+                    .disableAuthz()
+                    .list()
+            )
+                .map(row => row.userId)
+                .join(","),
             decided
         }
     },

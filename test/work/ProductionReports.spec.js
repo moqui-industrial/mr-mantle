@@ -6,6 +6,8 @@
 // PRODUCTION_VIEW, another organization's reader and a facility outside the scope are refused. The users are in spec-local
 // groups. The run time is the machine's runtime recorded on the shop floor (P10's record#MachineRuntime). The dashboard's WIP value of
 // a plant whose open work order has no cost yet says so, not "No open work".
+// a method is released by another METHOD_APPROVE holder than who wrote its draft (WakBomRelease, WakRoutingRelease)
+const methods = () => ec.resource.script("component://mr-mantle/test/work/MethodReleaseLib.js")
 const P = "mantle.work.ProductionServices.",
     B = "mantle.product.BomServices.",
     R = "mantle.work.RoutingServices.",
@@ -274,7 +276,7 @@ spec({
                 changeReason: "Spec operation"
             }).operationWorkEffortId
             const routing = call(R + "get#RoutingDetail", {workEffortId: routeId})
-            call(R + "release#RoutingDraft", {
+            methods().release(R + "release#RoutingDraft", {
                 workEffortId: routeId,
                 expectedRevision: routing.expectedRevision,
                 changeReason: "Spec"
@@ -293,7 +295,11 @@ spec({
                 changeReason: "Spec line"
             })
             const detail = call(B + "get#BomDetail", {productBomId})
-            call(B + "release#BomDraft", {productBomId, expectedRevision: detail.expectedRevision, changeReason: "Spec release"})
+            methods().release(B + "release#BomDraft", {
+                productBomId,
+                expectedRevision: detail.expectedRevision,
+                changeReason: "Spec release"
+            })
         })
         login("john.doe")
         ec.artifactExecution.disableAuthz()

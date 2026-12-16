@@ -1,7 +1,19 @@
-/* Item-isolated durable delivery. Workers are internal-only. CC0 plus patent grant. */
+/* Item-isolated durable delivery. Workers are internal-only. CC0 plus patent grant.
+   The fan-out of a post's outbox (prepare) makes each member's in-app notice (ForumDelivery) and queues their email on the
+   delivery ledger (MessageDelivery, source MdsrcForumNotice; a digest MdsrcForumDigest), in the page's transaction; the ledger
+   builds each email at its attempt with build#ForumNotice / build#ForumDigest (the member's access, preference and verified
+   address again, a fresh unsubscribe token, the thread and list headers), checks the member's site stop (PartyConsent
+   PcpForumNotice) and the blocks of every organization (MessageSuppression), records the attempt before the hand-off and keeps an
+   uncertain outcome for review (decision R11). dispatch attempts the forum's due mail a site at a time in turn; the ledger's own
+   run#Deliveries also takes it. */
 const F = 'mantle.forum.',
     S = 'mantle.public.',
-    E = 'mantle.party.communication.'
+    E = 'mantle.party.communication.',
+    D = 'mantle.party.MessageDelivery',
+    OUTBOX = 'mantle.forum.ForumOutbox'
+// the ledger's sources of the forum's mail
+const SOURCES = { notice: 'MdsrcForumNotice', digest: 'MdsrcForumDigest' }
+const FORUM_SOURCES = [SOURCES.notice, SOURCES.digest]
 const find = (n, p) => ec.entity.find(n).condition(p || {})
 const one = (n, p) => find(n, p).one()
 const write = (n, p) => {
@@ -23,38 +35,57 @@ const firstLine = (error) =>
         .slice(0, 200)
 const policy = () =>
     ec.resource.script('component://mr-mantle/service/mantle/forum/Forum.js')
-/* The effective preference of a member for a post: topic, then category, then site, for watch level and email mode
-   separately. An opt-out suppression on a scope stops email there until the member chooses a mode again. */
+/* Whether the member stopped this site's forum mail (R11): the latest PartyConsent of PcpForumNotice of the site, or the latest
+   global one when it withdraws (a site's grant never undoes a global withdrawal). The ledger checks the same at each attempt. */
+function forumStopped(siteId, partyId) {
+    const latest = (siteScope) =>
+        Array.from(
+            find('mantle.party.PartyConsent', {
+                partyId,
+                purposeEnumId: 'PcpForumNotice',
+                contactMechId: null,
+                contactListId: null,
+                organizationPartyId: null,
+                siteId: siteScope,
+            })
+                .orderBy('-consentDate,-partyConsentId')
+                .limit(1)
+                .list(),
+        )[0]
+    if (latest(null)?.statusId === 'PconWithdrawn') return true
+    return latest(siteId)?.statusId === 'PconWithdrawn'
+}
+/* The effective preference of a member for a post: topic, then category, then site, for the watch group and the email group
+   separately (one ForumPreference row a scope, each group empty until set: it inherits). The member's stop of the site's forum
+   mail (consent) wins over every mode. */
 function effective(siteId, partyId, scopes) {
     let watch = null,
         watchScope = null,
         email = null,
         emailScope = null,
-        includeOwn = false
+        includeOwn = false,
+        digestPeriod = null
     for (const [scopeType, scopeId] of scopes) {
         if (!scopeId) continue
-        const key = { siteId, partyId, scopeType, scopeId }
-        const level = one(F + 'ForumPreference', key)?.watchLevel
-        if (!watch && level) {
-            watch = level
-            watchScope = { scopeType, scopeId }
-        }
-        const pref = one(F + 'ForumDeliveryPreference', key)
-        if (!email && pref) {
-            email = pref.suppressed === 'Y' ? 'None' : pref.emailMode
-            emailScope = { scopeType, scopeId }
-            includeOwn = pref.includeOwn === 'Y'
-        }
-    }
-    // A site-wide stop (an unsubscribe for the whole site or a hard bounce) wins over every narrower mode.
-    if (
-        one(F + 'ForumDeliveryPreference', {
+        const pref = one(F + 'ForumPreference', {
             siteId,
             partyId,
-            scopeType: 'site',
-            scopeId: '_SITE_',
-        })?.suppressed === 'Y'
-    ) {
+            scopeType,
+            scopeId,
+        })
+        if (!pref) continue
+        if (!watch && pref.watchLevel) {
+            watch = pref.watchLevel
+            watchScope = { scopeType, scopeId }
+        }
+        if (!email && pref.emailMode) {
+            email = pref.emailMode
+            emailScope = { scopeType, scopeId }
+            includeOwn = pref.includeOwn === 'Y'
+            digestPeriod = pref.digestPeriod || null
+        }
+    }
+    if (forumStopped(siteId, partyId)) {
         email = 'None'
         emailScope = { scopeType: 'site', scopeId: '_SITE_' }
     }
@@ -64,6 +95,7 @@ function effective(siteId, partyId, scopes) {
         email: email || 'Notifications',
         emailScope,
         includeOwn,
+        digestPeriod,
     }
 }
 const mentioned = (box, event) => {
@@ -361,7 +393,7 @@ function candidateSources(box) {
                 : []),
         ]
     const subscribers = (scopeType, scopeId) =>
-        paged('ForumDeliveryPreference', {
+        paged('ForumPreference', {
             scopeType,
             scopeId,
             emailMode: 'EveryPost',
@@ -416,31 +448,29 @@ function prepare(p) {
             position.after = partyId
             const allowed = audience(box, partyId)
             if (!allowed) continue
-            for (const channel of [
-                ...(allowed.inApp ? ['in-app'] : []),
-                ...(allowed.email ? ['email'] : []),
-            ]) {
-                if (
-                    one(F + 'ForumDelivery', {
-                        outboxId: box.outboxId,
-                        partyId,
-                        channel,
-                    })
-                )
-                    continue
+            if (
+                allowed.inApp &&
+                !one(F + 'ForumDelivery', {
+                    outboxId: box.outboxId,
+                    partyId,
+                    channel: 'in-app',
+                })
+            )
                 write(F + 'ForumDelivery', {
                     deliveryId: ec.user.randomString(32),
                     siteId: box.siteId,
                     outboxId: box.outboxId,
                     partyId,
-                    channel,
+                    channel: 'in-app',
                     reason: allowed.reason,
                     state: 'pending',
                     attempts: 0,
                     revision: 1,
                     dueAt: now(),
                 })
-            }
+            // the email is the ledger's, queued with this page (one per outbox and member)
+            if (allowed.email)
+                queueMail(box, partyId, SOURCES.notice, allowed.reason)
         }
         // A source that returned less than asked for is exhausted.
         if (partyIds.length < want)
@@ -452,6 +482,35 @@ function prepare(p) {
         state: done ? 'prepared' : 'pending',
     })
     return { prepared: examined, done }
+}
+/* One member's forum email of an outbox on the ledger, in the caller's transaction: its event the outbox, its template the
+   site's notice template now (a site with no mail settings queues none), promotional with the member's site stop as its
+   consent (sent unless withdrawn), no organization (so every organization's blocks apply). */
+function queueMail(box, partyId, sourceEnumId, reason) {
+    const settings = core().mailSettings(box.siteId)
+    if (!settings?.templateId) return null
+    return ec.service
+        .sync()
+        .throwOnError(true)
+        .name('mantle.party.MessageServices.queue#Delivery')
+        .parameters({
+            eventKey:
+                (sourceEnumId === SOURCES.digest ? 'forumDigest:' : 'forum:') +
+                box.outboxId,
+            sourceEnumId,
+            recipientPartyId: partyId,
+            templateKey: settings.templateId,
+            siteId: box.siteId,
+            transactional: false,
+            marketingPurposeEnumId: 'PcpForumNotice',
+            consentOptOut: true,
+            recordEntityName: OUTBOX,
+            recordId: box.outboxId,
+            bodyParameters: { reason },
+            inTransaction: true,
+        })
+        .disableAuthz()
+        .call()
 }
 function claim(p) {
     const v = find(F + 'ForumDelivery', { deliveryId: p.deliveryId })
@@ -470,44 +529,63 @@ function claim(p) {
     })
     return { claimed: true }
 }
+/* An in-app notice, decided again at send time: sent, or suppressed when the member no longer hears of it. */
 function deliver(p) {
     const v = find(F + 'ForumDelivery', { deliveryId: p.deliveryId })
         .forUpdate(true)
         .one()
     if (!v || v.state !== 'sending') return {}
-    const box = one(F + 'ForumOutbox', { outboxId: v.outboxId })
-    if (v.channel === 'digest') return deliverDigest(v, box)
+    const box = one(OUTBOX, { outboxId: v.outboxId })
     const allowed = box ? audience(box, v.partyId) : null
-    if (
-        !allowed ||
-        (v.channel === 'in-app' && !allowed.inApp) ||
-        (v.channel === 'email' && !allowed.email)
-    ) {
+    if (v.channel !== 'in-app' || !allowed || !allowed.inApp) {
         set(v, { state: 'suppressed' })
         return { state: 'suppressed' }
     }
-    if (v.channel === 'in-app') {
-        set(v, { state: 'sent' })
-        return { state: 'sent' }
-    }
+    set(v, { state: 'sent' })
+    return { state: 'sent' }
+}
+/* The ledger's delivery of a forum source and its outbox, for a build. */
+function ledgerDelivery(p) {
+    const delivery = one(D, { deliveryId: p.deliveryId })
+    const box =
+        delivery?.recordEntityName === OUTBOX && delivery.recordId
+            ? one(OUTBOX, { outboxId: delivery.recordId })
+            : null
+    return { delivery, box }
+}
+/* build#ForumNotice (the ledger's MdsrcForumNotice, at each attempt): the member's audience of the post again (suppressed when
+   they no longer hear of it by email), then the message: the thread under the earlier mail of the topic and the parent post,
+   the scoped reply address, the list's headers and the links. */
+function buildNotice(p) {
+    const { delivery, box } = ledgerDelivery(p)
+    if (!delivery || !box) return { suppress: 'The forum event is gone' }
+    const partyId = delivery.recipientPartyId
+    const allowed = audience(box, partyId)
+    if (!allowed || !allowed.email)
+        return { suppress: 'The member no longer hears of this post by email' }
     const event = allowed.event,
         st = allowed.st,
         // Replies thread under the earlier mail this member received for the topic and the parent post.
         sentId = (postId) => {
             for (const ob of Array.from(
-                find(F + 'ForumOutbox', {
+                find(OUTBOX, {
                     communicationEventId: postId,
                     eventType: 'post',
                 })
                     .limit(5)
                     .list(),
             )) {
-                const d = one(F + 'ForumDelivery', {
-                    outboxId: ob.outboxId,
-                    partyId: v.partyId,
-                    channel: 'email',
-                })
-                if (d?.providerId) return d.providerId
+                const d = Array.from(
+                    find(D, {
+                        recordEntityName: OUTBOX,
+                        recordId: ob.outboxId,
+                        recipientPartyId: partyId,
+                        sourceEnumId: SOURCES.notice,
+                    })
+                        .limit(1)
+                        .list(),
+                )[0]
+                if (d?.providerMessageId) return d.providerMessageId
             }
             return null
         },
@@ -525,103 +603,91 @@ function deliver(p) {
     const categoryBase =
         allowed.record || allowed.private || !event.contactListId
             ? null
-            : core().forumPath(v.siteId, event.contactListId)
-    return mail(v, allowed.scope, (urls) => ({
-        // A scoped reply address, when the site routes mail: replying posts as this member in this thread.
-        replyTo: policy().replyAddress(
-            v.siteId,
-            st.rootCommEventId,
-            event.contactListId || allowed.listId || null,
-            v.partyId,
-            // the post this mail is about: a reply to an Owners only post of a record is posted Owners only
-            st.communicationEventId,
-        ),
-        listId: allowed.record?.listId || null,
-        // a mailing list's own headers, by the category's address (a topic of a category in list mode)
-        listHeaders:
-            allowed.record || allowed.private || categoryBase == null
-                ? null
-                : policy().listHeaders(
-                      v.siteId,
-                      event.contactListId,
-                      urls.origin + categoryBase,
-                  ),
-        inReplyTo: parentRef || rootRef,
-        references: [rootRef, parentRef].filter(Boolean).join(' '),
-        bodyParameters: {
-            unsubscribeUrl: urls.unsubscribeUrl,
-            // A record's post is on its record's page (an issue's), not in the forum.
-            postUrl: allowed.record
-                ? urls.origin + allowed.record.path
-                : urls.origin +
-                  (categoryBase ?? urls.forumBase) +
-                  '/p/' +
-                  encodeURIComponent(st.communicationEventId),
-            // Private conversation mail is a minimal notice: no subject or text leaves the site. A record's title is
-            // its page's (a confidential issue's names only its number).
-            title: allowed.private
-                ? 'New private message'
-                : allowed.record
-                  ? allowed.record.title
-                  : event.subject,
-            // Mailing-list mode carries the sanitized post; other notices link to it.
-            body: allowed.everyPost
-                ? core().memberHtml(event.body || '', v.siteId, true)
-                : null,
-            reason: allowed.reason,
-            siteId: v.siteId,
-            rootCommEventId: st.rootCommEventId,
-            postId: st.communicationEventId,
-        },
-    }), !allowed.record && categoryBase == null)
+            : core().forumPath(box.siteId, event.contactListId)
+    return mailBuild(
+        box.siteId,
+        partyId,
+        allowed.scope,
+        (urls) => ({
+            // A scoped reply address, when the site routes mail: replying posts as this member in this thread.
+            replyTo: policy().replyAddress(
+                box.siteId,
+                st.rootCommEventId,
+                event.contactListId || allowed.listId || null,
+                partyId,
+                // the post this mail is about: a reply to an Owners only post of a record is posted Owners only
+                st.communicationEventId,
+            ),
+            listId: allowed.record?.listId || null,
+            // a mailing list's own headers, by the category's address (a topic of a category in list mode)
+            listHeaders:
+                allowed.record || allowed.private || categoryBase == null
+                    ? null
+                    : policy().listHeaders(
+                          box.siteId,
+                          event.contactListId,
+                          urls.origin + categoryBase,
+                      ),
+            inReplyTo: parentRef || rootRef,
+            references: [rootRef, parentRef].filter(Boolean).join(' '),
+            bodyParameters: {
+                unsubscribeUrl: urls.unsubscribeUrl,
+                // A record's post is on its record's page (an issue's), not in the forum.
+                postUrl: allowed.record
+                    ? urls.origin + allowed.record.path
+                    : urls.origin +
+                      (categoryBase ?? urls.forumBase) +
+                      '/p/' +
+                      encodeURIComponent(st.communicationEventId),
+                // Private conversation mail is a minimal notice: no subject or text leaves the site. A record's title is
+                // its page's (a confidential issue's names only its number).
+                title: allowed.private
+                    ? 'New private message'
+                    : allowed.record
+                      ? allowed.record.title
+                      : event.subject,
+                // Mailing-list mode carries the sanitized post; other notices link to it.
+                body: allowed.everyPost
+                    ? core().memberHtml(event.body || '', box.siteId, true)
+                    : null,
+                reason: allowed.reason,
+                siteId: box.siteId,
+                rootCommEventId: st.rootCommEventId,
+                postId: st.communicationEventId,
+            },
+        }),
+        !allowed.record && categoryBase == null,
+    )
 }
-/* One email to the member of delivery v through the site's registered settings and verified address, with an opt-out
-   token for scope. build(urls) supplies the template parameters and thread references. The provider outcome is kept:
-   sent, retry with backoff, failed, or uncertain when acceptance is unknown. */
-function mail(v, scope, build, needsForum = true) {
+/* The message of one forum email to the member through the site's registered settings and verified address, with an opt-out
+   token for scope, as a build's answer (the ledger sends it, records the attempt first and keeps its outcome). build(urls)
+   supplies the template parameters and thread references. Settings, a recipient or the site's mounts missing is an error (the
+   delivery fails); an address that is not verified suppresses it. The blocks of the address (every organization's) and the
+   member's site stop are the ledger's checks. */
+function mailBuild(siteId, partyId, scope, build, needsForum = true) {
     // checked again against the operator's registration at send time (SEC-PFS-99)
-    const settings = core().mailSettings(v.siteId),
+    const settings = core().mailSettings(siteId),
         ua = Array.from(
-            find('moqui.security.UserAccount', { partyId: v.partyId })
+            find('moqui.security.UserAccount', { partyId })
                 .orderBy('userId')
                 .limit(100)
                 .list(),
         ).find((u) => u.disabled !== 'Y')
-    if (!settings || !ua?.emailAddress) {
-        set(v, {
-            state: 'failed',
-            lastError: 'Mail settings or verified recipient are unavailable',
-        })
-        return { state: 'failed' }
-    }
+    if (!settings || !ua?.emailAddress)
+        throw new Error('Mail settings or verified recipient are unavailable')
     if (
         !ec.resource
             .script(
                 'component://mr-mantle/service/mantle/public/ConfirmedAddress.js',
             )
             .verified(ua.userId)
-    ) {
-        set(v, { state: 'suppressed' })
-        return { state: 'suppressed' }
-    }
-    // an address the ledger blocks for every organization (a hard bounce, a complaint, a staff block) gets no forum mail
-    // either: a public site has no organization, so its own blocks do not apply (plans/Data-Model-Review.md, fault S5;
-    // until forum mail is MessageDelivery rows, decision R11)
-    const blocked = ec.resource
-        .script('component://mr-mantle/service/mantle/party/MessageSuppressions.js')
-        .suppressedOf('MdcEmail', [ua.emailAddress], null)
-    if (blocked.suppressed.length) {
-        set(v, {
-            state: 'suppressed',
-            lastError: 'The address is suppressed: ' + (blocked.reasons[blocked.suppressed[0]] || 'blocked'),
-        })
-        return { state: 'suppressed' }
-    }
+    )
+        return { suppress: 'The member has no verified address' }
     const token = ec.user.randomString(64),
-        host = one(S + 'PublicSiteHost', { siteId: v.siteId, canonical: 'Y' }),
+        host = one(S + 'PublicSiteHost', { siteId, canonical: 'Y' }),
         mountBase = (app) => {
             const m = one(S + 'PublicSiteApp', {
-                siteId: v.siteId,
+                siteId,
                 app,
                 enabled: 'Y',
             })
@@ -629,18 +695,14 @@ function mail(v, scope, build, needsForum = true) {
         },
         accountBase = mountBase('account'),
         forumBase = mountBase('forum')
-    if (!host || accountBase == null || (needsForum && forumBase == null)) {
-        set(v, {
-            state: 'failed',
-            lastError:
-                'Canonical public host or account/forum mount is not configured',
-        })
-        return { state: 'failed' }
-    }
+    if (!host || accountBase == null || (needsForum && forumBase == null))
+        throw new Error(
+            'Canonical public host or account/forum mount is not configured',
+        )
     write(F + 'ForumOptOut', {
         tokenHash: ec.user.singleUseCodeHash(token),
-        siteId: v.siteId,
-        partyId: v.partyId,
+        siteId,
+        partyId,
         scopeType: scope.scopeType,
         scopeId: scope.scopeId,
         expiresAt: time() + 365 * 86400000,
@@ -657,60 +719,21 @@ function mail(v, scope, build, needsForum = true) {
             '/Unsubscribe/oneClick?token=' +
             encodeURIComponent(token)
     const built = build({ origin, forumBase, unsubscribeUrl })
-    const out = ec.service
-        .sync()
-        .throwOnError(true)
-        .name('org.moqui.mail.EmailServices.send#EmailTemplate')
-        .parameters({
-            emailTemplateId: settings.templateId,
-            toAddresses: ua.emailAddress,
-            extraHeaders: {
-                'List-Unsubscribe': '<' + oneClickUrl + '>',
-                'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-                // a record's mail names its repository, so a filter can tell a repository's mail; a mailing list's
-                // names the list, with where to post to it and where its archive is
-                'List-Id': (built.listId || v.siteId) + '.' + host.hostname,
-                ...(built.listHeaders || {}),
-            },
-            ...(built.inReplyTo ? { inReplyTo: built.inReplyTo } : {}),
-            ...(built.references ? { references: built.references } : {}),
-            ...(built.replyTo ? { replyToAddresses: built.replyTo } : {}),
-            bodyParameters: built.bodyParameters,
-        })
-        .call()
-    // A provider result without confirmation is uncertain; never automatically resend an ambiguous send. One refused before it
-    // reached any transport (not-sent: no recipient in the server's allowed domains, no SMTP host) was never sent, so it is a
-    // failure, with send#EmailTemplate's reason (BOSS INS-UI-001).
-    const notSent = out.deliveryOutcome === 'not-sent'
-    const outcome = out.messageId
-        ? 'sent'
-        : out.deliveryOutcome === 'retryable'
-          ? Number(v.attempts) >= 5
-              ? 'failed'
-              : 'retry'
-          : out.deliveryOutcome === 'permanent' || notSent
-            ? 'failed'
-            : 'uncertain'
-    set(v, {
-        state: outcome,
-        providerId: out.messageId || null,
-        dueAt:
-            outcome === 'retry'
-                ? time() +
-                  Math.min(3600, Math.pow(2, Number(v.attempts)) * 60) * 1000
-                : v.dueAt,
-        lastError: out.messageId
-            ? null
-            : notSent
-              ? String(
-                    out.notSentReason ||
-                        'Not sent: refused before reaching the mail server',
-                ).slice(0, 255)
-              : outcome === 'uncertain'
-                ? 'Provider acceptance is unknown'
-                : 'Provider rejected delivery',
-    })
-    return { state: v.state }
+    return {
+        toAddress: ua.emailAddress,
+        bodyParameters: built.bodyParameters,
+        extraHeaders: {
+            'List-Unsubscribe': '<' + oneClickUrl + '>',
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+            // a record's mail names its repository, so a filter can tell a repository's mail; a mailing list's
+            // names the list, with where to post to it and where its archive is
+            'List-Id': (built.listId || siteId) + '.' + host.hostname,
+            ...(built.listHeaders || {}),
+        },
+        ...(built.inReplyTo ? { inReplyTo: built.inReplyTo } : {}),
+        ...(built.references ? { references: built.references } : {}),
+        ...(built.replyTo ? { replyToAddresses: built.replyTo } : {}),
+    }
 }
 /* ---- Digests ---- */
 const slug = (title) =>
@@ -755,15 +778,16 @@ function prepareDigest(p) {
         write(F + 'ForumDigestState', { ...key, lastSentAt: null })
     const membership = one(S + 'PublicSiteParty', key)
     if (!membership || membership.state !== 'active') return { prepared: false }
-    const sitePref = one(F + 'ForumDeliveryPreference', {
+    // the period of the site's email group, else of a scope that chose Digest
+    const sitePref = one(F + 'ForumPreference', {
         ...key,
         scopeType: 'site',
         scopeId: '_SITE_',
     })
     const period =
-        (sitePref?.digestPeriod ||
+        ((sitePref?.emailMode && sitePref.digestPeriod) ||
             Array.from(
-                find(F + 'ForumDeliveryPreference', {
+                find(F + 'ForumPreference', {
                     ...key,
                     emailMode: 'Digest',
                 })
@@ -797,55 +821,57 @@ function prepareDigest(p) {
         cursor: JSON.stringify(topics.map((t) => t.rootCommEventId)),
         createdAt: now(),
     })
-    write(F + 'ForumDelivery', {
-        deliveryId: ec.user.randomString(32),
-        siteId: p.siteId,
-        outboxId,
-        partyId: p.partyId,
-        channel: 'digest',
-        reason: 'digest',
-        state: 'pending',
-        attempts: 0,
-        revision: 1,
-        dueAt: now(),
-    })
+    // the digest's email, on the ledger with this transaction
+    queueMail(
+        { outboxId, siteId: p.siteId },
+        p.partyId,
+        SOURCES.digest,
+        'digest',
+    )
     set(state, { lastOutboxId: outboxId })
     return { prepared: true, topics: topics.length }
 }
-function deliverDigest(v, box) {
+/* build#ForumDigest (the ledger's MdsrcForumDigest, at each attempt): the digest's topics the member may still read and still
+   gets as a digest (suppressed when none is left), with their links. */
+function buildDigest(p) {
+    const { delivery, box } = ledgerDelivery(p)
+    if (!delivery || !box) return { suppress: 'The forum digest is gone' }
     let ids = []
     try {
-        ids = JSON.parse(box?.cursor || '[]')
+        ids = JSON.parse(box.cursor || '[]')
     } catch (e) {
         ids = []
     }
-    const topics = digestTopics(v.siteId, v.partyId, ids)
-    if (!topics.length) {
-        set(v, { state: 'suppressed' })
-        return { state: 'suppressed' }
-    }
-    return mail(v, { scopeType: 'site', scopeId: '_SITE_' }, (urls) => ({
-        bodyParameters: {
-            unsubscribeUrl: urls.unsubscribeUrl,
-            postUrl: urls.origin + (urls.forumBase || '/'),
-            title:
-                'Your forum digest: ' +
-                topics.length +
-                (topics.length === 1 ? ' active topic' : ' active topics'),
-            topics: topics.map((t) => ({
-                title: t.title,
-                url:
-                    urls.origin +
-                    urls.forumBase +
-                    '/t/' +
-                    encodeURIComponent(t.rootCommEventId) +
-                    '/' +
-                    slug(t.title),
-            })),
-            reason: 'digest',
-            siteId: v.siteId,
-        },
-    }))
+    const topics = digestTopics(box.siteId, delivery.recipientPartyId, ids)
+    if (!topics.length)
+        return { suppress: "No topic of the digest is still the member's" }
+    return mailBuild(
+        box.siteId,
+        delivery.recipientPartyId,
+        { scopeType: 'site', scopeId: '_SITE_' },
+        (urls) => ({
+            bodyParameters: {
+                unsubscribeUrl: urls.unsubscribeUrl,
+                postUrl: urls.origin + (urls.forumBase || '/'),
+                title:
+                    'Your forum digest: ' +
+                    topics.length +
+                    (topics.length === 1 ? ' active topic' : ' active topics'),
+                topics: topics.map((t) => ({
+                    title: t.title,
+                    url:
+                        urls.origin +
+                        urls.forumBase +
+                        '/t/' +
+                        encodeURIComponent(t.rootCommEventId) +
+                        '/' +
+                        slug(t.title),
+                })),
+                reason: 'digest',
+                siteId: box.siteId,
+            },
+        }),
+    )
 }
 /* The digest job: every member with a Digest scope, each prepared in its own transaction. */
 function digests() {
@@ -857,7 +883,7 @@ function digests() {
     for (;;) {
         const cf = ec.entity.conditionFactory
         const batch = Array.from(
-            find(F + 'ForumDeliveryPreference', { emailMode: 'Digest' })
+            find(F + 'ForumPreference', { emailMode: 'Digest' })
                 .condition(
                     cf.makeCondition(
                         [
@@ -928,17 +954,8 @@ function reconcile(p) {
         v?.state === 'sending' &&
         ec.user.timestampMillis(v.startedAt || v.dueAt) < time() - 300000
     )
-        // An in-app notice has no outside effect, so it simply retries; only mail can be ambiguous.
-        set(
-            v,
-            v.channel === 'in-app'
-                ? { state: 'retry', dueAt: now() }
-                : {
-                      state: 'uncertain',
-                      lastError:
-                          'Worker ended before provider acceptance was recorded',
-                  },
-        )
+        // An in-app notice has no outside effect, so it simply retries (the mail is the ledger's, which reconciles its own).
+        set(v, { state: 'retry', dueAt: now() })
     return { state: v?.state }
 }
 /* At most max of rows (oldest first within a site) taken a site at a time in turn (SEC-PFS-107): a site with thousands
@@ -1064,38 +1081,39 @@ function dispatch() {
             failures.push(item.deliveryId)
         }
     }
-    return { processed, failedItemIds: failures }
-}
-/* The framework's mail queue (org.moqui.admin.OperationServices, moqui.server.MailOutcomeOwner; mr-boss impl-admin P12 R1):
-   this worker tries a failed notice again itself (retry, with backoff) and keeps no stored message's id, so every stored
-   message of a site's notice template is answered as the forum's: none is sent again or settled beside the worker. */
-function mailOutcomeOwners(p) {
-    const ids = Array.from(p.emailMessageIdList || [])
-        .map((id) => String(id ?? '').trim())
-        .filter(Boolean)
-        .slice(0, 500)
-    const templates = new Set(
-        Array.from(find(F + 'ForumMailSettings').list())
-            .map((row) => row.templateId)
-            .filter(Boolean),
-    )
-    if (!ids.length || !templates.size) return { ownerList: [] }
-    return {
-        ownerList: Array.from(
-            find('moqui.basic.email.EmailMessage')
-                .condition('emailMessageId', 'in', ids)
-                .condition('emailTemplateId', 'in', Array.from(templates))
-                .selectField('emailMessageId')
-                .list(),
-        ).map((row) => ({
-            emailMessageId: row.emailMessageId,
-            ownerRef: '',
-            ownerStateText: 'A forum notice',
-            retryEligible: false,
-            reconcileEligible: false,
-            selfRetrying: true,
-        })),
+    // the forum's mail on the ledger: the due deliveries a site at a time in turn, each attempt its own (claim, hand-off,
+    // answer); one that fails is logged and the rest go on. The ledger's run#Deliveries takes any left after a missed run.
+    for (const item of oldestBySite(
+        () =>
+            find(D, {})
+                .condition('sourceEnumId', 'in', FORUM_SOURCES)
+                .condition('stateEnumId', 'in', ['MdsQueued', 'MdsRetry'])
+                .condition('nextAttemptDate', 'less-equals', now()),
+        'nextAttemptDate,deliveryId',
+        'nextAttemptDate',
+        100,
+    )) {
+        try {
+            ec.service
+                .sync()
+                .throwOnError(true)
+                .name('mantle.party.MessageServices.attempt#Delivery')
+                .parameters({ deliveryId: item.deliveryId })
+                .disableAuthz()
+                .call()
+            processed++
+        } catch (e) {
+            ec.message.clearErrors()
+            ec.logger.error(
+                'Forum mail ' +
+                    item.deliveryId +
+                    ' was not attempted: ' +
+                    firstLine(e),
+            )
+            failures.push(item.deliveryId)
+        }
     }
+    return { processed, failedItemIds: failures }
 }
 function execute(op, p) {
     const was = ec.artifactExecution.disableAuthz()
@@ -1108,10 +1126,11 @@ function execute(op, p) {
             dispatch,
             prepareDigest,
             digests,
-            mailOutcomeOwners,
+            buildNotice,
+            buildDigest,
         }[op](p || {})
     } finally {
         if (!was) ec.artifactExecution.enableAuthz()
     }
 }
-;({ execute })
+;({ execute, SOURCES, FORUM_SOURCES, forumStopped, effective })

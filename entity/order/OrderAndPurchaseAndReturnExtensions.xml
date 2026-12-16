@@ -119,44 +119,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="appliedRevision" type="number-integer">
             <description>On a purchase revision's Change hold (sourceId the revision it started from): the revision
                 apply#PurchaseRevision wrote under it, waiting for its approval. Empty while the change is only started, so
-                a revision moved by something else (a note, a receipt's status) does not read as an applied change.</description></field>
-        <field name="changedByUserIds" type="text-long">
-            <description>On a purchase revision's Change hold: each user who applied a change under it, comma separated. None
-                of them approves the revision (decide#PurchaseApproval's self-approval rule, SEC-BAP-110).</description></field>
+                a revision moved by something else (a note, a receipt's status) does not read as an applied change. Each
+                user who applied a change under it is an ApprovalContributor of the order (apply#PurchaseRevision), and none
+                of them approves the revision (the purchase approval's self-approval rule, SEC-BAP-110).</description></field>
     </extend-entity>
 
     <extend-entity entity-name="OrderEmailMessage" package="mantle.order">
         <field name="reminderOccurrence" type="text-short">
             <description>A reminder's occurrence (send#PurchaseReminder, by default its day): a recipient gets one reminder
                 per revision, template and occurrence; empty for the order as sent.</description></field>
-    </extend-entity>
-
-    <!-- a Sales approval decision (design §5 the approval binding, §4 Nov 11): the native OrderDecision with the order revision it
-        binds (a decision at an earlier revision no longer counts; invalidatedDate records when a later revision superseded it), its
-        purpose, the rule (none for the unconfigured manual-price rule) and the time it was evaluated, its result (an approval asked,
-        approved or refused), who decided and why, and the operation key a retry answers by -->
-    <extend-entity entity-name="OrderDecision" package="mantle.order">
-        <field name="orderRevision" type="number-integer"/>
-        <field name="organizationPartyId" type="id"/>
-        <field name="decisionPurposeEnumId" type="id"/>
-        <field name="salesApprovalPolicyId" type="id"/>
-        <field name="ruleTypeEnumId" type="id"/>
-        <field name="evaluatedDate" type="date-time"/>
-        <field name="decisionResultEnumId" type="id"/>
-        <field name="decisionByUserId" type="id"/>
-        <field name="reasonText" type="text-medium"/>
-        <field name="operationKey" type="text-short"/>
-        <relationship type="one-nofk" related="mantle.sales.policy.SalesApprovalPolicy"/>
-        <relationship type="one-nofk" title="SalesApprovalPurpose" related="moqui.basic.Enumeration" short-alias="purpose">
-            <key-map field-name="decisionPurposeEnumId" related="enumId"/></relationship>
-        <relationship type="one-nofk" title="SalesDecisionResult" related="moqui.basic.Enumeration" short-alias="result">
-            <key-map field-name="decisionResultEnumId" related="enumId"/></relationship>
-        <seed-data>
-            <moqui.basic.EnumerationType description="Sales decision result" enumTypeId="SalesDecisionResult"/>
-            <moqui.basic.Enumeration enumId="SdrRequested" description="Approval asked" sequenceNum="1" enumTypeId="SalesDecisionResult"/>
-            <moqui.basic.Enumeration enumId="SdrApproved" description="Approved" sequenceNum="2" enumTypeId="SalesDecisionResult"/>
-            <moqui.basic.Enumeration enumId="SdrRefused" description="Refused" sequenceNum="3" enumTypeId="SalesDecisionResult"/>
-        </seed-data>
     </extend-entity>
 
 <!-- Sales' quote drafts (IronStone Sales design §5 Quotes and OrderDetail's quote context, §17 SAL-QUOTE; impl-sales P7, F7):
@@ -211,12 +182,25 @@ along with this software (see the LICENSE.md file). If not, see
 
 <!-- Sales' recurring orders (IronStone Sales design §7 RecurringOrders, §13.1 create_RecurringOrders, §17 SAL-RECURRENCE and CX-RECURRING,
     review X5; impl-sales P16, F22, §4 Q7): a recurring base is a native OrderHeader in OrderApproved marked OrpRecurringTemplate (Shop's
-    marker, which every exclusion reads), with no reservation, shipment or billing source; recurCronExpression is its cadence and
-    lastOrderedDate its last occurrence, as before. Sales adds the zone the cadence is read in, the dates it runs between, a pause,
-    the agreement it is kept under, a revision every Sales change names, the last failure, and on each generated order the occurrence
-    it was made for. The worker (OrderServices.create#RecurringOrders, create#RecurringOrder) reads them; a base without them runs as
-    before. clone#Order clears them on a copy. Written by mantle.order.SalesRecurrenceServices (SalesRecurrence.js). -->
-    <extend-entity entity-name="OrderHeader" package="mantle.order">
+    marker, which every exclusion reads), with no reservation, shipment or billing source, and an OrderRecurrence: recurCronExpression is
+    its cadence and lastOrderedDate its last occurrence, as before. Sales adds the zone the cadence is read in, the dates it runs between,
+    a pause, the agreement it is kept under, a revision every Sales change names and the last failure; each generated order keeps on its
+    header the occurrence it was made for. The worker (OrderServices.create#RecurringOrders, create#RecurringOrder) reads them; a base
+    without Sales' fields runs as before. clone#Order never copies the recurrence. Written by update#OrderRecur and
+    mantle.order.SalesRecurrenceServices (SalesRecurrence.js). The recurrence was on OrderHeader until the data model review moved it to
+    an extension (plans/Data-Model-Review.md K5, 12 #2), so the worker's stamps no longer change the audited order row (D4). -->
+    <entity entity-name="OrderRecurrence" package="mantle.order" cache="never">
+        <description>A recurring base's recurrence, an extension of its order (K5). It has no organization of its own (an order
+            is filtered by its seller or buyer): outside Mantle's order services it is read only through
+            OrderHeaderAndRecurrence, whose OrderHeader member the organization filters bound, so the order's filter carries
+            the protection of these fields.</description>
+        <field name="orderId" type="id" is-pk="true"/>
+        <field name="recurCronExpression" type="text-medium"><description>The base's cadence: an approved base with one is
+            ordered again on it</description></field>
+        <field name="lastOrderedDate" type="date-time"><description>The date and time of the most recent order made from the
+            base</description></field>
+        <field name="recurAutoInvoice" type="text-indicator"><description>If Y and the order made is approved, invoice it at
+            once</description></field>
         <field name="recurTimeZone" type="text-short" enable-audit-log="update"><description>The time zone (an IANA name) a recurring
             base's cadence (recurCronExpression) is read in; the machine's, as the job's, when empty.</description></field>
         <field name="recurFromDate" type="date-time" enable-audit-log="update"><description>A recurring base's first moment: no
@@ -235,11 +219,31 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="recurFailureDate" type="date-time"><description>When a recurring base's last occurrence failed; empty after one
             succeeds.</description></field>
         <field name="recurFailureMessage" type="text-medium"><description>Why a recurring base's last occurrence failed.</description></field>
+        <relationship type="one-nofk" related="mantle.order.OrderHeader" short-alias="orderHeader"/>
+        <relationship type="one-nofk" title="Recurrence" related="mantle.party.agreement.Agreement" short-alias="recurAgreement">
+            <key-map field-name="recurAgreementId" related="agreementId"/></relationship>
+        <index name="ORDER_RECUR_AGREEMENT"><index-field name="recurAgreementId"/></index>
+    </entity>
+    <extend-entity entity-name="OrderHeader" package="mantle.order">
         <field name="recurOccurrenceDate" type="date-time"><description>On an order generated from a recurring base: the scheduled
             occurrence it was made for (one order for an occurrence).</description></field>
-        <relationship type="one" title="Recurrence" related="mantle.party.agreement.Agreement" short-alias="recurAgreement">
-            <key-map field-name="recurAgreementId" related="agreementId"/></relationship>
     </extend-entity>
+    <!-- a recurring base: its order with its recurrence, the base object the worker and Sales read -->
+    <view-entity entity-name="OrderHeaderAndRecurrence" package="mantle.order">
+        <member-entity entity-alias="ORCR" entity-name="mantle.order.OrderRecurrence"/>
+        <member-entity entity-alias="ORHD" entity-name="mantle.order.OrderHeader" join-from-alias="ORCR">
+            <key-map field-name="orderId"/></member-entity>
+        <alias-all entity-alias="ORHD"><exclude field="billingAccountId"/></alias-all>
+        <alias-all entity-alias="ORCR"><exclude field="orderId"/></alias-all>
+    </view-entity>
+    <!-- every order with its cadence if it has one: an order not recurring is one whose recurCronExpression is empty here -->
+    <view-entity entity-name="OrderHeaderAndOptionalRecurrence" package="mantle.order">
+        <member-entity entity-alias="ORHD" entity-name="mantle.order.OrderHeader"/>
+        <member-entity entity-alias="ORCR" entity-name="mantle.order.OrderRecurrence" join-from-alias="ORHD" join-optional="true">
+            <key-map field-name="orderId"/></member-entity>
+        <alias-all entity-alias="ORHD"><exclude field="billingAccountId"/></alias-all>
+        <alias entity-alias="ORCR" name="recurCronExpression"/>
+    </view-entity>
 
 <!-- Shop's prepaid and recurring access (mr-pass impl-shop P7; design-shop §10 Subscriptions, SubscriptionDetail, §10.1,
     §10.2, §14.2; SHOP-SUBSCRIPTION, CX-RECURRING; mantle.product.ShopSubscriptionServices over
@@ -308,13 +312,6 @@ along with this software (see the LICENSE.md file). If not, see
       <index-field name="optInPending"/>
     </index>
   </extend-entity>
-
-    <!-- a decision a later revision of its source superseded (a key field changed after it; the SECA on
-        increment#OrderRevision), kept with the time it stopped counting -->
-    <extend-entity entity-name="PurchaseApprovalDecision" package="mantle.order.purchase">
-        <field name="supersededDate" type="date-time"/>
-        <relationship type="one-nofk" related="mantle.order.purchase.PurchaseApprovalPolicy"/>
-    </extend-entity>
 
     <!-- the commercial revision (crosscut CX-ORDER-AUTHORITY, X2) for the organization's purchase orders, behind its flag -->
     <extend-entity entity-name="PurchasePolicy" package="mantle.order.purchase">

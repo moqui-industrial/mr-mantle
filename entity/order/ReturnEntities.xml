@@ -294,8 +294,10 @@ along with this software (see the LICENSE.md file). If not, see
     effective-dated rows with their key fields audit-logged (a draft has no from date; publishing a row from a date ends the row
     it replaces); a return keeps the policy row it was evaluated against and the time. ReturnHeader gains the customer's own
     reference and the authorization's expiry, audit-logged, and the policy evaluation; a return's assignee is a dated
-    ReturnParty row (parties by role). The authorization decision is a record of its own, as Purchasing's
-    PurchaseApprovalDecision: the return and its revision, the policy row, the actor, the time and any exception. Written by
+    ReturnParty row (parties by role). What happens to a return (its authorization, its cancellation, its remainder closed) is a
+    ReturnEvent: the return and its revision, the policy row, the actor, the time, the reason and the exception it answered.
+    An exception's approval is the one approval model's (mantle.approval, kind RakReturnException on the ReturnHeader;
+    plans/Data-Model-Review.md M5, §12 #37), with what was asked in ReturnExceptionRequest. Written by
     mantle.order.ReturnPolicyServices only (ReturnPolicies.js); with no policy a return goes to manual review. -->
     <entity entity-name="ReturnPolicy" package="mantle.order.return" cache="never">
         <description>A return policy of an organization (design ReturnPolicies ReturnPolicyEdit), effective-dated: its
@@ -402,46 +404,68 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="RETURN_PARTY_ORG"><index-field name="organizationPartyId"/><index-field name="returnId"/></index>
     </entity>
 
-    <entity entity-name="ReturnAuthorizationDecision" package="mantle.order.return" cache="never">
-        <description>A decision on a customer return at a revision (as PurchaseApprovalDecision): an authorization, or an
-            exception approved or refused, with who decided, when and why, the policy row it was evaluated against and the
-            exception it answers. The revision is the return's (ReturnPolicies.js revisionOf: its header's, items' and parties'
-            last change); a decision of an earlier revision no longer counts. Written only by
-            mantle.order.ReturnPolicyServices authorize#Return and decide#ReturnException.</description>
-        <field name="returnAuthorizationDecisionId" type="id" is-pk="true"/>
+    <entity entity-name="ReturnEvent" package="mantle.order.return" cache="never">
+        <description>What happened to a customer return at a revision, with its reason: authorized (with the policy row it was
+            evaluated against and the exception it answered), cancelled, or its remainder closed. The revision is the return's
+            (ReturnPolicies.js revisionOf: its header's, items' and parties' last change). An event is not an approval: an
+            exception's approval is mantle.approval's (kind RakReturnException). Written only by mantle.order.ReturnPolicyServices
+            authorize#Return, cancel#CustomerReturn and close#ReturnRemainder.</description>
+        <field name="returnEventId" type="id" is-pk="true"/>
         <field name="returnId" type="id"/>
         <field name="sourceRevision" type="text-short"/>
         <field name="organizationPartyId" type="id"/>
-        <field name="decisionEnumId" type="id"/>
-        <field name="decisionDate" type="date-time"/>
-        <field name="decidedByUserId" type="id"/>
-        <field name="decidedByPartyId" type="id"/>
+        <field name="eventEnumId" type="id"/>
+        <field name="eventDate" type="date-time"/>
+        <field name="userId" type="id"/>
+        <field name="partyId" type="id"/>
         <field name="reason" type="text-long"/>
         <field name="returnPolicyId" type="id"/>
         <field name="policyFromDate" type="date-time"/>
-        <field name="exceptionText" type="text-long"><description>The exceptions the decision answers (outside the window,
-            a reason or remedy the policy does not allow, goods with no order line, no policy)</description></field>
-        <field name="operationKey" type="text-short"/>
-        <field name="supersededDate" type="date-time"/>
+        <field name="exceptionText" type="text-long"><description>An authorization: the exceptions its approval answered (outside
+            the window, a reason or remedy the policy does not allow, goods with no order line), or no policy: manual
+            review</description></field>
         <relationship type="one" related="mantle.order.return.ReturnHeader" short-alias="returnHeader"/>
-        <relationship type="one" title="ReturnDecision" related="moqui.basic.Enumeration" short-alias="decision">
-            <key-map field-name="decisionEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="ReturnEvent" related="moqui.basic.Enumeration" short-alias="event">
+            <key-map field-name="eventEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" related="mantle.order.return.ReturnPolicy" short-alias="policy"/>
-        <relationship type="one-nofk" title="DecidedBy" related="moqui.security.UserAccount" short-alias="decidedBy">
-            <key-map field-name="decidedByUserId" related="userId"/></relationship>
-        <index name="RETURN_DECISION_RETURN"><index-field name="returnId"/></index>
+        <relationship type="one-nofk" related="moqui.security.UserAccount" short-alias="user"/>
+        <relationship type="one-nofk" related="mantle.party.Party" short-alias="party"/>
+        <index name="RETURN_EVENT_RETURN"><index-field name="returnId"/></index>
         <seed-data>
-            <moqui.basic.EnumerationType description="Return Decision" enumTypeId="ReturnDecision"/>
-            <moqui.basic.Enumeration enumId="RdAuthorized" description="Authorized" sequenceNum="1" enumTypeId="ReturnDecision"/>
-            <moqui.basic.Enumeration enumId="RdExceptionRequested" description="Exception requested" sequenceNum="2"
-                    enumTypeId="ReturnDecision"/>
-            <moqui.basic.Enumeration enumId="RdExceptionApproved" description="Exception approved" sequenceNum="3"
-                    enumTypeId="ReturnDecision"/>
-            <moqui.basic.Enumeration enumId="RdExceptionRefused" description="Exception refused" sequenceNum="4"
-                    enumTypeId="ReturnDecision"/>
-            <moqui.basic.Enumeration enumId="RdCancelled" description="Cancelled" sequenceNum="5" enumTypeId="ReturnDecision"/>
-            <moqui.basic.Enumeration enumId="RdRemainderClosed" description="Remainder closed" sequenceNum="6"
-                    enumTypeId="ReturnDecision"/>
+            <moqui.basic.EnumerationType description="Return Event" enumTypeId="ReturnEvent"/>
+            <moqui.basic.Enumeration enumId="RdAuthorized" description="Authorized" sequenceNum="1" enumTypeId="ReturnEvent"/>
+            <moqui.basic.Enumeration enumId="RdCancelled" description="Cancelled" sequenceNum="2" enumTypeId="ReturnEvent"/>
+            <moqui.basic.Enumeration enumId="RdRemainderClosed" description="Remainder closed" sequenceNum="3"
+                    enumTypeId="ReturnEvent"/>
+        </seed-data>
+    </entity>
+
+    <entity entity-name="ReturnExceptionRequest" package="mantle.order.return" cache="never">
+        <description>What an exception's approval of a customer return asked for (the Approval of kind RakReturnException on
+            the ReturnHeader, at the return's revision): the exceptions the policy found and the policy row. Written by
+            mantle.order.ReturnPolicyServices request#ReturnException and decide#ReturnException (ReturnPolicies.js).</description>
+        <field name="approvalId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"><description>The approval's,
+            copied: the organization filter of the row</description></field>
+        <field name="exceptionText" type="text-long"><description>The exceptions asked for (outside the window, a reason or
+            remedy the policy does not allow, goods with no order line)</description></field>
+        <field name="returnPolicyId" type="id"/>
+        <relationship type="one" related="mantle.approval.Approval" short-alias="approval"/>
+        <relationship type="one-nofk" related="mantle.order.return.ReturnPolicy" short-alias="policy"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <seed-data>
+            <!-- an exception's approval (the one approval model): its hook is ReturnPolicies.js's (answer#ApprovalKind); with no
+                rule one holder of RETURN_EXCEPTION_APPROVE on the organization's staff decides it (in the policy's exception
+                group when it names one), another than who asked for it or entered the return unless
+                ServicePolicy.returnExceptionSelfApproval is Y -->
+            <moqui.basic.Enumeration enumId="RakReturnException" description="Return exception" enumTypeId="ApprovalKind"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="RakReturnException" recordEntityName="mantle.order.return.ReturnHeader"
+                    hookServiceName="mantle.order.ReturnPolicyServices.answer#ApprovalKind" topic="ReturnExceptionApproval"
+                    decidePermissionId="RETURN_EXCEPTION_APPROVE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N"
+                    separateApprover="N"/>
         </seed-data>
     </entity>
 

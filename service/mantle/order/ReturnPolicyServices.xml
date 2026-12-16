@@ -253,8 +253,8 @@ along with this software (see the LICENSE.md file). If not, see
             reason (REASON_REQUIRED: manual review); every item's responseImmediate N, unless immediate is asked for, the
             policy allows instant credit or advance replacement and the actor holds RECEIVABLE_EDIT for a credit or replacement
             (and PAYMENT_EDIT for a refund); the authorization's expiry from the policy (30 days without one); then Mantle's
-            approve#Return, whose ReturnApprovedProcess makes the return shipment: no settlement here. The decision is recorded
-            (ReturnAuthorizationDecision), the RMA's PDF stored as ReturnContent (RtcntAuthorization; a render failure is
+            approve#Return, whose ReturnApprovedProcess makes the return shipment: no settlement here. The authorization is recorded
+            (a ReturnEvent RdAuthorized, with the exception it answered), the RMA's PDF stored as ReturnContent (RtcntAuthorization; a render failure is
             logged and the authorization stands) and the assignee told (ReturnDecision). An authorized return answers
             ALREADY_AUTHORIZED; a closed one is refused (RETURN_CLOSED), one with no lines too (RETURN_EMPTY). The same
             operationKey answers the first result. Needs RETURN_AUTHORIZE and the return's organization.</description>
@@ -267,8 +267,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="result" type="Map"><description>resultCode AUTHORIZED or ALREADY_AUTHORIZED, returnId, statusId,
-                shipmentId (the return shipment), expireText, immediateItems, returnContentId (the RMA), the decision and the
-                revision decided.</description></parameter>
+                shipmentId (the return shipment), expireText, immediateItems, returnContentId (the RMA), the authorization's
+                returnEventId and the revision decided.</description></parameter>
         </out-parameters>
         <actions>
             <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/order/ReturnPolicies.js').execute('authorize', context)"/>
@@ -276,10 +276,11 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="request" noun="ReturnException" allow-remote="false">
         <description>An exception asked for on an open customer return (outside the window, a reason or remedy the policy
-            does not allow, goods with no order line), at its current revision: the request recorded and the approvers told
-            (ReturnExceptionApproval: holders of RETURN_EXCEPTION_APPROVE who work for the organization, in the policy's
-            exception group when it names one). Refuses a return needing none (NO_EXCEPTION). Needs SUPPORT_CASE_EDIT or
-            RETURN_AUTHORIZE.</description>
+            does not allow, goods with no order line), at its current revision: its approval asked (the one approval model,
+            kind RakReturnException, with what it asks in ReturnExceptionRequest; one waiting at the revision stands) and those
+            who may decide it told (ReturnExceptionApproval: holders of RETURN_EXCEPTION_APPROVE on the organization's staff, in
+            the policy's exception group when it names one). Refuses a return needing none (NO_EXCEPTION). Needs
+            SUPPORT_CASE_EDIT or RETURN_AUTHORIZE.</description>
         <in-parameters>
             <parameter name="returnId" required="true"/>
             <parameter name="reason"/>
@@ -288,9 +289,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="sourceRevision"/>
             <parameter name="exceptionText"/>
             <parameter name="notifiedCount" type="Integer"/>
+            <parameter name="approvalId"/>
         </out-parameters>
         <actions>
             <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/order/ReturnPolicies.js').execute('requestException', context)"/>
+            <set field="approvalId" from="found.approvalId"/>
             <set field="sourceRevision" from="found.sourceRevision"/>
             <set field="exceptionText" from="found.exceptionText"/>
             <set field="notifiedCount" from="found.notifiedCount"/>
@@ -300,8 +303,12 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A manager's decision on an open customer return's exceptions (design Approvals; CX-APPROVAL on Purchasing's
             decision pattern, F45): approve or refuse (a refusal needs a reason, REASON_REQUIRED) at the return's revision; a
             stale one is refused naming the current revision (STALE_REVISION); a return needing none is refused (NO_EXCEPTION).
-            The decision is recorded, the approvers' notices read and the assignee told. Needs RETURN_EXCEPTION_APPROVE and the
-            return's organization.</description>
+            The decision is the approval engine's (kind RakReturnException; an exception nobody asked for is asked as the return's
+            own and decided at once): who asked for it or entered the return does not decide it unless the organization's
+            ServicePolicy.returnExceptionSelfApproval is Y (SELF_APPROVAL), nor one off the organization's staff or outside the
+            policy's exception group (NOT_APPROVER); an approval of an exception approved at the revision answers it (repeated)
+            and a refusal of one is NOT_PENDING. The approvers' notices are read and the assignee told. Needs
+            RETURN_EXCEPTION_APPROVE and the return's organization.</description>
         <in-parameters>
             <parameter name="returnId" required="true"/>
             <parameter name="sourceRevision"/>
@@ -311,13 +318,29 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="decision"/>
             <parameter name="sourceRevision"/>
-            <parameter name="returnAuthorizationDecisionId"/>
+            <parameter name="approvalId"/>
+            <parameter name="approvalDecisionId"/>
+            <parameter name="repeated" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/order/ReturnPolicies.js').execute('decide', context)"/>
             <set field="decision" from="found.decision"/>
             <set field="sourceRevision" from="found.sourceRevision"/>
-            <set field="returnAuthorizationDecisionId" from="found.returnAuthorizationDecisionId"/>
+            <set field="approvalId" from="found.approvalId"/>
+            <set field="approvalDecisionId" from="found.approvalDecisionId"/>
+            <set field="repeated" from="found.repeated"/>
+        </actions>
+    </service>
+    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+        <description>The hook of a return exception's kind of approval (ApprovalKind RakReturnException; ReturnPolicies.js
+            answerKind), which the approval engine calls with authorization disabled: the return's revision, its notice's words
+            (ReturnExceptionApproval: the return, revision, organization, customer, the exceptions, the reason and who asked,
+            never an amount), self-approval where ServicePolicy.returnExceptionSelfApproval is Y, who entered the return as an
+            author who does not decide it, and the default step's candidates: holders of RETURN_EXCEPTION_APPROVE who work for
+            the organization, in the policy's exception group when it names one.</description>
+        <implements service="mantle.approval.ApprovalServices.define#Kind"/>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/ReturnPolicies.js').execute('answerKind', context))</script>
         </actions>
     </service>
     <service verb="approve" noun="ReturnException" allow-remote="false">

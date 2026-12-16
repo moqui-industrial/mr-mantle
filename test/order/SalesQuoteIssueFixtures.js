@@ -139,14 +139,18 @@ function setup(prefix) {
             fromName: "${fromName}",
             subject: "${subject}"
         })
-        const organization = (partyId, name, preference) => {
+        // the commercial revision is the organization's Sales defaults and the tax gateway its accounting policy (R42)
+        const organization = (partyId, name, {salesCommercialRevisionOnly, taxGatewayConfigId}) => {
             make("mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization", ownerPartyId: partyId})
             make("mantle.party.Organization", {partyId, organizationName: name})
             make("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
-            make(
-                "mantle.ledger.config.PartyAcctgPreference",
-                Object.assign({organizationPartyId: partyId, baseCurrencyUomId: "USD"}, preference)
-            )
+            make("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: partyId, baseCurrencyUomId: "USD"})
+            if (taxGatewayConfigId)
+                call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+                    organizationPartyId: partyId,
+                    settings: {taxGatewayConfigId},
+                    changeReason: "Spec gateway"
+                })
             email(partyId, "sales@" + partyId.toLowerCase().replace(/_/g, "-") + ".example.test")
             // the organization's defaults: 30 days' validity, its quotes mailed through the spec's mail server
             make("mantle.sales.policy.SalesPolicy", {
@@ -154,6 +158,7 @@ function setup(prefix) {
                 fromDate: ec.user.nowTimestamp,
                 quoteValidityDays: 30,
                 quoteEmailTemplateId: f.template,
+                salesCommercialRevisionOnly,
                 changeReason: "Spec defaults"
             })
         }

@@ -5,6 +5,8 @@
 // actuals, a financial reader both, a production reader neither, and another organization's reader nothing; a review request
 // sets the run's audit-logged review status and notifies Accounting's cost close posters with the run and its revision. The
 // users are in spec-local groups.
+// a method is released by another METHOD_APPROVE holder than who wrote its draft (WakBomRelease, WakRoutingRelease)
+const methods = () => ec.resource.script("component://mr-mantle/test/work/MethodReleaseLib.js")
 const P = "mantle.work.ProductionServices.",
     B = "mantle.product.BomServices.",
     R = "mantle.work.RoutingServices."
@@ -200,7 +202,7 @@ spec({
                 changeReason: "Spec operation"
             }).operationWorkEffortId
             const routing = call(R + "get#RoutingDetail", {workEffortId: routeId})
-            call(R + "release#RoutingDraft", {
+            methods().release(R + "release#RoutingDraft", {
                 workEffortId: routeId,
                 expectedRevision: routing.expectedRevision,
                 changeReason: "Spec"
@@ -220,7 +222,11 @@ spec({
                     changeReason: "Spec line"
                 })
             const detail = call(B + "get#BomDetail", {productBomId})
-            call(B + "release#BomDraft", {productBomId, expectedRevision: detail.expectedRevision, changeReason: "Spec release"})
+            methods().release(B + "release#BomDraft", {
+                productBomId,
+                expectedRevision: detail.expectedRevision,
+                changeReason: "Spec release"
+            })
         })
         login("john.doe")
         ec.artifactExecution.disableAuthz()
@@ -444,6 +450,10 @@ feature("a review request sets the run's review status and notifies Accounting w
             pkPrimaryValue: state.reviewRun,
             changedFieldName: "productionCostReviewStatusId"
         })
+        // the review is an approval of the run at its revision (the one approval model, kind WakCostReview)
+        const approval = Array.from(
+            find("mantle.approval.Approval", {approvalKindEnumId: "WakCostReview", recordId: state.reviewRun}).list()
+        )
         return {
             revision,
             reader,
@@ -455,6 +465,7 @@ feature("a review request sets the run's review status and notifies Accounting w
             draftReview,
             after,
             workEffort,
+            approval,
             audited,
             poster: notices("PPC_POSTER", state.reviewRun),
             otherPoster: notices("PPC_OTHER_POSTER", state.reviewRun),
@@ -472,6 +483,7 @@ feature("a review request sets the run's review status and notifies Accounting w
         draftReview,
         after,
         workEffort,
+        approval,
         audited,
         poster,
         otherPoster,
@@ -487,9 +499,13 @@ feature("a review request sets the run's review status and notifies Accounting w
         again.error.includes("REVIEW_REQUESTED")
         draftReview.error.includes("RUN_NOT_RELEASED")
         workEffort.productionCostReviewStatusId == "PcrRequested"
-        n(workEffort.productionCostReviewRevision) == revision
         workEffort.productionCostReviewNote == "Ready for close"
-        workEffort.productionCostReviewByUserId == "PPC_ESTIMATOR"
+        approval.length == 1
+        approval[0].statusId == "ApvPending"
+        approval[0].requestedByUserId == "PPC_ESTIMATOR"
+        n(approval[0].recordRevision) == revision
+        after.review.requestedByUserId == "PPC_ESTIMATOR"
+        after.review.revision == revision
         audited.length == 1
         audited[0].newValueText == "PcrRequested"
         after.review.statusId == "PcrRequested"

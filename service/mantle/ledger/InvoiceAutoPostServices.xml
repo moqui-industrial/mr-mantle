@@ -515,7 +515,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- ==== post the tx ==== -->
             <script><![CDATA[
-                if (useErrorJournal && (fromPartyAcctgPreference?.postingGuardEnabled === 'Y' || toPartyAcctgPreference?.postingGuardEnabled === 'Y'))
+                if (useErrorJournal && ((fromPartyAcctgPreference && fromPostingGuard) || (toPartyAcctgPreference && toPostingGuard)))
                     throw new Error('MAPPING_MISSING: Financial posting requires complete organization mappings')
             ]]></script>
             <if condition="useErrorJournal"><then>
@@ -772,7 +772,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- ==== post the tx ==== -->
             <script><![CDATA[
-                if (useErrorJournal && (fromPartyAcctgPreference?.postingGuardEnabled === 'Y' || toPartyAcctgPreference?.postingGuardEnabled === 'Y'))
+                if (useErrorJournal && ((fromPartyAcctgPreference && fromPostingGuard) || (toPartyAcctgPreference && toPostingGuard)))
                     throw new Error('MAPPING_MISSING: Financial posting requires complete organization mappings')
             ]]></script>
             <if condition="useErrorJournal"><then>
@@ -813,6 +813,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="fromBookId"/><parameter name="toBookId"/>
             <parameter name="fromPartyAcctgPreference" type="EntityValue"/>
             <parameter name="toPartyAcctgPreference" type="EntityValue"/>
+            <parameter name="fromPostingGuard" type="Boolean"><description>The from book's posting guard is on (AccountingPolicy)</description></parameter>
+            <parameter name="toPostingGuard" type="Boolean"><description>The to book's posting guard is on (AccountingPolicy)</description></parameter>
         </out-parameters>
         <actions>
             <set field="books" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js').books(invoice)"/>
@@ -828,6 +830,10 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="{organizationPartyId:toBookId}"/>
                 <set field="toPartyAcctgPreference" from="toPapOut.partyAcctgPreference"/>
             </if>
+            <!-- the books' posting guard, AccountingPolicy's in effect now (R42) -->
+            <set field="organizationPolicies" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')"/>
+            <set field="fromPostingGuard" from="!!fromBookId &amp;&amp; organizationPolicies.accounting(fromBookId).postingGuardEnabled === 'Y'"/>
+            <set field="toPostingGuard" from="!!toBookId &amp;&amp; organizationPolicies.accounting(toBookId).postingGuardEnabled === 'Y'"/>
         </actions>
     </service>
     <service verb="get" noun="InvoiceTypeTransType">
@@ -843,16 +849,12 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
 
         <actions>
-            <service-call name="mantle.ledger.LedgerServices.expand#ParentOrganizationList" out-map="context"
-                    in-map="{organizationPartyId:organizationPartyId}"/>
-
-            <entity-find entity-name="mantle.ledger.config.InvoiceTypeTransType" list="invoiceTypeTransTypeList" cache="true">
-                <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
-                <econdition field-name="invoiceTypeEnumId"/>
-                <econdition field-name="isPayable"/>
-            </entity-find>
-            <set field="acctgTransTypeEnumId" from="invoiceTypeTransTypeList[0]?.acctgTransTypeEnumId"/>
-            <set field="glAccountId" from="invoiceTypeTransTypeList[0]?.glAccountId"/>
+            <!-- the organization's row before its parents', nearest first (LedgerConfigRank.js) -->
+            <set field="invoiceTypeTransType" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/LedgerConfigRank.js')
+                    .best('mantle.ledger.config.InvoiceTypeTransType', organizationPartyId, {match:{invoiceTypeEnumId:invoiceTypeEnumId,
+                        isPayable:isPayable}, outputs:['acctgTransTypeEnumId', 'glAccountId'], asOfDate:asOfDate})"/>
+            <set field="acctgTransTypeEnumId" from="invoiceTypeTransType?.acctgTransTypeEnumId"/>
+            <set field="glAccountId" from="invoiceTypeTransType?.glAccountId"/>
 
             <if condition="glAccountId">
                 <entity-find-one entity-name="mantle.ledger.account.GlAccount" value-field="glAccount" cache="true">
@@ -885,16 +887,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="glAccount" type="EntityValue"/>
         </out-parameters>
         <actions>
-            <service-call name="mantle.ledger.LedgerServices.expand#ParentOrganizationList" out-map="context"
-                    in-map="{organizationPartyId:organizationPartyId}"/>
-
-            <!-- the item type's account, which a product's mapping may override (and the last fallback below) -->
-            <entity-find entity-name="mantle.ledger.config.ItemTypeGlAccount" list="itemTypeGlAccountList" cache="true">
-                <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
-                <econdition field-name="itemTypeEnumId"/>
-                <econditions combine="or"><econdition field-name="direction"/><econdition field-name="direction" value="E"/></econditions>
-            </entity-find>
-            <set field="itemTypeGlAccountId" from="itemTypeGlAccountList[0]?.glAccountId"/>
+            <!-- the item type's account, which a product's mapping may override (and the last fallback below): the organization's
+                row before its parents', nearest first, and within one organization a row of the direction before one of either (E)
+                (LedgerConfigRank.js). Its account type is the one the product and category mappings are matched by. -->
+            <set field="configRank" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/LedgerConfigRank.js')"/>
+            <set field="orgLevels" from="configRank.organizationLevels(organizationPartyId, asOfDate)"/>
+            <set field="itemTypeGlAccountId" from="configRank.best('mantle.ledger.config.ItemTypeGlAccount', organizationPartyId,
+                    {match:{itemTypeEnumId:itemTypeEnumId}, dimensions:[['direction', direction]], levels:orgLevels})?.glAccountId"/>
 
             <!-- a product's mapping, else one of its categories': only a row of the item type's account type, so an inventory or
                 cost mapping never answers a sales line, and of the organization before its parents (the type is in the key;
@@ -911,10 +910,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="mappingTypeEnumId">
                     <entity-find entity-name="mantle.ledger.config.ProductGlAccount" list="productGlAccountList">
                         <econdition field-name="productId"/>
-                        <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
+                        <econdition field-name="organizationPartyId" operator="in" from="orgLevels.flat()"/>
                         <econdition field-name="glAccountTypeEnumId" from="mappingTypeEnumId"/>
                     </entity-find>
-                    <set field="mappingRow" from="orgPartyIdList.map((orgId) =&gt; productGlAccountList.find((row) =&gt; row.organizationPartyId == orgId)).find(Boolean)"/>
+                    <set field="mappingRow" from="configRank.rank('mantle.ledger.config.ProductGlAccount', productGlAccountList,
+                            orgLevels, {outputs:['glAccountId', 'contraGlAccountId']})"/>
                     <set field="glAccountId" from="mappingRow ? (direction == 'O' ? mappingRow.glAccountId : mappingRow.contraGlAccountId) : null"/>
                     <if condition="!glAccountId">
                         <entity-find entity-name="mantle.product.category.ProductCategoryMember" list="productCategoryMemberList">
@@ -922,11 +922,14 @@ along with this software (see the LICENSE.md file). If not, see
                         <if condition="productCategoryMemberList">
                             <entity-find entity-name="mantle.ledger.config.ProductCategoryGlAccount" list="productCategoryGlAccountList">
                                 <econdition field-name="productCategoryId" operator="in" from="productCategoryMemberList.map((member) =&gt; member.productCategoryId)"/>
-                                <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
+                                <econdition field-name="organizationPartyId" operator="in" from="orgLevels.flat()"/>
                                 <econdition field-name="glAccountTypeEnumId" from="mappingTypeEnumId"/>
                                 <order-by field-name="productCategoryId"/>
                             </entity-find>
-                            <set field="mappingRow" from="orgPartyIdList.map((orgId) =&gt; productCategoryGlAccountList.find((row) =&gt; row.organizationPartyId == orgId)).find(Boolean)"/>
+                            <!-- two categories' rows of one organization that answer differently are a conflict -->
+                            <set field="mappingRow" from="configRank.rank('mantle.ledger.config.ProductCategoryGlAccount',
+                                    productCategoryGlAccountList, orgLevels, {outputs:['glAccountId', 'contraGlAccountId'],
+                                    idField:'productCategoryId'})"/>
                             <set field="glAccountId" from="mappingRow ? (direction == 'O' ? mappingRow.glAccountId : mappingRow.contraGlAccountId) : null"/>
                         </if>
                     </if>
@@ -951,24 +954,15 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a tax line posts to the organization's account for its authority -->
             <if condition="!glAccountId &amp;&amp; taxAuthorityId &amp;&amp;
                     (itemTypeEnumId == 'ItemSalesTax' || itemTypeEnumId == 'ItemVatTax' || itemTypeEnum?.parentEnumId == 'ItemVatTax')">
-                <entity-find entity-name="mantle.ledger.config.TaxAuthorityGlAccount" list="taxAuthorityGlAccountList"
-                        cache="true">
-                    <econdition field-name="taxAuthorityId"/>
-                    <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
-                </entity-find>
-                <set field="glAccountId" from="orgPartyIdList.map((orgId) =&gt; taxAuthorityGlAccountList
-                        .find((row) =&gt; row.organizationPartyId == orgId)?.glAccountId).find(Boolean) || null"/>
+                <set field="glAccountId" from="configRank.best('mantle.ledger.config.TaxAuthorityGlAccount', organizationPartyId,
+                        {match:{taxAuthorityId:taxAuthorityId}, levels:orgLevels})?.glAccountId || null"/>
             </if>
 
             <!-- nothing? the item type's account, then its parent item type if any -->
             <if condition="!glAccountId"><set field="glAccountId" from="itemTypeGlAccountId"/></if>
             <if condition="!glAccountId &amp;&amp; itemTypeEnum?.parentEnumId">
-                <entity-find entity-name="mantle.ledger.config.ItemTypeGlAccount" list="parentItemTypeGlAccountList" cache="true">
-                    <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
-                    <econdition field-name="itemTypeEnumId" from="itemTypeEnum.parentEnumId"/>
-                    <econditions combine="or"><econdition field-name="direction"/><econdition field-name="direction" value="E"/></econditions>
-                </entity-find>
-                <set field="glAccountId" from="parentItemTypeGlAccountList[0]?.glAccountId"/>
+                <set field="glAccountId" from="configRank.best('mantle.ledger.config.ItemTypeGlAccount', organizationPartyId,
+                        {match:{itemTypeEnumId:itemTypeEnum.parentEnumId}, dimensions:[['direction', direction]], levels:orgLevels})?.glAccountId"/>
             </if>
 
             <if condition="glAccountId">

@@ -1,5 +1,6 @@
 // Accounting's reviewed forward-cost revaluation, behind the organization's explicit flag.
 const policy = () => ec.resource.script("component://mr-mantle/service/mantle/product/CostPolicy.js"),
+    switches = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js"),
     costs = () => ec.resource.script("component://mr-mantle/service/mantle/product/Costs.js")
 const B = "mantle.product.asset.AssetBookEvent",
     P = "mantle.product.asset.AssetRevaluationPreview",
@@ -67,7 +68,7 @@ function calculate(p, lock = false) {
     if (!Number.isFinite(ms(date)) || ms(date) > ms(now)) throw new Error("Revaluation cannot be future-dated")
     const preference = one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: s.organizationPartyId})
     if (!preference?.baseCurrencyUomId) throw new Error("Configure organization accounting preferences before revaluation")
-    if (preference.inventoryRevaluationEnabled !== "Y") throw new Error("Inventory revaluation is disabled for this organization")
+    if (switches().accounting(s.organizationPartyId).inventoryRevaluationEnabled !== "Y") throw new Error("Inventory revaluation is disabled for this organization")
     const currency = preference.baseCurrencyUomId,
         digits = Number(policy().currency(currency).fractionDigits ?? 2),
         periods = fiscal(s.organizationPartyId, date, lock),
@@ -392,8 +393,7 @@ function context(p) {
         h = g.estimate
     scope(h)
     if (p.productId && p.productId !== h.productId) throw new Error("Revaluation estimate does not match this product")
-    const preference = one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: h.organizationPartyId})
-    out.revaluationEnabled = preference?.inventoryRevaluationEnabled === "Y"
+    out.revaluationEnabled = switches().accounting(h.organizationPartyId).inventoryRevaluationEnabled === "Y"
     if (!out.revaluationEnabled)
         out.bookMessage = "Inventory revaluation is disabled. Enable it in Accounting configuration before previewing."
     Object.assign(out, {

@@ -253,8 +253,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="lastSentDate" type="date-time"/>
         <field name="nextReminderDate" type="date-time"/>
         <field name="reminderCount" type="number-integer"/>
-        <field name="attemptCount" type="number-integer"/>
-        <field name="emailMessageId" type="id"/>
+        <field name="attemptCount" type="number-integer"><description>The sends that could not be queued (no site for the link),
+            tried again by the job; the mail's own attempts are its MessageDelivery's (recordId the invitation)</description></field>
+        <field name="emailMessageId" type="id"><description>Not written since the mail is a delivery of the outbound ledger
+            (plans/Data-Model-Review.md M7, 12 #41): the attempt keeps its stored message</description></field>
         <field name="lastError" type="text-medium"/>
         <field name="formResponseId" type="id"/>
         <field name="responseDate" type="date-time"/>
@@ -477,12 +479,22 @@ along with this software (see the LICENSE.md file). If not, see
       account, which needs no marketing consent.</description></field>
     <field name="consentJson" type="text-medium"><description>The consent snapshot taken before the hand-off.</description></field>
     <field name="stateEnumId" type="id"/>
-    <field name="attempts" type="number-integer"/>
+    <!-- the retried row's field set (plans/Data-Model-Review.md M7, Q8) -->
+    <field name="attemptCount" type="number-integer"/>
     <field name="nextAttemptDate" type="date-time"/>
-    <field name="providerMessageId" type="text-medium"/>
+    <field name="lastAttemptDate" type="date-time"/>
     <field name="lastError" type="text-medium"/>
+    <field name="leaseOwner" type="text-medium"><description>The attempt that holds the delivery while it is sent (MdsSending):
+      its attemptKey, written and committed before the hand-off</description></field>
+    <field name="leaseExpireDate" type="date-time"><description>When the hold ends: a delivery still sending after it is settled by
+      the evidence of its last attempt (the stored message), else kept uncertain for review, never sent again on its own</description></field>
+    <field name="providerMessageId" type="text-medium"/>
     <field name="createdDate" type="date-time"/>
     <field name="sentDate" type="date-time"/>
+    <field name="recordEntityName" type="text-medium"><description>The record the event is about (an invoice), with recordId: the
+      deliveries of a record are a find, and a party merge or the import sees the id that is inside eventKey</description></field>
+    <field name="recordId" type="id"><description>With recordEntityName, a record pair (M3): it names a record of any registered
+      entity, so it has no relationship of its own</description></field>
     <relationship type="one" title="Recipient" related="mantle.party.Party">
       <key-map field-name="recipientPartyId" related="partyId"/>
     </relationship>
@@ -513,6 +525,14 @@ along with this software (see the LICENSE.md file). If not, see
       <index-field name="sendingProfileId"/>
       <index-field name="sentDate"/>
     </index>
+    <!-- a report or an unsubscribe finds its delivery by the Message-ID it went out with -->
+    <index name="MESSAGE_DELIVERY_PROVIDER">
+      <index-field name="providerMessageId"/>
+    </index>
+    <index name="MESSAGE_DELIVERY_RECORD">
+      <index-field name="recordEntityName"/>
+      <index-field name="recordId"/>
+    </index>
     <seed-data>
       <moqui.basic.EnumerationType description="Message delivery state" enumTypeId="MessageDeliveryState"/>
       <moqui.basic.Enumeration enumId="MdsQueued" description="Queued" sequenceNum="1" enumTypeId="MessageDeliveryState"/>
@@ -521,6 +541,7 @@ along with this software (see the LICENSE.md file). If not, see
       <moqui.basic.Enumeration enumId="MdsFailed" description="Failed" sequenceNum="4" enumTypeId="MessageDeliveryState"/>
       <moqui.basic.Enumeration enumId="MdsSuppressed" description="Suppressed" sequenceNum="5" enumTypeId="MessageDeliveryState"/>
       <moqui.basic.Enumeration enumId="MdsUncertain" description="Uncertain, for review" sequenceNum="6" enumTypeId="MessageDeliveryState"/>
+      <moqui.basic.Enumeration enumId="MdsSending" description="Sending" sequenceNum="7" enumTypeId="MessageDeliveryState"/>
       <moqui.basic.EnumerationType description="Message delivery channel" enumTypeId="MessageDeliveryChannel"/>
       <moqui.basic.Enumeration enumId="MdcEmail" description="Email" sequenceNum="1" enumTypeId="MessageDeliveryChannel"/>
       <moqui.basic.EnumerationType description="Message delivery source" enumTypeId="MessageDeliverySource"/>
@@ -529,15 +550,24 @@ along with this software (see the LICENSE.md file). If not, see
 
   <entity entity-name="MessageDeliveryAttempt" package="mantle.party" cache="never">
     <description>One hand-off of a delivery to its channel: when, the outcome (sent, retryable, permanent, uncertain,
-      suppressed), the provider's message id and the safe error. History only.</description>
+      suppressed; pending from its claim until the hand-off's answer is recorded; abandoned when a run found its lease ended and
+      no message of its key, so its worker sends nothing if it wakes), the provider's message id and the safe error.
+      An attempt that hands off is written and committed before the hand-off with its attemptKey, which goes with the message
+      (the X-Mantle-Delivery header the stored EmailMessage keeps), so a worker that stops after the provider took it leaves
+      evidence of what happened. History only.</description>
     <field name="deliveryId" type="id" is-pk="true"/>
     <field name="attemptSeqId" type="id" is-pk="true"/>
     <field name="attemptDate" type="date-time"/>
+    <field name="attemptKey" type="text-short"><description>The attempt's identity, random, sent with the message</description></field>
     <field name="outcome" type="id"/>
     <field name="providerMessageId" type="text-medium"/>
     <field name="emailMessageId" type="id"/>
     <field name="error" type="text-medium"/>
     <relationship type="one" related="mantle.party.MessageDelivery"/>
+    <!-- the mail queue finds the attempt of a stored message by the key its header carries (find#MailOutcomeOwners) -->
+    <index name="MESSAGE_ATTEMPT_KEY">
+      <index-field name="attemptKey"/>
+    </index>
   </entity>
 
   <!-- Comms' suppressions (design-marketing §4 Suppressions, §14.1 MessageSuppression; impl-marketing P3, F13, F16; owner contract,
@@ -747,7 +777,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="receiptEnumId" type="id"/>
     <field name="statusEnumId" type="id"/>
     <field name="reasonText" type="text-medium"/>
-    <field name="attempts" type="number-integer"/>
+    <field name="attemptCount" type="number-integer"/>
     <field name="receivedDate" type="date-time"/>
     <field name="processedDate" type="date-time"/>
     <relationship type="one" related="mantle.party.MessageDelivery"/>
@@ -1155,9 +1185,14 @@ along with this software (see the LICENSE.md file). If not, see
             latest row of that organization unless its latest global row withdraws it: a scoped grant never undoes a global
             withdrawal (mantle.party.ConsentServices get#PartyConsentState). A list's row needs none: the list's owner is its
             organization.</description></field>
+        <field name="siteId" type="id"><description>The public site a grant or withdrawal of a purpose is for (R11: a member's stop of
+            a site's forum notices, PcpForumNotice): such a row answers only for its site, never for another site or for an
+            organization, and never undoes a global withdrawal (get#PartyConsentState with siteId). A row with neither an
+            organization nor a site is global.</description></field>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="mantle.public.PublicSite" short-alias="site"/>
         <relationship type="one" related="mantle.party.contact.ContactMech" short-alias="contactMech"/>
         <relationship type="one" title="PartyConsentPurpose" related="moqui.basic.Enumeration" short-alias="purpose">
             <key-map field-name="purposeEnumId"/></relationship>
@@ -1174,6 +1209,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="PcpSms" description="SMS" sequenceNum="2" enumTypeId="PartyConsentPurpose"/>
             <moqui.basic.Enumeration enumId="PcpPhone" description="Phone" sequenceNum="3" enumTypeId="PartyConsentPurpose"/>
             <moqui.basic.Enumeration enumId="PcpDataProcessing" description="Data Processing" sequenceNum="4" enumTypeId="PartyConsentPurpose"/>
+            <moqui.basic.Enumeration enumId="PcpForumNotice" description="Forum Notifications" sequenceNum="5" enumTypeId="PartyConsentPurpose"/>
 
             <!-- Party Consent Source -->
             <moqui.basic.EnumerationType description="Party Consent Source" enumTypeId="PartyConsentSource"/>
@@ -1254,9 +1290,13 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="PartyIdentification" package="mantle.party">
-        <!-- FUTURE? support multiple/history of IDs; single sequenced PK; update lookup/etc services -->
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="partyIdTypeEnumId" type="id" is-pk="true"/>
+        <description>An identifier of a party, a row for each: a renewed document, or a second identifier of a type, is another
+            row (plans/Data-Model-Review.md K2, 12 #1). A reader of "the" identifier of a type takes the open or latest
+            expiring one (PARTY_ID_TYPE, ordered by -expireDate). The party is changed only by the party merge.</description>
+        <field name="partyIdentificationId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.party.PartyIdentification')"/>
+        <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="partyIdTypeEnumId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="idValue" type="text-medium" encrypt="true" index="blind"/>
         <field name="issuedBy" type="text-medium"/>
         <field name="issuedByPartyId" type="id"/>
@@ -1267,6 +1307,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="IssuedBy" related="mantle.party.Party">
             <key-map field-name="issuedByPartyId"/></relationship>
         <index name="PARTY_ID_VALUE"><index-field name="idValue"/></index>
+        <index name="PARTY_ID_TYPE"><index-field name="partyId"/><index-field name="partyIdTypeEnumId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Party Identification Type" enumTypeId="PartyIdType"/>
             <moqui.basic.Enumeration description="Passport Number" enumId="PtidPassport" enumTypeId="PartyIdType" optionValue="*{4,10}"/>

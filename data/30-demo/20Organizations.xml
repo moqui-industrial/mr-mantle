@@ -363,7 +363,7 @@
 
         <mantle.party.contact.ContactMech contactMechId="CustJqpTeln" contactMechTypeEnumId="CmtTelecomNumber">
             <telecomNumber countryCode="1" areaCode="702" contactNumber="234-5678"/>
-            <parties partyContactMechId="PCM_9e0bba4ef7073fadc7830ef1" contactMechPurposeId="PhonePrimary" fromDate="1265184000000" allowSolicitation="Y"/>
+            <parties partyContactMechId="PCM_9e0bba4ef7073fadc7830ef1" contactMechPurposeId="PhonePrimary" fromDate="1265184000000"/>
         </mantle.party.contact.ContactMech>
 
         <mantle.party.contact.ContactMech contactMechId="CustJqpAddr" contactMechTypeEnumId="CmtPostalAddress">
@@ -393,7 +393,7 @@
 
         <mantle.party.contact.ContactMech contactMechId="JoeDistTeln" contactMechTypeEnumId="CmtTelecomNumber">
             <telecomNumber countryCode="1" areaCode="702" contactNumber="234-5678"/>
-            <parties partyContactMechId="PCM_7985f853121850677792e252" contactMechPurposeId="PhonePrimary" fromDate="1265184000000" extension="1234" allowSolicitation="Y"/>
+            <parties partyContactMechId="PCM_7985f853121850677792e252" contactMechPurposeId="PhonePrimary" fromDate="1265184000000" extension="1234"/>
             <parties partyContactMechId="PCM_d726483e185e8a11e57ca5c2" contactMechPurposeId="PhoneBilling" fromDate="1265184000000" extension="4321" allowSolicitation="N"/>
         </mantle.party.contact.ContactMech>
 

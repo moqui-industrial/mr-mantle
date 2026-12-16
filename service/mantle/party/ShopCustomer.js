@@ -101,7 +101,8 @@ function orderReached(shop, p) {
 function ownOrder(shop, order, partyId) {
     if (!order || order.productStoreId !== shop.productStoreId || hiddenOrderStatuses.includes(order.statusId)) return false
     // a recurring base, also once its contract is cancelled and its schedule cleared (impl-sales P16)
-    if (order.recurCronExpression || order.orderPurposeEnumId === "OrpRecurringTemplate") return false
+    if (order.orderPurposeEnumId === "OrpRecurringTemplate") return false
+    if (one("mantle.order.OrderRecurrence", {orderId: order.orderId})?.recurCronExpression) return false
     const parts = rows(PART, {orderId: order.orderId})
     return (
         parts.length > 0 &&
@@ -195,7 +196,6 @@ function ordersOf(shop, partyId) {
             .condition("orderId", "in", ids)
             .condition("productStoreId", shop.productStoreId)
             .condition("statusId", "not-in", hiddenOrderStatuses)
-            .condition("recurCronExpression", "is-null", null)
             .orderBy("-placedDate")
             .orderBy("-orderId")
             .limit(500)
@@ -713,8 +713,9 @@ function recurringOrdersOf(paymentMethodId) {
                 .filter(Boolean)
         )
     ]
+    // the bases, each read with its recurrence (OrderRecurrence)
     return orderIds
-        .map(orderId => one(ORDER, {orderId}))
+        .map(orderId => one("mantle.order.OrderHeaderAndRecurrence", {orderId}))
         .filter(
             order =>
                 order &&

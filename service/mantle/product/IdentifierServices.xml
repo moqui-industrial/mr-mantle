@@ -10,7 +10,7 @@
             <parameter name="productIdTypeEnumId" type="String" />
             <parameter name="idValue" type="String" />
             <parameter name="scanId" type="String" />
-            <parameter name="productOtherIdentId" type="String" />
+            <parameter name="productIdentificationId" type="String" />
             <parameter name="other" type="Boolean" />
             <parameter name="quantity" type="BigDecimal" />
             <parameter name="quantityUomId" type="String" />
@@ -42,7 +42,7 @@
             <parameter name="generatedValue" type="String" />
             <parameter name="productId" type="String" />
             <parameter name="productIdTypeEnumId" type="String" />
-            <parameter name="productOtherIdentId" type="String" />
+            <parameter name="productIdentificationId" type="String" />
             <parameter name="idValue" type="String" />
             <parameter name="found" type="Boolean" />
             <parameter name="ambiguous" type="Boolean" />
@@ -81,7 +81,7 @@
             <parameter name="productIdTypeEnumId" type="String" />
             <parameter name="idValue" type="String" />
             <parameter name="scanId" type="String" />
-            <parameter name="productOtherIdentId" type="String" />
+            <parameter name="productIdentificationId" type="String" />
             <parameter name="other" type="Boolean" />
             <parameter name="quantity" type="BigDecimal" />
             <parameter name="quantityUomId" type="String" />
@@ -113,7 +113,7 @@
             <parameter name="generatedValue" type="String" />
             <parameter name="productId" type="String" />
             <parameter name="productIdTypeEnumId" type="String" />
-            <parameter name="productOtherIdentId" type="String" />
+            <parameter name="productIdentificationId" type="String" />
             <parameter name="idValue" type="String" />
             <parameter name="found" type="Boolean" />
             <parameter name="ambiguous" type="Boolean" />

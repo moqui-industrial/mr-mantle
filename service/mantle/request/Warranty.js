@@ -5,9 +5,13 @@
 // the organization with the customer, in effect at the claim's date, with a warranty term (TtWarranty) for the product; then
 // the product's warranty at sale (the serial or lot traced through AssetIssuance to its order, customer and ship date, the term
 // from the product's PftWarranty feature, its number and time unit), with the coverage end and its source; else none, and
-// only goodwill covers it. A decision is a WarrantyDecision at the claim's revision; a goodwill decision, and a covered or
-// partial decision against a lookup that found the coverage ended (a rejection override, with a manual coverage end and its
-// reason), need WARRANTY_APPROVE. A repair is one AssetMaintenance on the sold serial's Asset (EquipmentServices
+// only goodwill covers it. A decision is a WarrantyDecision at the claim's revision, the agent's assessment. A goodwill decision,
+// and a covered or partial decision against a lookup that found the coverage ended (a rejection override, with a manual coverage
+// end and its reason), is an exception (isException Y): it takes effect only while its approval holds (the one approval model,
+// plans/Data-Model-Review.md M5, §12 #36: kind RqkWarrantyException on the claim, bound to the claim's revision and that decision),
+// decided by another holder of WARRANTY_APPROVE (decide#WarrantyException); the assessor approves their own only where the
+// organization's ServicePolicy warrantyExceptionSelfApproval is Y (or a rule of the kind allows it), recorded as a self-approval.
+// A repair is one AssetMaintenance on the sold serial's Asset (EquipmentServices
 // create#AssetMaintenance, which checks nothing itself, F51) with a WepMaintenance task, linked to the case by RequestRecord;
 // this module checks the organization (the asset's facility owner or the sale's vendor) and the customer (the asset's owner or
 // the sale's customer) itself. Its completion tells the case's agent and resolves nothing. A replacement goes through a return
@@ -28,6 +32,8 @@ const zones = ec.resource.script("component://mr-mantle/service/mantle/party/Tim
 const cases = () => ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
 const maintenanceWork = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceWork.js")
 const confirmations = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
+const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
+const accountingApprovers = () => ec.resource.script("component://mr-mantle/service/mantle/account/AccountingApprovers.js")
 const {find, one, rows, call, denied, access, ms} = lib
 
 const REQUEST = "mantle.request.Request",
@@ -57,6 +63,8 @@ const serviceAgreementType = "AgrService"
 const warrantyTerm = "TtWarranty"
 const warrantyFeature = "PftWarranty"
 const topic = "WarrantyRepairFinished"
+// a warranty exception's kind of approval (goodwill, or an override covering what the lookup found ended)
+const exceptionKind = "RqkWarrantyException"
 // the evidence a claim links, by its RequestRecord entity
 const evidenceKinds = {assetId: ASSET, orderId: ORDER, invoiceId: INVOICE, agreementId: AGREEMENT}
 const decisions = ["WdCovered", "WdPartial", "WdRejected", "WdGoodwill"]
@@ -163,17 +171,84 @@ const decisionsOf = requestId =>
     )
 const currentDecisionOf = (requestId, revision) =>
     decisionsOf(requestId).find(row => !row.supersededDate && number(row.sourceRevision) === revision) || null
+
+// ===== a warranty exception's approval (RqkWarrantyException) =====
+// The revision a claim's exception approval is bound to: the claim's revision and its current decision (a new decision, or new
+// evidence, is a new revision, so an approval of an earlier one never carries over).
+function exceptionRevisionOf(requestId) {
+    const request = one(REQUEST, {requestId})
+    if (!request) return "0"
+    const revision = number(request.claimRevision)
+    const current = currentDecisionOf(requestId, revision)
+    return "r" + revision + ":" + (current?.warrantyDecisionId || "none")
+}
+// The state of a decision's exception approval: null for a decision that is no exception, else {holds, waiting, refused,
+// approvalId, approverUserId, approverName, isSelfApproved, stateText} as the claim reads it now.
+function exceptionOf(decision) {
+    if (!decision || decision.isException !== "Y") return null
+    const engine = approvals()
+    const request = one(REQUEST, {requestId: decision.requestId})
+    const latest = engine.summary(exceptionKind, decision.requestId, request?.organizationPartyId)
+    const atDecision =
+        latest &&
+        latest.recordRevision === "r" + number(decision.sourceRevision) + ":" + decision.warrantyDecisionId
+            ? latest
+            : null
+    const held = atDecision ? engine.holds(exceptionKind, decision.requestId, request?.organizationPartyId).holds : false
+    const approved = atDecision
+        ? rows("mantle.approval.ApprovalDecision", {approvalId: atDecision.approvalId, decisionEnumId: "AdrApproved"}).sort(
+              (a, b) => ms(b.decisionDate) - ms(a.decisionDate)
+          )[0]
+        : null
+    const approverPartyId = approved?.decidedByPartyId || null
+    const refusal = atDecision?.statusId === "ApvRefused" ? atDecision.decisions?.slice(-1)[0]?.reason || "" : ""
+    return {
+        holds: !!held,
+        waiting: !!atDecision?.waiting,
+        refused: atDecision?.statusId === "ApvRefused",
+        approvalId: atDecision?.approvalId || null,
+        approverUserId: approved?.decidedByUserId || null,
+        approverName: approved ? partyName(approverPartyId) || approved.decidedByUserId || "" : "",
+        isSelfApproved: approved?.isSelfApproved === "Y",
+        stateText: held
+            ? "Exception approved" + (approved?.isSelfApproved === "Y" ? " (self-approval)" : "")
+            : atDecision?.waiting
+              ? "Exception waiting for an approver"
+              : atDecision?.statusId === "ApvRefused"
+                ? "Exception refused" + (refusal ? ": " + refusal : "")
+                : "Exception not approved"
+    }
+}
+// The claim's decision in effect: its current decision, an exception only while its approval holds (R14: read at the action).
+function effectiveDecisionOf(requestId, revision) {
+    const current = currentDecisionOf(requestId, revision)
+    if (!current || current.isException !== "Y") return current
+    return exceptionOf(current)?.holds ? current : null
+}
+// A change of the claim's decision or evidence: a waiting exception approval of an earlier decision superseded, an approved one
+// voided.
+function exceptionChanged(requestId, reason) {
+    try {
+        approvals().recordChanged(exceptionKind, requestId, {voidApproved: true, reason})
+    } catch (error) {
+        if (lib.reasonCode(error) !== "KIND_INVALID") throw error
+    }
+}
 // The claim's state for the lists (design WarrantyClaims' groups), read, not stored.
 function stateOf(request, evidence, current) {
     if (closedStatuses.includes(request.statusId)) return "closed"
     if (!evidence.productId && !evidence.assetId) return "needsEvidence"
     if (request.statusId === "ReqWaitingCustomer") return "followUp"
+    // an exception takes effect once its approval holds; a refused one is assessed again
+    const exception = exceptionOf(current)
+    if (exception && !exception.holds) return exception.waiting ? "exceptionPending" : "assessment"
     if (current) return current.decisionEnumId === "WdRejected" ? "rejected" : "approved"
     return "assessment"
 }
 const stateTexts = {
     needsEvidence: "Needs evidence",
     assessment: "Assessment",
+    exceptionPending: "Exception waiting for an approver",
     approved: "Approved repair or replacement",
     rejected: "Rejected",
     followUp: "Customer follow-up",
@@ -505,6 +580,7 @@ function moveRevision(theCase) {
     call("update#" + REQUEST, {requestId: theCase.requestId, claimRevision})
     for (const row of rows(DECISION, {requestId: theCase.requestId}).filter(row => !row.supersededDate))
         call("update#" + DECISION, {warrantyDecisionId: row.warrantyDecisionId, supersededDate: now()})
+    exceptionChanged(theCase.requestId, "The claim's evidence changed")
     return claimRevision
 }
 
@@ -739,12 +815,9 @@ function decide(p) {
                 (found.coverageEndText ? "ended " + found.coverageEndText : "was not found") +
                 ": reject the claim, approve it as goodwill, or set the coverage end with a reason"
         )
+    // an exception (goodwill, or covering what the lookup found ended) takes effect once another approver approves it (M5, #36)
     const overriding = covering && overrideMs != null && !found.covered
-    if ((decisionEnumId === "WdGoodwill" || overriding) && !has("WARRANTY_APPROVE"))
-        denied(
-            "PERMISSION_DENIED",
-            "WARRANTY_APPROVE is required to " + (overriding ? "cover a claim the lookup found expired" : "approve goodwill")
-        )
+    const exception = decisionEnumId === "WdGoodwill" || overriding
     if (decisionEnumId !== "WdCovered" && !reason) denied("REASON_REQUIRED", "Give the reason for the decision")
     // a chargeable repair: the estimate in its currency (the organization's when not given), and later the customer's consent
     let chargeEstimate = null,
@@ -784,19 +857,141 @@ function decide(p) {
         decisionDate: now(),
         decidedByUserId: ec.user.userId,
         decidedByPartyId,
-        approvedByUserId: decisionEnumId === "WdGoodwill" || overriding ? ec.user.userId : null,
+        isException: exception ? "Y" : "N",
         chargeEstimate,
         chargeCurrencyUomId,
         customerConsentRef: text(p.customerConsentRef),
         nextDueDate: p.nextDueDate || null
     })
+    // the earlier decision's exception approval no longer counts; this one's is asked, by the assessor, and decided at once only
+    // where the assessor may approve their own (a holder of WARRANTY_APPROVE, the organization's policy allowing it)
+    exceptionChanged(theCase.requestId, "The claim was decided again")
+    let approvalId = null,
+        exceptionState = null
+    if (exception) {
+        const engine = approvals()
+        const asked = engine.request({
+            approvalKindEnumId: exceptionKind,
+            recordId: theCase.requestId,
+            organizationPartyId: theCase.organizationPartyId,
+            justification: overriding ? overrideReason : reason
+        })
+        approvalId = asked.approvalId
+        exceptionState = "pending"
+        if (asked.canDecide) {
+            const decided = engine.decide({
+                approvalId,
+                recordId: theCase.requestId,
+                decision: "approve",
+                reason: reason || overrideReason
+            })
+            if (decided.complete) exceptionState = "approved"
+        }
+    }
     const result = {
         warrantyDecisionId: out.warrantyDecisionId,
         decisionEnumId,
-        state: decisionEnumId === "WdRejected" ? "rejected" : "approved"
+        state: exceptionState === "pending" ? "exceptionPending" : decisionEnumId === "WdRejected" ? "rejected" : "approved",
+        approvalId,
+        exceptionState
     }
     if (operation) lib.complete(operation, DECISION, out.warrantyDecisionId, result)
     return result
+}
+
+// ===== decide#WarrantyException =====
+// Another holder of WARRANTY_APPROVE approves or refuses (with its reason) the claim's current exception (goodwill or a coverage
+// override) at the claim's revision: the engine's decision, never by the assessor who asked unless the organization allows it
+// (SELF_APPROVAL). Refuses a claim whose current decision is no exception or none waiting (NOT_PENDING), a stale revision.
+function decideException(p) {
+    requirePermission("WARRANTY_APPROVE")
+    const theCase = claimOf(p.requestId, {lock: true})
+    cases().refuseMerged(theCase)
+    if (closedStatuses.includes(theCase.request.statusId)) denied("CASE_CLOSED", "Case " + theCase.requestId + " is closed")
+    if (blank(p.claimRevision)) denied("REVISION_REQUIRED", "Name the claim's revision you decide")
+    if (number(p.claimRevision) !== theCase.claimRevision)
+        denied(
+            "STALE_REVISION",
+            "Claim " + theCase.requestId + " is at revision " + theCase.claimRevision + " now; review it again"
+        )
+    const decision = text(p.decision) || "approve"
+    if (!["approve", "refuse"].includes(decision)) denied("DECISION_INVALID", "Approve or refuse")
+    const current = currentDecisionOf(theCase.requestId, theCase.claimRevision)
+    const exception = exceptionOf(current)
+    if (!exception) denied("NOT_EXCEPTION", "Claim " + theCase.requestId + " has no goodwill or coverage override to approve")
+    if (!exception.waiting) denied("NOT_PENDING", "Claim " + theCase.requestId + "'s exception does not wait for approval")
+    const decided = approvals().decide({
+        approvalId: exception.approvalId,
+        approvalKindEnumId: exceptionKind,
+        recordId: theCase.requestId,
+        decision,
+        reason: text(p.reason),
+        recordRevision: exceptionRevisionOf(theCase.requestId)
+    })
+    return {
+        approvalId: decided.approvalId,
+        approvalDecisionId: decided.approvalDecisionId,
+        decisionEnumId: decided.decisionEnumId,
+        complete: !!decided.complete,
+        warrantyDecisionId: current.warrantyDecisionId
+    }
+}
+
+// ===== answer#ApprovalKind: the hook of RqkWarrantyException (mantle.approval.ApprovalServices define#Kind) =====
+// The claim's revision (its claim revision and current decision), its notice's words (the claim, its customer and organization,
+// the outcome asked, never an amount), the organization's ServicePolicy warrantyExceptionSelfApproval as its self-approval where
+// no rule says otherwise, and who decides: the holders of WARRANTY_APPROVE among the organization's users (notified), and a holder
+// the warranty service admitted to the claim (its organization checked first).
+function answerKind(p) {
+    const requestId = text(p.recordId)
+    switch (p.hookOperation) {
+        case "kind":
+            return {defaultRoleText: "Warranty approver", approvers: true, holdsPermission: true}
+        case "approvers":
+            if (!(p.isDefault === true || p.isDefault === "true" || text(p.approverRoleEnumId) === "AprPermission"))
+                return {candidateUserIds: null}
+            return {candidateUserIds: accountingApprovers().usersOf(text(p.organizationPartyId))}
+        case "mayDecide":
+            return {
+                mayDecide:
+                    !!text(p.userId) &&
+                    ec.resource
+                        .script("component://mr-mantle/service/mantle/product/ProductAccess.js")
+                        .heldBy([text(p.userId)], [text(p.approverPermissionId) || "WARRANTY_APPROVE"]).length > 0
+            }
+        case "holdsPermission":
+            return accountingApprovers().holdsPermission(p)
+        case "revision":
+            return requestId ? {revision: exceptionRevisionOf(requestId)} : {}
+        case "describe": {
+            const request = requestId ? one(REQUEST, {requestId}) : null
+            const current = request ? currentDecisionOf(requestId, number(request.claimRevision)) : null
+            const customerPartyId = request
+                ? rows(REQUEST_PARTY, {requestId, roleTypeId: "Customer"}).find(row => lib.active(row))?.partyId || null
+                : null
+            return {
+                label: "warranty exception of claim " + (request?.requestName || requestId),
+                message: {
+                    requestId,
+                    requestName: request?.requestName || requestId,
+                    claimRevision: request ? number(request.claimRevision) : null,
+                    decisionText: current ? enumText(current.decisionEnumId) : "",
+                    customerName: partyName(customerPartyId),
+                    organizationName: partyName(request?.organizationPartyId)
+                }
+            }
+        }
+        case "facts": {
+            const organizationPartyId = text(p.organizationPartyId)
+            const policy = organizationPartyId ? cases().policyOf(organizationPartyId) : null
+            return {selfApprovalAllowed: policy?.warrantyExceptionSelfApproval === "Y" ? "Y" : null}
+        }
+        case "candidates":
+        case "completed":
+            // the claim reads its approval at the action (effectiveDecisionOf)
+            return {}
+    }
+    throw new Error("Unknown approval hook operation " + p.hookOperation)
 }
 
 // ===== link#WarrantyWork, update#WarrantyWork =====
@@ -808,8 +1003,12 @@ function linkWork(p) {
     const theCase = claimOf(p.requestId, {lock: true})
     cases().refuseMerged(theCase)
     if (closedStatuses.includes(theCase.request.statusId)) denied("CASE_CLOSED", "Case " + theCase.requestId + " is closed")
-    const current = currentDecisionOf(theCase.requestId, theCase.claimRevision)
-    if (!current) denied("NOT_DECIDED", "Decide claim " + theCase.requestId + " before its repair")
+    const decided = currentDecisionOf(theCase.requestId, theCase.claimRevision)
+    if (!decided) denied("NOT_DECIDED", "Decide claim " + theCase.requestId + " before its repair")
+    // an exception's approval read again at the action: it holds now, or the repair waits
+    const current = effectiveDecisionOf(theCase.requestId, theCase.claimRevision)
+    if (!current)
+        denied("EXCEPTION_NOT_APPROVED", "Claim " + theCase.requestId + "'s goodwill or coverage override is not approved")
     const chargeable = current.chargeEstimate != null && toDecimal(String(current.chargeEstimate)).compare(toDecimal("0")) > 0
     if (!approvedDecisions.includes(current.decisionEnumId) && !chargeable)
         denied(
@@ -1009,11 +1208,17 @@ const chargeableDecision = decision =>
 function claimBlocker(request) {
     if (closedStatuses.includes(request.statusId))
         return {reasonCode: "CASE_CLOSED", message: "Claim " + request.requestId + " is closed"}
-    const current = currentDecisionOf(request.requestId, number(request.claimRevision))
-    if (!current)
+    const decided = currentDecisionOf(request.requestId, number(request.claimRevision))
+    if (!decided)
         return {
             reasonCode: "NOT_DECIDED",
             message: "Claim " + request.requestId + " has no current decision; Customer Service decides it again first"
+        }
+    const current = effectiveDecisionOf(request.requestId, number(request.claimRevision))
+    if (!current)
+        return {
+            reasonCode: "EXCEPTION_NOT_APPROVED",
+            message: "Claim " + request.requestId + "'s goodwill or coverage override is not approved"
         }
     const chargeable = chargeableDecision(current)
     if (!approvedDecisions.includes(current.decisionEnumId) && !chargeable)
@@ -1300,9 +1505,9 @@ function decisionRow(row, revision) {
         reason: row.reason || "",
         decidedText: lib.dateText(row.decisionDate),
         decidedByName: partyName(row.decidedByPartyId) || row.decidedByUserId || "",
-        approverName: row.approvedByUserId
-            ? partyName(one("moqui.security.UserAccount", {userId: row.approvedByUserId})?.partyId) || row.approvedByUserId
-            : "",
+        isException: row.isException === "Y",
+        approverName: current ? exceptionOf(row)?.approverName || "" : "",
+        exceptionStateText: current ? exceptionOf(row)?.stateText || "" : "",
         chargeEstimate: row.chargeEstimate == null ? null : String(row.chargeEstimate),
         chargeCurrencyUomId: row.chargeCurrencyUomId || null,
         chargeText:
@@ -1375,9 +1580,12 @@ function get(p) {
     const open = !closedStatuses.includes(theCase.request.statusId)
     const edit = has("SUPPORT_CASE_EDIT")
     const chargeable = current?.chargeEstimate != null && toDecimal(String(current.chargeEstimate)).compare(toDecimal("0")) > 0
+    const exception = exceptionOf(current)
     const workReason = !current
         ? "Decide the claim first"
-        : !approvedDecisions.includes(current.decisionEnumId) && !chargeable
+        : exception && !exception.holds
+          ? "The goodwill or coverage override waits for its approval"
+          : !approvedDecisions.includes(current.decisionEnumId) && !chargeable
           ? "The claim was rejected"
           : chargeable && !current.customerConsentRef
             ? "Record the customer's consent to the charge first"
@@ -1435,6 +1643,9 @@ function get(p) {
             save: edit && open,
             decide: edit && open && theCase.isClaim && !!(evidence.productId || evidence.assetId),
             approve: has("WARRANTY_APPROVE"),
+            // another approver's decision of the exception waiting (decide#WarrantyException)
+            decideException: has("WARRANTY_APPROVE") && open && !!exception?.waiting,
+            exceptionApprovalId: exception?.approvalId || null,
             linkWork: edit && open && theCase.isClaim && !workReason,
             linkWorkReason: workReason,
             updateWork: edit
@@ -1548,9 +1759,7 @@ function findClaims(p) {
                 : found?.coverageEndText || "",
             coverageText: found ? (found.covered ? "Covered" : "Not covered") + " · " + found.basisText : "",
             decisionText: current ? enumText(current.decisionEnumId) : "",
-            approverName: current?.approvedByUserId
-                ? partyName(one("moqui.security.UserAccount", {userId: current.approvedByUserId})?.partyId)
-                : "",
+            approverName: exceptionOf(current)?.approverName || "",
             workText: repairs.length
                 ? repairs.map(row => row.assetMaintenanceId + " " + row.statusText).join(", ")
                 : evidence.returnIds.length
@@ -1559,6 +1768,7 @@ function findClaims(p) {
             nextActionText: {
                 needsEvidence: "Record the product and serial",
                 assessment: "Decide the coverage",
+                exceptionPending: "Another approver decides the exception",
                 approved: repairs.some(row => row.open)
                     ? "Follow the repair"
                     : repairs.length
@@ -1660,6 +1870,8 @@ function deliveredItems(p) {
 }
 
 const operations = {
+    decideException,
+    answerKind,
     save,
     linkEvidence,
     unlinkEvidence,

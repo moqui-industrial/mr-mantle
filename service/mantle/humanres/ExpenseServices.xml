@@ -303,7 +303,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="decide" noun="Claim" allow-remote="false">
         <description>An expense claim decided, under its lock. approve: the step waiting, through PeopleApprovalServices.record#Decision
-            at the claim's revision (sourceRevision from a notice); the last approval is its business approval, which leaves the invoice
+            at the claim's revision (recordRevision from a notice); the last approval is its business approval, which leaves the invoice
             received for finance (never InvoiceApproved). return (a reason): back to the claimant to correct and submit again. refuse (a
             reason): refused, its invoice cancelled. withdraw: the claimant or who made it takes back a claim waiting (a draft again, its
             approval superseded). cancel: the claimant or HR cancels a draft or returned claim (its invoice cancelled). One who reads
@@ -314,8 +314,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="invoiceId" required="true"/>
             <parameter name="decision"><description>approve (the default), return, refuse, withdraw or cancel</description></parameter>
             <parameter name="reason" allow-html="none"/>
-            <parameter name="peopleApprovalId"/>
-            <parameter name="sourceRevision"/>
+            <parameter name="approvalId"/>
+            <parameter name="recordRevision"/>
+            <parameter name="approvalStepIds"/>
             <parameter name="operationKey"/>
         </in-parameters>
         <out-parameters>
@@ -516,8 +517,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="employeeAdvanceId" required="true"/>
             <parameter name="decision"><description>approve (the default), refuse or withdraw</description></parameter>
             <parameter name="reason" allow-html="none"/>
-            <parameter name="peopleApprovalId"/>
-            <parameter name="sourceRevision"/>
+            <parameter name="approvalId"/>
+            <parameter name="recordRevision"/>
+            <parameter name="approvalStepIds"/>
             <parameter name="operationKey"/>
         </in-parameters>
         <out-parameters>

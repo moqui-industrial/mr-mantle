@@ -147,13 +147,17 @@ along with this software (see the LICENSE.md file). If not, see
               the operation's schedule revision, expectedRunRevision the run's, which a quantity or method change moves).
               Conflicts (calendar, offline, capacity, predecessor, successor, equipment, skills) refuse it (SCHEDULE_CONFLICT)
               unless override is true, which needs PRODUCTION_SUPERVISE (OVERRIDE_NOT_PERMITTED) and a reason
-              (REASON_REQUIRED); an override changes no capacity and is kept on the change (overrideApplied);
+              (REASON_REQUIRED); an override changes no capacity and is kept on the change (overrideApplied); a supervisor's
+              own override is refused unless the production policy allows self-approval (SELF_APPROVAL_DENIED; S3), and is
+              then their own approval (kind WakScheduleChange, self-approved; APPROVAL_REQUIRED when a rule asks another);
             - unschedule (PRODUCTION_SCHEDULE): clears its dates (NOT_SCHEDULED, OPERATION_LOCKED, the revisions);
-            - request (PRODUCTION_SCHEDULE): a move with conflicts, with a reason, waits for a supervisor (SchRequested) and
+            - request (PRODUCTION_SCHEDULE): a move with conflicts, with a reason, waits for a supervisor (SchRequested): its
+              approval is asked of the one approval model (kind WakScheduleChange; plans/Data-Model-Review.md M5), which
               notifies the organization's PRODUCTION_SUPERVISE holders (ProductionScheduleOverride; NO_CONFLICT);
-            - approve and refuse (PRODUCTION_SUPERVISE) a request by scheduleChangeId: approve applies it with the override
-              after the same rechecks at the revisions it was asked at (REVISION_CHANGED, CHANGE_DECIDED); refuse needs a
-              reason. Both mark the requests read.
+            - approve and refuse (PRODUCTION_SUPERVISE) a request by scheduleChangeId: decisions of its approval, not the
+              requester's unless the production policy allows self-approval (SELF_APPROVAL_DENIED); approve applies it with the
+              override after the same rechecks at the revisions it was asked at (REVISION_CHANGED, CHANGE_DECIDED) once the
+              approval is complete (WAITING while a rule asks more approvers); refuse needs a reason.
             Writes take an operationKey, and a retry answers the first result.</description>
         <in-parameters>
             <parameter name="workEffortId"><description>The operation</description></parameter>

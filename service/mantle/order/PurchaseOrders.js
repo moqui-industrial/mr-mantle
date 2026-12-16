@@ -27,7 +27,7 @@ const {find, one, rows, call, denied, access, ms} = lib
 const ORDER = "mantle.order.OrderHeader",
     PART = "mantle.order.OrderPart",
     ITEM = "mantle.order.OrderItem",
-    DECISION = "mantle.order.purchase.PurchaseApprovalDecision"
+    DECISION = "mantle.approval.ApprovalDecision"
 // the statuses a buyer edits a purchase order's lines and header in; a placed order changes through a revision (P9)
 const draftStatuses = ["OrderOpen"]
 const cancellableStatuses = ["OrderOpen", "OrderPlaced", "OrderProcessing", "OrderApproved", "OrderSent", "OrderHold"]
@@ -405,30 +405,14 @@ function clone(p) {
 
 // ===== the approval =====
 const gateOn = organizationPartyId => policy.effective(organizationPartyId).policy.approvalGateEnabled === "Y"
-// The approval decision current for an order: an approval at its revision.
-function currentDecision(orderId, revision) {
-    return (
-        rows(DECISION, {
-            sourceEntityName: ORDER,
-            sourceId: orderId,
-            sourceRevision: revision,
-            decisionEnumId: "PadApproved"
-        }).sort((a, b) => ms(b.decisionDate) - ms(a.decisionDate))[0] || null
-    )
-}
-// Whether the order's approval is complete at its revision (P4): every step its approval policy selects decided, or under
-// the no-policy rule an approval decision at the revision.
+// Whether the order's approval holds at its revision (P4; R14): its PasOrder approval of the buying organization approved at
+// the current revision, with every step the rules in force now select decided by approvals that have not expired.
 function approvalComplete(order) {
-    if (!currentDecision(order.orderId, revisionOf(order))) return false
     const part = rows(PART, {orderId: order.orderId}).find(isPurchasePart)
     if (!part) return true
-    const source = approvals().orderSource({
-        orderId: order.orderId,
-        part,
-        organizationPartyId: part.customerPartyId,
-        supplierPartyId: part.vendorPartyId
-    })
-    return approvals().progress(source).complete
+    return !!ec.resource
+        .script("component://mr-mantle/service/mantle/approval/Approvals.js")
+        .holds("PasOrder", order.orderId, part.customerPartyId).holds
 }
 // The warnings of an order's purchase parts that need a decision: a part whose buying organization's policy has the
 // approval gate on and no approval decision for the order's revision. No permission check: the SECA runs as any user.
@@ -647,39 +631,24 @@ function decide(p) {
     const refusal = approvals().refusalFor(source, state, ec.user.userId, partyId)
     if (refusal) denied(refusal[0], refusal[1])
     if (decision === "approve") supplierCheck(po.organizationPartyId, po.supplierPartyId)
-    const {row: policyRow} = policy.effective(po.organizationPartyId)
-    const step = state.current
-    const created = call("create#" + DECISION, {
-        sourceEntityName: ORDER,
-        sourceId: po.orderId,
-        sourceRevision: revision,
-        organizationPartyId: po.organizationPartyId,
-        decisionEnumId: decision === "approve" ? "PadApproved" : "PadRefused",
-        decisionDate: ec.user.nowTimestamp,
-        decidedByUserId: ec.user.userId,
-        decidedByPartyId: partyId,
-        reason,
-        purchasePolicyId: policyRow?.purchasePolicyId ?? null,
-        approvalPolicyId: step?.purchaseApprovalPolicyId || null,
-        stepSeqId: step ? String(step.sequenceNum) : null,
-        operationKey: operation?.operationKey || null
-    })
+    // the decision of the step waiting through the one approval model (its buying policy row beside it)
+    const decided = approvals().decideSource(source, decision, reason)
     const result = {
         orderId: po.orderId,
         orderRevision: revision,
-        purchaseApprovalDecisionId: created.purchaseApprovalDecisionId,
+        approvalDecisionId: decided.approvalDecisionId,
         creditHeld: false,
         pendingStepText: null
     }
     if (decision === "refuse") {
         // a refused revision leaves the order held for the buyer to change again; a placed order is rejected
         if (!revisionHold) call("mantle.order.OrderServices.reject#Order", {orderId: po.orderId})
-        approvals().clearNotices(source)
+        // the rejection cancels the lines, a revision of a still placed order that asks again: withdrawn
+        approvals().clearNotices(approvals().orderSource(po))
     } else {
         const after = approvals().progress(source)
-        if (!after.complete) {
-            result.pendingStepText = approvals().stepText(after, after.current)
-            approvals().notify(source, after)
+        if (!decided.complete) {
+            result.pendingStepText = after.current ? approvals().stepText(after, after.current) : null
         } else {
             // the budget of the lines with no request, at the order's revision (D10): Stop refuses, Warn warns
             approvals().reserveBudget(po, revision, p.budgetOverrideReason)
@@ -697,11 +666,10 @@ function decide(p) {
                 if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                 result.creditHeld = !!out.creditHeld
             }
-            approvals().clearNotices(source)
         }
     }
     result.statusId = one(ORDER, {orderId: po.orderId}).statusId
-    if (operation) lib.complete(operation, DECISION, created.purchaseApprovalDecisionId, result)
+    if (operation) lib.complete(operation, DECISION, decided.approvalDecisionId, result)
     return Object.assign(result, {alreadyApplied: false})
 }
 

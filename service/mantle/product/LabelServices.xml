@@ -6,7 +6,7 @@
             <parameter name="productIds" type="List" />
             <parameter name="items" type="List" />
             <parameter name="productIdTypeEnumId" type="String" />
-            <parameter name="productOtherIdentId" type="String" />
+            <parameter name="productIdentificationId" type="String" />
             <parameter name="organizationPartyId" type="String" />
             <parameter name="templateId" type="String" />
             <parameter name="symbology" type="String" />
@@ -52,7 +52,7 @@
             <parameter name="productIds" type="List" />
             <parameter name="items" type="List" />
             <parameter name="productIdTypeEnumId" type="String" />
-            <parameter name="productOtherIdentId" type="String" />
+            <parameter name="productIdentificationId" type="String" />
             <parameter name="organizationPartyId" type="String" />
             <parameter name="templateId" type="String" />
             <parameter name="symbology" type="String" />
@@ -98,7 +98,7 @@
             <parameter name="productIds" type="List" />
             <parameter name="items" type="List" />
             <parameter name="productIdTypeEnumId" type="String" />
-            <parameter name="productOtherIdentId" type="String" />
+            <parameter name="productIdentificationId" type="String" />
             <parameter name="organizationPartyId" type="String" />
             <parameter name="templateId" type="String" />
             <parameter name="symbology" type="String" />
@@ -144,7 +144,7 @@
             <parameter name="productIds" type="List" />
             <parameter name="items" type="List" />
             <parameter name="productIdTypeEnumId" type="String" />
-            <parameter name="productOtherIdentId" type="String" />
+            <parameter name="productIdentificationId" type="String" />
             <parameter name="organizationPartyId" type="String" />
             <parameter name="templateId" type="String" />
             <parameter name="symbology" type="String" />
@@ -190,7 +190,7 @@
             <parameter name="productIds" type="List" />
             <parameter name="items" type="List" />
             <parameter name="productIdTypeEnumId" type="String" />
-            <parameter name="productOtherIdentId" type="String" />
+            <parameter name="productIdentificationId" type="String" />
             <parameter name="organizationPartyId" type="String" />
             <parameter name="templateId" type="String" />
             <parameter name="symbology" type="String" />
@@ -236,7 +236,7 @@
             <parameter name="productIds" type="List" />
             <parameter name="items" type="List" />
             <parameter name="productIdTypeEnumId" type="String" />
-            <parameter name="productOtherIdentId" type="String" />
+            <parameter name="productIdentificationId" type="String" />
             <parameter name="organizationPartyId" type="String" />
             <parameter name="templateId" type="String" />
             <parameter name="symbology" type="String" />
@@ -282,7 +282,7 @@
             <parameter name="productIds" type="List" />
             <parameter name="items" type="List" />
             <parameter name="productIdTypeEnumId" type="String" />
-            <parameter name="productOtherIdentId" type="String" />
+            <parameter name="productIdentificationId" type="String" />
             <parameter name="organizationPartyId" type="String" />
             <parameter name="templateId" type="String" />
             <parameter name="symbology" type="String" />

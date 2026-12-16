@@ -64,7 +64,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="start" noun="InvoicePayment" authenticate="anonymous-all" allow-remote="false">
         <description>Pay what is due through the organization's invoice payment gateway
-            (PartyAcctgPreference.invoicePayGatewayConfigId): a card payment for the invoice (forInvoiceId) authorized
+            (AccountingPolicy.invoicePayGatewayConfigId): a card payment for the invoice (forInvoiceId) authorized
             through authorize#SinglePayment with the app's return address, captured when authorized. Needs confirm and an
             operationId; a retry answers the first result, and an attempt still pending is resumed, not paid twice.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>

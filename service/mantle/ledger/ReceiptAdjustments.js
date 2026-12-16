@@ -1,5 +1,5 @@
 // Opt-in dated delta for a changed receipt (impl-manufacturing P9, F31, F32), beside IssuanceAdjustments.js: with the asset
-// owner's PartyAcctgPreference.forwardReceiptRepostEnabled, repost#AssetReceipt leaves the posted history alone and posts one
+// owner's AccountingPolicy.forwardReceiptRepostEnabled, repost#AssetReceipt leaves the posted history alone and posts one
 // AcctgTrans dated now for what should be posted (quantityAccepted × acquireCost, debit the asset account, credit work in
 // process for a work-effort receipt, else the receipt account, or the transfer account of a transfer) less what was posted,
 // idempotent by its operation key. A receipt never posted, or one whose receivedDate moved, keeps the legacy path (unpost,
@@ -19,7 +19,7 @@ function repost(p) {
     const asset = lib.one("mantle.product.asset.Asset", {
         assetId: receipt.assetId
     })
-    if (!asset || lib.preference(receipt.organizationPartyId).forwardReceiptRepostEnabled !== "Y") return false
+    if (!asset || lib.accountingPolicy(receipt.organizationPartyId).forwardReceiptRepostEnabled !== "Y") return false
     const history = Array.from(
         lib
             .find(T, {

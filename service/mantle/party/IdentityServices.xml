@@ -203,8 +203,10 @@ along with this software (see the LICENSE.md file). If not, see
             lastName), an internal organization the caller administers, the relationship (relationshipTypeEnumId, PrtEmployee by
             default) and the grant proposal (bundleGroupIdList: registered bundles the app supplies, checked as the caller by
             the framework's check#GrantProposal; a privileged group or a group granting a sealed permission is refused), with an
-            optional message and expiry (expireDays, 7, at most 30). The token is mailed when the instance can send mail
-            (mailSent); otherwise linkPending says the caller shows the link once through reveal#InvitationLink. A pending
+            optional message and expiry (expireDays, 7, at most 30). When the instance can send mail its mail is queued on the
+            outbound ledger with the invitation (mailSent; deliveryId) and sent once it commits, the ledger trying it again and
+            keeping its outcome (plans/Data-Model-Review.md M7, 12 #41); otherwise linkPending says the caller shows the link
+            once through reveal#InvitationLink. A pending
             invitation of the address to the organization is refused (resend it); a retry with the same operationKey answers
             the invitation it made (retried). An existing person (the one chosen, or the owner of the address's account) who works for
             an organization the caller does not administer, or who has an account and works for no internal organization (a site
@@ -231,6 +233,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="invitationId"/>
             <parameter name="state"/>
             <parameter name="mailSent" type="Boolean"/>
+            <parameter name="deliveryId"/>
             <parameter name="linkPending" type="Boolean"/>
             <parameter name="expiresDate" type="Long"/>
             <parameter name="retried" type="Boolean"/>
@@ -275,6 +278,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="invitationId"/>
             <parameter name="revision"/>
             <parameter name="mailSent" type="Boolean"/>
+            <parameter name="deliveryId"/>
             <parameter name="linkPending" type="Boolean"/>
             <parameter name="expiresDate" type="Long"/>
         </out-parameters>
@@ -295,6 +299,23 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="revision"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Invitations.js').execute('revokeInvitation', context))</script></actions>
+    </service>
+    <service verb="build" noun="InvitationMessage" allow-remote="false">
+        <description>The outbound ledger's MdsrcUserInvitation build (plans/Data-Model-Review.md M7, 12 #41), at each attempt of an
+            invitation's mail: suppressed once the invitation is no longer pending or a later send replaced this one; else a new
+            token, its hash kept on the invitation, and the message with its link, which no stored message keeps.</description>
+        <in-parameters>
+            <parameter name="deliveryId" required="true"/>
+            <parameter name="eventKey"/>
+            <parameter name="recipientPartyId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="suppress"/>
+            <parameter name="toAddress"/>
+            <parameter name="storeMessage" type="Boolean"/>
+            <parameter name="bodyParameters" type="Map"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Invitations.js').execute('buildMessage', context))</script></actions>
     </service>
     <service verb="reveal" noun="InvitationLink" allow-remote="false">
         <description>The acceptance link of an invitation the instance could not mail (no mail server), once, to whoever sent or

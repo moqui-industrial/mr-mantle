@@ -6,6 +6,8 @@
 // vendor-custody facility stay the organization's; the output receipt issues them, holds the output for inspection, accepts
 // the service line once and writes the accrual once; the supplier's bill matches against the accepted quantity and writes the
 // price variance; a run reader without a buyer's permission sees no purchase price. The users are in spec-local groups.
+// a method is released by another METHOD_APPROVE holder than who wrote its draft (WakBomRelease, WakRoutingRelease)
+const methods = () => ec.resource.script("component://mr-mantle/test/work/MethodReleaseLib.js")
 const P = "mantle.work.ProductionServices.",
     S = "mantle.product.SupplyPlanningServices.",
     T = "mantle.shipment.WarehouseTaskServices.",
@@ -133,7 +135,11 @@ spec({
             organizationPartyId: org,
             filterDate: ec.user.nowTimestamp
         })
-        call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, receiptInvoiceSelfBilledOnly: "Y"})
+        call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+            organizationPartyId: org,
+            settings: {receiptInvoiceSelfBilledOnly: "Y"},
+            changeReason: "Spec switch"
+        })
         user("PSC_METHOD", ["METHOD_VIEW", "METHOD_EDIT", "METHOD_APPROVE", "METHOD_RESOURCES"])
         user("PSC_PLANNER", ["PRODUCTION_PLAN", "PRODUCTION_VIEW", "METHOD_VIEW", "SUPPLY_PLAN_RUN"])
         user("PSC_READER", ["PRODUCTION_VIEW"])
@@ -228,7 +234,7 @@ spec({
                 changeReason: "Spec"
             }).operationWorkEffortId
             const routing = call(R + "get#RoutingDetail", {workEffortId: routeId})
-            call(R + "release#RoutingDraft", {
+            methods().release(R + "release#RoutingDraft", {
                 workEffortId: routeId,
                 expectedRevision: routing.expectedRevision,
                 changeReason: "Spec"
@@ -248,7 +254,11 @@ spec({
                 changeReason: "S"
             })
             const detail = call(B + "get#BomDetail", {productBomId})
-            call(B + "release#BomDraft", {productBomId, expectedRevision: detail.expectedRevision, changeReason: "Spec"})
+            methods().release(B + "release#BomDraft", {
+                productBomId,
+                expectedRevision: detail.expectedRevision,
+                changeReason: "Spec"
+            })
         })
         login("john.doe")
         ec.artifactExecution.disableAuthz()

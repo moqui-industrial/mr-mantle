@@ -191,7 +191,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="record" noun="AwardDecision" allow-remote="false">
         <description>Internal to decide#AwardApproval, in its own transaction: the decision kept at the award's revision
-            (PurchaseApprovalDecision of the RFQ), the award refused, approved for placing or sent to its next step. Requires
+            (an ApprovalDecision of the RFQ's PasAward approval), the award refused, approved for placing or sent to its next step. Requires
             PURCHASE_APPROVE.</description>
         <in-parameters>
             <parameter name="requestId" required="true"/>

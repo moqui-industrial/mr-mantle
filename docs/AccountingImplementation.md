@@ -50,6 +50,18 @@ P4 and P5 use Mantle's existing services and extend them with parameters; the re
   done (an invoice in another currency with no rate does not post, so it is refused, `RATE_MISSING`). Drafts are
   edited through `create#Receivable`, `store#InvoiceDraft`, `store#InvoiceDraftItem` and `delete#InvoiceDraftItem`;
   `reverse#DraftInvoice` calls `reverse#Invoice`.
+- **Approval.** A book's approval is an approval of the one model (`mantle.approval`, M5): kind `AakInvoice` for a
+  receivable book, `AakPayable` for a payable one, of the invoice and the book's organization, bound to the draft's
+  fingerprint (`InvoiceApprovals.js`; the hook `InvoiceApprovalServices.answer#ApprovalKind`). The drafter and each user
+  who changed the draft are its `ApprovalContributor` rows, and none of them approves it unless `allowAccountingSelfApproval`
+  is `Y`, the decision then marked self-approved; a change of the draft voids the approval. Where the kind requires an
+  approval (the organization's rules, else the default step where `invoiceApprovalRequired` is `Y`) the finance
+  approver's decision goes through the engine's `request` and `decide`, so rules, a quorum and steps apply and the invoice
+  moves once every step is approved (`APPROVAL_WAITING` till then). The deciders are the hook's: the holders of the step's
+  permission who work for the organization, and an `ACCOUNTING_ALL_ORGANIZATIONS` holder or an administrator holding it
+  through a group.
+  Where none is required the workflow's check is the decision, recorded with `record`; R39's payer and an opening bill
+  (`AdsImport`) are recorded too.
 - **Reads.** `find#Receivables`, `get#ReceivableSummary` and `get#InvoiceFinanceDetail` read the stored
   `invoiceTotal` and `unpaidTotal`, and leave out parties another user keeps private.
 - **Print and send.** `get#InvoiceOutput` renders `template/account/Invoice.print.html.fancy` over
@@ -261,7 +273,7 @@ the invoice is applied after its delivery, as the caller's own posting, so with 
 
 **Receipt billing (D2).** `create#PurchaseShipmentInvoices` and `create#SalesShipmentInvoices` take `acceptedOnly`: a
 receipt's accepted quantity only, no leftover line and no charge or service line. With
-`PartyAcctgPreference.receiptInvoiceSelfBilledOnly` Y (off by default; a preference `store#Preferences` sets),
+`AccountingPolicy.receiptInvoiceSelfBilledOnly` Y (off by default; a preference `store#Preferences` sets),
 `ShipmentIncomingDeliveredCreateInvoices`
 bills a delivered receipt only for a supplier whose profile in effect is self-billing, and then with `acceptedOnly`;
 otherwise the bill comes from the supplier or the order. A receipt with nothing accepted leaves no empty bill. OrderProcureToPayBasicFlow asserts the SECA's bill with its
@@ -366,8 +378,9 @@ explicit account; on a bill its credit is approved, so a user without `INVOICE_A
 (`ADJUSTMENT_APPROVAL_REQUIRED`). A payment run takes a bill's discount the same way (below).
 
 **Payment runs.** `mantle.account.payment.PaymentRun` (organization, the bank account paid from, ACH or check, currency,
-due-through and pay dates, status `PrunDraft` → `PrunApproved` → `PrunExecuted`, or `PrunCancelled`; the approval's
-total, version and approver; the execution's operation key; the bank file) and `PaymentRunItem` (a bill, its supplier
+due-through and pay dates, status `PrunDraft` → `PrunApproved` → `PrunExecuted`, or `PrunCancelled`; the execution's
+operation key; the bank file; its approval is an `AakPaymentRun` approval of the one model at the version of its selection,
+its total in `PaymentRunApprovalFact`, its creator and changers its contributors) and `PaymentRunItem` (a bill, its supplier
 and the supplier's bank account, due and discount dates, open, discount and payment amounts, in the run or left out with
 a `PaymentRunExclusion` reason, and at execution its payment and `PaymentRunResult`). `mantle.account.PaymentRunServices`
 (logic in `account/PaymentRuns.js`):
@@ -378,8 +391,11 @@ a `PaymentRunExclusion` reason, and at execution its payment and `PaymentRunResu
   changing an item of an approved run sends it back to proposed.
 - `request#RunApproval` (`PAYABLE_EDIT`): the PaymentRunApproval notification to the organization's users holding
   `PAYMENT_RUN_APPROVE`. `approve#Run` (`PAYMENT_RUN_APPROVE`): the revision, no held bill, and not the run's creator
-  unless `allowAccountingSelfApproval`; it records the total and a version of the selection (bank, pay date, instrument,
-  each bill's supplier account and amounts) and marks the notifications read.
+  or one who changed its selection unless `allowAccountingSelfApproval`; it decides the run's approval through the engine at
+  the version of the selection (bank, pay date, instrument, each bill's supplier account and amounts) with the total, and
+  once every step of the organization's rules is approved marks the run approved and the notifications read (`waiting`
+  till then). A change of the selection or of a supplier's bank details voids the approval (`ApvVoided`, its
+  reason), and execution refuses a run whose approval no longer holds (`RUN_CHANGED`).
 - `execute#Run` (`PAYMENT_EDIT`, an operation key): a completed execution under the key is answered first from its
   `PostingOperation` (type `PaymentRunExecute`); another key is refused while the run's claim (`executeOperationKey`)
   holds it, and the same key resumes an execution that stopped. A pay date in the past is refused. `claim#RunExecution`
@@ -489,9 +505,12 @@ Neither checks the organization: their callers do. Nothing uses OrderBeingChange
   approves with `creditWarning`; an order with an open hold reason is refused, `ORDER_HOLD_OPEN`, which
   `check#OrderPreApprove` also warns of) and as the `OrderPreApproveCredit` SECA (`service/AccountingCredit.secas.xml`) on `check#OrderPreApprove`, adding its warning,
   which stops `autoApprove#Order`; `autoApprove#Order` passes `approving`, so only then is the hold placed.
-- `release#CreditHold` (`CREDIT_HOLD_RELEASE`; a reason; a part for an order held by part): a `CreditHoldDecision` with
-  the exposure and limit it was made on and until when it stands (a past expiry refused), then `release#OrderHold`; the
-  notifications are marked read, and an order back in Placed goes through `autoApprove#Order`.
+- `release#CreditHold` (`CREDIT_HOLD_RELEASE`; a reason; a part for an order held by part): an approval of the hold in
+  the one approval model (kind `AakCreditHold`, asked by the hold and decided by the caller at once; the order's enterer
+  and placer do not release it unless `allowAccountingSelfApproval`), its decision standing until `expireDate` (a past
+  expiry refused) and `CreditHoldRelease` keeping the exposure and limit it was made on; then `release#OrderHold`; the
+  notifications are marked read, and an order back in Placed goes through `autoApprove#Order`. The credit check passes
+  an order while a release of one of its holds still holds (`Approvals.js holds`).
 - `get#CustomerCreditStatus` (`CUSTOMER_CREDIT_VIEW`): the policy in effect and its history, the exposure by part, what is
   left, the open credit holds and the decisions.
 
@@ -581,7 +600,7 @@ sign, the last bucket from 4×periodDays+1 and no party role joins.
   failed; a kind posts each result in its own transaction, so `post#Run` locks only the run. Logic in
   `ledger/PeriodRuns.js`.
 - **Project cost.** `OtherAutoPostServices.post#WorkEffortCost` (logic in `ledger/ProjectCosts.js`), with
-  `PartyAcctgPreference.projectCostPostingEnabled` (off by default; `store#Preferences` sets it): the time of a
+  `AccountingPolicy.projectCostPostingEnabled` (off by default; `store#Preferences` sets it): the time of a
   project's work at the entry's cost rate (its vendor rate, else its RateAmount), debiting `GatProjectLaborCost` and
   crediting `GatLaborClearing`, with the project on the `AttWorkEffortCost` transaction. Each time entry's
   `PostingOperation` (`wec:` and its id) lists its transaction lines; what should be posted (the cost while the week is
@@ -656,7 +675,7 @@ first release has local sales tax and the US 1099 data.
   destination geos and an item's `taxableFlag`, and its results the rate version, base, rate, unrounded tax, rounding
   and exemption.
 - **Invoices.** `calculate#InvoiceSalesTax` writes a draft sales invoice's `ItemSalesTax` lines under the taxed items
-  through its store's gateway, else the organization's (`PartyAcctgPreference.taxGatewayConfigId`), each with its
+  through its store's gateway, else the organization's (`AccountingPolicy.taxGatewayConfigId`), each with its
   authority, rate version (`InvoiceItem.taxAuthorityRateId`), base (`taxableAmount`), rate (`taxPercentage`) and
   rounding (`taxRoundingAmount`), marked `taxCalculated`; the same results leave the lines as they are. It skips an invoice billed from orders,
   whose tax came with the order. `change#InvoiceState` runs it before a sales invoice is finalized or approved, so a
@@ -734,18 +753,20 @@ landed costs and repairs cost data. Every read checks Accounting's report read i
 ## Budgets (P15)
 
 `mantle.other.BudgetServices` and `BudgetReportServices`, with `other/Budgets.js`; the records are Mantle's `Budget`,
-`BudgetItem`, `BudgetRevision`, `BudgetRevisionImpact`, `BudgetReview` and `BudgetParty`, with `BudgetControlPolicy`,
+`BudgetItem`, `BudgetRevision`, `BudgetRevisionImpact` and `BudgetParty`, with `BudgetControlPolicy`,
 `BudgetCommitment` (`entity/other/BudgetAndTaxEntities.xml`). A budget's organization is its period's
 party (`TimePeriod.partyId`); its other parties are `BudgetParty` rows (`store#BudgetParty`, `BUDGET_EDIT`).
 
 - **States.** Draft, Approved, Closed and Cancelled (`StatusFlowTransition`). `create#Budget` makes a draft and records
   its creator; it and the item writers need `BUDGET_EDIT` in the budget's organization. `change#BudgetState` approves
-  (`BUDGET_APPROVE`; a self-approval is stamped on the review; not by the creator unless `allowAccountingSelfApproval`;
-  each account's sub periods must add up to its total), closes an approved budget or cancels a draft (`BUDGET_EDIT`,
+  (`BUDGET_APPROVE`; an approval of the one approval model, kind `AakBudget`, decided by a holder on the organization's
+  staff; not by any who wrote the draft, its creator and the editors of its amounts (`ApprovalContributor`), unless
+  `allowAccountingSelfApproval`, when the decision is marked self-approved; each account's sub periods must add up to its
+  total; while an organization's rule asks for more approvers the budget stays a draft), closes an approved budget or cancels a draft (`BUDGET_EDIT`,
   with a reason). The item writers (`store#BudgetItem`, `store#BudgetItemsSubPeriods`, `store#BudgetItemDetail`,
   `store#BudgetItemDetailsSubPeriods`) refuse a budget that is not a draft (`BUDGET_NOT_DRAFT`). The control and the
   BOSS lists read an approved budget as of its latest revision, never items written around `revise#Budget`.
-- **Revisions.** Approval is revision `000`: a `BudgetRevision`, a `BudgetReview` and a `BudgetRevisionImpact` holding
+- **Revisions.** Approval is revision `000`: a `BudgetRevision` and a `BudgetRevisionImpact` holding
   each item's amount. `revise#Budget` (`BUDGET_EDIT`) changes an approved budget's amounts (lines by item or by account
   and sub period, or the matrix form `glAccountId` with `amountMain` and `amountPer1`–`12`) as the next revision with its
   reason; `BudgetItem.amount` is audit-logged with the reason. `get#BudgetAmounts` and `run#BudgetVariance` read the
@@ -776,7 +797,8 @@ party (`TimePeriod.partyId`); its other parties are `BudgetParty` rows (`store#B
 - **Bills.** `change#InvoiceState`'s approval of a bill (so `approve#Payable` too) calls `convert#Commitment` with the
   bill after its posting: each debit line of the posting in effect converts its purchase order line's open commitment
   (`OrderItemBilling`; each commitment's open amount used once across the bill's lines) and becomes an actual
-  commitment, keyed by the bill's `approvedSourceVersion`; an account's lines are decided together, with the budgets
+  commitment, keyed by the bill's approved version (its draft's fingerprint, what its `AakPayable` approval is bound to);
+  an account's lines are decided together, with the budgets
   locked in order, and `budgetOverrideReason` passes a Stop. When the approval is undone (Approved to Received) or the
   bill cancelled, the revert SECAs call `reverse#InvoiceActuals`: its actuals are Reversed and the order commitments
   open again. `get#InvoiceFinanceDetail`'s `budgetRows` are the invoice's commitments (F75).
@@ -829,8 +851,9 @@ caller are scoped (F6), and answers `asOf` with `complete` and the reasons a fig
 
 ## Returns and order changes (P17)
 
-**Flags.** Two audit-logged `PartyAcctgPreference` fields (`entity/ledger/AccountAndConfigAndTransactionExtensions.xml`), off by default and set
-through `store#Preferences`, since Mantle's ReturnToResponse and OrderToCash flows assert the old behavior:
+**Flags.** Two dated switches, off by default: `AccountingPolicy.returnSettlementRequired`, set through `store#Preferences`,
+and `SalesPolicy.salesInvoiceFinalizedAtShip`, set with the Sales defaults (plans/Data-Model-Review.md R42), since Mantle's
+ReturnToResponse and OrderToCash flows assert the old behavior:
 - `returnSettlementRequired` (D11): `ReturnApprovedProcess` only creates the return shipment, `ShipmentDeliveredReturnReceive`
   and `ReturnReceivedProcess` stand aside, and responses come only from `settle#Return`. `ReturnServices.get#ReturnSettlementMode`
   answers whose return it is (the vendor of a customer return, the customer of a supplier return) and the flag.
@@ -915,7 +938,7 @@ Accounting's customer and supplier pages are the PASS Billing and Supplier apps 
   `start#InvoicePayment`, `get#PaymentResult`, `submit#SupplierBill` and `get#Submission`. Each is an operation in
   `forum/ForumSchema.js` and `script/PassRoutes.js`, served by `PassApi`, which takes the two token writes from a
   registered deployment without a session and a file for any operation with one.
-- **Invoice payment.** The organization's gateway is `PartyAcctgPreference.invoicePayGatewayConfigId` (one of its
+- **Invoice payment.** The organization's gateway is `AccountingPolicy.invoicePayGatewayConfigId` (one of its
   PaymentGatewayOrganization bindings; `store#Preferences`). `start#InvoicePayment` locks the invoice, answers a retried
   operation, resumes an attempt still pending, else creates a promised card payment for what is due
   (`forInvoiceId`) with its `PortalPaymentAttempt` (in its own transaction), then calls `authorize#SinglePayment` with
@@ -1006,8 +1029,10 @@ Every posting is in its organization's base currency, `PartyAcctgPreference.base
 single-currency refusal of P4 and P19 (D18) is gone. The logic is in `ledger/Currencies.js`.
 
 - **Rates.** `Currencies.rateOn(from, to, day)` is the rate in effect at the end of a calendar day in the user's zone:
-  the pair's own dated `UomConversion` (its float factor read as a decimal), else the inverse of the opposite pair's. A
-  document keeps the rate it posted at as exact decimal text with its date, source and target currency
+  the pair's own dated `UomConversion`, else the inverse of the opposite pair's (divided to 12 places, half up). Every
+  rate is a `number-rate` (`NUMERIC(28,12)`): the factor, a provider's proposal and a document's rate are decimals of 12
+  places end to end, `store#Rate` rounding what it is given half up. A document keeps the rate it posted at with its
+  date, source and target currency
   (`Invoice`/`Payment.exchangeRate`, `exchangeRateDate`, `exchangeRateSource`, `exchangeRateToUomId`; `documentRate`):
   the one already on it, else the rate of its book day, written once, so its adjustments and applications use it and a
   later rate change affects later documents only.
@@ -1046,7 +1071,7 @@ single-currency refusal of P4 and P19 (D18) is gone. The logic is in `ledger/Cur
   the aging total converted the same way; a payment in another currency is left out of the payment check, which is named
   incomplete. The close's missing-rate row (`PccMissingRates`) uses the kept or day rate.
 - **Provider rates (AC-16).** `refresh#Rates` calls the service an `ExchangeRateProvider` enumeration names
-  (`PartyAcctgPreference.rateProviderServiceName`, set through `store#Preferences`, which accepts only those
+  (`AccountingPolicy.rateProviderServiceName`, set through `store#Preferences`, which accepts only those
   enumerations' services; none by default). The shipped provider, `get#EcbRates`, reads the European Central Bank's
   daily euro reference rates (free, no key) or a copy of its file passed as `sourceText` (for a server without outbound
   access, and the specs); providers implement `define#RateProvider`. Each currency of the organization's invoices and
@@ -1082,7 +1107,7 @@ single-currency refusal of P4 and P19 (D18) is gone. The logic is in `ledger/Cur
 
 ## The posting guard flag
 
-`PartyAcctgPreference.postingGuardEnabled`, off by default, gates the posting guard and the invoice and payment
+`AccountingPolicy.postingGuardEnabled`, off by default, gates the posting guard and the invoice and payment
 `MAPPING_MISSING` refusal. Mantle's OrderToCash, ProcureToPay, ReturnToResponse, InvoicePaymentMisc and Payroll
 flow specs need them off: they post with the demo account assignments, and some of their postings go to the error
 journal. The other P4–P5 controls hold whatever it says. BOSS's demo organization turns it on.

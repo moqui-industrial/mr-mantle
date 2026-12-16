@@ -2,8 +2,9 @@
 // Milestones due, §14 the project estimate, §15 Milestone approval and Milestone billing share; impl-projects.md P8b): the order line a
 // project fulfils (mantle.work.ProjectServices.link#ProjectOrderItem), the estimate sent for approval (get#ProjectEstimate,
 // send#EstimateForApproval: a file of the Estimate milestone and its gate's request) and its approval moving the project and its order
-// on, milestone gates (store#MilestoneGate, request#, approve#, refuse#MilestoneApproval; update#Milestone refusing a gated milestone
-// not approved), billing shares (store#MilestoneShare, get#MilestoneBilling), what is due (get#UnbilledSummary's milestones), a share on
+// on, milestone gates (store#MilestoneGate, request#, approve#, refuse#MilestoneApproval: an approval of the one model, kind WakMilestone,
+// with its MilestoneApprovalFact; never decided by the one who asked, a manager recording the approver's decision for them;
+// update#Milestone refusing a gated milestone whose approval does not hold), billing shares (store#MilestoneShare, get#MilestoneBilling), what is due (get#UnbilledSummary's milestones), a share on
 // a client invoice (mantle.account.InvoiceServices.create#MilestoneInvoiceItems: WorkEffortBilling, OrderItemBilling) with approved time
 // on the same invoice, a removed line and a cancelled invoice making the shares due again, and the project's money
 // (get#ProjectMoneySummary). New spec, no Groovy original.
@@ -146,35 +147,49 @@ feature("the estimate sent for approval: the Estimate milestone made with a gate
         const out = call(`${PROJECT}.send#EstimateForApproval`, { workEffortId: "TMS", depth: 2, comments: "The estimate for May" })
         made.estimateId = out.milestoneId
         const content = one("mantle.work.effort.WorkEffortContent", { workEffortContentId: out.workEffortContentId })
-        const approval = one("mantle.work.effort.WorkEffortApproval", { workEffortApprovalId: out.workEffortApprovalId })
+        const approval = one("mantle.approval.Approval", { approvalId: out.approvalId })
+        const fact = one("mantle.work.effort.MilestoneApprovalFact", { approvalId: out.approvalId })
         const access = call(`${PROJECT}.get#MilestoneApprovalAccess`, { workEffortId: made.estimateId })
-        return { out, content, text: content ? ec.resource.getLocationReference(content.contentLocation).getText() : "", approval, access,
+        return { out, content, text: content ? ec.resource.getLocationReference(content.contentLocation).getText() : "", approval, fact, access,
             profile: one("mantle.work.effort.ProjectProfile", { workEffortId: "TMS" }),
             order: one("mantle.order.OrderHeader", { orderId: made.orderId }) }
     },
-    then({ out, content, text, approval, access, profile, order }) {
+    then({ out, content, text, approval, fact, access, profile, order }) {
         made.estimateId == "TMS-MS-1"
         profile.estimateMilestoneId == made.estimateId
         content.contentTypeEnumId == "WectEstimate" && content.workEffortId == made.estimateId
         text.includes("Mockups") && text.includes("Milestone Walk Client")
-        approval.statusId == "WeaRequested" && approval.approverPartyId == CONTACT && approval.workEffortContentId == out.workEffortContentId
-        approval.requestComments == "The estimate for May"
+        approval.statusId == "ApvPending" && approval.approvalKindEnumId == "WakMilestone" && approval.recordId == made.estimateId
+        fact.approverPartyId == CONTACT && fact.workEffortContentId == out.workEffortContentId
+        approval.justification == "The estimate for May"
         access.gate.required == true && access.gate.awaiting == true && access.gate.approverName == "Mila Walker"
         order.statusId == "OrderProposed"
     },
 })
 
-feature("joe may not decide the estimate; john.doe records the client's approval: the Estimate reached, the project Approved, the order Approved", {
+feature("joe may not decide the estimate; john.doe, who sent it, may not record the client's answer; joe as a milestone approver records it: the Estimate reached, the project Approved, the order Approved", {
     when() {
         const joeDecides = as("joe.developer", () => errorOf(`${PROJECT}.approve#MilestoneApproval`, { workEffortId: made.estimateId }))
-        const out = call(`${PROJECT}.approve#MilestoneApproval`, { workEffortId: made.estimateId, comments: "Approved by phone" })
-        return { joeDecides, out, approval: one("mantle.work.effort.WorkEffortApproval", { workEffortApprovalId: out.workEffortApprovalId }),
+        // the one who asked does not enter the approver's answer to it (M5: a second person)
+        const johnRecords = errorOf(`${PROJECT}.approve#MilestoneApproval`, { workEffortId: made.estimateId, comments: "Approved by phone" })
+        // joe, given MILESTONE_APPROVE for this, records the client's approval
+        call("create#moqui.security.UserGroup", { userGroupId: "TMS_MILESTONE_RECORDER", description: "Milestone walk recorder" })
+        call("create#moqui.security.UserGroupPermission", { userGroupId: "TMS_MILESTONE_RECORDER", userPermissionId: "MILESTONE_APPROVE", fromDate: "2000-01-01 00:00:00" })
+        call("create#moqui.security.UserGroupMember", { userGroupMemberId: "TMS_MILESTONE_RECORDER_JD", userGroupId: "TMS_MILESTONE_RECORDER", userId: "ORG_ZIZI_JD", fromDate: "2000-01-01 00:00:00" })
+        let out
+        try { out = as("joe.developer", () => call(`${PROJECT}.approve#MilestoneApproval`, { workEffortId: made.estimateId, comments: "Approved by phone" })) }
+        finally { call("delete#moqui.security.UserGroupMember", { userGroupMemberId: "TMS_MILESTONE_RECORDER_JD" }) }
+        return { joeDecides, johnRecords, out, approval: one("mantle.approval.Approval", { approvalId: out.approvalId }),
+            decision: one("mantle.approval.ApprovalDecision", { approvalId: out.approvalId }),
             estimate: statusOf(made.estimateId), project: statusOf("TMS"), order: one("mantle.order.OrderHeader", { orderId: made.orderId }) }
     },
-    then({ joeDecides, out, approval, estimate, project, order }) {
+    then({ joeDecides, johnRecords, out, approval, decision, estimate, project, order }) {
         joeDecides.includes("Only the approver")
-        approval.statusId == "WeaApproved" && approval.recordedFor == "Y" && approval.decidedByUserId == "EX_JOHN_DOE"
-        approval.decisionComments == "Approved by phone"
+        johnRecords.includes("may not record the answer to your own request")
+        // the client's decision, recorded for them by joe: the contact's party decides, joe is its recorder
+        approval.statusId == "ApvApproved"
+        decision.decidedByPartyId == CONTACT && decision.decidedByUserId == null && decision.recordedByUserId == "ORG_ZIZI_JD"
+        decision.reason == "Approved by phone"
         estimate == "WeComplete"
         out.projectMoved == true && project == "WeApproved"
         order.statusId == "OrderApproved"
@@ -207,25 +222,57 @@ feature("Design's gate: the ClientManager approves; reaching it before approval 
     when() {
         call(`${PROJECT}.store#MilestoneGate`, { workEffortId: made.msDesign, approvalRequired: "Y", approverPartyId: CONTACT })
         const reachEarly = errorOf(`${PROJECT}.update#Milestone`, { workEffortId: made.msDesign, statusId: "WeComplete" })
-        const first = as("joe.developer", () => call(`${PROJECT}.request#MilestoneApproval`, { workEffortId: made.msDesign, comments: "Designs are in the drive" }).workEffortApprovalId)
+        const first = as("joe.developer", () => call(`${PROJECT}.request#MilestoneApproval`, { workEffortId: made.msDesign, comments: "Designs are in the drive" }).approvalId)
         call(`${PROJECT}.refuse#MilestoneApproval`, { workEffortId: made.msDesign, reason: "The mobile mockups are missing" })
-        const refused = one("mantle.work.effort.WorkEffortApproval", { workEffortApprovalId: first })
+        const refused = one("mantle.approval.Approval", { approvalId: first })
+        const refusal = one("mantle.approval.ApprovalDecision", { approvalId: first })
         const afterRefusal = statusOf(made.msDesign)
-        const notice = one("moqui.security.user.NotificationMessage", { topic: "MilestoneDecision", recordId: first })
-        call(`${PROJECT}.request#MilestoneApproval`, { workEffortId: made.msDesign })
+        const notice = one("moqui.security.user.NotificationMessage", { topic: "MilestoneDecision", recordId: made.msDesign })
+        as("joe.developer", () => call(`${PROJECT}.request#MilestoneApproval`, { workEffortId: made.msDesign }))
         const notDue = shareOf(made.msDesign)
         call(`${PROJECT}.approve#MilestoneApproval`, { workEffortId: made.msDesign })
-        return { reachEarly, refused, afterRefusal, notice, notDue, reached: one("mantle.work.effort.WorkEffort", { workEffortId: made.msDesign }),
+        return { reachEarly, refused, refusal, afterRefusal, notice, notDue, reached: one("mantle.work.effort.WorkEffort", { workEffortId: made.msDesign }),
             share: shareOf(made.msDesign) }
     },
-    then({ reachEarly, refused, afterRefusal, notice, notDue, reached, share }) {
+    then({ reachEarly, refused, refusal, afterRefusal, notice, notDue, reached, share }) {
         reachEarly.includes("needs approval before it is reached")
-        refused.statusId == "WeaRefused" && refused.decisionComments == "The mobile mockups are missing"
+        refused.statusId == "ApvRefused" && refusal.reason == "The mobile mockups are missing" && refusal.decidedByPartyId == CONTACT
         afterRefusal == "WeInProgress"
         notice != null
         notDue.awaiting == true && notDue.due == false
         reached.statusId == "WeComplete" && reached.actualCompletionDate != null
         share.due == true && share.approved == true
+    },
+})
+
+feature("Acceptance's gate: john may not approve his own request; a gate given to another approver withdraws it; the client's approval recorded by john reaches it, and once the gate names another approver it is not reached again unasked", {
+    when() {
+        const id = call(`${PROJECT}.create#Milestone`, { rootWorkEffortId: "TMS", workEffortName: "Acceptance", statusId: "WeInProgress",
+            estimatedCompletionDate: at(6, 15, 17) }).workEffortId
+        call(`${PROJECT}.store#MilestoneGate`, { workEffortId: id, approvalRequired: "Y", approverPartyId: "EX_JOHN_DOE" })
+        const own = call(`${PROJECT}.request#MilestoneApproval`, { workEffortId: id }).approvalId
+        const selfRefused = errorOf(`${PROJECT}.approve#MilestoneApproval`, { workEffortId: id })
+        call(`${PROJECT}.store#MilestoneGate`, { workEffortId: id, approvalRequired: "Y", approverPartyId: CONTACT })
+        const withdrawn = one("mantle.approval.Approval", { approvalId: own })
+        const asked = as("joe.developer", () => call(`${PROJECT}.request#MilestoneApproval`, { workEffortId: id }).approvalId)
+        call(`${PROJECT}.approve#MilestoneApproval`, { workEffortId: id })
+        const reached = statusOf(id)
+        const decision = one("mantle.approval.ApprovalDecision", { approvalId: asked })
+        // opened again and given to another approver: the client's approval no longer holds at the action
+        call(`${PROJECT}.update#Milestone`, { workEffortId: id, statusId: "WeInProgress" })
+        call(`${PROJECT}.store#MilestoneGate`, { workEffortId: id, approvalRequired: "Y", approverPartyId: "EX_JOHN_DOE" })
+        const reachAgain = errorOf(`${PROJECT}.update#Milestone`, { workEffortId: id, statusId: "WeComplete" })
+        const gate = call(`${PROJECT}.get#MilestoneApprovalAccess`, { workEffortId: id }).gate
+        errorOf(`${PROJECT}.update#Milestone`, { workEffortId: id, statusId: "WeCancelled" })
+        return { selfRefused, withdrawn, reached, decision, reachAgain, gate }
+    },
+    then({ selfRefused, withdrawn, reached, decision, reachAgain, gate }) {
+        selfRefused.includes("may not decide your own request")
+        withdrawn.statusId == "ApvSuperseded" && withdrawn.closeReason == "The gate was given to another approver"
+        reached == "WeComplete"
+        decision.decidedByPartyId == CONTACT && decision.recordedByUserId == "EX_JOHN_DOE"
+        reachAgain.includes("needs approval before it is reached")
+        gate.approved == false && gate.approval.statusId == "ApvApproved"
     },
 })
 

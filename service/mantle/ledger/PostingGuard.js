@@ -3,6 +3,8 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Acco
 const T = "mantle.ledger.transaction.AcctgTrans",
     E = "mantle.ledger.transaction.AcctgTransEntry"
 const {find, one, rows, map, ms, active, preference, hash} = lib
+// the organization's posting guard and required dimensions (AccountingPolicy in effect now, R42)
+const switchesOf = organizationPartyId => lib.accountingPolicy(organizationPartyId)
 const A = "mantle.account.payment.PaymentApplication"
 // A source's cash or document posting, and the postings of an application, by AcctgTrans type.
 const cashTypes = ["AttPayment", "AttDisbursement", "AttReceipt", "AttIncomingPayment", "AttOutgoingPayment"]
@@ -147,7 +149,7 @@ function cashFindings(paymentId, {at = null, invoiceId = null} = {}) {
         if (!pref.organizationPartyId) return []
         const tx = {organizationPartyId, transactionDate, invoiceId, acctgTransId: null}
         return [
-            ...(pref.postingGuardEnabled === "Y" ? fiscal(organizationPartyId, transactionDate, false, [], day).findings : []),
+            ...(switchesOf(organizationPartyId).postingGuardEnabled === "Y" ? fiscal(organizationPartyId, transactionDate, false, [], day).findings : []),
             ...postingLocks(tx, scopes(tx, []), false, day).findings
         ]
     })
@@ -235,12 +237,14 @@ function closingInProgress(tx, closingTimePeriodId) {
         closedByUserId: ec.user.userId
     }).one()
 }
-function validate(p, lock = false) {
+// switches: the organization's AccountingPolicy switches when the caller has read them (check), so a posting reads them once
+function validate(p, lock = false, known = null) {
     const tx = (lock ? find(T, {acctgTransId: p.acctgTransId}).forUpdate(true) : find(T, {acctgTransId: p.acctgTransId})).one()
     if (!tx) throw new Error("Accounting transaction is not available")
     const lines = Array.from(find(E, {acctgTransId: tx.acctgTransId}).orderBy("acctgTransEntrySeqId").list())
     const pref = preference(tx.organizationPartyId),
-        enabled = pref.postingGuardEnabled === "Y"
+        switches = (known?.policyOrganizationPartyId && known) || switchesOf(tx.organizationPartyId),
+        enabled = switches.postingGuardEnabled === "Y"
     if (lock && enabled) {
         const ids = [...new Set(lines.map(r => r.glAccountId).filter(Boolean))].sort()
         if (ids.length) {
@@ -337,7 +341,7 @@ function validate(p, lock = false) {
             const assignment = lib.accountAssignment(tx.organizationPartyId, account.glAccountId, tx.transactionDate)
             if (!assignment || !active(assignment, tx.transactionDate))
                 fail("ACCOUNT_INACTIVE", "Account " + account.glAccountId + " is not active for this organization and date")
-            if (pref.requiredLedgerDimensionsEnabled === "Y" && assignment) {
+            if (switches.requiredLedgerDimensionsEnabled === "Y" && assignment) {
                 for (const [field, required] of [
                     ["facilityId", "facilityRequired"],
                     ["costCenterId", "costCenterRequired"]
@@ -369,7 +373,10 @@ function validate(p, lock = false) {
                 accountingLockId: r.accountingLockId
             }).map(map)
         })),
-        preferences: lib.pick(map(pref), ["postingGuardEnabled", "requiredLedgerDimensionsEnabled", "baseCurrencyUomId"]),
+        preferences: Object.assign(
+            lib.pick(map(pref), ["baseCurrencyUomId"]),
+            lib.pick(switches, ["postingGuardEnabled", "requiredLedgerDimensionsEnabled"])
+        ),
         accounts: lines.map(r => ({
             account: map(
                 one("mantle.ledger.account.GlAccount", {
@@ -491,7 +498,8 @@ function check(p) {
     if (!initial) throw new Error("Accounting transaction is not available")
     const pref = preference(initial.organizationPartyId)
     if (!p.verifyOnly) checkSourceDay(initial)
-    const adopted = pref.postingGuardEnabled === "Y"
+    const switches = switchesOf(initial.organizationPartyId)
+    const adopted = switches.postingGuardEnabled === "Y"
     if (!p.verifyOnly && !adopted) {
         captureSourceDay(initial)
         // the guard off checks nothing else, but a posting lock still holds (SEC-BOS-122)
@@ -504,7 +512,7 @@ function check(p) {
         return {handled: false, valid: true, findings: []}
     }
     if (!p.verifyOnly) find("mantle.party.Party", {partyId: initial.organizationPartyId}).forNoKeyUpdate(true).one()
-    const out = validate(p, !p.verifyOnly)
+    const out = validate(p, !p.verifyOnly, switches)
     if (out.findings.some(r => r.code === "ORGANIZATION")) throw new Error("Posting organization is not available")
     if (!p.verifyOnly && out.enabled && out.valid) {
         // A manual posting or a reversal needs GL posting authority unless its caller says it is reviewed: Mantle's
@@ -599,7 +607,7 @@ function requirePersonOrganization(acctgTransId) {
 }
 function completed(acctgTransId) {
     const tx = one(T, {acctgTransId})
-    if (!tx || preference(tx.organizationPartyId).postingGuardEnabled !== "Y" || tx.isPosted !== "Y") return
+    if (!tx || switchesOf(tx.organizationPartyId).postingGuardEnabled !== "Y" || tx.isPosted !== "Y") return
     const operationKey = "lp:" + hash(acctgTransId).slice(0, 37),
         entity = "mantle.ledger.transaction.PostingOperation"
     if (!one(entity, {operationKey}))

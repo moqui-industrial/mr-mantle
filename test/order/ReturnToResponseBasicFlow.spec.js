@@ -128,14 +128,15 @@ feature("receive Return Shipment", {
         call("mantle.shipment.ShipmentServices.receive#ShipmentProduct",
                 { shipmentId: returnShipmentId, productId: 'DEMO_3_1', statusId: 'AstOnHold', quantityAccepted: 2.0 })
 
-        // its own credit is approved by the return, where the vendor's bills need an approver too
-        const requireApproval = invoiceApprovalRequired => ec.entity.find("mantle.ledger.config.PartyAcctgPreference")
-            .condition("organizationPartyId", "in", ["ORG_ZIZI_CORP", "ORG_ZIZI_RETAIL"]).updateAll({ invoiceApprovalRequired })
-        requireApproval("Y")
+        // where the vendor's bills need an approver, its own credit is approved by the responder as any bill is: one allowed to
+        // approve what they drafted (M5; a drafter who may not is refused, PaymentBillApproval)
+        const requireApproval = (invoiceApprovalRequired, allowAccountingSelfApproval) => ec.entity.find("mantle.ledger.config.PartyAcctgPreference")
+            .condition("organizationPartyId", "in", ["ORG_ZIZI_CORP", "ORG_ZIZI_RETAIL"]).updateAll({ invoiceApprovalRequired, allowAccountingSelfApproval })
+        requireApproval("Y", "Y")
         try {
             call("mantle.shipment.ShipmentServices.deliver#Shipment", { shipmentId: returnShipmentId })
         } finally {
-            requireApproval(null)
+            requireApproval(null, null)
         }
 
         const dataCheckErrors = check(`<entity-facade-xml>
@@ -234,8 +235,7 @@ feature("validate Return Credit Memo Invoice", {
         const dataCheckErrors = check(`<entity-facade-xml>
             <invoices invoiceId="55700" fromPartyId="CustJqp" toPartyId="ORG_ZIZI_RETAIL" unpaidTotal="14" invoiceDate="${effectiveTime}"
                     currencyUomId="USD" statusId="InvoiceFinalized" invoiceTypeEnumId="InvoiceReturn" invoiceTotal="37.07" appliedPaymentsTotal="23.07">
-                <organizations organizationPartyId="ORG_ZIZI_RETAIL" direction="payable" statusId="InvoiceApproved" acctgTransResultEnumId="AtrSuccess"
-                        approvedByUserId="EX_JOHN_DOE" isSelfApproved="Y"/>
+                <organizations organizationPartyId="ORG_ZIZI_RETAIL" direction="payable" statusId="InvoiceApproved" acctgTransResultEnumId="AtrSuccess"/>
                 <paymentApplications paymentApplicationId="55700" paymentId="55700" amountApplied="23.07" appliedDate="${effectiveTime}" acctgTransResultEnumId="AtrSuccess"/>
                 <items invoiceItemSeqId="01" amount="7.77" quantity="2" productId="DEMO_3_1" description="Demo Product Three-One" itemTypeEnumId="ItemProduct"/>
                 <items invoiceItemSeqId="02" amount="-2.46" quantity="1" description="Discount why? Because we love you." itemTypeEnumId="ItemDiscount"/>

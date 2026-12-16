@@ -462,18 +462,22 @@ feature("the reporting job keeps each campaign's accepted sends and qualified le
                 createdDate: ago(8)
             })
         )
+        const before = row("mantle.marketing.campaign.MarketingCampaign", {marketingCampaignId: ids.child})
         const out = system(() => run(R + "run#MarketingAggregation", {}))
-        const child = row("mantle.marketing.campaign.MarketingCampaign", {marketingCampaignId: ids.child})
+        // the summary is the campaign's companion (MarketingCampaignSummary, D4): a refresh leaves the campaign row as it was
+        const child = row("mantle.marketing.campaign.MarketingCampaignSummary", {marketingCampaignId: ids.child})
+        const after = row("mantle.marketing.campaign.MarketingCampaign", {marketingCampaignId: ids.child})
         const performance = as(
             users.analyst,
             R + "get#CampaignPerformance",
             Object.assign({marketingCampaignId: ids.child}, period)
         )
-        return {out, child, performance: (performance.campaignRows || [])[0] || {}}
+        return {out, child, unchanged: Number(before.lastUpdatedStamp) == Number(after.lastUpdatedStamp), performance: (performance.campaignRows || [])[0] || {}}
     },
-    then({out, child, performance}) {
+    then({out, child, unchanged, performance}) {
         out.failedCount == 0 && out.summarizedCount >= 3
-        child.numSent == 2 && child.qualifiedLeadCount == 1 && child.summaryDate != null
+        child.sentCount == 2 && child.qualifiedLeadCount == 1 && child.summaryDate != null
+        unchanged == true
         performance.numSent == 2 && performance.qualifiedLeadCount == 1
     }
 })

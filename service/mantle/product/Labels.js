@@ -34,14 +34,14 @@ function normalize(p) {
               .map(productId => ({
                   productId,
                   productIdTypeEnumId: p.productIdTypeEnumId,
-                  productOtherIdentId: p.productOtherIdentId,
+                  productIdentificationId: p.productIdentificationId,
                   copies: p.copies ?? 1
               }))
     if (!raw.length || raw.length > 200) throw new Error("Select between 1 and 200 products")
     const items = raw.map(r => ({
         productId: r.productId,
         productIdTypeEnumId: r.productIdTypeEnumId || null,
-        productOtherIdentId: r.productOtherIdentId || null,
+        productIdentificationId: r.productIdentificationId || null,
         copies: Number(r.copies ?? p.copies ?? 1)
     }))
     if (
@@ -71,11 +71,12 @@ function calculate(request) {
         const item = request.items[i]
         try {
             const product = policy().product(item.productId, s),
-                available = rows("mantle.product.ProductIdentification", {productId: item.productId}).sort((a, b) =>
-                    String(a.productIdTypeEnumId).localeCompare(String(b.productIdTypeEnumId))
-                ),
-                source = item.productOtherIdentId
-                    ? one("mantle.product.ProductOtherIdentification", {productOtherIdentId: item.productOtherIdentId})
+                // the product's own identifiers (isOther empty); an other one only when the item names it (K2)
+                available = rows("mantle.product.ProductIdentification", {productId: item.productId})
+                    .filter(r => r.isOther !== "Y")
+                    .sort((a, b) => String(a.productIdTypeEnumId).localeCompare(String(b.productIdTypeEnumId))),
+                source = item.productIdentificationId
+                    ? one("mantle.product.ProductIdentification", {productIdentificationId: item.productIdentificationId})
                     : item.productIdTypeEnumId
                       ? available.find(r => r.productIdTypeEnumId === item.productIdTypeEnumId)
                       : available.find(r => r.productIdTypeEnumId === "PidtGtin") ||

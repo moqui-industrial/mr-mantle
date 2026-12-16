@@ -546,7 +546,7 @@ feature("a receivables clerk writes off a residual up to the organization's writ
     when() {
         const h = helper()
         const a = h.invoice(f, "10")
-        h.call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: f.org, writeOffToleranceAmount: "4"})
+        h.call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: f.org, settings: {writeOffToleranceAmount: "4"}, changeReason: "Spec switch"})
         login(f.users.ar)
         const writeOff = amount =>
             refusal(() => h.review(f, [], [{invoiceId: a, itemTypeEnumId: "ItemWriteOff", amount, glAccountId: "550000000", reason: "Residual"}]))
@@ -556,12 +556,60 @@ feature("a receivables clerk writes off a residual up to the organization's writ
         const split = refusal(() => h.review(f, [], ["3", "3"].map(amount => ({invoiceId: a, itemTypeEnumId: "ItemWriteOff", amount,
             glAccountId: "550000000", reason: "Residual"}))))
         login("john.doe")
-        h.call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: f.org, writeOffToleranceAmount: null})
+        h.call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: f.org, settings: {writeOffToleranceAmount: null}, changeReason: "Spec switch"})
         return {within, above, split}
     },
     then({within, above, split}) {
         split.includes("ADJUSTMENT_APPROVAL_REQUIRED")
         !within.includes("ADJUSTMENT_APPROVAL_REQUIRED")
         above.includes("ADJUSTMENT_APPROVAL_REQUIRED")
+    }
+})
+// SEC-BOS-127: a write-off's maker, an invoice approver, is its approver: where the organization approves its invoices, and under
+// its two-step rule too, the maker's approval is recorded as the decision (self-approved) and the write-off settles in the
+// confirm, waiting for no one
+feature("a write-off is approved by its maker where the organization approves its invoices, under its two-step rule too", {
+    when() {
+        const h = helper()
+        login("john.doe")
+        h.call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: f.org, invoiceApprovalRequired: "Y"})
+        const maker = arApprover()
+        const writeOff = () => {
+            const target = h.invoice(f, "40")
+            login(maker)
+            const applied = h.confirm(
+                h.review(f, [], [{invoiceId: target, itemTypeEnumId: "ItemWriteOff", amount: "10", glAccountId: "550000000", reason: "Residual"}])
+            )
+            login("john.doe")
+            const creditId = applied.adjustmentInvoiceIds[0]
+            const approvals = h.lib.rows("mantle.approval.Approval", {approvalKindEnumId: "AakInvoice", recordId: creditId})
+            const decisions = approvals.flatMap(row => h.lib.rows("mantle.approval.ApprovalDecision", {approvalId: row.approvalId}))
+            return {
+                status: h.lib.one("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: f.org, invoiceId: creditId}).statusId,
+                approvals: approvals.map(row => row.statusId),
+                decisions: decisions.map(row => [row.decidedByUserId === maker, row.isSelfApproved, row.decisionSourceEnumId])
+            }
+        }
+        const policyIds = []
+        try {
+            const required = writeOff()
+            for (const [sequenceNum, quorum] of [[1, 2], [2, 1]])
+                policyIds.push(h.call("create#mantle.approval.ApprovalPolicy", {organizationPartyId: f.org, approvalKindEnumId: "AakInvoice",
+                    sequenceNum, approverRoleEnumId: "AprPermission", quorum, separateApprover: "Y", fromDate: "2000-01-01 00:00:00"})
+                    .approvalPolicyId)
+            const ruled = writeOff()
+            return {required, ruled}
+        } finally {
+            login("john.doe")
+            for (const approvalPolicyId of policyIds)
+                h.call("update#mantle.approval.ApprovalPolicy", {approvalPolicyId, thruDate: ec.user.nowTimestamp})
+            h.call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: f.org, invoiceApprovalRequired: "N"})
+        }
+    },
+    then({required, ruled}) {
+        required.status == "InvoicePmtRecvd" && required.approvals.join() == "ApvApproved"
+        required.decisions.length == 1 && required.decisions[0].join() == "true,Y,AdsPerson"
+        ruled.status == "InvoicePmtRecvd" && ruled.approvals.join() == "ApvApproved"
+        ruled.decisions.length == 1 && ruled.decisions[0].join() == "true,Y,AdsPerson"
     }
 })

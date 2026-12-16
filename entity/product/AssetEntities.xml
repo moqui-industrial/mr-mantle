@@ -82,6 +82,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="description" type="text-medium"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <field name="usefulLifeYears" type="number-integer" enable-audit-log="true"/>
         <field name="salvagePercent" type="number-decimal" enable-audit-log="true">
             <description>The residual value as a percent of the acquire cost</description></field>
@@ -831,12 +833,19 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="AssetIdentification" package="mantle.product.asset" cache="never">
-        <field name="assetId" type="id" is-pk="true"/>
-        <field name="identificationTypeEnumId" type="id" is-pk="true"/>
+        <description>An identifier of an asset, a row for each: a second tag of one type (a fleet number, a regulator's
+            number) is another row (plans/Data-Model-Review.md K2, 12 #1). The maintenance import keeps one source key
+            (AitMntSourceKey) per asset itself.</description>
+        <field name="assetIdentificationId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.product.asset.AssetIdentification')"/>
+        <field name="assetId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="identificationTypeEnumId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="idValue" type="text-medium"/>
         <relationship type="one" related="mantle.product.asset.Asset"/>
         <relationship type="one" title="AssetIdentificationType" related="moqui.basic.Enumeration">
             <key-map field-name="identificationTypeEnumId"/></relationship>
+        <index name="ASSET_ID_TYPE"><index-field name="assetId"/><index-field name="identificationTypeEnumId"/></index>
+        <index name="ASSET_ID_VALUE"><index-field name="idValue"/></index>
         <seed-data>
             <!-- Asset Identification Type -->
             <moqui.basic.EnumerationType description="Asset Identification Type" enumTypeId="AssetIdentificationType"/>

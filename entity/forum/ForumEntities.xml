@@ -143,12 +143,21 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" related="mantle.party.Party"/>
   </entity>
 
+  <!-- A member's forum settings of one scope (the site, _SITE_; a category; a topic), two groups on one row
+    (plans/data-model-review/Marketing-Public.md §2, decision R11): what the member watches (watchLevel) and how they get email
+    (emailMode, with digestPeriod and includeOwn). Each group is empty until the member sets it and is resolved on its own, topic to
+    category to site, an empty group inheriting (DeliveryWorker.js effective; defaults Normal and Notifications); saving or clearing
+    one group never touches the other, and a row with both empty inherits both. A stop of the site's forum mail is the member's
+    PartyConsent (PcpForumNotice, the site) and a block of an address is a MessageSuppression, never a field here. -->
   <entity entity-name="ForumPreference" package="mantle.forum">
     <field name="siteId" type="id" is-pk="true"/>
     <field name="partyId" type="id" is-pk="true"/>
     <field name="scopeType" type="id" is-pk="true"/>
     <field name="scopeId" type="id" is-pk="true"/>
-    <field name="watchLevel" type="id"/>
+    <field name="watchLevel" type="id"><description>Muted, Normal, Tracking, Watching, WatchingFirstPost; empty: inherited</description></field>
+    <field name="emailMode" type="id"><description>None, Notifications, Digest, EveryPost; empty: inherited</description></field>
+    <field name="digestPeriod" type="id"><description>daily or weekly, with emailMode</description></field>
+    <field name="includeOwn" type="text-indicator"><description>The member's own posts in mailing-list mode, with emailMode</description></field>
     <field name="revision" type="number-integer"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.party.Party"/>
@@ -159,21 +168,13 @@ along with this software (see the LICENSE.md file). If not, see
       <index-field name="watchLevel"/>
       <index-field name="partyId"/>
     </index>
-  </entity>
-
-  <entity entity-name="ForumDeliveryPreference" package="mantle.forum">
-    <field name="siteId" type="id" is-pk="true"/>
-    <field name="partyId" type="id" is-pk="true"/>
-    <field name="scopeType" type="id" is-pk="true"/>
-    <field name="scopeId" type="id" is-pk="true"/>
-    <field name="emailMode" type="id"/>
-    <field name="digestPeriod" type="id"/>
-    <field name="includeOwn" type="text-indicator"/>
-    <field name="suppressed" type="text-indicator"/>
-    <field name="optOutAt" type="date-time"/>
-    <field name="revision" type="number-integer"/>
-    <relationship type="one" related="mantle.public.PublicSite"/>
-    <relationship type="one" related="mantle.party.Party"/>
+    <index name="FORUM_PREF_EMAIL">
+      <index-field name="siteId"/>
+      <index-field name="scopeType"/>
+      <index-field name="scopeId"/>
+      <index-field name="emailMode"/>
+      <index-field name="partyId"/>
+    </index>
   </entity>
 
   <entity entity-name="ForumDraft" package="mantle.forum">
@@ -374,6 +375,9 @@ along with this software (see the LICENSE.md file). If not, see
     </index>
   </entity>
 
+  <!-- A member's in-app notice of a forum event (channel in-app; a reminder of a bookmark too), listed by findNotifications. The
+    forum's email and digests are the ledger's MessageDelivery rows (sources MdsrcForumNotice, MdsrcForumDigest; decision R11),
+    queued by the same fan-out. -->
   <entity entity-name="ForumDelivery" package="mantle.forum">
     <field name="deliveryId" type="id" is-pk="true"/>
     <field name="revision" type="number-integer"/>
@@ -385,7 +389,6 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="state" type="id"/>
     <field name="attempts" type="number-integer"/>
     <field name="dueAt" type="date-time"/>
-    <field name="providerId" type="text-medium"/>
     <field name="reason" type="id"/>
     <field name="lastError" type="text-long"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
@@ -417,6 +420,8 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" related="mantle.public.PublicSite"/>
   </entity>
 
+  <!-- The token of a forum mail's unsubscribe link and its scope (made at each attempt). Applying it records the member's email None
+    at that scope; at the site's scope (or widened to it) also the member's PartyConsent withdrawal of the site's forum notices. -->
   <entity entity-name="ForumOptOut" package="mantle.forum">
     <field name="tokenHash" type="text-medium" is-pk="true"/>
     <field name="siteId" type="id"/>

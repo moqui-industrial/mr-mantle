@@ -268,9 +268,10 @@ feature("a reply from the address the project's form was given confirms its send
 feature("a rule whose owner is not on the project files no project: the request waits for triage with none", {
     when() {
         call("store#moqui.basic.email.EmailRule", { emailRuleId: "RQP_STRANGER", ownerUserId: "joe@public.com", emailAccountId: "RQP_ACCOUNT",
-            ruleName: "Not mine", sequenceNum: 0, enabled: "Y", matchAllEnumId: "ErmAll", stopProcessing: "Y",
-            conditionsJson: JSON.stringify([{ field: "subject", operator: "contains", value: "RQP stranger" }]),
-            actionsJson: JSON.stringify([{ action: "createRequest", value: "RQP" }]), matchedCount: 0 })
+            ruleName: "Not mine", sequenceNum: 0, enabled: "Y", matchAllEnumId: "ErmAll", stopProcessing: "Y" })
+        call("store#moqui.basic.email.EmailRuleCondition", { emailRuleId: "RQP_STRANGER", conditionSeq: 1, fieldCode: "subject", operatorCode: "contains",
+            conditionValue: "RQP stranger" })
+        call("store#moqui.basic.email.EmailRuleAction", { emailRuleId: "RQP_STRANGER", actionSeq: 1, actionCode: "createRequest", actionValue: "RQP" })
         const id = receive({ fromAddress: "x.rqp@example.com", toAddresses: "support@rqp.example", subject: "RQP stranger asks", bodyText: "Hello" })
         runRules([id])
         const link = all("mantle.request.RequestEmailMessage", { emailMessageId: id })[0]
@@ -285,9 +286,10 @@ feature("a rule whose owner is not on the project files no project: the request 
 feature("createWorkItem: an internal sender on the project makes a work item; an outside sender a request", {
     when() {
         call("store#moqui.basic.email.EmailRule", { emailRuleId: "RQP_WORK", ownerUserId: "EX_JOHN_DOE", emailAccountId: "RQP_ACCOUNT",
-            ruleName: "Work", sequenceNum: 1, enabled: "Y", matchAllEnumId: "ErmAll", stopProcessing: "Y",
-            conditionsJson: JSON.stringify([{ field: "subject", operator: "startsWith", value: "RQP work" }]),
-            actionsJson: JSON.stringify([{ action: "createWorkItem", value: "RQP" }]), matchedCount: 0 })
+            ruleName: "Work", sequenceNum: 1, enabled: "Y", matchAllEnumId: "ErmAll", stopProcessing: "Y" })
+        call("store#moqui.basic.email.EmailRuleCondition", { emailRuleId: "RQP_WORK", conditionSeq: 1, fieldCode: "subject", operatorCode: "startsWith",
+            conditionValue: "RQP work" })
+        call("store#moqui.basic.email.EmailRuleAction", { emailRuleId: "RQP_WORK", actionSeq: 1, actionCode: "createWorkItem", actionValue: "RQP" })
         const johnAddress = one("moqui.security.UserAccount", { userId: "EX_JOHN_DOE" }).emailAddress
         const inside = receive({ fromAddress: johnAddress, fromName: "John Doe", toAddresses: "support@rqp.example", subject: "RQP work: rename the field", bodyText: "Call it Total." })
         const outside = receive({ fromAddress: "outsider.rqp@example.com", toAddresses: "support@rqp.example", subject: "RQP work from outside", bodyText: "Please." })

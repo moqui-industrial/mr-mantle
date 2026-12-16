@@ -155,16 +155,11 @@ function sessionAccess(userScope, session) {
 // whether the caller decided, or may decide now, a step of an enrollment's approval
 function approverOf(userScope, enrollment) {
     if (!userScope.partyId) return false
-    if (enrollment.statusEnumId === REQUESTED && approvals().sourceSummary(approvalKind, enrollment.personTrainingId)?.canDecide)
+    if (enrollment.statusEnumId === REQUESTED && approvals().summary(approvalKind, enrollment.personTrainingId)?.canDecide)
         return true
-    return rows("mantle.humanres.approval.PeopleApproval", {
-        sourceEntityName: ENROLLMENT,
-        sourceId: enrollment.personTrainingId
-    }).some(approval =>
-        rows("mantle.humanres.approval.PeopleApprovalDecision", {peopleApprovalId: approval.peopleApprovalId}).some(
-            row => row.decidedByPartyId === userScope.partyId
-        )
-    )
+    return approvals()
+        .decisionsOf(approvalKind, enrollment.personTrainingId)
+        .some(row => row.decidedByPartyId === userScope.partyId)
 }
 function sessionOf(workEffortId) {
     const session = text(workEffortId) ? one(SESSION, {workEffortId: text(workEffortId)}) : null
@@ -477,7 +472,7 @@ function getTraining(p) {
                 .filter(result => result.personTrainingId === row.personTrainingId)
                 .sort((a, b) => (ms(a.assessedDate) ?? 0) - (ms(b.assessedDate) ?? 0))
             const last = ofIt[ofIt.length - 1] || null
-            const summary = row.statusEnumId === REQUESTED ? approvals().sourceSummary(approvalKind, row.personTrainingId) : null
+            const summary = row.statusEnumId === REQUESTED ? approvals().summary(approvalKind, row.personTrainingId) : null
             const granted = row.partyQualificationId ? qualifications.get(row.partyQualificationId) : null
             const open = [REQUESTED, ENROLLED].includes(row.statusEnumId)
             return {
@@ -496,8 +491,9 @@ function getTraining(p) {
                         ? row.decisionReason || ""
                         : "",
                 waitingText: summary?.waitingText || "",
-                peopleApprovalId: summary?.waiting ? summary.peopleApprovalId : null,
-                sourceRevision: summary?.waiting ? summary.sourceRevision : null,
+                approvalId: summary?.waiting ? summary.approvalId : null,
+                recordRevision: summary?.waiting ? summary.recordRevision : null,
+                approvalStepIds: summary?.waiting ? summary.approvalStepIds : null,
                 canDecide: !!summary?.canDecide,
                 attendedFlag: row.attendedFlag || null,
                 attendanceText: row.attendedFlag === "Y" ? "Attended" : row.attendedFlag === "N" ? "Absent" : "",
@@ -789,7 +785,7 @@ function cancelSession(found, reason) {
             statusEnumId_changeReason: reason || "Session cancelled",
             decidedDate: ec.user.nowTimestamp
         })
-        if (row.statusEnumId === REQUESTED) approvals().sourceChanged(approvalKind, row.personTrainingId)
+        if (row.statusEnumId === REQUESTED) approvals().recordChanged(approvalKind, row.personTrainingId)
         removeAttendee(workEffortId, row.partyId)
     }
     const cancelled = sessionOf(workEffortId)
@@ -887,7 +883,7 @@ function enrollTraining(p) {
     else
         approvals().request({
             approvalKindEnumId: approvalKind,
-            sourceId: enrollment.personTrainingId,
+            recordId: enrollment.personTrainingId,
             organizationPartyId: enrollment.organizationPartyId,
             departmentPartyId: enrollment.departmentPartyId || null,
             subjectPartyId: partyId,
@@ -928,7 +924,7 @@ function decideEnrollment(p) {
             statusEnumId_changeReason: text(p.reason) || "Withdrawn",
             decidedDate: ec.user.nowTimestamp
         })
-        approvals().sourceChanged(approvalKind, enrollment.personTrainingId)
+        approvals().recordChanged(approvalKind, enrollment.personTrainingId)
         removeAttendee(session.workEffortId, enrollment.partyId)
         return Object.assign(enrollmentAnswer(one(ENROLLMENT, {personTrainingId: enrollment.personTrainingId})), {
             repeated: false
@@ -947,17 +943,18 @@ function decideEnrollment(p) {
     const reason = text(p.reason) || null
     const decided = call("mantle.humanres.PeopleApprovalServices.record#Decision", {
         approvalKindEnumId: approvalKind,
-        peopleApprovalId: text(p.peopleApprovalId) || null,
-        sourceId: enrollment.personTrainingId,
+        approvalId: text(p.approvalId) || null,
+        recordId: enrollment.personTrainingId,
         decision: action,
         reason,
-        sourceRevision: text(p.sourceRevision) || null,
+        recordRevision: text(p.recordRevision) || null,
+        approvalStepIds: p.approvalStepIds || null,
         operationKey: text(p.operationKey) || null
     })
     const current = () => one(ENROLLMENT, {personTrainingId: enrollment.personTrainingId})
     if (decided.repeated) return Object.assign(enrollmentAnswer(current()), {repeated: true})
     if (asked !== REQUESTED) denied("NOT_PENDING", "This place is " + (statusTexts[asked] || asked).toLowerCase())
-    if (decided.complete || decided.statusId === "PapRefused") {
+    if (decided.complete || decided.statusId === "ApvRefused") {
         call("update#" + ENROLLMENT, {
             personTrainingId: enrollment.personTrainingId,
             statusEnumId: decided.complete ? ENROLLED : REFUSED,
@@ -1004,8 +1001,9 @@ function decideEnrollmentNotice(p, decision) {
     if (p.recordEntityName && p.recordEntityName !== ENROLLMENT) denied("SOURCE_INVALID", "Not a training approval")
     return decideEnrollment({
         personTrainingId: p.recordId,
-        peopleApprovalId: message.peopleApprovalId,
-        sourceRevision: message.sourceRevision,
+        approvalId: message.approvalId,
+        recordRevision: message.recordRevision,
+        approvalStepIds: message.approvalStepIds,
         decision,
         reason: p.reason
     })

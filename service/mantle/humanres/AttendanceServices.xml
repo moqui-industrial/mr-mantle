@@ -224,7 +224,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="decide" noun="Correction" allow-remote="false">
         <description>An attendance correction decided, under its employment's lock. approve or refuse: the step waiting, through
-            PeopleApprovalServices.record#Decision at the correction's revision (sourceRevision from a notice); the last approval
+            PeopleApprovalServices.record#Decision at the correction's revision (recordRevision from a notice); the last approval
             makes it the day's attendance (the day corrected, its time the correction's; the punches unchanged); a refusal needs a
             reason. withdraw: the person or who asked, while it waits (its approval superseded). One who reads nothing of it is
             answered as for a missing one (RECORD_UNAVAILABLE). A decision retried answers the first (repeated). Refuses:
@@ -234,8 +234,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="attendanceCorrectionId" required="true"/>
             <parameter name="decision"><description>approve (the default), refuse or withdraw</description></parameter>
             <parameter name="reason" allow-html="none"/>
-            <parameter name="peopleApprovalId"/>
-            <parameter name="sourceRevision"/>
+            <parameter name="approvalId"/>
+            <parameter name="recordRevision"/>
+            <parameter name="approvalStepIds"/>
             <parameter name="operationKey"/>
         </in-parameters>
         <out-parameters>

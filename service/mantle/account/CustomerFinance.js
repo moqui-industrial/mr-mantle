@@ -38,15 +38,18 @@ function paymentMethods(p) {
 // A party's identifications other than the tax ones, each value masked to its last four characters (as People's
 // Employees.js shows them), with what an edit needs; the whole value never leaves the server.
 function identifications(p) {
-    const rows = Array.from(
-        find("mantle.party.PartyIdentification", {partyId: p.partyId})
-            .condition("partyIdTypeEnumId", "not-in", taxIdTypes)
-            .orderBy("partyIdTypeEnumId")
-            .limit(100)
-            .list()
-    )
+    // by type, the open or latest expiring first (PartyIdentifications.js; SQL puts an empty date last)
+    const rows = ec.resource
+        .script("component://mr-mantle/service/mantle/party/PartyIdentifications.js")
+        .ordered(
+            find("mantle.party.PartyIdentification", {partyId: p.partyId})
+                .condition("partyIdTypeEnumId", "not-in", taxIdTypes)
+                .limit(100)
+                .list()
+        )
     return {
         identifications: rows.map(row => ({
+            partyIdentificationId: row.partyIdentificationId,
             partyId: row.partyId,
             partyIdTypeEnumId: row.partyIdTypeEnumId,
             valueText: masked(row.idValue),

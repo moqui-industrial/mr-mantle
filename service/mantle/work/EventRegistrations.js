@@ -288,9 +288,9 @@ function gatewayOf(offer) {
     const bindings = rows("mantle.account.method.PaymentGatewayOrganization", {
         organizationPartyId: offer.organizationPartyId
     }).filter(row => row.isEnabled !== "N" && lib.active(row))
-    const preferred = one("mantle.ledger.config.PartyAcctgPreference", {
-        organizationPartyId: offer.organizationPartyId
-    })?.invoicePayGatewayConfigId
+    const preferred = ec.resource
+        .script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
+        .accounting(offer.organizationPartyId).invoicePayGatewayConfigId
     if (preferred && bindings.some(row => row.paymentGatewayConfigId === preferred)) return preferred
     return bindings.map(row => row.paymentGatewayConfigId).sort()[0] || null
 }

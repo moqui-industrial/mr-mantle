@@ -102,8 +102,9 @@ along with this software (see the LICENSE.md file). If not, see
     RqtOrderChange (the order, the kind, the order revision it was made against, the customer's consent), its lines
     RequestItems linked to the order's lines by RequestItemOrder (product, quantity, unit, ship date as requiredByDate, and
     here the line action and the proposed unit price); the key fields are audit-logged on create and update, so the
-    proposal's revision is the time of the last change to them. A decision on it is an OrderChangeDecision of its own, as
-    Purchasing's PurchaseApprovalDecision is. There is no OrderChange, OrderChangeLine or application record: an applied
+    proposal's revision is the time of the last change to them. Its approval is the one approval model's (mantle.approval,
+    kind OakOrderChange on the Request, with OrderChangeApprovalFact), and who filed or re-saved it are its
+    ApprovalContributor rows. There is no OrderChange, OrderChangeLine or application record: an applied
     change is the Request completed with its PDF stored as the order's OrderContent (OctOrderChangeApplied). Also: the
     organization's flag that narrows a sales order's revision to commercial changes (X2, F55), and ServicePolicy's
     separation and expiry of an order-change approval. -->
@@ -126,9 +127,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="caseRequestId" type="id"><description>An order change: the case it was asked for from, when
             any.</description></field>
         <field name="changeAppliedDate" type="date-time"/>
-        <field name="changeSavedByUserIds" type="text-long"><description>An order change: each user who saved the proposal
-            (its first filing and every re-save), comma separated. None of them decides it unless the policy allows
-            self-approval (decide#OrderChange, SEC-BAP-111).</description></field>
         <relationship type="one-nofk" title="OrderChange" related="mantle.order.OrderHeader" short-alias="changeOrder">
             <key-map field-name="orderId"/></relationship>
         <relationship type="one-nofk" title="OrderChangeKind" related="moqui.basic.Enumeration" short-alias="orderChangeKind">
@@ -159,8 +157,9 @@ along with this software (see the LICENSE.md file). If not, see
     evidence, so a decision made before it no longer counts. Its coverage is read, never stored: an AgrService agreement of the
     organization with the customer that has a warranty term (TtWarranty) for the product first, then the product's warranty
     at sale (the serial or lot traced through AssetIssuance to its order, customer and ship date, the term from the product's
-    PftWarranty feature), else goodwill only. A decision on it is a WarrantyDecision of its own, as Purchasing's
-    PurchaseApprovalDecision is (F45). A repair is one AssetMaintenance on the sold serial's Asset with a WepMaintenance task
+    PftWarranty feature), else goodwill only. A decision on it is a WarrantyDecision of its own, a fact of its
+    own as an approval decision is (F45); goodwill or an override covering what the lookup found ended takes effect only once its
+    approval (the one approval model, kind RqkWarrantyException on the claim) holds. A repair is one AssetMaintenance on the sold serial's Asset with a WepMaintenance task
     (F67), linked to the case by RequestRecord; its completion tells the case's agent (WarrantyRepairFinished) and resolves
     nothing (SupportWarranty.eecas.xml). Named to load after RequestEntities, ProductAssetEntities, PartyEntities and
     AccountingAccountEntities, whose enumeration types its seeds use (F150). -->
@@ -188,6 +187,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="returnExceptionSelfApproval" type="text-indicator" enable-audit-log="true"><description>Y: who asked
             for a return's exception or entered the return may also approve it (a team of one manager). Empty or N (the
             default): another holder of RETURN_EXCEPTION_APPROVE decides (SELF_APPROVAL).</description></field>
+        <!-- and of a warranty exception's (plans/Data-Model-Review.md §12 #36) -->
+        <field name="warrantyExceptionSelfApproval" type="text-indicator" enable-audit-log="true"><description>Y: the assessor who
+            decided a warranty claim's goodwill or coverage override, holding WARRANTY_APPROVE, may also approve it (recorded as a
+            self-approval). Empty or N (the default): another holder of WARRANTY_APPROVE approves it (RqkWarrantyException).</description></field>
     </extend-entity>
 
 <!-- Case assignment and saved replies (design-customer-service §9 AgentTeams, AssignmentRules, SavedReplies; impl-customer-service

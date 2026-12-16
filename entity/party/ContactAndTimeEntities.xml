@@ -333,7 +333,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="allowSolicitation" type="text-indicator"/>
         <field name="usedSince" type="date"/>
         <field name="usedUntil" type="date"/>
-        <field name="verifyCode" type="text-medium" enable-audit-log="true"/>
+        <!-- a code sent to verify the address: never written to the audit log, whose rows are read more widely than the
+            contact and kept after it ends -->
+        <field name="verifyCode" type="text-medium"/>
         <field name="verifyCodeDate" type="date-time"/>
         <field name="verifyCodeAttempts" type="number-integer"/>
         <relationship type="one" related="mantle.party.Party"/>

@@ -25,10 +25,12 @@ const awaitsApproval = book => book.direction === "payable" &&
         (issued.includes(book.statusId) && !credit(book.invoiceId)) ||
         (book.statusId === "InvoiceInProcess" && seller(book.invoiceId) && !credit(book.invoiceId)))
 // Whether a payment of the book's invoice can be delivered by the user: approved, or approved by paying it (approveByPayer).
-const preference = organizationPartyId =>
-    call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference
+const accountingPolicy = organizationPartyId =>
+    call("mantle.ledger.LedgerServices.find#AccountingPolicy", {organizationPartyId}).accountingPolicy
+// A payer approves only where no approval is required of the bill: no rule of the kind applies (its amount band, the
+// organization's rules) and no default step (invoiceApprovalRequired) does; else its approvers decide it first.
 const payable = book => !awaitsApproval(book) || (access.has("INVOICE_APPROVE") &&
-    preference(book.organizationPartyId)?.invoiceApprovalRequired !== "Y")
+    !ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js").approvalRequired(book))
 // What a service's own code is doing, while it does it: named in the shared context, as GroupPayment's steps, so a caller
 // cannot name it.
 // - ISSUE: the seller settles its own invoice as it issues it, from money the customer paid or authorized before
@@ -53,7 +55,7 @@ function within(key, id, action) {
 // With no user it answers yes: a job's cash is recorded as taken. What posts on its own (an application) asks postsFor.
 const worksFor = organizationPartyId => !ec.user.userId || access.systemAdmin() || access.has("ACCOUNTING_ALL_ORGANIZATIONS") ||
     Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo").userOrgIds || []).includes(organizationPartyId)
-const postsFor = organizationPartyId => preference(organizationPartyId)?.postingGuardEnabled !== "Y" ||
+const postsFor = organizationPartyId => accountingPolicy(organizationPartyId)?.postingGuardEnabled !== "Y" ||
     (!!ec.user.userId && worksFor(organizationPartyId))
 const portal = (payment, organizationPartyId) => doing(guard.PORTAL_PAYMENT, payment.paymentId) && payment.toPartyId === organizationPartyId
 // A buyer's user who makes or issues the seller's invoice settles nothing as the seller.
@@ -125,6 +127,8 @@ function refusal(book, invoiceId) {
                 "SET LOCAL lock_timeout = '" + LOCK_WAIT + "'", 1)
         if (version() !== current)
             denied("APPROVAL_REQUIRED", "Bill " + invoiceId + " is not approved: it was just changed, so approve it before it is paid")
+        // a trial of the whole approval, its record in the one approval model too (whose lock of the invoice is for no key
+        // update, so it does not wait for this transaction's own key lock of it); the rollback undoes it
         approveByPayer(book, invoiceId)
         return null
     } catch (error) {
@@ -223,7 +227,7 @@ function requireCash({paymentId, at}) {
     const payment = one("mantle.account.payment.Payment", {paymentId})
     const legs = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js").legs(paymentId)
     for (const {organizationPartyId} of legs)
-        if (preference(organizationPartyId)?.postingGuardEnabled === "Y" && !worksFor(organizationPartyId) &&
+        if (accountingPolicy(organizationPartyId)?.postingGuardEnabled === "Y" && !worksFor(organizationPartyId) &&
             !portal(payment, organizationPartyId))
             denied("ORGANIZATION_DENIED", "The organization is not available")
 }

@@ -1293,22 +1293,26 @@
                     dailyReplies: 0,
                     revision: 1,
                 })
-            // Imported members receive no bulk mail until they choose a mode.
-            if (
-                !one(F + 'ForumDeliveryPreference', {
-                    siteId,
-                    partyId,
-                    scopeType: 'site',
-                    scopeId: '_SITE_',
-                })
-            )
-                create(F + 'ForumDeliveryPreference', {
+            // Imported members receive no bulk mail until they choose a mode (the site's email group; its watch group is left).
+            const sitePref = one(F + 'ForumPreference', {
+                siteId,
+                partyId,
+                scopeType: 'site',
+                scopeId: '_SITE_',
+            })
+            if (!sitePref)
+                create(F + 'ForumPreference', {
                     siteId,
                     partyId,
                     scopeType: 'site',
                     scopeId: '_SITE_',
                     emailMode: 'None',
                     revision: 1,
+                })
+            else if (!sitePref.emailMode)
+                update(sitePref, {
+                    emailMode: 'None',
+                    revision: Number(sitePref.revision || 0) + 1,
                 })
             if (
                 u.suspended_till &&
@@ -1780,16 +1784,23 @@
                     markerRevision: 1,
                 })
             const level = WATCH[Number(tu.notification_level ?? 1)]
+            const topicPref = one(F + 'ForumPreference', {
+                siteId,
+                partyId,
+                scopeType: 'topic',
+                scopeId: root,
+            })
             if (
                 level &&
                 level !== 'Normal' &&
-                !one(F + 'ForumPreference', {
-                    siteId,
-                    partyId,
-                    scopeType: 'topic',
-                    scopeId: root,
-                })
+                topicPref &&
+                !topicPref.watchLevel
             )
+                update(topicPref, {
+                    watchLevel: level,
+                    revision: Number(topicPref.revision || 0) + 1,
+                })
+            else if (level && level !== 'Normal' && !topicPref)
                 create(F + 'ForumPreference', {
                     siteId,
                     partyId,

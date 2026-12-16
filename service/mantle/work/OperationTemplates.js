@@ -346,6 +346,8 @@ function copyOperations(p) {
             })
     }
     call("update#" + W, {workEffortId: targetId, methodDraft: "Y", methodChangeReason: why})
+    // the copier wrote the routing's draft: they do not release it (WakRoutingRelease)
+    ec.resource.script("component://mr-mantle/service/mantle/work/WorkApprovals.js").contribute(W, targetId)
     return Object.assign(routings().execute("detail", {workEffortId: targetId}), {
         copiedOperationIds: Array.from(copied.values())
     })

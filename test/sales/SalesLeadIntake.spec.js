@@ -608,7 +608,7 @@ feature("a createLead rule files nothing for an owner without SALES_OPPORTUNITY_
             }
         }
         const oldRuleId = prefix + "_OLDRULE"
-        system(() =>
+        system(() => {
             call("create#moqui.basic.email.EmailRule", {
                 emailRuleId: oldRuleId,
                 ownerUserId: users.reader,
@@ -616,12 +616,17 @@ feature("a createLead rule files nothing for an owner without SALES_OPPORTUNITY_
                 sequenceNum: 99,
                 enabled: "Y",
                 matchAllEnumId: "ErmAll",
-                conditionsJson: JSON.stringify([{field: "to", operator: "contains", value: "sales+old@"}]),
-                actionsJson: JSON.stringify([{action: "createLead", value: ""}]),
-                matchedCount: 0,
                 stopProcessing: "N"
             })
-        )
+            call("create#moqui.basic.email.EmailRuleCondition", {
+                emailRuleId: oldRuleId,
+                conditionSeq: 1,
+                fieldCode: "to",
+                operatorCode: "contains",
+                conditionValue: "sales+old@"
+            })
+            call("create#moqui.basic.email.EmailRuleAction", {emailRuleId: oldRuleId, actionSeq: 1, actionCode: "createLead"})
+        })
         return {
             run,
             filed: system(() => rowsOf(INTAKE, {sourceId: "mid:shelving-777@prospect.example"}).length),

@@ -18,7 +18,6 @@ const {find, one, oneWith, rows, denied, call} = lib
 
 const POLICY = "mantle.marketing.campaign.MarketingPolicy"
 const VOCABULARY = "mantle.marketing.campaign.MarketingVocabulary"
-const DECISION = "mantle.marketing.campaign.MarketingDecision"
 const CAMPAIGN = "mantle.marketing.campaign.MarketingCampaign"
 const text = value => (value == null ? "" : String(value).trim())
 const blank = value => value == null || value === ""
