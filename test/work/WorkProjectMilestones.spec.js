@@ -244,7 +244,7 @@ feature("Design's gate: the ClientManager approves; reaching it before approval 
     },
     then({ reachEarly, refused, refusal, afterRefusal, notice, notDue, otherApproved, otherRefused, otherLeft, reached, share }) {
         otherApproved.includes("No approval waits on this milestone")
-        otherRefused != null
+        otherRefused.includes("No approval waits on this milestone")
         otherLeft == "WeInProgress"
         reachEarly.includes("needs approval before it is reached")
         refused.statusId == "ApvRefused" && refusal.reason == "The mobile mockups are missing" && refusal.decidedByPartyId == CONTACT
