@@ -2,11 +2,18 @@
 // G:B2-5; the owner's Q6): the party's contact services (store#PartyContactInfo, create#PostalAddress,
 // update#PartyPostalAddress) change no order or shipment; set#OrderPartAddress takes the order's organization, the edit
 // permission of the part's direction and a part still editable; set#ShipmentAddress a shipment permission, a shipment of a
-// facility of the user's organizations and one not yet shipped. Standalone: spec-local organizations, users and records.
+// facility of the user's organizations and one not yet shipped; each an address of the order's or shipment's parties or
+// facilities. A person's other writes of the same fields (update#OrderPart, set#OrderBillingShippingInfo,
+// update#ShipmentAndRouteSegment) take the same checks; a person's store#PartyContactInfo, create#PostalAddress and
+// update#PartyPostalAddress take the right to change the party (PartyNotes.js requirePartyEdit); store#OrderPartAddress and
+// store#ShipmentAddress check the order or shipment before they store the address for its party. Standalone: spec-local
+// organizations, users and records.
 const prefix = "OSADDR"
 const org = prefix + "_ORG"
 const otherOrg = prefix + "_ORG2"
 const customer = prefix + "_CUST"
+// a customer of the other organization's (owned by it), whose address is not this order's
+const otherCustomer = prefix + "_OCUST"
 const facility = prefix + "_FAC"
 const otherFacility = prefix + "_OFAC"
 const SALE = prefix + "_SO"
@@ -19,6 +26,8 @@ const SIDES = prefix + "_SIDES"
 const C = "mantle.party.ContactServices."
 const setOrder = "mantle.order.OrderServices.set#OrderPartAddress"
 const setShipment = "mantle.shipment.ShipmentServices.set#ShipmentAddress"
+const O = "mantle.order.OrderServices."
+const S = "mantle.shipment.ShipmentServices."
 
 const call = (name, parameters) => ec.service.sync().name(name).parameters(parameters).disableAuthz().call() || {}
 // a call as a user in its own transaction, with the error it gave ("" when none)
@@ -96,9 +105,9 @@ function shipment(shipmentId, originFacilityId, statusId, address) {
         destPostalContactMechId: address
     })
 }
-const address = (address1, purpose = "PostalShippingDest") =>
+const address = (address1, purpose = "PostalShippingDest", partyId = customer) =>
     call(C + "create#PostalAddress", {
-        partyId: customer,
+        partyId,
         contactMechPurposeId: purpose,
         address1,
         city: "Springfield",
@@ -115,7 +124,20 @@ const segmentOf = (shipmentId, shipmentRouteSegmentSeqId = "01") =>
         .disableAuthz()
         .one()
 const ids = {}
-let seller, stock, outsider
+const contactOf = (address1, partyId = customer) => ({
+    partyId,
+    postalContactMechPurposeId: "PostalShippingDest",
+    address1,
+    city: "Springfield",
+    postalCode: "11111",
+    countryGeoId: "USA"
+})
+const email = (partyId, emailAddress) => ({partyId, emailAddress, emailContactMechPurposeId: "EmailPrimary"})
+const stored = address1 =>
+    ec.entity.find("mantle.party.contact.PostalAddress").condition({address1}).useCache(false).disableAuthz().count()
+const lineOf = contactMechId =>
+    ec.entity.find("mantle.party.contact.PostalAddress").condition({contactMechId}).useCache(false).disableAuthz().one()?.address1
+let seller, stock, outsider, setup, buyer, identity, settings
 
 spec({
     setupSpec() {
@@ -124,6 +146,8 @@ spec({
         party(org, "OrgInternal")
         party(otherOrg, "OrgInternal")
         party(customer, "Customer")
+        party(otherCustomer, "Customer")
+        call("update#mantle.party.Party", {partyId: otherCustomer, ownerPartyId: otherOrg})
         call("create#mantle.facility.Facility", {facilityId: facility, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})
         call("create#mantle.facility.Facility", {
             facilityId: otherFacility,
@@ -134,6 +158,13 @@ spec({
         // Marble's Stock: the warehouse permissions, no order permission
         stock = user(prefix + "_STOCK", ["SHIPMENT_PICK", "SHIPMENT_PACK", "SHIPMENT_SHIP", "STOCK_RECEIVE"])
         outsider = user(prefix + "_OUTSIDER", ["SALES_ORDER_EDIT", "SHIPMENT_PACK"], otherOrg)
+        // Marble's Setup: the party permissions, no order or shipment permission
+        setup = user(prefix + "_SETUP", ["CONTACT_ADMIN", "SALES_ACCOUNT_EDIT"])
+        buyer = user(prefix + "_BUYER", ["PURCHASE_ORDER_EDIT"])
+        // the account administrator, holding what the seller's account holds
+        identity = user(prefix + "_IDENTITY", ["ADMIN_IDENTITY_MANAGE", "SALES_ORDER_EDIT"])
+        settings = user(prefix + "_SETTINGS", ["ADMIN_SETTINGS_MANAGE"])
+        ids.otherCustomer = address("1 Elsewhere Street", "PostalShippingDest", otherCustomer)
         ids.old = address("1 Old Street")
         order(SALE, org, "OrderPlaced", ids.old, 2)
         order(DONE, org, "OrderCompleted", ids.old)
@@ -152,25 +183,25 @@ feature("the party's contact services change no order's or shipment's address", 
             city: "Springfield",
             postalCode: "11111"
         }
-        const created = as(stock, C + "store#PartyContactInfo", {
+        const created = as(setup, C + "store#PartyContactInfo", {
             ...contact,
-            address1: "2 Stock Street",
+            address1: "2 Setup Street",
             orderId: SALE,
             orderPartSeqId: "01",
             shipmentId: OTHER_SHIP,
             shipmentRouteSegmentSeqId: "01",
             shipmentSetDest: true
         })
-        const updated = as(stock, C + "store#PartyContactInfo", {
+        const updated = as(setup, C + "store#PartyContactInfo", {
             ...contact,
-            address1: "3 Stock Street",
+            address1: "3 Setup Street",
             postalContactMechId: ids.old,
             orderId: SALE,
             shipmentId: OTHER_SHIP
         })
-        const direct = as(stock, C + "create#PostalAddress", {
+        const direct = as(setup, C + "create#PostalAddress", {
             ...contact,
-            address1: "4 Stock Street",
+            address1: "4 Setup Street",
             contactMechPurposeId: "PostalShippingDest",
             orderId: OTHER,
             orderPartSeqId: "01"
@@ -248,7 +279,12 @@ feature("Stock sets a shipment's address until it ships, of its own organization
 // a new address on the side asked: the segment named and those with no address on that side; the other side unchanged
 feature("a new shipment address changes only the requested side of its route segments", {
     when() {
-        call("create#mantle.shipment.Shipment", {shipmentId: SIDES, shipmentTypeEnumId: "ShpTpSales", statusId: "ShipInput"})
+        call("create#mantle.shipment.Shipment", {
+            shipmentId: SIDES,
+            shipmentTypeEnumId: "ShpTpSales",
+            statusId: "ShipInput",
+            toPartyId: customer
+        })
         call("create#mantle.shipment.ShipmentRouteSegment", {
             shipmentId: SIDES,
             shipmentRouteSegmentSeqId: "01",
@@ -275,5 +311,197 @@ feature("a new shipment address changes only the requested side of its route seg
         afterDestination.destPostalContactMechId == destination
         otherSegment.originPostalContactMechId == ids.old
         otherSegment.destPostalContactMechId == ids.old
+    }
+})
+
+feature("a person changes a party's contact information only with the right to that party", {
+    when() {
+        const store = (username, parameters) => as(username, C + "store#PartyContactInfo", parameters)
+        return {
+            own: store(stock, email(prefix + "_STOCK", "stock.self@example.com")),
+            customerByStock: store(stock, email(customer, "stock.customer@example.com")),
+            postalByStock: as(stock, C + "create#PostalAddress", {
+                ...contactOf("11 Stock Street"),
+                contactMechPurposeId: "PostalShippingDest"
+            }),
+            updateByStock: as(stock, C + "update#PartyPostalAddress", {
+                partyId: customer,
+                contactMechId: ids.sale,
+                contactMechPurposeId: "PostalShippingDest",
+                address1: "12 Stock Street"
+            }),
+            // another user's account: only its administrator (an email resets its password)
+            accountByStock: store(stock, email(prefix + "_SELLER", "stock.seller@example.com")),
+            accountBySetup: store(setup, email(prefix + "_SELLER", "setup.seller@example.com")),
+            accountByIdentity: store(identity, email(prefix + "_SELLER", "identity.seller@example.com")),
+            customerBySetup: store(setup, email(customer, "setup.customer@example.com")),
+            otherCustomerBySetup: store(setup, email(otherCustomer, "setup.other@example.com")),
+            // an internal organization's own: its settings manager who works in it
+            orgBySetup: store(setup, email(org, "setup.org@example.com")),
+            orgBySettings: store(settings, email(org, "settings.org@example.com")),
+            otherOrgBySettings: store(settings, email(otherOrg, "settings.other@example.com"))
+        }
+    },
+    then(r) {
+        r.own.error == ""
+        r.customerByStock.error.includes("PERMISSION_DENIED")
+        r.postalByStock.error.includes("PERMISSION_DENIED") && stored("11 Stock Street") == 0
+        r.updateByStock.error.includes("PERMISSION_DENIED") && stored("12 Stock Street") == 0
+        r.accountByStock.error.includes("PERMISSION_DENIED")
+        r.accountBySetup.error.includes("PERMISSION_DENIED")
+        r.accountByIdentity.error == ""
+        r.customerBySetup.error == ""
+        r.otherCustomerBySetup.error.includes("PARTY_UNAVAILABLE")
+        r.orgBySetup.error.includes("PERMISSION_DENIED")
+        r.orgBySettings.error == ""
+        r.otherOrgBySettings.error.includes("PERMISSION_DENIED")
+    }
+})
+
+feature(
+    "a person's other writes of a part's ship-to take its side's edit permission, an editable part and its parties' address",
+    {
+        when() {
+            ids.part = address("13 Part Street")
+            return {
+                updateByBuyer: as(buyer, O + "update#OrderPart", {
+                    orderId: SALE,
+                    orderPartSeqId: "01",
+                    postalContactMechId: ids.part
+                }),
+                infoByBuyer: as(buyer, O + "set#OrderBillingShippingInfo", {
+                    orderId: SALE,
+                    orderPartSeqId: "01",
+                    shippingPostalContactMechId: ids.part
+                }),
+                closedUpdate: as(seller, O + "update#OrderPart", {
+                    orderId: DONE,
+                    orderPartSeqId: "01",
+                    postalContactMechId: ids.part
+                }),
+                foreignInfo: as(seller, O + "set#OrderBillingShippingInfo", {
+                    orderId: SALE,
+                    orderPartSeqId: "01",
+                    shippingPostalContactMechId: ids.otherCustomer
+                }),
+                foreignSet: as(seller, setOrder, {orderId: SALE, orderPartSeqId: "01", postalContactMechId: ids.otherCustomer}),
+                afterRefusals: partOf(SALE).postalContactMechId,
+                otherField: as(seller, O + "update#OrderPart", {orderId: SALE, orderPartSeqId: "01", disableShippingCalc: "Y"}),
+                otherFieldByBuyer: as(buyer, O + "update#OrderPart", {
+                    orderId: SALE,
+                    orderPartSeqId: "02",
+                    disableShippingCalc: "Y"
+                }),
+                info: as(seller, O + "set#OrderBillingShippingInfo", {
+                    orderId: SALE,
+                    orderPartSeqId: "01",
+                    shippingPostalContactMechId: ids.part
+                })
+            }
+        },
+        then(r) {
+            r.updateByBuyer.error.includes("PERMISSION_DENIED")
+            r.infoByBuyer.error.includes("PERMISSION_DENIED")
+            r.closedUpdate.error.includes("PART_NOT_EDITABLE") && partOf(DONE).postalContactMechId == ids.old
+            r.foreignInfo.error.includes("ADDRESS_UNAVAILABLE")
+            r.foreignSet.error.includes("ADDRESS_UNAVAILABLE")
+            r.afterRefusals == ids.sale
+            r.otherField.error == "" && partOf(SALE).disableShippingCalc == "Y"
+            r.otherFieldByBuyer.error.includes("PERMISSION_DENIED") && partOf(SALE, "02").disableShippingCalc != "Y"
+            r.info.error == "" && partOf(SALE).postalContactMechId == ids.part
+        }
+    }
+)
+
+feature("a person's update#ShipmentAndRouteSegment takes the shipment's checks, an unshipped one's address and no status", {
+    when() {
+        const update = (username, parameters) => as(username, S + "update#ShipmentAndRouteSegment", parameters)
+        ids.dest = address("14 Dest Street")
+        return {
+            bySeller: update(seller, {shipmentId: SHIP, destPostalContactMechId: ids.dest}),
+            byOutsider: update(outsider, {shipmentId: SHIP, destPostalContactMechId: ids.dest}),
+            shipped: update(stock, {shipmentId: SHIPPED, destPostalContactMechId: ids.dest}),
+            status: update(stock, {shipmentId: SHIP, statusId: "ShipShipped"}),
+            foreign: update(stock, {shipmentId: SHIP, destPostalContactMechId: ids.otherCustomer}),
+            other: update(stock, {shipmentId: SHIP, handlingInstructions: "OSADDR fragile"}),
+            set: update(stock, {shipmentId: SHIP, destPostalContactMechId: ids.dest})
+        }
+    },
+    then(r) {
+        r.bySeller.error.includes("PERMISSION_DENIED")
+        r.byOutsider.error.includes("RECORD_UNAVAILABLE")
+        r.shipped.error.includes("SHIPMENT_SHIPPED") && segmentOf(SHIPPED).destPostalContactMechId == ids.old
+        r.status.error.includes("STATUS_FLOW")
+        r.foreign.error.includes("ADDRESS_UNAVAILABLE")
+        r.other.error == ""
+        r.set.error == "" && segmentOf(SHIP).destPostalContactMechId == ids.dest
+        ec.entity.find("mantle.shipment.Shipment").condition({shipmentId: SHIP}).useCache(false).disableAuthz().one().statusId ==
+            "ShipPacked"
+    }
+})
+
+feature("Order Detail's and Shipment Detail's address services check the order or shipment before they store the address", {
+    when() {
+        const storeOrder = (username, parameters) => as(username, O + "store#OrderPartAddress", parameters)
+        const storeShipment = (username, parameters) => as(username, S + "store#ShipmentAddress", parameters)
+        return {
+            // the seller adds a ship-to of the order's customer without the right to change the customer itself
+            bySeller: storeOrder(seller, {orderId: SALE, orderPartSeqId: "01", contactInfo: contactOf("15 Seller Street")}),
+            byBuyer: storeOrder(buyer, {orderId: SALE, orderPartSeqId: "01", contactInfo: contactOf("16 Buyer Street")}),
+            otherParty: storeOrder(seller, {
+                orderId: SALE,
+                orderPartSeqId: "01",
+                contactInfo: contactOf("17 Other Street", otherCustomer)
+            }),
+            byStock: storeShipment(stock, {
+                shipmentId: SHIP,
+                shipmentRouteSegmentSeqId: "01",
+                setDest: true,
+                contactInfo: contactOf("18 Stock Street")
+            }),
+            shipped: storeShipment(stock, {
+                shipmentId: SHIPPED,
+                shipmentRouteSegmentSeqId: "01",
+                setDest: true,
+                contactInfo: contactOf("19 Stock Street")
+            })
+        }
+    },
+    then(r) {
+        r.bySeller.error == "" && lineOf(partOf(SALE).postalContactMechId) == "15 Seller Street"
+        r.byBuyer.error.includes("PERMISSION_DENIED") && stored("16 Buyer Street") == 0
+        r.otherParty.error.includes("PARTY_UNAVAILABLE") && stored("17 Other Street") == 0
+        r.byStock.error == "" && lineOf(segmentOf(SHIP).destPostalContactMechId) == "18 Stock Street"
+        r.shipped.error.includes("SHIPMENT_SHIPPED") && stored("19 Stock Street") == 0
+    }
+})
+
+// validate#PostalAddress's correction (openOnly): a closed part or a shipped shipment keeps the address it went to, and the
+// call goes on; the organization and the permission are still refused
+feature("a corrected address goes only to the parts and shipments that can still change", {
+    when() {
+        ids.corrected = address("20 Corrected Street")
+        return {
+            closed: as(seller, setOrder, {
+                orderId: DONE,
+                postalContactMechId: ids.corrected,
+                replacesContactMechId: ids.old,
+                openOnly: true
+            }),
+            shipped: as(stock, setShipment, {
+                shipmentId: SHIPPED,
+                postalContactMechId: ids.corrected,
+                replacesContactMechId: ids.old,
+                openOnly: true
+            }),
+            outsider: as(outsider, setOrder, {orderId: SALE, postalContactMechId: ids.corrected, openOnly: true}),
+            noPermission: as(seller, setShipment, {shipmentId: SHIPPED, postalContactMechId: ids.corrected, openOnly: true})
+        }
+    },
+    then(r) {
+        r.closed.error == "" && partOf(DONE).postalContactMechId == ids.old
+        r.shipped.error == "" && segmentOf(SHIPPED).destPostalContactMechId == ids.old
+        r.outsider.error.includes("ORDER_UNAVAILABLE")
+        r.noPermission.error.includes("PERMISSION_DENIED")
     }
 })

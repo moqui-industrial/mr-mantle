@@ -593,6 +593,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="otherPartyContactMechId"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: the right to change the party (PartyNotes.js requirePartyEdit; mr-moqui plans/Big-Reviews1.md 2.1) -->
+            <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requirePartyEdit(partyId)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').lock(partyId)</script>
             <!-- TelecomNumber -->
             <if condition="!telecomContactMechId &amp;&amp; (telecomPartyContactMechId ||
@@ -711,6 +714,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="facilityContactMechId"/>
         </out-parameters>
         <actions>
+            <!-- a person's call for a party: the right to change the party (PartyNotes.js requirePartyEdit; mr-moqui
+                plans/Big-Reviews1.md 2.1) -->
+            <script>if (partyId &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requirePartyEdit(partyId)</script>
             <if condition="!toName">
                 <if condition="partyId"><then>
                     <entity-find-one entity-name="mantle.party.PartyDetail" value-field="partyDetail"/>
@@ -768,6 +775,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contactMechId" required="true"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: the right to change the party (PartyNotes.js requirePartyEdit; mr-moqui plans/Big-Reviews1.md 2.1) -->
+            <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requirePartyEdit(partyId)</script>
             <set field="contactMechId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').contactOf(context)"/>
             <set field="origPcm" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').current(context)"/>
             <set field="partyContactMechId" from="origPcm?.partyContactMechId"/>

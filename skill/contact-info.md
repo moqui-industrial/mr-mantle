@@ -13,8 +13,11 @@ Contact Info form calls (Marble's Party › EditParty › Update Contact Info, a
 form on a screen; run the service with `run_tool` only when no screen fits.
 
 ## Steps
-1. Find the party first (its page, or the app's party search) and use its `partyId`. Never leave `partyId` out: the
-   service then stores the contact on the signed-in user's own party.
+1. Find the party first (its page, or the app's party search) and use its `partyId`, which the service requires. It
+   changes a party only for a user with the right to it: their own party; another user's account only with
+   `ADMIN_IDENTITY_MANAGE`; an internal organization with `ADMIN_SETTINGS_MANAGE` in it; any other party the permission of
+   its role (a customer's `SALES_ACCOUNT_EDIT`, a supplier's `SUPPLIER_PROFILE_EDIT`) or `CONTACT_ADMIN`. It changes no
+   order or shipment: an order's ship-to is Order Detail's, a shipment's address Shipment Detail's.
 2. Read what it has: `get#PartyContactInfo` with `partyId` (and a purpose) answers the current phone, email and address.
    To change one, pass its id (`telecomContactMechId`, `emailContactMechId`, `postalContactMechId`); with no id a new one
    is created, and `replaceByPurpose: true` replaces the one of that purpose instead.

@@ -56,24 +56,47 @@ function storeParty(p) {
 // The statuses of a shipment not yet shipped, whose addresses may change (the owner's Q6, mr-moqui plans/Big-Reviews1.md 2.1)
 const UNSHIPPED = ["ShipInput", "ShipScheduled", "ShipPicked", "ShipPacked"]
 const yes = value => value === true || value === "true" || value === "Y"
+const segmentsOf = shipmentId => rows("mantle.shipment.ShipmentRouteSegment", {shipmentId})
+// Whether an address may be the shipment's: a current address of its to or from party, of a facility of its route segments,
+// or the replacement of the address it had (ContactMech.replacesContactMechId, a correction).
+function addressAllowed(shipment, contactMechId, replaces = null) {
+    for (const partyId of [shipment.toPartyId, shipment.fromPartyId].filter(Boolean))
+        if (rows("mantle.party.contact.PartyContactMech", {partyId, contactMechId}).some(row => lib.active(row))) return true
+    const facilities = new Set(
+        segmentsOf(shipment.shipmentId)
+            .flatMap(segment => [segment.originFacilityId, segment.destinationFacilityId])
+            .filter(Boolean)
+    )
+    for (const facilityId of facilities)
+        if (rows("mantle.facility.FacilityContactMech", {facilityId, contactMechId}).some(row => lib.active(row))) return true
+    return !!replaces && one("mantle.party.contact.ContactMech", {contactMechId})?.replacesContactMechId === replaces
+}
+function requireAddress(shipment, contactMechId, replaces = null) {
+    if (!addressAllowed(shipment, contactMechId, replaces))
+        denied("ADDRESS_UNAVAILABLE", "Address " + contactMechId + " is not of the shipment's parties or facilities")
+}
 // An address on the shipment's route segments: on each segment with replacesContactMechId on a side, that side; with
 // setOrigin or setDest, that side of the segment named and of each segment with no address on it yet (when nothing is
-// replaced), as the party's address services did before
+// replaced), as the party's address services did before. A shipped one is refused, or with openOnly (validate#PostalAddress's
+// correction) left as it is.
 function setAddress(p) {
     posting.requirePermission(WORK)
     const shipment = shipmentOf(p.shipmentId)
-    if (!UNSHIPPED.includes(shipment.statusId))
+    if (!UNSHIPPED.includes(shipment.statusId)) {
+        if (yes(p.openOnly)) return {shipmentRouteSegmentSeqIds: []}
         denied("SHIPMENT_SHIPPED", "Shipment " + shipment.shipmentId + " is " + shipment.statusId + "; its addresses stay")
+    }
     const postalContactMechId = blank(p.postalContactMechId) ? null : String(p.postalContactMechId)
     if (!postalContactMechId || !one("mantle.party.contact.PostalAddress", {contactMechId: postalContactMechId}))
         denied("ADDRESS_UNAVAILABLE", "Choose a postal address")
     const replaces = blank(p.replacesContactMechId) ? null : String(p.replacesContactMechId)
+    requireAddress(shipment, postalContactMechId, replaces)
     const named = blank(p.shipmentRouteSegmentSeqId) ? null : String(p.shipmentRouteSegmentSeqId)
     const side = (segment, field, asked) =>
         (replaces && segment[field] === replaces) ||
         (asked && (segment.shipmentRouteSegmentSeqId === named || (!replaces && blank(segment[field]))))
     const changed = []
-    for (const segment of rows("mantle.shipment.ShipmentRouteSegment", {shipmentId: shipment.shipmentId})) {
+    for (const segment of segmentsOf(shipment.shipmentId)) {
         const values = {}
         if (side(segment, "originPostalContactMechId", yes(p.setOrigin))) values.originPostalContactMechId = postalContactMechId
         if (side(segment, "destPostalContactMechId", yes(p.setDest))) values.destPostalContactMechId = postalContactMechId
@@ -86,6 +109,64 @@ function setAddress(p) {
         changed.push(segment.shipmentRouteSegmentSeqId)
     }
     return {shipmentRouteSegmentSeqIds: changed}
+}
+// Shipment Detail's address dialogs (store#ShipmentAddress): the shipment checked first (setAddress's permission, scope and
+// unshipped status), then the address stored for its to or from party (only those; PARTY_UNAVAILABLE) through
+// store#PartyContactInfo beneath this Mantle service, then set on the shipment (setAddress)
+function storeAddress(p) {
+    posting.requirePermission(WORK)
+    const shipment = shipmentOf(p.shipmentId)
+    if (!UNSHIPPED.includes(shipment.statusId))
+        denied("SHIPMENT_SHIPPED", "Shipment " + shipment.shipmentId + " is " + shipment.statusId + "; its addresses stay")
+    const info = Object.assign({}, p.contactInfo || {})
+    const partyId = blank(info.partyId) ? (yes(p.setOrigin) ? shipment.fromPartyId : shipment.toPartyId) : String(info.partyId)
+    if (!partyId || ![shipment.toPartyId, shipment.fromPartyId].includes(partyId))
+        denied("PARTY_UNAVAILABLE", "Party " + (partyId || "") + " is not the shipment's")
+    const stored = call("mantle.party.ContactServices.store#PartyContactInfo", Object.assign(info, {partyId}))
+    if (!stored.postalContactMechId) return {shipmentRouteSegmentSeqIds: []}
+    const out = setAddress({
+        shipmentId: shipment.shipmentId,
+        shipmentRouteSegmentSeqId: p.shipmentRouteSegmentSeqId,
+        setOrigin: p.setOrigin,
+        setDest: p.setDest,
+        postalContactMechId: stored.postalContactMechId,
+        replacesContactMechId: blank(info.postalContactMechId) ? null : String(info.postalContactMechId)
+    })
+    return {postalContactMechId: stored.postalContactMechId, shipmentRouteSegmentSeqIds: out.shipmentRouteSegmentSeqIds}
+}
+// update#ShipmentAndRouteSegment's check for a person's call (Shipment Detail's Update, REST): one of the warehouse
+// permissions and a shipment of the user's organizations; a facility given of them too; a change of its route segment's
+// addresses or facilities only while it is unshipped, and an address of its parties or facilities; no status, which its own
+// services change (schedule, pick, pack, ship, cancel). Mantle's own callers beneath pass.
+const SEGMENT_ADDRESSES = [
+    "originPostalContactMechId",
+    "destPostalContactMechId",
+    "originTelecomContactMechId",
+    "destTelecomContactMechId"
+]
+const SEGMENT_FACILITIES = ["originFacilityId", "destinationFacilityId"]
+function requirePersonUpdate(p) {
+    if (!lib.personCall()) return
+    posting.requirePermission(WORK)
+    const shipment = shipmentOf(p.shipmentId, false)
+    if (!blank(p.statusId) && String(p.statusId) !== shipment.statusId)
+        denied("STATUS_FLOW", "Shipment " + shipment.shipmentId + "'s status changes through its own actions, not an update")
+    const segments = segmentsOf(shipment.shipmentId).sort((a, b) =>
+        String(a.shipmentRouteSegmentSeqId).localeCompare(String(b.shipmentRouteSegmentSeqId))
+    )
+    const segment = blank(p.shipmentRouteSegmentSeqId)
+        ? segments[0]
+        : segments.find(row => row.shipmentRouteSegmentSeqId === String(p.shipmentRouteSegmentSeqId))
+    const changed = field => !blank(p[field]) && String(p[field]) !== String(segment?.[field] ?? "")
+    const facilities = SEGMENT_FACILITIES.filter(changed)
+    const addresses = SEGMENT_ADDRESSES.filter(changed)
+    if (!facilities.length && !addresses.length) return
+    if (!UNSHIPPED.includes(shipment.statusId))
+        denied("SHIPMENT_SHIPPED", "Shipment " + shipment.shipmentId + " is " + shipment.statusId + "; its addresses stay")
+    const userScope = posting.scope()
+    for (const field of facilities) posting.facility(userScope, String(p[field]))
+    for (const field of ["originPostalContactMechId", "destPostalContactMechId"])
+        if (addresses.includes(field)) requireAddress(shipment, String(p[field]))
 }
 // pack#ShipmentProduct's check for a person's call (a screen, REST, an app's service; EntityLib.personCall): the warehouse
 // pack permission (SHIPMENT_PACK) and a shipment of a facility of the user's organizations; Mantle's own callers beneath
@@ -184,6 +265,8 @@ function requirePersonCancel(shipmentId) {
     schedule,
     storeParty,
     setAddress,
+    storeAddress,
+    requirePersonUpdate,
     requirePersonPack,
     requirePersonPackSource,
     requirePersonPackIssuance,

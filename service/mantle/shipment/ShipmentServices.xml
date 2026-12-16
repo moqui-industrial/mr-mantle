@@ -67,6 +67,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="carrierAndShipmentMethod"/>
         </in-parameters>
         <actions>
+            <!-- a person's call (Shipment Detail's Update, REST): a warehouse permission and a shipment of the user's
+                organizations; its route segment's addresses and facilities only while unshipped, of its parties or facilities;
+                no status (ShipmentRecords.js requirePersonUpdate; mr-moqui plans/Big-Reviews1.md 2.1) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonUpdate(context)</script>
             <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
             <if condition="shipment == null"><return error="true" message="Shipment not found for ID ${shipmentId}"/></if>
 
@@ -110,8 +114,10 @@ along with this software (see the LICENSE.md file). If not, see
             with setOrigin or setDest, that side of the segment named and, when nothing is replaced, of each segment with no
             address on it yet. Requires one of SHIPMENT_PICK, SHIPMENT_PACK, SHIPMENT_SHIP or STOCK_RECEIVE
             (PERMISSION_DENIED); refuses a shipment of a facility outside the user's organizations (its first origin, else its
-            last destination: RECORD_UNAVAILABLE, as for a missing one), one shipped, delivered, rejected or cancelled
-            (SHIPMENT_SHIPPED) and an address that is not a postal address (ADDRESS_UNAVAILABLE).</description>
+            last destination: RECORD_UNAVAILABLE, as for a missing one; a drop shipment, which passes through no facility of
+            ours, is refused to a person and its address is its order's), one shipped, delivered, rejected or cancelled
+            (SHIPMENT_SHIPPED), and an address that is not a current one of the shipment's to or from party or of a facility
+            of its route segments, nor the replacement of replacesContactMechId (ADDRESS_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="shipmentId" required="true"/>
             <parameter name="shipmentRouteSegmentSeqId"/>
@@ -120,11 +126,37 @@ along with this software (see the LICENSE.md file). If not, see
                 corrected by validation): each side with it gets the new one</description></parameter>
             <parameter name="setOrigin" type="Boolean"/>
             <parameter name="setDest" type="Boolean"/>
+            <parameter name="openOnly" type="Boolean"><description>A correction (validate#PostalAddress): a shipped shipment
+                keeps its addresses with no refusal; the permission and the organization are still refused</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="shipmentRouteSegmentSeqIds" type="List"/></out-parameters>
         <actions>
             <set field="shipmentRouteSegmentSeqIds" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js')
                     .setAddress(context).shipmentRouteSegmentSeqIds"/>
+        </actions>
+    </service>
+    <service verb="store" noun="ShipmentAddress" allow-remote="false">
+        <description>Shipment Detail's address dialogs: the shipment checked first as set#ShipmentAddress checks it (the
+            permission, the organization, unshipped), then the address in contactInfo (store#PartyContactInfo's fields)
+            stored for the shipment's to or from party (another party is PARTY_UNAVAILABLE), beneath this service, so the
+            warehouse needs no right to change that party itself; then set on the shipment as set#ShipmentAddress sets it,
+            replacing contactInfo.postalContactMechId when it is an address changed.</description>
+        <in-parameters>
+            <parameter name="shipmentId" required="true"/>
+            <parameter name="shipmentRouteSegmentSeqId"/>
+            <parameter name="setOrigin" type="Boolean"/>
+            <parameter name="setDest" type="Boolean"/>
+            <parameter name="contactInfo" type="Map" required="true"><description>store#PartyContactInfo's parameters; partyId
+                defaults to the shipment's from party for an origin, else its to party</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="postalContactMechId"/>
+            <parameter name="shipmentRouteSegmentSeqIds" type="List"/>
+        </out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').storeAddress(context)"/>
+            <set field="postalContactMechId" from="out.postalContactMechId"/>
+            <set field="shipmentRouteSegmentSeqIds" from="out.shipmentRouteSegmentSeqIds"/>
         </actions>
     </service>
     <service verb="create" noun="ShipmentItem">

@@ -4,9 +4,12 @@ const service = "mantle.shipment.ShipmentServices.", order = "mantle.order.Order
 const rows = (entity, key) => Array.from(ec.entity.find(entity).condition(key).disableAuthz().list())
 const lines = shipmentId => rows("mantle.shipment.ShipmentItemSource", {shipmentId})
 const packages = shipmentId => rows("mantle.shipment.ShipmentPackageRouteSeg", {shipmentId})
-function approved(vendorPartyId, customerPartyId = "JoeDist", address = "JoeDistAddr", quantity = 1) {
+// shipTo: a ship-to party of the part (CustomerShipTo) whose address it ships to (a ship-to is an address of the part's
+// customer or ship-to party, set#OrderBillingShippingInfo)
+function approved(vendorPartyId, customerPartyId = "JoeDist", address = "JoeDistAddr", quantity = 1, shipTo = null) {
     const {orderId, orderPartSeqId} = call(order + "create#Order", {vendorPartyId, customerPartyId, facilityId})
     const key = {orderId, orderPartSeqId}
+    if (shipTo) call("create#mantle.order.OrderPartParty", {...key, partyId: shipTo, roleTypeId: "CustomerShipTo"})
     call(order + "add#OrderProductQuantity", {...key, productId, quantity, unitAmount: 5})
     call(order + "set#OrderBillingShippingInfo", {...key, shippingPostalContactMechId: address,
         carrierPartyId: "_NA_", shipmentMethodEnumId: "ShMthGround"})
@@ -58,7 +61,7 @@ feature("parts for a different consignee or route cannot join this shipment", {
             return ""
         }
         return {customer: rejected(approved(other, "CustJqp", "CustJqpAddr")),
-            address: rejected(approved(other, "JoeDist", "CustJqpAddr"))}
+            address: rejected(approved(other, "JoeDist", "CustJqpAddr", 1, "CustJqp"))}
     },
     then({customer, address}) {
         customer.includes("CONSIGNEE_MISMATCH")

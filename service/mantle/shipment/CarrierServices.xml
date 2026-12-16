@@ -267,15 +267,16 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="${validateAddressServiceName}" out-map="context" in-map="context"/>
 
             <!-- a corrected address goes to the order's parts or the shipment's segments that had the original only through
-                their own services, which check the order or the shipment (mr-moqui plans/Big-Reviews1.md 2.1) -->
+                their own services, which check the order or the shipment (mr-moqui plans/Big-Reviews1.md 2.1); a closed part
+                or a shipped shipment keeps the address it went to (openOnly), so the cleansing stays -->
             <if condition="contactMechId != origContactMechId">
                 <if condition="orderId">
                     <service-call name="mantle.order.OrderServices.set#OrderPartAddress"
-                            in-map="{orderId:orderId, postalContactMechId:contactMechId, replacesContactMechId:origContactMechId}"/>
+                            in-map="{orderId:orderId, postalContactMechId:contactMechId, replacesContactMechId:origContactMechId, openOnly:true}"/>
                 </if>
                 <if condition="shipmentId">
                     <service-call name="mantle.shipment.ShipmentServices.set#ShipmentAddress"
-                            in-map="{shipmentId:shipmentId, postalContactMechId:contactMechId, replacesContactMechId:origContactMechId}"/>
+                            in-map="{shipmentId:shipmentId, postalContactMechId:contactMechId, replacesContactMechId:origContactMechId, openOnly:true}"/>
                 </if>
             </if>
         </actions>
