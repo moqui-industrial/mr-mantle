@@ -513,14 +513,16 @@ along with this software (see the LICENSE.md file). If not, see
             <check-errors/>
 
             <!-- A Date field reaches a script as epoch millis text at UTC midnight (or as yyyy-mm-dd), so its years and days of
-                the year are taken in UTC. A Timestamp (acquiredDate, transactionDate) is taken in the user's time zone
-                (ec.l10n.format; a Date's own getters answer in the machine's), as Calendar did in the Groovy service, so the useful life years of an asset acquired at
-                2020-01-01 UTC is 11 in a zone behind UTC and 10 elsewhere, as in Java; plusMonths clamps the day as Calendar.add does -->
+                the year are taken in UTC. A Timestamp (acquiredDate, transactionDate) is taken as the book day of the organization
+                that owns the asset (EntityLib.bookDay), whoever asks and wherever the server runs, so the useful life years of an
+                asset acquired at 2020-01-01 UTC is 11 for an organization in a zone behind UTC and 10 elsewhere; plusMonths
+                clamps the day as Calendar.add does -->
             <script><![CDATA[
-                function dateOf(value, isTimestamp) {
+                const lib = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                const bookDay = (value) => dateOf(lib.bookDay(null, value, asset.ownerPartyId))
+                function dateOf(value) {
                     const text = String(value)
                     if (/^-?\d+$/.test(text)) {
-                        if (isTimestamp) return dateOf(ec.l10n.format(Number(text), "yyyy-MM-dd"))
                         const at = new Date(Number(text))
                         return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()))
                     }
@@ -534,12 +536,12 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 function dayOfYear(dt) { return Math.round((dt.getTime() - Date.UTC(dt.getUTCFullYear(), 0, 1)) / 86400000) + 1 }
 
-                const acquiredDt = dateOf(asset.acquiredDate, true)
+                const acquiredDt = bookDay(asset.acquiredDate)
                 const endOfLifeDt = dateOf(asset.expectedEndOfLife)
                 // use integer number of years, partial year depreciation is not common and should be needed (may cause issues)
                 usefulLifeYears = endOfLifeDt.getUTCFullYear() - acquiredDt.getUTCFullYear()
 
-                const txDt = dateOf(transactionDate, true)
+                const txDt = bookDay(transactionDate)
                 yearsRemaining = endOfLifeDt.getUTCFullYear() - txDt.getUTCFullYear()
                 // if we are before the day in the year of end of life, add 1 year (we haven't gone to the next year for this asset)
                 let txBeforeDayOfYear = false
