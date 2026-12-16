@@ -928,6 +928,20 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
+            <!-- a person's call (Order Detail's and Edit Payment's Update, REST): a change of its methods only while it is
+                proposed, promised or authorized, the paying one of its from party, the receiving one of its to party (an
+                outgoing payment's the payee's current bank account, which a bank file credits) (PaymentRuns.js
+                requireMethods; mr-moqui plans/Big-Reviews1.md 2.1) -->
+            <script><![CDATA[
+                if (payment != null && ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()) {
+                    const internalParty = id => !!id && ec.entity.find('mantle.party.PartyRole').condition({partyId: id, roleTypeId: 'OrgInternal'}).disableAuthz().count() > 0
+                    const payer = fromPartyId || payment.fromPartyId, payee = toPartyId || payment.toPartyId
+                    ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').requireMethods(
+                        {payment: payment, payers: new Set([payer].filter(Boolean)), payee: payee,
+                            outgoing: internalParty(payer) && !internalParty(payee)},
+                        {paymentMethodId: paymentMethodId, toPaymentMethodId: toPaymentMethodId, finAccountId: finAccountId})
+                }
+            ]]></script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js')
                 .overrides(paymentId,organizationPartyId,direction,overrideGlAccountId,overrideTypeGlAccountId)</script>
             <entity-set value-field="payment" set-if-empty="true"/>

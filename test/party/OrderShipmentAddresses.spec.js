@@ -97,7 +97,13 @@ function order(orderId, vendorPartyId, statusId, address, partCount = 1) {
 }
 // an outgoing shipment from the facility to the address
 function shipment(shipmentId, originFacilityId, statusId, address) {
-    call("create#mantle.shipment.Shipment", {shipmentId, shipmentTypeEnumId: "ShpTpSales", statusId, toPartyId: customer})
+    call("create#mantle.shipment.Shipment", {
+        shipmentId,
+        shipmentTypeEnumId: "ShpTpSales",
+        statusId,
+        fromPartyId: org,
+        toPartyId: customer
+    })
     call("create#mantle.shipment.ShipmentRouteSegment", {
         shipmentId,
         shipmentRouteSegmentSeqId: "01",
@@ -137,7 +143,7 @@ const stored = address1 =>
     ec.entity.find("mantle.party.contact.PostalAddress").condition({address1}).useCache(false).disableAuthz().count()
 const lineOf = contactMechId =>
     ec.entity.find("mantle.party.contact.PostalAddress").condition({contactMechId}).useCache(false).disableAuthz().one()?.address1
-let seller, stock, outsider, setup, buyer, identity, settings, keeper
+let seller, stock, outsider, setup, buyer, identity, settings, keeper, shopper, account
 
 spec({
     setupSpec() {
@@ -147,6 +153,10 @@ spec({
         party(otherOrg, "OrgInternal")
         party(customer, "Customer")
         party(otherCustomer, "Customer")
+        // the customer is the organization's own; a shared one (no owner) is a contact admin's to change
+        call("update#mantle.party.Party", {partyId: customer, ownerPartyId: org})
+        party(prefix + "_SHARED", "Customer")
+        party(prefix + "_SUPP", "Supplier")
         call("update#mantle.party.Party", {partyId: otherCustomer, ownerPartyId: otherOrg})
         call("create#mantle.facility.Facility", {facilityId: facility, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})
         call("create#mantle.facility.Facility", {
@@ -166,6 +176,80 @@ spec({
         settings = user(prefix + "_SETTINGS", ["ADMIN_SETTINGS_MANAGE"])
         // a facility editor (Marble's Stock holds FACILITY_EDIT)
         keeper = user(prefix + "_KEEPER", ["FACILITY_EDIT"])
+        account = user(prefix + "_ACCOUNT", ["SALES_ACCOUNT_EDIT"])
+        // a customer of the store with a cart of their own
+        shopper = user(prefix + "_SHOPPER", [])
+        call("create#mantle.order.OrderHeader", {
+            orderId: prefix + "_CART",
+            statusId: "OrderOpen",
+            currencyUomId: "USD",
+            entryDate: ec.user.nowTimestamp,
+            orderRevision: 1
+        })
+        call("create#mantle.order.OrderPart", {
+            orderId: prefix + "_CART",
+            orderPartSeqId: "01",
+            statusId: "OrderOpen",
+            vendorPartyId: org,
+            customerPartyId: prefix + "_SHOPPER"
+        })
+        // a purchase order from the supplier, its payment promised; the supplier's bank account, and one of the buyer's own
+        call("create#mantle.order.OrderHeader", {
+            orderId: prefix + "_PO",
+            statusId: "OrderPlaced",
+            currencyUomId: "USD",
+            entryDate: ec.user.nowTimestamp,
+            orderRevision: 1
+        })
+        call("create#mantle.order.OrderPart", {
+            orderId: prefix + "_PO",
+            orderPartSeqId: "01",
+            statusId: "OrderPlaced",
+            vendorPartyId: prefix + "_SUPP",
+            customerPartyId: org
+        })
+        call("create#mantle.account.payment.Payment", {
+            paymentId: prefix + "_POPAY",
+            orderId: prefix + "_PO",
+            orderPartSeqId: "01",
+            fromPartyId: org,
+            toPartyId: prefix + "_SUPP",
+            amount: 10,
+            amountUomId: "USD",
+            paymentTypeEnumId: "PtInvoicePayment",
+            paymentInstrumentEnumId: "PiAch",
+            statusId: "PmntPromised"
+        })
+        for (const [paymentMethodId, ownerPartyId] of [
+            [prefix + "_SBANK", prefix + "_SUPP"],
+            [prefix + "_BBANK", prefix + "_BUYER"]
+        ]) {
+            call("create#mantle.account.method.PaymentMethod", {
+                paymentMethodId,
+                ownerPartyId,
+                paymentMethodTypeEnumId: "PmtBankAccount",
+                fromDate: 0
+            })
+            call("create#mantle.account.method.BankAccount", {paymentMethodId, bankName: "Spec Bank", routingNumber: "123456780"})
+        }
+        call("create#mantle.account.payment.Payment", {
+            paymentId: prefix + "_POPAY2",
+            orderId: prefix + "_PO",
+            orderPartSeqId: "01",
+            fromPartyId: org,
+            toPartyId: prefix + "_SUPP",
+            amount: 5,
+            amountUomId: "USD",
+            paymentTypeEnumId: "PtInvoicePayment",
+            paymentInstrumentEnumId: "PiAch",
+            statusId: "PmntDelivered"
+        })
+        call("create#mantle.account.method.PaymentMethod", {
+            paymentMethodId: prefix + "_SCARD",
+            ownerPartyId: prefix + "_SUPP",
+            paymentMethodTypeEnumId: "PmtCreditCard"
+        })
+        ids.primary = address("24 Primary Street", "PostalPrimary")
         for (const [paymentMethodId, ownerPartyId] of [
             [prefix + "_PM", customer],
             [prefix + "_OPM", otherCustomer]
@@ -341,7 +425,7 @@ feature("a person changes a party's contact information only with the right to t
                 contactMechPurposeId: "PostalShippingDest",
                 address1: "12 Stock Street"
             }),
-            // another user's account: only its administrator (an email resets its password)
+            // another user's account: only its administrator
             accountByStock: store(stock, email(prefix + "_SELLER", "stock.seller@example.com")),
             accountBySetup: store(setup, email(prefix + "_SELLER", "setup.seller@example.com")),
             accountByIdentity: store(identity, email(prefix + "_SELLER", "identity.seller@example.com")),
@@ -584,5 +668,161 @@ feature("the other contact services take the right to the party or the facility,
             .condition({orderId: SALE, paymentMethodId: prefix + "_OPM"})
             .disableAuthz()
             .count() == 0
+    }
+})
+
+const lineOfPrimary = () => {
+    const pcm = ec.entity
+        .find("mantle.party.contact.PartyContactMech")
+        .condition({partyId: customer, contactMechPurposeId: "PostalPrimary"})
+        .useCache(false)
+        .disableAuthz()
+        .list()
+        .find(row => row.thruDate == null)
+    return pcm ? lineOf(pcm.contactMechId) : null
+}
+const emailOf = (partyId, infoString) =>
+    ec.entity
+        .find("mantle.party.contact.PartyContactMechInfo")
+        .condition({partyId, infoString})
+        .useCache(false)
+        .disableAuthz()
+        .count()
+
+feature("the ship-to services store only a shipping address and phone of the order's or shipment's party", {
+    when() {
+        const storeOrder = (username, parameters) => as(username, O + "store#OrderPartAddress", parameters)
+        const storeShipment = (username, parameters) => as(username, S + "store#ShipmentAddress", parameters)
+        const email = {emailAddress: "stock.org@example.com", emailContactMechPurposeId: "EmailPrimary"}
+        return {
+            // our organization, the shipment's from party: its email is not the warehouse's
+            orgEmail: storeShipment(stock, {
+                shipmentId: SHIP,
+                shipmentRouteSegmentSeqId: "01",
+                setOrigin: true,
+                contactInfo: {...contactOf("25 Origin Street", org), ...email}
+            }),
+            customerPhone: storeOrder(seller, {
+                orderId: SALE,
+                orderPartSeqId: "01",
+                contactInfo: {...contactOf("26 Seller Street"), areaCode: "801", contactNumber: "555-0177", countryCode: "1"}
+            }),
+            customerEmail: storeOrder(seller, {
+                orderId: SALE,
+                orderPartSeqId: "01",
+                contactInfo: {
+                    ...contactOf("27 Seller Street"),
+                    emailAddress: "seller.cust@example.com",
+                    emailContactMechPurposeId: "EmailPrimary"
+                }
+            }),
+            // the customer's primary address, not the part's: a new shipping address, the primary one kept
+            primary: storeOrder(seller, {
+                orderId: SALE,
+                orderPartSeqId: "01",
+                contactInfo: {
+                    ...contactOf("28 Seller Street"),
+                    postalContactMechId: ids.primary,
+                    postalContactMechPurposeId: "PostalPrimary"
+                }
+            })
+        }
+    },
+    then(r) {
+        r.orgEmail.error.includes("PERMISSION_DENIED") && emailOf(org, "stock.org@example.com") == 0
+        r.customerPhone.error == ""
+        r.customerEmail.error.includes("PERMISSION_DENIED") && emailOf(customer, "seller.cust@example.com") == 0
+        r.primary.error == "" &&
+            lineOf(partOf(SALE).postalContactMechId) == "28 Seller Street" &&
+            lineOfPrimary() == "24 Primary Street"
+    }
+})
+
+feature("a customer sets only the shipping of their own cart, and nobody a part's status by update", {
+    when() {
+        const update = (username, parameters) =>
+            as(username, O + "update#OrderPart", {orderId: prefix + "_CART", orderPartSeqId: "01", ...parameters})
+        return {
+            flag: update(shopper, {disableTaxCalc: "Y"}),
+            facility: update(shopper, {facilityId: facility}),
+            status: update(shopper, {statusId: "OrderPlaced"}),
+            blank: update(shopper, {disablePromotions: ""}),
+            shipping: update(shopper, {shippingInstructions: "OSADDR leave at the door"}),
+            staffStatus: as(seller, O + "update#OrderPart", {orderId: SALE, orderPartSeqId: "01", statusId: "OrderCompleted"}),
+            // a blank given clears the field (the update writes it as null): a closed part's ship-to stays
+            clearClosed: as(seller, O + "update#OrderPart", {orderId: DONE, orderPartSeqId: "01", postalContactMechId: ""})
+        }
+    },
+    then(r) {
+        r.flag.error.includes("PERMISSION_DENIED")
+        r.facility.error.includes("PERMISSION_DENIED")
+        r.status.error.includes("PERMISSION_DENIED")
+        r.blank.error.includes("PERMISSION_DENIED")
+        r.shipping.error == "" && partOf(prefix + "_CART").shippingInstructions == "OSADDR leave at the door"
+        r.staffStatus.error.includes("STATUS_FLOW") && partOf(SALE).statusId == "OrderPlaced"
+        r.clearClosed.error.includes("PART_NOT_EDITABLE") && partOf(DONE).postalContactMechId == ids.old
+    }
+})
+
+feature("a purchase order's payment goes only to the supplier's bank account, while it is promised", {
+    when() {
+        const info = (username, toPaymentMethodId) =>
+            as(username, O + "set#OrderBillingShippingInfo", {orderId: prefix + "_PO", orderPartSeqId: "01", toPaymentMethodId})
+        const result = {
+            own: info(buyer, prefix + "_BBANK"),
+            card: info(buyer, prefix + "_SCARD"),
+            bank: info(buyer, prefix + "_SBANK")
+        }
+        // a delivered payment of the order: its methods stay
+        result.delivered = as(buyer, O + "set#OrderBillingShippingInfo", {
+            orderId: prefix + "_PO",
+            orderPartSeqId: "01",
+            paymentId: prefix + "_POPAY2",
+            toPaymentMethodId: prefix + "_SBANK"
+        })
+        result.method = ec.entity
+            .find("mantle.account.payment.Payment")
+            .condition({paymentId: prefix + "_POPAY"})
+            .useCache(false)
+            .disableAuthz()
+            .one().toPaymentMethodId
+        return result
+    },
+    then(r) {
+        r.own.error.includes("PAYMENT_METHOD_UNAVAILABLE")
+        r.card.error.includes("PAYMENT_METHOD_UNAVAILABLE")
+        r.bank.error == ""
+        r.method == prefix + "_SBANK"
+        r.delivered.error.includes("PAYMENT_NOT_EDITABLE")
+    }
+})
+
+feature("a person's shipment update keeps its parties, a blank address counts as a change, a shared party is a contact admin's", {
+    when() {
+        const update = (username, parameters) => as(username, S + "update#ShipmentAndRouteSegment", parameters)
+        return {
+            toParty: update(stock, {shipmentId: SHIP, toPartyId: otherCustomer}),
+            clearShipped: update(stock, {shipmentId: SHIPPED, destPostalContactMechId: ""}),
+            shared: as(account, C + "store#PartyContactInfo", email(prefix + "_SHARED", "account.shared@example.com")),
+            owned: as(account, C + "store#PartyContactInfo", email(customer, "account.owned@example.com")),
+            // a person's validation writes the party's address: the right to the party, or the shipment's for its party
+            validateOther: as(stock, "mantle.shipment.CarrierServices.validate#PostalAddress", {
+                contactMechId: ids.old,
+                partyId: prefix + "_SELLER"
+            }),
+            validateShipment: as(stock, "mantle.shipment.CarrierServices.validate#PostalAddress", {
+                contactMechId: ids.old,
+                partyId: customer,
+                shipmentId: SHIP
+            })
+        }
+    },
+    then(r) {
+        r.toParty.error.includes("SHIPMENT_PARTY_FIXED")
+        r.clearShipped.error.includes("SHIPMENT_SHIPPED") && segmentOf(SHIPPED).destPostalContactMechId == ids.old
+        r.shared.error.includes("PERMISSION_DENIED")
+        r.owned.error == ""
+        r.validateOther.error.includes("PERMISSION_DENIED")
+        r.validateShipment.error == ""
     }
 })

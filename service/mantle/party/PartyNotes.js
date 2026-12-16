@@ -15,13 +15,14 @@
 // OrgInternal, any role of an internal organization and any role not listed (the other Org* roles, OrgAccountingTemplate,
 // a system role) are a system administrator's (ROLE_PROTECTED).
 //
-// A party's contact information is changed by a person (requirePartyEdit; store#PartyContactInfo, create#PostalAddress and
-// update#PartyPostalAddress for a party, mr-moqui plans/Big-Reviews1.md 2.1) on their own party and their own personal
-// contact; another user's account only by its administrator (ADMIN_IDENTITY_MANAGE, and not an account holding access the
-// user lacks: its email resets its password); any other party they read (PARTY_UNAVAILABLE): an internal organization or a
-// unit under one by its settings manager who works in it (ADMIN_SETTINGS_MANAGE, as BOSS's check#ContactAccess and
-// MapPlaces.partyAccess), anything else by the permission of one of its role kinds above, CONTACT_ADMIN, or Sales' account
-// editor for a contact of an account of their scope (as check#ContactAccess's isSalesEditor). CC0 plus patent grant.
+// A party's contact information is changed by a person (requirePartyEdit; each ContactServices create#, update#, store#,
+// delete# and undelete# for a party, mr-moqui plans/Big-Reviews1.md 2.1) on their own party and their own personal contact;
+// another user's party only by the account administrator (ADMIN_IDENTITY_MANAGE, and not an account holding access the user
+// lacks); any other party they read (PARTY_UNAVAILABLE): an internal organization or a unit under one by its settings
+// manager who works in it (ADMIN_SETTINGS_MANAGE, as BOSS's check#ContactAccess and MapPlaces.partyAccess), a shared party
+// (no owner) by CONTACT_ADMIN alone, anything else by CONTACT_ADMIN, the permission of one of its role kinds above, or
+// Sales' account editor for a contact of an account of their scope (as check#ContactAccess's isSalesEditor). CC0 plus
+// patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {one, rows, call, denied, access} = lib
 
@@ -146,6 +147,8 @@ function requirePartyEdit(partyId) {
         return party
     }
     if (access.has("CONTACT_ADMIN")) return party
+    // a shared party (owned by none, _NA_) is the contact admin's alone, as BOSS's contact record and MapPlaces keep it
+    if (!party.ownerPartyId || party.ownerPartyId === "_NA_") refused(id, "CONTACT_ADMIN: it is a shared party")
     const roles = rows("mantle.party.PartyRole", {partyId: id}).map(row => row.roleTypeId)
     if (roles.some(roleTypeId => roleKind(roleTypeId) && access.has(roleKind(roleTypeId)))) return party
     if (
@@ -164,6 +167,54 @@ function requirePartyEdit(partyId) {
             return party
     }
     refused(id, "the permission of one of its roles, or CONTACT_ADMIN")
+}
+// The contact information an order's or a shipment's ship-to service stores for its party (store#OrderPartAddress,
+// store#ShipmentAddress) beneath itself: the postal fields and a phone, as the party's shipping address and phone
+// (PostalShippingDest, PhoneShippingDest), and the address changed only when it is one the order or shipment ships to now
+// (currentIds; else a new one); extras names any other field given (an email, a web address, replaceByPurpose), which only
+// a user who may change the party (requirePartyEdit) stores.
+const SHIP_TO_POSTAL = [
+    "toName",
+    "attnName",
+    "address1",
+    "address2",
+    "unitNumber",
+    "directions",
+    "city",
+    "cityGeoId",
+    "countyGeoId",
+    "stateProvinceGeoId",
+    "countryGeoId",
+    "postalCode",
+    "postalCodeExt",
+    "commercial",
+    "accessCode"
+]
+const SHIP_TO_PHONE = ["countryCode", "areaCode", "contactNumber", "telecomExtension"]
+const SHIP_TO_KEYS = [
+    ...SHIP_TO_POSTAL,
+    ...SHIP_TO_PHONE,
+    "partyId",
+    "postalContactMechId",
+    "postalPartyContactMechId",
+    "postalContactMechPurposeId",
+    "telecomContactMechId",
+    "telecomPartyContactMechId",
+    "telecomContactMechPurposeId"
+]
+function shipToContact(info, currentIds) {
+    const contact = {}
+    for (const name of SHIP_TO_POSTAL) if (info[name] != null) contact[name] = info[name]
+    contact.postalContactMechPurposeId = "PostalShippingDest"
+    const current = text(info.postalContactMechId)
+    if (current && currentIds.includes(current)) contact.postalContactMechId = current
+    if (!blank(info.contactNumber)) {
+        for (const name of SHIP_TO_PHONE) if (info[name] != null) contact[name] = info[name]
+        contact.telecomContactMechPurposeId = "PhoneShippingDest"
+    }
+    const extras = Object.keys(info).filter(name => !SHIP_TO_KEYS.includes(name) && !blank(info[name]))
+    for (const name of extras) contact[name] = info[name]
+    return {contact, extras}
 }
 // A person's change of a party's or a facility's contact information (each ContactServices create#, update#, store#,
 // delete# and undelete#): requirePartyEdit for the party, FacilitySetup.requireFacilityEdit for the facility.
@@ -270,6 +321,7 @@ const entry = {createNote, updateNote, deleteNote, removeRole, requireAddRole, r
     readable,
     requirePartyEdit,
     requireContactEdit,
+    shipToContact,
     visibleNotes,
     execute: (op, parameters) => {
         if (!entry[op]) throw new Error("Unknown party note operation " + op)

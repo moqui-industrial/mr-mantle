@@ -208,10 +208,17 @@ General Order Placement and eCommerce Usage
             <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <!-- a person's call (Order Detail, Order Items, REST): the order's organization and the edit permission of the
-                part's direction, and for its ship-to a part still editable and an address of its parties (OrderNotes.js
-                requirePartChange; mr-moqui plans/Big-Reviews1.md 2.1); Mantle's own callers beneath pass -->
-            <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
-                ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePartChange(orderId, orderPartSeqId, context)</script>
+                part's direction, no status (its own actions change it), and for its ship-to a part still editable and an
+                address of its parties; a customer's own cart only its shipping (OrderNotes.js requirePartChange; mr-moqui
+                plans/Big-Reviews1.md 2.1); Mantle's own callers beneath pass. The fields given are the parameters given. -->
+            <script><![CDATA[
+                if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()) {
+                    const partChanges = {}
+                    for (const name of Array.from(ec.service.getServiceDefinition('mantle.order.OrderServices.update#OrderPart').inParameterNames))
+                        if (name !== 'orderId' && name !== 'orderPartSeqId' && context[name] != null) partChanges[name] = context[name]
+                    ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePartChange(orderId, orderPartSeqId, partChanges)
+                }
+            ]]></script>
             <entity-find-one entity-name="mantle.party.PartyRole" value-field="customerOrgRole">
                 <field-map field-name="partyId" from="customerPartyId"/><field-map field-name="roleTypeId" value="OrgInternal"/></entity-find-one>
             <if condition="customerOrgRole != null">
@@ -1001,13 +1008,19 @@ General Order Placement and eCommerce Usage
                 <set field="orderPartSeqId" from="orderPart.orderPartSeqId"/>
             </else></if>
             <!-- a person's call (Order Detail, REST): the order's organization and the edit permission of the part's
-                direction, for its ship-to a part still editable and an address of its parties or facility, and a payment
-                method or account of its customer or bill-to party (OrderNotes.js requirePartChange; mr-moqui
-                plans/Big-Reviews1.md 2.1); Mantle's own callers beneath (checkout, returns) pass -->
+                direction, for its ship-to a part still editable and an address of its parties or facility, and the payment's
+                methods only while it is promised: a paying one of its customer or bill-to party, a receiving one of its seller
+                (a supplier's current bank account) (OrderNotes.js requirePartChange, PaymentRuns.js requireMethods; mr-moqui
+                plans/Big-Reviews1.md 2.1); a blank leaves a field as it is here. Mantle's own callers beneath (checkout,
+                returns) pass -->
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
                 ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePartChange(orderId, orderPartSeqId,
-                    {postalContactMechId: shippingPostalContactMechId, telecomContactMechId: shippingTelecomContactMechId,
-                        facilityId: shippingFacilityId, paymentMethodId: paymentMethodId, finAccountId: finAccountId})</script>
+                    {postalContactMechId: shippingPostalContactMechId || null, telecomContactMechId: shippingTelecomContactMechId || null,
+                        facilityId: shippingFacilityId || null, carrierAndShipmentMethod: carrierAndShipmentMethod || null,
+                        carrierPartyId: carrierPartyId || null, shipmentMethodEnumId: shipmentMethodEnumId || null,
+                        paymentId: paymentId || null, paymentInstrumentEnumId: paymentInstrumentEnumId || null,
+                        paymentMethodId: paymentMethodId || null, toPaymentMethodId: toPaymentMethodId || null,
+                        finAccountId: finAccountId || null})</script>
 
             <if condition="shippingPostalContactMechId &amp;&amp; !shippingTelecomContactMechId">
                 <entity-find-one entity-name="mantle.party.contact.PostalAddress" value-field="shippingPostalAddress">

@@ -192,13 +192,18 @@ function storePartAddress(p) {
     const partyId = text(info.partyId) || parts[0].customerPartyId
     if (!partyId || !partiesOf(parts).has(partyId))
         denied("PARTY_UNAVAILABLE", "Party " + (partyId || "") + " is not the order's customer or ship-to party")
-    const stored = call("mantle.party.ContactServices.store#PartyContactInfo", Object.assign(info, {partyId}))
+    // the shipping address and phone only, the address changed only when the parts ship to it now; anything else is the
+    // party's own (requirePartyEdit)
+    const partyNotes = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
+    const {contact, extras} = partyNotes.shipToContact(info, parts.map(part => part.postalContactMechId).filter(Boolean))
+    if (extras.length && lib.personCall()) partyNotes.requirePartyEdit(partyId)
+    const stored = call("mantle.party.ContactServices.store#PartyContactInfo", Object.assign(contact, {partyId}))
     if (!stored.postalContactMechId) return {orderPartSeqIds: []}
     const out = setPartAddress({
         orderId: p.orderId,
         orderPartSeqId: named,
         postalContactMechId: stored.postalContactMechId,
-        replacesContactMechId: text(info.postalContactMechId)
+        replacesContactMechId: contact.postalContactMechId || null
     })
     return {postalContactMechId: stored.postalContactMechId, orderPartSeqIds: out.orderPartSeqIds}
 }
@@ -209,9 +214,38 @@ function storePartAddress(p) {
 // set, but for its seller and customer. A payment method or account given is the customer's (requirePayer). changes holds
 // the fields given.
 const SHIP_TO = ["postalContactMechId", "telecomContactMechId", "facilityId"]
-// What pays for a part (set#OrderBillingShippingInfo): a payment method or financial account given is its customer's or
-// a bill-to party's (CustomerBillTo); another party's is PAYMENT_METHOD_UNAVAILABLE.
+// What a customer sets on their own cart (an open part of their party): its shipping, and the payment under requirePayer
+const CART_FIELDS = [
+    "postalContactMechId",
+    "telecomContactMechId",
+    "carrierPartyId",
+    "shipmentMethodEnumId",
+    "carrierAndShipmentMethod",
+    "shippingInstructions",
+    "giftMessage",
+    "isGift",
+    "maySplit",
+    "signatureRequiredEnumId",
+    "paymentId",
+    "paymentInstrumentEnumId",
+    "paymentMethodId",
+    "toPaymentMethodId",
+    "finAccountId"
+]
+const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+// What pays for a part (set#OrderBillingShippingInfo): the payment it changes (the one named of the part, else its first)
+// and the methods given, through PaymentRuns.requireMethods: a paying method or financial account of the part's customer or
+// a bill-to party (CustomerBillTo), a receiving method of its seller (for a purchase, the supplier's current bank account),
+// and only while the payment is proposed, promised or authorized.
 function requirePayer(part, changes) {
+    if (!["paymentMethodId", "toPaymentMethodId", "finAccountId"].some(name => changes[name] != null)) return
+    const ofPart = row => row && row.orderId === part.orderId && row.orderPartSeqId === part.orderPartSeqId
+    const named = blank(changes.paymentId) ? null : one("mantle.account.payment.Payment", {paymentId: text(changes.paymentId)})
+    const payment = ofPart(named)
+        ? named
+        : rows("mantle.account.payment.Payment", {orderId: part.orderId, orderPartSeqId: part.orderPartSeqId}).sort((a, b) =>
+              String(a.paymentId).localeCompare(String(b.paymentId))
+          )[0] || null
     const payers = new Set(
         [
             part.customerPartyId,
@@ -220,37 +254,46 @@ function requirePayer(part, changes) {
             )
         ].filter(Boolean)
     )
-    const owner = (entity, key) => one(entity, key)?.ownerPartyId
-    if (
-        !blank(changes.paymentMethodId) &&
-        !payers.has(owner("mantle.account.method.PaymentMethod", {paymentMethodId: text(changes.paymentMethodId)}))
+    ec.resource.script("component://mr-mantle/service/mantle/account/PaymentRuns.js").requireMethods(
+        {
+            payment,
+            payers,
+            payee: part.vendorPartyId,
+            outgoing: isInternal(part.customerPartyId) && !isInternal(part.vendorPartyId)
+        },
+        changes
     )
-        denied("PAYMENT_METHOD_UNAVAILABLE", "Payment method " + changes.paymentMethodId + " is not the order's customer's")
-    if (
-        !blank(changes.finAccountId) &&
-        !payers.has(owner("mantle.account.financial.FinancialAccount", {finAccountId: text(changes.finAccountId)}))
-    )
-        denied("PAYMENT_METHOD_UNAVAILABLE", "Financial account " + changes.finAccountId + " is not the order's customer's")
 }
 function requirePartChange(orderId, orderPartSeqId, changes) {
     if (blank(orderPartSeqId)) denied("ORDER_PART_REQUIRED", "Choose the order part")
     const found = one(PART, {orderId, orderPartSeqId})
-    const changed = name => !blank(changes[name]) && String(changes[name]) !== String(found?.[name] ?? "")
-    // the customer's own cart (Mantle's eCommerce verbs, an open part of the user's party): its shipping and options, never
-    // its seller or customer
+    // a field given changes the part when it differs from the stored value; a blank given clears it (the update writes it
+    // as null), so it is a change too
+    const given = Object.keys(changes).filter(name => changes[name] != null)
+    const changed = name => changes[name] != null && String(changes[name]) !== String(found?.[name] ?? "")
+    // the customer's own cart (Mantle's eCommerce verbs, an open part of the user's party): its shipping and payment only
     const partyId = ec.user.userAccount?.partyId
     if (found && partyId && found.customerPartyId === partyId && found.statusId === "OrderOpen") {
-        if (changed("vendorPartyId") || changed("customerPartyId"))
-            denied("PERMISSION_DENIED", "The seller and customer of order " + orderId + " are not the customer's to change")
-        if (changed("postalContactMechId"))
-            requireAddress([found], String(changes.postalContactMechId), null, text(changes.facilityId))
+        const refused = given.filter(name => !CART_FIELDS.includes(name))
+        if (refused.length)
+            denied(
+                "PERMISSION_DENIED",
+                "The customer sets only the shipping and payment of order " + orderId + ", not " + refused.join(", ")
+            )
+        if (changed("postalContactMechId") && !blank(changes.postalContactMechId))
+            requireAddress([found], String(changes.postalContactMechId))
         requirePayer(found, changes)
         return found
     }
     const [part] = inScope(orderId, orderPartSeqId, true)
+    if (changed("statusId"))
+        denied(
+            "STATUS_FLOW",
+            "Order part " + orderId + ":" + orderPartSeqId + "'s status changes through its own actions, not an update"
+        )
     const next = Object.assign({}, part, {
-        vendorPartyId: changed("vendorPartyId") ? String(changes.vendorPartyId) : part.vendorPartyId,
-        customerPartyId: changed("customerPartyId") ? String(changes.customerPartyId) : part.customerPartyId
+        vendorPartyId: changed("vendorPartyId") ? text(changes.vendorPartyId) : part.vendorPartyId,
+        customerPartyId: changed("customerPartyId") ? text(changes.customerPartyId) : part.customerPartyId
     })
     if (changed("vendorPartyId") || changed("customerPartyId")) {
         orderBatch().requireEdit(orderId, [next])
@@ -260,18 +303,25 @@ function requirePartChange(orderId, orderPartSeqId, changes) {
                 partyId &&
                 !userScope.systemAdmin &&
                 userScope.organizationPartyIds != null &&
-                one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"}) &&
+                isInternal(partyId) &&
                 !userScope.memberPartyIds.includes(partyId)
             )
                 denied("ORDER_UNAVAILABLE", "Organization " + partyId + " is not available")
     }
     if (SHIP_TO.some(changed)) {
         if (closed(part)) denied("PART_NOT_EDITABLE", "Order part " + orderId + ":" + orderPartSeqId + " is " + part.statusId)
-        if (changed("postalContactMechId"))
+        if (changed("postalContactMechId") && !blank(changes.postalContactMechId))
             requireAddress([next], String(changes.postalContactMechId), null, text(changes.facilityId))
     }
     requirePayer(next, changes)
     return part
+}
+
+// validate#PostalAddress's check for a person's call with an order: the order's (its organization and edit permission);
+// whether the party is its customer or ship-to party, whose address the validation may then write
+function coversParty(orderId, partyId) {
+    const parts = inScope(orderId, null, true)
+    return !blank(partyId) && partiesOf(parts).has(String(partyId))
 }
 
 const entry = {createNote, updateNote, deleteNote, addPartParty, removePartParty, setPartAddress, storePartAddress}
@@ -280,6 +330,7 @@ const entry = {createNote, updateNote, deleteNote, addPartParty, removePartParty
     copy,
     editableStatusIds,
     requirePartChange,
+    coversParty,
     execute: (op, parameters) => {
         if (!entry[op]) throw new Error("Unknown order note operation " + op)
         return entry[op](parameters)

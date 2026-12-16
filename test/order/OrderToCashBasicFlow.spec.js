@@ -69,9 +69,12 @@ feature("create Sales Order", {
         cartOrderId = addOut1.orderId
         cartOrderPartSeqId = addOut1.orderPartSeqId
 
-        // disable tax and shipping calc so existing items don't get removed on recalc for order change
+        // disable tax and shipping calc so existing items don't get removed on recalc for order change: the seller's staff
+        // sets them (a customer sets only the shipping and payment of their cart)
+        login("john.doe")
         call("mantle.order.OrderServices.update#OrderPart",
                 { orderId: cartOrderId, orderPartSeqId: cartOrderPartSeqId, disablePromotions: "Y", disableShippingCalc: "Y", disableTaxCalc: "Y" })
+        login("joe@public.com")
 
         // without orderPartSeqId
         const addOut2 = call("mantle.order.OrderServices.add#OrderProductQuantity",

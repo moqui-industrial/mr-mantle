@@ -1008,4 +1008,37 @@ function run(op, parameters) {
     ec.context.putAll(out)
     return out
 }
-;({execute: run, version})
+// A person's change of a payment's methods (set#OrderBillingShippingInfo, update#Payment; mr-moqui plans/Big-Reviews1.md
+// 2.1): only while the payment is proposed, promised or authorized (PAYMENT_NOT_EDITABLE); the paying method and the
+// financial account of a payer (payers), the receiving method the payee's, and an outgoing payment's the payee's current
+// bank account (supplierBank), since a bank file credits it (NachaServices); else PAYMENT_METHOD_UNAVAILABLE. payment is the
+// payment changed (null for one to be made); changes holds the methods given.
+const methodStatuses = ["PmntProposed", "PmntPromised", "PmntAuthorized"]
+function requireMethods({payment, payers, payee, outgoing}, changes) {
+    const changed = name => changes[name] != null && String(changes[name]) !== String(payment?.[name] ?? "")
+    const names = ["paymentMethodId", "toPaymentMethodId", "finAccountId"].filter(changed)
+    if (!names.length) return
+    if (payment && !methodStatuses.includes(payment.statusId))
+        denied("PAYMENT_NOT_EDITABLE", "Payment " + payment.paymentId + " is " + payment.statusId + "; its methods stay")
+    const unavailable = (what, id) => denied("PAYMENT_METHOD_UNAVAILABLE", what + " " + id + " is not available for this payment")
+    const owner = (entity, key) => one(entity, key)?.ownerPartyId
+    const given = name => (changes[name] === "" ? null : String(changes[name]))
+    if (
+        changed("paymentMethodId") &&
+        given("paymentMethodId") &&
+        !payers.has(owner(M, {paymentMethodId: given("paymentMethodId")}))
+    )
+        unavailable("Payment method", given("paymentMethodId"))
+    if (
+        changed("finAccountId") &&
+        given("finAccountId") &&
+        !payers.has(owner("mantle.account.financial.FinancialAccount", {finAccountId: given("finAccountId")}))
+    )
+        unavailable("Financial account", given("finAccountId"))
+    if (changed("toPaymentMethodId") && given("toPaymentMethodId")) {
+        const id = given("toPaymentMethodId")
+        if (!payee || owner(M, {paymentMethodId: id}) !== payee) unavailable("Payment method", id)
+        if (outgoing && supplierBank(payee)?.paymentMethodId !== id) unavailable("Payment method", id)
+    }
+}
+;({execute: run, version, supplierBank, requireMethods})

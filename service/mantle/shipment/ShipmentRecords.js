@@ -122,7 +122,15 @@ function storeAddress(p) {
     const partyId = blank(info.partyId) ? (yes(p.setOrigin) ? shipment.fromPartyId : shipment.toPartyId) : String(info.partyId)
     if (!partyId || ![shipment.toPartyId, shipment.fromPartyId].includes(partyId))
         denied("PARTY_UNAVAILABLE", "Party " + (partyId || "") + " is not the shipment's")
-    const stored = call("mantle.party.ContactServices.store#PartyContactInfo", Object.assign(info, {partyId}))
+    // the shipping address and phone only, the address changed only when the shipment goes to or from it now; anything else
+    // is the party's own (requirePartyEdit)
+    const partyNotes = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
+    const currentIds = segmentsOf(shipment.shipmentId)
+        .flatMap(segment => [segment.originPostalContactMechId, segment.destPostalContactMechId])
+        .filter(Boolean)
+    const {contact, extras} = partyNotes.shipToContact(info, currentIds)
+    if (extras.length && lib.personCall()) partyNotes.requirePartyEdit(partyId)
+    const stored = call("mantle.party.ContactServices.store#PartyContactInfo", Object.assign(contact, {partyId}))
     if (!stored.postalContactMechId) return {shipmentRouteSegmentSeqIds: []}
     const out = setAddress({
         shipmentId: shipment.shipmentId,
@@ -130,14 +138,22 @@ function storeAddress(p) {
         setOrigin: p.setOrigin,
         setDest: p.setDest,
         postalContactMechId: stored.postalContactMechId,
-        replacesContactMechId: blank(info.postalContactMechId) ? null : String(info.postalContactMechId)
+        replacesContactMechId: contact.postalContactMechId || null
     })
     return {postalContactMechId: stored.postalContactMechId, shipmentRouteSegmentSeqIds: out.shipmentRouteSegmentSeqIds}
 }
+// validate#PostalAddress's check for a person's call with a shipment: the shipment's (setAddress's permission and scope);
+// whether the party is its to or from party, whose address the validation may then write
+function coversParty(shipmentId, partyId) {
+    posting.requirePermission(WORK)
+    const shipment = shipmentOf(shipmentId, false)
+    return !blank(partyId) && [shipment.toPartyId, shipment.fromPartyId].includes(String(partyId))
+}
 // update#ShipmentAndRouteSegment's check for a person's call (Shipment Detail's Update, REST): one of the warehouse
 // permissions and a shipment of the user's organizations; a facility given of them too; a change of its route segment's
-// addresses or facilities only while it is unshipped, and an address of its parties or facilities; no status, which its own
-// services change (schedule, pick, pack, ship, cancel). Mantle's own callers beneath pass.
+// addresses or facilities (a blank given clears one: a change) only while it is unshipped, and an address of its parties or
+// facilities; no status, which its own services change (schedule, pick, pack, ship, cancel), and no other from or to party
+// (SHIPMENT_PARTY_FIXED). Mantle's own callers beneath pass.
 const SEGMENT_ADDRESSES = [
     "originPostalContactMechId",
     "destPostalContactMechId",
@@ -149,7 +165,7 @@ function requirePersonUpdate(p) {
     if (!lib.personCall()) return
     posting.requirePermission(WORK)
     const shipment = shipmentOf(p.shipmentId, false)
-    if (!blank(p.statusId) && String(p.statusId) !== shipment.statusId)
+    if (p.statusId != null && String(p.statusId) !== shipment.statusId)
         denied("STATUS_FLOW", "Shipment " + shipment.shipmentId + "'s status changes through its own actions, not an update")
     const segments = segmentsOf(shipment.shipmentId).sort((a, b) =>
         String(a.shipmentRouteSegmentSeqId).localeCompare(String(b.shipmentRouteSegmentSeqId))
@@ -157,16 +173,20 @@ function requirePersonUpdate(p) {
     const segment = blank(p.shipmentRouteSegmentSeqId)
         ? segments[0]
         : segments.find(row => row.shipmentRouteSegmentSeqId === String(p.shipmentRouteSegmentSeqId))
-    const changed = field => !blank(p[field]) && String(p[field]) !== String(segment?.[field] ?? "")
+    // a blank given clears the field (the update writes it as null), so it is a change too
+    const changed = field => p[field] != null && String(p[field]) !== String(segment?.[field] ?? "")
+    for (const field of ["fromPartyId", "toPartyId"])
+        if (p[field] != null && String(p[field]) !== String(shipment[field] ?? ""))
+            denied("SHIPMENT_PARTY_FIXED", "Shipment " + shipment.shipmentId + "'s " + field + " is not changed by an update")
     const facilities = SEGMENT_FACILITIES.filter(changed)
     const addresses = SEGMENT_ADDRESSES.filter(changed)
     if (!facilities.length && !addresses.length) return
     if (!UNSHIPPED.includes(shipment.statusId))
         denied("SHIPMENT_SHIPPED", "Shipment " + shipment.shipmentId + " is " + shipment.statusId + "; its addresses stay")
     const userScope = posting.scope()
-    for (const field of facilities) posting.facility(userScope, String(p[field]))
+    for (const field of facilities) if (!blank(p[field])) posting.facility(userScope, String(p[field]))
     for (const field of ["originPostalContactMechId", "destPostalContactMechId"])
-        if (addresses.includes(field)) requireAddress(shipment, String(p[field]))
+        if (addresses.includes(field) && !blank(p[field])) requireAddress(shipment, String(p[field]))
 }
 // pack#ShipmentProduct's check for a person's call (a screen, REST, an app's service; EntityLib.personCall): the warehouse
 // pack permission (SHIPMENT_PACK) and a shipment of a facility of the user's organizations; Mantle's own callers beneath
@@ -266,6 +286,7 @@ function requirePersonCancel(shipmentId) {
     storeParty,
     setAddress,
     storeAddress,
+    coversParty,
     requirePersonUpdate,
     requirePersonPack,
     requirePersonPackSource,
