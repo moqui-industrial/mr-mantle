@@ -253,3 +253,36 @@ feature("a fiscal year closes in one action, months first and the year last, sto
         closed.join(",") == "Y,Y,Y"
     }
 })
+
+// a person's closing entries of a period need GL posting in the period's organization, as a post does; Mantle's period close
+// beneath and a call with no user (a job) are the system's (plans/Big-Reviews1.md 1.4)
+feature("a person's closing entries of a period need GL posting in its organization; a call with no user passes", {
+    when() {
+        const timePeriodId = settle().call("mantle.party.TimeServices.create#TimePeriod", {
+            partyId: f.org,
+            timePeriodTypeId: "FiscalMonth",
+            fromDate: "2021-01-01",
+            thruDate: "2021-01-31"
+        }).timePeriodId
+        const C = L + "create#PeriodCloseAcctgTrans"
+        const p = {timePeriodId}
+        login(clerk)
+        const clerkRefused = settle().rejected(C, p)
+        const reviewedRefused = settle().rejected(C, {timePeriodId, reviewed: true, postTransactions: false})
+        login(otherPoster)
+        const otherRefused = settle().rejected(C, p)
+        login(poster)
+        const posterPassed = settle().rejected(C, p)
+        ec.user.logoutUser()
+        const noUser = settle().rejected(C, p)
+        login("john.doe")
+        return {clerkRefused, reviewedRefused, otherRefused, posterPassed, noUser}
+    },
+    then({clerkRefused, reviewedRefused, otherRefused, posterPassed, noUser}) {
+        clerkRefused.includes("PERMISSION_DENIED")
+        reviewedRefused.includes("PERMISSION_DENIED")
+        otherRefused.includes("ORGANIZATION_DENIED") || otherRefused.includes("RECORD_UNAVAILABLE")
+        posterPassed == ""
+        noUser == ""
+    }
+})

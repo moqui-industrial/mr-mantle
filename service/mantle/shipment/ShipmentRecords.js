@@ -52,7 +52,7 @@ function storeParty(p) {
 }
 // pack#ShipmentProduct's check for a person's call (a screen, REST, an app's service; EntityLib.personCall): the warehouse
 // pack permission (SHIPMENT_PACK) and a shipment of a facility of the user's organizations; Mantle's own callers beneath
-// (pack#ShipmentProductScan, the warehouse and production services) pass.
+// (the warehouse and production services) pass. pack#ShipmentProductScan, which a screen offers too, asks it itself.
 function requirePersonPack(shipmentId) {
     if (!lib.personCall()) return
     posting.requirePermission("SHIPMENT_PACK")

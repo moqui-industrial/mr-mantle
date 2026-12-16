@@ -161,6 +161,24 @@ feature("pack#ShipmentItemSource refuses one without SHIPMENT_PACK and another o
     }
 })
 
+// packing by scan (Shipment Detail's and Pack Shipment's scan) asks the same of its own caller: the pack services it calls
+// beneath it see a Mantle service under them and pass (plans/Big-Reviews1.md 1.4)
+feature("pack#ShipmentProductScan refuses one without SHIPMENT_PACK and another organization's packer", {
+    when() {
+        const scan = {shipmentId: "PSG_SHIP", scanInput: "PSG_SERVICE", quantity: 1}
+        return {
+            packer: pack("psg_packer", "pack#ShipmentProductScan", scan),
+            picker: pack("psg_picker", "pack#ShipmentProductScan", scan),
+            outsider: pack("psg_other_packer", "pack#ShipmentProductScan", scan)
+        }
+    },
+    then({packer, picker, outsider}) {
+        packer == ""
+        picker.includes("PERMISSION_DENIED")
+        outsider.includes("RECORD_UNAVAILABLE")
+    }
+})
+
 // the Items tab's other packing posts: each refused to another organization's packer, nothing changed
 feature(
     "pack#ShipmentAssemblyComponent, unpack#ShipmentItemIssuance and add#ItemToPackage refuse another organization's packer",

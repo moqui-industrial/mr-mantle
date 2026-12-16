@@ -1099,6 +1099,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="packDate" type="Timestamp" default="ec.user.nowTimestamp"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_PACK and the shipment in a facility of the user's organizations
+                (ShipmentRecords.js), asked here since the pack services beneath see this Mantle service and pass -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonPack(shipmentId)</script>
             <service-call name="mantle.shipment.ShipmentServices.get#ShipmentProductByScan" in-map="context" out-map="context"/>
 
             <if condition="productId">
