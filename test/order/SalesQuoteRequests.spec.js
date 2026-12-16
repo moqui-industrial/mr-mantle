@@ -266,8 +266,13 @@ spec({
                 emailAccountId: prefix + "_MAIL",
                 ruleName: "Requests for quote",
                 sequenceNum: 5,
-                enabled: "N",
-                actionsJson: JSON.stringify([{action: "createQuoteRequest", value: teams.east}])
+                enabled: "N"
+            })
+            make("moqui.basic.email.EmailRuleAction", {
+                emailRuleId: prefix + "_RULE",
+                actionSeq: 1,
+                actionCode: "createQuoteRequest",
+                actionValue: teams.east
             })
             mail(prefix + "_M1", "<rfq-12bays@acme.example>")
             mail(prefix + "_M2", "<RFQ-12BAYS@acme.example>")

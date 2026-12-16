@@ -856,16 +856,10 @@ function mailboxAnswers(account) {
     if (!account || account.statusId === "EasRemoved") return false
     const intakeRule = rows("moqui.basic.email.EmailRule", {emailAccountId: account.emailAccountId}).some(rule => {
         if (rule.enabled === "N") return false
-        let actions
-        try {
-            actions = JSON.parse(rule.actionsJson || "[]")
-        } catch (_) {
-            return false
-        }
+        // its actions are its EmailRuleAction rows
         return (
-            Array.isArray(actions) &&
-            actions.some(action => text(action?.action) === "createQuoteRequest") &&
-            intake().userHolds(rule.ownerUserId, "SALES_QUOTE_EDIT")
+            rows("moqui.basic.email.EmailRuleAction", {emailRuleId: rule.emailRuleId, actionCode: "createQuoteRequest"}).length >
+                0 && intake().userHolds(rule.ownerUserId, "SALES_QUOTE_EDIT")
         )
     })
     if (intakeRule) return true
