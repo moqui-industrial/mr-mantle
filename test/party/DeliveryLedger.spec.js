@@ -8,6 +8,10 @@ const capture = ec.factory.getTool("MailCapture")
 const ids = {source: "MdsrcSpecLedger", sent: "MDL_SENT", down: "MDL_DOWN", buyer: "MDL_BUYER", reader: "MDL_READER"}
 const one = (entity, fields) => ec.entity.find(entity).condition(fields).disableAuthz().one()
 const list = (entity, fields) => Array.from(ec.entity.find(entity).condition(fields).disableAuthz().list())
+// the captured sends to this spec's addresses: the capture is the server's, so mail an earlier spec's service worker sends late is
+// in its count() too
+const ledgerAddress = to => String(to).endsWith("@ledger.example.test")
+const ledgerSends = () => Array.from(capture.getMessages()).filter(m => Array.from(m.toList || []).some(ledgerAddress)).length
 const queue = values =>
     call(
         M + "queue#Delivery",
@@ -71,7 +75,7 @@ feature("one delivery per event and recipient, sent once; a transactional notice
         const first = queue(Object.assign({sendNow: true}, key))
         const again = queue(Object.assign({sendNow: true}, key))
         const tried = call(M + "attempt#Delivery", {deliveryId: first.deliveryId})
-        return {first, again, tried, rows: list("mantle.party.MessageDelivery", {eventKey: key.eventKey}), sent: capture.count()}
+        return {first, again, tried, rows: list("mantle.party.MessageDelivery", {eventKey: key.eventKey}), sent: ledgerSends()}
     },
     then({first, again, tried, rows, sent}) {
         first.created == true && first.stateEnumId == "MdsSent"
@@ -147,7 +151,7 @@ feature("a retryable outcome waits for the job; an uncertain one is kept for rev
             waiting,
             job,
             uncertain,
-            resent: capture.count(),
+            resent: ledgerSends(),
             resolved,
             attempts: list("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: sent.deliveryId})
         }
@@ -205,7 +209,7 @@ feature("the mail queue leaves the ledger's messages to the ledger, and reconcil
             again,
             settled,
             forumOwner,
-            sends: capture.count(),
+            sends: ledgerSends(),
             delivery: one("mantle.party.MessageDelivery", {messageDeliveryId: waiting.deliveryId}),
             message: one("moqui.basic.email.EmailMessage", {emailMessageId: attempt.emailMessageId})
         }
@@ -407,7 +411,7 @@ feature("a message refused before it is sent is a failed delivery with the reaso
         return {
             noFrom: send("spec:refused-1", "MDL_NOFROM"),
             filtered: send("spec:refused-2", "MDL_FILTERED"),
-            sent: capture.count()
+            sent: ledgerSends()
         }
     },
     then({noFrom, filtered, sent}) {
@@ -466,7 +470,7 @@ feature(
             const early = call(M + "run#Deliveries", {limit: 50})
             const stillSending = one(D, {messageDeliveryId: accepted.deliveryId}).stateEnumId
             for (const row of [accepted, unknown, never]) expire(row.deliveryId)
-            const sendsBefore = capture.count()
+            const sendsBefore = ledgerSends()
             const run = call(M + "run#Deliveries", {limit: 50})
             return {
                 accepted,
@@ -480,7 +484,7 @@ feature(
                 unknownRow: one(D, {messageDeliveryId: unknown.deliveryId}),
                 neverRow: one(D, {messageDeliveryId: never.deliveryId}),
                 neverAttempts: list("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: never.deliveryId}),
-                resent: capture.count() - sendsBefore
+                resent: ledgerSends() - sendsBefore
             }
         },
         then(r) {
