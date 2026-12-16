@@ -421,11 +421,15 @@ feature("a commercial change waits on an active pick, a shipped and invoiced lin
         const expiring = approvedCommercial(state.requester, salesOrder([["SOC_A", 2, 5]]), "OckPrice", [
             {orderItemSeqId: "01", proposedUnitAmount: 4}
         ])
-        for (const row of rows("mantle.request.support.OrderChangeDecision", {requestId: expiring.requestId}))
-            call("update#mantle.request.support.OrderChangeDecision", {
-                orderChangeDecisionId: row.orderChangeDecisionId,
-                expireDate: "2001-01-01T00:00:00Z"
-            })
+        for (const approval of rows("mantle.approval.Approval", {
+            approvalKindEnumId: "OakOrderChange",
+            recordId: expiring.requestId
+        }))
+            for (const row of rows("mantle.approval.ApprovalDecision", {approvalId: approval.approvalId}))
+                call("update#mantle.approval.ApprovalDecision", {
+                    approvalDecisionId: row.approvalDecisionId,
+                    expireDate: "2001-01-01T00:00:00Z"
+                })
         const expired = salesApply(expiring)
         // the handoffs (ShipmentDetail and InvoiceDetail under Sales): the shipment of an order the change operator sees, read only, and
         // missing to another organization's; an invoice only for a receivable reader
@@ -604,14 +608,30 @@ feature("a credit release covers the exposure it was made on: a change raising t
         try {
             // a release with no expiry, made on the exposure before the change
             const before = call("mantle.account.CreditServices.evaluate#OrderCredit", {orderId, forChange: true})
-            call("create#mantle.account.billing.CreditHoldDecision", {
+            // a credit hold of the order released before the change: its release, an approval of the hold (kind
+            // AakCreditHold) recorded with the facts it was made on
+            const hold = call("create#mantle.order.OrderHoldReason", {
                 orderId,
+                holdTypeEnumId: "OhtCredit",
+                holdComment: "Released before the change",
+                placedDate: ec.user.nowTimestamp,
+                releasedDate: ec.user.nowTimestamp
+            }).orderHoldReasonId
+            const recorded = ec.transaction.runRequireNew(null, "The spec's credit release was not recorded", () =>
+                ec.resource
+                    .script("component://mr-mantle/service/mantle/approval/Approvals.js")
+                    .record({
+                        approvalKindEnumId: "AakCreditHold",
+                        recordId: hold,
+                        organizationPartyId: org,
+                        reason: "Known customer"
+                    })
+            )
+            call("create#mantle.account.billing.CreditHoldRelease", {
+                approvalDecisionId: recorded.approvalDecisionId,
                 organizationPartyId: org,
+                orderHoldReasonId: hold,
                 customerPartyId: customer,
-                decisionEnumId: "CrdRelease",
-                reason: "Known customer",
-                decidedByUserId: "EX_JOHN_DOE",
-                decidedDate: ec.user.nowTimestamp,
                 exposureAmount: before.exposure,
                 creditLimit: 1,
                 currencyUomId: "USD"

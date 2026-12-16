@@ -1233,7 +1233,9 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </iterate>
 
-            <!-- if returnInvoiceId approve it, by the user who responds to the return, trigger payment applications based on forInvoiceId -->
+            <!-- if returnInvoiceId approve it, by the user who responds to the return, trigger payment applications based on forInvoiceId;
+                where the organization requires invoice approval, only by a finance approver allowed to approve what they
+                drafted, else the response and the credit it pays out are refused (InvoiceWorkflow.js approveBill, M5) -->
             <!-- a settlement's credit memo is finalized by settle#Return through change#InvoiceState -->
             <if condition="returnInvoiceId &amp;&amp; !settlement">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js')

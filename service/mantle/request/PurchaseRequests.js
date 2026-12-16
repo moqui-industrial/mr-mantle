@@ -33,7 +33,7 @@ const REQUEST = "mantle.request.Request",
     ORDER = "mantle.order.OrderHeader",
     PART = "mantle.order.OrderPart",
     ORDER_ITEM = "mantle.order.OrderItem",
-    DECISION = "mantle.order.purchase.PurchaseApprovalDecision",
+    DECISION = "mantle.approval.ApprovalDecision",
     COMMITMENT = "mantle.other.budget.BudgetCommitment"
 const purchaseType = "RqtPurchase"
 // the line fields whose change is the request's revision (audit-logged with "true", F57)
@@ -140,38 +140,22 @@ function revisionOf(requestId) {
     return latest ? Number(ms(latest.changedDate)) : 0
 }
 const revisionText = revision => (revision ? dateText(revision) : "")
-// The submitted requests among requestIds refused at their current revision (a PadRefused decision not superseded at the
-// revision revisionOf gives, as PurchaseApprovals.js progress reads it), for a page of requests: the decisions in one query
+// The submitted requests among requestIds refused at their current revision (their latest PasRequest approval refused at the
+// revision revisionOf gives, as PurchaseApprovals.js progress reads it), for a page of requests: the approvals in one query
 // and the lines' revisions in one more. A Set of requestIds.
 function refusedAtRevision(requestIds) {
-    const ids = [
-        ...new Set(
-            Array.from(requestIds || [])
-                .filter(Boolean)
-                .map(String)
-        )
-    ]
-    const refused = new Set()
-    if (!ids.length) return refused
-    const decisions = Array.from(
-        find(DECISION, {sourceEntityName: REQUEST, decisionEnumId: "PadRefused"})
-            .condition("sourceId", "in", ids)
-            .condition("supersededDate", "is-null", null)
-            .list()
-    )
-    if (!decisions.length) return refused
-    const refusedIds = [...new Set(decisions.map(row => row.sourceId))]
-    const revisions = {}
-    for (const row of Array.from(
-        find("moqui.entity.EntityAuditLog", {changedEntityName: ITEM})
-            .condition("pkPrimaryValue", "in", refusedIds)
-            .condition("changedFieldName", "in", revisionFields)
-            .selectField("pkPrimaryValue,changedDate")
-            .list()
-    ))
-        revisions[row.pkPrimaryValue] = Math.max(revisions[row.pkPrimaryValue] || 0, Number(ms(row.changedDate)))
-    for (const row of decisions) if (Number(row.sourceRevision) === (revisions[row.sourceId] || 0)) refused.add(row.sourceId)
-    return refused
+    return approvals().refusedAtRevision("PasRequest", requestIds, refusedIds => {
+        const revisions = Object.fromEntries(refusedIds.map(id => [id, 0]))
+        for (const row of Array.from(
+            find("moqui.entity.EntityAuditLog", {changedEntityName: ITEM})
+                .condition("pkPrimaryValue", "in", refusedIds)
+                .condition("changedFieldName", "in", revisionFields)
+                .selectField("pkPrimaryValue,changedDate")
+                .list()
+        ))
+            revisions[row.pkPrimaryValue] = Math.max(revisions[row.pkPrimaryValue] || 0, Number(ms(row.changedDate)))
+        return revisions
+    })
 }
 // The buying organization's currency: the buying policy's, else its accounting currency.
 function currencyOf(organizationPartyId) {
@@ -377,8 +361,23 @@ function requestSource(pr) {
                 money(amount, pr.request.currencyUomId) +
                 (unpricedIds.length ? " + " + unpricedText(unpricedIds).toLowerCase() : "")
         },
+        authors: () => authorsOf(pr),
         submittedBy: (userId, partyId) => submittedBy(pr, userId, partyId)
     }
+}
+// Who filed or submitted the request (its contributors, who do not approve it unless self-approval is allowed): the users of
+// the filer's accounts and who put it Submitted (the audit log of its status).
+function authorsOf(pr) {
+    const filers = pr.request.filedByPartyId
+        ? rows("moqui.security.UserAccount", {partyId: pr.request.filedByPartyId}).map(row => row.userId)
+        : []
+    const submitters = rows("moqui.entity.EntityAuditLog", {
+        changedEntityName: REQUEST,
+        changedFieldName: "statusId",
+        pkPrimaryValue: pr.requestId,
+        newValueText: "ReqSubmitted"
+    }).map(row => row.changedByUserId)
+    return [...new Set(filers.concat(submitters).filter(Boolean))]
 }
 
 // The lines of a request with no maximum amount, named for its approvers (F-P10-2).
@@ -556,37 +555,20 @@ function decide(p) {
     const partyId = ec.user.userAccount?.partyId || null
     const refusal = approvals().refusalFor(source, state, ec.user.userId, partyId)
     if (refusal) denied(refusal[0], refusal[1])
-    const policyRow = policyModule.effective(pr.organizationPartyId).row
-    const step = state.current
-    const created = call("create#" + DECISION, {
-        sourceEntityName: REQUEST,
-        sourceId: pr.requestId,
-        sourceRevision: source.revision,
-        organizationPartyId: pr.organizationPartyId,
-        decisionEnumId: decision === "approve" ? "PadApproved" : "PadRefused",
-        decisionDate: ec.user.nowTimestamp,
-        decidedByUserId: ec.user.userId,
-        decidedByPartyId: partyId,
-        reason,
-        policyFromDate: policyRow ? policyRow.fromDate : null,
-        approvalPolicyId: step?.purchaseApprovalPolicyId || null,
-        stepSeqId: step ? String(step.sequenceNum) : null,
-        operationKey: operation?.operationKey || null
-    })
+    // the decision of the step waiting through the one approval model (its buying policy row beside it)
+    const decided = approvals().decideSource(source, decision, reason)
     const result = {
         requestId: pr.requestId,
         sourceRevision: source.revision,
-        purchaseApprovalDecisionId: created.purchaseApprovalDecisionId,
+        approvalDecisionId: decided.approvalDecisionId,
         pendingStepText: null,
         requirementIds: [],
         reservedCount: 0
     }
-    if (decision === "refuse") approvals().clearNotices(source)
-    else {
+    if (decision !== "refuse") {
         const after = approvals().progress(source)
-        if (!after.complete) {
-            result.pendingStepText = approvals().stepText(after, after.current)
-            approvals().notify(source, after)
+        if (!decided.complete) {
+            result.pendingStepText = after.current ? approvals().stepText(after, after.current) : null
         } else {
             result.requirementIds = requirementsOf(pr)
             result.reservedCount = reserveRequest(pr, source.revision, p.budgetOverrideReason)
@@ -597,11 +579,10 @@ function decide(p) {
                     requestItemSeqId: item.requestItemSeqId,
                     statusId: "ReqInProgress"
                 })
-            approvals().clearNotices(source)
         }
     }
     result.statusId = one(REQUEST, {requestId: pr.requestId}).statusId
-    if (operation) lib.complete(operation, DECISION, created.purchaseApprovalDecisionId, result)
+    if (operation) lib.complete(operation, DECISION, decided.approvalDecisionId, result)
     return Object.assign(result, {alreadyApplied: false})
 }
 
@@ -789,15 +770,15 @@ function approvalOf(pr, source) {
     const state = approvals().progress(source)
     const partyId = ec.user.userAccount?.partyId || null
     const refusal = state.current ? approvals().refusalFor(source, state, ec.user.userId, partyId) : null
-    const decisions = rows(DECISION, {sourceEntityName: REQUEST, sourceId: pr.requestId})
-        .sort((a, b) => ms(b.decisionDate) - ms(a.decisionDate))
+    const decisions = approvals()
+        .historyRows("PasRequest", pr.requestId)
         .map(row => ({
-            decisionText: row.decisionEnumId === "PadApproved" ? "Approved" : "Refused",
-            decidedByText: one("moqui.security.UserAccount", {userId: row.decidedByUserId})?.userFullName || row.decidedByUserId,
-            decisionDateText: dateText(row.decisionDate),
-            revisionText: revisionText(row.sourceRevision),
-            current: Number(row.sourceRevision) === source.revision,
-            reason: row.reason || ""
+            decisionText: row.decisionEnumId === "AdrApproved" ? "Approved" : "Refused",
+            decidedByText: row.byText,
+            decisionDateText: row.dateText,
+            revisionText: revisionText(Number(row.revision)),
+            current: Number(row.revision) === source.revision,
+            reason: row.reason
         }))
     const submitted = pr.request.statusId === "ReqSubmitted"
     let stateText = "Not submitted"

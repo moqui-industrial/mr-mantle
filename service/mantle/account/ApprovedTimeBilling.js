@@ -361,12 +361,7 @@ function create(p) {
         )
     call("update#" + lib.invoiceEntity, {
         invoiceId: made.invoiceId,
-        ...(!p.invoiceId
-            ? {
-                  draftedByUserId: ec.user.userId,
-                  accountingDate: lib.entityLib.bookDay(null, created.invoiceDate, p.organizationPartyId)
-              }
-            : {}),
+        ...(!p.invoiceId ? {accountingDate: lib.entityLib.bookDay(null, created.invoiceDate, p.organizationPartyId)} : {}),
         workflowSourceKey: "approved-time:" + operation.requestHash.slice(0, 64)
     })
     const result = Object.assign(made, {alreadyApplied: false})

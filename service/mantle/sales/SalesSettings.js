@@ -1046,7 +1046,8 @@ readinessChecks.push(
         title: "Approval rules",
         run: organizationPartyId => {
             const policy = approvals().policyOf(organizationPartyId)
-            const ruleCount = find("mantle.sales.policy.SalesApprovalPolicy", {organizationPartyId})
+            const ruleCount = find("mantle.approval.ApprovalPolicy", {organizationPartyId})
+                .condition("approvalKindEnumId", "in", ["SapQuote", "SapOrder"])
                 .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
                 .count()
             if (policy?.orderApprovalRequired === "Y" && !ruleCount)

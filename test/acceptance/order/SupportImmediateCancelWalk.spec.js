@@ -219,7 +219,15 @@ feature("under customerImmediateCancel a placed order with nothing reserved is c
             asked,
             read,
             order: one("mantle.order.OrderHeader", {orderId: state.placed}),
-            decision: rows("mantle.request.support.OrderChangeDecision", {requestId: asked.requestId})[0],
+            // the service policy's decision of the change's approval (the one approval model), with its fact
+            decision: rows("mantle.approval.ApprovalDecision", {
+                approvalId: rows("mantle.approval.Approval", {approvalKindEnumId: "OakOrderChange", recordId: asked.requestId})[0]
+                    ?.approvalId
+            }).map(row =>
+                Object.assign({}, row.getMap ? row.getMap() : row, {
+                    fact: rows("mantle.request.support.OrderChangeApprovalFact", {approvalDecisionId: row.approvalDecisionId})[0]
+                })
+            )[0],
             approvedAsk,
             approvedOrder: one("mantle.order.OrderHeader", {orderId: state.approved})
         }
@@ -228,7 +236,9 @@ feature("under customerImmediateCancel a placed order with nothing reserved is c
         r.intake.order.capabilities.canRequestCancel === true
         r.asked.immediate === true && r.asked.stateText === "Cancelled"
         r.order.statusId === "OrderCancelled"
-        r.decision.servicePolicyId != null && r.decision.decidedByUserId == null
+        r.decision.decisionSourceEnumId === "AdsPolicy" &&
+            r.decision.fact.servicePolicyId != null &&
+            r.decision.decidedByUserId == null
         r.read.request.stateText === "Cancelled"
         !JSON.stringify(r.read).includes("customerImmediateCancel")
         r.approvedAsk.immediate === false && r.approvedAsk.stateText === "Cancellation requested"

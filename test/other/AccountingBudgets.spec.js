@@ -43,7 +43,9 @@ function organization(partyId, name) {
         timePeriodTypeId: "FiscalYear"
     }).timePeriodList[0].timePeriodId
 }
-function user(kind, permissions) {
+// a user in a group of their own holding the permissions; working for the organization unless outside is true (an
+// all-organizations holder needs no relation to it)
+function user(kind, permissions, outside = false) {
     const id = prefix + "_" + kind.toUpperCase()
     users[kind] = id
     svc("create#moqui.security.UserGroup", {userGroupId: id, description: "Budgets " + kind})
@@ -59,6 +61,7 @@ function user(kind, permissions) {
         timeZone: ec.user.userAccount?.timeZone || "America/Chicago"
     })
     svc("create#moqui.security.UserGroupMember", {userId: id, userGroupId: id, fromDate: 0})
+    if (outside) return
     svc("create#mantle.party.PartyRelationship", {
         partyRelationshipId: id,
         fromPartyId: id,
@@ -167,10 +170,16 @@ feature("a budget editor drafts a budget that another user approves as revision 
             draftEdit,
             budget: one("mantle.other.budget.Budget", {budgetId}),
             contents: rows("mantle.record.RecordContent", {recordEntityName:"mantle.other.budget.Budget",recordId:budgetId}),
-            reviews: rows("mantle.other.budget.BudgetReview", {budgetId})
+            // the approval model's (kind AakBudget): one approval of the budget, decided by the approver
+            approvals: rows("mantle.approval.Approval", {recordEntityName: "mantle.other.budget.Budget", recordId: budgetId}),
+            decisions: rows("mantle.approval.ApprovalDecision", {approvalId: approved.approvalId}),
+            // every writer of a draft is its contributor, not its creator alone (fault S3)
+            writers: rows("mantle.approval.ApprovalContributor", {recordEntityName: "mantle.other.budget.Budget", recordId: editedId})
+                .map(row => row.userId)
+                .sort()
         }
     },
-    then({party, editorApproves, selfApproval, changerApproval, approved, draftEdit, budget, contents, reviews}) {
+    then({party, editorApproves, selfApproval, changerApproval, approved, draftEdit, budget, contents, approvals, decisions, writers}) {
         party.changed == true
         editorApproves.includes("PERMISSION_DENIED")
         selfApproval.includes("SELF_APPROVAL_DENIED")
@@ -181,8 +190,13 @@ feature("a budget editor drafts a budget that another user approves as revision 
         budget.statusId == "BudgetApproved"
         budget.createdByUserId == users.gl
         draftEdit.includes("BUDGET_NOT_DRAFT")
-        reviews.length == 1
-        reviews[0].budgetReviewResultEnumId == "BrrApproved"
+        approvals.length == 1
+        approvals[0].approvalKindEnumId == "AakBudget" && approvals[0].statusId == "ApvApproved"
+        approvals[0].organizationPartyId == org && approvals[0].requestedByUserId == null
+        decisions.length == 1
+        decisions[0].decisionEnumId == "AdrApproved" && decisions[0].decidedByUserId == users.approver
+        decisions[0].isSelfApproved == null
+        writers == [users.approver, users.gl].sort()
         contents.length == 1
         contents[0].recordRevision == "000"
         contents[0].isImmutable == "Y" && !!contents[0].contentUseId
@@ -925,5 +939,133 @@ feature("a payment that approves its bill records the budget actual, and a Stop 
         within == ""
         withinBill.statusId == "InvoicePmtSent" && withinBill.payments == 1 && withinBill.actual == 5
         order.open == 0 && order.statusId == "BcConverted"
+    }
+})
+
+feature("an organization's rule asking two budget approvers keeps the draft waiting until a second one decides", {
+    when() {
+        login("john.doe")
+        user("second", ["BUDGET_APPROVE", "ACCOUNTING_VIEW"])
+        const rule = svc("create#mantle.approval.ApprovalPolicy", {
+            organizationPartyId: org,
+            approvalKindEnumId: "AakBudget",
+            sequenceNum: 1,
+            approverRoleEnumId: "AprPermission",
+            quorum: 2,
+            fromDate: ec.user.nowTimestamp
+        }).approvalPolicyId
+        try {
+            login(users.gl)
+            const id = budgets("create#Budget", {timePeriodId: yearId, description: "Two approvers"}).budgetId
+            budgets("store#BudgetItem", {budgetId: id, glAccountId: controlAccount, amount: 30})
+            login(users.approver)
+            const first = budgets("change#BudgetState", {budgetId: id, action: "approve"})
+            const waiting = one("mantle.other.budget.Budget", {budgetId: id}).statusId
+            login(users.second)
+            const second = budgets("change#BudgetState", {budgetId: id, action: "approve"})
+            return {first, waiting, second, approvalSame: first.approvalId === second.approvalId}
+        } finally {
+            login("john.doe")
+            svc("update#mantle.approval.ApprovalPolicy", {approvalPolicyId: rule, thruDate: ec.user.nowTimestamp})
+        }
+    },
+    then({first, waiting, second, approvalSame}) {
+        first.statusId == "BudgetDraft" && first.approvalStatusId == "ApvPending"
+        waiting == "BudgetDraft"
+        second.statusId == "BudgetApproved" && second.approvalStatusId == "ApvApproved" && second.revisionSeqId == "000"
+        approvalSame
+    }
+})
+
+feature("an item deleted between two votes makes a new revision: the first vote does not count on what its voter never saw", {
+    when() {
+        login("john.doe")
+        const rule = svc("create#mantle.approval.ApprovalPolicy", {
+            organizationPartyId: org,
+            approvalKindEnumId: "AakBudget",
+            sequenceNum: 1,
+            approverRoleEnumId: "AprPermission",
+            quorum: 2,
+            fromDate: ec.user.nowTimestamp
+        }).approvalPolicyId
+        try {
+            login(users.gl)
+            const id = budgets("create#Budget", {timePeriodId: yearId, description: "Deleted line"}).budgetId
+            budgets("store#BudgetItem", {budgetId: id, glAccountId: controlAccount, amount: 40})
+            const extra = budgets("store#BudgetItem", {budgetId: id, glAccountId: spreadAccount, amount: 60}).budgetItemSeqId
+            login(users.approver)
+            const first = budgets("change#BudgetState", {budgetId: id, action: "approve"})
+            // the second line goes; the newest stamp of what is left is the one the first vote saw
+            login(users.gl)
+            budgets("store#BudgetItem", {budgetId: id, budgetItemSeqId: extra})
+            login(users.second)
+            const second = budgets("change#BudgetState", {budgetId: id, action: "approve"})
+            const firstStatus = one("mantle.approval.Approval", {approvalId: first.approvalId}).statusId
+            login(users.approver)
+            const again = budgets("change#BudgetState", {budgetId: id, action: "approve"})
+            return {first, second, firstStatus, again}
+        } finally {
+            login("john.doe")
+            svc("update#mantle.approval.ApprovalPolicy", {approvalPolicyId: rule, thruDate: ec.user.nowTimestamp})
+        }
+    },
+    then({first, second, firstStatus, again}) {
+        first.statusId == "BudgetDraft" && first.approvalStatusId == "ApvPending"
+        // the first approval is superseded and the budget asked again: its step needs two votes on the new revision
+        firstStatus == "ApvSuperseded"
+        second.approvalId != first.approvalId
+        second.statusId == "BudgetDraft" && second.approvalStatusId == "ApvPending"
+        again.approvalId == second.approvalId
+        again.statusId == "BudgetApproved" && again.approvalStatusId == "ApvApproved"
+    }
+})
+
+feature("a header editor of a draft is its writer and does not approve it (S3)", {
+    when() {
+        login("john.doe")
+        user("headerEditor", ["BUDGET_APPROVE", "BUDGET_EDIT", "ACCOUNTING_VIEW"])
+        login(users.gl)
+        const id = budgets("create#Budget", {timePeriodId: yearId, description: "Header edit"}).budgetId
+        budgets("store#BudgetItem", {budgetId: id, glAccountId: controlAccount, amount: 25})
+        login(users.headerEditor)
+        const shown = one("mantle.other.budget.Budget", {budgetId: id})
+        budgets("update#Budget", {budgetId: id, description: "Header edit, renamed", lastUpdatedStamp: shown.lastUpdatedStamp})
+        const own = refused("mantle.other.BudgetServices.change#BudgetState", {budgetId: id, action: "approve"})
+        login("john.doe")
+        const writers = rows("mantle.approval.ApprovalContributor", {recordEntityName: "mantle.other.budget.Budget", recordId: id})
+            .map(row => row.userId)
+            .sort()
+        return {own, writers}
+    },
+    then({own, writers}) {
+        own.includes("SELF_APPROVAL_DENIED")
+        writers == [users.gl, users.headerEditor].sort()
+    }
+})
+
+feature("an all-organizations holder who is not on the organization's staff decides a budget; one without the permission does not", {
+    when() {
+        login("john.doe")
+        user("allOrgs", ["BUDGET_APPROVE", "ACCOUNTING_ALL_ORGANIZATIONS", "ACCOUNTING_VIEW"], true)
+        user("allOrgsReader", ["ACCOUNTING_ALL_ORGANIZATIONS", "ACCOUNTING_VIEW"], true)
+        user("outsider", ["BUDGET_APPROVE", "ACCOUNTING_VIEW"], true)
+        login(users.gl)
+        const id = budgets("create#Budget", {timePeriodId: yearId, description: "All organizations"}).budgetId
+        budgets("store#BudgetItem", {budgetId: id, glAccountId: controlAccount, amount: 35})
+        login(users.allOrgsReader)
+        const reader = refused("mantle.other.BudgetServices.change#BudgetState", {budgetId: id, action: "approve"})
+        login(users.outsider)
+        const outsider = refused("mantle.other.BudgetServices.change#BudgetState", {budgetId: id, action: "approve"})
+        login(users.allOrgs)
+        const approved = budgets("change#BudgetState", {budgetId: id, action: "approve"})
+        login("john.doe")
+        const decision = rows("mantle.approval.ApprovalDecision", {approvalId: approved.approvalId})[0]
+        return {reader, outsider, approved, decision}
+    },
+    then({reader, outsider, approved, decision}) {
+        reader.includes("PERMISSION_DENIED")
+        outsider.includes("ORGANIZATION_DENIED")
+        approved.statusId == "BudgetApproved"
+        decision.decidedByUserId == users.allOrgs && decision.organizationPartyId == org
     }
 })

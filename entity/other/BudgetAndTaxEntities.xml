@@ -128,28 +128,21 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="BUDGET_ITEM_DETAIL_ORG"><index-field name="organizationPartyId"/><index-field name="budgetId"/></index>
     </entity>
 
-    <entity entity-name="BudgetReview" package="mantle.other.budget">
-        <field name="budgetReviewId" type="id" is-pk="true"/>
-        <field name="budgetId" type="id"/>
-        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
-        <field name="partyId" type="id"/>
-        <field name="budgetReviewResultEnumId" type="id"/>
-        <field name="reviewDate" type="date-time"/>
-        <field name="isSelfApproved" type="text-indicator"><description>Y when the approver drafted the budget, which the
-            organization's allowAccountingSelfApproval allows.</description></field>
-        <relationship type="one" title="Organization" related="mantle.party.Party">
-            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
-        <relationship type="one" related="mantle.other.budget.Budget"/>
-        <relationship type="one" related="mantle.party.Party"/>
-        <relationship type="one" title="BudgetReviewResult" related="moqui.basic.Enumeration">
-            <key-map field-name="budgetReviewResultEnumId"/></relationship>
-        <index name="BUDGET_REVIEW_ORG"><index-field name="organizationPartyId"/><index-field name="budgetId"/></index>
+    <!-- A budget's approval is the one approval model's (plans/Data-Model-Review.md M5, R14; entity/approval/ApprovalEntities.xml):
+        kind AakBudget, an Approval of the Budget with its decisions, in place of BudgetReview. Its revision is the budget's and
+        its items' and details' last change; whoever wrote the draft (its creator and every editor of its header, items and
+        details) is an ApprovalContributor and does not approve it unless the organization's allowAccountingSelfApproval says
+        so (plans §12 #39, fault S3). With no rule the step is one holder of BUDGET_APPROVE on the organization's staff;
+        an organization's ApprovalPolicy rows of the kind may ask for more. mantle/other/Budgets.js asks and decides it;
+        BudgetServices answer#ApprovalKind is its hook. -->
+    <extend-entity entity-name="ApprovalKind" package="mantle.approval">
         <seed-data>
-            <!-- Budget Review Result -->
-            <moqui.basic.EnumerationType description="Budget Review Result" enumTypeId="BudgetReviewResult"/>
-            <moqui.basic.Enumeration description="Approved" enumId="BrrApproved" enumTypeId="BudgetReviewResult"/>
+            <moqui.basic.Enumeration enumId="AakBudget" description="Budget" sequenceNum="30" enumTypeId="ApprovalKind"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="AakBudget" recordEntityName="mantle.other.budget.Budget"
+                    hookServiceName="mantle.other.BudgetServices.answer#ApprovalKind" decidePermissionId="BUDGET_APPROVE"
+                    defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
         </seed-data>
-    </entity>
+    </extend-entity>
 
     <entity entity-name="BudgetRevision" package="mantle.other.budget">
         <field name="budgetId" type="id" is-pk="true"/>

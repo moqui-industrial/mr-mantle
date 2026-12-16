@@ -355,7 +355,7 @@ feature(
                     recordEntityName:"mantle.order.return.ReturnHeader", recordId: submitted.returnId,
                     contentTypeEnumId: "RtcntAuthorization"
                 }),
-                decisions: rows("mantle.order.return.ReturnAuthorizationDecision", {returnId: submitted.returnId})
+                decisions: rows("mantle.order.return.ReturnEvent", {returnId: submitted.returnId})
             }
         },
         then({submitted, stale, authorized, retry, header, item, billings, rma, decisions}) {
@@ -374,7 +374,7 @@ feature(
             billings == 0
             rma.length == 1
             decisions.length == 1
-            decisions[0].decisionEnumId == "RdAuthorized"
+            decisions[0].eventEnumId == "RdAuthorized"
             decisions[0].sourceRevision == submitted.sourceRevision
         }
     }
@@ -486,17 +486,58 @@ feature("an exception: the reason the policy does not allow, approved through th
             .condition({userGroupId: users.agent, userPermissionId: "RETURN_EXCEPTION_APPROVE"})
             .disableAuthz()
             .deleteAll()
-        const approved = run(users.manager, P + "approve#ReturnException", {
+        // approving an exception approved at the revision answers it
+        const again = run(users.manager, P + "approve#ReturnException", {
             recordEntityName: "mantle.order.return.ReturnHeader",
             recordId: submitted.returnId,
             message: {sourceRevision: submitted.sourceRevision}
         })
+        const exceptionRows = rows("mantle.approval.Approval", {
+            approvalKindEnumId: "RakReturnException",
+            recordId: submitted.returnId
+        })
+        const selfRows = rows("mantle.approval.ApprovalDecision", {approvalId: exceptionRows[0]?.approvalId})
+        const asked = rows("mantle.order.return.ReturnExceptionRequest", {approvalId: exceptionRows[0]?.approvalId})[0]
+        // the return changes after the approval: it no longer holds, and the manager approves it again at its new revision
+        svc("update#mantle.order.return.ReturnHeader", {returnId: submitted.returnId, customerReference: "Changed after"})
+        const changed = run(users.authorizer, P + "authorize#Return", {operationKey: key(), returnId: submitted.returnId})
+        const revision = ec.resource.script("component://mr-mantle/service/mantle/order/ReturnPolicies.js").revisionOf(submitted.returnId)
+        const approved = run(users.manager, P + "approve#ReturnException", {
+            recordEntityName: "mantle.order.return.ReturnHeader",
+            recordId: submitted.returnId,
+            message: {sourceRevision: revision}
+        })
         const authorized = run(users.authorizer, P + "authorize#Return", {operationKey: key(), returnId: submitted.returnId})
-        return {submitted, blocked, noRevision, staleMessage, refuseNoReason, selfApproved, selfAllowed, approved, authorized}
+        return {
+            submitted,
+            blocked,
+            noRevision,
+            staleMessage,
+            refuseNoReason,
+            selfApproved,
+            selfAllowed,
+            again,
+            exceptionRows,
+            selfRows,
+            asked,
+            changed,
+            approved,
+            authorized
+        }
     },
-    then({submitted, blocked, noRevision, staleMessage, refuseNoReason, selfApproved, selfAllowed, approved, authorized}) {
+    then(r) {
+        const {submitted, blocked, noRevision, staleMessage, refuseNoReason, selfApproved, selfAllowed, approved, authorized} = r
         code(selfApproved) == "SELF_APPROVAL"
         code(selfAllowed) == ""
+        // one approval of the exception, asked by the agent at submit and approved by them under the policy, marked
+        r.exceptionRows.length == 1
+        r.exceptionRows[0].statusId == "ApvApproved"
+        // the second approval answered the first: one decision, the agent's, marked self-approved
+        r.selfRows.length == 1
+        r.selfRows[0].isSelfApproved == "Y"
+        r.asked.exceptionText.length > 0
+        code(r.again) == ""
+        code(r.changed) == "EXCEPTION_REQUIRED"
         submitted.outcome == "ExceptionRequired"
         submitted.exceptions.includes("REASON_NOT_ALLOWED")
         submitted.exceptionNotified == 1

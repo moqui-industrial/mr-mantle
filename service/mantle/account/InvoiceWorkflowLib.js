@@ -350,7 +350,7 @@ function escapeHtml(value) {
 // The source key of a prompt-payment discount credit, which create#InvoiceCreditMemo sets once PaymentTerms confirmed the
 // discount the original's terms offer (SEC-BOS-127: the one credit kind issued with no approver whatever its amount).
 const promptDiscountKey = originalInvoiceId => "prompt-discount:" + originalInvoiceId
-// The linked credits of an original issued with no approver (approvedByUserId empty) that are neither a return's credit
+// The linked credits of an original issued with no approver (no approval of its book) that are neither a return's credit
 // (ReturnItemBilling) nor a prompt-payment discount: what the write-off tolerance has let through for it already.
 function toleratedCreditTotal(organizationPartyId, originalInvoiceId, exceptInvoiceId) {
     if (!originalInvoiceId) return toDecimal(0)
@@ -359,7 +359,7 @@ function toleratedCreditTotal(organizationPartyId, originalInvoiceId, exceptInvo
         row =>
             row.invoiceId !== exceptInvoiceId &&
             !unissued.includes(row.statusId) &&
-            !row.approvedByUserId &&
+            !ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js").everApproved(row) &&
             row.workflowSourceKey !== promptDiscountKey(originalInvoiceId) &&
             !find("mantle.order.return.ReturnItemBilling", {invoiceId: row.invoiceId}).count()
     )

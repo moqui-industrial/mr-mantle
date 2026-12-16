@@ -471,13 +471,32 @@ feature(
             const hold = rows("mantle.order.OrderHoldReason", {orderId: state.orderId}).find(
                 row => row.holdTypeEnumId == "OhtChange"
             )
-            return {stale, reviser, reviserReleased, decided, approved, sent, issued, before, now, hold, mailed: capture.count()}
+            // who applied the revision is a contributor of the order (the one approval model's self-approval rule)
+            const contributor = rows("mantle.approval.ApprovalContributor", {
+                recordEntityName: "mantle.order.OrderHeader",
+                recordId: state.orderId,
+                userId: state.reviser
+            })[0]
+            return {
+                stale,
+                reviser,
+                reviserReleased,
+                decided,
+                approved,
+                sent,
+                issued,
+                before,
+                now,
+                hold,
+                contributor,
+                mailed: capture.count()
+            }
         },
-        then({stale, reviser, reviserReleased, decided, approved, sent, issued, before, now, hold, mailed}) {
+        then({stale, reviser, reviserReleased, decided, approved, sent, issued, before, now, hold, contributor, mailed}) {
             stale.error.includes("STALE_REVISION")
             reviser.error.includes("SELF_APPROVAL")
             reviserReleased.error.includes("SELF_APPROVAL")
-            hold.changedByUserIds == state.reviser
+            contributor != null && Number(contributor.lastRevision) == state.r2
             decided.error == ""
             approved == "OrderApproved"
             hold.releasedDate != null

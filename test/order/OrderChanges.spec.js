@@ -140,6 +140,19 @@ const openHolds = (orderId, holdTypeEnumId) =>
     rows("mantle.order.OrderHoldReason", {orderId}).filter(
         row => !row.releasedDate && (!holdTypeEnumId || row.holdTypeEnumId === holdTypeEnumId)
     )
+// the decisions of a proposal's approvals (the one approval model, kind OakOrderChange), each with its OrderChangeApprovalFact
+function changeDecisions(requestId) {
+    const approvalIds = rows("mantle.approval.Approval", {approvalKindEnumId: "OakOrderChange", recordId: requestId}).map(
+        row => row.approvalId
+    )
+    return approvalIds.length
+        ? Array.from(find("mantle.approval.ApprovalDecision").condition("approvalId", "in", approvalIds).list()).map(row =>
+              Object.assign({}, row.getMap(), {
+                  fact: one("mantle.request.support.OrderChangeApprovalFact", {approvalDecisionId: row.approvalDecisionId})
+              })
+          )
+        : []
+}
 const revisionOfOrder = orderId => n(one("mantle.order.OrderHeader", {orderId}).orderRevision || 1)
 // a cancel of a line, proposed, approved and previewed: {requestId, revision, previewVersion}
 function approvedCancel(orderId, orderItemSeqId, quantity) {
@@ -422,7 +435,7 @@ feature("a short pick's substitute: proposed with consent, approved by another p
         code(r.staleTopic) === "STALE_REVISION"
         code(r.noRevision) === "REVISION_REQUIRED"
         r.approved.error === ""
-        r.approved.decisionEnumId === "OcdApproved"
+        r.approved.decisionEnumId === "AdrApproved"
         r.preview.blocked === false
         r.preview.lines[0].substitutePriceText != null
         code(r.approverApplies) === "PERMISSION_DENIED"
@@ -570,7 +583,7 @@ feature("a customer's cancel is requested, and applied at once only under custom
             price,
             on,
             onOrder: one("mantle.order.OrderHeader", {orderId: onOrder}),
-            onDecision: rows("mantle.request.support.OrderChangeDecision", {requestId: on.requestId})[0],
+            onDecision: changeDecisions(on.requestId)[0],
             stocked,
             stockedOrder: one("mantle.order.OrderHeader", {orderId: stockedOrder})
         }
@@ -584,7 +597,9 @@ feature("a customer's cancel is requested, and applied at once only under custom
         r.on.error === ""
         r.on.immediate === true
         r.onOrder.statusId === "OrderCancelled"
-        r.onDecision.servicePolicyId != null
+        // the service policy's decision: no decider, the policy named in its fact
+        r.onDecision.decisionSourceEnumId === "AdsPolicy"
+        r.onDecision.fact.servicePolicyId != null
         r.onDecision.decidedByUserId == null
         r.stocked.immediate === false
         r.stockedOrder.statusId === "OrderPlaced"
@@ -626,12 +641,21 @@ feature(
             // an expired approval
             const orderTwo = salesOrder([["OCH_A", 2, 5]])
             const expiring = approvedCancel(orderTwo, "01", 1)
-            for (const row of rows("mantle.request.support.OrderChangeDecision", {requestId: expiring.requestId}))
-                call("update#mantle.request.support.OrderChangeDecision", {
-                    orderChangeDecisionId: row.orderChangeDecisionId,
+            for (const row of changeDecisions(expiring.requestId))
+                call("update#mantle.approval.ApprovalDecision", {
+                    approvalDecisionId: row.approvalDecisionId,
                     expireDate: "2001-01-01T00:00:00Z"
                 })
             const expired = applyChange(expiring)
+            // an expired approval is renewed: approving again asks again and decides, and the change applies
+            const renewed = run(state.approver, S + "decide#OrderChange", {
+                requestId: expiring.requestId,
+                sourceRevision: expiring.revision
+            })
+            const renewedPreview = run(state.desk, S + "preview#OrderChange", {requestId: expiring.requestId}).preview
+            const renewedApply = applyChange(
+                Object.assign({}, expiring, {previewVersion: renewedPreview?.previewVersion || expiring.previewVersion})
+            )
             // the person who proposed it does not approve it (ServicePolicy orderChangeSelfApproval empty)
             const selfFiled = run(state.approver, S + "save#OrderChange", {
                 orderId: orderTwo,
@@ -677,6 +701,8 @@ feature(
                 otherList,
                 staleOrder,
                 expired,
+                renewed,
+                renewedApply,
                 selfApproval,
                 resaved,
                 resaverDecides,
@@ -697,6 +723,9 @@ feature(
             r.otherList.changeList.length === 0
             code(r.staleOrder) === "STALE_ORDER"
             code(r.expired) === "APPROVAL_EXPIRED"
+            r.renewed.error === ""
+            r.renewed.complete === true
+            r.renewedApply.error === ""
             code(r.selfApproval) === "SELF_APPROVAL"
             r.resaved.error === ""
             code(r.resaverDecides) === "SELF_APPROVAL"
@@ -709,3 +738,56 @@ feature(
         }
     }
 )
+
+feature("an approval is voided by a re-save and refused at apply; the policy's orderChangeSelfApproval lets the filer approve, marked", {
+    when() {
+        const orderId = salesOrder([["OCH_A", 2, 5]])
+        const approved = approvedCancel(orderId, "01", 1)
+        const before = one("mantle.approval.Approval", {approvalKindEnumId: "OakOrderChange", recordId: approved.requestId})
+        // the requester changes the approved proposal: its approval no longer holds, and a new one waits at the new revision
+        const resaved = run(state.requester, S + "save#OrderChange", {
+            requestId: approved.requestId,
+            orderChangeKindEnumId: "OckCancel",
+            lines: [{orderItemSeqId: "01", quantity: 2}]
+        })
+        const statuses = rows("mantle.approval.Approval", {approvalKindEnumId: "OakOrderChange", recordId: approved.requestId})
+            .sort((a, b) => String(a.approvalId).localeCompare(String(b.approvalId)))
+            .map(row => row.statusId)
+        const unapproved = applyChange(approved, {sourceRevision: resaved.sourceRevision})
+        // the filer approves their own under orderChangeSelfApproval Y, the decision marked self-approved
+        call("update#mantle.request.support.ServicePolicy", {servicePolicyId: state.policy, orderChangeSelfApproval: "Y"})
+        const ownOrder = salesOrder([["OCH_A", 2, 5]])
+        const own = run(state.requester, S + "save#OrderChange", {
+            orderId: ownOrder,
+            orderChangeKindEnumId: "OckCancel",
+            lines: [{orderItemSeqId: "01", quantity: 1}]
+        })
+        const ownDecided = run(state.approver, S + "save#OrderChange", {
+            requestId: own.requestId,
+            orderChangeKindEnumId: "OckCancel",
+            lines: [{orderItemSeqId: "01", quantity: 1}]
+        })
+        const selfDecision = run(state.approver, S + "decide#OrderChange", {
+            requestId: own.requestId,
+            sourceRevision: ownDecided.sourceRevision
+        })
+        call("update#mantle.request.support.ServicePolicy", {servicePolicyId: state.policy, orderChangeSelfApproval: null})
+        return {
+            before: before.statusId,
+            statuses,
+            unapproved,
+            selfDecision,
+            selfRow: changeDecisions(own.requestId)[0],
+            ownOrderRevision: revisionOfOrder(ownOrder)
+        }
+    },
+    then(r) {
+        r.before === "ApvApproved"
+        r.statuses == ["ApvVoided", "ApvPending"]
+        code(r.unapproved) === "NOT_APPROVED"
+        r.selfDecision.error === ""
+        r.selfDecision.complete === true
+        r.selfRow.isSelfApproved === "Y"
+        n(r.selfRow.fact.orderRevision) === r.ownOrderRevision
+    }
+})

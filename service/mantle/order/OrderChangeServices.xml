@@ -136,15 +136,18 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="decide" noun="OrderChange" allow-remote="false">
-        <description>Approve or refuse a proposal at its revision (ChangeDecision): an OrderChangeDecision bound to the
-            revision and the order's revision, with the reason and, for an approval, its expiry (ServicePolicy
-            orderChangeApprovalDays, else 7 days); the approvers' notices read. A refusal also closes the proposal (Cancelled,
-            RrRejected). Requires ORDER_CHANGE_APPROVE for cancel and substitute, SALES_APPROVE for the commercial kinds
-            (PERMISSION_DENIED); refuses the revision missing (REVISION_REQUIRED) or not the current one, naming it
-            (STALE_REVISION), an order that changed since the proposal (STALE_ORDER), the person who proposed it unless the
-            policy's orderChangeSelfApproval is Y (SELF_APPROVAL), a closed proposal (CHANGE_CLOSED), a refusal without a reason
-            (REASON_REQUIRED), a decision other than approve or refuse (DECISION_INVALID) and as get#OrderChange does. The same
-            operation key answers the first result.</description>
+        <description>Approve or refuse a proposal at its revision (ChangeDecision): a decision of its approval (the one
+            approval model, kind OakOrderChange; plans/Data-Model-Review.md M5) bound to the revision, with the reason and, for an
+            approval, its expiry (ServicePolicy orderChangeApprovalDays, else 7 days), the order's revision and the policy row in
+            OrderChangeApprovalFact; the approvers' notices read. A refusal also closes the proposal (Cancelled, RrRejected); an
+            approval already approved at the revision answers it (complete). Requires ORDER_CHANGE_APPROVE for cancel and
+            substitute, SALES_APPROVE for the commercial kinds (PERMISSION_DENIED); refuses the revision missing
+            (REVISION_REQUIRED) or not the current one, naming it (STALE_REVISION), an order that changed since the proposal
+            (STALE_ORDER), the person who filed or re-saved it unless the policy's orderChangeSelfApproval is Y (SELF_APPROVAL),
+            one who is not on the organization's staff with the permission (NOT_APPROVER), a refusal of an approved proposal
+            (NOT_PENDING: withdraw it), a closed proposal (CHANGE_CLOSED), a refusal without a reason (REASON_REQUIRED), a
+            decision other than approve or refuse (DECISION_INVALID) and as get#OrderChange does. The same operation key answers
+            the first result.</description>
         <in-parameters>
             <parameter name="requestId" required="true"/>
             <parameter name="sourceRevision" type="Long"/>
@@ -153,15 +156,29 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="operationKey"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="orderChangeDecisionId"/>
-            <parameter name="decisionEnumId"/>
+            <parameter name="approvalId"/>
+            <parameter name="approvalDecisionId"/>
+            <parameter name="decisionEnumId"><description>ApprovalDecisionResult: AdrApproved or AdrRefused</description></parameter>
             <parameter name="expireDate" type="Timestamp"/>
+            <parameter name="complete" type="Boolean"><description>The approval is approved (every step it needs)</description></parameter>
             <parameter name="statusId"/>
             <parameter name="alreadyApplied" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="decided" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderChanges.js').execute('decide', context)"/>
             <script>ec.context.putAll(decided)</script>
+        </actions>
+    </service>
+    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+        <description>The hook of the order change's kind of approval (ApprovalKind OakOrderChange; OrderChanges.js answerKind),
+            which the approval engine calls with authorization disabled: the proposal's revision (the time of the last change
+            to its key fields), its notice's words (OrderChangeApproval: the proposal, its order and revision, kind, customer,
+            organization and filer, never an amount), self-approval where ServicePolicy.orderChangeSelfApproval is Y, and the
+            default step's candidates: the holders of ORDER_CHANGE_APPROVE (cancel, substitute) or SALES_APPROVE (the commercial
+            kinds) on the organization's staff.</description>
+        <implements service="mantle.approval.ApprovalServices.define#Kind"/>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/OrderChanges.js').execute('answerKind', context))</script>
         </actions>
     </service>
     <service verb="approve" noun="OrderChangeMessage" allow-remote="false">

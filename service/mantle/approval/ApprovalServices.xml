@@ -26,26 +26,46 @@ along with this software (see the LICENSE.md file). If not, see
             kind: what the kind says of itself, read once a run: decidePermissionIds (any of these beside the kind's
             decidePermissionId lets a person decide), readPermissionIds (each of these too, beside readPermissionId),
             defaultRoleText (the default step's role in words), roleTexts (a map of ApprovalApproverRole to the domain's word for
-            it, AprFallback's included).
+            it, AprFallback's included), approvers (true: the hook implements approvers and mayDecide below), holdsPermission
+            (true: it implements holdsPermission below) and ruleKindEnumId
+            (the kind whose rules an organization's are when it has none of this kind's: an agreement approved as an order is).
             revision: the record's revision, what a request is bound to and a decision checked against (default: the record's
             lastUpdatedStamp in milliseconds); a value over 255 characters is stored as its hash.
             describe: label (the record in words, for lists) and message (the notice's fields: never an amount on a lock screen).
             facts: for the request's facts (organizationPartyId, departmentPartyId, subjectPartyId, requestedByPartyId, amount,
-            currencyUomId) and the ids of the organization's rules that met the base scope (approvalPolicyIds): matchedPolicies
+            currencyUomId), the ids of the organization's rules that met the base scope (approvalPolicyIds) and how many rules of
+            the kind are in effect for the organization (ruleCount, its fallbacks left out): defaultApplies (false: the kind's
+            default step does not apply to this record, so with no rule fitting nothing is required of it, or the rules in effect
+            none of which fits are a missing rule; empty: it applies), selfApprovalAllowed (the organization's own policy where a
+            rule says nothing, before the kind's: a purchase rule "as the buying policy", accounting's allowAccountingSelfApproval),
+            matchedPolicies
             (each {approvalPolicyId, rank}: the rules whose domain facts fit the record and how specific each is, the most
-            specific rank kept; null leaves the base match as it is), excludedPartyIds (who may never decide it whatever a rule
+            specific rank kept; null leaves the base match as it is), ruleMeanings (a map of approvalPolicyId to the text of the
+            rule's own match facts in its extension, part of the rule's meaning: a successor changing only them asks a new
+            step), excludedPartyIds (who may never decide it whatever a rule
             allows: a review's reviewer, everyone a pay run pays), contributorsSince (count the record's ApprovalContributor
             rows from this time only, for a kind whose content starts again, as a pay term does at its publication) and
             contributorsByPolicy (a map of approvalPolicyId, or "default" for the kind's default step, to the userIds who wrote what
             that rule covers: a sales rule's line authors; a rule the map leaves out has every contributor of the record).
             candidates: the default step's candidates (candidatePartyIds, before the engine's checks of staff, account,
             permission and exclusion), or null for the default role's own.
+            approvers: who may decide a step (candidateUserIds), given the request's facts, the step's rule (approvalPolicyId,
+            approverRoleEnumId, approverPermissionId; isDefault for the kind's default step) and the time (at): users, not
+            parties, so an approver of any organization they work for or an all-organizations holder needs no staff relation;
+            the engine keeps those with an enabled account holding the kind's permissions who are not self, a contributor or
+            separated; null leaves the step to the engine's own route (People's kinds). The users it names are notified and
+            see the step in their inbox.
+            holdsPermission: which of userIds hold the kind's permissions (one of permissionIds and every one of
+            requiredPermissionIds) by the domain's own check (heldUserIds), asked when the kind answers holdsPermission true, in
+            place of the engine's read of group grants: an administrator holds every permission, as ProductAccess.has reads it.
+            mayDecide: whether userId may decide the step though approvers did not name them (an all-organizations holder, so
+            the inbox and the notices do not go to every one of them); the engine's checks still apply.
             completed: an approval became approved (approvalId); what the kind does then. A domain whose own decision service
             acts on the engine's answer does nothing here.</description>
         <in-parameters>
             <parameter name="approvalKindEnumId" required="true"/>
-            <parameter name="hookOperation" required="true"><description>kind, revision, describe, facts, candidates or
-                completed</description></parameter>
+            <parameter name="hookOperation" required="true"><description>kind, revision, describe, facts, candidates,
+                approvers, mayDecide, holdsPermission or completed</description></parameter>
             <parameter name="recordEntityName"/>
             <parameter name="recordId"/>
             <parameter name="approvalId"/>
@@ -56,21 +76,39 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="amount" type="BigDecimal"/>
             <parameter name="currencyUomId"/>
             <parameter name="approvalPolicyIds" type="List"/>
+            <parameter name="ruleCount" type="Integer"/>
             <parameter name="at" type="Timestamp"/>
+            <parameter name="approvalPolicyId"/>
+            <parameter name="approverRoleEnumId"/>
+            <parameter name="approverPermissionId"/>
+            <parameter name="isDefault" type="Boolean"/>
+            <parameter name="userId"/>
+            <parameter name="userIds" type="List"/>
+            <parameter name="permissionIds" type="List"/>
+            <parameter name="requiredPermissionIds" type="List"/>
         </in-parameters>
         <out-parameters>
             <parameter name="decidePermissionIds" type="List"/>
             <parameter name="readPermissionIds" type="List"/>
             <parameter name="defaultRoleText"/>
             <parameter name="roleTexts" type="Map"/>
+            <parameter name="approvers" type="Boolean"/>
+            <parameter name="holdsPermission" type="Boolean"/>
+            <parameter name="ruleKindEnumId"/>
             <parameter name="revision"/>
             <parameter name="label"/>
             <parameter name="message" type="Map"/>
+            <parameter name="defaultApplies" type="Boolean"/>
+            <parameter name="selfApprovalAllowed"/>
             <parameter name="matchedPolicies" type="List"/>
+            <parameter name="ruleMeanings" type="Map"/>
             <parameter name="excludedPartyIds" type="List"/>
             <parameter name="contributorsSince" type="Timestamp"/>
             <parameter name="contributorsByPolicy" type="Map"/>
             <parameter name="candidatePartyIds" type="List"/>
+            <parameter name="candidateUserIds" type="List"/>
+            <parameter name="mayDecide" type="Boolean"/>
+            <parameter name="heldUserIds" type="List"/>
         </out-parameters>
     </service>
 </services>

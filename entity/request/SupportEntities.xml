@@ -669,37 +669,20 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <entity entity-name="OrderChangeDecision" package="mantle.request.support" cache="never">
-        <description>One decision on an order change at its revision (as mantle.order.purchase.PurchaseApprovalDecision): who
-            decided, what, when, why and until when an approval holds, the order revision it saw and the ServicePolicy row it
-            was decided under (a customer's immediate cancel under customerImmediateCancel names the policy and no user).
-            Written only by mantle.order.OrderChangeServices. An approval is current while the proposal's revision is the one
-            it names, it is not superseded and its expiry has not passed.</description>
-        <field name="orderChangeDecisionId" type="id" is-pk="true"/>
-        <field name="requestId" type="id" not-null="true"/>
-        <field name="sourceRevision" type="number-integer"><description>The proposal's revision decided (the time of its
-            last key-field change, in milliseconds)</description></field>
-        <field name="orderId" type="id"/>
+    <entity entity-name="OrderChangeApprovalFact" package="mantle.request.support" cache="never">
+        <description>What a decision of an order change's approval (an ApprovalDecision of kind OakOrderChange on the change
+            Request, plans/Data-Model-Review.md M5) saw beside the one model's fields: the order's revision it was decided at and
+            the ServicePolicy row it was decided under (a customer's immediate cancel under customerImmediateCancel is a decision
+            the policy applied, AdsPolicy, with no decider). Written only by mantle.order.OrderChangeServices (OrderChanges.js).</description>
+        <field name="approvalDecisionId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"><description>The approval's,
+            copied: the organization filter of the row</description></field>
         <field name="orderRevision" type="number-integer"/>
-        <field name="organizationPartyId" type="id"/>
-        <field name="decisionEnumId" type="id"/>
-        <field name="decisionDate" type="date-time"/>
-        <field name="decidedByUserId" type="id"/>
-        <field name="decidedByPartyId" type="id"/>
-        <field name="reason" type="text-long"/>
-        <field name="expireDate" type="date-time"/>
         <field name="servicePolicyId" type="id"/>
-        <field name="operationKey" type="text-short"/>
-        <field name="supersededDate" type="date-time"/>
-        <relationship type="one" related="mantle.request.Request" short-alias="request"/>
-        <relationship type="one" title="OrderChangeDecision" related="moqui.basic.Enumeration" short-alias="decision">
-            <key-map field-name="decisionEnumId" related="enumId"/></relationship>
+        <relationship type="one" related="mantle.approval.ApprovalDecision" short-alias="decision"/>
         <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
-        <relationship type="one-nofk" title="DecidedBy" related="moqui.security.UserAccount" short-alias="decidedBy">
-            <key-map field-name="decidedByUserId" related="userId"/></relationship>
         <relationship type="one-nofk" related="mantle.request.support.ServicePolicy" short-alias="servicePolicy"/>
-        <index name="ORD_CHG_DEC_REQUEST"><index-field name="requestId"/><index-field name="sourceRevision"/></index>
         <!-- the seeds of the proposal (extend-entity loads no seed-data) -->
         <seed-data>
             <moqui.basic.Enumeration enumId="RqtOrderChange" description="Order change" enumTypeId="RequestType"/>
@@ -734,11 +717,15 @@ along with this software (see the LICENSE.md file). If not, see
                     description="New quantity"/>
             <moqui.basic.Enumeration enumId="OclShipDate" enumTypeId="OrderChangeAction" sequenceNum="5"
                     description="New ship date"/>
-            <moqui.basic.EnumerationType enumTypeId="OrderChangeDecision" description="Order change decision"/>
-            <moqui.basic.Enumeration enumId="OcdApproved" enumTypeId="OrderChangeDecision" sequenceNum="1"
-                    description="Approved"/>
-            <moqui.basic.Enumeration enumId="OcdRefused" enumTypeId="OrderChangeDecision" sequenceNum="2"
-                    description="Refused"/>
+            <!-- an order change's approval (the one approval model, mantle.approval): its hook is OrderChanges.js's
+                (answer#ApprovalKind); with no rule one holder of the kind's permission decides it (ORDER_CHANGE_APPROVE for cancel
+                and substitute, SALES_APPROVE for the commercial kinds: the hook names the candidates), another than who
+                filed or re-saved it unless ServicePolicy.orderChangeSelfApproval is Y -->
+            <moqui.basic.Enumeration enumId="OakOrderChange" description="Order change" enumTypeId="ApprovalKind"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="OakOrderChange" recordEntityName="mantle.request.Request"
+                    hookServiceName="mantle.order.OrderChangeServices.answer#ApprovalKind" topic="OrderChangeApproval"
+                    decidePermissionId="ORDER_CHANGE_APPROVE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N"
+                    separateApprover="N"/>
         </seed-data>
     </entity>
 
@@ -1062,7 +1049,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="WarrantyDecision" package="mantle.request.support" cache="never">
-        <description>One decision on a warranty claim at its revision (as mantle.order.purchase.PurchaseApprovalDecision, F45):
+        <description>One decision on a warranty claim at its revision (a fact of its own, as an approval decision is, F45):
             the coverage it was decided on (the basis, the terms and their source, the coverage end and its source, a manual
             override of the end with its reason), the outcome (covered, partial, rejected or goodwill), why, who decided and when,
             who approved a goodwill or an override (WARRANTY_APPROVE), and for a chargeable repair the charge estimate in its

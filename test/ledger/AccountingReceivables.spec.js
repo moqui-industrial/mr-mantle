@@ -1,5 +1,8 @@
 const helper = () => ec.resource.script("component://mr-mantle/test/ledger/AccountingReceivablesFixtures.js")
 const native = (name, p) => helper().call("mantle.account.InvoiceServices." + name, p)
+// a book's row with its approval and contributors on the one approval model (AakInvoice)
+const withApproval = row =>
+    ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js").bookWithApproval(row)
 let f, invoiceId, finalized, creditId, originalRevision
 spec({
     stepwise: true,
@@ -156,13 +159,13 @@ feature("another currency with no rate is refused at finalize; every invoice get
             toPartyId: legacyFixture.customer,
             currencyUomId: "USD"
         })
-        const primitive = helper().lib.one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: legacyPrimitive.invoiceId})
+        const primitive = withApproval(helper().lib.one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: legacyPrimitive.invoiceId}))
         const legacy = native("change#InvoiceState", {
             invoiceId: legacyInvoice.invoiceId,
             action: "finalize",
             lastUpdatedStamp: legacyInvoice.lastUpdatedStamp
         })
-        return {adopted, legacy, explicit: legacyInvoice, primitive}
+        return {adopted, legacy, explicit: withApproval(legacyInvoice), primitive}
     },
     then({adopted, legacy, explicit, primitive}) {
         adopted.includes("RATE_MISSING")
@@ -224,7 +227,8 @@ feature("legacy invoice date edits recompute the chosen book day and ignore call
             invoiceDate: new Date(Date.UTC(2026, 9, 29, 4, 30)),
             accountingDate: "2020-01-01",
             draftedByUserId: "john.doe",
-            approvedByUserId: "john.doe"
+            approvedByUserId: "john.doe",
+            approvedSourceVersion: "forged"
         })
         const detail = native("get#InvoiceFinanceDetail", {invoiceId: invoice.invoiceId})
         return {detail}
@@ -448,7 +452,7 @@ feature("self approval is refused by default and explicitly recorded when organi
             allowAccountingSelfApproval: "Y"
         })
         native("change#InvoiceState", parameters)
-        const saved = helper().lib.one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: invoice.invoiceId})
+        const saved = withApproval(helper().lib.one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: invoice.invoiceId}))
         helper().call("update#mantle.ledger.config.PartyAcctgPreference", {
             organizationPartyId: f.org,
             allowAccountingSelfApproval: "N"
@@ -458,7 +462,7 @@ feature("self approval is refused by default and explicitly recorded when organi
     then({refused, saved}) {
         refused.includes("SELF_APPROVAL_DENIED")
         saved.isSelfApproved == "Y"
-        !!saved.approvedSourceVersion
+        !!saved.approvalRevision
     }
 })
 // SEC-BOS-126: a user who changed a draft's lines does not approve it either, though another created it; an approver who
@@ -489,7 +493,7 @@ feature("the user who changed a draft's lines is refused its approval; another a
             changer,
             changerCapabilities,
             other,
-            saved: helper().lib.one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: invoice.invoiceId})
+            saved: withApproval(helper().lib.one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: invoice.invoiceId}))
         }
     },
     then({changer, changerCapabilities, other, saved}) {
@@ -499,7 +503,7 @@ feature("the user who changed a draft's lines is refused its approval; another a
         changerCapabilities.approveRefusal == "You changed this invoice; another finance approver must approve it"
         other.statusId == "InvoiceFinalized"
         saved.approvedByUserId == f.users.approve && saved.isSelfApproved == "N"
-        saved.draftChangedByUserIds.includes("NATIVE_AR_APPROVE_EDIT")
+        saved.contributorUserIds.includes("NATIVE_AR_APPROVE_EDIT")
     }
 })
 feature("negative customer drafts become positive credits using outgoing revenue and credit edits cannot exceed the original", {
@@ -679,8 +683,8 @@ feature("appending approved time preserves the original draft author", {
             invoiceId: target.invoiceId,
             operationKey: "native-approved-append"
         })
-        const stored = helper().lib.one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: target.invoiceId})
-        return {result, stored, creator: target.draftedByUserId}
+        const stored = withApproval(helper().lib.one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: target.invoiceId}))
+        return {result, stored, creator: withApproval(target).draftedByUserId}
     },
     then({result, stored, creator}) {
         result.invoiceItemCreatedCount == 1

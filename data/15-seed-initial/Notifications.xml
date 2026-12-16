@@ -221,10 +221,11 @@
             approveServiceName="mantle.order.OrderChangeServices.approve#OrderChangeMessage"
             refuseServiceName="mantle.order.OrderChangeServices.refuse#OrderChangeMessage" refuseReasonRequired="Y"
             titleTemplate="Approve ${kindText} of order ${orderId} for ${customerName} (${requestedByName})"/>
-    <!-- Sales P9 (impl-sales P9, F26; mantle.order.SalesApprovalServices): a quote's exception to decide, sent by
-        request#QuoteApproval to the holders of SALES_APPROVE of the seller who may decide it, with orderId, sourceRevision (the
-        quote's revision), quoteName, customerName, organizationName, ruleText (the kinds of its rules) and requestedByName, the
-        quote as the record; its title names the quote and never an amount. Approve and refuse decide it at the message's revision (decide#Quote). The app
+    <!-- Sales P9 (impl-sales P9, F26; mantle.order.SalesApprovalServices): a quote's exception to decide, sent by the approval
+        engine (kind SapQuote, mantle/approval/Approvals.js) to the holders of SALES_APPROVE of the seller who may decide a step
+        waiting, with orderId, quoteName, customerName, organizationName, ruleText (the kinds of its rules), requestedByName,
+        approvalId, recordRevision (the quote's revision) and approvalStepIds (the steps it asks), the quote as the record; its
+        title names the quote and never an amount. Approve and refuse decide those steps at the message's revision (decide#Quote). The app
         that decides it sets the link (IronStone Sales: BossSetupSalesData.xml). -->
     <moqui.security.user.NotificationTopic topic="SalesQuoteApproval" inboxEnumId="NinNotifications"
             description="Quote to approve" typeString="info" showAlert="Y" persistOnSend="Y" receiveNotifications="Y"

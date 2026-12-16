@@ -1,7 +1,7 @@
 // The one approval engine (plans/Data-Model-Review.md M5, R4, R14; the design: plans/data-model-review/People.md 3.5), generalized
 // from People's (humanres/Approvals.js, which is now People's adapter over it). A domain calls it after its own checks:
-// request, recordChanged, keepWaiting, summary, decide, assignStep, reroute, inbox, contribute, holds and askUnmet. It never
-// decides who may change rules or ask: the domain does, and the engine checks who may decide.
+// request, recordChanged, keepWaiting, summary, decide, record, requirementsFor, assignStep, reroute, inbox, contribute, holds,
+// askUnmet and reask. It never decides who may change rules or ask: the domain does, and the engine checks who may decide.
 //
 // The records (entity/approval/ApprovalEntities.xml):
 // - a kind (ApprovalKind) names its subject's entity, its hook service (define#Kind in ApprovalServices.xml: the revision, the
@@ -60,7 +60,13 @@ const statusTexts = {
 const decisionTexts = {AdrApproved: "Approved", AdrRefused: "Refused", AdrReturned: "Returned"}
 const decisionEnums = {approve: "AdrApproved", refuse: "AdrRefused", return: "AdrReturned"}
 const closingStatus = {AdrRefused: "ApvRefused", AdrReturned: "ApvReturned"}
-const viaTexts = {AviRoute: "route", AviAlternate: "alternate", AviFallback: "fallback", AviAssignment: "assignment"}
+const viaTexts = {
+    AviRoute: "route",
+    AviAlternate: "alternate",
+    AviFallback: "fallback",
+    AviAssignment: "assignment",
+    AviAuthority: "authority"
+}
 // a parent chain longer than this is taken to be a cycle
 const maxDepth = 50
 // the rows one page of a reroute, an inbox scan or an owner lookup reads
@@ -106,7 +112,15 @@ function kindInfo(kind) {
         ),
         readPermissionIds: unique([kind.readPermissionId].concat(Array.from(answer.readPermissionIds || [])).filter(Boolean)),
         defaultRoleText: answer.defaultRoleText || null,
-        roleTexts: Object.assign({}, answer.roleTexts || {})
+        roleTexts: Object.assign({}, answer.roleTexts || {}),
+        // the hook answers who may decide a step itself (approvers, mayDecide): a kind whose deciders are not found by the
+        // organization's staff (an accounting approver of any organization the user works for, an all-organizations holder)
+        approvers: yes(answer.approvers),
+        // the hook answers who holds the kind's permissions by the domain's own check (holdsPermission), in place of the
+        // engine's read of group grants: an administrator holds every permission there, as ProductAccess.has reads it
+        holdsPermission: yes(answer.holdsPermission),
+        // the kind whose rules an organization's are when it has none of this kind's (an agreement approved as an order is)
+        ruleKindEnumId: text(answer.ruleKindEnumId) || null
     }
     kindCache[kind.approvalKindEnumId] = info
     return info
@@ -184,11 +198,24 @@ function usersHolding(userIds, permissions) {
             .map(row => row.userId)
     )
 }
-// The users among userIds who may decide a step of the kind: one of its decide permissions and every read permission.
-function authorizedUsers(kind, userIds) {
+// The users among userIds who may decide a step of the kind: one of its decide permissions and every read permission, held
+// through a group, or as the kind's hook reads it when it answers holdsPermission (People's kinds keep the group read).
+// stepPermissions: the step's own (its rule's approverPermissionId), required of every decider of it beside the kind's.
+function authorizedUsers(kind, userIds, stepPermissions = []) {
     const info = kindInfo(kind)
+    const required = unique(info.readPermissionIds.concat(stepPermissions.filter(Boolean)))
+    if (info.holdsPermission) {
+        const ids = unique(userIds.filter(Boolean))
+        if (!ids.length) return new Set()
+        const held = hook(kind, "holdsPermission", {
+            userIds: ids,
+            permissionIds: info.decidePermissionIds,
+            requiredPermissionIds: required
+        }).heldUserIds
+        return new Set(Array.from(held || []).filter(userId => ids.includes(userId)))
+    }
     let found = usersHolding(unique(userIds.filter(Boolean)), info.decidePermissionIds)
-    for (const permission of info.readPermissionIds) {
+    for (const permission of required) {
         const holding = usersHolding(Array.from(found), [permission])
         found = new Set(Array.from(found).filter(userId => holding.has(userId)))
     }
@@ -305,10 +332,19 @@ function inBand(row, facts) {
 }
 // The requirements in force for a request now: the rule rows that match its facts and are of its most specific scope (a row
 // naming its person, then the nearest department at or above its own, then the organization's), narrowed by the hook's match
-// facts; else the kind's default step; else none (POLICY_REQUIRED at a request). Each: its rule (or the default), sequenceNum,
-// meaning, quorum, expiry, self-approval, separation and how it was chosen (basis).
+// facts; else the kind's default step, unless the hook says it does not apply to the record (defaultApplies false: nothing is
+// required of it, or the rules in effect none of which fits are a missing rule); else none (POLICY_REQUIRED at a request).
+// Each: its rule (or the default), sequenceNum, meaning, quorum, expiry, self-approval, separation and how it was chosen (basis).
+// The hook's facts answer comes with them (answer), so an evaluation asks it once.
 function requirementsOf(kind, facts, at) {
-    const rules = rulesInEffect(facts.organizationPartyId, kind.approvalKindEnumId, at)
+    let rules = rulesInEffect(facts.organizationPartyId, kind.approvalKindEnumId, at)
+    // an organization with no rule of the kind that makes a step takes the steps of the kind the hook names, when it names one,
+    // and keeps its own fallbacks (the other kind's fallbacks are that kind's)
+    const ruleKindEnumId = kindInfo(kind).ruleKindEnumId
+    if (ruleKindEnumId && !rules.some(row => row.approverRoleEnumId !== "AprFallback"))
+        rules = rules.concat(
+            rulesInEffect(facts.organizationPartyId, ruleKindEnumId, at).filter(row => row.approverRoleEnumId !== "AprFallback")
+        )
     const fallbackRows = rules.filter(row => row.approverRoleEnumId === "AprFallback")
     const chain = departmentChain(facts.departmentPartyId, facts.organizationPartyId, at)
     const scored = []
@@ -321,23 +357,29 @@ function requirementsOf(kind, facts, at) {
         scored.push({row, scope, rank: 0})
     }
     // the domain's own match facts (a purchase rule's category and facility, a sales rule's discount): the rows that fit the
-    // record and how specific each is; a hook answering nothing leaves the base match as it is
-    if (scored.length) {
-        const matched = hook(
-            kind,
-            "facts",
-            Object.assign({}, facts, {approvalPolicyIds: scored.map(item => item.row.approvalPolicyId)})
+    // record and how specific each is; a hook answering nothing leaves the base match as it is. The same answer says whether
+    // the default step applies, the organization's own self-approval default, and who each rule's authors are.
+    const answer = hook(
+        kind,
+        "facts",
+        Object.assign({}, facts, {
+            approvalPolicyIds: scored.map(item => item.row.approvalPolicyId),
+            ruleCount: rules.length - fallbackRows.length
+        })
+    )
+    if (scored.length && answer.matchedPolicies != null) {
+        const ranks = Object.fromEntries(
+            Array.from(answer.matchedPolicies).map(item => [item.approvalPolicyId, Number(item.rank || 0)])
         )
-        if (matched.matchedPolicies != null) {
-            const ranks = Object.fromEntries(
-                Array.from(matched.matchedPolicies).map(item => [item.approvalPolicyId, Number(item.rank || 0)])
-            )
-            for (let index = scored.length - 1; index >= 0; index--) {
-                if (!(scored[index].row.approvalPolicyId in ranks)) scored.splice(index, 1)
-                else scored[index].rank = ranks[scored[index].row.approvalPolicyId]
-            }
+        for (let index = scored.length - 1; index >= 0; index--) {
+            if (!(scored[index].row.approvalPolicyId in ranks)) scored.splice(index, 1)
+            else scored[index].rank = ranks[scored[index].row.approvalPolicyId]
         }
     }
+    const selfDefault = text(answer.selfApprovalAllowed) || null
+    // the domain's part of each rule's meaning (its extension's match facts: a sales rule's type and discount, a purchase rule's
+    // category and facility), so a successor that changes only those asks a new step
+    const domainMeanings = answer.ruleMeanings || {}
     const fallbacks = fallbackRows.map(row => ({
         partyId: row.approverPartyId,
         userId: row.approverUserId,
@@ -354,20 +396,37 @@ function requirementsOf(kind, facts, at) {
             basis,
             departmentPartyId: basis === "department" ? first.departmentPartyId : null,
             fallbacks,
-            requirements: chosen.map(row => requirementOfRow(kind, row, basis))
+            requirements: chosen.map(row =>
+                requirementOfRow(kind, row, basis, selfDefault, domainMeanings[row.approvalPolicyId])
+            ),
+            answer
         }
     }
-    if (!kind.defaultRoleEnumId) return {basis: "none", departmentPartyId: null, fallbacks, requirements: []}
-    return {basis: "default", departmentPartyId: null, fallbacks, requirements: [defaultRequirement(kind, facts)]}
+    if (!kind.defaultRoleEnumId || answer.defaultApplies === false || answer.defaultApplies === "false")
+        return {basis: "none", departmentPartyId: null, fallbacks, requirements: [], answer}
+    return {
+        basis: "default",
+        departmentPartyId: null,
+        fallbacks,
+        requirements: [defaultRequirement(kind, facts, selfDefault)],
+        answer
+    }
 }
-function requirementOfRow(kind, row, basis) {
+// selfDefault: the organization's own policy where the rule says nothing (the hook's facts selfApprovalAllowed: a purchase
+// rule "as the buying policy", accounting's allowAccountingSelfApproval), before the kind's default.
+// domainMeaning: the hook's text of the rule's own match facts (facts ruleMeanings), part of its meaning.
+function requirementOfRow(kind, row, basis, selfDefault = null, domainMeaning = null) {
+    const baseMeaning = meaningOf(row)
     return {
         approvalPolicyId: row.approvalPolicyId,
         sequenceNum: Number(row.sequenceNum || 1),
-        ruleRevision: meaningOf(row),
+        ruleRevision:
+            domainMeaning == null || domainMeaning === ""
+                ? baseMeaning
+                : ec.resource.digestText(baseMeaning + ":" + String(domainMeaning), "sha256").slice(0, 32),
         quorum: Math.max(1, Number(row.quorum || 1)),
         expiryDays: row.expiryDays == null ? null : Number(row.expiryDays),
-        selfApprovalAllowed: row.selfApprovalAllowed || kind.selfApprovalAllowed || "N",
+        selfApprovalAllowed: row.selfApprovalAllowed || selfDefault || kind.selfApprovalAllowed || "N",
         separateApprover: row.separateApprover || kind.separateApprover || "N",
         basis,
         rule: {
@@ -387,7 +446,7 @@ function requirementOfRow(kind, row, basis) {
 }
 // The kind's default step (no rule in effect): one step of its default role, whose candidates the hook may name; a manager's
 // step about no one (a position) is its department head's.
-function defaultRequirement(kind, facts) {
+function defaultRequirement(kind, facts, selfDefault = null) {
     const role = kind.defaultRoleEnumId === "AprManager" && !facts.subjectPartyId ? "AprDepartmentHead" : kind.defaultRoleEnumId
     return {
         approvalPolicyId: null,
@@ -395,7 +454,7 @@ function defaultRequirement(kind, facts) {
         ruleRevision: "default:" + kind.defaultRoleEnumId,
         quorum: 1,
         expiryDays: null,
-        selfApprovalAllowed: kind.selfApprovalAllowed || "N",
+        selfApprovalAllowed: selfDefault || kind.selfApprovalAllowed || "N",
         separateApprover: kind.separateApprover || "N",
         basis: "default",
         isDefault: true,
@@ -488,9 +547,9 @@ function usersWithParties(userIds) {
 // Who may not decide a request of the kind: self (the requester and the person it is about), the record's contributors (since
 // the hook's date, when it gives one), the contributors the hook names for each rule (contributorsByPolicy: what each rule
 // covers, its key "default" for the kind's default step), and the parties the hook excludes (who never decide, whatever a rule
-// allows).
-function exclusionsOf(kind, facts, approvalPolicyIds = []) {
-    const answer = hook(kind, "facts", Object.assign({}, facts, {approvalPolicyIds}))
+// allows). answer: the hook's facts answer already read for these facts (requirementsOf), else it is asked.
+function exclusionsOf(kind, facts, approvalPolicyIds = [], answer = null) {
+    answer = answer || hook(kind, "facts", Object.assign({}, facts, {approvalPolicyIds}))
     const sinceMs = ms(answer.contributorsSince)
     const contributors = rows(CONTRIBUTOR, {recordEntityName: facts.recordEntityName, recordId: facts.recordId}).filter(
         row => sinceMs == null || (ms(row.lastDate) ?? 0) >= sinceMs
@@ -527,6 +586,9 @@ const deciderKey = (partyId, userId) => partyId || "user:" + userId
 // deciders (deciderKey) of another sequenceNum of the approval; voted: those who already approved this step; contributors: who
 // wrote what the step covers.
 function candidatesOf(kind, requirement, facts, at, context) {
+    // the step's own permission (its rule's approverPermissionId) is required of every decider of it, whoever finds them: the
+    // route, the hook's approvers or membership test, the alternate, the fallback, an assignment
+    const stepPermissions = requirement.rule.approverPermissionId ? [requirement.rule.approverPermissionId] : []
     const selfAllowed = requirement.selfApprovalAllowed === "Y"
     const contributors = context.contributors || {userIds: [], partyIds: []}
     const blocked = new Set(context.exclusions.hookPartyIds.concat(context.voted))
@@ -541,7 +603,7 @@ function candidatesOf(kind, requirement, facts, at, context) {
         const open = unique(partyIds.filter(partyId => partyId && !blocked.has(partyId)))
         const staff = new Set(staffOf(open, facts.organizationPartyId, at))
         const accounts = accountsOf(open.filter(partyId => staff.has(partyId)))
-        const authorized = authorizedUsers(kind, Object.values(accounts).flat())
+        const authorized = authorizedUsers(kind, Object.values(accounts).flat(), stepPermissions)
         for (const partyId of open) {
             if (seen.has(partyId)) continue
             const userId = (accounts[partyId] || []).find(id => authorized.has(id) && !blockedUsers.has(id))
@@ -560,7 +622,8 @@ function candidatesOf(kind, requirement, facts, at, context) {
         )
         const authorized = authorizedUsers(
             kind,
-            accounts.map(row => row.userId)
+            accounts.map(row => row.userId),
+            stepPermissions
         )
         for (const account of accounts) {
             const partyId = deciderKey(account.partyId, account.userId)
@@ -569,9 +632,30 @@ function candidatesOf(kind, requirement, facts, at, context) {
             found.push({partyId: account.partyId || null, userId: account.userId, via})
         }
     }
-    const role = roleCandidates(kind, requirement, facts, at)
+    // a kind whose hook answers its approvers: the users it names (no staff filter: an approver of any organization they work
+    // for, an all-organizations holder), each still with an enabled account holding the kind's permissions, not self, not a
+    // contributor, not separated; null leaves the step to the engine's own route
+    const info = kindInfo(kind)
+    const hookFacts = info.approvers
+        ? Object.assign({}, facts, {
+              approvalPolicyId: requirement.approvalPolicyId || null,
+              approverRoleEnumId: requirement.rule.approverRoleEnumId || null,
+              approverPermissionId: requirement.rule.approverPermissionId || null,
+              isDefault: !!requirement.isDefault,
+              at: new Date(at)
+          })
+        : null
+    const answered = hookFacts ? hook(kind, "approvers", hookFacts).candidateUserIds : null
+    const role = answered != null ? {userIds: Array.from(answered)} : roleCandidates(kind, requirement, facts, at)
     if (role.userIds) pickUsers(role.userIds, "AviRoute")
     else pickParties(role.partyIds || [], "AviRoute")
+    // the caller, when the hook's membership test admits them beside the users it lists (an all-organizations holder is not
+    // listed, so the inbox and the notices do not go to every one of them), under the same checks
+    const caller = context.callerUserId || null
+    if (hookFacts && caller && !found.some(row => row.userId === caller) && !blockedUsers.has(caller)) {
+        const admitted = hook(kind, "mayDecide", Object.assign({}, hookFacts, {userId: caller})).mayDecide
+        if (yes(admitted)) pickUsers([caller], "AviAuthority")
+    }
     const needed = Math.max(0, requirement.quorum - context.voted.length)
     if (found.length < needed && requirement.rule.alternatePartyId)
         pickParties([requirement.rule.alternatePartyId], "AviAlternate")
@@ -629,7 +713,8 @@ function evaluate(approval, options = {}) {
     const exclusions = exclusionsOf(
         kind,
         facts,
-        resolved.requirements.map(requirement => requirement.approvalPolicyId).filter(Boolean)
+        resolved.requirements.map(requirement => requirement.approvalPolicyId).filter(Boolean),
+        resolved.answer
     )
     const approvedOf = stepId =>
         unique(
@@ -637,7 +722,11 @@ function evaluate(approval, options = {}) {
                 .filter(row => row.approvalStepId === stepId && row.decisionEnumId === "AdrApproved" && !expired(row, at))
                 .map(row => deciderKey(row.decidedByPartyId, row.decidedByUserId))
         )
-    const {paired, used} = pairSteps(resolved.requirements, steps)
+    // a step withdrawn when its refused approval was asked again (reask) covers no requirement: it is history
+    const {paired, used} = pairSteps(
+        resolved.requirements,
+        steps.filter(row => !lib.json(row.requirementsJson, {}).withdrawn)
+    )
     const items = resolved.requirements.map((requirement, index) => {
         const step = paired[index]
         const voted = step ? approvedOf(step.approvalStepId) : []
@@ -667,7 +756,8 @@ function evaluate(approval, options = {}) {
             separationParties,
             voted: item.voted,
             fallbacks: resolved.fallbacks,
-            approvalStepId: item.step?.approvalStepId || null
+            approvalStepId: item.step?.approvalStepId || null,
+            callerUserId: options.callerUserId || null
         })
     }
     return {
@@ -686,8 +776,9 @@ function evaluate(approval, options = {}) {
 }
 // The requirements no step covers asked for as new steps of the request (at a request, a reroute and a decision: R14's
 // supplemental request on the same revision); answers the evaluation with them.
-function reconcile(approval, kind = kindOf(approval.approvalKindEnumId)) {
-    let state = evaluate(approval, {kind})
+// callerUserId: the user deciding, whom a hook's membership test may admit to a step (mayDecide).
+function reconcile(approval, kind = kindOf(approval.approvalKindEnumId), callerUserId = null) {
+    let state = evaluate(approval, {kind, callerUserId})
     const uncovered = state.items.filter(item => !item.step)
     if (!uncovered.length) return state
     for (const item of uncovered) {
@@ -737,7 +828,7 @@ function reconcile(approval, kind = kindOf(approval.approvalKindEnumId)) {
                 partyId: accounts[userId] || null
             })
     }
-    return evaluate(approval, {kind})
+    return evaluate(approval, {kind, callerUserId})
 }
 
 // ===== notices =====
@@ -904,7 +995,7 @@ function lockRecord(kind, recordId) {
     const pkField = definition ? Array.from(definition.getPkFieldNames())[0] : null
     if (pkField)
         find(kind.recordEntityName, {[pkField]: recordId})
-            .forUpdate(true)
+            .forNoKeyUpdate(true)
             .one()
 }
 const replayOf = (row, repeated = true) => {
@@ -927,7 +1018,8 @@ function retried(p) {
 // with the same operation key answers the first; a record with a request waiting at this revision is refused
 // (APPROVAL_PENDING), one waiting at an earlier revision superseded. Its requirements are asked for as steps and the first
 // stage's candidates notified; with none who may decide it waits. A kind with no rule in effect and no default step refuses it
-// (POLICY_REQUIRED).
+// (POLICY_REQUIRED). With systemRequest the record itself asks (a hold the system placed, whose release is decided next): the
+// request has no requester, so the caller is not its self.
 function request(p) {
     const kind = kindOf(p.approvalKindEnumId)
     const recordEntityName = recordEntityOf(kind, p.recordEntityName)
@@ -964,13 +1056,14 @@ function request(p) {
             denied("APPROVAL_PENDING", "This " + describe(kind, recordId).label + " is already waiting for approval")
         close(row, "ApvSuperseded", null, kind)
     }
+    const system = yes(p.systemRequest)
     const facts = {
         recordEntityName,
         recordId,
         organizationPartyId,
         departmentPartyId: text(p.departmentPartyId) || null,
         subjectPartyId: text(p.subjectPartyId) || null,
-        requestedByPartyId: ec.user.userAccount?.partyId || null,
+        requestedByPartyId: system ? null : ec.user.userAccount?.partyId || null,
         amount: p.amount == null || p.amount === "" ? null : toDecimal(p.amount),
         currencyUomId: text(p.currencyUomId) || null
     }
@@ -986,7 +1079,7 @@ function request(p) {
         subjectPartyId: facts.subjectPartyId,
         amount: facts.amount,
         currencyUomId: facts.currencyUomId,
-        requestedByUserId: ec.user.userId,
+        requestedByUserId: system ? null : ec.user.userId,
         requestedByPartyId: facts.requestedByPartyId,
         requestedDate: ec.user.nowTimestamp,
         effectiveDate: p.effectiveDate == null || p.effectiveDate === "" ? null : new Date(effective(p.effectiveDate)),
@@ -1189,7 +1282,7 @@ function partiesOfState(state) {
 function summaryOf(approval) {
     const kind = kindOf(approval.approvalKindEnumId)
     const statusId = statusOf(approval, kind)
-    const state = evaluate(approval, {kind})
+    const state = evaluate(approval, {kind, callerUserId: ec.user.userId || null})
     const decisions = state.decisions
     const names = namesOf(
         partiesOfState(state).concat(
@@ -1197,7 +1290,9 @@ function summaryOf(approval) {
             [approval.requestedByPartyId, approval.subjectPartyId]
         )
     )
-    const steps = explain(state, names, roleTexter(kind))
+    // a recorded approval (record) shows its decision alone: no route asked it
+    const recordedApproval = isRecorded(approval)
+    const steps = recordedApproval ? [] : explain(state, names, roleTexter(kind))
     const waiting = statusId === "ApvPending" ? state.waiting : []
     const callerPartyId = ec.user.userAccount?.partyId || null
     const mine = waiting.filter(item => item.step && item.route.approvers.some(row => row.userId === ec.user.userId))
@@ -1221,6 +1316,7 @@ function summaryOf(approval) {
         statusId,
         statusText: statusTexts[statusId] || statusId,
         waiting: statusId === "ApvPending",
+        recorded: recordedApproval,
         unresolved,
         waitingText: !current
             ? ""
@@ -1288,7 +1384,7 @@ function previewRoute(p) {
     const at = nowMs()
     const resolved = requirementsOf(kind, facts, at)
     const exclusions = facts.recordId
-        ? exclusionsOf(kind, facts, resolved.requirements.map(row => row.approvalPolicyId).filter(Boolean))
+        ? exclusionsOf(kind, facts, resolved.requirements.map(row => row.approvalPolicyId).filter(Boolean), resolved.answer)
         : {
               self: unique([facts.requestedByPartyId, facts.subjectPartyId].filter(Boolean)),
               record: {userIds: [], partyIds: []},
@@ -1332,7 +1428,9 @@ function previewRoute(p) {
 // a notice of an earlier revision (REVISION_CHANGED); a record changed since the request (SOURCE_CHANGED); a refusal or return
 // with no reason (REASON_REQUIRED); the requester, the person it is about or a contributor where no rule allows it, or a party
 // the kind excludes (SELF_APPROVAL); anyone not a candidate of a step waiting it may decide (NOT_APPROVER). The domain checks
-// its own permissions and the record first; options.beforeDecision(approval, state) runs with the request locked.
+// its own permissions and the record first; options.beforeDecision(approval, state) runs with the request locked. expireDate,
+// when given, is until when the decision stands (the earlier of it and the rule's expiry); a domain's facts of the decision go
+// in its own extension keyed by the approvalDecisionIds answered.
 function decide(p, options = {}) {
     const decision = text(p.decision) || "approve"
     const decisionEnumId = decisionEnums[decision]
@@ -1380,7 +1478,7 @@ function decide(p, options = {}) {
     )
     const stillMine = () => {
         if (namedStepIds.length || approval.statusId !== "ApvPending" || statusOf(approval, kind) !== "ApvPending") return false
-        return evaluate(approval, {kind, decisions}).waiting.some(
+        return evaluate(approval, {kind, decisions, callerUserId: userId}).waiting.some(
             item => item.step && item.route.approvers.some(row => row.userId === userId)
         )
     }
@@ -1403,7 +1501,7 @@ function decide(p, options = {}) {
     if (decision !== "approve" && !reason)
         denied("REASON_REQUIRED", "Give the reason for " + (decision === "refuse" ? "refusing" : "returning it"))
     // at the action: the requirements in force now, a requirement no step covers asked for on the same revision
-    const state = reconcile(approval, kind)
+    const state = reconcile(approval, kind, userId)
     const waiting = state.waiting.filter(
         item => item.step && (!namedStepIds.length || namedStepIds.includes(item.step.approvalStepId))
     )
@@ -1439,10 +1537,19 @@ function decide(p, options = {}) {
     }
     const receipt = claim?.row || null
     const now = nowMs()
+    // a decision that stands for a time the domain sets (a credit hold's release: p.expireDate), else the rule's expiry; the
+    // earlier of the two when both are given
+    const givenExpiry = p.expireDate == null || p.expireDate === "" ? null : ec.user.timestampMillis(p.expireDate)
+    const expiryOf = requirement => {
+        const ruled = requirement.expiryDays == null ? null : now + requirement.expiryDays * 86400000
+        const at = ruled == null ? givenExpiry : givenExpiry == null ? ruled : Math.min(ruled, givenExpiry)
+        return at == null ? null : new Date(at)
+    }
     const recorded = mine.map(({item, candidate}) => {
         const requirement = item.requirement
         const created = call("create#" + DECISION, {
             approvalId: approval.approvalId,
+            organizationPartyId: approval.organizationPartyId || null,
             approvalStepId: item.step.approvalStepId,
             approvalPolicyId: requirement.approvalPolicyId,
             sequenceNum: requirement.sequenceNum,
@@ -1459,7 +1566,7 @@ function decide(p, options = {}) {
                 requirement.selfApprovalAllowed === "Y" && selfFor(state.exclusions, item.contributors, userId, partyId)
                     ? "Y"
                     : null,
-            expireDate: requirement.expiryDays == null ? null : new Date(now + requirement.expiryDays * 86400000)
+            expireDate: expiryOf(requirement)
         })
         return one(DECISION, {approvalDecisionId: created.approvalDecisionId})
     })
@@ -1493,6 +1600,10 @@ const answer = (approval, decisions, repeated) => ({
 // Whether a record's approval of a kind (and organization) still holds at the action (R14): its latest approval approved at
 // the record's revision now, and every requirement in force now met by decisions that have not expired. Answers {holds,
 // approvalId, reason}: NOT_APPROVED, SOURCE_CHANGED (ask again) or REQUIREMENT_UNMET (askUnmet).
+// A recorded approval (record: a policy applied it, it was imported, or a person's where none was required) holds on its own
+// decision while it has not expired (EXPIRED), whatever the rules say now: the domain chose to record it. So a domain that
+// records a kind's decisions does not rely on holds to tell whether the kind's rules are met now: it records only where no
+// rule applies (R39's payer, a policy's own decision) and asks the engine otherwise.
 function holds(approvalKindEnumId, recordId, organizationPartyId = null) {
     const kind = kindOf(approvalKindEnumId)
     const approval = latestOf(kind, recordId, organizationPartyId)
@@ -1500,6 +1611,13 @@ function holds(approvalKindEnumId, recordId, organizationPartyId = null) {
         return {holds: false, approvalId: approval?.approvalId || null, reason: "NOT_APPROVED"}
     if (revisionOf(kind, approval.recordId) !== approval.recordRevision)
         return {holds: false, approvalId: approval.approvalId, reason: "SOURCE_CHANGED"}
+    if (isRecorded(approval)) {
+        const decisions = decisionsOf(approval.approvalId)
+        const standing = decisions.length && decisions.every(row => row.decisionEnumId === "AdrApproved" && !expired(row))
+        return standing
+            ? {holds: true, approvalId: approval.approvalId, reason: null}
+            : {holds: false, approvalId: approval.approvalId, reason: "EXPIRED"}
+    }
     const state = evaluate(approval, {kind})
     return state.complete
         ? {holds: true, approvalId: approval.approvalId, reason: null}
@@ -1537,6 +1655,209 @@ function askUnmet(approvalKindEnumId, recordId, organizationPartyId = null) {
     state = reconcile(approval, kind)
     notify(approval, state)
     return Object.assign(summaryOf(approval), {met: false})
+}
+
+// A refused approval asked again at the same revision (R14: keep the decisions that still qualify): the steps whose latest
+// decision refused it are withdrawn (history), a new step is asked for each requirement no live step covers (the refused rule's
+// among them), and every other step keeps its unexpired approvals. The approval waits again (ApvRefused to ApvPending,
+// audited), its active key taken back. Refused: its latest approval not refused (NOT_REFUSED), the record changed since
+// (SOURCE_CHANGED: request it again instead), another request waiting (APPROVAL_PENDING). The domain checks the caller may ask.
+// Answers the summary.
+function reask(approvalKindEnumId, recordId, organizationPartyId = null) {
+    const kind = kindOf(approvalKindEnumId)
+    const latest = latestOf(kind, recordId, organizationPartyId)
+    if (!latest || latest.statusId !== "ApvRefused") denied("NOT_REFUSED", "This record has no refused approval to ask again")
+    lockRecord(kind, latest.recordId)
+    let approval = lockApproval(latest.approvalId)
+    if (approval.statusId !== "ApvRefused") denied("NOT_REFUSED", "This record has no refused approval to ask again")
+    if (revisionOf(kind, approval.recordId) !== approval.recordRevision)
+        denied("SOURCE_CHANGED", "It changed since it was refused; ask for its approval again")
+    const activeKey = activeKeyOf(kind, approval.recordId, approval.organizationPartyId)
+    if (find(APPROVAL, {activeKey}).count()) denied("APPROVAL_PENDING", "Another request of it is waiting for approval")
+    const decisions = decisionsOf(approval.approvalId)
+    for (const step of stepsOf(approval.approvalId)) {
+        const own = decisions.filter(row => row.approvalStepId === step.approvalStepId)
+        if (own[own.length - 1]?.decisionEnumId !== "AdrRefused") continue
+        const asked = lib.json(step.requirementsJson, {})
+        call("update#" + STEP, {
+            approvalStepId: step.approvalStepId,
+            requirementsJson: JSON.stringify(Object.assign(asked, {withdrawn: true, withdrawnDate: nowMs()}))
+        })
+    }
+    call("update#" + APPROVAL, {
+        approvalId: approval.approvalId,
+        statusId: "ApvPending",
+        statusId_changeReason: "Asked again after a refusal",
+        closedDate: null,
+        closeReason: null,
+        activeKey
+    })
+    approval = one(APPROVAL, {approvalId: approval.approvalId})
+    notify(approval, reconcile(approval, kind))
+    return summaryOf(approval)
+}
+
+// ===== a decision no route decides =====
+const recordedSources = ["AdsPerson", "AdsPolicy", "AdsImport"]
+// Whether every step of an approval was recorded (record), not asked of a route.
+const isRecorded = approval => {
+    const steps = stepsOf(approval.approvalId)
+    return steps.length > 0 && steps.every(step => !!lib.json(step.requirementsJson, {}).recorded)
+}
+// A decision no route decides, recorded with its approval at the record's revision now, for an organization (D1): a policy
+// applied it (AdsPolicy: no decider; the caller is recordedByUserId and the domain names the policy in its extension: a
+// customer's cancel under the service policy), it was imported (AdsImport: an opening bill), or a person's the domain
+// authorized itself (AdsPerson: the payer of a bill its organization does not approve, R39, with selfApproved; an invoice or
+// payment run approver, whom accounting checks as all of accounting does). The domain checks that the record may be decided
+// so first: no route, contributor or quorum rule of the engine applies. A request of the record waiting for the organization is superseded by it. decision:
+// approve (default) or refuse with a reason; expireDate: until when it stands. An operation key replays its first answer.
+// Answers {approvalId, approvalDecisionId, statusId, repeated}.
+function record(p) {
+    const kind = kindOf(p.approvalKindEnumId)
+    const recordEntityName = recordEntityOf(kind, p.recordEntityName)
+    const recordId = text(p.recordId)
+    if (!recordId) denied("RECORD_REQUIRED", "Name the record to approve")
+    const organizationPartyId = text(p.organizationPartyId) || null
+    // a recorded decision is always an organization's (its filter and its books are by organization)
+    if (!organizationPartyId) denied("ORGANIZATION_REQUIRED", "Name the organization the decision is of")
+    const source = text(p.decisionSourceEnumId) || "AdsPerson"
+    if (!recordedSources.includes(source)) denied("DECISION_INVALID", "A recorded decision is a person's, a policy's or imported")
+    const decision = text(p.decision) || "approve"
+    const decisionEnumId = decisionEnums[decision]
+    if (!decisionEnumId || decision === "return") denied("DECISION_INVALID", "Approve or refuse")
+    const reason = text(p.reason) || null
+    if (decision === "refuse" && !reason) denied("REASON_REQUIRED", "Give the reason for refusing")
+    lockRecord(kind, recordId)
+    const operationKey = text(p.operationKey) || null
+    const receiptOf =
+        operationKey && ec.user.userId
+            ? receiptRequest("ApprovalRecord", requestScope(kind, recordId, organizationPartyId), operationKey, {
+                  recordId,
+                  decision,
+                  source
+              })
+            : null
+    const replayRecord = row => {
+        const approval = row?.resultRecordId ? one(APPROVAL, {approvalId: row.resultRecordId}) : null
+        const first = approval ? decisionsOf(approval.approvalId)[0] : null
+        return first
+            ? {
+                  approvalId: approval.approvalId,
+                  approvalDecisionId: first.approvalDecisionId,
+                  statusId: approval.statusId,
+                  repeated: true
+              }
+            : null
+    }
+    if (receiptOf) {
+        const first = replayRecord(replayed(receiptOf))
+        if (first) return first
+    }
+    const claim = receiptOf ? claimed(receiptOf) : null
+    if (claim?.duplicate) {
+        const first = replayRecord(claim.row)
+        if (first) return first
+        denied("ALREADY_DECIDED", "This decision is being recorded already")
+    }
+    for (const row of rows(APPROVAL, {
+        approvalKindEnumId: kind.approvalKindEnumId,
+        recordEntityName,
+        recordId,
+        statusId: "ApvPending"
+    }))
+        if ((row.organizationPartyId || null) === organizationPartyId)
+            close(row, "ApvSuperseded", "Decided by a recorded decision", kind)
+    const revision = revisionOf(kind, recordId)
+    const byPolicy = source === "AdsPolicy"
+    const userId = byPolicy ? null : ec.user.userId || null
+    const partyId = byPolicy ? null : ec.user.userAccount?.partyId || null
+    const statusId = decisionEnumId === "AdrApproved" ? "ApvApproved" : closingStatus[decisionEnumId]
+    const amount = p.amount == null || p.amount === "" ? null : toDecimal(p.amount)
+    const created = call("create#" + APPROVAL, {
+        approvalKindEnumId: kind.approvalKindEnumId,
+        recordEntityName,
+        recordId,
+        recordRevision: revision,
+        organizationPartyId,
+        subjectPartyId: text(p.subjectPartyId) || null,
+        amount,
+        currencyUomId: text(p.currencyUomId) || null,
+        requestedByUserId: userId,
+        requestedByPartyId: partyId,
+        requestedDate: ec.user.nowTimestamp,
+        justification: text(p.justification) || null,
+        statusId,
+        closedDate: ec.user.nowTimestamp,
+        activeKey: null
+    })
+    const approvalId = created.approvalId
+    const step = call("create#" + STEP, {
+        approvalId,
+        sequenceNum: 1,
+        ruleRevision: "recorded:" + source,
+        quorum: 1,
+        selfApprovalAllowed: yes(p.selfApproved) ? "Y" : "N",
+        separateApprover: "N",
+        requirementsJson: JSON.stringify({
+            version: 1,
+            recorded: true,
+            source,
+            requestedDate: nowMs(),
+            facts: {
+                organizationPartyId,
+                amount: amount == null ? null : String(amount),
+                currencyUomId: text(p.currencyUomId) || null,
+                recordRevision: revision
+            }
+        })
+    })
+    const decided = call("create#" + DECISION, {
+        approvalId,
+        organizationPartyId,
+        approvalStepId: step.approvalStepId,
+        sequenceNum: 1,
+        decisionEnumId,
+        decisionDate: ec.user.nowTimestamp,
+        decidedByUserId: userId,
+        decidedByPartyId: partyId,
+        decisionSourceEnumId: source,
+        recordedByUserId: byPolicy ? ec.user.userId || null : null,
+        recordRevision: revision,
+        reason,
+        isSelfApproved: yes(p.selfApproved) && !byPolicy ? "Y" : null,
+        expireDate: p.expireDate == null || p.expireDate === "" ? null : new Date(ec.user.timestampMillis(p.expireDate))
+    })
+    if (claim?.row) receipts.complete(claim.row, JSON.stringify({approvalId}), APPROVAL, approvalId)
+    return {approvalId, approvalDecisionId: decided.approvalDecisionId, statusId, repeated: false}
+}
+// What a kind would require of a record now, without asking ({required, basis, requirements}: each requirement's rule, or the
+// default step, its sequenceNum and quorum): a domain reads it to tell whether a record needs approval at all (a sales quote with
+// no rule it meets, a bill its organization does not approve).
+function requirementsFor(p) {
+    const kind = kindOf(p.approvalKindEnumId)
+    const facts = {
+        recordEntityName: kind.recordEntityName,
+        recordId: text(p.recordId) || null,
+        approvalId: null,
+        organizationPartyId: text(p.organizationPartyId) || null,
+        departmentPartyId: text(p.departmentPartyId) || null,
+        subjectPartyId: text(p.subjectPartyId) || null,
+        requestedByPartyId: ec.user.userAccount?.partyId || null,
+        amount: p.amount == null || p.amount === "" ? null : toDecimal(p.amount),
+        currencyUomId: text(p.currencyUomId) || null
+    }
+    const resolved = requirementsOf(kind, facts, nowMs())
+    return {
+        required: resolved.requirements.length > 0,
+        basis: resolved.basis,
+        requirements: resolved.requirements.map(row => ({
+            approvalPolicyId: row.approvalPolicyId,
+            sequenceNum: row.sequenceNum,
+            quorum: row.quorum,
+            isDefault: !!row.isDefault,
+            selfApprovalAllowed: row.selfApprovalAllowed
+        }))
+    }
 }
 
 // ===== reassignment =====
@@ -1737,6 +2058,9 @@ function waitingOnParty(partyId, approvalKindEnumIds = null) {
     decide,
     holds,
     askUnmet,
+    reask,
+    record,
+    requirementsFor,
     assignStep,
     reroute,
     notify,

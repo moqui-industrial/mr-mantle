@@ -296,10 +296,10 @@ along with this software (see the LICENSE.md file). If not, see
 
 <!-- Sales defaults, approval policies and approval decisions (IronStone Sales design §9 SalesDefaults and ApprovalPolicies, §5
     the approval binding, §17 SAL-APPROVAL; impl-sales P9, §4 Nov 11 and Nov 13, F14). SalesPolicy holds an organization's dated
-    defaults, SalesApprovalPolicy its dated approval rules (bounded rule types, no scripts), and a Sales approval decision is the
-    native OrderDecision extended with the order revision it binds, its purpose, the rule and time it was evaluated against, its
-    result and operation key (the user's call of Nov 11: no decision record on Purchasing's pattern). Each published row is changed
-    by a dated successor, never edited in place; their key fields are audit-logged. mantle.order.SalesApprovalServices over
+    defaults; its dated approval rules (bounded rule types, no scripts) are mantle.approval rules of kinds SapQuote and SapOrder with
+    SalesApprovalRule, and a Sales approval is a mantle.approval Approval of the order at its revision, each decision with the facts
+    it saw (SalesApprovalFact). Each published row is changed by a dated successor, never edited in place; their key fields are
+    audit-logged. mantle.order.SalesApprovalServices over
     service/mantle/order/SalesApprovals.js reads and writes them. -->
     <entity entity-name="SalesPolicy" package="mantle.sales.policy" cache="never">
         <description>An organization's Sales defaults from a date (design §9 SalesDefaults): the default team of a new quote, the
@@ -376,54 +376,30 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="currencyUomId" related="uomId"/></relationship>
     </entity>
 
-    <entity entity-name="SalesApprovalPolicy" package="mantle.sales.policy" cache="never">
-        <description>One approval rule of an organization's quotes or sales orders from a date (design §9 ApprovalPolicies): its
-            purpose (a quote's discount or price exception, decided before the quote is proposed, or the final approval of a sales
-            order, decided when it is approved), its type (an amount at or above a threshold in a currency, a line discounted at or
-            beyond a percent of its calculated price, a line under its price floor of the product's cost and a margin, or a free or
-            zero-price line), the approvers (holders of SALES_APPROVE in the organization, narrowed to a user group when one is
-            named) and whether the author may approve. A change ends the row in effect and starts the next (store#SalesApprovalPolicy);
-            a decision keeps the row it was evaluated against. With no quote rule in effect, a manual price on a quote needs an
-            approver other than its author (design §9 "until configured").</description>
-        <field name="salesApprovalPolicyId" type="id" is-pk="true"/>
-        <field name="organizationPartyId" type="id" enable-audit-log="true"/>
-        <field name="purposeEnumId" type="id" enable-audit-log="true"><description>SalesApprovalPurpose: SapQuote,
-            SapOrder</description></field>
+    <!-- A Sales approval rule is an ApprovalPolicy of kind SapQuote (a quote's exception, decided before the quote is proposed) or
+        SapOrder (the final approval of a sales order, decided when it is approved) with this extension of its bounded type (design §9
+        ApprovalPolicies; plans/Data-Model-Review.md M5): the amount type's threshold is the rule's fromAmount in its currencyUomId,
+        its approvers the members of approverUserGroupId (AprGroup), or with none every holder of the kind's permission on the
+        organization's staff (AprPermission), and selfApprovalAllowed whether the quote's or order's authors may approve it. Every
+        rule of an organization the order meets is required, in any order (sequenceNum 1, parallel). A change ends the row in
+        effect and starts the next (store#SalesApprovalPolicy). With no quote rule in effect, a manual price on a quote needs an
+        approver other than its author: the kind's default step (design §9 "until configured"). -->
+    <entity entity-name="SalesApprovalRule" package="mantle.sales.policy" cache="never">
+        <description>A Sales approval rule's type and inputs (an extension of mantle.approval.ApprovalPolicy): an amount at or
+            above the rule's fromAmount in its currency, a line discounted at or beyond a percent of its calculated price, a line
+            under its price floor of the product's cost and a margin, or a free or zero-price line.</description>
+        <field name="approvalPolicyId" type="id" is-pk="true"/>
         <field name="ruleTypeEnumId" type="id" enable-audit-log="true"><description>SalesApprovalRule: SarAmount, SarDiscount,
             SarPriceFloor, SarFreeLine</description></field>
-        <field name="thresholdAmount" type="currency-amount" enable-audit-log="true"><description>SarAmount: the total at or above
-            which approval is needed</description></field>
-        <field name="currencyUomId" type="id" enable-audit-log="true"><description>SarAmount: the threshold's currency; a quote in
-            another currency does not meet the rule</description></field>
         <field name="discountPercent" type="number-decimal" enable-audit-log="true"><description>SarDiscount: the discount from
             the line's calculated price at or beyond which approval is needed</description></field>
         <field name="floorMarginPercent" type="number-decimal" enable-audit-log="true"><description>SarPriceFloor: the margin over
             the product's cost the price may not go under (0 when empty); a line whose cost is not known needs approval</description>
         </field>
-        <field name="approverUserGroupId" type="id" enable-audit-log="true"><description>The approver role: only members of the
-            group, each holding SALES_APPROVE; empty for any holder of SALES_APPROVE in the organization</description></field>
-        <field name="selfApprovalAllowed" type="text-indicator" enable-audit-log="true"><description>Y: the quote's author may
-            approve it; N or empty: never</description></field>
-        <field name="description" type="text-medium" enable-audit-log="true"/>
-        <field name="fromDate" type="date-time" enable-audit-log="true"/>
-        <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <field name="changeReason" type="text-long" enable-audit-log="true"/>
-        <field name="changedByUserId" type="id"/>
-        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
-            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
-        <relationship type="one" title="SalesApprovalPurpose" related="moqui.basic.Enumeration" short-alias="purpose">
-            <key-map field-name="purposeEnumId" related="enumId"/></relationship>
-        <relationship type="one" title="SalesApprovalRule" related="moqui.basic.Enumeration" short-alias="ruleType">
+        <relationship type="one" related="mantle.approval.ApprovalPolicy" short-alias="policy"/>
+        <relationship type="one-nofk" title="SalesApprovalRule" related="moqui.basic.Enumeration" short-alias="ruleType">
             <key-map field-name="ruleTypeEnumId" related="enumId"/></relationship>
-        <relationship type="one-nofk" title="Currency" related="moqui.basic.Uom" short-alias="currencyUom">
-            <key-map field-name="currencyUomId" related="uomId"/></relationship>
-        <relationship type="one-nofk" title="Approver" related="moqui.security.UserGroup" short-alias="approverUserGroup">
-            <key-map field-name="approverUserGroupId" related="userGroupId"/></relationship>
-        <index name="SAL_APR_POL_ORG"><index-field name="organizationPartyId"/><index-field name="purposeEnumId"/></index>
         <seed-data>
-            <moqui.basic.EnumerationType description="Sales approval purpose" enumTypeId="SalesApprovalPurpose"/>
-            <moqui.basic.Enumeration enumId="SapQuote" description="Quote exception" sequenceNum="1" enumTypeId="SalesApprovalPurpose"/>
-            <moqui.basic.Enumeration enumId="SapOrder" description="Order approval" sequenceNum="2" enumTypeId="SalesApprovalPurpose"/>
             <moqui.basic.EnumerationType description="Sales approval rule" enumTypeId="SalesApprovalRule"/>
             <moqui.basic.Enumeration enumId="SarAmount" description="Amount at or above" sequenceNum="1" enumTypeId="SalesApprovalRule"/>
             <moqui.basic.Enumeration enumId="SarDiscount" description="Discount at or beyond" sequenceNum="2" enumTypeId="SalesApprovalRule"/>
@@ -433,6 +409,35 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="SarOverride" description="Manual price" sequenceNum="5" enumTypeId="SalesApprovalRule"/>
         </seed-data>
     </entity>
+    <entity entity-name="SalesApprovalFact" package="mantle.sales.policy" cache="never">
+        <description>What a Sales approval decision (mantle.approval.ApprovalDecision of kind SapQuote or SapOrder) saw beside the
+            order's revision the approval is bound to: the order's status at the decision and when its rules were evaluated.</description>
+        <field name="approvalDecisionId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"><description>The decision's
+            organization (the seller), its organization filter</description></field>
+        <field name="orderStatusId" type="id"/>
+        <field name="evaluatedDate" type="date-time"/>
+        <relationship type="one" related="mantle.approval.ApprovalDecision" short-alias="decision"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="OrderHeader" related="moqui.basic.StatusItem" short-alias="orderStatus">
+            <key-map field-name="orderStatusId" related="statusId"/></relationship>
+    </entity>
+    <!-- Sales' two kinds of approval on the one model: a quote's exception and a sales order's approval, each on the order at its
+        revision (OrderHeader.orderRevision), decided by a holder of SALES_APPROVE (a quote) or of SALES_ORDER_APPROVE or
+        ORDER_APPROVE (an order) who is not its author; the hook is mantle.order.SalesApprovalServices.answer#ApprovalKind -->
+    <extend-entity entity-name="ApprovalKind" package="mantle.approval">
+        <seed-data>
+            <moqui.basic.Enumeration enumId="SapQuote" description="Quote exception" sequenceNum="21" enumTypeId="ApprovalKind"/>
+            <moqui.basic.Enumeration enumId="SapOrder" description="Sales order approval" sequenceNum="22" enumTypeId="ApprovalKind"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="SapQuote" recordEntityName="mantle.order.OrderHeader"
+                    hookServiceName="mantle.order.SalesApprovalServices.answer#ApprovalKind" topic="SalesQuoteApproval"
+                    decidePermissionId="SALES_APPROVE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="SapOrder" recordEntityName="mantle.order.OrderHeader"
+                    hookServiceName="mantle.order.SalesApprovalServices.answer#ApprovalKind"
+                    decidePermissionId="SALES_ORDER_APPROVE" selfApprovalAllowed="N" separateApprover="N"/>
+        </seed-data>
+    </extend-entity>
 
 <!-- A quote's issue and the customer's response (IronStone Sales design §5 OrderDetail's quote context, §17 SAL-QUOTE; impl-sales
     P10, F9, F10, F70): two facts with identities of their own beside the native order, never a copy of its lines. An issue is the

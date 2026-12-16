@@ -64,3 +64,137 @@ feature("the side's editor may finalize a draft, an approver may approve it, and
         Number(after.lastUpdatedStamp) == Number(finalized.lastUpdatedStamp)
     }
 })
+feature(
+    "a finalized invoice is marked sent once a delivery is on its way or out, a queued one included; not before, nor on a failed one",
+    {
+        when() {
+            login(f.users.ar)
+            const invoice = helper().draft(f)
+            let read = native("get#InvoiceCapabilities", {invoiceId: invoice.invoiceId})
+            native("change#InvoiceState", {
+                invoiceId: invoice.invoiceId,
+                action: "finalize",
+                lastUpdatedStamp: read.lastUpdatedStamp,
+                operationKey: "spec-invcap-finalize-2"
+            })
+            read = native("get#InvoiceCapabilities", {invoiceId: invoice.invoiceId})
+            const unsent = helper().rejected("mantle.account.InvoiceServices.change#InvoiceState", {
+                invoiceId: invoice.invoiceId,
+                action: "sent",
+                lastUpdatedStamp: read.lastUpdatedStamp
+            })
+            ec.artifactExecution.disableAuthz()
+            const delivery = (stateEnumId, n) =>
+                ec.service
+                    .sync()
+                    .name("create#mantle.party.MessageDelivery")
+                    .parameters({
+                        eventKey: "spec-invcap-" + n + "-" + invoice.invoiceId,
+                        sourceEnumId: "MdsrcInvoice",
+                        channelEnumId: "MdcEmail",
+                        toAddress: "billing@example.com",
+                        organizationPartyId: f.org,
+                        stateEnumId,
+                        attemptCount: 0,
+                        createdDate: ec.user.nowTimestamp,
+                        recordEntityName: "mantle.account.invoice.Invoice",
+                        recordId: invoice.invoiceId
+                    })
+                    .disableAuthz()
+                    .call()
+            // a delivery that failed for good, or was suppressed, leaves the customer with nothing: not sent
+            delivery("MdsFailed", "failed")
+            delivery("MdsSuppressed", "suppressed")
+            read = native("get#InvoiceCapabilities", {invoiceId: invoice.invoiceId})
+            const failedOnly = helper().rejected("mantle.account.InvoiceServices.change#InvoiceState", {
+                invoiceId: invoice.invoiceId,
+                action: "sent",
+                lastUpdatedStamp: read.lastUpdatedStamp
+            })
+            // a send queued in the outbound ledger, not yet attempted: no stored message yet
+            ec.service
+                .sync()
+                .name("create#mantle.party.MessageDelivery")
+                .parameters({
+                    eventKey: "spec-invcap-" + invoice.invoiceId,
+                    sourceEnumId: "MdsrcInvoice",
+                    channelEnumId: "MdcEmail",
+                    toAddress: "billing@example.com",
+                    organizationPartyId: f.org,
+                    stateEnumId: "MdsQueued",
+                    attemptCount: 0,
+                    createdDate: ec.user.nowTimestamp,
+                    recordEntityName: "mantle.account.invoice.Invoice",
+                    recordId: invoice.invoiceId
+                })
+                .disableAuthz()
+                .call()
+            read = native("get#InvoiceCapabilities", {invoiceId: invoice.invoiceId})
+            const sent = native("change#InvoiceState", {
+                invoiceId: invoice.invoiceId,
+                action: "sent",
+                lastUpdatedStamp: read.lastUpdatedStamp
+            })
+            return {unsent, failedOnly, sent}
+        },
+        then({unsent, failedOnly, sent}) {
+            unsent.includes("DELIVERY_REQUIRED")
+            failedOnly.includes("DELIVERY_REQUIRED")
+            sent.statusId == "InvoiceSent"
+        }
+    }
+)
+
+// the finalize of a receivable asks approval where a rule of its kind applies, though the organization's invoiceApprovalRequired
+// is N (not the switch alone): the editor's finalize waits for an approver, who then issues it
+feature("a receivable a rule of its kind applies to waits for its approval at finalize, though invoice approval is off", {
+    when() {
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        const ruleId = ec.service
+            .sync()
+            .name("create#mantle.approval.ApprovalPolicy")
+            .parameters({
+                organizationPartyId: f.org,
+                approvalKindEnumId: "AakInvoice",
+                sequenceNum: 1,
+                approverRoleEnumId: "AprPermission",
+                fromDate: "2000-01-01 00:00:00"
+            })
+            .disableAuthz()
+            .call().approvalPolicyId
+        try {
+            login(f.users.ar)
+            const invoice = helper().draft(f)
+            let read = native("get#InvoiceCapabilities", {invoiceId: invoice.invoiceId})
+            const refused = helper().rejected("mantle.account.InvoiceServices.change#InvoiceState", {
+                invoiceId: invoice.invoiceId,
+                action: "finalize",
+                lastUpdatedStamp: read.lastUpdatedStamp
+            })
+            login(f.users.approve)
+            read = native("get#InvoiceCapabilities", {invoiceId: invoice.invoiceId})
+            const approved = native("change#InvoiceState", {
+                invoiceId: invoice.invoiceId,
+                action: "approve",
+                lastUpdatedStamp: read.lastUpdatedStamp,
+                operationKey: "spec-invcap-rule-approve"
+            })
+            return {capabilities: read.capabilities, refused, approved}
+        } finally {
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            ec.service
+                .sync()
+                .name("update#mantle.approval.ApprovalPolicy")
+                .parameters({approvalPolicyId: ruleId, thruDate: ec.user.nowTimestamp})
+                .disableAuthz()
+                .call()
+        }
+    },
+    then({capabilities, refused, approved}) {
+        capabilities.approvalRequired == true
+        refused.includes("APPROVAL_REQUIRED")
+        approved.statusId == "InvoiceFinalized"
+    }
+})

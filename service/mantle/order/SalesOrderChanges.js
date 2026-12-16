@@ -26,7 +26,6 @@ const ORDER = "mantle.order.OrderHeader",
     PART = "mantle.order.OrderPart",
     ORDER_ITEM = "mantle.order.OrderItem",
     REQUEST = "mantle.request.Request",
-    DECISION = "mantle.request.support.OrderChangeDecision",
     SOURCE = "mantle.shipment.ShipmentItemSource",
     SHIPMENT = "mantle.shipment.Shipment"
 const partKinds = ["OckAddress", "OckShipMethod", "OckCarrier"]
@@ -529,7 +528,7 @@ function effects(ch, checked, amounts) {
 
 // ===== apply =====
 // The commercial writes under the order's lock, once OrderChanges.js has checked the proposal's and the order's revisions, the
-// approval and the fiscal period. tools: lineFacts, invoicesOf, storeApplied, clearNotices, linesOf.
+// approval and the fiscal period. tools: lineFacts, invoicesOf, storeApplied, clearNotices, linesOf, voidApproval.
 function apply(ch, p, revision, tools) {
     requireApply(ch)
     const so = ch.so
@@ -627,13 +626,8 @@ function apply(ch, p, revision, tools) {
     for (const other of rows(REQUEST, {requestTypeEnumId: "RqtOrderChange", orderId: so.orderId}).filter(
         row => row.requestId !== ch.requestId && openStatuses.includes(row.statusId)
     ))
-        for (const decision of rows(DECISION, {requestId: other.requestId}).filter(row => !row.supersededDate)) {
-            call("update#" + DECISION, {
-                orderChangeDecisionId: decision.orderChangeDecisionId,
-                supersededDate: ec.user.nowTimestamp
-            })
+        if (tools.voidApproval(other.requestId, "Order " + so.orderId + " changed by order change " + ch.requestId) > 0)
             ended.push(other.requestId)
-        }
     // 8. the proposal applied, the changed document's PDF stored
     call("update#" + REQUEST, {
         requestId: ch.requestId,

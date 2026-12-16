@@ -119,44 +119,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="appliedRevision" type="number-integer">
             <description>On a purchase revision's Change hold (sourceId the revision it started from): the revision
                 apply#PurchaseRevision wrote under it, waiting for its approval. Empty while the change is only started, so
-                a revision moved by something else (a note, a receipt's status) does not read as an applied change.</description></field>
-        <field name="changedByUserIds" type="text-long">
-            <description>On a purchase revision's Change hold: each user who applied a change under it, comma separated. None
-                of them approves the revision (decide#PurchaseApproval's self-approval rule, SEC-BAP-110).</description></field>
+                a revision moved by something else (a note, a receipt's status) does not read as an applied change. Each
+                user who applied a change under it is an ApprovalContributor of the order (apply#PurchaseRevision), and none
+                of them approves the revision (the purchase approval's self-approval rule, SEC-BAP-110).</description></field>
     </extend-entity>
 
     <extend-entity entity-name="OrderEmailMessage" package="mantle.order">
         <field name="reminderOccurrence" type="text-short">
             <description>A reminder's occurrence (send#PurchaseReminder, by default its day): a recipient gets one reminder
                 per revision, template and occurrence; empty for the order as sent.</description></field>
-    </extend-entity>
-
-    <!-- a Sales approval decision (design §5 the approval binding, §4 Nov 11): the native OrderDecision with the order revision it
-        binds (a decision at an earlier revision no longer counts; invalidatedDate records when a later revision superseded it), its
-        purpose, the rule (none for the unconfigured manual-price rule) and the time it was evaluated, its result (an approval asked,
-        approved or refused), who decided and why, and the operation key a retry answers by -->
-    <extend-entity entity-name="OrderDecision" package="mantle.order">
-        <field name="orderRevision" type="number-integer"/>
-        <field name="organizationPartyId" type="id"/>
-        <field name="decisionPurposeEnumId" type="id"/>
-        <field name="salesApprovalPolicyId" type="id"/>
-        <field name="ruleTypeEnumId" type="id"/>
-        <field name="evaluatedDate" type="date-time"/>
-        <field name="decisionResultEnumId" type="id"/>
-        <field name="decisionByUserId" type="id"/>
-        <field name="reasonText" type="text-medium"/>
-        <field name="operationKey" type="text-short"/>
-        <relationship type="one-nofk" related="mantle.sales.policy.SalesApprovalPolicy"/>
-        <relationship type="one-nofk" title="SalesApprovalPurpose" related="moqui.basic.Enumeration" short-alias="purpose">
-            <key-map field-name="decisionPurposeEnumId" related="enumId"/></relationship>
-        <relationship type="one-nofk" title="SalesDecisionResult" related="moqui.basic.Enumeration" short-alias="result">
-            <key-map field-name="decisionResultEnumId" related="enumId"/></relationship>
-        <seed-data>
-            <moqui.basic.EnumerationType description="Sales decision result" enumTypeId="SalesDecisionResult"/>
-            <moqui.basic.Enumeration enumId="SdrRequested" description="Approval asked" sequenceNum="1" enumTypeId="SalesDecisionResult"/>
-            <moqui.basic.Enumeration enumId="SdrApproved" description="Approved" sequenceNum="2" enumTypeId="SalesDecisionResult"/>
-            <moqui.basic.Enumeration enumId="SdrRefused" description="Refused" sequenceNum="3" enumTypeId="SalesDecisionResult"/>
-        </seed-data>
     </extend-entity>
 
 <!-- Sales' quote drafts (IronStone Sales design §5 Quotes and OrderDetail's quote context, §17 SAL-QUOTE; impl-sales P7, F7):
@@ -308,13 +279,6 @@ along with this software (see the LICENSE.md file). If not, see
       <index-field name="optInPending"/>
     </index>
   </extend-entity>
-
-    <!-- a decision a later revision of its source superseded (a key field changed after it; the SECA on
-        increment#OrderRevision), kept with the time it stopped counting -->
-    <extend-entity entity-name="PurchaseApprovalDecision" package="mantle.order.purchase">
-        <field name="supersededDate" type="date-time"/>
-        <relationship type="one-nofk" related="mantle.order.purchase.PurchaseApprovalPolicy"/>
-    </extend-entity>
 
     <!-- the commercial revision (crosscut CX-ORDER-AUTHORITY, X2) for the organization's purchase orders, behind its flag -->
     <extend-entity entity-name="PurchasePolicy" package="mantle.order.purchase">

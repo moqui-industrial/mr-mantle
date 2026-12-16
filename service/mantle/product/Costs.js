@@ -1,5 +1,6 @@
 // Standard estimates and the one cost calculator. Approval freezes an estimate; Accounting alone changes book value.
 const policy = () => ec.resource.script("component://mr-mantle/service/mantle/product/CostPolicy.js")
+const accountingApprovers = () => ec.resource.script("component://mr-mantle/service/mantle/account/AccountingApprovers.js")
 const entityLib = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const H = "mantle.product.cost.ProductStandardCost",
     C = "mantle.product.cost.ProductStandardCostComponent",
@@ -117,7 +118,10 @@ function projectedComponent(row, s) {
 function detail(p) {
     const g = get(p.productStandardCostId)
     return {
-        standardCost: g.estimate,
+        // who approved it is its approval's, read beside the row (not part of the estimate's revision)
+        standardCost: Object.assign({}, g.estimate, {
+            approvedByUserId: g.estimate.state === "approved" ? approverOf(g.estimate) : null
+        }),
         componentRows: components(p.productStandardCostId).map(r => projectedComponent(r, g.scope)),
         estimateRevision: revision(g.estimate),
         costAccess: g.scope
@@ -249,6 +253,7 @@ function store(p) {
             })
         ),
         id = p.productStandardCostId || out.productStandardCostId
+    contribute(id, !old)
     recalculate(id, why)
     return detail({productStandardCostId: id})
 }
@@ -298,6 +303,7 @@ function storeComponent(p) {
         )
     )
     call("update#" + H, {productStandardCostId: id, lastEditedByUserId: ec.user.userId, changeReason: why})
+    contribute(id)
     recalculate(id, why)
     return detail({productStandardCostId: id})
 }
@@ -334,7 +340,7 @@ function print(p, approvedHeader = null, canonical = false) {
             ". This estimate does not post inventory or ledger changes.</p><p>Effective " +
             esc(h.fromDate ? iso(h.fromDate) : "Draft") +
             " · Approved by " +
-            esc(h.approvedByUserId || "Pending") +
+            esc(approverOf(h) || "Pending") +
             " · Approval time " +
             esc(h.approvedDate ? iso(h.approvedDate) : "Pending") +
             "</p><table><thead><tr><th>Component</th><th>Description</th><th>Quantity</th><th>Rate</th><th>Allocation</th><th>Amount</th></tr></thead><tbody>" +
@@ -369,6 +375,77 @@ function print(p, approvedHeader = null, canonical = false) {
             "</p></body></html>"
     }
 }
+// ===== approval (plans/Data-Model-Review.md M5, R43: kind AakStandardCost of the one approval model) =====
+const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
+const KIND = "AakStandardCost"
+// Whoever writes a draft estimate (its header or a component) is its contributor (ApprovalContributor): none of them approves
+// it unless the organization's dated catalog setting allows self-approval.
+function contribute(id, creator = false) {
+    approvals().contribute(H, id, {creator})
+}
+// The authors of an estimate: its contributors and the authors its rows name (drafter, last editor, each component's
+// creator and last editor), so an estimate written before the contributor rows has its authors too.
+function authorsOf(h, lines) {
+    return Array.from(
+        new Set(
+            approvals()
+                .contributorsOf(H, h.productStandardCostId)
+                .concat([h.draftedByUserId, h.lastEditedByUserId], lines.flatMap(r => [r.createdByUserId, r.lastEditedByUserId]))
+                .filter(Boolean)
+        )
+    )
+}
+// The organization's dated self-approval setting (ProductCatalogSetting.allowCostSelfApproval) in effect now.
+function selfApprovalAllowed(organizationPartyId) {
+    const setting = entityLib().rowInEffect(
+        rows("mantle.product.ProductCatalogSetting", {organizationPartyId}),
+        ec.user.nowTimestamp
+    )
+    return setting?.allowCostSelfApproval === "Y"
+}
+// Who approved an estimate: the last approver of its latest approval (an imported or older estimate may have none).
+function approverOf(h) {
+    const decided = approvals()
+        .decisionsOfRecord(H, h.productStandardCostId, KIND)
+        .filter(row => row.decisionEnumId === "AdrApproved")
+    return decided.length ? decided[decided.length - 1].decidedByUserId : null
+}
+// answer#ApprovalKind, the hook of AakStandardCost (mantle.approval.ApprovalServices.define#Kind): an estimate's revision is its
+// header and components (revision), its words name the product, its authors are those of every step, and the organization's
+// dated allowCostSelfApproval is its self-approval policy where a rule says nothing.
+function answerKind(p) {
+    const id = p.recordId == null ? null : String(p.recordId)
+    const row = id ? one(H, {productStandardCostId: id}) : null
+    switch (p.hookOperation) {
+        case "kind":
+            // its approvers are accounting's users of the organization, and an all-organizations holder decides too
+            return {defaultRoleText: "Cost approver", approvers: true, holdsPermission: true}
+        case "approvers":
+        case "mayDecide":
+        case "holdsPermission":
+            return accountingApprovers().answer(p)
+        case "revision":
+            return row ? {revision: revision(map(row))} : {}
+        case "describe":
+            return {
+                label: "standard estimate of " + (row?.productId || id),
+                message: {productStandardCostId: id, productId: row?.productId || null, subjectText: "a standard estimate"}
+            }
+        case "facts": {
+            const authors = row ? authorsOf(map(row), components(id)) : []
+            const byPolicy = {default: authors}
+            for (const approvalPolicyId of Array.from(p.approvalPolicyIds || [])) byPolicy[approvalPolicyId] = authors
+            return {
+                contributorsByPolicy: byPolicy,
+                selfApprovalAllowed: p.organizationPartyId && selfApprovalAllowed(p.organizationPartyId) ? "Y" : null
+            }
+        }
+        case "candidates":
+        case "completed":
+            return {}
+    }
+    throw new Error("Unknown approval hook operation " + p.hookOperation)
+}
 function approve(p) {
     const reviewedEstimate = get(p.productStandardCostId, "approve")
     find("mantle.party.Party", {partyId: reviewedEstimate.estimate.organizationPartyId}).forNoKeyUpdate(true).one()
@@ -380,10 +457,8 @@ function approve(p) {
     if (h.state !== "draft") throw new Error("This estimate is already approved")
     if (ms(date) < ms(now) || (p.thruDate && ms(p.thruDate) <= ms(date)))
         throw new Error("Estimate approval must start now or later, with its end after the start")
-    const lines = components(h.productStandardCostId),
-        setting = entityLib().rowInEffect(rows("mantle.product.ProductCatalogSetting", {organizationPartyId: h.organizationPartyId}), now),
-        authors = [h.draftedByUserId, h.lastEditedByUserId, ...lines.flatMap(r => [r.createdByUserId, r.lastEditedByUserId])]
-    if (authors.includes(ec.user.userId) && setting?.allowCostSelfApproval !== "Y")
+    const lines = components(h.productStandardCostId)
+    if (authorsOf(h, lines).includes(ec.user.userId) && !selfApprovalAllowed(h.organizationPartyId))
         throw new Error("The drafter cannot approve this estimate unless the dated self-approval setting allows it")
     if (!lines.length || h.complete !== "Y" || lines.some(r => r.amount == null))
         throw new Error("An incomplete estimate cannot be approved")
@@ -401,13 +476,28 @@ function approve(p) {
         previous = history.filter(r => ms(r.fromDate) < ms(date)).at(-1),
         next = history.find(r => ms(r.fromDate) > ms(date))
     if (history.some(r => ms(r.fromDate) === ms(date))) throw new Error("An approved estimate already starts on this date")
+    // the approval is the one approval model's (kind AakStandardCost): asked by the estimate and decided by the caller, a
+    // candidate of its step (a holder of PRODUCT_COST_APPROVE among the organization's users, or an all-organizations holder, with no rule) and not one of its
+    // authors unless the dated self-approval setting allows it; while an organization's rule asks for more it stays a draft
+    const engine = approvals(),
+        asked = engine.summary(KIND, h.productStandardCostId, h.organizationPartyId),
+        approvalId = asked?.waiting
+            ? asked.approvalId
+            : engine.request({
+                  approvalKindEnumId: KIND,
+                  recordId: h.productStandardCostId,
+                  organizationPartyId: h.organizationPartyId,
+                  systemRequest: true
+              }).approvalId,
+        decided = engine.decide({approvalId, recordId: h.productStandardCostId, decision: "approve", reason: why})
+    if (!decided.complete)
+        return Object.assign(detail({productStandardCostId: h.productStandardCostId}), {approvalId, approvalStatusId: decided.statusId})
     const end = next ? (!p.thruDate || ms(p.thruDate) > ms(next.fromDate) ? iso(next.fromDate) : p.thruDate) : p.thruDate || null
     const approvedHeader = Object.assign({}, h, {
         state: "approved",
         fromDate: iso(date),
         thruDate: end,
         approvedDate: now,
-        approvedByUserId: ec.user.userId,
         changeReason: why
     })
     // PDF failure is a failed approval: the required approved print and the estimate commit together.
@@ -416,7 +506,7 @@ function approve(p) {
         location = "dbresource://mantle/content/standard-cost/" + h.productStandardCostId + "/approved.pdf"
     ec.resource.getLocationReference(location).putBytes(pdf)
     policy().audit(
-        ["fromDate", "thruDate", "state", "approvedDate", "approvedByUserId", "approvedPdfLocation", "changeReason"],
+        ["fromDate", "thruDate", "state", "approvedDate", "approvedPdfLocation", "changeReason"],
         why
     )
     if (previous && (!previous.thruDate || ms(previous.thruDate) > ms(date)))
@@ -430,13 +520,12 @@ function approve(p) {
                 "fromDate",
                 "thruDate",
                 "approvedDate",
-                "approvedByUserId",
                 "changeReason"
             ]),
             {approvedPdfLocation: location}
         )
     )
-    return detail({productStandardCostId: h.productStandardCostId})
+    return Object.assign(detail({productStandardCostId: h.productStandardCostId}), {approvalId, approvalStatusId: decided.statusId})
 }
 function material(productId, quantity, unit, request, s, evidence) {
     const product = policy().product(productId, s),
@@ -1305,7 +1394,8 @@ function execute(op, p) {
         margin,
         clone,
         reviewed,
-        previewMany
+        previewMany,
+        answerKind
     }[op](p)
 }
 ;({

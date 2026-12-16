@@ -129,6 +129,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!currencyUomId"><set field="currencyUomId" value="USD"/></if>
 
             <service-call name="create#mantle.other.budget.Budget" in-map="context" out-map="context"/>
+            <!-- its creator is the first of its writers, who do not approve it (the approval model's contributors) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/other/Budgets.js').execute('contributeCreator', {budgetId:budgetId})</script>
         </actions>
     </service>
 
@@ -453,10 +455,14 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="change" noun="BudgetState" allow-remote="false">
         <description>Approve, close or cancel a budget. approve (BUDGET_APPROVE): a draft with an amount for at least one
-            account, each account's sub periods adding up to its total, approved by another user than its creator unless
-            the organization allows self-approval; it records the review, revision 0 with each item's amount, and the
-            approved budget's PDF as its content. close (an approved budget) and cancel (a draft) need BUDGET_EDIT and a
-            change reason. Refuses any other transition and a user outside the budget's organization.</description>
+            account, each account's sub periods adding up to its total, approved by another user than any who wrote it (its
+            creator and the editors of its amounts) unless the organization allows self-approval (SELF_APPROVAL_DENIED); the
+            approval is the one approval model's (kind AakBudget: an Approval of the budget and the caller's decision, who must
+            be a candidate of its step: a holder of BUDGET_APPROVE on the organization's staff with no rule). When it is
+            complete it records revision 0 with each item's amount and the approved budget's PDF as its content; while an
+            organization's rule asks for more approvers the budget stays a draft (approvalStatusId ApvPending). close (an
+            approved budget) and cancel (a draft) need BUDGET_EDIT and a change reason. Refuses any other transition and a
+            user outside the budget's organization.</description>
         <in-parameters>
             <parameter name="budgetId" required="true"/>
             <parameter name="action" required="true"><description>approve, close or cancel.</description></parameter>
@@ -466,6 +472,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="statusId"/>
             <parameter name="revisionSeqId"/>
             <parameter name="budgetContentId"/>
+            <parameter name="approvalId"/>
+            <parameter name="approvalStatusId"/>
         </out-parameters>
         <actions>
             <set field="changed" from="ec.resource.script('component://mr-mantle/service/mantle/other/Budgets.js')
@@ -473,6 +481,18 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="statusId" from="changed.statusId"/>
             <set field="revisionSeqId" from="changed.revisionSeqId"/>
             <set field="budgetContentId" from="changed.budgetContentId"/>
+            <set field="approvalId" from="changed.approvalId"/>
+            <set field="approvalStatusId" from="changed.approvalStatusId"/>
+        </actions>
+    </service>
+
+    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+        <description>The hook of the budget's kind of approval (ApprovalKind AakBudget; Budgets.js answerKind), which the approval
+            engine calls with authorization disabled: the budget's revision (its header's, items' and details' last change), its
+            words, and the organization's allowAccountingSelfApproval as its self-approval policy where a rule says nothing.</description>
+        <implements service="mantle.approval.ApprovalServices.define#Kind"/>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/other/Budgets.js').execute('answerKind', context))</script>
         </actions>
     </service>
     <service verb="revise" noun="Budget" allow-remote="false">

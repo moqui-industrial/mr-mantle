@@ -11,17 +11,9 @@ const PRIVATE = {
     receivable: ["InvoicePmtRecvd", "InvoiceWriteOff"],
     payable: ["InvoiceReceived", "InvoiceApproved", "InvoicePmtSent", "InvoiceBilledThrough"]
 }
-const FIELDS = [
-    "statusId",
-    "paidDate",
-    "acctgTransResultEnumId",
-    "approvedByUserId",
-    "approvedDate",
-    "approvedSourceVersion",
-    "isSelfApproved",
-    "draftedByUserId",
-    "draftChangedByUserIds"
-]
+const FIELDS = ["statusId", "paidDate", "acctgTransResultEnumId"]
+// a book's approval is on the one approval model (AakInvoice, AakPayable): who approved it and who drafted it are read there
+const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
 const keyOf = p => ({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId, direction: p.direction})
 const internal = partyId => partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 const unavailable = () => denied("ORGANIZATION_DENIED", "Choose an available organization of the invoice")
@@ -41,9 +33,16 @@ function side(invoiceId, organizationPartyId, direction) {
 function requireSide(invoiceId, organizationPartyId, direction) {
     return side(invoiceId, organizationPartyId, direction) || unavailable()
 }
+// The invoice as one book holds it: the header, the book's own fields and its approval (approvedByUserId, approvedDate,
+// isSelfApproved: the last approval of the book, voided by a later change or not), with its drafter (draftedByUserId).
 function project(invoice, book) {
     if (!invoice || !book || invoice.invoiceId !== book.invoiceId) unavailable()
+    const approval = approvals().bookApproval(book)
     return Object.assign(map(invoice), pick(book, FIELDS), keyOf(book), {
+        approvedByUserId: approval.approvedByUserId,
+        approvedDate: approval.approvedDate,
+        isSelfApproved: approval.isSelfApproved,
+        draftedByUserId: approvals().drafterOf(book.invoiceId),
         sharedStatusId: invoice.statusId,
         financeDirection: book.direction,
         financeOrganizationPartyId: book.organizationPartyId
@@ -96,7 +95,7 @@ function removeDraft(invoiceId) {
     const header = find(HEADER, {invoiceId}).forUpdate(true).one()
     if (!header || !["InvoiceIncoming", "InvoiceInProcess"].includes(header.statusId)) invalid()
     for (const book of forInvoice(invoiceId)) {
-        if (book.approvedByUserId || book.acctgTransResultEnumId) invalid()
+        if (book.acctgTransResultEnumId || approvals().everApproved(book)) invalid()
         authorized(book, () => book.delete())
     }
 }
@@ -139,9 +138,11 @@ function books(row) {
     if (!internal(overrideOrgPartyId) || wanted.length !== 1) return []
     return [{...wanted[0], organizationPartyId: overrideOrgPartyId}]
 }
+// A book of the invoice; the user who drafts it is the invoice's creator contributor (ApprovalContributor).
 function insert(key, statusId, draftedByUserId) {
-    const row = ec.entity.makeValue(BOOK).setAll({...key, statusId, draftedByUserId})
+    const row = ec.entity.makeValue(BOOK).setAll({...key, statusId})
     authorized(key, () => row.create())
+    if (draftedByUserId) approvals().contributeInvoice(key.invoiceId, {userId: draftedByUserId, creator: true})
 }
 function sync(row, original) {
     if (original && !keyChanged(row, original) && row.statusId === original.statusId) return
@@ -163,8 +164,8 @@ function syncBooks(row, original) {
         for (const old of existing) {
             if (wanted.some(key => same(old, key))) continue
             if (
-                old.approvedByUserId ||
                 old.acctgTransResultEnumId ||
+                approvals().everApproved(old) ||
                 !["InvoiceInProcess", "InvoiceIncoming"].includes(old.statusId)
             )
                 denied("INVOICE_ORGANIZATION_FIXED", "The invoice organization cannot be changed")
@@ -326,7 +327,7 @@ function unpay(invoiceId, statusId) {
                     .orderBy("-changedDate,-auditHistorySeqId")
                     .limit(1)
                     .list()[0]?.oldValueText
-            const approved = !credit || previous === "InvoiceApproved" || (!previous && row.approvedByUserId)
+            const approved = !credit || previous === "InvoiceApproved" || (!previous && approvals().everApproved(row))
             restore({...keyOf(row), statusId: approved ? "InvoiceApproved" : header.statusId, paidDate: null})
         }
     }

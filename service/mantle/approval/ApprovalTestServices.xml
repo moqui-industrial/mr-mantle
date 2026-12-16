@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- A hook of the approval engine for its own spec (test/approval/ApprovalEngine.spec.js), the operations a domain answers to
+    find its deciders itself: approvers (the active members of the group APR_ENG_LISTED, for a permission step or the default
+    step), mayDecide (an active member of APR_ENG_ADMITTED) and holdsPermission (ProductAccess.heldBy: an administrator holds
+    every permission, a project client none). Only a kind whose ApprovalKind row names it calls it: the spec's. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="answer" noun="TestKind" allow-remote="false">
+        <implements service="mantle.approval.ApprovalServices.define#Kind"/>
+        <actions><script><![CDATA[
+            const lib = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+            const members = userGroupId => lib.rows('moqui.security.UserGroupMember', {userGroupId}).filter(row => lib.active(row))
+                .map(row => row.userId)
+            const permissionStep = isDefault === true || isDefault === 'true' || approverRoleEnumId === 'AprPermission'
+            if (hookOperation === 'kind') { approvers = true; holdsPermission = true }
+            else if (hookOperation === 'approvers') candidateUserIds = permissionStep ? members('APR_ENG_LISTED') : null
+            else if (hookOperation === 'mayDecide') mayDecide = permissionStep && members('APR_ENG_ADMITTED').includes(String(userId))
+            else if (hookOperation === 'holdsPermission')
+                heldUserIds = ec.resource.script('component://mr-mantle/service/mantle/product/ProductAccess.js')
+                    .heldBy(Array.from(userIds || []), Array.from(permissionIds || []), Array.from(requiredPermissionIds || []))
+        ]]></script></actions>
+    </service>
+</services>

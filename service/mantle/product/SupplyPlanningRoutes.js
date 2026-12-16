@@ -37,8 +37,7 @@ const SUGGESTION = "mantle.request.requirement.PlanningSuggestion",
     ITEM_ORDER = "mantle.request.RequestItemOrder",
     ORDER = "mantle.order.OrderHeader",
     PART = "mantle.order.OrderPart",
-    ITEM = "mantle.order.OrderItem",
-    DECISION = "mantle.order.purchase.PurchaseApprovalDecision"
+    ITEM = "mantle.order.OrderItem"
 const R = "mantle.request.RequestServices."
 const routes = ["order", "request", "dropShip"]
 const deadOrderStatuses = ["OrderCancelled", "OrderRejected"]
@@ -386,13 +385,10 @@ function requestSupply(organizationPartyId, facilityIds, productId) {
     }
     return lines
 }
-// Whether a submitted purchase request was refused at its revision (a decision PadRefused not superseded; PurchaseApprovals'
-// progress): it waits for its requester to change it, so it is no supply.
+// Whether a submitted purchase request was refused at its revision (its latest PasRequest approval refused there;
+// PurchaseApprovals' progress): it waits for its requester to change it, so it is no supply.
 function refusedNow(requestId) {
-    const revision = purchaseRequests().revisionOf(requestId)
-    return rows(DECISION, {sourceEntityName: REQUEST, sourceId: requestId}).some(
-        row => row.decisionEnumId === "PadRefused" && !row.supersededDate && Number(row.sourceRevision) === revision
-    )
+    return purchaseRequests().refusedAtRevision([requestId]).has(String(requestId))
 }
 const ended = row => !!row.thruDate && ms(row.thruDate) <= ms(ec.user.nowTimestamp)
 // A cancelled purchase request's coverage of the plan's demand ended (its RequirementSupply RstPurchaseRequest rows), so

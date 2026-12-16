@@ -361,7 +361,7 @@ feature("an internal sale is paid in the side named: the buyer's payment needs i
             set("N")
             const paidId = sale()
             h.call(pay, {...buyer, invoiceId: paidId, amount: "12", effectiveDate})
-            return {refusals, offered, waiting, received, paid: states(paidId), book: books.requireSide(paidId, lead.org, "payable")}
+            return {refusals, offered, waiting, received, paid: states(paidId), book: ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js").bookWithApproval(books.requireSide(paidId, lead.org, "payable"))}
         } finally {
             login("john.doe")
             set("N")

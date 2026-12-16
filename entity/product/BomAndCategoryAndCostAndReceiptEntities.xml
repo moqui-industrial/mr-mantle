@@ -264,7 +264,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="inputFingerprint" type="text-long" enable-audit-log="true"/>
         <field name="draftedByUserId" type="id" enable-audit-log="true"/>
         <field name="lastEditedByUserId" type="id" enable-audit-log="true"/>
-        <field name="approvedByUserId" type="id" enable-audit-log="true"/>
+        <!-- who approved it is its approval's (kind AakStandardCost of the one approval model); approvedDate is when the estimate
+            was frozen, its own lifecycle -->
         <field name="approvedDate" type="date-time" enable-audit-log="true"/>
         <field name="approvedPdfLocation" type="text-long" enable-audit-log="true"/>
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
@@ -287,6 +288,19 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="priceUomId" related="uomId"/>
         </relationship>
     </entity>
+
+    <!-- A standard estimate's approval is the one approval model's (plans/Data-Model-Review.md M5, R43): kind AakStandardCost,
+        an Approval of the estimate asked by the estimate and decided by a holder of PRODUCT_COST_APPROVE on its organization's
+        staff (approve#ProductStandardCost), never by one of its authors unless the organization's dated catalog setting
+        allowCostSelfApproval says so. Its hook is CostServices answer#ApprovalKind (Costs.js). -->
+    <extend-entity entity-name="ApprovalKind" package="mantle.approval">
+        <seed-data>
+            <moqui.basic.Enumeration enumId="AakStandardCost" description="Standard cost estimate" sequenceNum="32" enumTypeId="ApprovalKind"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="AakStandardCost" recordEntityName="mantle.product.cost.ProductStandardCost"
+                    hookServiceName="mantle.product.CostServices.answer#ApprovalKind" decidePermissionId="PRODUCT_COST_APPROVE"
+                    defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
+        </seed-data>
+    </extend-entity>
 
     <entity entity-name="ProductStandardCostComponent" package="mantle.product.cost" cache="never">
         <description>The quantities, rates, amounts and provenance of an estimate. Draft components are audited; the approved parent makes them immutable.</description>

@@ -208,15 +208,23 @@ feature(
                 orderId: f.viaSales,
                 orderRevision: revision(f.viaSales)
             })
-            const viaSalesDecisions = system(() =>
-                Array.from(
+            const viaSalesDecisions = system(() => {
+                const approvalIds = Array.from(
                     ec.entity
-                        .find("mantle.order.OrderDecision")
-                        .condition("orderId", f.viaSales)
-                        .condition("decisionPurposeEnumId", "SapOrder")
+                        .find("mantle.approval.Approval")
+                        .condition({
+                            recordEntityName: "mantle.order.OrderHeader",
+                            recordId: f.viaSales,
+                            approvalKindEnumId: "SapOrder"
+                        })
                         .list()
-                )
-            )
+                ).map(row => row.approvalId)
+                return approvalIds.length
+                    ? Array.from(
+                          ec.entity.find("mantle.approval.ApprovalDecision").condition("approvalId", "in", approvalIds).list()
+                      )
+                    : []
+            })
             return {
                 viaSales,
                 viaSalesDecisions,
@@ -237,9 +245,9 @@ feature(
         },
         then(r) {
             r.viaSales.refused == "" && r.viaSales.decidedCount == 0 && r.viaSalesStatus == "OrderApproved"
-            r.viaSalesDecisions.length == 1 && r.viaSalesDecisions[0].salesApprovalPolicyId == null
-            r.viaSalesDecisions[0].decisionResultEnumId == "SdrApproved" &&
-                r.viaSalesDecisions[0].decisionByUserId == users.salesApprover
+            r.viaSalesDecisions.length == 1 && r.viaSalesDecisions[0].approvalPolicyId == null
+            r.viaSalesDecisions[0].decisionEnumId == "AdrApproved" &&
+                r.viaSalesDecisions[0].decidedByUserId == users.salesApprover
             r.gatedByOrderApprover.includes("PERMISSION_DENIED: SALES_ORDER_APPROVE")
             r.gatedByOtherScope.includes("ORGANIZATION_DENIED")
             r.gatedBySalesApprover == "" && r.gatedStatus == "OrderApproved"

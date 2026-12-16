@@ -144,7 +144,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="recordId" type="id"/>
         <field name="recordRevision" type="text-medium"><description>What the request is bound to (R4: one text field); a
             fingerprint longer than 255 characters is stored as its hash</description></field>
-        <field name="organizationPartyId" type="id"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="departmentPartyId" type="id"><description>The scope it routes by, as the record had it when asked</description></field>
         <field name="subjectPartyId" type="id"><description>The person it is about; never one of its approvers unless a rule
             allows self-approval</description></field>
@@ -188,6 +188,8 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ApvApproved" toStatusId="ApvVoided" transitionName="Void"/>
             <!-- R14: an approval found unmet at the action asks only for the unmet requirement at the same revision -->
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ApvApproved" toStatusId="ApvPending" transitionName="Reopen"/>
+            <!-- R14: a refused approval asked again at the same revision keeps the decisions of its other steps (reask) -->
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ApvRefused" toStatusId="ApvPending" transitionName="Ask again"/>
         </seed-data>
     </entity>
 
@@ -244,12 +246,14 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="ApprovalDecision" package="mantle.approval" cache="never">
         <description>One immutable decision of a requested step, the kind's default step included: who decided, how they came
-            to it (the route, the alternate, the fallback, an assignment), what, when, why, at which revision, and until when it
+            to it (the route, the alternate, the fallback, an assignment, an authority the kind's hook admits), what, when, why, at which revision, and until when it
             stands. A quorum counts distinct deciding parties; a decision past its expireDate counts neither toward it nor at the
             action, and stays as history.</description>
         <field name="approvalDecisionId" type="id" is-pk="true"/>
         <field name="approvalId" type="id"/>
         <field name="approvalStepId" type="id"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"><description>The approval's,
+            copied: the organization filter of a decision, as the folded decision rows had</description></field>
         <field name="approvalPolicyId" type="id"><description>Provenance only</description></field>
         <field name="sequenceNum" type="number-integer"/>
         <field name="approverRoleEnumId" type="id"><description>How the decider came to it</description></field>
@@ -279,6 +283,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="decisionSourceEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" title="DecidedBy" related="moqui.security.UserAccount" short-alias="decidedBy">
             <key-map field-name="decidedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <index name="APPR_DEC_APPROVAL"><index-field name="approvalId"/></index>
         <index name="APPR_DEC_USER"><index-field name="decidedByUserId"/><index-field name="decisionDate"/></index>
         <seed-data>
@@ -291,6 +297,8 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="AviAlternate" description="The step's alternate" sequenceNum="2" enumTypeId="ApprovalVia"/>
             <moqui.basic.Enumeration enumId="AviFallback" description="The fallback" sequenceNum="3" enumTypeId="ApprovalVia"/>
             <moqui.basic.Enumeration enumId="AviAssignment" description="An assignment" sequenceNum="4" enumTypeId="ApprovalVia"/>
+            <!-- admitted by the kind's own membership test (mayDecide: an all-organizations holder, an administrator), not listed -->
+            <moqui.basic.Enumeration enumId="AviAuthority" description="Their authority over every organization" sequenceNum="5" enumTypeId="ApprovalVia"/>
             <moqui.basic.EnumerationType description="Approval Decision Source" enumTypeId="ApprovalDecisionSource"/>
             <moqui.basic.Enumeration enumId="AdsPerson" description="A person decided" sequenceNum="1" enumTypeId="ApprovalDecisionSource"/>
             <moqui.basic.Enumeration enumId="AdsPolicy" description="A policy applied it" sequenceNum="2" enumTypeId="ApprovalDecisionSource"/>

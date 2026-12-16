@@ -849,17 +849,19 @@ feature(
     {
         when() {
             // the user's call (Nov 15): the exemption is those two checks alone; a Sales order rule in effect still stops auto-approval
-            system(() =>
-                make("mantle.sales.policy.SalesApprovalPolicy", {
-                    salesApprovalPolicyId: prefix + "_RULE_A",
+            system(() => {
+                make("mantle.approval.ApprovalPolicy", {
+                    approvalPolicyId: prefix + "_RULE_A",
                     organizationPartyId: orgA,
-                    purposeEnumId: "SapOrder",
-                    ruleTypeEnumId: "SarAmount",
-                    thresholdAmount: "10",
+                    approvalKindEnumId: "SapOrder",
+                    sequenceNum: 1,
+                    approverRoleEnumId: "AprPermission",
+                    fromAmount: "10",
                     currencyUomId: "USD",
                     fromDate: new Date(Date.now() - 60000)
                 })
-            )
+                make("mantle.sales.policy.SalesApprovalRule", {approvalPolicyId: prefix + "_RULE_A", ruleTypeEnumId: "SarAmount"})
+            })
             const reserved = as(users.manager, E + "reserve#Registration", {
                 eventRegistrationOfferId: ids.paid.eventRegistrationOfferId,
                 ticketTypeId: ids.paid.ticketTypeId,
@@ -900,8 +902,8 @@ feature(
             system(() =>
                 ec.service
                     .sync()
-                    .name("update#mantle.sales.policy.SalesApprovalPolicy")
-                    .parameters({salesApprovalPolicyId: prefix + "_RULE_A", thruDate: new Date()})
+                    .name("update#mantle.approval.ApprovalPolicy")
+                    .parameters({approvalPolicyId: prefix + "_RULE_A", thruDate: new Date()})
                     .disableAuthz()
                     .call()
             )

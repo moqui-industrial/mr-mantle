@@ -19,21 +19,17 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <entity entity-name="InvoiceOrganization" package="mantle.account.invoice" cache="never">
         <description>One book's receivable or payable on the shared invoice. Its status follows issue and cancellation
-            until a local receipt, approval, payment or write-off supersedes the shared status.</description>
+            until a local receipt, approval, payment or write-off supersedes the shared status. The book's approval is an
+            approval of the one model (mantle.approval, R27): kind AakInvoice for a receivable book, AakPayable for a payable
+            one, of the invoice and the book's organization, bound to the draft's fingerprint; who drafted or changed the
+            invoice are its ApprovalContributor rows, none of whom approves it unless the organization allows self-approval
+            (SEC-BOS-126). InvoiceApprovals.js reads and records it.</description>
         <field name="invoiceId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" is-pk="true"/>
         <field name="direction" type="text-short" is-pk="true"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="paidDate" type="date-time" enable-audit-log="true"/>
         <field name="acctgTransResultEnumId" type="id"/>
-        <field name="draftedByUserId" type="id" enable-audit-log="update"/>
-        <field name="approvedByUserId" type="id" enable-audit-log="true"/>
-        <field name="approvedDate" type="date-time" enable-audit-log="true"/>
-        <field name="approvedSourceVersion" type="text-long" enable-audit-log="true"/>
-        <field name="isSelfApproved" type="text-indicator" enable-audit-log="true"/>
-        <field name="draftChangedByUserIds" type="text-long"><description>Each user who changed the draft's header or lines
-            (store#InvoiceDraft, store#InvoiceDraftItem, delete#InvoiceDraftItem), comma separated: none of them approves it
-            unless the organization allows self-approval (SEC-BOS-126)</description></field>
         <relationship type="one" related="mantle.account.invoice.Invoice" short-alias="invoice"/>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
@@ -44,6 +40,29 @@ along with this software (see the LICENSE.md file). If not, see
             <index-field name="organizationPartyId"/><index-field name="direction"/><index-field name="statusId"/>
         </index>
     </entity>
+    <!-- An invoice book's approval on the one approval model (plans/Data-Model-Review.md M5, R27; plans/data-model-review/
+        Accounting.md 3.5): AakInvoice for a receivable book (an issue), AakPayable for a payable book (a bill), each an Approval
+        of the invoice and the book's organization, its hook mantle.account.InvoiceApprovalServices.answer#ApprovalKind (the
+        revision is the draft's fingerprint; the default step applies only where the organization's invoiceApprovalRequired
+        is Y, its rules wherever it has some, and self-approval as its allowAccountingSelfApproval says). Where a step applies the
+        finance approver's decision goes through the engine (its rules, quorum, steps), the approvers being the holders of
+        the permission who work for the organization, or do accounting in every organization; else the workflow records it
+        (InvoiceApprovals.js). A payer of a bill its organization does not approve is recorded as its approver, self-approved
+        (R39), and an opening bill as imported. -->
+    <extend-entity entity-name="ApprovalKind" package="mantle.approval">
+        <seed-data>
+            <moqui.basic.Enumeration enumId="AakInvoice" description="Invoice" enumTypeId="ApprovalKind"/>
+            <moqui.basic.Enumeration enumId="AakPayable" description="Bill" enumTypeId="ApprovalKind"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="AakInvoice" recordEntityName="mantle.account.invoice.Invoice"
+                    hookServiceName="mantle.account.InvoiceApprovalServices.answer#ApprovalKind"
+                    decidePermissionId="INVOICE_APPROVE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N"
+                    separateApprover="N"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="AakPayable" recordEntityName="mantle.account.invoice.Invoice"
+                    hookServiceName="mantle.account.InvoiceApprovalServices.answer#ApprovalKind"
+                    decidePermissionId="INVOICE_APPROVE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N"
+                    separateApprover="N"/>
+        </seed-data>
+    </extend-entity>
 
     <entity entity-name="Invoice" package="mantle.account.invoice" short-alias="invoices" cache="never" optimistic-lock="true">
         <field name="invoiceId" type="id" is-pk="true"/>
@@ -191,10 +210,13 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="InvoiceSent" toStatusId="InvoiceInProcess" transitionName="Resume Changes"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="InvoiceFinalized" toStatusId="InvoiceInProcess" transitionName="Resume Changes"/>
 
-            <!-- Incoming invoices should start in Received and then move to Approved, then Payment Sent -->
+            <!-- Incoming invoices should start in Received and then move to Approved, then Payment Sent. The Approve transitions
+                carry no permission: the approval of the one model decides (InvoiceWorkflow.js and the engine, its hook reading a
+                user's INVOICE_APPROVE as ProductAccess.has does, an administrator's too), and a book's status is moved only by the
+                workflow (InvoiceOrganizations.js guard) -->
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="InvoiceIncoming" toStatusId="InvoiceReceived" transitionName="Receive"/>
-            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="InvoiceIncoming" toStatusId="InvoiceApproved" transitionName="Approve" userPermissionId="INVOICE_APPROVE"/>
-            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="InvoiceReceived" toStatusId="InvoiceApproved" transitionName="Approve" userPermissionId="INVOICE_APPROVE"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="InvoiceIncoming" toStatusId="InvoiceApproved" transitionName="Approve"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="InvoiceReceived" toStatusId="InvoiceApproved" transitionName="Approve"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="InvoiceApproved" toStatusId="InvoiceReceived" transitionName="Resume Changes"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="InvoiceApproved" toStatusId="InvoicePmtSent" transitionName="Payment Already Sent"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="InvoicePmtSent" toStatusId="InvoiceBilledThrough" transitionName="Bill Through"/>
@@ -259,14 +281,14 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusFlowItem statusFlowId="InvoicePayable" statusId="InvoiceCancelled"/>
 
             <moqui.basic.StatusFlowTransition statusFlowId="InvoicePayable" statusId="InvoiceIncoming" toStatusId="InvoiceReceived" transitionSequence="1" transitionName="Receive"/>
-            <moqui.basic.StatusFlowTransition statusFlowId="InvoicePayable" statusId="InvoiceIncoming" toStatusId="InvoiceApproved" transitionSequence="2" transitionName="Approve" userPermissionId="INVOICE_APPROVE"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="InvoicePayable" statusId="InvoiceIncoming" toStatusId="InvoiceApproved" transitionSequence="2" transitionName="Approve"/>
             <moqui.basic.StatusFlowTransition statusFlowId="InvoicePayable" statusId="InvoiceIncoming" toStatusId="InvoiceCancelled" transitionSequence="3" transitionName="Cancel"/>
 
             <moqui.basic.StatusFlowTransition statusFlowId="InvoicePayable" statusId="InvoiceReceived" toStatusId="InvoiceAcked" transitionSequence="1" transitionName="Acknowledged"/>
-            <moqui.basic.StatusFlowTransition statusFlowId="InvoicePayable" statusId="InvoiceReceived" toStatusId="InvoiceApproved" transitionSequence="2" transitionName="Approve" userPermissionId="INVOICE_APPROVE"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="InvoicePayable" statusId="InvoiceReceived" toStatusId="InvoiceApproved" transitionSequence="2" transitionName="Approve"/>
             <moqui.basic.StatusFlowTransition statusFlowId="InvoicePayable" statusId="InvoiceReceived" toStatusId="InvoiceCancelled" transitionSequence="3" transitionName="Cancel"/>
 
-            <moqui.basic.StatusFlowTransition statusFlowId="InvoicePayable" statusId="InvoiceAcked" toStatusId="InvoiceApproved" transitionSequence="1" transitionName="Approve" userPermissionId="INVOICE_APPROVE"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="InvoicePayable" statusId="InvoiceAcked" toStatusId="InvoiceApproved" transitionSequence="1" transitionName="Approve"/>
             <moqui.basic.StatusFlowTransition statusFlowId="InvoicePayable" statusId="InvoiceAcked" toStatusId="InvoiceCancelled" transitionSequence="2" transitionName="Cancel"/>
 
             <moqui.basic.StatusFlowTransition statusFlowId="InvoicePayable" statusId="InvoiceApproved" toStatusId="InvoicePmtSent" transitionSequence="1" transitionName="Payment Sent"/>
@@ -279,9 +301,9 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- Cross Org - Payable Side, for invoices where both from and to parties are in role OrgInternal -->
             <moqui.basic.StatusFlowTransition statusFlowId="InvoicePayable" statusId="InvoiceFinalized" toStatusId="InvoiceReceived" transitionSequence="1" transitionName="Receive"/>
-            <moqui.basic.StatusFlowTransition statusFlowId="InvoicePayable" statusId="InvoiceFinalized" toStatusId="InvoiceApproved" transitionSequence="2" transitionName="Approve" userPermissionId="INVOICE_APPROVE"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="InvoicePayable" statusId="InvoiceFinalized" toStatusId="InvoiceApproved" transitionSequence="2" transitionName="Approve"/>
             <moqui.basic.StatusFlowTransition statusFlowId="InvoicePayable" statusId="InvoiceSent" toStatusId="InvoiceReceived" transitionSequence="1" transitionName="Receive"/>
-            <moqui.basic.StatusFlowTransition statusFlowId="InvoicePayable" statusId="InvoiceSent" toStatusId="InvoiceApproved" transitionSequence="2" transitionName="Approve" userPermissionId="INVOICE_APPROVE"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="InvoicePayable" statusId="InvoiceSent" toStatusId="InvoiceApproved" transitionSequence="2" transitionName="Approve"/>
 
             <!-- ========== Special (hidden) Invoice StatusFlow ========== -->
             <moqui.basic.StatusFlow statusFlowId="InvoiceSpecial" statusTypeId="Invoice" description="Invoice Special"/>

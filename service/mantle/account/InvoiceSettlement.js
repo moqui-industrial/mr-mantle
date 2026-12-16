@@ -25,12 +25,12 @@ const awaitsApproval = book => book.direction === "payable" &&
         (issued.includes(book.statusId) && !credit(book.invoiceId)) ||
         (book.statusId === "InvoiceInProcess" && seller(book.invoiceId) && !credit(book.invoiceId)))
 // Whether a payment of the book's invoice can be delivered by the user: approved, or approved by paying it (approveByPayer).
-const preference = organizationPartyId =>
-    call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference
 const accountingPolicy = organizationPartyId =>
     call("mantle.ledger.LedgerServices.find#AccountingPolicy", {organizationPartyId}).accountingPolicy
+// A payer approves only where no approval is required of the bill: no rule of the kind applies (its amount band, the
+// organization's rules) and no default step (invoiceApprovalRequired) does; else its approvers decide it first.
 const payable = book => !awaitsApproval(book) || (access.has("INVOICE_APPROVE") &&
-    preference(book.organizationPartyId)?.invoiceApprovalRequired !== "Y")
+    !ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js").approvalRequired(book))
 // What a service's own code is doing, while it does it: named in the shared context, as GroupPayment's steps, so a caller
 // cannot name it.
 // - ISSUE: the seller settles its own invoice as it issues it, from money the customer paid or authorized before
@@ -127,6 +127,8 @@ function refusal(book, invoiceId) {
                 "SET LOCAL lock_timeout = '" + LOCK_WAIT + "'", 1)
         if (version() !== current)
             denied("APPROVAL_REQUIRED", "Bill " + invoiceId + " is not approved: it was just changed, so approve it before it is paid")
+        // a trial of the whole approval, its record in the one approval model too (whose lock of the invoice is for no key
+        // update, so it does not wait for this transaction's own key lock of it); the rollback undoes it
         approveByPayer(book, invoiceId)
         return null
     } catch (error) {

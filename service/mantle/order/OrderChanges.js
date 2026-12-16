@@ -3,8 +3,10 @@
 // of a sales order: its organization the order's seller, its customer a Customer RequestParty,
 // its lines RequestItems linked to the order's lines by RequestItemOrder. Its revision is the time of the last change to its
 // audit-logged key fields (the kind, the consent, the order revision it binds, the commercial fields, and each line's action,
-// product, quantity, unit, ship date, proposed price and status), so a decision made before a change no longer counts. A
-// decision is an OrderChangeDecision. Cancel and substitute are applied here under ORDER_CHANGE_APPROVE and ORDER_CHANGE_APPLY;
+// product, quantity, unit, ship date, proposed price and status), so a decision made before a change no longer counts. Its
+// approval is the one approval model's (mantle.approval, kind OakOrderChange on the Request: asked when it is saved, decided
+// here, held at apply; plans/Data-Model-Review.md M5), with what a decision saw in OrderChangeApprovalFact, and who filed or
+// re-saved it are its ApprovalContributor rows. Cancel and substitute are applied here under ORDER_CHANGE_APPROVE and ORDER_CHANGE_APPLY;
 // the commercial kinds are filed and decided under SALES_APPROVE and applied by the order's owner under SALES_ORDER_CHANGE
 // (impl-sales P14: SalesOrderChanges.js, called here for those kinds, with Sales' filers and readers beside these). Apply
 // runs every check again under the order's lock, holds the order with the Change reason (hold#Order) and releases it
@@ -16,13 +18,16 @@ const cases = () => ec.resource.script("component://mr-mantle/service/mantle/req
 const confirmations = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
 // impl-sales P14: the order owner's part of the commercial kinds
 const sales = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderChanges.js")
+const engine = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
 const {find, one, rows, call, denied, access, ms} = lib
 
 const REQUEST = "mantle.request.Request",
     ITEM = "mantle.request.RequestItem",
     ITEM_ORDER = "mantle.request.RequestItemOrder",
     REQUEST_PARTY = "mantle.request.RequestParty",
-    DECISION = "mantle.request.support.OrderChangeDecision",
+    APPROVAL = "mantle.approval.Approval",
+    DECISION = "mantle.approval.ApprovalDecision",
+    FACT = "mantle.request.support.OrderChangeApprovalFact",
     ORDER = "mantle.order.OrderHeader",
     PART = "mantle.order.OrderPart",
     ORDER_ITEM = "mantle.order.OrderItem",
@@ -31,6 +36,7 @@ const REQUEST = "mantle.request.Request",
     SOURCE = "mantle.shipment.ShipmentItemSource",
     SHIPMENT = "mantle.shipment.Shipment"
 const changeType = "RqtOrderChange"
+const kindId = "OakOrderChange"
 const topic = "OrderChangeApproval"
 const appliedContentType = "OctOrderChangeApplied"
 const appliedKinds = ["OckCancel", "OckSubstitute"]
@@ -222,18 +228,35 @@ function revisionOf(requestId) {
     }
     return latest
 }
-// The decisions of a proposal, newest first; the current approval is one at the revision, not superseded or expired.
-const decisionsOf = requestId =>
-    rows(DECISION, {requestId}).sort(
-        (a, b) =>
-            ms(b.decisionDate) - ms(a.decisionDate) ||
-            String(b.orderChangeDecisionId).localeCompare(String(a.orderChangeDecisionId))
+// The proposal's approvals (the one approval model), newest first.
+const approvalsOf = requestId =>
+    Array.from(
+        find(APPROVAL, {approvalKindEnumId: kindId, recordEntityName: REQUEST, recordId: requestId})
+            .orderBy(["-requestedDate", "-approvalId"])
+            .list()
     )
+// The decisions of a proposal's approvals, newest first: each {decision, approval, fact}.
+function decisionsOf(requestId) {
+    const approvals = approvalsOf(requestId)
+    if (!approvals.length) return []
+    const byId = Object.fromEntries(approvals.map(row => [row.approvalId, row]))
+    return Array.from(find(DECISION).condition("approvalId", "in", Object.keys(byId)).list())
+        .sort(
+            (a, b) =>
+                ms(b.decisionDate) - ms(a.decisionDate) || String(b.approvalDecisionId).localeCompare(String(a.approvalDecisionId))
+        )
+        .map(row => ({decision: row, approval: byId[row.approvalId], fact: one(FACT, {approvalDecisionId: row.approvalDecisionId})}))
+}
+// The proposal's approval at its revision as a list reads it: approved (its latest approval approved at the revision) and
+// expired (every approval of it past its date). Apply asks the engine (holds), which evaluates the rules in force as well.
 function approvalOf(requestId, revision) {
-    const current = decisionsOf(requestId).find(row => !row.supersededDate && number(row.sourceRevision) === revision)
-    if (!current || current.decisionEnumId !== "OcdApproved") return {approval: null, decision: current || null}
-    const expired = current.expireDate && ms(current.expireDate) <= ms(ec.user.nowTimestamp)
-    return {approval: current, decision: current, expired: !!expired}
+    const approval = approvalsOf(requestId)[0] || null
+    if (!approval || approval.statusId !== "ApvApproved" || String(approval.recordRevision) !== String(revision))
+        return {approval: null, expired: false}
+    const approvals = rows(DECISION, {approvalId: approval.approvalId}).filter(row => row.decisionEnumId === "AdrApproved")
+    const now = ms(ec.user.nowTimestamp)
+    const expired = approvals.length > 0 && approvals.every(row => row.expireDate && ms(row.expireDate) <= now)
+    return {approval: approvals.length ? approval : null, expired}
 }
 // The proposal's state for lists and the detail: requested, needsInfo, approved, applied, rejected, cancelled or stale.
 function stateOf(request, so, revision) {
@@ -484,41 +507,6 @@ function checkLines(ch, lineRows, strict) {
 const packing = () => ec.resource.script("component://mr-mantle/service/mantle/shipment/Packing.js")
 
 // ===== notices =====
-// The users who may decide a kind in an organization: active members of a group holding its permission whose party works for
-// the organization (agent, employee or member), not disabled.
-function deciders(organizationPartyId, permission) {
-    const groupIds = rows("moqui.security.UserGroupPermission", {userPermissionId: permission})
-        .filter(row => lib.active(row))
-        .map(row => row.userGroupId)
-    if (!groupIds.length) return []
-    const userIds = [
-        ...new Set(
-            Array.from(find("moqui.security.UserGroupMember").condition("userGroupId", "in", groupIds).list())
-                .filter(row => lib.active(row))
-                .map(row => row.userId)
-        )
-    ]
-    if (!userIds.length) return []
-    const accounts = Array.from(find("moqui.security.UserAccount").condition("userId", "in", userIds).list()).filter(
-        row => row.partyId && row.disabled !== "Y"
-    )
-    if (!accounts.length) return []
-    const members = new Set(
-        Array.from(
-            find("mantle.party.PartyRelationship", {toPartyId: organizationPartyId})
-                .condition("relationshipTypeEnumId", "in", ["PrtAgent", "PrtEmployee", "PrtMember"])
-                .condition(
-                    "fromPartyId",
-                    "in",
-                    accounts.map(row => row.partyId)
-                )
-                .list()
-        )
-            .filter(row => lib.active(row))
-            .map(row => row.fromPartyId)
-    )
-    return accounts.filter(row => members.has(row.partyId))
-}
 // The proposal's approvers' unread notices, read once it is decided, withdrawn or changed.
 function clearNotices(requestId) {
     const messageIds = rows("moqui.security.user.NotificationMessage", {
@@ -539,37 +527,27 @@ function clearNotices(requestId) {
             viewedDate: ec.user.nowTimestamp
         })
 }
-// The proposal at its revision to the approvers of its kind (OrderChangeApproval); the person who filed it is left out unless
-// the policy allows self-approval. A failure is logged and the proposal stays.
-function notify(ch, revision) {
+// The proposal asked for approval at its revision (the engine: superseding what waited at an earlier one, its stage told to
+// who may decide it now, OrderChangeApproval), answering how many may decide it.
+function askApproval(ch) {
+    let asked
     try {
-        clearNotices(ch.requestId)
-        const policy = cases().policyOf(ch.so.organizationPartyId)
-        const filerPartyId = ch.request.filedByPartyId
-        const userIds = deciders(ch.so.organizationPartyId, approvePermission(ch.kind))
-            .filter(row => policy?.orderChangeSelfApproval === "Y" || row.partyId !== filerPartyId)
-            .map(row => row.userId)
-        if (!userIds.length) return 0
-        ec.makeNotificationMessage()
-            .topic(topic)
-            .message({
-                requestId: ch.requestId,
-                orderId: ch.so.orderId,
-                sourceRevision: revision,
-                kindText: enumText(ch.kind),
-                customerName: ch.so.customerPartyIds.map(partyName).join(", "),
-                organizationName: partyName(ch.so.organizationPartyId),
-                requestedByName: partyName(filerPartyId)
-            })
-            .record(REQUEST, ch.requestId)
-            .actorUserId(ec.user.userId)
-            .userIds(userIds)
-            .send()
-        return userIds.length
+        asked = engine().request({
+            approvalKindEnumId: kindId,
+            recordEntityName: REQUEST,
+            recordId: ch.requestId,
+            organizationPartyId: ch.so.organizationPartyId,
+            justification: ch.request.description || null
+        })
     } catch (error) {
-        ec.logger.error("Approval notice of order change " + ch.requestId + " was not sent: " + error.message)
-        return 0
+        // one already waiting at this revision stands
+        if (lib.reasonCode(error) !== "APPROVAL_PENDING") throw error
+        ec.message.clearErrors()
+        asked = engine().summary(kindId, ch.requestId, ch.so.organizationPartyId)
     }
+    return (asked?.steps || [])
+        .filter(step => step.stateText === "Waiting")
+        .reduce((count, step) => count + step.approverPartyIds.length, 0)
 }
 
 // ===== save =====
@@ -596,14 +574,11 @@ function linesFrom(p, kind) {
         }
     })
 }
-// The users who saved an order change's proposal (its filing and each re-save).
-const savedBy = request =>
-    String(request?.changeSavedByUserIds || "")
-        .split(",")
-        .filter(Boolean)
-// Whether the user filed or re-saved the proposal, so decides it only where the policy allows self-approval (SEC-BAP-111).
+// Whether the user filed or re-saved the proposal (its ApprovalContributor rows), so decides it only where the policy allows
+// self-approval (SEC-BAP-111).
 const proposedBy = (request, partyId) =>
-    (!!partyId && partyId === request.filedByPartyId) || (!!ec.user.userId && savedBy(request).includes(ec.user.userId))
+    (!!partyId && partyId === request.filedByPartyId) ||
+    (!!ec.user.userId && engine().contributorsOf(REQUEST, request.requestId).includes(ec.user.userId))
 function save(p) {
     const existing = blank(p.requestId) ? null : changeOf(p.requestId, {lock: true, scoped: hasAny(readPermissions)})
     const orderId = existing ? existing.so.orderId : text(p.orderId)
@@ -664,10 +639,6 @@ function save(p) {
         orderPartSeqId: ownerFields.orderPartSeqId
     }
     const filer = ec.user.userAccount?.partyId || null
-    // each user who saved the proposal is recorded: none of them decides it (savedBy, SEC-BAP-111)
-    const savers = savedBy(existing?.request)
-    if (ec.user.userId && !savers.includes(ec.user.userId)) savers.push(ec.user.userId)
-    values.changeSavedByUserIds = savers.join(",") || null
     let requestId
     if (existing) {
         requestId = existing.requestId
@@ -745,29 +716,34 @@ function save(p) {
     // the lines as the order is now: an applied kind's conflicts are refused when filed
     if (ch.applied) checkLines(ch, linesOf(requestId), true)
     const revision = revisionOf(requestId)
-    // an earlier decision is for an earlier revision; it no longer counts
-    for (const row of rows(DECISION, {requestId}).filter(row => !row.supersededDate))
-        call("update#" + DECISION, {orderChangeDecisionId: row.orderChangeDecisionId, supersededDate: ec.user.nowTimestamp})
+    // who saved the proposal is its contributor: none of them decides it (SEC-BAP-111)
+    engine().contribute(REQUEST, requestId, {creator: !existing, revision})
+    // an approval of an earlier revision no longer counts: one waiting is superseded, one approved voided
+    engine().recordChanged(kindId, requestId, {voidApproved: true, reason: "The proposal changed"})
     let result = {requestId, sourceRevision: revision, statusId: "ReqSubmitted", immediate: false, notifiedCount: 0}
-    // a customer's own cancel, applied at once under customerImmediateCancel when nothing on it has moved
+    // a customer's own cancel, applied at once under customerImmediateCancel when nothing on it has moved: a decision the
+    // service policy applied (no decider), which stands only for the apply that follows
     if (!staff && !salesFiler && !existing && immediateCancelAllowed(ch)) {
         const policy = cases().policyOf(so.organizationPartyId)
-        call("create#" + DECISION, {
-            requestId,
-            sourceRevision: revision,
-            orderId: so.orderId,
-            orderRevision: so.revision,
+        const recorded = engine().record({
+            approvalKindEnumId: kindId,
+            recordEntityName: REQUEST,
+            recordId: requestId,
             organizationPartyId: so.organizationPartyId,
-            decisionEnumId: "OcdApproved",
-            decisionDate: ec.user.nowTimestamp,
+            decisionSourceEnumId: "AdsPolicy",
             reason: "Applied at once under the service policy (customerImmediateCancel)",
-            servicePolicyId: policy.servicePolicyId,
             expireDate: ec.user.nowTimestamp
+        })
+        call("create#" + FACT, {
+            approvalDecisionId: recorded.approvalDecisionId,
+            organizationPartyId: so.organizationPartyId || null,
+            orderRevision: so.revision,
+            servicePolicyId: policy.servicePolicyId
         })
         applyChange(changeOf(requestId, {lock: true, lockOrder: true, scoped: false}), {sourceRevision: revision}, {policy: true})
         result = Object.assign(result, {statusId: "ReqCompleted", immediate: true, stateText: "Cancelled"})
     } else {
-        result.notifiedCount = notify(ch, revision)
+        result.notifiedCount = askApproval(ch)
         result.stateText = staff || salesFiler ? stateTexts.requested : "Cancellation requested"
     }
     if (operation) lib.complete(operation, REQUEST, requestId, result)
@@ -806,6 +782,7 @@ function withdraw(p) {
     if (blank(p.reason)) denied("REASON_REQUIRED", "Say why the change is withdrawn")
     call("update#" + REQUEST, {requestId: ch.requestId, statusId: "ReqCancelled", requestResolutionEnumId: "RrWontFix"})
     call("mantle.request.RequestServices.add#RequestComment", {requestId: ch.requestId, body: "Withdrawn: " + String(p.reason).trim()})
+    engine().recordChanged(kindId, ch.requestId, {always: true, voidApproved: true, reason: "Withdrawn: " + String(p.reason).trim()})
     clearNotices(ch.requestId)
     return {statusId: "ReqCancelled"}
 }
@@ -846,38 +823,74 @@ function decide(p) {
         )
     const policy = cases().policyOf(ch.so.organizationPartyId)
     const partyId = ec.user.userAccount?.partyId || null
+    // checked here first, so the refusal names the proposal; the engine checks it again with the rest of who may decide
     if (policy?.orderChangeSelfApproval !== "Y" && proposedBy(ch.request, partyId))
         denied("SELF_APPROVAL", "Another approver decides a change you proposed or changed")
     if (decision === "refuse" && blank(p.reason)) denied("REASON_REQUIRED", "Give the reason for the refusal")
     const days = number(policy?.orderChangeApprovalDays) || defaultApprovalDays
     const now = ec.user.nowTimestamp
     const expireDate = decision === "approve" ? new Date(Number(ms(now)) + days * 86400000) : null
-    for (const row of rows(DECISION, {requestId: ch.requestId}).filter(row => !row.supersededDate))
-        call("update#" + DECISION, {orderChangeDecisionId: row.orderChangeDecisionId, supersededDate: now})
-    const decisionEnumId = decision === "approve" ? "OcdApproved" : "OcdRefused"
-    const orderChangeDecisionId = call("create#" + DECISION, {
-        requestId: ch.requestId,
-        sourceRevision: revision,
-        orderId: ch.so.orderId,
-        orderRevision: ch.so.revision,
+    // the approval at this revision: one approved that still holds (not expired) answers another approval; one no longer
+    // waiting (voided when the order's revision moved, or approved but expired) is asked again, as the proposal's own request,
+    // so the decider is not its requester
+    let latest = approvalsOf(ch.requestId)[0] || null
+    if (
+        latest?.statusId === "ApvApproved" &&
+        String(latest.recordRevision) === String(revision) &&
+        engine().holds(kindId, ch.requestId, ch.so.organizationPartyId).holds
+    ) {
+        if (decision !== "approve") denied("NOT_PENDING", "Order change " + ch.requestId + " is approved; withdraw it to stop it")
+        const first = rows(DECISION, {approvalId: latest.approvalId}).find(row => row.decisionEnumId === "AdrApproved")
+        return {
+            approvalId: latest.approvalId,
+            approvalDecisionId: first?.approvalDecisionId || null,
+            decisionEnumId: "AdrApproved",
+            expireDate: first?.expireDate || null,
+            statusId: ch.request.statusId,
+            complete: true,
+            alreadyApplied: false
+        }
+    }
+    if (!latest || latest.statusId !== "ApvPending" || String(latest.recordRevision) !== String(revision))
+        engine().request({
+            approvalKindEnumId: kindId,
+            recordEntityName: REQUEST,
+            recordId: ch.requestId,
+            organizationPartyId: ch.so.organizationPartyId,
+            systemRequest: true
+        })
+    const decided = engine().decide({
+        approvalKindEnumId: kindId,
+        recordEntityName: REQUEST,
+        recordId: ch.requestId,
         organizationPartyId: ch.so.organizationPartyId,
-        decisionEnumId,
-        decisionDate: now,
-        decidedByUserId: ec.user.userId,
-        decidedByPartyId: partyId,
+        recordRevision: String(revision),
+        decision,
         reason: text(p.reason),
-        expireDate,
-        servicePolicyId: policy?.servicePolicyId || null,
-        operationKey: text(p.operationKey)
-    }).orderChangeDecisionId
+        expireDate
+    })
+    // what the decision saw beside the model's fields: the order's revision and the policy row
+    for (const approvalDecisionId of Array.from(decided.approvalDecisionIds || []))
+        call("create#" + FACT, {
+            approvalDecisionId,
+            organizationPartyId: ch.so.organizationPartyId || null,
+            orderRevision: ch.so.revision,
+            servicePolicyId: policy?.servicePolicyId || null
+        })
     let statusId = ch.request.statusId
     if (decision === "refuse") {
         call("update#" + REQUEST, {requestId: ch.requestId, statusId: "ReqCancelled", requestResolutionEnumId: "RrRejected"})
         statusId = "ReqCancelled"
     }
-    clearNotices(ch.requestId)
-    const result = {orderChangeDecisionId, decisionEnumId, expireDate, statusId}
-    if (operation) lib.complete(operation, DECISION, orderChangeDecisionId, result)
+    const result = {
+        approvalId: decided.approvalId,
+        approvalDecisionId: decided.approvalDecisionId,
+        decisionEnumId: decided.decisionEnumId,
+        expireDate: decision === "approve" ? expireDate : null,
+        statusId,
+        complete: !!decided.complete
+    }
+    if (operation) lib.complete(operation, DECISION, decided.approvalDecisionId, result)
     return Object.assign(result, {alreadyApplied: false})
 }
 // The OrderChangeApproval topic's handlers: the decision at the revision the message names, never the current one.
@@ -937,9 +950,14 @@ function applyChange(ch, p, options) {
             "STALE_ORDER",
             "Order " + so.orderId + " is at revision " + so.revision + ", the proposal was made at revision " + expected
         )
-    const {approval, expired} = approvalOf(ch.requestId, revision)
-    if (!approval) denied("NOT_APPROVED", "Order change " + ch.requestId + " is not approved at its revision")
-    if (expired && !options.policy) denied("APPROVAL_EXPIRED", "The approval of order change " + ch.requestId + " has expired")
+    // at the action the engine evaluates the approval again: at the proposal's revision, every requirement in force met by
+    // decisions not expired; a policy's decision (a customer's immediate cancel) stands only for the apply that follows it
+    const held = engine().holds(kindId, ch.requestId, so.organizationPartyId)
+    if (!held.holds && !(options.policy && held.reason === "EXPIRED")) {
+        if (held.reason === "EXPIRED" || (held.reason === "REQUIREMENT_UNMET" && approvalOf(ch.requestId, revision).expired))
+            denied("APPROVAL_EXPIRED", "The approval of order change " + ch.requestId + " has expired")
+        denied("NOT_APPROVED", "Order change " + ch.requestId + " is not approved at its revision")
+    }
     const closed = ec.resource
         .script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
         .fiscal(so.organizationPartyId, ec.user.nowTimestamp, false)
@@ -1281,16 +1299,20 @@ function get(p) {
     const revision = revisionOf(ch.requestId)
     const state = stateOf(ch.request, ch.so, revision)
     const checked = checkLines(ch, linesOf(ch.requestId), false)
-    const decisions = decisionsOf(ch.requestId).map(row => ({
-        orderChangeDecisionId: row.orderChangeDecisionId,
-        decisionText: enumText(row.decisionEnumId),
+    const decisions = decisionsOf(ch.requestId).map(({decision: row, approval}) => ({
+        approvalDecisionId: row.approvalDecisionId,
+        decisionText: engine().decisionTexts[row.decisionEnumId] || enumText(row.decisionEnumId),
         decisionEnumId: row.decisionEnumId,
-        decidedByName: row.decidedByPartyId ? partyName(row.decidedByPartyId) : row.servicePolicyId ? "The service policy" : "",
+        decidedByName: row.decidedByPartyId
+            ? partyName(row.decidedByPartyId)
+            : row.decisionSourceEnumId === "AdsPolicy"
+              ? "The service policy"
+              : "",
         reason: row.reason || "",
         decidedText: lib.dateText(row.decisionDate),
         expireText: row.expireDate ? lib.dateText(row.expireDate) : "",
-        revisionText: revisionText(number(row.sourceRevision)),
-        current: !row.supersededDate && number(row.sourceRevision) === revision
+        revisionText: revisionText(number(row.recordRevision)),
+        current: ["ApvPending", "ApvApproved"].includes(approval.statusId) && String(row.recordRevision) === String(revision)
     }))
     const content = appliedContentOf(ch)
     const r = ch.request
@@ -1430,12 +1452,22 @@ function findChanges(p) {
     if (orgIds) query = query.condition("organizationPartyId", "in", orgIds.length ? orgIds : ["_NA_"])
     if (!blank(p.organizationPartyId)) query = query.condition("organizationPartyId", p.organizationPartyId)
     if (!blank(p.customerPartyId)) narrow(partyFilter("Customer", [p.customerPartyId]))
-    if (!blank(p.approverUserId))
+    if (!blank(p.approverUserId)) {
+        const approvalIds = Array.from(
+            find(DECISION, {decidedByUserId: p.approverUserId}).selectField("approvalId").distinct(true).list()
+        ).map(row => row.approvalId)
         narrow(
-            Array.from(find(DECISION, {decidedByUserId: p.approverUserId}).selectField("requestId").distinct(true).list()).map(
-                row => row.requestId
-            )
+            approvalIds.length
+                ? Array.from(
+                      find(APPROVAL, {approvalKindEnumId: kindId, recordEntityName: REQUEST})
+                          .condition("approvalId", "in", approvalIds)
+                          .selectField("recordId")
+                          .distinct(true)
+                          .list()
+                  ).map(row => row.recordId)
+                : []
         )
+    }
     if (ids != null) {
         if (!ids.length) return lib.pageList([], p, "changeList")
         query = query.condition("requestId", "in", ids.slice(0, 2000))
@@ -1452,7 +1484,9 @@ function findChanges(p) {
         const revision = revisionOf(request.requestId)
         const state = stateOf(request, so, revision)
         if (!blank(p.state) && p.state !== state) continue
-        const decision = decisionsOf(request.requestId).find(row => !row.supersededDate) || null
+        const decision =
+            decisionsOf(request.requestId).find(row => !["ApvSuperseded", "ApvVoided"].includes(row.approval.statusId))
+                ?.decision || null
         const lines = linesOf(request.requestId)
         const held = rows("mantle.order.OrderHoldReason", {orderId: so.orderId}).some(row => !row.releasedDate)
         rowsOut.push({
@@ -1486,12 +1520,77 @@ function findChanges(p) {
     return lib.pageList(rowsOut, p, "changeList")
 }
 
+// ===== the approval kind's hook =====
+// answer#ApprovalKind (mantle.approval.ApprovalServices define#Kind) of OakOrderChange: the proposal's revision (revisionOf), its
+// notice's words (OrderChangeApproval's message: the proposal, its order, revision, kind, customer, organization and filer, never
+// an amount), self-approval where the organization's ServicePolicy allows it (orderChangeSelfApproval), and the default step's
+// candidates: the holders of the kind's permission on the organization's staff (ORDER_CHANGE_APPROVE for cancel and substitute,
+// SALES_APPROVE for the commercial kinds). Who filed or re-saved it are the record's contributors (ApprovalContributor).
+function answerKind(p) {
+    const requestId = p.recordId == null ? null : String(p.recordId)
+    const request = requestId ? one(REQUEST, {requestId}) : null
+    switch (p.hookOperation) {
+        case "kind":
+            return {
+                decidePermissionIds: ["SALES_APPROVE"],
+                readPermissionIds: [],
+                defaultRoleText: "Order change approver",
+                roleTexts: {}
+            }
+        case "revision":
+            return {revision: requestId ? String(revisionOf(requestId)) : "0"}
+        case "describe": {
+            if (!request) return {label: "order change " + (requestId || ""), message: {}}
+            const parts = request.orderId ? rows(PART, {orderId: request.orderId}) : []
+            const customers = Array.from(new Set(parts.map(part => part.customerPartyId).filter(Boolean)))
+            return {
+                label: enumText(request.orderChangeKindEnumId).toLowerCase() + " change of order " + request.orderId,
+                message: {
+                    requestId,
+                    orderId: request.orderId,
+                    sourceRevision: revisionOf(requestId),
+                    kindText: enumText(request.orderChangeKindEnumId),
+                    customerName: customers.map(partyName).join(", "),
+                    organizationName: partyName(request.organizationPartyId),
+                    requestedByName: partyName(request.filedByPartyId)
+                }
+            }
+        }
+        case "facts": {
+            const organizationPartyId = p.organizationPartyId || request?.organizationPartyId || null
+            const policy = organizationPartyId ? cases().policyOf(organizationPartyId) : null
+            return {
+                matchedPolicies: null,
+                excludedPartyIds: [],
+                selfApprovalAllowed: policy?.orderChangeSelfApproval === "Y" ? "Y" : null
+            }
+        }
+        case "candidates": {
+            if (!request) return {candidatePartyIds: []}
+            const at = ms(p.at) ?? ms(ec.user.nowTimestamp)
+            return {
+                candidatePartyIds: engine().holdersOf(
+                    approvePermission(request.orderChangeKindEnumId),
+                    p.organizationPartyId || request.organizationPartyId,
+                    at
+                )
+            }
+        }
+        case "completed":
+            // decide#OrderChange acts on the engine's answer itself
+            return {}
+    }
+    throw new Error("Unknown approval hook operation " + p.hookOperation)
+}
+
 // impl-sales P14: what SalesOrderChanges.js uses of this module
 const salesTools = {
     lineFacts: (orderId, orderItemSeqId) => lineFacts(orderId, orderItemSeqId),
     invoicesOf: shipmentId => packing().invoicesOf(shipmentId),
     storeApplied: (ch, lines, revision, printLines) => storeApplied(ch, lines, revision, printLines),
     clearNotices: requestId => clearNotices(requestId),
+    // the approvals of the order's other open proposals no longer hold once its revision moves
+    voidApproval: (requestId, reason) => engine().recordChanged(kindId, requestId, {always: true, voidApproved: true, reason}),
     linesOf: requestId => linesOf(requestId)
 }
 const operations = {
@@ -1504,7 +1603,8 @@ const operations = {
     refuseMessage: p => decideMessage(p, "refuse"),
     apply,
     confirm,
-    find: findChanges
+    find: findChanges,
+    answerKind
 }
 ;({
     revisionOf,

@@ -236,6 +236,10 @@ feature("a different approver freezes a dated estimate and PDF without revaluing
         approved.error == ""
         approved.standardCost.state == "approved"
         approved.standardCost.approvedByUserId == "CST_APPROVER"
+        // the approval is the one approval model's (kind AakStandardCost), decided by the approver, not self-approved
+        approved.approvalStatusId == "ApvApproved"
+        one("mantle.approval.Approval", {approvalId: approved.approvalId}).approvalKindEnumId == "AakStandardCost"
+        one("mantle.approval.ApprovalDecision", {approvalId: approved.approvalId}).isSelfApproved == null
         approved.standardCost.approvedPdfLocation.endsWith("/approved.pdf")
         ec.resource.getLocationReference(approved.standardCost.approvedPdfLocation).exists == true
         changed.error.includes("immutable")
@@ -975,6 +979,7 @@ feature("dated self-approval is explicit and historical cost readers cannot open
     then({turnedOn, approved, hidden, visible, history}) {
         turnedOn.error.includes("PRODUCT_COST_SELF_APPROVAL")
         approved.standardCost.approvedByUserId == "CST_ADMIN"
+        one("mantle.approval.ApprovalDecision", {approvalId: approved.approvalId}).isSelfApproved == "Y"
         hidden.recordVisible == false
         visible.recordVisible == true
         history.costHistoryRows.some(r => r.basis === "Standard estimate")

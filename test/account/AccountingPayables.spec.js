@@ -329,7 +329,15 @@ feature("paying a received bill nobody approved records its payer, or is refused
                 books.set({invoiceId, organizationPartyId: org, direction: "payable", statusId: "InvoiceReceived"})
             return invoiceId
         }
-        const view = invoiceId => one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId, organizationPartyId: org})
+        // the book with its approval (the one approval model's AakPayable) and the revision the approval is bound to
+        const approvals = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
+        const view = invoiceId => {
+            const row = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").map(
+                one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId, organizationPartyId: org}))
+            const approval = approvals.bookApproval(row)
+            const approved = approval.approvalId && one("mantle.approval.Approval", {approvalId: approval.approvalId})
+            return Object.assign(row, approval, {approvalRevision: approved?.recordRevision || null})
+        }
         const canPay = invoiceId => native("get#InvoiceBasicInfo", {invoiceId, activeOrgId: org}).canRecordPayments
         const payment = (forInvoiceId, statusId, amount = "45") => ({forInvoiceId, statusId, amount, effectiveDate, amountUomId: "USD",
             fromPartyId: org, toPartyId: supplier, paymentInstrumentEnumId: "PiCompanyCheck", paymentTypeEnumId: "PtInvoicePayment"})
@@ -381,7 +389,7 @@ feature("paying a received bill nobody approved records its payer, or is refused
         automatic.includes("APPROVAL_REQUIRED")
         book.statusId == "InvoicePmtSent"
         book.approvedByUserId == userId && book.approvedDate != null && book.isSelfApproved == "Y"
-        book.approvedSourceVersion == version
+        book.approvalRevision == version
         // the checks of any bill's approval
         empty.includes("INVOICE_EMPTY")
     }
@@ -606,8 +614,9 @@ feature("an approver who repriced an imported bill is refused its approval, nami
         login("john.doe")
         user("repricer", ["PAYABLE_EDIT", "PAYABLE_VIEW", "ACCOUNTING_VIEW", "INVOICE_APPROVE"])
         const imported = bill("REPRICE-1", "40")
-        const importer = one("mantle.account.invoice.InvoiceOrganization",
-            {invoiceId: imported.invoiceId, organizationPartyId: org, direction: "payable"}).draftChangedByUserIds
+        // who drafted or changed it: its contributors on the one approval model
+        const importer = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
+            .contributorsOf("mantle.account.invoice.Invoice", imported.invoiceId)
         const line = rows("mantle.account.invoice.InvoiceItem", {invoiceId: imported.invoiceId})[0]
         login(users.repricer)
         native("store#InvoiceDraftItem", {invoiceId: imported.invoiceId, invoiceItemSeqId: line.invoiceItemSeqId,

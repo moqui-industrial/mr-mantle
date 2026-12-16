@@ -151,7 +151,9 @@ feature("approve PeriodInvoices and create PeriodPayments", {
     },
     then({ approved, payments }) {
         approved.length == 2
-        approved.every(i => i.approvedByUserId == ec.user.userId && i.approvedDate != null && i.approvedSourceVersion && i.isSelfApproved)
+        // each approval on the one approval model (AakPayable), bound to the invoice's fingerprint
+        Array.from(approved).map(i => ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js").bookWithApproval(i))
+            .every(i => i.approvedByUserId == ec.user.userId && i.approvedDate != null && i.approvalRevision && i.isSelfApproved)
         payments.length == 2
     },
 })

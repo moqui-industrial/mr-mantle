@@ -522,10 +522,11 @@ feature(
 
 feature("Under an award approval policy the award waits for its approver, who places it", {
     when() {
-        call("create#mantle.order.purchase.PurchaseApprovalPolicy", {
-            purchaseApprovalPolicyId: prefix + "_AWARD_POLICY",
+        call("create#mantle.approval.ApprovalPolicy", {
+            approvalPolicyId: prefix + "_AWARD_POLICY",
             organizationPartyId: org,
-            sourceTypeEnumId: "PasAward",
+            approvalKindEnumId: "PasAward",
+            approverRoleEnumId: "AprPermission",
             fromAmount: 0,
             sequenceNum: 1,
             quorum: 1,

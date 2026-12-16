@@ -253,9 +253,10 @@ function updateFacility(p) {
 // ===== approve#SalesOrder =====
 // The approval of a placed sales order the caller sees, at the revision they read: SALES_ORDER_APPROVE where the seller's setting
 // is on, SALES_ORDER_APPROVE (approve#Order then asks a sales scope that covers the seller) or ORDER_APPROVE elsewhere
-// (PERMISSION_DENIED); each order rule it meets decided by the caller (an OrderDecision of purpose SapOrder; SELF_APPROVAL for its
-// owner, who entered or placed it, unless the rule allows it; APPROVER_INVALID outside its group); then approve#Order, whose credit
-// check may hold it (outcome held). Pre-approval warnings refuse nothing. The same operation key answers the first result.
+// (PERMISSION_DENIED); each order rule it meets decided by the caller (a decision of its step of the order's SapOrder approval;
+// SELF_APPROVAL for its owner, who entered or placed it, unless the rule allows it; APPROVER_INVALID outside its group); then
+// approve#Order, whose credit check may hold it (outcome held). Pre-approval warnings refuse nothing. The same operation key
+// answers the first result.
 function approveOrder(p) {
     const userScope = salesAccess.scope()
     // a retry answers the first result even once the approval took the order out of the approver's sight (the key is the caller's)
