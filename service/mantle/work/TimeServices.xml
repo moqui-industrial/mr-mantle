@@ -1603,7 +1603,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp; !ec.user.hasPermission('PEOPLE_IMPORT')">
                 <return error="true" message="PERMISSION_DENIED: Importing a time file needs PEOPLE_IMPORT"/></if>
             <set field="fileText" from="timeFile.getString('UTF-8')"/>
-            <service-call name="mantle.work.TimeServices.import#TimeSummaryFile" in-map="context"/>
+            <!-- its records held to the importer's organizations (TimeImportScope.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/TimeImportScope.js').hold(ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall(), () => ec.service.sync().name('mantle.work.TimeServices.import#TimeSummaryFile')
+                    .parameters({clientPartyId:clientPartyId, effectiveDate:effectiveDate, fileText:fileText}).call())</script>
         </actions>
     </service>
     <service verb="import" noun="TimeSummaryFile">
@@ -1616,13 +1618,14 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's import of others' time needs PEOPLE_IMPORT (a Mantle service calling checks its own) -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp; !ec.user.hasPermission('PEOPLE_IMPORT')">
                 <return error="true" message="PERMISSION_DENIED: Importing a time file needs PEOPLE_IMPORT"/></if>
+            <!-- its records held to the importer's organizations (TimeImportScope.js) -->
             <script>
-            recordsLoaded = ec.entity.makeDataLoader().csvText(fileText)
+            recordsLoaded = ec.resource.script('component://mr-mantle/service/mantle/work/TimeImportScope.js').hold(ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall(), () => ec.entity.makeDataLoader().csvText(fileText)
                     .csvEntityName("mantle.work.TimeServices.import#TimeSummaryRecord")
                     .csvFieldNames(['employeeId', 'emplPositionClassId', 'standardHours', 'overtimeHours',
                                     'doubleTimeHours', 'standardPieces', 'overtimePieces', 'doubleTimePieces'])
                     .defaultValues({clientPartyId:clientPartyId, effectiveDate:effectiveDate})
-                    .load()
+                    .load())
             </script>
             <message>Loaded ${recordsLoaded} time summary records</message>
         </actions>
@@ -1648,6 +1651,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!party"><entity-find-one entity-name="mantle.party.Party" value-field="party">
                 <field-map field-name="pseudoId" from="employeeId"/></entity-find-one></if>
             <if condition="!party"><return error="true" message="Could not find employee with ID ${employeeId}"/></if>
+            <!-- a person's import: the employee works for one of the importer's organizations (TimeImportScope.js) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/TimeImportScope.js').admits(party.partyId, ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())">
+                <return error="true" message="PERMISSION_DENIED: Employee ${employeeId} does not work for one of your organizations"/></if>
 
             <if condition="(standardHours != null &amp;&amp; !toDecimal(standardHours).isZero()) || (standardPieces != null &amp;&amp; !toDecimal(standardPieces).isZero())"><service-call name="mantle.work.TimeServices.store#TimeEntry"
                     in-map="{partyId:party.partyId, rateTypeEnumId:'RatpStandard', rateModifierEnumId:'RatmRegular', emplPositionClassId:emplPositionClassId,
@@ -1672,7 +1678,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp; !ec.user.hasPermission('PEOPLE_IMPORT')">
                 <return error="true" message="PERMISSION_DENIED: Importing a time file needs PEOPLE_IMPORT"/></if>
             <set field="fileText" from="timeFile.getString('UTF-8')"/>
-            <service-call name="mantle.work.TimeServices.import#TimeDetailFile" in-map="context"/>
+            <!-- its records held to the importer's organizations (TimeImportScope.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/TimeImportScope.js').hold(ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall(), () => ec.service.sync().name('mantle.work.TimeServices.import#TimeDetailFile')
+                    .parameters({clientPartyId:clientPartyId, defaultDate:defaultDate, fileText:fileText}).call())</script>
         </actions>
     </service>
     <service verb="import" noun="TimeDetailFile">
@@ -1685,13 +1693,14 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's import of others' time needs PEOPLE_IMPORT (a Mantle service calling checks its own) -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp; !ec.user.hasPermission('PEOPLE_IMPORT')">
                 <return error="true" message="PERMISSION_DENIED: Importing a time file needs PEOPLE_IMPORT"/></if>
+            <!-- its records held to the importer's organizations (TimeImportScope.js) -->
             <script>
-            recordsLoaded = ec.entity.makeDataLoader().csvText(fileText)
+            recordsLoaded = ec.resource.script('component://mr-mantle/service/mantle/work/TimeImportScope.js').hold(ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall(), () => ec.entity.makeDataLoader().csvText(fileText)
                     .csvEntityName("mantle.work.TimeServices.import#TimeDetailRecord")
                     .csvFieldNames(['employeeId', 'emplPositionClassId', 'rateType', 'startDateTime',
                                     'endDateTime', 'hours', 'pieceCount'])
                     .defaultValues({clientPartyId:clientPartyId, defaultDate:defaultDate})
-                    .load()
+                    .load())
             </script>
             <message>Loaded ${recordsLoaded} time detail records</message>
         </actions>
@@ -1717,6 +1726,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!party"><entity-find-one entity-name="mantle.party.Party" value-field="party">
                 <field-map field-name="pseudoId" from="employeeId"/></entity-find-one></if>
             <if condition="!party"><return error="true" message="Could not find employee with ID ${employeeId}"/></if>
+            <!-- a person's import: the employee works for one of the importer's organizations (TimeImportScope.js) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/TimeImportScope.js').admits(party.partyId, ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())">
+                <return error="true" message="PERMISSION_DENIED: Employee ${employeeId} does not work for one of your organizations"/></if>
 
             <if condition="startDateTime"><set field="fromDate" from="ec.l10n.parseTimestamp(startDateTime, dateTimeFormat)"/></if>
             <if condition="endDateTime"><set field="thruDate" from="ec.l10n.parseTimestamp(endDateTime, dateTimeFormat)"/></if>
