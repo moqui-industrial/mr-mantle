@@ -977,3 +977,42 @@ feature(
         }
     }
 )
+
+feature("an entry goes only on its own person's timesheet: one who may record the time is refused another person's", {
+    when() {
+        const STORE = "mantle.work.TimeServices.store#TimeEntry"
+        const past = effectiveTime - 12 * 3600000
+        const sheetOf = partyId =>
+            ec.entity
+                .find("mantle.work.time.TimeEntry")
+                .condition("partyId", partyId)
+                .condition("timesheetId", "is-not-null", null)
+                .useCache(false)
+                .list()[0].timesheetId
+        const patSheet = sheetOf(parties.Pat),
+            miaSheet = sheetOf(parties.Mia)
+        const nateNew = errorOfAs("wta.nate", STORE, {
+            partyId: parties.Mia,
+            workEffortId: "WTAWG-1",
+            fromDate: past,
+            hours: 1,
+            timesheetId: patSheet
+        })
+        const miaOwn = as("wta.mia", () => call(STORE, {workEffortId: "WTAWG-1", fromDate: past, hours: 1}).timeEntryId)
+        const miaMove = errorOfAs("wta.mia", STORE, {timeEntryId: miaOwn, timesheetId: patSheet})
+        const miaKeeps = errorOfAs("wta.mia", STORE, {timeEntryId: miaOwn, timesheetId: miaSheet, comments: "On my own week"})
+        const onPat = ec.entity
+            .find("mantle.work.time.TimeEntry")
+            .condition("partyId", parties.Mia)
+            .condition("timesheetId", patSheet)
+            .useCache(false)
+            .count()
+        return {nateNew, miaMove, miaKeeps, onPat}
+    },
+    then({nateNew, miaMove, miaKeeps, onPat}) {
+        nateNew.includes("TIMESHEET_OTHER_PERSON")
+        miaMove.includes("TIMESHEET_OTHER_PERSON")
+        miaKeeps == null
+        onPat == 0
+    }
+})

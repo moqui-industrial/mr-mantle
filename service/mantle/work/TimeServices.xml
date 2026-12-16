@@ -560,7 +560,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="check" noun="TimeEntryTimesheet" allow-remote="false">
         <description>The timesheet of a time entry being stored (store#TimeEntry, create#TimeEntryClockIn): the given timesheetId, else
             the person's timesheet of the week of fromDate (mantle.work.TimesheetServices.get#PartyTimesheet, made when there is none;
-            a failure there is logged and the entry goes on no timesheet). With the timesheet policy's lock (the default) an entry
+            a failure there is logged and the entry goes on no timesheet); a timesheet of another person is refused
+            (TIMESHEET_OTHER_PERSON). With the timesheet policy's lock (the default) an entry
             of a submitted or approved timesheet is an error when it is new, moves in or out of it, or changes its time, work item,
             person, work type, comment or pieces (timeEntry: the stored entry; its rates may still change).</description>
         <in-parameters>
@@ -589,6 +590,15 @@ along with this software (see the LICENSE.md file). If not, see
                     timesheetId = null
                     ec.logger.error(`Time entry of ${partyId}: its week's timesheet was not found or made, the entry goes on none: ${err && err.message ? err.message : err}`)
                 } finally { ec.message.clearErrors(); ec.message.popErrors() }
+            }
+            // a timesheet given is the entry's person's own: never another person's week
+            if (timesheetId && partyId) {
+                const given = ec.entity.find('mantle.work.time.Timesheet').condition('timesheetId', timesheetId).disableAuthz().one()
+                if (given?.partyId && given.partyId !== partyId) {
+                    ec.message.addError(ec.resource.expand('TIMESHEET_OTHER_PERSON: Timesheet ${timesheetId} is not the week of ${partyId}', '',
+                            {timesheetId: timesheetId, partyId: partyId}))
+                    return
+                }
             }
             // the lock: the stored entry's timesheet, and the one it goes on
             const lockedSheets = {}
