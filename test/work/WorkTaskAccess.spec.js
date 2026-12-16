@@ -8,6 +8,7 @@ const effectiveTime = Date.now()
 const dayMillis = 86400000
 const users = {}
 const parties = {}
+const made = {}
 
 spec({
     stepwise: true,
@@ -543,5 +544,106 @@ feature("a new task and a task's parties by either rule: the projects rule or th
         patAdds.includes("You may not change task WTAWG-1")
         patOwnAdds == null
         miaAdds == null
+    }
+})
+
+feature(
+    "another person's time: clocked in or recorded by a timesheet approver of their organization; a colleague without it and another organization's approver are refused",
+    {
+        when() {
+            const CLOCK = "mantle.work.TimeServices.create#TimeEntryClockIn",
+                STORE = "mantle.work.TimeServices.store#TimeEntry"
+            const past = effectiveTime - 2 * 3600000
+            const forMia = {partyId: parties.Mia, workEffortId: "WTAWG-1", fromDate: past, hours: 1}
+            const miaEntries = () =>
+                ec.entity.find("mantle.work.time.TimeEntry").condition("partyId", parties.Mia).useCache(false).count()
+            const patClock = errorOfAs("wta.pat", CLOCK, {partyId: parties.Mia, workEffortId: "WTAWG-1"})
+            const olgaClock = errorOfAs("wta.olga", CLOCK, {partyId: parties.Mia, workEffortId: "WTAWG-1"})
+            const patStore = errorOfAs("wta.pat", STORE, forMia)
+            const olgaStore = errorOfAs("wta.olga", STORE, forMia)
+            const refusedEntries = miaEntries()
+            const nateStore = as("wta.nate", () => call(STORE, forMia).timeEntryId)
+            // Mia's entry is not changed by Pat, nor Pat's own moved onto Mia
+            const patChange = errorOfAs("wta.pat", STORE, {timeEntryId: nateStore, hours: 2})
+            const patOwn = as("wta.pat", () => call(STORE, {fromDate: past, hours: 1}).timeEntryId)
+            const patMove = errorOfAs("wta.pat", STORE, {timeEntryId: patOwn, partyId: parties.Mia})
+            const nateClock = as("wta.nate", () => call(CLOCK, {partyId: parties.Mia}).timeEntryId)
+            const entry = id => ec.entity.find("mantle.work.time.TimeEntry").condition("timeEntryId", id).useCache(false).one()
+            made.miaClock = nateClock
+            return {
+                patClock,
+                olgaClock,
+                patStore,
+                olgaStore,
+                refusedEntries,
+                patChange,
+                patMove,
+                nateStore: entry(nateStore),
+                patOwn: entry(patOwn),
+                nateClock: entry(nateClock)
+            }
+        },
+        then({
+            patClock,
+            olgaClock,
+            patStore,
+            olgaStore,
+            refusedEntries,
+            patChange,
+            patMove,
+            nateStore,
+            patOwn,
+            nateClock
+        }) {
+            patClock.includes("PERMISSION_DENIED")
+            olgaClock.includes("PERMISSION_DENIED")
+            patStore.includes("PERMISSION_DENIED")
+            olgaStore.includes("PERMISSION_DENIED")
+            refusedEntries == 0
+            patChange.includes("PERMISSION_DENIED")
+            patMove.includes("PERMISSION_DENIED")
+            nateStore.partyId == parties.Mia
+            Number(String(nateStore.hours)) == 1
+            patOwn.partyId == parties.Pat
+            nateClock.partyId == parties.Mia
+            nateClock.thruDate == null
+        }
+    }
+)
+
+feature("one running time entry a person: a second clock-in is refused naming the running one; the badge scan closes it first", {
+    when() {
+        const CLOCK = "mantle.work.TimeServices.create#TimeEntryClockIn"
+        const open = () =>
+            Array.from(
+                ec.entity
+                    .find("mantle.work.time.TimeEntry")
+                    .condition("partyId", parties.Mia)
+                    .condition("thruDate", "is-null", null)
+                    .condition("fromDate", "is-not-null", null)
+                    .useCache(false)
+                    .list()
+            ).map(row => row.timeEntryId)
+        const mia = errorOfAs("wta.mia", CLOCK, {workEffortId: "WTAWG-2"})
+        const nate = errorOfAs("wta.nate", CLOCK, {partyId: parties.Mia})
+        const afterRefused = open()
+        call("create#mantle.party.PartyBadge", {
+            partyBadgeId: "WTA_BADGE_MIA",
+            partyId: parties.Mia,
+            organizationPartyId: "WTA_ORG",
+            fromDate: 0
+        })
+        const scan = call("mantle.party.PartyServices.scan#PartyBadge", {
+            scanValue: "WTA_BADGE_MIA",
+            scanPurposeEnumId: "PbspClockIn"
+        })
+        return {mia, nate, afterRefused, scan, afterScan: open()}
+    },
+    then({mia, nate, afterRefused, scan, afterScan}) {
+        mia.includes("TIMER_RUNNING") && mia.includes(made.miaClock)
+        nate.includes("TIMER_RUNNING")
+        afterRefused == [made.miaClock]
+        scan.closedTimeEntryId == made.miaClock
+        afterScan == [scan.timeEntryId]
     }
 })

@@ -125,6 +125,19 @@ along with this software (see the LICENSE.md file). If not, see
             ]]></script>
             <if condition="fromAfterThru">
                 <return error="true" message="From date ${ec.l10n.format(fromDate, 'yyyy-MM-dd HH:mm:ss.SSS')} is after thru date ${ec.l10n.format(thruDate, 'yyyy-MM-dd HH:mm:ss.SSS')}"/></if>
+            <!-- another person's time, the stored entry's and the one it goes to, only by one who approves their week
+                (check#TimeEntryPerson, as get#TimerAccess); a Mantle service calling checks its own -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <if condition="timeEntry != null &amp;&amp; timeEntry.partyId">
+                    <service-call name="mantle.work.TimeServices.check#TimeEntryPerson"
+                            in-map="{partyId:timeEntry.partyId, date:(timeEntry.fromDate ?? timeEntry.thruDate)}"/>
+                    <if condition="ec.message.hasError()"><return/></if>
+                </if>
+                <if condition="partyId &amp;&amp; partyId != timeEntry?.partyId">
+                    <service-call name="mantle.work.TimeServices.check#TimeEntryPerson" in-map="{partyId:partyId, date:fromDate}"/>
+                    <if condition="ec.message.hasError()"><return/></if>
+                </if>
+            </if>
 
             <!-- the week's timesheet (mantle.work.TimesheetServices, IronStone Projects design §8): an entry with a person and a start goes
                 on that person's timesheet of its week unless one is given; with the policy's lock the entries of a submitted or approved
@@ -427,6 +440,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="create" noun="TimeEntryClockIn">
+        <description>Starts a person's time now (a running entry: a start and no end), on this week's timesheet. Another person's
+            only by one who approves their week (check#TimeEntryPerson). One runs per person: with one running the clock-in is
+            refused (TIMER_RUNNING), naming it; start#Timer and the badge scan stop it first.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.work.time.TimeEntry" include="nonpk">
                 <exclude field-name="hours"/><exclude field-name="breakHours"/><exclude field-name="thruDate"/>
@@ -437,10 +453,27 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="timeEntryId"/></out-parameters>
         <actions>
+            <!-- another person's time only by one who approves their week (check#TimeEntryPerson, as get#TimerAccess); a Mantle
+                service calling checks its own -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <service-call name="mantle.work.TimeServices.check#TimeEntryPerson" in-map="{partyId:partyId, date:fromDate}"/>
+                <if condition="ec.message.hasError()"><return/></if>
+            </if>
             <!-- no clock-in on managed work but through its owner's entry point (impl-maintenance P7, F159; store#TimeEntry's rule) -->
             <if condition="context.workEffortId">
                 <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:context.workEffortId}"/>
                 <if condition="ec.message.hasError()"><return/></if>
+            </if>
+            <!-- one running entry a person (mr-moqui plans/Big-Reviews1.md 1.14): refused, naming the running one, which stays
+                (closing it needs its break and pieces: stop#Timer, the badge scan's clock-out); the person's row locked first, so
+                two clock-ins at once do not both pass -->
+            <if condition="partyId">
+                <entity-find-one entity-name="mantle.party.Party" value-field="clockParty" for-update="true" disable-authz="true"/>
+                <entity-find entity-name="mantle.work.time.TimeEntry" list="runningEntryList" limit="1" disable-authz="true">
+                    <econdition field-name="partyId"/><econdition field-name="thruDate" operator="is-null"/>
+                    <econdition field-name="fromDate" operator="is-not-null"/><order-by field-name="-fromDate"/></entity-find>
+                <if condition="runningEntryList?.length">
+                    <return error="true" message="TIMER_RUNNING: Time entry ${runningEntryList[0].timeEntryId} of ${partyId} is running since ${ec.l10n.format(runningEntryList[0].fromDate, 'yyyy-MM-dd HH:mm')}: stop it before clocking in again"/></if>
             </if>
             <!-- on the person's timesheet of the week, which must not be submitted (check#TimeEntryTimesheet) -->
             <service-call name="mantle.work.TimeServices.check#TimeEntryTimesheet" out-map="sheetCheck"
@@ -449,6 +482,26 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="sheetCheck.timesheetId"><set field="timesheetId" from="sheetCheck.timesheetId"/></if>
             <service-call name="create#mantle.work.time.TimeEntry" out-map="context" in-map="context"/>
         </actions>
+    </service>
+    <service verb="check" noun="TimeEntryPerson" allow-remote="false">
+        <description>Whether the user may record a person's time on a day (store#TimeEntry, create#TimeEntryClockIn): their own, or as one who approves that person's week
+            (mantle.work.TimesheetServices get#TimesheetAccess isApprover: ADMIN, an approver of the week, or under the policy any
+            a holder of TIMESHEET_APPROVE who works for the person's organization), as get#TimerAccess asks of one who stops
+            another's timer. Its callers ask it of a person's call only (EntityLib.personCall, asked in the caller's own
+            actions): a Mantle service beneath them (stop#Timer, the badge scan, a maintenance or production entry point) checks
+            its own. A call with authorization off or with no user passes. PERMISSION_DENIED otherwise.</description>
+        <in-parameters>
+            <parameter name="partyId" required="true"/>
+            <parameter name="date"><description>The day of the time (a timestamp or yyyy-MM-dd); default now</description></parameter>
+        </in-parameters>
+        <actions><script><![CDATA[
+            const me = ec.user.userAccount?.partyId || null
+            if (partyId === me || !ec.user.userId || ec.artifactExecution.authzDisabled()) return
+            const access = ec.service.sync().name('mantle.work.TimesheetServices.get#TimesheetAccess')
+                    .parameters({partyId: partyId, date: date == null || date === '' ? null : String(date)}).call() || {}
+            if (ec.message.hasError()) return
+            if (!access.isApprover) ec.message.addError(ec.resource.expand('PERMISSION_DENIED: You may not record the time of ${partyId}', '', {partyId: partyId}))
+        ]]></script></actions>
     </service>
     <service verb="check" noun="TimeEntryTimesheet" allow-remote="false">
         <description>The timesheet of a time entry being stored (store#TimeEntry, create#TimeEntryClockIn): the given timesheetId, else
