@@ -376,7 +376,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
         ]]></script></actions>
     </service>
-    <service verb="setup" noun="ClientProjectInfo" authenticate="anonymous-view">
+    <service verb="setup" noun="ClientProjectInfo" authenticate="anonymous-view" read-only="true">
         <description>
             Puts what a client contact sees (get#ClientProjectInfo) in the user context for the entity filters of an app's client
             permission and the application's client filter set, as setup#UserOrganizationInfo does for the

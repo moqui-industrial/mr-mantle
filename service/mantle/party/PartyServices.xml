@@ -531,7 +531,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
         ]]></script></actions>
     </service>
-    <service verb="setup" noun="UserOrganizationInfo" authenticate="anonymous-view">
+    <service verb="setup" noun="UserOrganizationInfo" authenticate="anonymous-view" read-only="true">
         <description>
             Get internal organizations the current user is related to and the user's active organization if set
             (in the ACTIVE_ORGANIZATION UserPreference) Designed to be called per screen render in screen.pre-actions,
