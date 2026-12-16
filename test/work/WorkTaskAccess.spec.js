@@ -798,3 +798,68 @@ feature("a new task's organization is its facility's too, as OrganizationScope a
         home.organizationPartyId == "WTA_ORG"
     }
 })
+
+feature(
+    "under the line policy a manager of the entry's project changes it, a holder of TIME_ENTRY_RATE of the person's organization its rate alone; one who is neither is refused",
+    {
+        when() {
+            const STORE = "mantle.work.TimeServices.store#TimeEntry"
+            const past = effectiveTime - 8 * 3600000
+            call("mantle.work.ProjectPolicyServices.store#ProjectSetting", {
+                organizationPartyId: "WTA_ORG",
+                settingTypeId: "ProjTimesheetPolicy",
+                setting: {ap: "line"}
+            })
+            // Quinn is Mia's line manager, so Nate, who manages the project, approves none of her weeks
+            call("create#mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: "PrtManager",
+                fromPartyId: parties.Quinn,
+                toPartyId: parties.Mia,
+                fromDate: 0
+            })
+            const timeEntryId = call(STORE, {partyId: parties.Mia, workEffortId: "WTAWG-1", fromDate: past, hours: 1}).timeEntryId
+            const nateApproves = as(
+                "wta.nate",
+                () => call("mantle.work.TimesheetServices.get#TimesheetAccess", {partyId: parties.Mia}).isApprover
+            )
+            const nate = errorOfAs("wta.nate", STORE, {timeEntryId, hours: 2})
+            const patHours = errorOfAs("wta.pat", STORE, {timeEntryId, hours: 3})
+            const patRateWithout = errorOfAs("wta.pat", STORE, {timeEntryId, rateTypeEnumId: "RatpNoCharge"})
+            call("create#moqui.security.UserGroup", {userGroupId: "WTA_RATES", description: "Spec rate keepers"})
+            call("create#moqui.security.UserGroupPermission", {
+                userGroupId: "WTA_RATES",
+                userPermissionId: "TIME_ENTRY_RATE",
+                fromDate: 0
+            })
+            const {userGroupMemberId} = call("create#moqui.security.UserGroupMember", {
+                userGroupId: "WTA_RATES",
+                userId: users.Pat,
+                fromDate: 0
+            })
+            const patRate = errorOfAs("wta.pat", STORE, {timeEntryId, rateTypeEnumId: "RatpNoCharge"})
+            const patRateAndHours = errorOfAs("wta.pat", STORE, {timeEntryId, rateTypeEnumId: "RatpStandard", hours: 3})
+            call("delete#moqui.security.UserGroupMember", {userGroupMemberId})
+            const olgaRate = errorOfAs("wta.olga", STORE, {timeEntryId, rateTypeEnumId: "RatpStandard"})
+            const quinn = errorOfAs("wta.quinn", STORE, {
+                timeEntryId,
+                rateTypeEnumId: "RatpNoCharge",
+                comments: "Seen by the line manager"
+            })
+            const entry = ec.entity.find("mantle.work.time.TimeEntry").condition("timeEntryId", timeEntryId).useCache(false).one()
+            return {nateApproves, nate, patHours, patRateWithout, patRate, patRateAndHours, olgaRate, quinn, entry}
+        },
+        then({nateApproves, nate, patHours, patRateWithout, patRate, patRateAndHours, olgaRate, quinn, entry}) {
+            nateApproves == false
+            nate == null
+            patHours.includes("PERMISSION_DENIED")
+            patRateWithout.includes("PERMISSION_DENIED")
+            patRate == null
+            patRateAndHours.includes("PERMISSION_DENIED")
+            olgaRate.includes("PERMISSION_DENIED")
+            quinn == null
+            Number(String(entry.hours)) == 2
+            entry.rateTypeEnumId == "RatpNoCharge"
+            entry.comments == "Seen by the line manager"
+        }
+    }
+)
