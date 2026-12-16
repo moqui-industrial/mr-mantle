@@ -863,3 +863,106 @@ feature(
         }
     }
 )
+
+feature(
+    "a project's manager records only the time of the project's people; a rate change carries nothing else",
+    {
+        when() {
+            const STORE = "mantle.work.TimeServices.store#TimeEntry",
+                CLOCK = "mantle.work.TimeServices.create#TimeEntryClockIn"
+            const past = effectiveTime - 10 * 3600000
+            const entry = id => ec.entity.find("mantle.work.time.TimeEntry").condition("timeEntryId", id).useCache(false).one()
+            const countOf = partyId =>
+                ec.entity.find("mantle.work.time.TimeEntry").condition("partyId", partyId).useCache(false).count()
+            const before = {olga: countOf(parties.Olga), pat: countOf(parties.Pat)}
+            // Nate manages the project: Mia is on it, Pat (his organization) and Olga (another) are not
+            const nateForOlga = errorOfAs("wta.nate", STORE, {
+                partyId: parties.Olga,
+                workEffortId: "WTAWG-1",
+                fromDate: past,
+                hours: 8
+            })
+            const nateForPat = errorOfAs("wta.nate", STORE, {
+                partyId: parties.Pat,
+                workEffortId: "WTAWG-1",
+                fromDate: past,
+                hours: 8
+            })
+            const nateClocksPat = errorOfAs("wta.nate", CLOCK, {partyId: parties.Pat, workEffortId: "WTAWG-1"})
+            const nateForMia = as(
+                "wta.nate",
+                () =>
+                    call(STORE, {
+                        partyId: parties.Mia,
+                        workEffortId: "WTAWG-1",
+                        fromDate: past,
+                        hours: 1,
+                        rateTypeEnumId: "RatpNoCharge"
+                    }).timeEntryId
+            )
+            // a holder of TIME_ENTRY_RATE: the rate with an invoice or another timesheet is no change of the rate alone
+            const patSheet = ec.entity
+                .find("mantle.work.time.TimeEntry")
+                .condition("partyId", parties.Pat)
+                .condition("timesheetId", "is-not-null", null)
+                .useCache(false)
+                .list()[0].timesheetId
+            const {userGroupMemberId} = call("create#moqui.security.UserGroupMember", {
+                userGroupId: "WTA_RATES",
+                userId: users.Pat,
+                fromDate: 0
+            })
+            const rateAndInvoice = errorOfAs("wta.pat", STORE, {
+                timeEntryId: nateForMia,
+                rateTypeEnumId: "RatpNoCharge",
+                invoiceId: "WTA_NO_INVOICE"
+            })
+            const rateAndSheet = errorOfAs("wta.pat", STORE, {
+                timeEntryId: nateForMia,
+                rateTypeEnumId: "RatpNoCharge",
+                timesheetId: patSheet
+            })
+            const rateAndTask = errorOfAs("wta.pat", STORE, {
+                timeEntryId: nateForMia,
+                rateTypeEnumId: "RatpNoCharge",
+                remainingWorkTime: 1
+            })
+            call("delete#moqui.security.UserGroupMember", {userGroupMemberId})
+            const after = {olga: countOf(parties.Olga), pat: countOf(parties.Pat)}
+            return {
+                nateForOlga,
+                nateForPat,
+                nateClocksPat,
+                rateAndInvoice,
+                rateAndSheet,
+                rateAndTask,
+                before,
+                after,
+                miaEntry: entry(nateForMia),
+                patSheet
+            }
+        },
+        then({
+            nateForOlga,
+            nateForPat,
+            nateClocksPat,
+            rateAndInvoice,
+            rateAndSheet,
+            rateAndTask,
+            before,
+            after,
+            miaEntry,
+            patSheet
+        }) {
+            nateForOlga.includes("PERMISSION_DENIED")
+            nateForPat.includes("PERMISSION_DENIED")
+            nateClocksPat.includes("PERMISSION_DENIED")
+            after.olga == before.olga && after.pat == before.pat
+            rateAndInvoice.includes("PERMISSION_DENIED")
+            rateAndSheet.includes("PERMISSION_DENIED")
+            rateAndTask.includes("PERMISSION_DENIED")
+            miaEntry.invoiceId == null
+            miaEntry.timesheetId != patSheet
+        }
+    }
+)

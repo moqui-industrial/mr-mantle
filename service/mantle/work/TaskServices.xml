@@ -1597,7 +1597,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <entity-find-one entity-name="mantle.work.time.TimeEntry" value-field="checkedEntry" disable-authz="true"/>
                     <if condition="checkedEntry?.partyId">
                         <service-call name="mantle.work.TimeServices.check#TimeEntryPerson"
-                                in-map="{partyId:checkedEntry.partyId, date:(checkedEntry.fromDate ?? checkedEntry.thruDate), workEffortId:checkedEntry.workEffortId}"/>
+                                in-map="{partyId:checkedEntry.partyId, date:(checkedEntry.fromDate ?? checkedEntry.thruDate), workEffortId:checkedEntry.workEffortId, storedOnItem:true}"/>
                         <if condition="ec.message.hasError()"><return/></if>
                     </if>
                 </if>
