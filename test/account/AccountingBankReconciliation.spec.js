@@ -713,6 +713,55 @@ feature("a financial account's movements need payment edit authority in its orga
         otherOrganization.includes("FINANCIAL_ACCOUNT_UNAVAILABLE")
     }
 })
+feature("a financial account's statement needs payment view in its organization: another organization's account is refused", {
+    when() {
+        const fin = "mantle.account.FinancialAccountServices."
+        const finAccountId = call(fin + "create#FinancialAccount", {
+            finAccountTypeId: "CustomerCredit",
+            finAccountName: "Statement credit",
+            organizationPartyId: f.org,
+            ownerPartyId: f.customer
+        }).finAccountId
+        call(fin + "deposit#FinancialAccount", {finAccountId, amount: "12"})
+        // an account of another organization
+        call("create#mantle.account.financial.FinancialAccount", {
+            finAccountId: "ACCT_P9_OTHER_FA",
+            finAccountTypeId: "CustomerCredit",
+            finAccountName: "Other organization credit",
+            organizationPartyId: "ORG_ZIZI_RETAIL",
+            ownerPartyId: f.customer,
+            statusId: "FaActive",
+            currencyUomId: "USD"
+        })
+        const none = settlementFixtures().user(f, "NO_FINANCE", [])
+        const statement = id => () => call(fin + "get#StatementPrintInfo", {finAccountId: id})
+        const as = (user, action) => {
+            login(user)
+            ec.artifactExecution.disableAuthz()
+            try {
+                return action()
+            } finally {
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+            }
+        }
+        const refusedAs = (user, id) => as(user, () => rejected(fin + "get#StatementPrintInfo", {finAccountId: id}))
+        return {
+            payer: as(f.users.payer, statement(finAccountId)),
+            reader: as(f.users.reader, statement(finAccountId)),
+            none: refusedAs(none, finAccountId),
+            otherOrganization: refusedAs(f.users.payer, "ACCT_P9_OTHER_FA")
+        }
+    },
+    then({payer, reader, none, otherOrganization}) {
+        payer.financialAccount.finAccountId != null
+        payer.financialAccountTransList.length == 1
+        reader.financialAccountTransList.length == 1
+        // no accounting authority at all, and the authority of another organization (AccountingPolicy.organization)
+        none.includes("ACCESS_DENIED")
+        otherOrganization.includes("ORGANIZATION_DENIED")
+    }
+})
 feature("a finance user's own movement that cannot post is refused and changes nothing; an order's movement is not", {
     when() {
         const fin = "mantle.account.FinancialAccountServices."
