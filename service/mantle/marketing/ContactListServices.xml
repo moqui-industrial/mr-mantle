@@ -685,7 +685,7 @@ along with this software (see the LICENSE.md file). If not, see
             List-Unsubscribe and List-Unsubscribe-Post headers (RFC 2369, RFC 8058; given to send#EmailTemplate as
             extraHeaders) and the bodyParameters plus unsubscribeUrl, partyId, contactListId, contactListName,
             organizationName and communicationEventId, and the Message-ID on the token, which an unsubscribe by Message-ID reads
-            (no ContactListCommStatus row is written, plans/Data-Model-Review.md 12 #47). ${unsubscribeUrl} and the other bodyParameters are expanded in a given body; a body without the
+            (no ContactListCommStatus row is written, plans/archive/Data-Model-Review.md 12 #47). ${unsubscribeUrl} and the other bodyParameters are expanded in a given body; a body without the
             link gets a short footer with it. A member whose send fails is logged and listed in failedPartyIdList, and the
             others are still sent.
         </description>

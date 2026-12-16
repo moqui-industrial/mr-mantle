@@ -338,7 +338,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="defaultFacilityId" type="id" enable-audit-log="true"><description>The facility of the organization a Sales
             order part ships from (a quote, a direct order, a copy, a recurring order) when it names none: reservation and the
             shipment's origin read it (impl-sales follow-up 5); empty leaves the part without one</description></field>
-        <!-- the selling organization's order switches, moved from PartyAcctgPreference (plans/Data-Model-Review.md R42) -->
+        <!-- the selling organization's order switches, moved from PartyAcctgPreference (plans/archive/Data-Model-Review.md R42) -->
         <field name="orderConfirmationOnPlace" type="text-indicator" enable-audit-log="true">
             <description>Y: store each placed sales order's confirmation PDF as OrderContent (OctOrderConfirmation) after the
                 placement commits, in a transaction of its own; a failure is logged and never fails the placement. N or empty:
@@ -380,7 +380,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- A Sales approval rule is an ApprovalPolicy of kind SapQuote (a quote's exception, decided before the quote is proposed) or
         SapOrder (the final approval of a sales order, decided when it is approved) with this extension of its bounded type (design §9
-        ApprovalPolicies; plans/Data-Model-Review.md M5): the amount type's threshold is the rule's fromAmount in its currencyUomId,
+        ApprovalPolicies; plans/archive/Data-Model-Review.md M5): the amount type's threshold is the rule's fromAmount in its currencyUomId,
         its approvers the members of approverUserGroupId (AprGroup), or with none every holder of the kind's permission on the
         organization's staff (AprPermission), and selfApprovalAllowed whether the quote's or order's authors may approve it. Every
         rule of an organization the order meets is required, in any order (sequenceNum 1, parallel). A change ends the row in

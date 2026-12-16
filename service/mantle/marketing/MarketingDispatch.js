@@ -724,7 +724,7 @@ function handOffRecipient(recipient, row, verdict) {
         consentOrganizationPartyId: row.organizationPartyId,
         consentContactMechId: recipient.contactMechId
     })
-    // no ContactListCommStatus row (plans/Data-Model-Review.md 12 #47): the delivery holds the list, the party, the address and,
+    // no ContactListCommStatus row (plans/archive/Data-Model-Review.md 12 #47): the delivery holds the list, the party, the address and,
     // once sent, the Message-ID an unsubscribe by message finds (create#UnsubscribeToken)
     call("update#" + RECIPIENT, {
         campaignRecipientId: recipient.campaignRecipientId,

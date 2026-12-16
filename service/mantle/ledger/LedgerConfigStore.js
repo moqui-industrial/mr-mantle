@@ -1,4 +1,4 @@
-// The one writer of a new row of the six posting match tables (plans/Data-Model-Review.md K2, R5; Accounting.md 2.3): under the
+// The one writer of a new row of the six posting match tables (plans/archive/Data-Model-Review.md K2, R5; Accounting.md 2.3): under the
 // organization's lock it finds the organization's row of the same dimensions (every one equal, an empty one equal to empty) and
 // refuses a second (MAPPING_EXISTS), or with keep answers the row there is. Every writer of a new row goes through it: the posting
 // defaults' store and clone (AccountingSetup.js), the chart template's copy (LedgerServices.init#PartyAccountingConfiguration),

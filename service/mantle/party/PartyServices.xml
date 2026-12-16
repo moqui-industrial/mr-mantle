@@ -1465,7 +1465,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="update" noun="PartyIdentification">
         <description>Change one of the party's identifications, named by its ID (a party may have more than one of a type,
-            plans/Data-Model-Review.md K2): the stored row's party must be the one given, and its party and type never
+            plans/archive/Data-Model-Review.md K2): the stored row's party must be the one given, and its party and type never
             change. Only the fields given are written.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>

@@ -538,7 +538,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="AssetIdentification" package="mantle.product.asset" cache="never">
         <description>An identifier of an asset, a row for each: a second tag of one type (a fleet number, a regulator's
-            number) is another row (plans/Data-Model-Review.md K2, 12 #1). The maintenance import keeps one source key
+            number) is another row (plans/archive/Data-Model-Review.md K2, 12 #1). The maintenance import keeps one source key
             (AitMntSourceKey) per asset itself.</description>
         <field name="assetIdentificationId" type="id" is-pk="true"
                 default="ec.entity.sequencedIdPrimary('mantle.product.asset.AssetIdentification')"/>

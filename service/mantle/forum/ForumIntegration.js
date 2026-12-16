@@ -392,7 +392,7 @@
             (row) => row.enabled === 'Y' && !!row.targetId,
         )
         // a row of the store and product not ended: the key is dated, so a find-one by the two found no row or failed on
-        // several (plans/Data-Model-Review.md, fault B3)
+        // several (plans/archive/Data-Model-Review.md, fault B3)
         return (
             !!mount &&
             rows('mantle.product.store.ProductStoreProduct', {

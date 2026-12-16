@@ -1,4 +1,4 @@
-// An organization's dated switches (plans/Data-Model-Review.md M4, R42; OrganizationPolicies.js): a save publishes a successor from
+// An organization's dated switches (plans/archive/Data-Model-Review.md M4, R42; OrganizationPolicies.js): a save publishes a successor from
 // now that keeps each switch it is not given and its own reason, a reader takes the row in effect now (the one before for an earlier
 // date), a page read before a change is refused, an organization without a row of its own takes its nearest parent's and its first
 // save starts from it; the order switches of SalesPolicy and the kit cost of the operation policy are inherited where an

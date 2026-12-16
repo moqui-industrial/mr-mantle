@@ -247,7 +247,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.ledger.account.GlAccount"/>
     </entity>
 
-    <!-- GlAccountTypePartyDefault is retired (plans/Data-Model-Review.md R25, fault B2): the posting defaults screen wrote it
+    <!-- GlAccountTypePartyDefault is retired (plans/archive/Data-Model-Review.md R25, fault B2): the posting defaults screen wrote it
         and no posting read it, so an account set there had no effect. A Java database's table is left as it is, unused.
     <entity entity-name="GlAccountTypePartyDefault" package="mantle.ledger.config" use="configuration">
         <field name="organizationPartyId" type="id" is-pk="true"/>
@@ -276,7 +276,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.ledger.account.GlAccount"/>
     </entity>
 
-    <!-- The match tables of posting (plans/Data-Model-Review.md K2, R5): InvoiceTypeTransType, ItemTypeGlAccount,
+    <!-- The match tables of posting (plans/archive/Data-Model-Review.md K2, R5): InvoiceTypeTransType, ItemTypeGlAccount,
         PaymentInstrumentGlAccount, PaymentTypeGlAccount, TaxAuthorityGlAccount and VarianceReasonGlAccount have an id of their
         own and their dimensions as fields, so a dimension can be added without a key change. E (either) is the stored "any" of
         the Y/N and direction flags. The one store (AccountingSetup.js storeMapping) keeps one row per combination; a lookup
@@ -527,7 +527,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-<!-- An organization's dated accounting and document switches (plans/Data-Model-Review.md M4, R42; Accounting.md 3.4): the switches
+<!-- An organization's dated accounting and document switches (plans/archive/Data-Model-Review.md M4, R42; Accounting.md 3.4): the switches
     the port added beside PartyAcctgPreference's Java fields, in the one form of a dated policy (a sequenced id, the organization,
     fromDate and thruDate, the reason on the row that starts and who started it). A change publishes a successor from now and
     ends the row it replaces there, keeping each switch it is not given (mantle.ledger.SetupServices.store#Preferences through

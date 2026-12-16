@@ -127,7 +127,7 @@ along with this software (see the LICENSE.md file). If not, see
     policy written by mantle.facility.WarehousePolicyServices.store#CountSchedule. A count of these services has a count
     mode; PhysicalInventory rows without one are Mantle's immediate postings (record#PhysicalInventoryQuantity, scrap),
     which the count services never list. The count's fields are its InventoryCount, an extension keyed by the
-    PhysicalInventory (plans/Data-Model-Review.md K5, 12 #3): a row exactly for each count, none for an immediate posting;
+    PhysicalInventory (plans/archive/Data-Model-Review.md K5, 12 #3): a row exactly for each count, none for an immediate posting;
     PhysicalInventoryAndCount reads the two as one. -->
     <entity entity-name="InventoryCount" package="mantle.product.asset" cache="never">
         <description>A count's own fields, an extension of its PhysicalInventory (K5). It has no organization of its own: outside

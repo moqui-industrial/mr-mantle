@@ -1,8 +1,8 @@
-// The M2 promise (plans/Data-Model-Review.md §9 row 6): a client sees the same messages before and after the audience
+// The M2 promise (plans/archive/Data-Model-Review.md §9 row 6): a client sees the same messages before and after the audience
 // backfill. Events of each kind, a case's and a project's and neither's, carry the audience Mantle's writers give them; what a
 // customer or client is shown is what the readers show, the events of audience RecExternal. Then, in a transaction that is
 // rolled back, their audience is cleared as on a database from before M2 (a status update's client flag in its old column),
-// plans/data-model-review/import/audience-backfill.sql is applied, and what is shown is read again and compared. The review
+// crates/moqui-host/tests/fixtures/import/audience-backfill.sql is applied, and what is shown is read again and compared. The review
 // codes it writes are the documented set (Request.md "The audience on existing events").
 // Run: ./moq test mr-mantle --spec AudienceBackfill
 const P = "AB_"
@@ -112,7 +112,7 @@ function shown() {
 function backfill() {
     // the framework checkout the runtime is in (a test run's runtime may be a copy under its runtime/tmp)
     const checkout = String(ec.factory.getRuntimePath()).replace(/\/runtime(\/.*)?$/, "")
-    const location = "file:" + checkout + "/plans/data-model-review/import/audience-backfill.sql"
+    const location = "file:" + checkout + "/crates/moqui-host/tests/fixtures/import/audience-backfill.sql"
     const statements = String(ec.resource.getLocationText(location))
         .split(/;\s*\n/)
         .map(text => text.trim())

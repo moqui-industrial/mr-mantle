@@ -423,7 +423,7 @@ feature("a message refused before it is sent is a failed delivery with the reaso
     }
 })
 
-// plans/Data-Model-Review.md M7: an attempt's identity is committed before the hand-off (the claim: the delivery sending under a
+// plans/archive/Data-Model-Review.md M7: an attempt's identity is committed before the hand-off (the claim: the delivery sending under a
 // lease, the attempt's row pending with its key, which goes out in the message's X-Mantle-Delivery header). A worker that stops
 // before the answer is recorded leaves a delivery sending past its lease, which run#Deliveries settles by the stored message of
 // the key: sent with its Message-ID, never sent again; a message whose acceptance is unknown, uncertain for review; no message at

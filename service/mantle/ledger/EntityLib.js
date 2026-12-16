@@ -34,7 +34,7 @@ const active = (row, date = ec.user.nowTimestamp) =>
 const startOf = row => ms(row.fromDate) ?? 0
 const rowInEffect = (candidates, date = ec.user.nowTimestamp, rank = () => 0) =>
     candidates.filter(row => active(row, date)).sort((a, b) => rank(b) - rank(a) || startOf(b) - startOf(a))[0] || null
-// The end of a dated row (M4, plans/Data-Model-Review.md): its thruDate, with the end's reason on that field's audit row
+// The end of a dated row (M4, plans/archive/Data-Model-Review.md): its thruDate, with the end's reason on that field's audit row
 // (thruDate_changeReason). The row keeps the changeReason it started with; key is its primary key.
 function endRow(entity, key, thruDate, reason) {
     const why = reason == null || String(reason).trim() === "" ? null : String(reason)

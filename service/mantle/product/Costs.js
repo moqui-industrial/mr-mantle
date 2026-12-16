@@ -377,7 +377,7 @@ function print(p, approvedHeader = null, canonical = false) {
             "</p></body></html>"
     }
 }
-// ===== approval (plans/Data-Model-Review.md M5, R43: kind AakStandardCost of the one approval model) =====
+// ===== approval (plans/archive/Data-Model-Review.md M5, R43: kind AakStandardCost of the one approval model) =====
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
 const KIND = "AakStandardCost"
 // Whoever writes a draft estimate (its header or a component) is its contributor (ApprovalContributor): none of them approves

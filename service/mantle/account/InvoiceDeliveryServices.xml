@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md. -->
-<!-- An invoice's delivery through the outbound ledger (plans/Data-Model-Review.md M7, Invoice delivery; Accounting.md, "Invoice
+<!-- An invoice's delivery through the outbound ledger (plans/archive/Data-Model-Review.md M7, Invoice delivery; Accounting.md, "Invoice
     delivery"; service/mantle/account/InvoiceDelivery.js): the ledger's two sources' builds (send#Invoice's message as issued, a
     store's finalized notice), the attempts after a send commits, each destination's outcome for the invoice's screens, and the
     link of a sent message to its invoice. Internal but find#InvoiceDeliveries, which reads with the invoice's own authority. -->

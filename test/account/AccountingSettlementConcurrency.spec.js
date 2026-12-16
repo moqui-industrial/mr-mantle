@@ -206,7 +206,7 @@ feature("Mantle apply#InvoicePayment and a reviewed settlement compete safely fo
     }
 })
 // two reviews confirmed at once under one client key: the key is unique on the review (PAYMENT_REVIEW_OPKEY_UQ), so one
-// applies and the other is refused; before, each passed its count of "a key another review used" (plans/Data-Model-Review.md,
+// applies and the other is refused; before, each passed its count of "a key another review used" (plans/archive/Data-Model-Review.md,
 // fault T3)
 feature("two different reviews confirmed at once under one operation key apply once", {
     when() {

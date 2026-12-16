@@ -128,7 +128,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="BUDGET_ITEM_DETAIL_ORG"><index-field name="organizationPartyId"/><index-field name="budgetId"/></index>
     </entity>
 
-    <!-- A budget's approval is the one approval model's (plans/Data-Model-Review.md M5, R14; entity/approval/ApprovalEntities.xml):
+    <!-- A budget's approval is the one approval model's (plans/archive/Data-Model-Review.md M5, R14; entity/approval/ApprovalEntities.xml):
         kind AakBudget, an Approval of the Budget with its decisions, in place of BudgetReview. Its revision is the budget's and
         its items' and details' last change; whoever wrote the draft (its creator and every editor of its header, items and
         details) is an ApprovalContributor and does not approve it unless the organization's allowAccountingSelfApproval says

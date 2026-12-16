@@ -3167,7 +3167,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="send" noun="InvoiceStoreEmail" authenticate="anonymous-view">
         <description>
             Queue an email for Finalized receivable invoices, one delivery of the outbound ledger for each store email of the
-            type and each address (plans/Data-Model-Review.md M7: the MdsrcInvoiceStoreEmail source), in the caller's
+            type and each address (plans/archive/Data-Model-Review.md M7: the MdsrcInvoiceStoreEmail source), in the caller's
             transaction; the deliveries are attempted once it commits (attempt#InvoiceDeliveries) and the ledger's job tries
             what a missed run left. By default to all EmailBilling email addresses, if alsoPrimaryEmails true also the
             EmailPrimary addresses. A finalized invoice with one delivery queued becomes Sent (setFinalizedInvoiceSent).
@@ -4295,7 +4295,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Send a customer invoice by email, as send#InvoiceStoreEmail does for a store's: a draft is finalized
             first (change#InvoiceState); its print (get#InvoiceOutput) is frozen as an immutable PDF RecordContent, with
             copies of the supporting files the sender reviewed (by their versions); each recipient (toAddresses, else the
-            customer's billing addresses) is queued one delivery of the outbound ledger (plans/Data-Model-Review.md M7: the
+            customer's billing addresses) is queued one delivery of the outbound ledger (plans/archive/Data-Model-Review.md M7: the
             MdsrcInvoice source, emailTemplateId, MANTLE_INVOICE_EMAIL by default) in this transaction, with the issued
             version and the operation's result, so a rollback leaves nothing to send; a finalized invoice with one destination
             queued becomes Sent. The deliveries are attempted once this commits (attempt#InvoiceDeliveries), and the ledger's

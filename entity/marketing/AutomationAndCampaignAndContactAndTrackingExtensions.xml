@@ -155,7 +155,7 @@ along with this software (see the LICENSE.md file). If not, see
     </extend-entity>
 
     <!-- A campaign's derived summaries (design §11 CampaignPerformance; the reporting job, §15.3), a companion keyed by the campaign
-        (plans/Data-Model-Review.md D4, K5): sentCount (the transport-accepted promotional recipient executions of its sends,
+        (plans/archive/Data-Model-Review.md D4, K5): sentCount (the transport-accepted promotional recipient executions of its sends,
         never a test or a transactional receipt) and qualifiedLeadCount (its leads Sales qualified, each once; not the legacy
         id-typed convertedLeads), with the time they were computed. Rebuildable: the aggregation recomputes them whole, and a
         refresh never changes the campaign row (its edit stamp, cache or approval evidence). No row: never computed. The legacy

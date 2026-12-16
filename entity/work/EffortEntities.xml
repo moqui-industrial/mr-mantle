@@ -1021,7 +1021,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <!-- An organization's Projects settings (plans/Data-Model-Review.md M4, #29, fault B7), once JSON objects in the 255
+    <!-- An organization's Projects settings (plans/archive/Data-Model-Review.md M4, #29, fault B7), once JSON objects in the 255
         characters of eight PartySettings: a dated policy row, each setting a typed column (ProjectPolicy.js maps the
         settings' names and keys, ProjWorkItemTypes to ProjPublicForm, to the columns). A change ends the row in effect and
         starts the next with the earlier values of the other settings. The comma lists are read whole. -->
@@ -1094,7 +1094,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     </entity>
 
-    <!-- A project's settings that are lists or name a record (plans/Data-Model-Review.md M4, #29). ProjectPolicy is an
+    <!-- A project's settings that are lists or name a record (plans/archive/Data-Model-Review.md M4, #29). ProjectPolicy is an
         organization's and dated; these are one project's as it is now, so they are an extension of its WorkEffort (K5). -->
     <entity entity-name="ProjectProfile" package="mantle.work.effort" cache="never">
         <description>What a project has on, offers and uses: its modules, the work item and request types it offers, its intake
@@ -1263,8 +1263,8 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <!-- The approvals of work's forms are the one approval model's (mantle.approval, plans/Data-Model-Review.md M5, R35;
-        plans/data-model-review/Work.md 3): a milestone's gate (WakMilestone on the milestone), a maintenance procedure
+    <!-- The approvals of work's forms are the one approval model's (mantle.approval, plans/archive/Data-Model-Review.md M5, R35;
+        plans/archive/data-model-review/Work.md 3): a milestone's gate (WakMilestone on the milestone), a maintenance procedure
         (WakProcedure on its template root), a method release (WakRoutingRelease on a routing, WakBomRelease on a BOM) and an
         allocation (WakAllocation). Their hook is mantle.work.WorkApprovalServices.answer#ApprovalKind (WorkApprovals.js). -->
     <entity entity-name="MilestoneApprovalFact" package="mantle.work.effort" cache="never">
@@ -1470,7 +1470,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" title="WorkProcessPolicy" related="moqui.basic.Enumeration" short-alias="policy">
             <key-map field-name="processPolicyEnumId" related="enumId"/></relationship>
-        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/Data-Model-Review.md, fault T4) -->
+        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/archive/Data-Model-Review.md, fault T4) -->
         <index name="WE_PROC_POL_OPKEY_UQ" unique="true"><index-field name="operationKey"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Work Process Policy" enumTypeId="WorkProcessPolicy"/>
@@ -1572,7 +1572,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.work.measurement.Measurement" short-alias="measurement"/>
         <index name="WE_CHECK_STEP"><index-field name="workEffortId"/></index>
         <index name="WE_CHECK_ROOT"><index-field name="rootWorkEffortId"/></index>
-        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/Data-Model-Review.md, fault T4) -->
+        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/archive/Data-Model-Review.md, fault T4) -->
         <index name="WE_CHECK_OPKEY_UQ" unique="true"><index-field name="operationKey"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Work Check Outcome" enumTypeId="WorkCheckOutcome"/>
@@ -1648,7 +1648,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Root" related="mantle.work.effort.WorkEffort" short-alias="root">
             <key-map field-name="rootWorkEffortId" related="workEffortId"/></relationship>
         <index name="WE_AMEND_ROOT"><index-field name="rootWorkEffortId"/></index>
-        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/Data-Model-Review.md, fault T4) -->
+        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/archive/Data-Model-Review.md, fault T4) -->
         <index name="WE_AMEND_OPKEY_UQ" unique="true"><index-field name="operationKey"/></index>
     </entity>
 </entities>

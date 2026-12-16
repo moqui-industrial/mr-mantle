@@ -36,7 +36,7 @@ const salesSettings = () => ec.resource.script("component://mr-mantle/service/ma
 const {find, one, rows, denied, call, ms} = lib
 
 const ORDER = "mantle.order.OrderHeader"
-// a base's recurrence (Mantle's extension of the order, plans/Data-Model-Review.md K5), and the base read with it
+// a base's recurrence (Mantle's extension of the order, plans/archive/Data-Model-Review.md K5), and the base read with it
 const RECURRENCE = "mantle.order.OrderRecurrence"
 const BASE = "mantle.order.OrderHeaderAndRecurrence"
 const recurrenceFields = [

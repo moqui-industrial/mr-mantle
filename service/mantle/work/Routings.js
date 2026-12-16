@@ -33,7 +33,7 @@ const names = ["workEffortName", "description"],
         "methodRemoved"
     ]
 // Who wrote a routing's draft (its header, operations, resources, predecessors): an ApprovalContributor of the routing, who does
-// not release what they wrote since its last release (WakRoutingRelease; plans/Data-Model-Review.md M5).
+// not release what they wrote since its last release (WakRoutingRelease; plans/archive/Data-Model-Review.md M5).
 const author = id => ec.resource.script("component://mr-mantle/service/mantle/work/WorkApprovals.js").contribute(W, id)
 function get(id, need = "read") {
     const r = one(W, {workEffortId: id})

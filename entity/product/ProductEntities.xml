@@ -584,7 +584,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductIdentification" package="mantle.product">
-        <description>A product's identifiers, one row each (plans/Data-Model-Review.md K2, 12 #1; the legacy
+        <description>A product's identifiers, one row each (plans/archive/Data-Model-Review.md K2, 12 #1; the legacy
             ProductOtherIdentification merged in, as one identifier per type was too narrow). The product's own identifier of a
             type is its row with isOther empty, at most one per type and never scoped (a check in store#ProductIdentifier, the
             PRODUCT_ID_TYPE index). Every other row has isOther Y: a store's or a market segment's code, a parent product's, a

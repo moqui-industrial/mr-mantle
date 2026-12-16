@@ -1,5 +1,5 @@
 // The REST reads of a master definition (masterName default) answer with their details: a detail whose relationship was
-// retired, or replaced by a later one of the same name, fails the whole read (plans/Data-Model-Review.md R2: the payment
+// retired, or replaced by a later one of the same name, fails the whole read (plans/archive/Data-Model-Review.md R2: the payment
 // method master named the retired BitcoinWallet, GiftCard and PayPalAccount; a return item's receipts were replaced by its
 // source receipt). The entity lint checks every master's details (master-detail-relationship).
 const returnId = "MSTR_SPEC_RETURN"

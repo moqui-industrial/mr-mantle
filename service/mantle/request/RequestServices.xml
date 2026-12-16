@@ -63,7 +63,7 @@ along with this software (see the LICENSE.md file). If not, see
                     in-map="{requestId:requestId, partyId:assignToPartyId, roleTypeId:'Assignee', fromDate:ec.user.nowTimestamp}"/></if>
             <if condition="customerPartyId"><service-call name="create#mantle.request.RequestParty"
                     in-map="{requestId:requestId, partyId:customerPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/></if>
-            <!-- the client is a Customer too: one row when it is the customer (plans/Data-Model-Review.md, fault B5) -->
+            <!-- the client is a Customer too: one row when it is the customer (plans/archive/Data-Model-Review.md, fault B5) -->
             <if condition="clientPartyId &amp;&amp; clientPartyId != customerPartyId"><service-call name="create#mantle.request.RequestParty"
                     in-map="{requestId:requestId, partyId:clientPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/></if>
             <if condition="createOperation"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
@@ -1406,7 +1406,7 @@ along with this software (see the LICENSE.md file). If not, see
             try {
                 const message = ec.entity.find('moqui.basic.email.EmailMessage').condition('emailMessageId', emailMessageId).one()
                 if (message == null) { ec.message.addError(`Email message ${emailMessageId} not found`); return }
-                // the reporter in effect now, not any that ever was (plans/Data-Model-Review.md, fault S7)
+                // the reporter in effect now, not any that ever was (plans/archive/Data-Model-Review.md, fault S7)
                 const sender = Array.from(ec.entity.find('mantle.request.RequestParty').condition('requestId', requestId).condition('roleTypeId', 'Reporter')
                     .conditionDate('fromDate', 'thruDate', null).orderBy('-fromDate').limit(1).list())[0] || null
                 step('link', () => {

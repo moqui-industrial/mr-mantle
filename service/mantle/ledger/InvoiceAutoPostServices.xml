@@ -664,7 +664,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- a product's mapping, else one of its categories': only a row of the item type's account type, so an inventory or
                 cost mapping never answers a sales line, and of the organization before its parents (the type is in the key;
-                plans/Data-Model-Review.md, fault B1) -->
+                plans/archive/Data-Model-Review.md, fault B1) -->
             <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
                 <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>
             <set field="productItemTypes" from="productItemTypeEgms.map((egm) =&gt; egm.enumId)"/>

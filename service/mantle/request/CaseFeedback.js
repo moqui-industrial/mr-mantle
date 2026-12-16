@@ -457,7 +457,7 @@ const encode = value =>
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
-// The invitation's email through the outbound ledger (plans/Data-Model-Review.md M7, 12 #41): one delivery a send (its event key
+// The invitation's email through the outbound ledger (plans/archive/Data-Model-Review.md M7, 12 #41): one delivery a send (its event key
 // the invitation and its send number: the first, then each reminder), queued in the job's transaction with the invitation's own
 // schedule and attempted once it commits; the ledger tries it again and keeps its outcome. The invitation keeps what is its own:
 // the schedule, the reminders and the response.

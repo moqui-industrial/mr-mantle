@@ -295,7 +295,7 @@ spec({
             changeReason: "Staged line"
         })
         if (staged.error) throw new Error("Policy failed: " + staged.error)
-        // the self-approval line's supervisors approve their own (plans/Data-Model-Review.md S3)
+        // the self-approval line's supervisors approve their own (plans/archive/Data-Model-Review.md S3)
         const self = run("po5_admin", P + "store#ProductionPolicy", {
             facilityId: selfLine,
             allowSelfApproval: "Y",
@@ -416,7 +416,7 @@ feature("a short draft waits for a supervisor's staged release, and the short li
     }
 })
 
-// a staged release on the one approval model (kind WakStagedRelease; plans/Data-Model-Review.md M5, R40, S3, R14): a supervisor's
+// a staged release on the one approval model (kind WakStagedRelease; plans/archive/Data-Model-Review.md M5, R40, S3, R14): a supervisor's
 // approval with no request waiting names who asked, and their own is refused unless the policy allows it; the release checks
 // again that it holds: a change of the draft, or a rule added since asking for two approvers, sends it back to SHORTAGE
 feature("a staged release names who asked, refuses the supervisor's own, and holds at the release only while still met", {

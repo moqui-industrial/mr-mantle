@@ -197,7 +197,7 @@ spec({
         user("PPQ_METHOD", ["METHOD_VIEW", "METHOD_EDIT", "METHOD_APPROVE", "METHOD_RESOURCES"])
         user("PPQ_PLANNER", ["PRODUCTION_PLAN", "PRODUCTION_VIEW", "METHOD_VIEW"])
         user("PPQ_SUPER", ["PRODUCTION_SUPERVISE", "PRODUCTION_VIEW", "PRODUCTION_OPERATE"])
-        // another supervisor, who approves what the first reported (plans/Data-Model-Review.md, fault S3)
+        // another supervisor, who approves what the first reported (plans/archive/Data-Model-Review.md, fault S3)
         user("PPQ_SUPER2", ["PRODUCTION_SUPERVISE", "PRODUCTION_VIEW", "PRODUCTION_OPERATE"])
         user("PPQ_OPERATOR", ["PRODUCTION_OPERATE", "PRODUCTION_VIEW", "STOCK_ISSUE"])
         user("PPQ_NOSTOCK", ["PRODUCTION_OPERATE", "PRODUCTION_VIEW"])
@@ -706,7 +706,7 @@ feature("a loss above its reason's threshold waits for a supervisor, who approve
             reason: "Recount"
         })
         // a supervisor's own loss above the threshold waits for another supervisor: the policy's allowSelfApproval is N by
-        // default (plans/Data-Model-Review.md, fault S3)
+        // default (plans/archive/Data-Model-Review.md, fault S3)
         const supervisor = loss("ppq_super", r.workEffortId, {
             lossTypeEnumId: "PltOutputScrap",
             quantity: 2,
@@ -774,7 +774,7 @@ feature("a loss above its reason's threshold waits for a supervisor, who approve
 })
 
 // with the policy's allowSelfApproval Y a supervisor's own loss above the threshold is approved as it is recorded
-// (plans/Data-Model-Review.md, fault S3)
+// (plans/archive/Data-Model-Review.md, fault S3)
 feature("with allowSelfApproval Y a supervisor's own loss above the threshold is approved as it is recorded", {
     when() {
         const r = runningRun(10)

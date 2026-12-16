@@ -1,4 +1,4 @@
-// The Marketing lifecycles that are status items (mr-moqui plans/Data-Model-Review.md #31, Q9): an audience import, a
+// The Marketing lifecycles that are status items (mr-moqui plans/archive/Data-Model-Review.md #31, Q9): an audience import, a
 // subscription request, an automation's source event and a lead capture each have a statusId of their own status type with its
 // Default flow, so an update through the entity service moves only along a transition of the flow (the engine's status check), and
 // every status of the types is reached or left by a transition, but a status a row is only made in. A lead capture written

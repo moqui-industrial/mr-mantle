@@ -146,7 +146,7 @@ feature("a Work group project stays out of a non-member's list; General and All 
 
 feature("a project's settings: its own rows, else its organization's Projects app setting", {
     when() {
-        // the organization's settings, typed columns of its ProjectPolicy (plans/Data-Model-Review.md, fault B7): a change of
+        // the organization's settings, typed columns of its ProjectPolicy (plans/archive/Data-Model-Review.md, fault B7): a change of
         // one ends the row in effect and keeps the others' values in the next; an unknown key is refused
         const POLICY = "mantle.work.ProjectPolicyServices."
         call(`${POLICY}store#ProjectSetting`, { organizationPartyId: "PFV_ORG", settingTypeId: "ProjConventions", setting: { keywordComplete: "N" } })

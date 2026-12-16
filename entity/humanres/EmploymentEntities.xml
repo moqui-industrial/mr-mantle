@@ -374,7 +374,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="EmploymentChangePay" package="mantle.humanres.employment" cache="never">
-        <description>A pay change's new salary (P23), an extension of its EmploymentChange (plans/Data-Model-Review.md K5, 12 #8):
+        <description>A pay change's new salary (P23), an extension of its EmploymentChange (plans/archive/Data-Model-Review.md K5, 12 #8):
             a row for each change of kind EckPayChange, written in its transaction. Its read rule is its own, narrower than the
             change's: a payroll reader of the employer (PAYROLL_VIEW) and the approver of its step alone (Employment.js
             findEmploymentChanges, the PakPayChange revision of PeopleApprovalKinds.js). It has no organization of its own:

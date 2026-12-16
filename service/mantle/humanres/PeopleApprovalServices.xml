@@ -12,7 +12,7 @@ You should have received a copy of the CC0 Public Domain Dedication
 along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
-<!-- People's approval rules, routes and decisions over the one approval model (mantle.approval, plans/Data-Model-Review.md M5;
+<!-- People's approval rules, routes and decisions over the one approval model (mantle.approval, plans/archive/Data-Model-Review.md M5;
     IronStone People design §12 ApprovalPolicies, §13 Approvals, PE-15; impl-people P5; Approvals.js over
     mantle/approval/Approvals.js): an employer's dated ApprovalPolicy rows of People's kinds (find#Policies, store#Policy), the
     route of a request explained (resolve#Approvers: employee override, then the department's rule, then the employer's, then the

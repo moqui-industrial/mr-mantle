@@ -245,8 +245,8 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <!-- Evidence retention (R38) and the verification of imported evidence (R43): plans/Data-Model-Review.md M1,
-        plans/data-model-review/Party.md "The content hash"; service/mantle/record/Evidence.js -->
+    <!-- Evidence retention (R38) and the verification of imported evidence (R43): plans/archive/Data-Model-Review.md M1,
+        plans/archive/data-model-review/Party.md "The content hash"; service/mantle/record/Evidence.js -->
     <entity entity-name="EvidenceRetention" package="mantle.record" cache="never">
         <description>How many years an organization keeps a kind of evidence, in the one form of a dated policy (M4). A
             protected use made while a row is in effect is retained until its start plus retainYears; with no row in effect

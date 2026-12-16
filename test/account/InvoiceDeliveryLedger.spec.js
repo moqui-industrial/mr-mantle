@@ -1,4 +1,4 @@
-// An invoice's delivery through the outbound ledger (plans/Data-Model-Review.md M7, Invoice delivery; §9 row 7; Accounting.md,
+// An invoice's delivery through the outbound ledger (plans/archive/Data-Model-Review.md M7, Invoice delivery; §9 row 7; Accounting.md,
 // "Invoice delivery"; service/mantle/account/InvoiceDelivery.js): send#Invoice commits the issued version, the operation's
 // result and one delivery per valid destination together, and nothing goes out before the commit; a rollback leaves nothing to
 // send; a finalized invoice is Sent once one destination is queued; committed work the dispatch did not send is sent by the

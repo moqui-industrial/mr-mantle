@@ -1011,7 +1011,7 @@ feature(
                 mapping: { glAccountId: "NO_FIN_ACCOUNT" },
                 changeReason: "Bad mapping",
             })
-            // the party defaults are retired: no posting read them (plans/Data-Model-Review.md R25, fault B2)
+            // the party defaults are retired: no posting read them (plans/archive/Data-Model-Review.md R25, fault B2)
             const kinds = native("SetupServices.get#PostingDefaults", {
                 organizationPartyId: org,
             }).mappingKindOptions
@@ -1095,7 +1095,7 @@ feature(
         },
     },
 )
-// The match tables have an id of their own (plans/Data-Model-Review.md K2): store#PostingDefault finds a row by its dimensions,
+// The match tables have an id of their own (plans/archive/Data-Model-Review.md K2): store#PostingDefault finds a row by its dimensions,
 // so a save edits the one row of a combination, and the chart template's copy and a clone make rows of their own ids
 feature(
     "a match table keeps one row per combination, and a template copy and a clone give new ids",

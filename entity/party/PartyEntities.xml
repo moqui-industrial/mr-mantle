@@ -256,7 +256,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="attemptCount" type="number-integer"><description>The sends that could not be queued (no site for the link),
             tried again by the job; the mail's own attempts are its MessageDelivery's (recordId the invitation)</description></field>
         <field name="emailMessageId" type="id"><description>Not written since the mail is a delivery of the outbound ledger
-            (plans/Data-Model-Review.md M7, 12 #41): the attempt keeps its stored message</description></field>
+            (plans/archive/Data-Model-Review.md M7, 12 #41): the attempt keeps its stored message</description></field>
         <field name="lastError" type="text-medium"/>
         <field name="formResponseId" type="id"/>
         <field name="responseDate" type="date-time"/>
@@ -493,7 +493,7 @@ along with this software (see the LICENSE.md file). If not, see
       account, which needs no marketing consent.</description></field>
     <field name="consentJson" type="text-very-long"><description>The consent snapshot taken before the hand-off.</description></field>
     <field name="stateEnumId" type="id"/>
-    <!-- the retried row's field set (plans/Data-Model-Review.md M7, Q8) -->
+    <!-- the retried row's field set (plans/archive/Data-Model-Review.md M7, Q8) -->
     <field name="attemptCount" type="number-integer"/>
     <field name="nextAttemptDate" type="date-time"/>
     <field name="lastAttemptDate" type="date-time"/>
@@ -1305,7 +1305,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="PartyIdentification" package="mantle.party">
         <description>An identifier of a party, a row for each: a renewed document, or a second identifier of a type, is another
-            row (plans/Data-Model-Review.md K2, 12 #1). A reader of "the" identifier of a type takes the open or latest
+            row (plans/archive/Data-Model-Review.md K2, 12 #1). A reader of "the" identifier of a type takes the open or latest
             expiring one (PARTY_ID_TYPE, ordered by -expireDate). The party is changed only by the party merge.</description>
         <field name="partyIdentificationId" type="id" is-pk="true"
                 default="ec.entity.sequencedIdPrimary('mantle.party.PartyIdentification')"/>
@@ -1780,7 +1780,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <roles roleTypeId="OrgInternal"/></mantle.party.PartySettingType>
 
             <!-- The Projects app settings of an organization are a ProjectPolicy (work/EffortEntities.xml), no longer eight
-                PartySettings of JSON (plans/Data-Model-Review.md, fault B7) -->
+                PartySettings of JSON (plans/archive/Data-Model-Review.md, fault B7) -->
         </seed-data>
     </entity>
 

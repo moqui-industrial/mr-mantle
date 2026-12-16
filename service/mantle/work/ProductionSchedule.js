@@ -14,7 +14,7 @@
 //   another run then, and no operator on the run with the operation's skills.
 // An override changes no capacity: it is recorded on the change. A scheduler without the authority asks for it (request): the
 // change waits (SchRequested), its approval is asked of the one model (kind WakScheduleChange on the change, ProductionApprovals.js;
-// plans/Data-Model-Review.md M5) and the supervisors get ProductionScheduleOverride from it; a supervisor applies it (approve)
+// plans/archive/Data-Model-Review.md M5) and the supervisors get ProductionScheduleOverride from it; a supervisor applies it (approve)
 // after the same rechecks once its approval is complete, or refuses it. The requester never decides it, and a supervisor's own
 // override applied at once is their own approval, both unless the production policy allows self-approval (S3). Each applied change notifies the run's people (ProductionScheduleChange). Writes take an operation
 // key (CX-POSTING), and a retry answers the first result.
@@ -546,7 +546,7 @@ function apply(p) {
         if (!canOverride()) denied("OVERRIDE_NOT_PERMITTED", "PRODUCTION_SUPERVISE is required to override a conflict")
         if (blank(p.reason)) denied("REASON_REQUIRED", "Give the reason for the override")
         // a supervisor's own override is asked for and another supervisor applies it, unless the policy allows it
-        // (plans/Data-Model-Review.md, fault S3)
+        // (plans/archive/Data-Model-Review.md, fault S3)
         if (!productionPolicy().selfApprovalAllowed(run.ownerPartyId, run.facilityId))
             denied("SELF_APPROVAL_DENIED", "Ask for the override; another supervisor applies it")
     }

@@ -1,6 +1,6 @@
 // A product's account mapping (ProductGlAccount, ProductCategoryGlAccount) answers an invoice line only with a row of the
 // type of the account its item type posts to: a category's inventory mapping never takes a sales line's revenue, and a
-// product's own revenue mapping comes before its category's (plans/Data-Model-Review.md, fault B1). The type is in the
+// product's own revenue mapping comes before its category's (plans/archive/Data-Model-Review.md, fault B1). The type is in the
 // key of both entities; get#InvoiceItemGlAccount once took the first row of any type. Spec-local organization, product
 // and category. Run: ./moq test mr-mantle --spec ProductAccountMapping
 const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")

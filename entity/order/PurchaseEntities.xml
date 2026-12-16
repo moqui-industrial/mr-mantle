@@ -45,7 +45,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="SERVACCEPT_ITEM"><index-field name="orderId"/><index-field name="orderItemSeqId"/></index>
     </entity>
 
-<!-- Purchase approvals over the one approval model (mantle.approval, entity/approval/ApprovalEntities.xml; plans/Data-Model-Review.md
+<!-- Purchase approvals over the one approval model (mantle.approval, entity/approval/ApprovalEntities.xml; plans/archive/Data-Model-Review.md
     M5; design-purchasing ApprovalPolicies, Approvals; impl-purchasing P4, §2): five kinds, each an Enumeration of type ApprovalKind
     and an ApprovalKind row: a purchase order (PasOrder), a purchase agreement (PasAgreement), a purchase request (PasRequest), an
     award of an RFQ's quotes (PasAward, on the RFQ) and a supplier (PasSupplier, on its SupplierProfile row in effect). Each kind's

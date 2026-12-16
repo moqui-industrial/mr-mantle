@@ -5,7 +5,7 @@
 // audit-logged key fields (the kind, the consent, the order revision it binds, the commercial fields, and each line's action,
 // product, quantity, unit, ship date, proposed price and status), so a decision made before a change no longer counts. Its
 // approval is the one approval model's (mantle.approval, kind OakOrderChange on the Request: asked when it is saved, decided
-// here, held at apply; plans/Data-Model-Review.md M5), with what a decision saw in OrderChangeApprovalFact, and who filed or
+// here, held at apply; plans/archive/Data-Model-Review.md M5), with what a decision saw in OrderChangeApprovalFact, and who filed or
 // re-saved it are its ApprovalContributor rows. Cancel and substitute are applied here under ORDER_CHANGE_APPROVE and ORDER_CHANGE_APPLY;
 // the commercial kinds are filed and decided under SALES_APPROVE and applied by the order's owner under SALES_ORDER_CHANGE
 // (impl-sales P14: SalesOrderChanges.js, called here for those kinds, with Sales' filers and readers beside these). Apply

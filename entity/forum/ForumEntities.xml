@@ -459,7 +459,7 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <!-- A member's forum settings of one scope (the site, _SITE_; a category; a topic), two groups on one row
-    (plans/data-model-review/Marketing-Public.md §2, decision R11): what the member watches (watchLevel) and how they get email
+    (plans/archive/data-model-review/Marketing-Public.md §2, decision R11): what the member watches (watchLevel) and how they get email
     (emailMode, with digestPeriod and includeOwn). Each group is empty until the member sets it and is resolved on its own, topic to
     category to site, an empty group inheriting (DeliveryWorker.js effective; defaults Normal and Notifications); saving or clearing
     one group never touches the other, and a row with both empty inherits both. A stop of the site's forum mail is the member's

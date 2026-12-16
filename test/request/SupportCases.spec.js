@@ -184,7 +184,7 @@ feature("with no service policy a customer's submitted request is no case (Mantl
 })
 
 // a request whose client is its customer has one Customer row, where it once wrote one key twice and failed; mail filed
-// on a request names its reporter in effect, not one that has ended (plans/Data-Model-Review.md, faults B5 and S7)
+// on a request names its reporter in effect, not one that has ended (plans/archive/Data-Model-Review.md, faults B5 and S7)
 feature("a client who is the customer is one Customer row; filed mail names the reporter in effect", {
     when() {
         const created = run(state.agent, R + "create#Request", {
@@ -722,7 +722,7 @@ feature("transition#Case by its workflow: a pause, a resolution required, a reop
     }
 })
 
-// M9 (plans/Data-Model-Review.md): a case workflow is a StatusFlow, the case names it (Request.statusFlowId, the entity's
+// M9 (plans/archive/Data-Model-Review.md): a case workflow is a StatusFlow, the case names it (Request.statusFlowId, the entity's
 // status-flow-field) and the engine lets its status make only that flow's moves
 feature("a case's status follows its workflow's StatusFlow: its own moves allowed, another flow's move refused", {
     when() {

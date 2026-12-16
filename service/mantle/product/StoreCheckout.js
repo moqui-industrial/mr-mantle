@@ -425,7 +425,7 @@ function partMeasure(orderId, orderPartSeqId) {
         const quantity = num(item.quantity ?? 1)
         itemCount++
         amount += quantity * num(item.unitAmount ?? 0)
-        // the catalog's weight (ProductWeights.js; plans/Data-Model-Review.md, fault B4)
+        // the catalog's weight (ProductWeights.js; plans/archive/Data-Model-Review.md, fault B4)
         const dimension = productWeights().weightOf(item.productId)
         weights.push({value: num(dimension?.value ?? 1) * quantity, uomId: dimension?.uomId || null})
     }

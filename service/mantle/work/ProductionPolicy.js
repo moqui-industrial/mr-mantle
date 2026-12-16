@@ -197,7 +197,7 @@ function effective(organizationPartyId, facilityId, at) {
 function runPolicy(run) {
     return effective(run.organizationPartyId, run.facilityId, run.productionReleaseDate || ec.user.nowTimestamp).policy
 }
-// Self-approval (plans/Data-Model-Review.md, fault S3): whether the policy in effect now lets a supervisor approve what
+// Self-approval (plans/archive/Data-Model-Review.md, fault S3): whether the policy in effect now lets a supervisor approve what
 // they reported or asked for themselves (allowSelfApproval Y). With N, the default, another supervisor approves it, as
 // another finance approver approves an invoice the user changed. The approval engine refuses the requester; production's hook
 // (ProductionApprovals.js) answers this as its kinds' self-approval. Internal.

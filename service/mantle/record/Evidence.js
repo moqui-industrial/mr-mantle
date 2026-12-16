@@ -1,4 +1,4 @@
-// Evidence an organization keeps (plans/Data-Model-Review.md M1 and R38; Party.md "The content hash"): each kind is retained
+// Evidence an organization keeps (plans/archive/Data-Model-Review.md M1 and R38; Party.md "The content hash"): each kind is retained
 // for the years the organization sets (EvidenceRetention, a dated policy in the one form of M4), forever with none set. Every
 // writer of a protected use goes through protect, which dates the use's retention and records it with its organization
 // (EvidenceUse); the uses past their date are listed (expired) and a permitted user releases them (release). Nothing is

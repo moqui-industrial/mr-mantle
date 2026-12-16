@@ -1,4 +1,4 @@
-// The row of a posting match table (plans/Data-Model-Review.md K2, R5; Accounting.md 2.3): within one table the nearest
+// The row of a posting match table (plans/archive/Data-Model-Review.md K2, R5; Accounting.md 2.3): within one table the nearest
 // organization first (the posting organization, then its rollup parents by distance, as of the posting's date), then the most
 // specific row within that organization (a dimension of the exact value before one of any value: E, or empty). Two rows of one
 // rank that answer differently are a conflict and refused (LEDGER_CONFIG_CONFLICT, naming both), so the row a posting takes

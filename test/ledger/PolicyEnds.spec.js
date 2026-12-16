@@ -1,4 +1,4 @@
-// The end of a dated row (M4, plans/Data-Model-Review.md): EntityLib.endRow, which the older writers use (price lists, price
+// The end of a dated row (M4, plans/archive/Data-Model-Review.md): EntityLib.endRow, which the older writers use (price lists, price
 // rules and prices, BOM lines, standard costs, inspection items, store feeds, work center rates, capacities and alternates),
 // writes thruDate with the end's reason on that field's audit row and leaves the row's changeReason, the reason it started for.
 // Run: ./moq test mr-mantle --spec PolicyEnds

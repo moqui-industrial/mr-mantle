@@ -187,7 +187,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="returnExceptionSelfApproval" type="text-indicator" enable-audit-log="true"><description>Y: who asked
             for a return's exception or entered the return may also approve it (a team of one manager). Empty or N (the
             default): another holder of RETURN_EXCEPTION_APPROVE decides (SELF_APPROVAL).</description></field>
-        <!-- and of a warranty exception's (plans/Data-Model-Review.md §12 #36) -->
+        <!-- and of a warranty exception's (plans/archive/Data-Model-Review.md §12 #36) -->
         <field name="warrantyExceptionSelfApproval" type="text-indicator" enable-audit-log="true"><description>Y: the assessor who
             decided a warranty claim's goodwill or coverage override, holding WARRANTY_APPROVE, may also approve it (recorded as a
             self-approval). Empty or N (the default): another holder of WARRANTY_APPROVE approves it (RqkWarrantyException).</description></field>

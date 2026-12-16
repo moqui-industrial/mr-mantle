@@ -323,7 +323,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="ContactListCommStatus" package="mantle.marketing.contact">
         <description>A list message's state for one member: the history a Java database brings. Nothing writes it
-            (plans/Data-Model-Review.md 12 #47): Marketing's delivery of the outbound ledger, and a list send's unsubscribe token
+            (plans/archive/Data-Model-Review.md 12 #47): Marketing's delivery of the outbound ledger, and a list send's unsubscribe token
             (send#ContactListEmail), hold the list, recipient, address and Message-ID, which an unsubscribe by message reads
             (create#UnsubscribeToken).</description>
         <field name="contactListId" type="id" is-pk="true"/>

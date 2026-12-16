@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md. -->
-<!-- An invoice's delivery through the outbound ledger (plans/Data-Model-Review.md M7, Invoice delivery;
+<!-- An invoice's delivery through the outbound ledger (plans/archive/Data-Model-Review.md M7, Invoice delivery;
     service/mantle/account/InvoiceDelivery.js): an attempt that records its stored message files it with the invoice
     (InvoiceEmailMessage), as the direct sends did, so the invoice's emails and the readers of them (its detail's deliveries, the
     store notices of a type, mark sent) still find it. A failure is logged and never rolls back the attempt's record. -->

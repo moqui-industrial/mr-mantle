@@ -1,4 +1,4 @@
-// An organization's dated accounting and document switches (plans/Data-Model-Review.md M4, R42; Accounting.md 3.4):
+// An organization's dated accounting and document switches (plans/archive/Data-Model-Review.md M4, R42; Accounting.md 3.4):
 // AccountingPolicy and DocumentPolicy, in the one form of a dated policy. They are read where the PartyAcctgPreference they came
 // from was: of the organization whose preference governs it (its own, else the one find#PartyAcctgPreference inherits through the
 // rollup), the whole row in effect (now unless a date is given); with no row of that organization every switch is off, even

@@ -1,5 +1,5 @@
 /* CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md.
- * An invoice's delivery through the one outbound ledger (plans/Data-Model-Review.md M7, Invoice delivery; Accounting.md,
+ * An invoice's delivery through the one outbound ledger (plans/archive/Data-Model-Review.md M7, Invoice delivery; Accounting.md,
  * "Invoice delivery"): send#Invoice and send#InvoiceStoreEmail queue one MessageDelivery per valid destination in the
  * transaction that issues the invoice and records the operation's result, so the issued version, the replay answer and the
  * work for each destination commit together and a rollback leaves nothing to send. A finalized invoice becomes InvoiceSent

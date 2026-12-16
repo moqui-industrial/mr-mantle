@@ -219,7 +219,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="follow" noun="SolicitationChoice" allow-remote="false">
         <description>
-            Internal, for the SolicitationChoiceConsent entity rule (plans/Data-Model-Review.md 12 #26): an address's
+            Internal, for the SolicitationChoiceConsent entity rule (plans/archive/Data-Model-Review.md 12 #26): an address's
             allowSolicitation set by a contact form or service, not by store#PartyConsent. Consent is the record: N, a refusal,
             withdraws each marketing purpose of the address the rows grant (all of them with no row), which anyone who may edit
             the contact may record; Y grants nothing (a grant is store#PartyConsent's, with its permission and evidence), and the
@@ -1431,7 +1431,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
             token = null
             if (messageId) {
-                // the delivery of the outbound ledger that went out with the Message-ID (plans/Data-Model-Review.md 12 #47): its list,
+                // the delivery of the outbound ledger that went out with the Message-ID (plans/archive/Data-Model-Review.md 12 #47): its list,
                 // recipient and address from the consent it was queued with, its send's communication event; else a list send's
                 // ContactListCommStatus row (send#ContactListEmail, and the history before)
                 const delivery = Array.from(ec.entity.find('mantle.party.MessageDelivery').condition('providerMessageId', messageId)

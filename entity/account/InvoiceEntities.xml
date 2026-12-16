@@ -40,7 +40,7 @@ along with this software (see the LICENSE.md file). If not, see
             <index-field name="organizationPartyId"/><index-field name="direction"/><index-field name="statusId"/>
         </index>
     </entity>
-    <!-- An invoice book's approval on the one approval model (plans/Data-Model-Review.md M5, R27; plans/data-model-review/
+    <!-- An invoice book's approval on the one approval model (plans/archive/Data-Model-Review.md M5, R27; plans/archive/data-model-review/
         Accounting.md 3.5): AakInvoice for a receivable book (an issue), AakPayable for a payable book (a bill), each an Approval
         of the invoice and the book's organization, its hook mantle.account.InvoiceApprovalServices.answer#ApprovalKind (the
         revision is the draft's fingerprint; the default step applies only where the organization's invoiceApprovalRequired

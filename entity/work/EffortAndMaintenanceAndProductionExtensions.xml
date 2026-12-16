@@ -57,7 +57,7 @@ along with this software (see the LICENSE.md file). If not, see
     posted, and posts nothing itself. -->
     <!-- The run's cost review (review#ProductionCosts): its status (ProductionCostReview, empty until requested), the proposed
         accounting date and the note, audit-logged. Who asked for it, when and at which revision of the run are its approval's
-        (the one approval model, kind WakCostReview; plans/Data-Model-Review.md M5), which the cost close decides. -->
+        (the one approval model, kind WakCostReview; plans/archive/Data-Model-Review.md M5), which the cost close decides. -->
     <extend-entity entity-name="WorkEffort" package="mantle.work.effort">
         <field name="productionCostReviewStatusId" type="id" enable-audit-log="true"/>
         <field name="productionCostAccountingDate" type="date" enable-audit-log="true"/>
@@ -102,7 +102,7 @@ along with this software (see the LICENSE.md file). If not, see
 
 <!-- The lifecycle of Manufacturing's production runs (design-manufacturing WorkOrderDetail, §12 M2 and M4; impl-manufacturing
     P5a; ProductionOrders.js): the short lines a staged release leaves blocked. A supervisor's approval of a staged release is
-    an approval of the run at its revision on the one approval model (kind WakStagedRelease; plans/Data-Model-Review.md M5),
+    an approval of the run at its revision on the one approval model (kind WakStagedRelease; plans/archive/Data-Model-Review.md M5),
     which holds while the run stays at that revision. A file of its own so it merges apart from
     entity/work/ProductionEntities.xml. -->
     <!-- when a run's gates were written (its release under P8): a run with this date reads its gates only, so a template
@@ -205,7 +205,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- What a supervisor's approval of output beyond an output line's target and the policy's overproduction tolerance
         (approve#ProductionException) applied: how much more may be received, audit-logged. Who approved it and when are the
-        approval's (kind WakOverproduction on the request's quantity event, plans/Data-Model-Review.md M5). -->
+        approval's (kind WakOverproduction on the request's quantity event, plans/archive/Data-Model-Review.md M5). -->
     <extend-entity entity-name="ProductionRunLine" package="mantle.work.production">
         <field name="overApprovedQuantity" type="number-decimal" enable-audit-log="true"/>
     </extend-entity>

@@ -324,7 +324,7 @@
                 filterMap="({_join: 'or', _list: [{payrollOrigin: null}, {payrollOrigin: 'Y', _comp: '!='}]})"/>
     </moqui.security.EntityFilterSet>
 
-    <!-- An invoice's delivery through the outbound ledger (plans/Data-Model-Review.md M7, Invoice delivery;
+    <!-- An invoice's delivery through the outbound ledger (plans/archive/Data-Model-Review.md M7, Invoice delivery;
         service/mantle/account/InvoiceDelivery.js): the ledger's sources of send#Invoice's message as issued and of a store's
         finalized notice, each with its build service, so each destination is queued with the issue and sent after the commit. -->
     <moqui.basic.Enumeration enumId="MdsrcInvoice" description="Invoice" sequenceNum="30" enumTypeId="MessageDeliverySource"

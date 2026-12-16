@@ -289,7 +289,7 @@ along with this software (see the LICENSE.md file). If not, see
         </relationship>
     </entity>
 
-    <!-- A standard estimate's approval is the one approval model's (plans/Data-Model-Review.md M5, R43): kind AakStandardCost,
+    <!-- A standard estimate's approval is the one approval model's (plans/archive/Data-Model-Review.md M5, R43): kind AakStandardCost,
         an Approval of the estimate asked by the estimate and decided by a holder of PRODUCT_COST_APPROVE on its organization's
         staff (approve#ProductStandardCost), never by one of its authors unless the organization's dated catalog setting
         allowCostSelfApproval says so. Its hook is CostServices answer#ApprovalKind (Costs.js). -->

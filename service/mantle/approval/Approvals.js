@@ -1,4 +1,4 @@
-// The one approval engine (plans/Data-Model-Review.md M5, R4, R14; the design: plans/data-model-review/People.md 3.5), generalized
+// The one approval engine (plans/archive/Data-Model-Review.md M5, R4, R14; the design: plans/archive/data-model-review/People.md 3.5), generalized
 // from People's (humanres/Approvals.js, which is now People's adapter over it). A domain calls it after its own checks:
 // request, recordChanged, keepWaiting, summary, decide, record, requirementsFor, assignStep, reroute, inbox, contribute, holds,
 // askUnmet and reask. It never decides who may change rules or ask: the domain does, and the engine checks who may decide.

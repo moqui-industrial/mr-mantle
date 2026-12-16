@@ -187,7 +187,7 @@ function recordRevision(budgetId, revisionSeqId, description) {
     })
 }
 
-// ---------- approval (plans/Data-Model-Review.md M5: the one approval model, kind AakBudget) ----------
+// ---------- approval (plans/archive/Data-Model-Review.md M5: the one approval model, kind AakBudget) ----------
 
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
 const accountingApprovers = () => ec.resource.script("component://mr-mantle/service/mantle/account/AccountingApprovers.js")

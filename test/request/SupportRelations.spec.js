@@ -588,7 +588,7 @@ feature("mail answering a merged case threads to the case kept; the customer's m
     }
 })
 
-// M9 (plans/Data-Model-Review.md): a workflow's StatusFlow lets the system's own moves of a case through where the workflow
+// M9 (plans/archive/Data-Model-Review.md): a workflow's StatusFlow lets the system's own moves of a case through where the workflow
 // has no move of its own (syncFlow), so a customer's reply reopens a case of a workflow that has no move back from Completed
 feature("a case of a workflow with no move back from Completed still reopens on a customer's reply", {
     when() {

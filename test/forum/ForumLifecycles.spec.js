@@ -1,4 +1,4 @@
-// The forum's lifecycles and the visibility split (plans/Data-Model-Review.md §4 M9 Q9, §12 #31, #32; Marketing-Public.md
+// The forum's lifecycles and the visibility split (plans/archive/Data-Model-Review.md §4 M9 Q9, §12 #31, #32; Marketing-Public.md
 // §6): each lifecycle is a statusId to a StatusItem whose every move is a StatusFlowTransition of the Default flow, and a
 // forum write refuses a move outside it (ForumCore.js checkStatusMove); a post's lifecycle is its status and a staff post
 // of a record is the one whose event is RecInternal, any other post's event RecPublic; a party's list for a customer

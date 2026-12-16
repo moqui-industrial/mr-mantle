@@ -12,7 +12,7 @@ You should have received a copy of the CC0 Public Domain Dedication
 along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
-<!-- An organization's Projects settings (ProjectPolicy, ProjectPolicy.js; plans/Data-Model-Review.md, fault B7), for code
+<!-- An organization's Projects settings (ProjectPolicy, ProjectPolicy.js; plans/archive/Data-Model-Review.md, fault B7), for code
     that calls a service rather than the script, and for specs. Internal: the Projects and Mantle services that show and
     keep a setting check who may (their own check#SettingsManager and the like). -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"

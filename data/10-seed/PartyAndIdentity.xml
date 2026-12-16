@@ -265,12 +265,12 @@
 
     <!-- The invitation email (EmailType EMT_ACCOUNT_INVITE, framework BasicEntities): the organization, the inviter, the access
         proposed, the inviter's note and the acceptance link /i/<token>, sent without an EmailMessage record so the link is not
-        stored; one delivery of the outbound ledger a send (plans/Data-Model-Review.md M7, 12 #41: the MdsrcUserInvitation source,
+        stored; one delivery of the outbound ledger a send (plans/archive/Data-Model-Review.md M7, 12 #41: the MdsrcUserInvitation source,
         whose build makes the token at each attempt; invite#User and resend#Invitation) -->
     <moqui.basic.Enumeration enumId="MdsrcUserInvitation" description="Staff invitation" sequenceNum="40"
             enumTypeId="MessageDeliverySource" enumCode="mantle.party.IdentityServices.build#InvitationMessage"/>
     <!-- A case's feedback invitation (mantle.request.CaseFeedbackServices): one delivery a send, the first and each reminder, its
-        build making the link at each attempt (plans/Data-Model-Review.md M7, 12 #41) -->
+        build making the link at each attempt (plans/archive/Data-Model-Review.md M7, 12 #41) -->
     <moqui.basic.Enumeration enumId="MdsrcFormInvitation" description="Feedback invitation" sequenceNum="41"
             enumTypeId="MessageDeliverySource" enumCode="mantle.request.CaseFeedbackServices.build#InvitationMessage"/>
     <moqui.basic.email.EmailTemplate emailTemplateId="MANTLE_STAFF_INVITATION" description="Staff Invitation" emailServerId="SYSTEM"

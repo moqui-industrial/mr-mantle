@@ -42,7 +42,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="numSent" type="number-integer"/>
         <field name="startDate" type="date-time"/>
         <!-- the owning organization (impl-marketing P1, X12; design-marketing §1.1): the field alone, audit-logged (no
-            MarketingOrganization MarketingCampaignParty row, plans/Data-Model-Review.md 12 #48), written by
+            MarketingOrganization MarketingCampaignParty row, plans/archive/Data-Model-Review.md 12 #48), written by
             mantle.marketing.CampaignServices (its adoption, P1; the campaign services, P2), so the organization filters
             (MANTLE_USER_ORG_MCMP, MANTLE_ACTIVE_ORG_MCMP) can bound what an app root's user reads. Empty on a legacy campaign
             until an administrator adopts it. -->
@@ -181,7 +181,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Organization" related="mantle.party.Party"><key-map field-name="organizationPartyId"/></relationship>
         <relationship type="one" title="Currency" related="moqui.basic.Uom"><key-map field-name="currencyUomId"/></relationship>
         <seed-data>
-            <!-- Marketing's approvals on the one approval model (mantle.approval, plans/Data-Model-Review.md M5; the MarketingDecision
+            <!-- Marketing's approvals on the one approval model (mantle.approval, plans/archive/Data-Model-Review.md M5; the MarketingDecision
                 rows they replace leave the model): one kind per target, its hook MarketingApprovals.js (CampaignServices
                 answer#ApprovalKind). With no rule one holder of MARKETING_APPROVE who works for the target's organization decides it,
                 not its authors (its creator, the maker of its current revision, the requester) unless this policy's

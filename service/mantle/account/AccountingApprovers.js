@@ -1,5 +1,5 @@
 // Who may decide a step of an accounting kind of approval (the hook operations approvers and mayDecide of
-// mantle.approval.ApprovalServices.define#Kind; plans/Data-Model-Review.md M5): as accounting reads its users, not by the
+// mantle.approval.ApprovalServices.define#Kind; plans/archive/Data-Model-Review.md M5): as accounting reads its users, not by the
 // organization's staff alone. The approvers of a step are the users of the organization: those whose party is an agent,
 // employee or member of it or of the organization it rolls up to (as get#PartyInternalOrgIds reads a user's organizations). A user not
 // listed may still decide it when they are an administrator (ADMIN) or hold ACCOUNTING_ALL_ORGANIZATIONS, or work for the

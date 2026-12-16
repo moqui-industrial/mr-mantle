@@ -14,7 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
-<!-- One approval model (plans/Data-Model-Review.md M5, R4, R14; the design is plans/data-model-review/People.md 3.5): a kind
+<!-- One approval model (plans/archive/Data-Model-Review.md M5, R4, R14; the design is plans/archive/data-model-review/People.md 3.5): a kind
     of approval a domain registers with its hook service (ApprovalKind), an organization's dated rules (ApprovalPolicy), a
     request for approval of a record at a revision (Approval) with the steps it asked for (ApprovalStep) and who wrote what each
     covers (ApprovalStepContributor), each decision of a step (ApprovalDecision), the people a step was given to beside its

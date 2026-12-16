@@ -301,7 +301,7 @@ along with this software (see the LICENSE.md file). If not, see
     ReturnParty row (parties by role). What happens to a return (its authorization, its cancellation, its remainder closed) is a
     ReturnEvent: the return and its revision, the policy row, the actor, the time, the reason and the exception it answered.
     An exception's approval is the one approval model's (mantle.approval, kind RakReturnException on the ReturnHeader;
-    plans/Data-Model-Review.md M5, §12 #37), with what was asked in ReturnExceptionRequest. Written by
+    plans/archive/Data-Model-Review.md M5, §12 #37), with what was asked in ReturnExceptionRequest. Written by
     mantle.order.ReturnPolicyServices only (ReturnPolicies.js); with no policy a return goes to manual review. -->
     <entity entity-name="ReturnPolicy" package="mantle.order.return" cache="never">
         <description>A return policy of an organization (design ReturnPolicies ReturnPolicyEdit), effective-dated: its

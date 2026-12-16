@@ -1,4 +1,4 @@
-// Work's approvals on the one approval model (mantle.approval; plans/Data-Model-Review.md M5, R35; plans/data-model-review/Work.md
+// Work's approvals on the one approval model (mantle.approval; plans/archive/Data-Model-Review.md M5, R35; plans/archive/data-model-review/Work.md
 // 3 "Approvals and decisions"). Each form is an ApprovalKind on its own record, and the domain's own row keeps its lifecycle:
 // - WakMilestone, a milestone's gate (mantle.work.ProjectServices request#, approve#, refuse#, cancel#MilestoneApproval) on the
 //   milestone WorkEffort: one step, whose candidate is the party the gate names (WorkEffortSetting WstApproverParty, a manager

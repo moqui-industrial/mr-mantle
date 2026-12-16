@@ -1,5 +1,5 @@
-// The approvals of invoices and payment runs on the one approval model (mantle.approval; plans/Data-Model-Review.md M5, R27,
-// R39; plans/data-model-review/Accounting.md 3.5). The approval is on an organization's own book of an invoice: AakInvoice for
+// The approvals of invoices and payment runs on the one approval model (mantle.approval; plans/archive/Data-Model-Review.md M5, R27,
+// R39; plans/archive/data-model-review/Accounting.md 3.5). The approval is on an organization's own book of an invoice: AakInvoice for
 // its receivable book (its issue), AakPayable for its payable book (a bill), told apart by kind and organizationPartyId; and
 // AakPaymentRun for a run, with PaymentRunApprovalFact (the approved total). The record's revision is the hook's: an invoice's
 // draft fingerprint (InvoiceWorkflowLib.fingerprint), a run's selection version (PaymentRuns.js version). Who drafted or changed

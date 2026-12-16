@@ -1,4 +1,4 @@
-// An organization's Projects settings (plans/Data-Model-Review.md M4, section 12 #29, fault B7): the ProjectPolicy row in
+// An organization's Projects settings (plans/archive/Data-Model-Review.md M4, section 12 #29, fault B7): the ProjectPolicy row in
 // effect, each setting a group of typed columns, in place of eight PartySettings that held JSON objects in 255
 // characters. A setting keeps its name (ProjWorkItemTypes, ProjTimesheetPolicy, ProjWorkTypes, ProjBillingDefaults,
 // ProjRepositoryDefaults, ProjConventions, ProjIntake, ProjPublicForm) and the keys its object had, which the services

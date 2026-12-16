@@ -481,7 +481,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <!-- A payment run's approval on the one approval model (plans/Data-Model-Review.md M5; plans/data-model-review/People.md 3.5):
+    <!-- A payment run's approval on the one approval model (plans/archive/Data-Model-Review.md M5; plans/archive/data-model-review/People.md 3.5):
         kind AakPaymentRun of a PaymentRun, its hook mantle.account.InvoiceApprovalServices.answer#ApprovalKind (the revision
         is the version of its selection), asked and decided through the engine (its organization's rules, else one holder of
         PAYMENT_RUN_APPROVE who works for the organization, or does accounting in every organization) by one who did not make
@@ -682,7 +682,7 @@ along with this software (see the LICENSE.md file). If not, see
             <index-field name="userId"/>
         </index>
         <!-- unique: one review confirms under a key; two reviews confirmed at once under one key cannot both pass
-            (plans/Data-Model-Review.md, fault T3). A new name, so a database made before has it added. -->
+            (plans/archive/Data-Model-Review.md, fault T3). A new name, so a database made before has it added. -->
         <index name="PAYMENT_REVIEW_OPKEY_UQ" unique="true">
             <index-field name="operationKey"/>
         </index>

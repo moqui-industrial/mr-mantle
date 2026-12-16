@@ -33,7 +33,7 @@
  *   organizations (a system administrator every one) and keeps who resolved it, when and why.
  * - Outcomes: a Message-ID is sent; retryable is tried again with backoff (five tries, then failed); permanent is failed;
  *   anything else is uncertain and waits for review: never a blind resend.
- * - An attempt's identity before the hand-off (plans/Data-Model-Review.md M7): the checks and the source's build run under the
+ * - An attempt's identity before the hand-off (plans/archive/Data-Model-Review.md M7): the checks and the source's build run under the
  *   delivery's lock in one transaction, which ends by claiming it: the delivery sending (MdsSending) under a lease
  *   (leaseOwner, leaseExpireDate) and the attempt's row pending with its random attemptKey, committed before the hand-off,
  *   which goes out with the key in its X-Mantle-Delivery header and in no transaction of the ledger's; its answer is recorded
@@ -327,7 +327,7 @@ function suppressedFor(delivery, toAddress) {
     )
     return found.suppressed.length > 0
 }
-// attempt#Delivery (plans/Data-Model-Review.md M7): prepare and claim in one transaction (prepareStep), the hand-off in none of
+// attempt#Delivery (plans/archive/Data-Model-Review.md M7): prepare and claim in one transaction (prepareStep), the hand-off in none of
 // the ledger's, and its answer recorded in another (recordStep). A delivery that is not queued or waiting is left as it is.
 function attempt(p) {
     const claimed = ec.transaction.runRequireNew(null, "Message delivery " + p.deliveryId + " was not claimed", () =>

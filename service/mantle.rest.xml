@@ -86,7 +86,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <method type="get"><entity name="mantle.party.PartyIdentification" operation="list"/></method>
                 <method type="post"><entity name="mantle.party.PartyIdentification" operation="create"/></method>
                 <!-- by its id: a party may have more than one of a type (K2), so the list takes partyIdTypeEnumId as a
-                    parameter and the old path by type is not kept (plans/data-model-review/Party.md, Public paths) -->
+                    parameter and the old path by type is not kept (plans/archive/data-model-review/Party.md, Public paths) -->
                 <id name="partyIdentificationId">
                     <method type="get"><entity name="mantle.party.PartyIdentification" operation="one"/></method>
                     <method type="patch"><service name="mantle.party.PartyServices.update#PartyIdentification"/></method>

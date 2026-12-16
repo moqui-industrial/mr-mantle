@@ -1136,7 +1136,7 @@ feature("an identifier holding a separator is refused (SEPARATOR_IN_DATA), not a
         sent.posted.length == 0
     }
 })
-// K2 (plans/Data-Model-Review.md): a control counter has an id of its own and its five-part match stays unique, so a second
+// K2 (plans/archive/Data-Model-Review.md): a control counter has an id of its own and its five-part match stays unique, so a second
 // counter for one scope is refused and the allocations above wrote one counter for each level
 feature("a control counter is one row for its scope, found by its match", {
     when() {

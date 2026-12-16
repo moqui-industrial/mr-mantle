@@ -854,7 +854,7 @@ caller are scoped (F6), and answers `asOf` with `complete` and the reasons a fig
 ## Returns and order changes (P17)
 
 **Flags.** Two dated switches, off by default: `AccountingPolicy.returnSettlementRequired`, set through `store#Preferences`,
-and `SalesPolicy.salesInvoiceFinalizedAtShip`, set with the Sales defaults (plans/Data-Model-Review.md R42), since Mantle's
+and `SalesPolicy.salesInvoiceFinalizedAtShip`, set with the Sales defaults (plans/archive/Data-Model-Review.md R42), since Mantle's
 ReturnToResponse and OrderToCash flows assert the old behavior:
 - `returnSettlementRequired` (D11): `ReturnApprovedProcess` only creates the return shipment, `ShipmentDeliveredReturnReceive`
   and `ReturnReceivedProcess` stand aside, and responses come only from `settle#Return`. `ReturnServices.get#ReturnSettlementMode`

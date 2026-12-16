@@ -282,7 +282,7 @@ function acceptUrl(token, baseUrl) {
     }
     return root.replace(/\/+$/, "") + "/i/" + token
 }
-// The invitation's mail through the outbound ledger (plans/Data-Model-Review.md M7, 12 #41): one delivery a send (its event key the
+// The invitation's mail through the outbound ledger (plans/archive/Data-Model-Review.md M7, 12 #41): one delivery a send (its event key the
 // invitation and its send number), queued in the issuing transaction and attempted once it commits; the ledger tries it again and
 // keeps its outcome. The link's token is made by the build at each attempt and only its hash kept, and no stored message keeps it.
 const SOURCE = "MdsrcUserInvitation"

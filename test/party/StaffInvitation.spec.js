@@ -508,7 +508,7 @@ feature("a holder of a sealed permission (ADMIN) invites into a group that grant
     }
 })
 
-// plans/Data-Model-Review.md M7, 12 #41: with a mail server the invitation's mail is one delivery of the outbound ledger, queued
+// plans/archive/Data-Model-Review.md M7, 12 #41: with a mail server the invitation's mail is one delivery of the outbound ledger, queued
 // with the invitation and sent once it commits; its build makes the link's token at the attempt (only the hash kept, and no
 // stored message keeps the link), and a resend's delivery replaces the earlier send's, whose retry is suppressed
 feature("with a mail server the invitation's mail is a queued delivery whose attempt makes the link, kept in no stored message", {

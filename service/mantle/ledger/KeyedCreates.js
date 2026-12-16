@@ -1,4 +1,4 @@
-// A keyed create that is not a posting (plans/Data-Model-Review.md, M6): the row a caller's operation key makes, claimed as the
+// A keyed create that is not a posting (plans/archive/Data-Model-Review.md, M6): the row a caller's operation key makes, claimed as the
 // framework's scoped OperationReceipt once the caller holds its locks, so of two first calls under one key one does the work and
 // the other waits on the claim, and a retry answers the first. The row keeps its operationKey as a back reference and its own
 // unique index or lookup; the receipt is kept (no expireDate), so a business row is never made again after a receipt goes.

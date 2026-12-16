@@ -242,7 +242,7 @@ function getPreview(p) {
     })
 }
 function post(p) {
-    // at most 40 characters, the operationKey column's and the posting receipt's limit (plans/Data-Model-Review.md, fault B6)
+    // at most 40 characters, the operationKey column's and the posting receipt's limit (plans/archive/Data-Model-Review.md, fault B6)
     if (!p.previewId || !p.operationKey || String(p.operationKey).length > 40)
         throw new Error("A reviewed preview and an operation key of at most 40 characters are required")
     let c = one(P, {assetRevaluationPreviewId: p.previewId})

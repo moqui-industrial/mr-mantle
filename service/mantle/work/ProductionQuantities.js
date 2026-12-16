@@ -14,7 +14,7 @@
 //   movement), received or held output of an open run issued back to it (so the loss reaches production variance at the cost
 //   close), and process loss (a quantity only); and rework. A loss above its reason's threshold waits for a supervisor.
 // - approve#ProductionException: a supervisor's decision on a pending loss or an overproduction request (F40, decided on the
-//   record). Each is an approval of the one model (mantle.approval, ProductionApprovals.js; plans/Data-Model-Review.md M5): kind
+//   record). Each is an approval of the one model (mantle.approval, ProductionApprovals.js; plans/archive/Data-Model-Review.md M5): kind
 //   WakProductionLoss on the loss, WakOverproduction on the overproduction request's quantity event. Its requester (who
 //   recorded it) never decides it unless the production policy allows self-approval (S3); its notice goes to the
 //   organization's supervisors under the kind's topic, and the effect is applied only when the engine answers it complete.
@@ -606,7 +606,7 @@ function lossPlan(userScope, run, p) {
     const reason = lossReason(run, type, p)
     // above the reason's threshold (a percent of the line's quantity) a loss is asked for approval (WakProductionLoss); a
     // supervisor who records it decides it at once where the policy lets a supervisor approve their own (allowSelfApproval;
-    // plans/Data-Model-Review.md, fault S3), as a self-approval
+    // plans/archive/Data-Model-Review.md, fault S3), as a self-approval
     const base = dec(line.stockQuantity)
     const percent = base.compare(0) > 0 ? quantity.multiply(toDecimal(100)).divide(base, 6, "HALF_UP") : zero()
     const exceptional = reason.threshold != null && percent.compare(dec(reason.threshold)) > 0

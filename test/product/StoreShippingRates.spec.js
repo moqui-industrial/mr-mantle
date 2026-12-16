@@ -177,7 +177,7 @@ spec({
                 uomId: "WT_lb"
             })
             // a box with a shipping weight and a product weight: the shipping weight is the one rated (ProductWeights.js;
-            // plans/Data-Model-Review.md, fault B4 and 12 #43: a weight is a ProductUomDimension, there is no other)
+            // plans/archive/Data-Model-Review.md, fault B4 and 12 #43: a weight is a ProductUomDimension, there is no other)
             ids.catalogProduct = prefix + "_CATALOG_BOX"
             make("mantle.product.Product", {
                 productId: ids.catalogProduct,

@@ -8,7 +8,7 @@
 // RMA as ReturnContent; an exception's approval on the one approval model (mantle.approval, kind RakReturnException:
 // request#ReturnException and decide#ReturnException through mantle/approval/Approvals.js, the ReturnExceptionApproval topic,
 // bound to the return's revision, with ReturnExceptionRequest; the authorization, a cancel and a closed remainder are the
-// return's own ReturnEvent rows, plans/Data-Model-Review.md §12 #37); a remainder closed and a return cancelled before any
+// return's own ReturnEvent rows, plans/archive/Data-Model-Review.md §12 #37); a remainder closed and a return cancelled before any
 // effect; the RMA print and its mail. Each operation checks its permission and the return's organization itself, reads and
 // writes with artifact authorization off. Accounting settles (ReturnSettlement.js) and Warehouse receives (ReturnStock.js).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")

@@ -6,7 +6,7 @@ before the change. A new database needs nothing.
 
 ## Data model review changes (December 2026)
 
-The data model review's December changes (mr-moqui `plans/Data-Model-Review.md`, Steps 4 to 6) give dated associations
+The data model review's December changes (mr-moqui `plans/archive/Data-Model-Review.md`, Steps 4 to 6) give dated associations
 a period ID, keep each organization's book of a shared invoice or payment, split orders by seller, and move record
 files and notes to `RecordContent` and communication events. They change keys and move facts between tables. A
 development, test or demo database made before them is cleaned and loaded again (decision R28); there are no

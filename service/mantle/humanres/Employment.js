@@ -2134,7 +2134,7 @@ function applyEmploymentChange(p) {
     if (first) return Object.assign(changeAnswer(first), {repeated: true})
     const employment = employmentIn(userScope, p.partyRelationshipId)
     // the employment locked, then the key read again: of two first calls at once under one key, the second waits and
-    // answers the first's change (plans/Data-Model-Review.md, fault T6), as a leave request does
+    // answers the first's change (plans/archive/Data-Model-Review.md, fault T6), as a leave request does
     find(RELATIONSHIP, {partyRelationshipId: employment.partyRelationshipId}).forUpdate(true).one()
     first = firstOf()
     if (first) return Object.assign(changeAnswer(first), {repeated: true})

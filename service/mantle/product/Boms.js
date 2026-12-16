@@ -38,7 +38,7 @@ const headerFields = [
         "allocationShare"
     ]
 // Who wrote a BOM's draft (its header and lines): an ApprovalContributor of the BOM, who does not release what they wrote since
-// its last release (WakBomRelease; plans/Data-Model-Review.md M5).
+// its last release (WakBomRelease; plans/archive/Data-Model-Review.md M5).
 const author = id =>
     ec.resource.script("component://mr-mantle/service/mantle/work/WorkApprovals.js").contribute("mantle.product.bom.ProductBom", id)
 function getBom(id, need = "read") {

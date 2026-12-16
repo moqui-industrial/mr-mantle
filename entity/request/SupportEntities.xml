@@ -697,7 +697,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="OrderChangeApprovalFact" package="mantle.request.support" cache="never">
         <description>What a decision of an order change's approval (an ApprovalDecision of kind OakOrderChange on the change
-            Request, plans/Data-Model-Review.md M5) saw beside the one model's fields: the order's revision it was decided at and
+            Request, plans/archive/Data-Model-Review.md M5) saw beside the one model's fields: the order's revision it was decided at and
             the ServicePolicy row it was decided under (a customer's immediate cancel under customerImmediateCancel is a decision
             the policy applied, AdsPolicy, with no decider). Written only by mantle.order.OrderChangeServices (OrderChanges.js).</description>
         <field name="approvalDecisionId" type="id" is-pk="true"/>
@@ -1161,7 +1161,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="WdGoodwill" enumTypeId="WarrantyDecision" sequenceNum="4"
                     description="Goodwill"/>
             <!-- a warranty exception's approval (goodwill, or an override covering what the lookup found ended; the one approval
-                model, plans/Data-Model-Review.md M5, §12 #36): the claim's at its current decision, its hook Warranty.js
+                model, plans/archive/Data-Model-Review.md M5, §12 #36): the claim's at its current decision, its hook Warranty.js
                 (WarrantyServices answer#ApprovalKind); with no rule one holder of WARRANTY_APPROVE who works for the organization
                 decides it, not the assessor who asked unless the organization's ServicePolicy warrantyExceptionSelfApproval is Y -->
             <moqui.basic.Enumeration enumId="RqkWarrantyException" description="Warranty exception" enumTypeId="ApprovalKind"/>

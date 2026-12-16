@@ -320,7 +320,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="store" noun="CustomerIdentification" allow-remote="false">
         <description>Add a customer's identification of a PartyIdType, or change one named by partyIdentificationId (a party
-            may have more than one of a type, plans/Data-Model-Review.md K2); a change needs the lastUpdatedStamp read and
+            may have more than one of a type, plans/archive/Data-Model-Review.md K2); a change needs the lastUpdatedStamp read and
             keeps the stored type. Only the fields given are written, and on a change an empty idValue keeps the stored one (the reads answer it
             masked). Refuses a tax identification (PtidSsn, PtidFein, PtidFuid: payroll's and tax setup's, SEC-BOS-82) and a
             masked value. Needs RECEIVABLE_EDIT in the organization, PAYABLE_EDIT for a supplier's.</description>

@@ -298,7 +298,7 @@ function substitute(p) {
         if (pendingOf(run, "PchtSubstitution").some(row => row.productionRunLineId === line.productionRunLineId))
             denied("CHANGE_PENDING", "A substitute of " + productName(line.productId) + " waits for a supervisor already")
         // a supervisor's own request is approved and applied at once only where the policy lets supervisors approve their own
-        // (allowSelfApproval; plans/Data-Model-Review.md, fault S3): the engine's self-approval rule, recorded as one
+        // (allowSelfApproval; plans/archive/Data-Model-Review.md, fault S3): the engine's self-approval rule, recorded as one
         const supervisor = access.has("PRODUCTION_SUPERVISE") && approvals().selfAllowed(run)
         // after release a substitute is an amendment of the run's lines (§4: no change after release but a reviewed one), so
         // it always waits for a supervisor; the policy's substituteApproval N lets a draft's apply at once
