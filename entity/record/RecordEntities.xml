@@ -62,6 +62,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="recordEntityName" type="text-medium" is-pk="true"><description>The full entity name</description></field>
         <field name="ownerText" type="text-medium"><description>Whose record type it is, for a reader</description></field>
         <field name="visibleService" type="text-medium"/>
+        <field name="editService" type="text-medium"><description>The service that says whether the current user may change a
+            record of the type (implementing mantle.record.RecordServices.check#RecordEditable: canChange, or an error naming
+            why not), called with authorization disabled before a change the record's own services do not make: a tag
+            (RecordTags.js). A type with none is changed by no such write.</description></field>
         <field name="parentEntityName" type="text-medium"/>
         <field name="parentEntityField" type="text-short"/>
         <field name="parentField" type="text-short"/>
@@ -76,7 +80,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="disabled" type="text-indicator"/>
         <seed-data>
             <mantle.record.RecordLinkType recordEntityName="mantle.order.OrderHeader" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.request.Request" contentPath="request" contentEnumTypeId="RequestContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.request.Request" contentPath="request" contentEnumTypeId="RequestContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"
+                    editService="mantle.request.SupportCaseServices.check#CaseEditable"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.work.effort.WorkEffort" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="moqui.resource.wiki.WikiPage" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.sales.opportunity.SalesOpportunity" contentPath="salesOpportunity" contentEnumTypeId="SalesOpportunityContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
@@ -206,8 +211,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="contentLocation" type="text-long"/>
         <field name="contentHash" type="text-medium" enable-audit-log="update"><description>SHA-256 of the raw file, lowercase hex.</description></field>
         <field name="contentUseId" type="id"/>
-        <field name="importedEvidenceStatus" type="text-short" create-only="true"><description>Missing, unverified,
-            mismatch or verified in lowercase. Empty for files created here.</description></field>
+        <field name="importedEvidenceStatus" type="text-short"><description>Missing, unverified, mismatch or verified in
+            lowercase. Empty for files created here. Only the verification of an unverified file changes it, to verified
+            (verify#ImportedEvidence, its proof a RecordContentVerification row); the attachment's rule refuses any other
+            change.</description></field>
         <field name="observedDate" type="date-time" create-only="true"><description>When the import observed the bytes, distinct from issue.</description></field>
         <field name="description" type="text-long"/>
         <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
@@ -236,5 +243,97 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="RecExternal" description="External" enumTypeId="RecordAudience"/>
             <moqui.basic.Enumeration enumId="RecPublic" description="Public" enumTypeId="RecordAudience"/>
         </seed-data>
+    </entity>
+
+    <!-- Evidence retention (R38) and the verification of imported evidence (R43): plans/Data-Model-Review.md M1,
+        plans/data-model-review/Party.md "The content hash"; service/mantle/record/Evidence.js -->
+    <entity entity-name="EvidenceRetention" package="mantle.record" cache="never">
+        <description>How many years an organization keeps a kind of evidence, in the one form of a dated policy (M4). A
+            protected use made while a row is in effect is retained until its start plus retainYears; with no row in effect
+            for the kind, or one with no years, it is kept forever. A later change does not move the date of a use already
+            made. Nothing is released on its own: a permitted user releases a use past its date (release#Evidence).</description>
+        <field name="evidenceRetentionId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" not-null="true" enable-audit-log="true"/>
+        <field name="evidenceKindEnumId" type="id" not-null="true" enable-audit-log="true"/>
+        <field name="retainYears" type="number-integer" enable-audit-log="true"><description>Empty: forever</description></field>
+        <field name="fromDate" type="date-time" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="EvidenceKind" related="moqui.basic.Enumeration">
+            <key-map field-name="evidenceKindEnumId" related="enumId"/></relationship>
+        <index name="EVIDENCE_RET_ORG"><index-field name="organizationPartyId"/><index-field name="evidenceKindEnumId"/>
+            <index-field name="fromDate"/></index>
+        <seed-data>
+            <!-- the kinds of evidence: each enumCode is the purpose of a protected use (ProtectedContentUse.purpose) -->
+            <moqui.basic.EnumerationType description="Evidence kind" enumTypeId="EvidenceKind"/>
+            <moqui.basic.Enumeration enumId="EvkInvoicePdf" enumCode="invoice-pdf" description="Issued invoice" enumTypeId="EvidenceKind" sequenceNum="1"/>
+            <moqui.basic.Enumeration enumId="EvkInvoiceSupport" enumCode="invoice-support" description="Invoice attachment as issued" enumTypeId="EvidenceKind" sequenceNum="2"/>
+            <moqui.basic.Enumeration enumId="EvkQuotePdf" enumCode="quote-pdf" description="Issued quote" enumTypeId="EvidenceKind" sequenceNum="3"/>
+            <moqui.basic.Enumeration enumId="EvkPaymentReceipt" enumCode="payment-receipt" description="Payment receipt" enumTypeId="EvidenceKind" sequenceNum="4"/>
+            <moqui.basic.Enumeration enumId="EvkPaymentCheck" enumCode="payment-check" description="Check image" enumTypeId="EvidenceKind" sequenceNum="5"/>
+            <moqui.basic.Enumeration enumId="EvkPaymentDetail" enumCode="payment-detail" description="Payment document" enumTypeId="EvidenceKind" sequenceNum="6"/>
+            <moqui.basic.Enumeration enumId="EvkPaymentEvidence" enumCode="payment-evidence" description="Payment evidence" enumTypeId="EvidenceKind" sequenceNum="7"/>
+            <moqui.basic.Enumeration enumId="EvkClaimReceipt" enumCode="claim-receipt" description="Expense claim receipt" enumTypeId="EvidenceKind" sequenceNum="8"/>
+            <moqui.basic.Enumeration enumId="EvkApprovedAgreement" enumCode="approved-agreement" description="Approved agreement" enumTypeId="EvidenceKind" sequenceNum="9"/>
+            <moqui.basic.Enumeration enumId="EvkAcceptedAgreement" enumCode="accepted-agreement" description="Accepted agreement" enumTypeId="EvidenceKind" sequenceNum="10"/>
+            <moqui.basic.Enumeration enumId="EvkApprovedBudget" enumCode="approved-budget" description="Approved budget" enumTypeId="EvidenceKind" sequenceNum="11"/>
+            <moqui.basic.Enumeration enumId="EvkShippingLabel" enumCode="shipping-label" description="Shipping label" enumTypeId="EvidenceKind" sequenceNum="12"/>
+            <moqui.basic.Enumeration enumId="EvkReturnAuthorization" enumCode="return-authorization" description="Return authorization" enumTypeId="EvidenceKind" sequenceNum="13"/>
+            <moqui.basic.Enumeration enumId="EvkReturnLabel" enumCode="return-label" description="Return label" enumTypeId="EvidenceKind" sequenceNum="14"/>
+            <moqui.basic.Enumeration enumId="EvkReturnEvidence" enumCode="return-evidence" description="Customer's return evidence" enumTypeId="EvidenceKind" sequenceNum="15"/>
+            <moqui.basic.Enumeration enumId="EvkCaseSummary" enumCode="case-summary" description="Case summary" enumTypeId="EvidenceKind" sequenceNum="16"/>
+            <moqui.basic.Enumeration enumId="EvkPublishedRfq" enumCode="published-rfq" description="Published request for quote" enumTypeId="EvidenceKind" sequenceNum="17"/>
+            <moqui.basic.Enumeration enumId="EvkPreparedAttachment" enumCode="prepared-attachment" description="Campaign attachment as sent" enumTypeId="EvidenceKind" sequenceNum="18"/>
+            <moqui.basic.Enumeration enumId="EvkAttachment" enumCode="attachment" description="Other kept attachment" enumTypeId="EvidenceKind" sequenceNum="19"/>
+        </seed-data>
+    </entity>
+    <entity entity-name="EvidenceUse" package="mantle.record" cache="never">
+        <description>Mantle's record of a protected use (moqui.resource.ProtectedContentUse, the framework's, which knows no
+            organization): the organization whose evidence it is, its kind and the date until which it is retained, so the
+            uses past their date are listed by organization, and the release once a permitted user made it. Written with the
+            use by Evidence.js protect; a use the import made has none, and is kept forever.</description>
+        <field name="contentUseId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id"/>
+        <field name="evidenceKindEnumId" type="id"/>
+        <field name="recordEntityName" type="text-medium" create-only="true"/>
+        <field name="recordId" type="id" create-only="true"/>
+        <field name="retainUntilDate" type="date-time" create-only="true"><description>Empty: forever</description></field>
+        <field name="createdDate" type="date-time" create-only="true"/>
+        <field name="releasedDate" type="date-time" enable-audit-log="true"/>
+        <field name="releasedByUserId" type="id" enable-audit-log="true"/>
+        <field name="releaseReason" type="text-medium" enable-audit-log="true"/>
+        <relationship type="one-nofk" related="moqui.resource.ProtectedContentUse"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="EvidenceKind" related="moqui.basic.Enumeration">
+            <key-map field-name="evidenceKindEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="ReleasedBy" related="moqui.security.UserAccount">
+            <key-map field-name="releasedByUserId" related="userId"/></relationship>
+        <index name="EVIDENCE_USE_DUE"><index-field name="organizationPartyId"/><index-field name="retainUntilDate"/></index>
+    </entity>
+    <entity entity-name="RecordContentVerification" package="mantle.record" cache="never" create-only="true">
+        <description>The proof of a verification of imported evidence (R43): who verified the file of an attachment and
+            when, the SHA-256 of the bytes they saw, the import's observed use and the verified use made from those bytes,
+            which makes the file reusable. Made by verify#ImportedEvidence alone, never by whoever imported the file. A file
+            whose import recorded no user needs two verifiers: the first one's proof has no contentUseId, and a second, other
+            verifier who saw the same digest makes the verified use.</description>
+        <field name="verificationId" type="id" is-pk="true"/>
+        <field name="recordContentId" type="id" not-null="true"/>
+        <field name="verifiedByUserId" type="id" not-null="true"/>
+        <field name="verifiedDate" type="date-time" not-null="true"/>
+        <field name="contentHash" type="text-medium" not-null="true"><description>SHA-256 of the bytes seen, lowercase hex</description></field>
+        <field name="observedContentUseId" type="id"/>
+        <field name="contentUseId" type="id"><description>Empty: a first verification, waiting for a second verifier</description></field>
+        <field name="note" type="text-medium"/>
+        <relationship type="one" related="mantle.record.RecordContent"/>
+        <relationship type="one" title="VerifiedBy" related="moqui.security.UserAccount">
+            <key-map field-name="verifiedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" related="moqui.resource.ProtectedContentUse"/>
+        <relationship type="one-nofk" title="Observed" related="moqui.resource.ProtectedContentUse">
+            <key-map field-name="observedContentUseId" related="contentUseId"/></relationship>
+        <index name="RECORD_CONTENT_VERIFY"><index-field name="recordContentId"/></index>
     </entity>
 </entities>

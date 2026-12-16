@@ -404,3 +404,21 @@ feature("review threads: a client who views a shared repository reads no review 
         path == "a.txt"
     },
 })
+
+feature("a forum post is never a client's record, though its event is RecPublic and addressed to the client (Data-Model-Review #32)", {
+    when() {
+        // a forum post's event is RecPublic, read as the forum's access allows; beside it the same message with no ForumPostState
+        const forumPost = message("EX_JOHN_DOE", parties.Cleo, "Message", "A forum post to Cleo", [WORK, "CLP1-1"], "RecPublic")
+        call("create#mantle.forum.ForumTopic", { rootCommEventId: forumPost, kindCode: "category", revision: 1, nextOrdinal: 2 })
+        call("create#mantle.forum.ForumPostState", { communicationEventId: forumPost, rootCommEventId: forumPost, ordinal: 1, revision: 1,
+            statusId: "FpsApproved" })
+        const plain = message("EX_JOHN_DOE", parties.Cleo, "Message", "A message to Cleo", [WORK, "CLP1-1"], "RecPublic")
+        const visible = as("cl.cleo", () => call(`${COMM}.get#ClientRecordVisibility`, { communicationEventIds: [forumPost, plain] }))
+            .visibleCommunicationEventIds
+        return { forumPost: visible.includes(forumPost), plain: visible.includes(plain) }
+    },
+    then({ forumPost, plain }) {
+        forumPost == false
+        plain == true
+    },
+})

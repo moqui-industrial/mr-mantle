@@ -23,7 +23,7 @@ spec({
             sanctionId: "SMV_SANCTION",
             siteId: SITE,
             partyId: "SMV_SUSPENDED",
-            kind: "suspend",
+            sanctionTypeEnumId: "FstSuspend",
             fromDate: ec.user.timestampMillis(ec.user.nowTimestamp) - 1000,
             revision: 1
         })
@@ -161,7 +161,7 @@ feature("a list has only what the caller may view, and a group's counts are of t
 
 feature("a hidden repository is Not Found to all but its Owners and the site's staff", {
     when() {
-        lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.public}, {hiddenAt: ec.user.nowTimestamp})
+        lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.public}, {hiddenDate: ec.user.nowTimestamp})
         return {
             anonymous: view(null, ids.public),
             member: view("SMV_MEMBER", ids.public),
@@ -178,7 +178,7 @@ feature("a hidden repository is Not Found to all but its Owners and the site's s
         git == "AUTHZT_NONE"
     },
     cleanup() {
-        lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.public}, {hiddenAt: null})
+        lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.public}, {hiddenDate: null})
     }
 })
 
@@ -206,7 +206,7 @@ feature("a group that is not active is Not Found to all but its requester and th
 feature("everything is Not Found on a site that is not published", {
     when() {
         const before = view(null, ids.public)
-        lib.set("mantle.public.PublicSite", {siteId: SITE}, {state: "disabled"})
+        lib.set("mantle.public.PublicSite", {siteId: SITE}, {statusId: "PsiDisabled"})
         return {
             before,
             anonymous: view(null, ids.public),
@@ -221,6 +221,6 @@ feature("everything is Not Found on a site that is not published", {
         git == "AUTHZT_NONE"
     },
     cleanup() {
-        lib.set("mantle.public.PublicSite", {siteId: SITE}, {state: "published"})
+        lib.set("mantle.public.PublicSite", {siteId: SITE}, {statusId: "PsiPublished"})
     }
 })

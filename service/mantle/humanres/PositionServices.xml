@@ -133,7 +133,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="jobClass" type="Map"/>
             <parameter name="skills" type="List"><description>The latest open requirements: emplPositionClassSkillId, skillTypeEnumId, skillName,
-                minimumLevel and minimumLevelText, qualificationTypeEnumId and qualificationTypeName, requiredFlag and requiredText,
+                minimumLevel and minimumLevelText, qualificationTypeEnumId and qualificationTypeName, isRequired and requiredText,
                 fromDateText, revision (P18)</description></parameter>
             <parameter name="workTypes" type="List"><description>workTypeEnumId, workTypeName</description></parameter>
         </out-parameters>
@@ -175,7 +175,7 @@ along with this software (see the LICENSE.md file). If not, see
             emplPositionClassSkillId and expectedRevision from get#JobClass. A change ends the period in effect and starts a new one from now or fromDate (a period
             not started yet is changed in place), and a skill required again starts a new period, never before the last one ended.
             P18: a requirement's least level (minimumLevel, a SkillLevel value's number; empty for any), the qualification type a
-            verified, valid qualification of which proves it, required or desired (requiredFlag N) and the date it is required
+            verified, valid qualification of which proves it, required or desired (isRequired N) and the date it is required
             from; mantle.humanres.DevelopmentServices check#Qualifications and get#SkillsMatrix read the period in effect at their
             date. Refuses a caller without PEOPLE_HR_VIEW and PEOPLE_HR_EDIT (PERMISSION_DENIED), a missing class
             (RECORD_UNAVAILABLE) or an ended one (CLASS_ENDED), no skill (SKILL_REQUIRED) or one that is not a SkillType
@@ -190,7 +190,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="skillTypeEnumId"/>
             <parameter name="minimumLevel"/>
             <parameter name="qualificationTypeEnumId"/>
-            <parameter name="requiredFlag"/>
+            <parameter name="isRequired"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="change" type="Boolean"/>
             <parameter name="expectedRevision"/>

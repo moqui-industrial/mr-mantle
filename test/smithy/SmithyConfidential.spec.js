@@ -14,9 +14,9 @@ const numbers = (username, more) =>
 const posts = (username, rootCommEventId) =>
     (lib.op(username, SITE, "getPosts", {rootCommEventId}).postList || []).map(post => post.body.replace(/<[^>]*>/g, "").trim())
 const told = postId => {
-    const box = lib.row("mantle.forum.ForumOutbox", {communicationEventId: postId, eventType: "post"})
+    const box = lib.row("mantle.forum.ForumOutbox", {communicationEventId: postId, eventTypeCode: "post"})
     return Array.from(
-        ec.entity.find("mantle.forum.ForumDelivery").condition({outboxId: box.outboxId, channel: "in-app"}).disableAuthz().list()
+        ec.entity.find("mantle.forum.ForumDelivery").condition({outboxId: box.outboxId, channelCode: "in-app"}).disableAuthz().list()
     )
         .map(row => row.partyId)
         .sort()
@@ -65,7 +65,7 @@ feature("a confidential issue is Not Found, and in no list or count, for all but
     when() {
         ids.secret = lib.file("SMC_AUTHOR", SITE, ids.repositoryId, "A hole", {confidential: true, body: "SMC-SECRET-TEXT"})
         ids.open = lib.file("SMC_STRANGER", SITE, ids.repositoryId, "In the open")
-        const classified = root => !!lib.row("mantle.forum.ForumOutbox", {communicationEventId: root, eventType: "classify"})
+        const classified = root => !!lib.row("mantle.forum.ForumOutbox", {communicationEventId: root, eventTypeCode: "classify"})
         return {
             stranger: issue("SMC_STRANGER", 1),
             reporterRole: issue("SMC_REPORTER", 1),
@@ -169,14 +169,14 @@ feature(
 feature("a held post of a confidential issue is in its Owners' queue only, and is not classified", {
     when() {
         const held = lib.file("SMC_NEW", SITE, ids.repositoryId, "Held and secret", {confidential: true})
-        const item = lib.row("mantle.forum.ForumReviewItem", {siteId: SITE, targetType: "post", targetId: held.rootCommEventId})
+        const item = lib.row("mantle.forum.ForumReviewItem", {siteId: SITE, targetTypeCode: "post", targetId: held.rootCommEventId})
         const queue = username => (lib.op(username, SITE, "findReviews", {}).reviewList || []).map(row => row.reviewId)
         return {
             held,
             item,
             moderator: {queue: queue("SMC_MOD"), read: lib.op("SMC_MOD", SITE, "getReview", {reviewId: item.reviewId})},
             owner: {queue: queue("SMC_OWNER"), read: lib.op("SMC_OWNER", SITE, "getReview", {reviewId: item.reviewId})},
-            classify: lib.row("mantle.forum.ForumOutbox", {communicationEventId: held.rootCommEventId, eventType: "classify"})
+            classify: lib.row("mantle.forum.ForumOutbox", {communicationEventId: held.rootCommEventId, eventTypeCode: "classify"})
         }
     },
     then({held, item, moderator, owner, classify}) {
@@ -294,7 +294,7 @@ feature(
                 address: "issues@smithy.test",
                 enabled: "Y",
                 revision: 1,
-                createdAt: ec.user.nowTimestamp
+                createdDate: ec.user.nowTimestamp
             })
             const root = ids.secret.rootCommEventId
             const states = () =>
@@ -306,7 +306,9 @@ feature(
                         .disableAuthz()
                         .list()
                 )
-            const staffPost = states().find(row => row.visibility == "staff").communicationEventId
+            // a post's word (ForumCore.postVisibility): staff for a shown post whose event is internal
+            const word = row => ec.resource.script("component://mr-mantle/service/mantle/forum/ForumCore.js").postVisibility(row, row)
+            const staffPost = states().find(row => word(row) == "staff").communicationEventId
             const forum = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js")
             const mail = (partyId, from, postId, text) => {
                 lib.settled(SITE, partyId)
@@ -334,7 +336,7 @@ feature(
                 unknown: mail("SMC_AUTHOR", "nobody@elsewhere.test", root, "SMC-NOBODY"),
                 posts: states()
                     .slice(before)
-                    .map(row => [row.fromPartyId, row.visibility]),
+                    .map(row => [row.fromPartyId, word(row)]),
                 reporter: posts("SMC_AUTHOR", root)
             }
         },
@@ -364,20 +366,20 @@ feature("a review item on an Owners only post is its Owners', not the site's mod
             reviewId: "SMC_STAFF_ITEM",
             siteId: SITE,
             contactListId: topic.contactListId,
-            targetType: "post",
+            targetTypeCode: "post",
             targetId: staff.postId,
             targetRevision: 1,
-            reasonFamily: "flag",
-            state: "pending",
+            reasonEnumId: "FrrFlag",
+            statusId: "FriPending",
             revision: 1,
-            createdAt: ec.user.nowTimestamp
+            createdDate: ec.user.nowTimestamp
         })
         const read = username => lib.op(username, SITE, "getReview", {reviewId: "SMC_STAFF_ITEM"})
         const queue = username => (lib.op(username, SITE, "findReviews", {}).reviewList || []).map(row => row.reviewId)
         return {
             moderator: {read: read("SMC_MOD"), queue: queue("SMC_MOD")},
             owner: read("SMC_OWNER"),
-            classify: lib.row("mantle.forum.ForumOutbox", {communicationEventId: staff.postId, eventType: "classify"})
+            classify: lib.row("mantle.forum.ForumOutbox", {communicationEventId: staff.postId, eventTypeCode: "classify"})
         }
     },
     then({moderator, owner, classify}) {

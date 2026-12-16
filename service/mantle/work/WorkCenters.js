@@ -192,11 +192,7 @@ function capacity(p) {
     policy.audit(fields, why)
     for (const row of same)
         if (ms(row.fromDate) < ms(fromDate) && (row.thruDate == null || ms(row.thruDate) > ms(fromDate)))
-            lib.call("update#" + CAPACITY, {
-                workCenterCapacityId: row.workCenterCapacityId,
-                thruDate: fromDate,
-                changeReason: why
-            })
+            lib.endRow(CAPACITY, {workCenterCapacityId: row.workCenterCapacityId}, fromDate, why)
     const bounded = next && (!thruDate || ms(thruDate) > ms(next.fromDate)) ? iso(next.fromDate) : thruDate
     const created = lib.call("create#" + CAPACITY, Object.assign(data, {fromDate, thruDate: bounded, changeReason: why}))
     return {workCenterCapacity: capacityRow(one(CAPACITY, {workCenterCapacityId: created.workCenterCapacityId}))}
@@ -252,7 +248,7 @@ function endRow(entity, idField, row, thruDate, why) {
     if (ms(end) < ms(row.fromDate)) end = iso(row.fromDate)
     if (row.thruDate != null && ms(row.thruDate) <= ms(end)) throw new Error("This row has already ended")
     policy.audit(["thruDate", "changeReason"], why)
-    lib.call("update#" + entity, {[idField]: row[idField], thruDate: end, changeReason: why})
+    lib.endRow(entity, {[idField]: row[idField]}, end, why)
     const updated = one(entity, {[idField]: row[idField]})
     return entity === CAPACITY ? capacityRow(updated) : alternateRow(updated)
 }

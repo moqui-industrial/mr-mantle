@@ -305,7 +305,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="leadRuleId"/>
             <parameter name="marketingCampaignId"/>
             <parameter name="publicationId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
         </in-parameters>
         <out-parameters><parameter name="captureList" type="List"/></out-parameters>
         <actions>
@@ -370,7 +370,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters><parameter name="formSubmissionId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="captured" type="Boolean"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="salesOpportunityId"/>
         </out-parameters>
         <actions>
@@ -387,13 +387,13 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="captured" type="Boolean"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="salesOpportunityId"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingLeads.js').execute('captureRegistration', context)"/>
             <set field="captured" from="!!out.captured"/>
-            <set field="statusEnumId" from="out.statusEnumId || null"/>
+            <set field="statusId" from="out.statusId || null"/>
             <set field="salesOpportunityId" from="out.salesOpportunityId || null"/>
         </actions>
     </service>
@@ -410,7 +410,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="reprocessReason"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="salesOpportunityId"/>
             <parameter name="errorText"/>
         </out-parameters>

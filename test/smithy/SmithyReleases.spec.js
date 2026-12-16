@@ -210,9 +210,9 @@ feature("notes keep the site's rules, an artifact of another commit is not a rel
         lib.make("mantle.forum.ForumRule", {
             ruleId: "SST_CENSOR",
             siteId: lib.SITE7,
-            ruleType: "word",
+            ruleTypeEnumId: "FrtWord",
             pattern: "frobnicate",
-            action: "censor",
+            actionEnumId: "FraCensor",
             enabled: "Y",
             priority: 1
         })
@@ -299,13 +299,13 @@ feature("a release file is kept under the content root setting, whatever the Mai
         lib.make("mantle.forum.ForumAttachment", {
             attachmentId: "SST_UP_FILE",
             siteId: lib.SITE7,
-            purpose: "repositoryFile",
+            purposeCode: "repositoryFile",
             ownerPartyId: "SST_MAINT",
             location,
             filename: "notes.txt",
             mimeType: "text/plain",
             byteSize: 9,
-            scanState: "clean"
+            statusId: "FasClean"
         })
         lib.as("SST_MAINT", () => ec.user.setPreference("mantle.content.root", MOVED))
         let added

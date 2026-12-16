@@ -11,7 +11,7 @@ const ids = {}
 const operationId = () => "pmr-" + ec.user.randomString(16)
 const reviewsOf = postId =>
     Array.from(
-        ec.entity.find("mantle.forum.ForumReviewItem").condition({siteId: SITE, targetType: "post", targetId: postId}).disableAuthz().list()
+        ec.entity.find("mantle.forum.ForumReviewItem").condition({siteId: SITE, targetTypeCode: "post", targetId: postId}).disableAuthz().list()
     )
 
 spec({
@@ -33,9 +33,9 @@ spec({
             siteId: SITE,
             slug: "general",
             sequenceNum: 0,
-            publicationState: "published",
-            visibility: "public",
-            mode: "discussion",
+            statusId: "FcsPublished",
+            visibilityEnumId: "FcvPublic",
+            modeEnumId: "FcmDiscussion",
             policyRevision: 1
         })
         // the owner's rule that matches every post
@@ -88,7 +88,7 @@ feature("a rule flags a category's post for review, never a private message or i
         ids.rule != null
         topic.kind == null
         topicReviews.length == 1
-        topicReviews[0].reasonFamily == "rule"
+        topicReviews[0].reasonEnumId == "FrrRule"
         conversation.kind == null
         edited.kind == null
         privateReviews.length == 0
@@ -177,11 +177,11 @@ feature("an approve rule holds a category's post, never a private reply; a reply
     },
     then({held, heldReviews, reply, replyReviews, spam, spamState, spamReviews, before, silenced, staff, released, again, after, outbox, contributions}) {
         held.kind == null
-        heldReviews.map(review => review.reasonFamily).includes("rule")
+        heldReviews.map(review => review.reasonEnumId).includes("FrrRule")
         reply.kind == null
         replyReviews.length == 0
         spam.postId != null
-        spamState.visibility == "pending"
+        spamState.statusId == "FpsPending"
         spamReviews.length == 0
         before.sender == ["pending", true, false, true]
         before.recipient == ["pending", true, true, false]
@@ -191,7 +191,7 @@ feature("an approve rule holds a category's post, never a private reply; a reply
         staff.kind == "NotFound"
         released.visibility == "approved"
         again.kind == "Conflict"
-        after.visibility == "approved"
+        after.statusId == "FpsApproved"
         outbox == 1
         contributions == before.contributions
     }
@@ -208,7 +208,7 @@ feature("a participant's report still files a private message's review", {
     },
     then({reported, reviews}) {
         reported.reviewId != null
-        reviews.map(review => review.reasonFamily) == ["flag"]
+        reviews.map(review => review.reasonEnumId) == ["FrrFlag"]
     }
 })
 
@@ -226,9 +226,9 @@ feature("a site owner's regex rule matches in linear time, and look-around is no
         lib.make("mantle.forum.ForumRule", {
             ruleId: "PMR_OLD_RULE",
             siteId: SITE,
-            ruleType: "regex",
+            ruleTypeEnumId: "FrtRegex",
             pattern: "pmrold(?=x)",
-            action: "flag",
+            actionEnumId: "FraFlag",
             enabled: "N",
             priority: 900,
             revision: 1

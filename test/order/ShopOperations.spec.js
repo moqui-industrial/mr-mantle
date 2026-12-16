@@ -175,7 +175,7 @@ spec({
             make("mantle.public.PublicSite", {
                 siteId: ids.site,
                 name: "Operations site",
-                state: "published",
+                statusId: "PsiPublished",
                 locale: "en",
                 generation: 1
             })
@@ -183,7 +183,7 @@ spec({
             make("mantle.public.PublicSiteApp", {
                 siteId: ids.site,
                 appMountId: "shop",
-                app: "shop",
+                appCode: "shop",
                 pathPrefix: "/shop",
                 enabled: "Y",
                 targetId: ids.store

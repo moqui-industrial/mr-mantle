@@ -393,7 +393,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="assetId" type="id" enable-audit-log="update"><description>The stock this item sends back: the receipt's
             asset, or the asset an inspection's disposition left the stock in; WarehouseTaskServices.issue#SupplierReturnStock
             issues this asset.</description></field>
-        <relationship type="one-nofk" related="mantle.product.receipt.AssetReceipt"/>
+        <!-- titled: untitled it had the name of the item's receipts (ReturnEntities.xml, short-alias receipts), which it
+            replaced, and the return's master read failed on its detail items/receipts -->
+        <relationship type="one-nofk" title="Source" related="mantle.product.receipt.AssetReceipt" short-alias="sourceReceipt">
+            <key-map field-name="assetReceiptId"/></relationship>
         <relationship type="one-nofk" related="mantle.product.asset.Asset"/>
         <index name="RETURN_ITEM_RECEIPT"><index-field name="assetReceiptId"/></index>
     </extend-entity>

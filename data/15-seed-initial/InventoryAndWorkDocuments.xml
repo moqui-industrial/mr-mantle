@@ -8,7 +8,7 @@
 
         Quantity fields across the documents include: availableToPromiseTotal, quantityOnHandTotal,
             orderQuantity, quantityReservedSum, quantityNotAvailableSum, quantityNotIssuedSum,
-            estimatedConsumeQuantity, consumeQuantity, estimatedProduceQuantity, produceQuantity, and prodEstQuantity
+            estimatedConsumeQuantity, consumeQuantity, estimatedProduceQuantity, and produceQuantity
 
         There are various dates available for buckets by date for more detailed results for things like graphs.
 
@@ -29,7 +29,6 @@
         curl -X DELETE http://localhost:9200/mantle_inventory_order_item?pretty
         curl -X DELETE http://localhost:9200/mantle_inventory_run_consume?pretty
         curl -X DELETE http://localhost:9200/mantle_inventory_run_produce?pretty
-        curl -X DELETE http://localhost:9200/mantle_inventory_prod_estimate?pretty
     -->
 
     <!-- Inventory Asset -->
@@ -136,19 +135,6 @@
             <fields fieldSeqId="90" fieldPath="workEffort:ownerPartyId" fieldNameAlias="ownerPartyId"/>
     </dataDocuments>
 
-    <!-- Production Estimate -->
-
-    <dataDocuments dataDocumentId="MantleInventoryProdEstimate" indexName="mantle_inventory" documentName="ProductionEstimate"
-            primaryEntityName="mantle.work.estimate.ProductionEstimate" documentTitle="${productId}:${facilityId}:${readyDate}">
-        <fields fieldSeqId="01" fieldPath="productionEstimateId"/>
-        <fields fieldSeqId="02" fieldPath="productId"/>
-        <!-- use facilityId for the destination to match the field name used in other inventory documents, for filtering/etc -->
-        <fields fieldSeqId="03" fieldPath="destinationFacilityId" fieldNameAlias="facilityId"/>
-        <fields fieldSeqId="04" fieldPath="quantity" fieldNameAlias="prodEstQuantity"/>
-        <fields fieldSeqId="05" fieldPath="readyDate"/>
-            <fields fieldSeqId="90" fieldPath="destinationFacility:ownerPartyId" fieldNameAlias="ownerPartyId"/>
-    </dataDocuments>
-
     <!-- DataFeed -->
     <moqui.entity.feed.DataFeed dataFeedId="MantleInventoryData" dataFeedTypeEnumId="DTFDTP_RT_PUSH"
             feedName="Mantle Inventory Data" feedReceiveServiceName="org.moqui.search.SearchServices.index#DataDocuments"
@@ -157,7 +143,6 @@
         <documents dataDocumentId="MantleInventoryOrderItem"/>
         <documents dataDocumentId="MantleInventoryRunConsume"/>
         <documents dataDocumentId="MantleInventoryRunProduce"/>
-        <documents dataDocumentId="MantleInventoryProdEstimate"/>
     </moqui.entity.feed.DataFeed>
 
     <!-- NOTE: when updating these it's best to delete the indexes through ElasticSearch, then reindex the MantleSales feed:

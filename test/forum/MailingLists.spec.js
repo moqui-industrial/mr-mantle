@@ -26,6 +26,8 @@ const sys = work => {
     }
 }
 const list = (entity, fields) => Array.from(ec.entity.find(entity).condition(fields).disableAuthz().list())
+/* A stored id in the forum API's word (ForumCore.js wordOf). */
+const word = (kind, id) => ec.resource.script("component://mr-mantle/service/mantle/forum/ForumCore.js").wordOf(kind, id)
 /* A published public category that any member posts in, made as rows; mode list gives it a list's address. */
 function category(name, mode, address) {
     const contactListId = lib.make("mantle.marketing.contact.ContactList", {
@@ -39,9 +41,9 @@ function category(name, mode, address) {
         siteId: SITE,
         slug: contactListId,
         sequenceNum: 0,
-        publicationState: "published",
-        visibility: "public",
-        mode,
+        statusId: "FcsPublished",
+        visibilityEnumId: "FcvPublic",
+        modeEnumId: mode === "list" ? "FcmList" : "FcmDiscussion",
         policyRevision: 1
     })
     if (address)
@@ -52,7 +54,7 @@ function category(name, mode, address) {
             contactListId,
             enabled: "Y",
             revision: 1,
-            createdAt: ec.user.nowTimestamp
+            createdDate: ec.user.nowTimestamp
         })
     return contactListId
 }
@@ -145,7 +147,7 @@ feature("an mbox archive is imported once: threaded, its text read, a duplicate 
             const started = lib.op("MLS_OWNER", SITE, "importMbox", input)
             for (let turn = 0; turn < 20; turn++) {
                 lib.run("mantle.forum.OperationServices.advance#Run", {runId: started.runId, budget: 50})
-                if (lib.row("mantle.forum.ForumJobRun", {runId: started.runId}).state !== "pending") break
+                if (lib.row("mantle.forum.ForumJobRun", {runId: started.runId}).statusId !== "FjrPending") break
             }
             return lib.op("MLS_OWNER", SITE, "getMboxImport", {importId: started.importId}).import
         }
@@ -155,7 +157,7 @@ feature("an mbox archive is imported once: threaded, its text read, a duplicate 
             rootCommEventId: topics.find(topic => /cache/.test(topic.title)).rootCommEventId
         }).sort((left, right) => Number(left.ordinal) - Number(right.ordinal))
         const second = runAll()
-        const authors = list("mantle.forum.ForumImportMap", {siteId: SITE, sourceType: "mbox-author"})
+        const authors = list("mantle.forum.ForumImportMap", {siteId: SITE, sourceTypeCode: "mbox-author"})
         const alice = thread[0].fromPartyId
         const names = authors
             .map(map => lib.row("mantle.public.PublicSiteProfile", {siteId: SITE, partyId: map.targetId})?.displayName)
@@ -277,8 +279,8 @@ feature("an invitation to a list subscribes when it is redeemed, and nobody with
             operationId: "mls-invite-2"
         })
         const subscribed = () =>
-            list("mantle.forum.ForumPreference", {siteId: SITE, scopeType: "category", scopeId: ids.list}).map(
-                row => row.partyId + " " + row.emailMode
+            list("mantle.forum.ForumPreference", {siteId: SITE, scopeTypeCode: "category", scopeId: ids.list}).map(
+                row => row.partyId + " " + word("emailMode", row.emailModeEnumId)
             )
         const before = subscribed()
         // the link of the mail, redeemed by the account whose verified address was invited
@@ -288,7 +290,7 @@ feature("an invitation to a list subscribes when it is redeemed, and nobody with
             tokenHash: ec.user.singleUseCodeHash("mls-known-token"),
             emailHash: ec.user.singleUseCodeHash("mls_other@smithy.test"),
             scopes: JSON.stringify([{list: ids.list}]),
-            expiresAt: ec.user.timestampMillis(ec.user.nowTimestamp) + 3600000
+            expireDate: ec.user.timestampMillis(ec.user.nowTimestamp) + 3600000
         })
         return {
             invited,
@@ -366,7 +368,7 @@ feature(
                 contactListId: ids.plain,
                 enabled: "Y",
                 revision: 1,
-                createdAt: ec.user.nowTimestamp
+                createdDate: ec.user.nowTimestamp
             })
             const elsewhere = mail("newcomer@held.test", "talk@" + LISTS, "Other words", "MLS-HELD-PLAIN")
             // the link's token, known here; another account's address does not claim it
@@ -390,7 +392,7 @@ feature(
             lib.run("mantle.forum.ImportServices.claim#VerifiedAddress", {userId: "MLS_NEWCOMER"})
             // the first message is posted; the second waits out the time between two posts and is claimed by its link
             lib.settled(SITE, "MLS_NEWCOMER")
-            const rest = held("newcomer@held.test").find(row => row.state === "held")
+            const rest = held("newcomer@held.test").find(row => row.statusId === "FhmHeld")
             if (rest) {
                 lib.set(
                     "mantle.forum.ForumHeldMail",
@@ -401,7 +403,7 @@ feature(
             }
             // past its time a claimed message loses its sender's address and subject
             for (const row of held("newcomer@held.test"))
-                lib.set("mantle.forum.ForumHeldMail", {heldId: row.heldId}, {expiresAt: ec.user.timestampMillis(ec.user.nowTimestamp) - 1000})
+                lib.set("mantle.forum.ForumHeldMail", {heldId: row.heldId}, {expireDate: ec.user.timestampMillis(ec.user.nowTimestamp) - 1000})
             const ids0 = held("newcomer@held.test").map(row => row.heldId)
             const expired = lib.run("mantle.forum.DeliveryServices.expire#HeldMail", {})
             return {
@@ -411,7 +413,7 @@ feature(
                 ],
                 first,
                 second,
-                waiting: waiting.map(row => row.state + " " + row.targetType).sort(),
+                waiting: waiting.map(row => word("heldMailStatus", row.statusId) + " " + row.targetTypeCode).sort(),
                 item,
                 plainRoute: !!plainRoute,
                 elsewhere,
@@ -420,8 +422,10 @@ feature(
                 postedBefore,
                 posted: posts(ids.list)
                     .filter(post => /MLS-HELD/.test(post.body))
-                    .map(post => post.fromPartyId + " " + post.visibility + " " + post.subject),
-                after: ids0.map(heldId => lib.row("mantle.forum.ForumHeldMail", {heldId})).map(row => row.state + " " + (row.body == null)),
+                    .map(post => post.fromPartyId + " " + word("postStatus", post.statusId) + " " + post.subject),
+                after: ids0
+                    .map(heldId => lib.row("mantle.forum.ForumHeldMail", {heldId}))
+                    .map(row => word("heldMailStatus", row.statusId) + " " + (row.body == null)),
                 queueAfter: lib
                     .op("MLS_OWNER", SITE, "findReviews", {contactListId: ids.list})
                     .reviewList.filter(review => review.targetType === "mail").length
@@ -481,15 +485,18 @@ feature("mail the gateway marked as spam is held for review: not posted, not dro
             byHeader,
             clean,
             stranger,
-            found: found.map(post => post.subject + " " + post.visibility),
+            found: found.map(post => post.subject + " " + word("postStatus", post.statusId)),
             families: found
                 .map(
                     post =>
-                        lib.row("mantle.forum.ForumReviewItem", {
-                            siteId: SITE,
-                            targetType: "post",
-                            targetId: post.communicationEventId
-                        })?.reasonFamily || "none"
+                        word(
+                            "reviewReason",
+                            lib.row("mantle.forum.ForumReviewItem", {
+                                siteId: SITE,
+                                targetTypeCode: "post",
+                                targetId: post.communicationEventId
+                            })?.reasonEnumId
+                        ) || "none"
                 )
                 .sort(),
             listed: lib
@@ -569,12 +576,15 @@ feature(
                     emailMessageId: "MLS_INBOX_MESSAGE",
                     emailFolderId: "MLS_INBOX"
                 }).junk,
-                post: post.subject + " " + post.visibility,
-                family: lib.row("mantle.forum.ForumReviewItem", {
-                    siteId: SITE,
-                    targetType: "post",
-                    targetId: post.communicationEventId
-                }).reasonFamily
+                post: post.subject + " " + word("postStatus", post.statusId),
+                family: word(
+                    "reviewReason",
+                    lib.row("mantle.forum.ForumReviewItem", {
+                        siteId: SITE,
+                        targetTypeCode: "post",
+                        targetId: post.communicationEventId
+                    }).reasonEnumId
+                )
             }
         },
         then({junk, user, userRule, inbox, rule, post, family}) {
@@ -645,7 +655,7 @@ feature("an archive goes only into a list, and a message over the byte cap is pa
             const started = lib.op("MLS_OWNER", SITE, "importMbox", input)
             for (let turn = 0; turn < 10; turn++) {
                 lib.run("mantle.forum.OperationServices.advance#Run", {runId: started.runId, budget: 50})
-                if (lib.row("mantle.forum.ForumJobRun", {runId: started.runId}).state !== "pending") break
+                if (lib.row("mantle.forum.ForumJobRun", {runId: started.runId}).statusId !== "FjrPending") break
             }
             const report = lib.op("MLS_OWNER", SITE, "getMboxImport", {importId: started.importId}).import.report
             const author = list("mantle.forum.ForumPostSearch", {siteId: SITE, contactListId: ids.list}).find(post =>
@@ -683,7 +693,7 @@ feature("an archived From that names a member's address in its name, or two addr
         const started = lib.op("MLS_OWNER", SITE, "importMbox", input)
         for (let turn = 0; turn < 10; turn++) {
             lib.run("mantle.forum.OperationServices.advance#Run", {runId: started.runId, budget: 50})
-            if (lib.row("mantle.forum.ForumJobRun", {runId: started.runId}).state !== "pending") break
+            if (lib.row("mantle.forum.ForumJobRun", {runId: started.runId}).statusId !== "FjrPending") break
         }
         const report = lib.op("MLS_OWNER", SITE, "getMboxImport", {importId: started.importId}).import.report
         // the member's address is verified: a claim moves only an author of that very address
@@ -698,12 +708,12 @@ feature("an archived From that names a member's address in its name, or two addr
             authors: ["MLS-MBOX-s1", "MLS-MBOX-s2", "MLS-MBOX-s3"].map(authorOf),
             memberAuthor: list("mantle.forum.ForumImportMap", {
                 siteId: SITE,
-                sourceType: "mbox-author",
+                sourceTypeCode: "mbox-author",
                 sourceId: authorKey("mls_member@smithy.test")
             }).length,
             spoofAuthor: list("mantle.forum.ForumImportMap", {
                 siteId: SITE,
-                sourceType: "mbox-author",
+                sourceTypeCode: "mbox-author",
                 sourceId: authorKey("mbox.spoof@spoof.test")
             })[0]?.targetId
         }
@@ -746,9 +756,9 @@ feature("a reply to a list's message, by its reply address or by In-Reply-To, is
         const outboxId = lib.make("mantle.forum.ForumOutbox", {
             siteId: SITE,
             communicationEventId: root,
-            eventType: "post",
-            state: "done",
-            createdAt: ec.user.nowTimestamp
+            eventTypeCode: "post",
+            statusId: "FobComplete",
+            createdDate: ec.user.nowTimestamp
         }).outboxId
         // the ledger's delivery of it (decision R11: the forum's email is a MessageDelivery of its outbox)
         lib.make("mantle.party.MessageDelivery", {
@@ -926,27 +936,31 @@ feature("an invitation does not bring back a member staff suspended or removed; 
         const hash = text => ec.user.singleUseCodeHash(text)
         const member = (id, state, setBy) => {
             lib.account(SITE, id, {member: true})
-            lib.set("mantle.public.PublicSiteParty", {siteId: SITE, partyId: id}, {state, stateSetByPartyId: setBy})
+            lib.set(
+                "mantle.public.PublicSiteParty",
+                {siteId: SITE, partyId: id},
+                {statusId: "Psp" + state.charAt(0).toUpperCase() + state.slice(1), stateSetByPartyId: setBy}
+            )
             lib.make("mantle.public.PublicSiteInvitation", {
                 invitationId: id + "_INV",
                 siteId: SITE,
                 tokenHash: hash(id + "-token"),
                 emailHash: hash(id.toLowerCase() + "@smithy.test"),
                 scopes: "[]",
-                expiresAt: ec.user.timestampMillis(ec.user.nowTimestamp) + 3600000
+                expireDate: ec.user.timestampMillis(ec.user.nowTimestamp) + 3600000
             })
             return lib.op(id, SITE, "redeemInvitation", {token: id + "-token"})
         }
         const suspended = member("MLS_SUSPENDED", "suspended", "MLS_OWNER")
         const removed = member("MLS_REMOVED", "ended", "MLS_OWNER")
         const left = member("MLS_LEFT", "ended", "MLS_LEFT")
-        const state = id => lib.row("mantle.public.PublicSiteParty", {siteId: SITE, partyId: id}).state
+        const state = id => word("memberStatus", lib.row("mantle.public.PublicSiteParty", {siteId: SITE, partyId: id}).statusId)
         return {
             suspended,
             removed,
             left,
             states: ["MLS_SUSPENDED", "MLS_REMOVED", "MLS_LEFT"].map(state),
-            unredeemed: lib.row("mantle.public.PublicSiteInvitation", {invitationId: "MLS_SUSPENDED_INV"}).redeemedAt
+            unredeemed: lib.row("mantle.public.PublicSiteInvitation", {invitationId: "MLS_SUSPENDED_INV"}).redeemedDate
         }
     },
     then({suspended, removed, left, states, unredeemed}) {

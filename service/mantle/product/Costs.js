@@ -510,7 +510,7 @@ function approve(p) {
         why
     )
     if (previous && (!previous.thruDate || ms(previous.thruDate) > ms(date)))
-        call("update#" + H, {productStandardCostId: previous.productStandardCostId, thruDate: iso(date), changeReason: why})
+        entityLib().endRow(H, {productStandardCostId: previous.productStandardCostId}, iso(date), why)
     call(
         "update#" + H,
         Object.assign(
@@ -1077,7 +1077,7 @@ function preview(p) {
         organizationPartyId: result.request.organizationPartyId,
         userId: ec.user.userId,
         createdDate: now,
-        expiresDate: new Date(ms(now) + 1800000).toISOString(),
+        expireDate: new Date(ms(now) + 1800000).toISOString(),
         requestJson: JSON.stringify(result.request),
         inputFingerprint: result.inputFingerprint,
         complete: result.complete ? "Y" : "N"
@@ -1105,7 +1105,7 @@ function savePreview(p) {
         {
             authorized: () => calculation.userId === ec.user.userId,
             lockPreview: () => ({
-                expireDate: calculation.expiresDate, fingerprint: calculation.inputFingerprint, inclusiveEnd: true
+                expireDate: calculation.expireDate, fingerprint: calculation.inputFingerprint, inclusiveEnd: true
             }),
             recalculate() {
                 result = calculate(JSON.parse(calculation.requestJson))
@@ -1182,7 +1182,7 @@ function reviewed(p) {
     const s = policy().scope(c)
     if (c.userId !== ec.user.userId && !s.systemAdmin) throw new Error("Review your own calculation")
     const result = calculate(JSON.parse(c.requestJson)),
-        stale = result.inputFingerprint !== c.inputFingerprint || ms(c.expiresDate) < ms(ec.user.nowTimestamp)
+        stale = result.inputFingerprint !== c.inputFingerprint || ms(c.expireDate) < ms(ec.user.nowTimestamp)
     if (stale) {
         result.complete = false
         result.findings.push({

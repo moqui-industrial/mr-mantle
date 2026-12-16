@@ -864,7 +864,7 @@ function fileEvent(automation, fields) {
                 triggerEnumId: automation.triggerEnumId,
                 filedDate: ec.user.nowTimestamp,
                 eventDate: ec.user.nowTimestamp,
-                statusEnumId: "AseFiled"
+                statusId: "AseFiled"
             },
             fields
         )
@@ -880,7 +880,7 @@ function collect(automation) {
         const accepted = Array.from(
             find("mantle.marketing.contact.SubscriptionRequest", {
                 contactListId: automation.contactListId,
-                statusEnumId: "SrsAccepted"
+                statusId: "SrsAccepted"
             })
                 .condition("decidedDate", "greater-equals", since)
                 .orderBy("decidedDate")
@@ -936,7 +936,7 @@ function collect(automation) {
                 sourceKey: "segment:" + partyId,
                 sourceId: automation.triggerSegmentId,
                 partyId,
-                statusEnumId: baseline ? "AseBaseline" : "AseFiled",
+                statusId: baseline ? "AseBaseline" : "AseFiled",
                 processedDate: baseline ? ec.user.nowTimestamp : null
             })
             if (!baseline) filed++
@@ -1062,12 +1062,12 @@ function admitEvent(p) {
     const event = find(EVENT, {automationSourceEventId: text(p.automationSourceEventId)})
         .forUpdate(true)
         .one()
-    if (!event || event.statusEnumId !== "AseFiled") return {admitted: false, reasonCode: "NOT_FILED"}
+    if (!event || event.statusId !== "AseFiled") return {admitted: false, reasonCode: "NOT_FILED"}
     const automation = one(AUTOMATION, {marketingAutomationId: event.marketingAutomationId})
     const refuse = reasonCode => {
         call("update#" + EVENT, {
             automationSourceEventId: event.automationSourceEventId,
-            statusEnumId: "AseRefused",
+            statusId: "AseRefused",
             reasonCode,
             processedDate: ec.user.nowTimestamp
         })
@@ -1116,7 +1116,7 @@ function admitAsOwner(event, automation, refuse) {
     }).automationEnrollmentId
     call("update#" + EVENT, {
         automationSourceEventId: event.automationSourceEventId,
-        statusEnumId: "AseAdmitted",
+        statusId: "AseAdmitted",
         automationEnrollmentId,
         processedDate: ec.user.nowTimestamp
     })
@@ -1147,7 +1147,7 @@ function admitFor(automation, totals) {
         )
     }
     const filed = Array.from(
-        find(EVENT, {marketingAutomationId: automation.marketingAutomationId, statusEnumId: "AseFiled"})
+        find(EVENT, {marketingAutomationId: automation.marketingAutomationId, statusId: "AseFiled"})
             .orderBy("filedDate")
             .limit(limits.eventsPerRun)
             .list()
@@ -1265,11 +1265,11 @@ function enrollParty(p) {
     const event = one(EVENT, {automationSourceEventId: filed.automationSourceEventId})
     if (event.partyId !== partyId) denied("OPERATION_KEY_USED", "That operation key enrolled someone else")
     // admitted now by the same rule, as the automation's owner (admitEvent signs them in and puts the caller back)
-    if (event.statusEnumId === "AseFiled") admitEvent({automationSourceEventId: event.automationSourceEventId})
+    if (event.statusId === "AseFiled") admitEvent({automationSourceEventId: event.automationSourceEventId})
     const after = one(EVENT, {automationSourceEventId: event.automationSourceEventId})
     return {
         automationSourceEventId: after.automationSourceEventId,
-        admitted: after.statusEnumId === "AseAdmitted",
+        admitted: after.statusId === "AseAdmitted",
         reasonCode: after.reasonCode || null,
         reasonText: after.reasonCode ? reasonText(after.reasonCode) : "",
         automationEnrollmentId: after.automationEnrollmentId || null,

@@ -40,6 +40,13 @@ function get(id, need = "read") {
     if (!r || r.purposeEnumId !== "WepRouting") throw new Error("Routing is not available")
     return {routing: map(r), scope: policy().scope({organizationPartyId: r.organizationPartyId}, need)}
 }
+function planningRouting(id, organizationPartyId) {
+    const r = id && one(W, {workEffortId: id})
+    if (!r || r.purposeEnumId !== "WepRouting" || !organizationPartyId || r.organizationPartyId !== organizationPartyId)
+        throw new Error("Routing is not available")
+    return {routing: map(r), scope: {organizationPartyId}}
+}
+const plannedRouting = (id, date, organizationPartyId) => released(id, date, decisionAt(id, date), organizationPartyId)
 function ops(id) {
     return rows(W, {parentWorkEffortId: id, purposeEnumId: "WepRoutingTask"})
         .map(map)
@@ -66,8 +73,10 @@ function lock(g, expected, required = false) {
     if (required && !expected) throw new Error("Review the routing and provide its expected revision")
     if (expected && revision(g.routing) !== expected) throw new Error("Routing changed; reload and review")
 }
-function released(id, date, decision = decisionAt(id, date)) {
-    const g = get(id)
+// organizationPartyId: a plan's own read (SupplyPlanning.js lead times, plannedRouting), of a routing of that organization,
+// whatever the runner's method permissions, as Boms.js planningExplosion reads a plan's BOMs
+function released(id, date, decision = decisionAt(id, date), organizationPartyId = null) {
+    const g = organizationPartyId ? planningRouting(id, organizationPartyId) : get(id)
     if (!decision) throw new Error("Routing has no released operations at this date")
     const refs = JSON.parse(decision.auditRefsJson || "{}"),
         operations = []
@@ -526,7 +535,9 @@ function rate(p) {
         why
     )
     if (approved && previous && (!previous.thruDate || ms(previous.thruDate) > ms(date)))
-        call("update#" + RATE, {workCenterRateId: previous.workCenterRateId, thruDate: iso(date), changeReason: why})
+        ec.resource
+            .script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+            .endRow(RATE, {workCenterRateId: previous.workCenterRateId}, iso(date), why)
     const id = old?.workCenterRateId || "wcr-" + ec.user.randomString(24)
     call(
         (old ? "update#" : "create#") + RATE,
@@ -663,4 +674,4 @@ function access(p) {
 function execute(op, p) {
     return {list, detail, store, operation, resource, validate, release, center, rate, costBasis, access}[op](p)
 }
-;({execute, released, get, ops, lock, revision, validateOperation, detail, opFields})
+;({execute, released, plannedRouting, get, ops, lock, revision, validateOperation, detail, opFields})

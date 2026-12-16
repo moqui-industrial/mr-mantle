@@ -515,7 +515,7 @@ function issueOf(quote, operationKey) {
     const location = "dbresource://mantle/content/sales-quote/" + order.orderId + "/" + key + "/" + printed.fileName
     ec.resource.getLocationReference(location).putBytes(pdf)
     // the exact bytes every send of this issue attaches (#53), kept apart from the working file at the location
-    const kept = ec.resource.protectContent(pdf, issueUse(order.orderId))
+    const kept = ec.resource.script("component://mr-mantle/service/mantle/record/Evidence.js").protect(pdf, issueUse(order.orderId), quote.organizationPartyId)
     const orderContentId = call("create#" + CONTENT, {
         orderId: order.orderId,
         orderContentTypeEnumId: contentType,

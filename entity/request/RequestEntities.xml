@@ -55,8 +55,13 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.request -->
     <!-- ========================================================= -->
-    <entity entity-name="Request" package="mantle.request" cache="never" sequence-bank-size="10">
+    <entity entity-name="Request" package="mantle.request" cache="never" sequence-bank-size="10" status-flow-field="statusFlowId">
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
+        <field name="statusFlowId" type="id" create-only="true"><description>The StatusFlow whose transitions a change of
+            statusId must follow (the entity's status-flow-field; create-only, as the engine requires): a support case's
+            workflow, from the organization's service request type or policy, given by create#Request to a request that is a
+            case from its start (SupportCases.js caseFlowOf; its CaseProfile.caseWorkflowId is the same); empty, the Default
+            flow, also for a request that becomes a case later (Data-Model-Review M9)</description></field>
         <field name="requestId" type="id" is-pk="true"/>
         <field name="requestTypeEnumId" type="id"/>
         <field name="requestCategoryId" type="id"/>
@@ -83,6 +88,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="requestTypeEnumId"/></relationship>
         <relationship type="one" related="mantle.request.RequestCategory" short-alias="category"/>
         <relationship type="one" title="Request" related="moqui.basic.StatusItem" short-alias="status"/>
+        <relationship type="one-nofk" related="moqui.basic.StatusFlow" short-alias="statusFlow"/>
         <relationship type="one" title="RequestResolution" related="moqui.basic.Enumeration" short-alias="resolution">
             <key-map field-name="requestResolutionEnumId"/></relationship>
         <relationship type="one" title="Root" related="mantle.work.effort.WorkEffort" short-alias="rootWorkEffort">

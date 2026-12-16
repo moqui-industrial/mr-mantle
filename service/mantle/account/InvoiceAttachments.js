@@ -248,7 +248,13 @@ function freeze(p) {
 const unavailable = () => denied("ATTACHMENT_UNAVAILABLE", "The protected invoice file is not available")
 const use = (invoiceId, purpose) => ({...invoiceKey(invoiceId), purpose, audience: "internal"})
 function keep(invoiceId, purpose, bytes, contentLocation, contentTypeEnumId, description, recordRevision) {
-    const kept = ec.resource.protectContent(bytes, use(invoiceId, purpose))
+    // retained as the invoice's organization keeps the kind (R38)
+    const organizationPartyId = ec.resource
+        .script("component://mr-mantle/service/mantle/record/RecordContent.js")
+        .scope(one(INVOICE, {invoiceId}) || {}).organizationPartyId
+    const kept = ec.resource
+        .script("component://mr-mantle/service/mantle/record/Evidence.js")
+        .protect(bytes, use(invoiceId, purpose), organizationPartyId)
     ec.resource.getLocationReference(contentLocation).putBytes(bytes)
     const created = call("create#" + C, {
         ...invoiceKey(invoiceId),

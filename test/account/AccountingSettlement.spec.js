@@ -369,7 +369,7 @@ feature("retained posting lines are hidden once the owner loses ledger view, and
         h.call("delete#moqui.security.UserGroupPermission", {userGroupPermissionId: grant.userGroupPermissionId})
         h.call("update#mantle.account.payment.PaymentReview", {
             previewId: preview.previewId,
-            expiresDate: Number(ec.user.nowTimestamp) - 1
+            expireDate: Number(ec.user.nowTimestamp) - 1
         })
         login(user)
         return {

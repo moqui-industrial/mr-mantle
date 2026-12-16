@@ -32,7 +32,7 @@ spec({
         // is SmithyLimits' rule)
         for (const partyId of ["SCP_ASKER", "SCP_OTHER"]) {
             lib.settled(SITE, partyId)
-            lib.set("mantle.forum.ForumMemberState", {siteId: SITE, partyId}, {trustLevel: "member"})
+            lib.set("mantle.forum.ForumMemberState", {siteId: SITE, partyId}, {trustLevelEnumId: "FtlMember"})
         }
     }
 })
@@ -179,9 +179,9 @@ feature("a name the forum's rules block is refused", {
         lib.make("mantle.forum.ForumRule", {
             ruleId: "SCP_RULE",
             siteId: SITE,
-            ruleType: "word",
+            ruleTypeEnumId: "FrtWord",
             pattern: "scpforbidden",
-            action: "block",
+            actionEnumId: "FraBlock",
             enabled: "Y",
             priority: 1,
             revision: 1
@@ -232,8 +232,8 @@ feature("Smithy answers only on a site that mounts it, and a site that lost its 
         lib.make("mantle.public.PublicSite", {
             siteId: "SCP_BARE",
             name: "SCP_BARE",
-            state: "published",
-            registrationMode: "closed",
+            statusId: "PsiPublished",
+            registrationModeEnumId: "PrmClosed",
             locale: "en",
             timeZone: "UTC",
             policyRevision: 1,
@@ -242,7 +242,7 @@ feature("Smithy answers only on a site that mounts it, and a site that lost its 
         lib.make("mantle.public.PublicSiteApp", {
             siteId: "SCP_BARE",
             appMountId: "SCP_BARE_F",
-            app: "forum",
+            appCode: "forum",
             pathPrefix: "/",
             enabled: "Y"
         })

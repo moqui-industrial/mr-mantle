@@ -323,14 +323,14 @@ function storeTemplate(p) {
         }
         // a published item: never edited in place
         if (truthy(change.remove)) {
-            call("update#" + ITEM, {inspectionTemplateItemId: id, thruDate: now(), changeReason})
+            lib.endRow(ITEM, {inspectionTemplateItemId: id}, now(), changeReason)
             endedItemIds.push(id)
             continue
         }
         const merged = mergedItem(stored, change)
         if (!differs(stored, merged)) continue
         checkItem(merged)
-        call("update#" + ITEM, {inspectionTemplateItemId: id, thruDate: now(), changeReason})
+        lib.endRow(ITEM, {inspectionTemplateItemId: id}, now(), changeReason)
         const created = call(
             "create#" + ITEM,
             Object.assign({}, merged, {
@@ -893,7 +893,7 @@ function saveReading(p) {
     const sampleNumber = blank(p.sampleNumber) ? 1 : Number(p.sampleNumber)
     if (!Number.isInteger(sampleNumber) || sampleNumber < 1 || sampleNumber > dec(inspection.sampleSize).toNumber())
         denied("SAMPLE_INVALID", "The sample is from 1 to " + textOf(inspection.sampleSize))
-    const values = {numericValue: null, passIndicator: null, textValue: text(p.textValue)}
+    const values = {numericValue: null, passed: null, textValue: text(p.textValue)}
     if (item.readingTypeEnumId === "QrtNumeric") {
         if (blank(p.numericValue)) denied("VALUE_REQUIRED", "Give the measured value of " + item.characteristicName)
         let value
@@ -904,13 +904,13 @@ function saveReading(p) {
         }
         const low = item.lowerLimit != null && value.compare(item.lowerLimit) < 0
         const high = item.upperLimit != null && value.compare(item.upperLimit) > 0
-        Object.assign(values, {numericValue: value, passIndicator: low || high ? "N" : "Y"})
+        Object.assign(values, {numericValue: value, passed: low || high ? "N" : "Y"})
     } else if (item.readingTypeEnumId === "QrtPassFail") {
-        if (!["Y", "N"].includes(p.passIndicator)) denied("VALUE_REQUIRED", "Give pass or fail for " + item.characteristicName)
-        values.passIndicator = p.passIndicator
+        if (!["Y", "N"].includes(p.passed)) denied("VALUE_REQUIRED", "Give pass or fail for " + item.characteristicName)
+        values.passed = p.passed
     } else {
         if (!values.textValue) denied("VALUE_REQUIRED", "Give the observation of " + item.characteristicName)
-        values.passIndicator = ["Y", "N"].includes(p.passIndicator) ? p.passIndicator : "Y"
+        values.passed = ["Y", "N"].includes(p.passed) ? p.passed : "Y"
     }
     const existing = find(READING, {
         qualityInspectionId: inspection.qualityInspectionId,
@@ -941,7 +941,7 @@ function saveReading(p) {
                 fields
             )
         ).inspectionReadingId
-    return {inspectionReadingId, passIndicator: fields.passIndicator}
+    return {inspectionReadingId, passed: fields.passed}
 }
 
 // The mandatory items without a reading.
@@ -1372,7 +1372,7 @@ function getInspection(p) {
         item.readingTypeEnumId === "QrtNumeric"
             ? textOf(reading.numericValue)
             : item.readingTypeEnumId === "QrtPassFail"
-              ? reading.passIndicator === "Y"
+              ? reading.passed === "Y"
                   ? "Pass"
                   : "Fail"
               : reading.textValue || ""
@@ -1380,9 +1380,9 @@ function getInspection(p) {
         const own = readingsByItem[item.inspectionTemplateItemId] || []
         return Object.assign(itemRow(item, enums), {
             readingCount: own.length,
-            failCount: own.filter(row => row.passIndicator === "N").length,
+            failCount: own.filter(row => row.passed === "N").length,
             readingsText: own
-                .map(row => "#" + row.sampleNumber + " " + readingText(item, row) + (row.passIndicator === "N" ? " (fail)" : ""))
+                .map(row => "#" + row.sampleNumber + " " + readingText(item, row) + (row.passed === "N" ? " (fail)" : ""))
                 .join(", "),
             missing: item.mandatory !== "N" && !own.length
         })

@@ -41,7 +41,7 @@ spec({
                     contactListId: prefix + "_LIST",
                     partyId: prefix + "_" + name,
                     requestKindEnumId: "SrkPublic",
-                    statusEnumId: status,
+                    statusId: status,
                     requestedDate: ago(expiredDays + 2),
                     expireDate: ago(expiredDays),
                     verifiedDate: verified
@@ -57,7 +57,7 @@ spec({
                 audienceImportId: prefix + "_IMP",
                 contactListId: prefix + "_LIST",
                 organizationPartyId: orgA,
-                stateEnumId: "AisComplete",
+                statusId: "AisComplete",
                 purgedDate: ago(1),
                 expireDate: ago(1)
             })
@@ -66,7 +66,7 @@ spec({
                 rowNumber: 1,
                 contactName: "Pat Example",
                 addressMasked: "p***@example.test",
-                outcome: "pending",
+                outcomeCode: "pending",
                 subscriptionRequestId: prefix + "_SR_P3"
             })
             // events: the policy keeps 30 days; an old one, an old one an order's decision names, a recent one
@@ -166,7 +166,7 @@ feature(
             r.p3 != null
             r.first.failedItems.includes("subscription request " + prefix + "_SR_P3")
             // the import row keeps its outcome and loses the person
-            r.item.contactName == null && r.item.addressMasked == null && r.item.outcome == "pending"
+            r.item.contactName == null && r.item.addressMasked == null && r.item.outcomeCode == "pending"
             // the old event removed, the one a decision names and the recent one kept
             r.old == null && r.named != null && r.recent != null
             r.expired == null && r.current != null

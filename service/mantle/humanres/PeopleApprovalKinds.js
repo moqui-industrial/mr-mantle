@@ -181,7 +181,7 @@ const kinds = {
             const correction = one(ATTENDANCE_CORRECTION, {attendanceCorrectionId: recordId})
             if (!correction) return {label: "attendance correction " + recordId}
             const personName = personNameOf(correction.partyId)
-            const dayText = lib.calendarDateText(correction.attendanceDate)
+            const dayText = lib.calendarDateText(correction.attendanceDay)
             const minutes = Number(correction.workedMinutes || 0)
             const workedText = Math.floor(minutes / 60) + ":" + String(minutes % 60).padStart(2, "0")
             return {

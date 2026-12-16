@@ -89,7 +89,7 @@ feature("a group's Owner names its report address, and the site's staff turn it 
         owner.enabled == true
         owner.repositoryPath == "shrgroup/code"
         stranger == null
-        route.targetType == "issue"
+        route.targetTypeCode == "issue"
         route.targetId == ids.repositoryId
     }
 })
@@ -130,25 +130,28 @@ feature("mail from a confirmed address files a confidential issue as that accoun
                 issues().length,
                 lib.row("mantle.forum.ForumTopic", {rootCommEventId: rows[0].rootCommEventId}).visiblePostCount === repliesBefore
             ],
-            rows: rows.map(row => [row.confidential, row.reporterPartyId, row.workEffortName, row.rootVisibility].join(" ")),
+            rows: rows.map(row => [row.confidential, row.reporterPartyId, row.workEffortName, row.rootStatusId].join(" ")),
             reporter: op("SHR_AUTHOR", "getIssue", {repositoryId: ids.repositoryId, issueNumber: number}).issue?.confidential,
             owner: kind(op("SHR_OWNER", "getIssue", {repositoryId: ids.repositoryId, issueNumber: number})),
             stranger: kind(op("SHR_STRANGER", "getIssue", {repositoryId: ids.repositoryId, issueNumber: number})),
             moderator: kind(op("SHR_MOD", "getIssue", {repositoryId: ids.repositoryId, issueNumber: number})),
-            family: lib.row("mantle.forum.ForumReviewItem", {siteId: SITE, targetType: "post", targetId: rows[1].rootCommEventId})
-                ?.reasonFamily
+            family: lib.row("mantle.forum.ForumReviewItem", {
+                siteId: SITE,
+                targetTypeCode: "post",
+                targetId: rows[1].rootCommEventId
+            })?.reasonEnumId
         }
     },
     then({filed, spam, tagged, rows, reporter, owner, stranger, moderator, family}) {
         filed.result == "posted"
         spam.result == "pending"
         tagged == ["posted", 3, true]
-        rows == ["Y SHR_AUTHOR A hole in the wall approved", "Y SHR_AUTHOR Cheap things pending"]
+        rows == ["Y SHR_AUTHOR A hole in the wall FpsApproved", "Y SHR_AUTHOR Cheap things FpsPending"]
         reporter == true
         owner == null
         stranger == "NotFound"
         moderator == "NotFound"
-        family == "mail-verdict"
+        family == "FrrMailVerdict"
     }
 })
 
@@ -186,7 +189,7 @@ feature(
             lib.set(
                 "mantle.forum.ForumHeldMail",
                 {heldId: second.heldId},
-                {expiresAt: ec.user.timestampMillis(ec.user.nowTimestamp) - 1000}
+                {expireDate: ec.user.timestampMillis(ec.user.nowTimestamp) - 1000}
             )
             const expired = lib.run("mantle.forum.DeliveryServices.expire#HeldMail", {})
             const last = issues().pop()
@@ -205,7 +208,7 @@ feature(
                 last: [last.confidential, last.reporterPartyId, last.workEffortName].join(" "),
                 held: [first.heldId, second.heldId].map(heldId => {
                     const row = lib.row("mantle.forum.ForumHeldMail", {heldId})
-                    return row.state + " " + (row.body == null)
+                    return row.statusId + " " + (row.body == null)
                 }),
                 expired: expired.dropped >= 1,
                 // past its time a dropped message keeps nothing of its sender; a claimed one in its time keeps them
@@ -251,7 +254,7 @@ feature(
             unknown.kind == "NotFound"
             again.kind == "NotFound"
             last == "Y SHR_FINDER A way in"
-            held == ["claimed true", "dropped true"]
+            held == ["FhmClaimed true", "FhmDropped true"]
             expired == true
             senders == ["finder@world.test", null]
             after == 0

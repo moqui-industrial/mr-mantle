@@ -388,7 +388,7 @@ kit => {
                 reportJson: JSON.stringify({items: [], notCarried: {}}),
                 waitingUntil: limit.until != null ? stamp(limit.until) : null,
                 startedByPartyId: partyId,
-                createdAt: now(),
+                createdDate: now(),
                 revision: 1
             })
             return {importId, repositoryId}
@@ -402,8 +402,8 @@ kit => {
             repositoryPath: repo?.repositoryPath || null,
             sourceRepository: run.sourceRepository,
             stage: STAGE_CODES[run.statusId] || null,
-            createdAt: run.createdAt || null,
-            finishedAt: run.finishedAt || null
+            createdAt: run.createdDate || null,
+            finishedAt: run.finishedDate || null
         }
         if (!full) return view
         const report = json(run.reportJson, {})
@@ -427,7 +427,7 @@ kit => {
         const pg = page(p, "smithyImports:" + JSON.stringify([p.siteId, p.groupId || null]))
         const found = Array.from(
             query
-                .orderBy("-createdAt,-importId")
+                .orderBy("-createdDate,-importId")
                 .offset(pg.offset)
                 .limit(pg.limit + 1)
                 .list()
@@ -458,7 +458,7 @@ kit => {
         if (ENDED.includes(run.statusId)) {
             const cursor = json(run.cursorJson, {})
             fields.statusId = ACTIVE.includes(cursor.stage) ? cursor.stage : "SmiQueued"
-            fields.finishedAt = null
+            fields.finishedDate = null
             fields.cursorJson = JSON.stringify({...cursor, errors: 0})
         }
         update(run, fields)
@@ -474,7 +474,7 @@ kit => {
             update(run, {
                 cursorJson: JSON.stringify({...cursor, stage: run.statusId}),
                 statusId: "SmiCancelled",
-                finishedAt: now(),
+                finishedDate: now(),
                 revision: Number(run.revision || 1) + 1
             })
             closeLeftovers(run)
@@ -596,7 +596,7 @@ kit => {
         }
         if (!cancelled) fields.statusId = ctx.statusId
         if (ended && !cancelled) {
-            fields.finishedAt = now()
+            fields.finishedDate = now()
             dropToken(run)
             fields.tokenRemoteId = null
         }
@@ -866,7 +866,7 @@ kit => {
             partyId,
             handle: handleFor(siteId, login),
             displayName: text(user?.login) || login,
-            discoverability: "hidden",
+            discoverabilityEnumId: "PpdHidden",
             revision: 1
         })
         // the login is this id's now: a row of another id that had it loses it
@@ -937,7 +937,7 @@ kit => {
         create(E + "CommunicationEvent", {
             communicationEventId: postId,
             communicationEventTypeId: "Message",
-            audienceEnumId: "RecInternal",
+            audienceEnumId: "RecPublic",
             contactListId: null,
             fromPartyId: author,
             subject: title,
@@ -949,7 +949,7 @@ kit => {
             rootCommEventId: postId,
             siteId: ctx.siteId,
             contactListId: ctx.cursor.scopeId || null,
-            kind: "record",
+            kindCode: "record",
             revision: 1,
             nextOrdinal: 2,
             visiblePostCount: 1,
@@ -963,7 +963,7 @@ kit => {
             rootCommEventId: postId,
             ordinal: 1,
             revision: 1,
-            visibility: "approved",
+            statusId: "FpsApproved",
             approvedRevision: 1,
             wiki: "N",
             reactionCount: 0
@@ -971,11 +971,11 @@ kit => {
         create(F + "ForumPostRevision", {
             communicationEventId: postId,
             revision: 1,
-            sourceFormat: "markdown",
+            sourceFormatCode: "markdown",
             sourceText: body.source,
             sanitizedBody: body.html,
             editorPartyId: author,
-            editedAt: stamp(date),
+            editedDate: stamp(date),
             publicHistoryAllowed: "Y"
         })
         return postId
@@ -992,7 +992,7 @@ kit => {
         create(E + "CommunicationEvent", {
             communicationEventId: postId,
             communicationEventTypeId: "Message",
-            audienceEnumId: "RecInternal",
+            audienceEnumId: "RecPublic",
             contactListId: null,
             fromPartyId: o.author || null,
             rootCommEventId,
@@ -1007,21 +1007,21 @@ kit => {
             rootCommEventId,
             ordinal,
             revision: 1,
-            visibility: "approved",
+            statusId: "FpsApproved",
             approvedRevision: 1,
             wiki: "N",
             reactionCount: 0,
-            ...(o.line != null ? {postKind: "event"} : {})
+            ...(o.line != null ? {postKindCode: "event"} : {})
         })
         if (o.line == null)
             create(F + "ForumPostRevision", {
                 communicationEventId: postId,
                 revision: 1,
-                sourceFormat: "markdown",
+                sourceFormatCode: "markdown",
                 sourceText: o.body.source,
                 sanitizedBody: o.body.html,
                 editorPartyId: o.author || null,
-                editedAt: stamp(o.date),
+                editedDate: stamp(o.date),
                 publicHistoryAllowed: "Y"
             })
         update(topic, {
@@ -1140,7 +1140,7 @@ kit => {
             rootCommEventId: postId,
             confidential: "N",
             reporterPartyId: author,
-            createdAt: stamp(created),
+            createdDate: stamp(created),
             revision: 1
         })
         const [statusId, resolutionEnumId] = issueState(item)
@@ -1456,7 +1456,7 @@ kit => {
             // a merged or closed one is history and its agreement is not computed (§18.2); an open or draft one is
             // computed below, as any open merge request's is
             agreementStateEnumId: "SmasOff",
-            createdAt: stamp(created),
+            createdDate: stamp(created),
             revision: 1
         })
         if (merged) addPost(postId, {line: "merged", date: when(pull.merged_at)})
@@ -1568,7 +1568,7 @@ kit => {
                     create(F + "ForumReaction", {
                         ...row,
                         rootCommEventId: state.rootCommEventId,
-                        createdAt: stamp(when(reaction.created_at))
+                        createdDate: stamp(when(reaction.created_at))
                     })
                     const counts = json(state.reactionCounts, {})
                     counts[key] = Number(counts[key] || 0) + 1
@@ -1656,7 +1656,7 @@ kit => {
             dropToken(locked)
             update(locked, {
                 statusId: "SmiFailed",
-                finishedAt: now(),
+                finishedDate: now(),
                 cursorJson: JSON.stringify({...cursor, stage: locked.statusId}),
                 reportJson: JSON.stringify(report),
                 tokenRemoteId: null,
@@ -1683,7 +1683,7 @@ kit => {
                     ],
                     "or"
                 ))
-                .orderBy("createdAt,importId")
+                .orderBy("createdDate,importId")
                 .limit(200)
                 .list()
         )
@@ -1796,8 +1796,8 @@ kit => {
         const link = {githubUserId, githubHost: host, authFlowId: account.externalAuthFlowId}
         let held = one(LINK, {userId}, true)
         if (proven) {
-            if (held) update(held, {...link, provenAt: now()})
-            else create(LINK, {userId, ...link, provenAt: now()})
+            if (held) update(held, {...link, provenDate: now()})
+            else create(LINK, {userId, ...link, provenDate: now()})
             held = one(LINK, {userId})
         }
         if (!held || held.githubUserId !== githubUserId || held.githubHost !== host || held.authFlowId !== link.authFlowId)
@@ -1881,7 +1881,7 @@ kit => {
             ))
                 if (other.partyId !== to) update(other, {githubLogin: null})
         const own = one(M + "SmithyAccount", {siteId, partyId: to}, true)
-        const identity = {githubLogin: login, githubUserId, githubHost: placeholder.githubHost || null, claimedAt: now()}
+        const identity = {githubLogin: login, githubUserId, githubHost: placeholder.githubHost || null, claimedDate: now()}
         if (own) update(own, {...identity, revision: Number(own.revision || 1) + 1})
         else create(M + "SmithyAccount", {siteId, partyId: to, ...identity, revision: 1})
         const moved = [

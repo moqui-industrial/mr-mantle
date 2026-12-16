@@ -45,11 +45,11 @@ function approvedRun(instrument, keep) {
         payDate: today
     })
     for (const item of rows("mantle.account.payment.PaymentRunItem", {paymentRunId: made.paymentRunId}))
-        if (item.selectedIndicator === "Y" && !keep.includes(item.invoiceId))
+        if (item.isSelected === "Y" && !keep.includes(item.invoiceId))
             runs("store#RunItem", {
                 paymentRunId: made.paymentRunId,
                 paymentRunItemSeqId: item.paymentRunItemSeqId,
-                selectedIndicator: "N"
+                isSelected: "N"
             })
     login(users.runApprover)
     runs("approve#Run", {paymentRunId: made.paymentRunId, lastUpdatedStamp: stamp(made.paymentRunId)})
@@ -416,8 +416,8 @@ feature("a bill another run took is not put back nor paid twice, and a failed su
         }).paymentRunId
         const itemA = runItem(runA, billX)
         for (const item of rows("mantle.account.payment.PaymentRunItem", {paymentRunId: runA}))
-            if (item.selectedIndicator === "Y")
-                runs("store#RunItem", {paymentRunId: runA, paymentRunItemSeqId: item.paymentRunItemSeqId, selectedIndicator: "N"})
+            if (item.isSelected === "Y")
+                runs("store#RunItem", {paymentRunId: runA, paymentRunItemSeqId: item.paymentRunItemSeqId, isSelected: "N"})
         // run B pays X and W; W is held after approval and its supplier fails; B's bank file fails, so X's payment waits
         const runB = approvedRun("PiAch", [billX, billW])
         login("john.doe")
@@ -436,14 +436,14 @@ feature("a bill another run took is not put back nor paid twice, and a failed su
         const putBack = refused("store#RunItem", {
             paymentRunId: runA,
             paymentRunItemSeqId: itemA.paymentRunItemSeqId,
-            selectedIndicator: "Y"
+            isSelected: "Y"
         })
         // forced back (a race): paying it in A is refused while B's payment for it is not applied
         login("john.doe")
         helper().call("update#mantle.account.payment.PaymentRunItem", {
             paymentRunId: runA,
             paymentRunItemSeqId: itemA.paymentRunItemSeqId,
-            selectedIndicator: "Y",
+            isSelected: "Y",
             excludeReasonEnumId: null
         })
         login(users.runApprover)
@@ -481,7 +481,7 @@ feature("a bill another run took is not put back nor paid twice, and a failed su
         failedW.resultEnumId == "PrrFailed"
         putBack.includes("RUN_ITEM_IN_OTHER_RUN")
         payTwice.includes("RUN_ITEM_IN_OTHER_RUN")
-        itemW.selectedIndicator == "Y"
+        itemW.isSelected == "Y"
         resumed.complete == true
     }
 })

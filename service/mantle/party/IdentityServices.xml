@@ -235,7 +235,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="mailSent" type="Boolean"/>
             <parameter name="deliveryId"/>
             <parameter name="linkPending" type="Boolean"/>
-            <parameter name="expiresDate" type="Long"/>
+            <parameter name="expireDate" type="Long"/>
             <parameter name="retried" type="Boolean"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Invitations.js').execute('inviteUser', context))</script></actions>
@@ -280,7 +280,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="mailSent" type="Boolean"/>
             <parameter name="deliveryId"/>
             <parameter name="linkPending" type="Boolean"/>
-            <parameter name="expiresDate" type="Long"/>
+            <parameter name="expireDate" type="Long"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Invitations.js').execute('resendInvitation', context))</script></actions>
     </service>
@@ -364,7 +364,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="emailAddress"/>
             <parameter name="personName"/>
             <parameter name="bundleList" type="List"/>
-            <parameter name="expiresDate" type="Long"/>
+            <parameter name="expireDate" type="Long"/>
             <parameter name="accountMode"/>
             <parameter name="signedInName"/>
             <parameter name="signedInAsInvited" type="Boolean"/>

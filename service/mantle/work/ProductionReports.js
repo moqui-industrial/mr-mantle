@@ -1206,7 +1206,7 @@ function qualityReport(p) {
         if (readings) {
             const mine = readings.filter(row => row.qualityInspectionId === inspection.qualityInspectionId)
             group.readingCount += mine.length
-            group.failedReadingCount += mine.filter(row => row.passIndicator === "N").length
+            group.failedReadingCount += mine.filter(row => row.passed === "N").length
         }
         if (dispositions && inspection.submittedDate) {
             const first = dispositions

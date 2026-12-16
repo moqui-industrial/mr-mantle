@@ -117,12 +117,12 @@ function staff(kind, permissions, organizationPartyId = ids.org) {
     return id
 }
 function site(siteId, productStoreId, hostname) {
-    make("mantle.public.PublicSite", {siteId, name: "Recovery site", state: "published", locale: "en", generation: 1})
+    make("mantle.public.PublicSite", {siteId, name: "Recovery site", statusId: "PsiPublished", locale: "en", generation: 1})
     if (hostname) make("mantle.public.PublicSiteHost", {hostname, siteId, canonical: "Y"})
     make("mantle.public.PublicSiteApp", {
         siteId,
         appMountId: "shop",
-        app: "shop",
+        appCode: "shop",
         pathPrefix: "/shop",
         enabled: "Y",
         targetId: productStoreId
@@ -130,7 +130,7 @@ function site(siteId, productStoreId, hostname) {
     make("mantle.public.PublicSiteApp", {
         siteId,
         appMountId: "account",
-        app: "account",
+        appCode: "account",
         pathPrefix: "/account",
         enabled: "Y",
         targetId: ids.org

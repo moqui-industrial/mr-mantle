@@ -430,7 +430,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="annualMonth" type="number-integer" enable-audit-log="true"/>
         <field name="annualDay" type="number-integer" enable-audit-log="true"/>
         <field name="countModeEnumId" type="id" enable-audit-log="true"/>
-        <field name="blindIndicator" type="text-indicator" enable-audit-log="true"/>
+        <field name="isBlind" type="text-indicator" enable-audit-log="true"/>
         <field name="assigneePartyId" type="id" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>

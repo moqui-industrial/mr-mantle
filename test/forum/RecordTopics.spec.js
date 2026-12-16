@@ -184,7 +184,7 @@ feature(
                 first,
                 edited,
                 second: body(),
-                revisions: revisions.map(row => [row.sourceFormat, row.sourceText]),
+                revisions: revisions.map(row => [row.sourceFormatCode, row.sourceText]),
                 editable: lib.op("RTX_STRANGER", SITE, "getEditablePost", {postId: posted.postId}).draft,
                 preview: lib.op("RTX_STRANGER", SITE, "previewPost", {
                     body: "_x_ <img src=x onerror=alert(1)>",

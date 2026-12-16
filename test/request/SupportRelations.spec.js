@@ -587,3 +587,49 @@ feature("mail answering a merged case threads to the case kept; the customer's m
         one(REQUEST, {requestId: r.followUp}).salesChannelEnumId == "ScEmail"
     }
 })
+
+// M9 (plans/Data-Model-Review.md): a workflow's StatusFlow lets the system's own moves of a case through where the workflow
+// has no move of its own (syncFlow), so a customer's reply reopens a case of a workflow that has no move back from Completed
+feature("a case of a workflow with no move back from Completed still reopens on a customer's reply", {
+    when() {
+        ahead(0)
+        const made = run(state.admin, S + "save#CaseWorkflow", {
+            description: "Relations spec workflow",
+            statusId: "ReqSubmitted",
+            toStatusId: "ReqInProgress"
+        })
+        const flowId = made.caseWorkflowId
+        run(state.admin, S + "save#CaseWorkflow", {
+            caseWorkflowId: flowId,
+            statusId: "ReqInProgress",
+            toStatusId: "ReqCompleted",
+            resolutionRequired: "Y"
+        })
+        // the policy names the workflow while the case is made (the flow is set when the request is made)
+        const policy = rows("mantle.request.support.ServicePolicy", {organizationPartyId: org}).find(row => !row.thruDate)
+        const policyWorkflowId = policy.caseWorkflowId
+        policy.caseWorkflowId = flowId
+        policy.update()
+        const requestId = newCase()
+        policy.caseWorkflowId = policyWorkflowId
+        policy.update()
+        const started = move(requestId, "ReqInProgress")
+        const resolved = resolve(requestId)
+        const ownBack = rows("mantle.request.support.CaseTransition", {caseWorkflowId: flowId, statusId: "ReqCompleted"}).length
+        message(requestId, "Email", contact)
+        return {
+            flowId,
+            made: one(REQUEST, {requestId}),
+            started,
+            resolved,
+            ownBack,
+            after: waitFor(() => (one(REQUEST, {requestId}).statusId === "ReqInProgress" ? one(REQUEST, {requestId}) : null))
+        }
+    },
+    then(r) {
+        r.made.statusFlowId == r.flowId
+        r.started.error == "" && r.resolved.error == ""
+        r.ownBack == 0
+        r.after != null && r.after.statusId == "ReqInProgress"
+    }
+})

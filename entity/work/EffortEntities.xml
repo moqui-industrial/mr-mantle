@@ -728,12 +728,14 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="acceptedByUserId" related="userId"/></relationship>
     </entity>
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group B): named nowhere but here. Keep the Java table in the source snapshot.
     <entity entity-name="WorkEffortEmplPosition" package="mantle.work.effort" cache="never">
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="emplPositionId" type="id" is-pk="true"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" related="mantle.humanres.position.EmplPosition" short-alias="position"/>
     </entity>
+    -->
 
     <entity entity-name="WorkEffortFacility" package="mantle.work.effort" cache="never">
         <description>A facility a work effort uses: the inventory origin of a production run, or a meeting room (or another

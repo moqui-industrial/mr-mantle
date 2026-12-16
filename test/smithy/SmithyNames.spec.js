@@ -49,7 +49,7 @@ feature("a top-level group takes no word of Smithy's, base of an app, mount of t
         lib.make("mantle.public.PublicSiteApp", {
             siteId: SITE,
             appMountId: SITE + "_M",
-            app: "members",
+            appCode: "members",
             pathPrefix: "/people",
             enabled: "N"
         })

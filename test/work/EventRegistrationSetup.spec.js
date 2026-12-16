@@ -81,8 +81,8 @@ spec({
             make("mantle.public.PublicSite", {
                 siteId: site,
                 name: "Events site",
-                state: "published",
-                registrationMode: "closed",
+                statusId: "PsiPublished",
+                registrationModeEnumId: "PrmClosed",
                 locale: "en",
                 timeZone: "UTC",
                 policyRevision: 1,
@@ -92,7 +92,7 @@ spec({
             make("mantle.public.PublicSiteApp", {
                 siteId: site,
                 appMountId: "marketing",
-                app: "marketing",
+                appCode: "marketing",
                 pathPrefix: "/marketing",
                 enabled: "Y",
                 targetId: orgA

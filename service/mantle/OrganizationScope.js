@@ -130,9 +130,18 @@ function registration(row, original) {
         shared[ADOPT_EVENT] = before
     }
 }
+// The parents whose children follow them to another organization: a bill's match moves with the bill to its new payable
+// book (InvoiceScope.js matchesFollow), and its lines with it. Any other child keeps the organization it was made in.
+const FOLLOW_PARENT = ["mantle.account.invoice.InvoiceMatch"]
 function inherit(row, original, parent, key) {
     if (original) {
-        if (row.organizationPartyId !== original.organizationPartyId || row[key] !== original[key]) refused()
+        if (row[key] !== original[key]) refused()
+        if (row.organizationPartyId === original.organizationPartyId) return
+        if (
+            !FOLLOW_PARENT.includes(parent) ||
+            row.organizationPartyId !== (one(parent, {[key]: row[key]})?.organizationPartyId || null)
+        )
+            refused()
         return
     }
     // a row with no parent keeps the organization it was given; one with a parent takes the parent's

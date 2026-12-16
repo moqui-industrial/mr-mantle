@@ -217,7 +217,7 @@ function findThemes(p) {
             name: theme.name,
             productStoreId: theme.productStoreId,
             storeName: storeNames[theme.productStoreId] || theme.productStoreId,
-            engine: theme.engine || "",
+            engine: theme.engineCode || "",
             draftRevision: Number(theme.draftRevision || 0),
             validation,
             validationText: {
@@ -269,7 +269,7 @@ function importTheme(p) {
     const created = call("create#" + THEME, {
         productStoreId: store.productStoreId,
         name,
-        engine,
+        engineCode: engine,
         draftRevision: 0,
         createdByUserId: ec.user.userId,
         createdDate: ec.user.nowTimestamp
@@ -415,7 +415,7 @@ function getThemeComposition(p) {
             name: theme.name,
             description: theme.description || "",
             productStoreId: theme.productStoreId,
-            engine: theme.engine || ""
+            engine: theme.engineCode || ""
         },
         draftRevision: Number(theme.draftRevision || 0),
         pageKinds: themes.pageKinds,
@@ -974,7 +974,7 @@ function getThemeHistory(p) {
             draftRevision: release.draftRevision == null ? null : Number(release.draftRevision),
             previousReleaseId: releases[index + 1]?.releaseId || null,
             activeSiteIds: bindings.filter(binding => binding.releaseId === release.releaseId).map(binding => binding.siteId),
-            engineText: release.engine + " (view API " + release.viewApiVersion + ")"
+            engineText: release.engineCode + " (view API " + release.viewApiVersion + ")"
         })),
         activations: activationsOf(theme)
     }
@@ -1047,7 +1047,7 @@ const previewHostOf = siteId => rows(SITE_HOST, {siteId}).find(host => host.host
 function createThemePreview(p) {
     const {s, theme} = themeFor(p, PREVIEWERS)
     const site = p.siteId ? one(SITE, {siteId: p.siteId}) : null
-    const mount = site ? rows(SITE_APP, {siteId: site.siteId, app: "shop"})[0] : null
+    const mount = site ? rows(SITE_APP, {siteId: site.siteId, appCode: "shop"})[0] : null
     if (!mount || !mount.targetId) refuse("NO_SHOP_MOUNT", "Site " + text(p.siteId) + " has no Shop mount", "NotFound")
     stores.storeOf(s, mount.targetId)
     if (mount.targetId !== theme.productStoreId)
@@ -1077,7 +1077,7 @@ function createThemePreview(p) {
         appMountId: mount.appMountId,
         userId: ec.user.userId,
         tokenDigest: digestOf(token),
-        pageKind,
+        pageKindCode: pageKind,
         targetId,
         locale,
         draftRevision: Number(theme.draftRevision || 0),
@@ -1152,7 +1152,7 @@ function getThemePreviewPage(p) {
         sources = built.sample
             ? {}
             : view.loadSources
-              ? view.loadSources(manifest, built.template || preview.pageKind, {siteId: site.siteId})
+              ? view.loadSources(manifest, built.template || preview.pageKindCode, {siteId: site.siteId})
               : {}
     } catch (error) {
         ec.logger.error("Theme preview " + preview.previewId + " sources failed: " + error.message)
@@ -1160,7 +1160,7 @@ function getThemePreviewPage(p) {
     return {
         previewId: preview.previewId,
         themeId: theme.themeId,
-        pageKind: preview.pageKind,
+        pageKind: preview.pageKindCode,
         template: built.template,
         sample: built.sample,
         files,
@@ -1175,7 +1175,7 @@ function getThemePreviewPage(p) {
 // or account page always gets synthetic private state, never a shopper's.
 function previewView(preview, site, mount, store, files) {
     const view = ec.resource.script("component://mr-mantle/service/mantle/public/ThemeView.js")
-    const kind = preview.pageKind
+    const kind = preview.pageKindCode
     const base = mount.pathPrefix === "/" ? "" : mount.pathPrefix
     const shop = {
         name: store.storeName || store.productStoreId,
@@ -1187,7 +1187,7 @@ function previewView(preview, site, mount, store, files) {
     const locale = String(preview.locale || store.defaultLocale || site.locale || ec.user.defaultLocale).replace(/_/g, "-")
     let raw = null
     let template = null
-    if (site.state === "published" && view.pages[kind] && !["cart", "checkout"].includes(kind)) {
+    if (site.statusId === "PsiPublished" && view.pages[kind] && !["cart", "checkout"].includes(kind)) {
         const input = {siteId: site.siteId, pageKind: kind}
         if (kind === "product") input.productId = preview.targetId
         if (kind === "category") input.productCategoryId = preview.targetId
@@ -1221,7 +1221,7 @@ function previewView(preview, site, mount, store, files) {
     let navigation = []
     try {
         const pages = ec.resource.script("component://mr-mantle/service/mantle/public/SitePages.js")
-        navigation = site.state === "published" ? pages.liveNavigation(pages.liveContext(site.siteId), "main", locale) : []
+        navigation = site.statusId === "PsiPublished" ? pages.liveNavigation(pages.liveContext(site.siteId), "main", locale) : []
     } catch (error) {
         navigation = []
     }

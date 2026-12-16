@@ -53,6 +53,9 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <set field="visitId" from="ec.user.visitId"/>
             <if condition="inventoryRequest?.checked"><set field="organizationPartyId" from="inventoryRequest.organizationPartyId"/></if>
+            <!-- the StatusFlow its status follows (Data-Model-Review M9; create-only): a support case's workflow when the request is
+                a case from its start, else none (the Default flow); never the caller's -->
+            <set field="statusFlowId" from="ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js').caseFlowOf(context)"/>
             <service-call name="create#mantle.request.Request" out-map="context" in-map="context"/>
             <if condition="filedByPartyId"><service-call name="create#mantle.request.RequestParty"
                     in-map="{requestId:requestId, partyId:filedByPartyId, roleTypeId:'Reporter', fromDate:ec.user.nowTimestamp}"/></if>

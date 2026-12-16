@@ -425,7 +425,7 @@ function partMeasure(orderId, orderPartSeqId) {
         const quantity = num(item.quantity ?? 1)
         itemCount++
         amount += quantity * num(item.unitAmount ?? 0)
-        // the catalog's weight, else the legacy dimension (ProductWeights.js; plans/Data-Model-Review.md, fault B4)
+        // the catalog's weight (ProductWeights.js; plans/Data-Model-Review.md, fault B4)
         const dimension = productWeights().weightOf(item.productId)
         weights.push({value: num(dimension?.value ?? 1) * quantity, uomId: dimension?.uomId || null})
     }
@@ -1175,7 +1175,7 @@ const readiness = {
         const at = nowMs()
         const missing = sites.filter(
             mount =>
-                !rows("mantle.public.PublicSitePage", {siteId: mount.siteId, pageRole: "terms"}).some(row => livePage(row, at))
+                !rows("mantle.public.PublicSitePage", {siteId: mount.siteId, pageRoleEnumId: "PsprTerms"}).some(row => livePage(row, at))
         )
         return missing.length
             ? {ready: false, message: "No published Terms page on " + missing.map(mount => siteText(mount.siteId)).join(", ")}
@@ -1238,7 +1238,7 @@ const readiness = {
         if (!sites.length) return null
         const missing = sites.filter(
             mount =>
-                !rows("mantle.public.PublicSiteApp", {siteId: mount.siteId, app: "support"}).some(
+                !rows("mantle.public.PublicSiteApp", {siteId: mount.siteId, appCode: "support"}).some(
                     row => row.enabled === "Y" && row.targetId === store.organizationPartyId
                 )
         )

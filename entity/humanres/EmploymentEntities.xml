@@ -781,6 +781,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PAY_GARNISH_DATE"><index-field name="stateOrCountryGeoId"/><index-field name="timePeriodTypeId"/><index-field name="fromDate"/></index>
     </entity>
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group B): named nowhere but here. Keep the Java table in the source snapshot.
     <entity entity-name="UnemploymentClaim" package="mantle.humanres.employment" use="nontransactional">
         <field name="unemploymentClaimId" type="id" is-pk="true"/>
         <field name="unemploymentClaimDate" type="date-time"/>
@@ -792,10 +793,11 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.humanres.employment.Employment"/>
         <relationship type="one" title="UnemploymentClaim" related="moqui.basic.StatusItem"/>
         <seed-data>
-            <!-- Unemployment Claim Status -->
+            Unemployment Claim Status
             <moqui.basic.StatusType description="Unemployment Claim Status" statusTypeId="UnemploymentClaim"/>
         </seed-data>
     </entity>
+    -->
 
     <entity entity-name="WorkTypeGlOverride" package="mantle.humanres.employment" use="configuration">
         <field name="organizationPartyId" type="id" is-pk="true"/>

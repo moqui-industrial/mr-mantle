@@ -1,5 +1,5 @@
 /* CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md.
- * The PASS apps a public site may mount (PublicSiteApp.app), the one list the authority keeps. An app with a target is
+ * The PASS apps a public site may mount (PublicSiteApp.appCode), the one list the authority keeps. An app with a target is
  * bound to a record of its own type (PublicSiteApp.targetId), which only an operator sets, since the app's pages read
  * that record's business data; its readiness service adds the app's checks to the site's. A new app registers here, in
  * PASS's Apps.js and the PASS runtime's <public-site> mounts (mr-pass docs/Deployment.md). root: the app may mount at
@@ -121,7 +121,7 @@ const targets = {
 function mount(siteId, app) {
     const m = ec.entity
         .find('mantle.public.PublicSiteApp')
-        .condition({ siteId, app, enabled: 'Y' })
+        .condition({ siteId, appCode: app, enabled: 'Y' })
         .disableAuthz()
         .list()[0]
     return m
@@ -153,7 +153,7 @@ function sitesFor(app, targetId) {
     return Array.from(
         ec.entity
             .find('mantle.public.PublicSiteApp')
-            .condition({ app, targetId, enabled: 'Y' })
+            .condition({ appCode: app, targetId, enabled: 'Y' })
             .orderBy('siteId')
             .disableAuthz()
             .list(),
@@ -163,7 +163,7 @@ function sitesFor(app, targetId) {
             (siteId) =>
                 ec.entity
                     .find('mantle.public.PublicSite')
-                    .condition({ siteId, state: 'published' })
+                    .condition({ siteId, statusId: 'PsiPublished' })
                     .disableAuthz()
                     .count() > 0 &&
                 Array.from(

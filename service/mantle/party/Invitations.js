@@ -143,7 +143,7 @@ function bundleSummary(ids) {
 function stateOf(row, at = nowMs()) {
     if (row.statusId === "UinvAccepted") return "accepted"
     if (row.statusId === "UinvRevoked") return "revoked"
-    return (ms(row.expiresDate) ?? 0) <= at ? "expired" : "pending"
+    return (ms(row.expireDate) ?? 0) <= at ? "expired" : "pending"
 }
 const stateNames = {pending: "Pending", accepted: "Accepted", revoked: "Revoked", expired: "Expired"}
 
@@ -324,7 +324,7 @@ function buildMessage(p) {
                 .map(bundle => bundle.description)
                 .join(", "),
             message: row.message || null,
-            expiresText: new Date(ms(row.expiresDate)).toISOString().slice(0, 10),
+            expiresText: new Date(ms(row.expireDate)).toISOString().slice(0, 10),
             acceptUrl: acceptUrl(token, queued.baseUrl)
         }
     }
@@ -349,7 +349,7 @@ function issue(row, p) {
     const fields = {
         invitationId: row.invitationId,
         tokenHash: ec.user.singleUseCodeHash(token),
-        expiresDate: iso(now + days * DAY),
+        expireDate: iso(now + days * DAY),
         sentDate: iso(now),
         sendCount: Number(row.sendCount || 0) + 1,
         mailSent: mail ? "Y" : "N",
@@ -359,7 +359,7 @@ function issue(row, p) {
     update(INVITATION, fields)
     const current = Object.assign({}, row, fields)
     const deliveryId = mail ? queueMail(current, p.baseUrl) : null
-    return {mailSent: mail, deliveryId, linkPending: !mail, expiresDate: ms(fields.expiresDate)}
+    return {mailSent: mail, deliveryId, linkPending: !mail, expireDate: ms(fields.expireDate)}
 }
 
 // ===== invite#User =====
@@ -385,7 +385,7 @@ function inviteUser(p) {
                 state: stateOf(earlier),
                 mailSent: earlier.mailSent === "Y",
                 linkPending: false,
-                expiresDate: ms(earlier.expiresDate)
+                expireDate: ms(earlier.expireDate)
             }
         }
     }
@@ -665,7 +665,7 @@ function findInvitations(p) {
                 .join(", "),
             state,
             stateText: stateNames[state],
-            expiresDate: ms(row.expiresDate),
+            expireDate: ms(row.expireDate),
             sentDate: ms(row.sentDate),
             sendCount: Number(row.sendCount || 0),
             mailSent: row.mailSent === "Y",
@@ -844,7 +844,7 @@ function getInvitationSummary(p) {
         emailAddress: row.emailAddress,
         personName: row.partyId ? partyName(row.partyId) : [row.firstName, row.lastName].filter(Boolean).join(" "),
         bundleList: bundleSummary(ids),
-        expiresDate: ms(row.expiresDate),
+        expireDate: ms(row.expireDate),
         accountMode,
         signedInName: current ? current.userFullName || current.username : null,
         factorRequired: factorRequired(ids, accountMode === "signedIn" ? current.userId : null)

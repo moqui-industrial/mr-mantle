@@ -50,8 +50,8 @@ along with this software (see the LICENSE.md file). If not, see
             still suggested, with the warning SNOOZED. The lines of a draft purchase order a conversion made are supply. Held
             stock is a
             pending-release line with its inspection's due date, netted only by the option of the schedule that covers the facilities, for what
-            is due within the lead time. Each suggestion stands on a Requirement of the organization (RequirementParty
-            OrgInternal) in the stock unit. Requires SUPPLY_PLAN_RUN (PERMISSION_DENIED); refuses an organization or facility
+            is due within the lead time. Each suggestion stands on a Requirement of the organization (its
+            organizationPartyId) in the stock unit. Requires SUPPLY_PLAN_RUN (PERMISSION_DENIED); refuses an organization or facility
             outside the user's (RECORD_UNAVAILABLE) and a horizon outside 1 to 730 days (PLAN_INVALID). With
             planScheduleId the run is that schedule's, with its horizon and option, and plans the facilities that are its
             (store#PlanSchedule); a facility given is planned with what is under it, without what another schedule names.
@@ -215,7 +215,7 @@ along with this software (see the LICENSE.md file). If not, see
             a retry answers each group's first result. A make suggestion becomes a draft run through
             mantle.work.ProductionServices.create#ProductionOrder (never released) for the requirement's remaining quantity,
             with the method as of methodDate (the plan date when empty), on the facility given or the routing's work center
-            under the suggestion's facility, then RequirementSupply and WorkRequirementFulfillment WrfDelivers, the
+            under the suggestion's facility, then the RequirementSupply link to the run, the
             requirement Ordered. The requirement is locked first: one already covered answers its existing run (resultCode
             EXISTING), whoever covered it. An outside-processing suggestion (PsmOutside, impl-manufacturing P14: the
             requirement of mantle.work.ProductionServices.request#SubcontractService) becomes a line of a draft purchase order

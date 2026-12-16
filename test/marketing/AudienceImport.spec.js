@@ -205,21 +205,21 @@ feature(
                 preview.excludeCount == 1 &&
                 preview.skipCount == 1
             membersAfterPreview == 0
-            previewed[1].proposedAction == "match" && previewed[1].matchedPartyId == party.Ana
+            previewed[1].proposedActionCode == "match" && previewed[1].matchedPartyId == party.Ana
             previewed[3].exclusionCode == "INVALID_ADDRESS"
             previewed[4].exclusionCode == "DUPLICATE_IN_FILE"
             // Pia's address is another user's personal contact: not matched, a new contact proposed
-            previewed[5].proposedAction == "add" && previewed[5].matchedPartyId == null
-            previewed[6].proposedAction == "match" && previewed[6].exclusionCode == null
+            previewed[5].proposedActionCode == "add" && previewed[5].matchedPartyId == null
+            previewed[6].proposedActionCode == "match" && previewed[6].exclusionCode == null
             // no address in full on an item
             previewed[1].addressMasked == "a***@example.com"
             stale.refusal.includes("STALE_REVISION")
-            applied.refusal == "" && applied.stateEnumId == "AisComplete"
+            applied.refusal == "" && applied.statusId == "AisComplete"
             applied.pendingCount == 3 && applied.refusedCount == 1 && applied.invalidCount == 1 && applied.skippedCount == 1
-            outcome[1].outcome == "pending" && outcome[1].partyId == party.Ana
-            outcome[3].outcome == "invalid" && outcome[4].outcome == "skipped"
+            outcome[1].outcomeCode == "pending" && outcome[1].partyId == party.Ana
+            outcome[3].outcomeCode == "invalid" && outcome[4].outcomeCode == "skipped"
             // the withdrawal after the preview wins
-            outcome[6].outcome == "refused" && outcome[6].reasonCode == "WITHDRAWN"
+            outcome[6].outcomeCode == "refused" && outcome[6].reasonCode == "WITHDRAWN"
             status(listId, party.Ben) == null
             // a new directory contact for Fay and for Pia's address, never Pia's personal contact
             outcome[5].partyId != party.Pia && row("mantle.party.Party", {partyId: outcome[5].partyId}).privateOwnerUserId == null
@@ -240,7 +240,7 @@ feature(
             readerErrors.refusal.includes("PERMISSION_DENIED")
             readerDetail.refusal == "" && readerDetail.capabilities.canDownloadErrors == false
             // a number is matched by the number, never by a name alone
-            sms.refusal == "" && smsItems[1].proposedAction == "add" && smsItems[1].matchedPartyId == null
+            sms.refusal == "" && smsItems[1].proposedActionCode == "add" && smsItems[1].matchedPartyId == null
         }
     }
 )
@@ -264,12 +264,12 @@ feature("a restart applies only the rows not yet applied, each once; the runs an
         system(() => {
             lib.run("update#mantle.marketing.contact.AudienceImport", {
                 audienceImportId: preview.audienceImportId,
-                stateEnumId: "AisApplying"
+                statusId: "AisApplying"
             })
             lib.run("update#" + ITEM, {
                 audienceImportId: preview.audienceImportId,
                 rowNumber: 1,
-                outcome: "pending",
+                outcomeCode: "pending",
                 attemptCount: 1
             })
         })
@@ -294,7 +294,7 @@ feature("a restart applies only the rows not yet applied, each once; the runs an
     },
     then({preview, restarted, reader, otherOrg, noView, detail, otherDetail}) {
         preview.refusal == "" && preview.rowCount == 3
-        restarted.refusal == "" && restarted.stateEnumId == "AisComplete"
+        restarted.refusal == "" && restarted.statusId == "AisComplete"
         rows(REQUEST, {sourceRecordId: preview.audienceImportId + ":1"}).length == 0
         rows(REQUEST, {sourceRecordId: preview.audienceImportId + ":2"}).length == 1
         rows(REQUEST, {sourceRecordId: preview.audienceImportId + ":3"}).length == 1

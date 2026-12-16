@@ -313,7 +313,7 @@ function profileOf(offer) {
 // The sites an offer of the organization may be on: an enabled Marketing mount targeting it (published or not; publishing asks a
 // published one).
 const mountedSiteIds = organizationPartyId =>
-    rows("mantle.public.PublicSiteApp", {app: "marketing", enabled: "Y", targetId: organizationPartyId}).map(row => row.siteId)
+    rows("mantle.public.PublicSiteApp", {appCode: "marketing", enabled: "Y", targetId: organizationPartyId}).map(row => row.siteId)
 const publishedSiteIds = organizationPartyId => apps().sitesFor("marketing", organizationPartyId)
 const currentTickets = eventRegistrationOfferId =>
     rows(TICKET, {eventRegistrationOfferId})

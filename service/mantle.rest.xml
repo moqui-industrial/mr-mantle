@@ -393,15 +393,6 @@ along with this software (see the LICENSE.md file). If not, see
                     <method type="delete"><service name="mantle.product.ProductServices.delete#CategoryMember"/></method>
                 </id>
             </resource>
-            <resource name="dimensions">
-                <method type="get"><entity name="mantle.product.ProductDimension" operation="list"/></method>
-                <method type="post"><entity name="mantle.product.ProductDimension" operation="create"/></method>
-                <id name="dimensionTypeId">
-                    <method type="get"><entity name="mantle.product.ProductDimension" operation="one"/></method>
-                    <method type="patch"><entity name="mantle.product.ProductDimension" operation="update"/></method>
-                    <method type="delete"><entity name="mantle.product.ProductDimension" operation="delete"/></method>
-                </id>
-            </resource>
             <resource name="identifications">
                 <method type="get"><entity name="mantle.product.ProductIdentification" operation="list"/></method>
                 <!-- through store#ProductIdentifier: its format, uniqueness and "one own row per type, never scoped" checks -->
@@ -479,12 +470,6 @@ along with this software (see the LICENSE.md file). If not, see
                 <method type="put"><entity name="productStores" masterName="default" operation="update"/></method>
                 <resource name="shippingOptions"><method type="get">
                     <service name="mantle.product.StoreServices.get#StoreShippingOptions"/></method></resource>
-            </id>
-        </resource>
-        <resource name="dimensionTypes">
-            <method type="get"><entity name="mantle.product.ProductDimensionType" operation="list"/></method>
-            <id name="dimensionTypeId">
-                <method type="get"><entity name="mantle.product.ProductDimensionType" operation="one"/></method>
             </id>
         </resource>
     </resource>

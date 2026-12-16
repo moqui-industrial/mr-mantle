@@ -414,7 +414,7 @@ feature("aging, dunning and a payment run work on the imported items", {
         payables.detailRows.some(row => row.invoiceId == items["OLD-BILL-1"])
         notices.some(row => row.customerPartyId == customer && String(row.invoiceIds).includes(items["OLD-INV-1"]))
         !notices.some(row => String(row.invoiceIds || "").includes(items["OLD-INV-2"]))
-        runItems.some(row => row.invoiceId == items["OLD-BILL-1"] && row.selectedIndicator == "Y")
+        runItems.some(row => row.invoiceId == items["OLD-BILL-1"] && row.isSelected == "Y")
     }
 })
 

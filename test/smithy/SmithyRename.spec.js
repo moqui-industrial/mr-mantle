@@ -115,12 +115,16 @@ feature("an old path is another party's to take after 90 days, and the redirect 
         const request = operationId =>
             op("SRN_OTHER", "requestGroup", {pathSegment: "srngroup", visibility: "public", operationId})
         const early = request("srn-retake-1")
-        // the redirect is 91 days old
-        lib.set(
-            "mantle.smithy.SmithyPathRedirect",
-            {siteId: SITE, oldPath: "srngroup"},
-            {createdAt: ec.user.timestampMillis(ec.user.nowTimestamp) - 91 * 86400000}
-        )
+        // the redirect is 91 days old: made again with that date, as an update keeps a row's createdDate
+        const key = {siteId: SITE, oldPath: "srngroup"}
+        const old = lib.row("mantle.smithy.SmithyPathRedirect", key).getMap()
+        lib.privileged(() => ec.entity.find("mantle.smithy.SmithyPathRedirect").condition(key).deleteAll())
+        lib.privileged(() => {
+            const aged = ec.entity.makeValue("mantle.smithy.SmithyPathRedirect")
+            aged.setFields(old, true, null, null)
+            aged.set("createdDate", new Date(ec.user.timestampMillis(ec.user.nowTimestamp) - 91 * 86400000))
+            aged.create()
+        })
         const late = request("srn-retake-2")
         return {
             early,

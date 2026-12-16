@@ -314,11 +314,11 @@ function attendance(ctx) {
     const days = capList(
         find("mantle.humanres.attendance.AttendanceDay")
             .condition("organizationPartyId", "in", employers)
-            .condition("attendanceDate", ">=", new Date(fromMs))
-            .condition("attendanceDate", "<=", new Date(thruMs))
+            .condition("attendanceDay", ">=", new Date(fromMs))
+            .condition("attendanceDay", "<=", new Date(thruMs))
             .condition("flagsText", "is-not-null", null)
             .condition("flagsText", "not-equals", "")
-            .orderBy(["-attendanceDate", "partyId"]),
+            .orderBy(["-attendanceDay", "partyId"]),
         found
     )
     const names = people.personNames(unique(days.map(row => row.partyId)))
@@ -336,7 +336,7 @@ function attendance(ctx) {
             partyId: row.partyId,
             personName: names[row.partyId] || row.partyId,
             organizationName: organizations[row.organizationPartyId] || "",
-            attendanceDateText: calendarDateText(row.attendanceDate),
+            attendanceDateText: calendarDateText(row.attendanceDay),
             flagsText: flags.map(flag => flagTexts[flag] || flag).join(", "),
             stateName: states[row.statusEnumId] || "",
             corrected: row.statusEnumId === "AdsCorrected"
@@ -625,13 +625,13 @@ function reviews(ctx) {
         .condition("statusEnumId", "in", ["RcsActive", "RcsClosed"])
     if (text(p.fromDate))
         cycleQuery = cycleQuery.condition(
-            either(isNull("periodThruDate"), compare("periodThruDate", ">=", new Date(ec.user.timestampMillis(p.fromDate))))
+            either(isNull("periodThruDay"), compare("periodThruDay", ">=", new Date(ec.user.timestampMillis(p.fromDate))))
         )
     if (text(p.thruDate))
         cycleQuery = cycleQuery.condition(
-            either(isNull("periodFromDate"), compare("periodFromDate", "<=", new Date(people.asOfMillis(p.thruDate))))
+            either(isNull("periodFromDay"), compare("periodFromDay", "<=", new Date(people.asOfMillis(p.thruDate))))
         )
-    const cycles = capList(cycleQuery.orderBy("-periodThruDate"), found)
+    const cycles = capList(cycleQuery.orderBy("-periodThruDay"), found)
     const counts = {}
     const cycleIds = cycles.map(row => row.reviewCycleId)
     for (let index = 0; index < cycleIds.length; index += 500)
@@ -653,7 +653,7 @@ function reviews(ctx) {
             cycleName: cycle.cycleName || cycle.reviewCycleId,
             organizationName: organizations[cycle.organizationPartyId] || "",
             cycleStateName: states[cycle.statusEnumId] || "",
-            periodText: [calendarDateText(cycle.periodFromDate), calendarDateText(cycle.periodThruDate)]
+            periodText: [calendarDateText(cycle.periodFromDay), calendarDateText(cycle.periodThruDay)]
                 .filter(Boolean)
                 .join(" to ")
         }
@@ -699,9 +699,9 @@ function payrollRegister(ctx) {
         find("mantle.humanres.payroll.PayrollRun")
             .condition("organizationPartyId", "in", employers)
             .condition("statusId", "in", registeredRunStates)
-            .condition("payDate", ">=", new Date(fromMs))
-            .condition("payDate", "<=", new Date(thruMs))
-            .orderBy(["payDate", "payrollRunId"])
+            .condition("payDay", ">=", new Date(fromMs))
+            .condition("payDay", "<=", new Date(thruMs))
+            .orderBy(["payDay", "payrollRunId"])
             .list()
     )
     const runsById = Object.fromEntries(runs.map(row => [row.payrollRunId, row]))
@@ -724,7 +724,7 @@ function payrollRegister(ctx) {
             partyId: unit.partyId,
             personName: names[unit.partyId] || unit.partyId,
             groupName: groups[run.payrollGroupId] || run.payrollGroupId || "",
-            payDateText: calendarDateText(run.payDate),
+            payDateText: calendarDateText(run.payDay),
             currencyUomId
         }
         if (!totals.has(currencyUomId || ""))

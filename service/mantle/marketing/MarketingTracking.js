@@ -137,7 +137,7 @@ function siteHostsOf(organizationPartyId) {
 }
 // The sites whose enabled Marketing mount serves the organization: where a link's public URL may be.
 const linkSiteIds = organizationPartyId =>
-    Array.from(find(SITE_APP, {app: "marketing", enabled: "Y", targetId: organizationPartyId}).list()).map(row => row.siteId)
+    Array.from(find(SITE_APP, {appCode: "marketing", enabled: "Y", targetId: organizationPartyId}).list()).map(row => row.siteId)
 const canonicalHostOf = siteId => {
     const host = siteId ? one(SITE_HOST, {siteId, canonical: "Y"}) : null
     return host && host.hostKindEnumId !== "PshkPreview" ? String(host.hostname) : null
@@ -169,7 +169,7 @@ function checkedUrl(value, organizationPartyId, label = "The destination") {
 function landingPageOf(sitePageId, organizationPartyId) {
     const page = blank(sitePageId) ? null : one(SITE_PAGE, {sitePageId: text(sitePageId)})
     const mount = page?.appMountId ? one(SITE_APP, {siteId: page.siteId, appMountId: page.appMountId}) : null
-    if (!page || !mount || mount.app !== "marketing" || mount.targetId !== organizationPartyId)
+    if (!page || !mount || mount.appCode !== "marketing" || mount.targetId !== organizationPartyId)
         denied("DESTINATION_INVALID", "Choose a landing page of the organization's Marketing mount")
     return page
 }
@@ -600,7 +600,7 @@ function allowed(key, limit, windowMillis) {
 // A published site, or NotFound.
 function publishedSite(siteId) {
     const site = blank(siteId) ? null : one(SITE, {siteId: text(siteId)})
-    if (!site || site.state !== "published") unavailable()
+    if (!site || site.statusId !== "PsiPublished") unavailable()
     return site
 }
 const codePattern = /^[A-Za-z0-9]{8,24}$/
@@ -854,7 +854,7 @@ function countStoreVisits(p) {
     const siteIds = storeIds.length
         ? Array.from(
               new Set(
-                  Array.from(find(SITE_APP, {app: "shop", enabled: "Y"}).condition("targetId", "in", storeIds).list()).map(
+                  Array.from(find(SITE_APP, {appCode: "shop", enabled: "Y"}).condition("targetId", "in", storeIds).list()).map(
                       row => row.siteId
                   )
               )

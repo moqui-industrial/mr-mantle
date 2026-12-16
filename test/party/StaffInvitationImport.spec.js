@@ -275,7 +275,7 @@ feature(
             ana[0].firstName == "Ana María"
             ana[0].lastName == "López"
             ana[0].message == "Welcome\naboard"
-            Math.round((Number(ana[0].expiresDate) - Number(ana[0].lastUpdatedStamp ?? Date.now())) / dayMillis) <= 3
+            Math.round((Number(ana[0].expireDate) - Number(ana[0].lastUpdatedStamp ?? Date.now())) / dayMillis) <= 3
             rowOf(out.applied, 1).resultRecordId == ana[0].invitationId
             invitationsOf("ben").length == 1
             ;["sealed", "admin", "unknown", "other", "expr"].every(key => invitationsOf(key).length === 0)

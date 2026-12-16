@@ -147,7 +147,7 @@ function preview(p) {
         acctgTransId: tx.acctgTransId,
         userId: ec.user.userId,
         inputFingerprint: out.inputFingerprint,
-        expiresDate: previewExpiry()
+        expireDate: previewExpiry()
     })
     return {
         previewId,
@@ -398,7 +398,7 @@ function validateBatch(p) {
         glJournalId: journal?.glJournalId,
         requestJson: JSON.stringify(results),
         inputFingerprint: hash(results),
-        expiresDate: previewExpiry()
+        expireDate: previewExpiry()
     })
     return {previewId, results, valid: results.every(r => r.valid)}
 }
@@ -421,7 +421,7 @@ function postBatch(p) {
         (reviewed.glJournalId || null) !== (journal?.glJournalId || null) ||
         reviewed.organizationPartyId !== s.organizationPartyId ||
         reviewed.userId !== ec.user.userId ||
-        ms(reviewed.expiresDate) <= ms(ec.user.nowTimestamp)
+        ms(reviewed.expireDate) <= ms(ec.user.nowTimestamp)
     )
         throw new Error("Review a current batch preview")
     if (!p.operationKey || p.operationKey.length > 40)

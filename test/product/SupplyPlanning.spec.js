@@ -4,7 +4,8 @@
 // the components, a phantom's blown through; a kit's sales demand counts as its components' and a kit assembly run is shown
 // and not netted; held stock is a pending-release line, netted only by the schedule's option within the lead time; an
 // obsolete product and one with no source are exceptions; converting the make suggestion creates a draft run with its lines,
-// RequirementSupply and WrfDelivers, a second conversion answers that run, a buy suggestion is the buyer's (Replenishment.spec), and a
+// its RequirementSupply link (WorkRequirementFulfillment is retired, R25), a second conversion answers that run, a buy
+// suggestion is the buyer's (Replenishment.spec), and a
 // superseded plan is refused; a run nets the draft run on its line; a second facility's surplus is a transfer; and the
 // permissions and the organization are checked. The users are in spec-local groups.
 // a method is released by another METHOD_APPROVE holder than who wrote its draft (WakBomRelease, WakRoutingRelease)
@@ -401,12 +402,11 @@ feature("converting the make suggestion creates a draft run with its supply link
         const runRow = one("mantle.work.effort.WorkEffort", {workEffortId: made.workEffortId})
         const lines = rows("mantle.work.production.ProductionRunLine", {workEffortId: made.workEffortId})
         const supply = rows("mantle.request.requirement.RequirementSupply", {requirementId: made.requirementId})
-        const fulfillment = rows("mantle.request.requirement.WorkRequirementFulfillment", {requirementId: made.requirementId})
         const requirement = one("mantle.request.requirement.Requirement", {requirementId: made.requirementId})
         state.workEffortId = made.workEffortId
-        return {converted, again, made, buy, runRow, lines, supply, fulfillment, requirement}
+        return {converted, again, made, buy, runRow, lines, supply, requirement}
     },
-    then({converted, again, made, buy, runRow, lines, supply, fulfillment, requirement}) {
+    then({converted, again, made, buy, runRow, lines, supply, requirement}) {
         converted.error == ""
         converted.createdCount == 1
         converted.failedCount == 1
@@ -426,8 +426,6 @@ feature("converting the make suggestion creates a draft run with its supply link
         supply[0].workEffortId == made.workEffortId
         supply[0].supplyTypeEnumId == "RstProductionRun"
         n(supply[0].quantity) == 5
-        fulfillment.length == 1
-        fulfillment[0].fulfillmentTypeEnumId == "WrfDelivers"
         requirement.statusId == "RqmtStOrdered"
         again.existingCount == 1
         again.results[0].workEffortId == made.workEffortId
@@ -671,7 +669,7 @@ feature("a reservation's unavailable part and a transfer in transit are each cou
     }
 })
 
-feature("a schedule whose user can no longer sign in is named on it, the other schedules still run, and a runner without METHOD_VIEW gets the made product named", {
+feature("a schedule whose user can no longer sign in is named on it, the other schedules still run, and a runner without METHOD_VIEW plans what is made", {
     when() {
         call("create#mantle.facility.Facility", {
             facilityId: "SPL_OTHER_WH",
@@ -699,14 +697,15 @@ feature("a schedule whose user can no longer sign in is named on it, the other s
         const otherSchedule = one("mantle.request.requirement.PlanSchedule", {organizationPartyId: other})
         run("spl_planner", S + "store#PlanSchedule", {planScheduleId: state.planScheduleId, active: "N"})
         call("update#mantle.request.requirement.PlanSchedule", {planScheduleId: outsider.planScheduleId, active: "N"})
-        // the sub-assembly's BOM cannot be read without METHOD_VIEW: the run goes on, naming it (F-P14a-2)
+        // the run reads the sub-assembly's released BOM as the plan's own, so a runner without METHOD_VIEW plans its make as
+        // anyone's run does (no METHOD_INVALID exception, which another plan's makes netted again would have had too)
         const noMethod = plan("spl_nomethod", {productIds: ["SPL_SUB"]})
         const noMethodSub = byProduct(read("spl_planner"), "SPL_SUB")
         return {outsider, mine, ran, results, otherSchedule, noMethod, noMethodSub}
     },
     then({outsider, mine, ran, results, otherSchedule, noMethod, noMethodSub}) {
         noMethod.error == ""
-        noMethodSub.exceptionCode == "METHOD_INVALID"
+        !noMethodSub.exceptionCode && noMethodSub.methodEnumId == "PsmMake"
         outsider.error == ""
         mine.error == ""
         ran.error == ""
@@ -714,6 +713,51 @@ feature("a schedule whose user can no longer sign in is named on it, the other s
         !!results.find(row => row.organizationPartyId == org).planningRunId
         otherSchedule.lastRunMessage.includes("SCHEDULE_USER_UNAVAILABLE")
         msOf(otherSchedule.nextRunDate) > Date.now() + 5 * 3600000
+    }
+})
+
+feature("a plan reads an explicit component BOM and a released routing as its own, without METHOD_VIEW, and none of another organization", {
+    when() {
+        const subBomId = rows("mantle.product.bom.ProductBom", {productId: "SPL_SUB", organizationPartyId: org})[0].productBomId
+        const routeId = one("mantle.product.bom.ProductBom", {productBomId: state.finBom}).routingWorkEffortId
+        // a made product whose line names the sub-assembly's BOM (componentProductBomId)
+        if (!one("mantle.product.Product", {productId: "SPL_EXPLICIT"}))
+            call("create#mantle.product.Product", {
+                productId: "SPL_EXPLICIT",
+                productName: "SPL_EXPLICIT",
+                productTypeEnumId: "PtAsset",
+                assetTypeEnumId: "AstTpInventory",
+                amountUomId: "OTH_ea",
+                ownerPartyId: org,
+                statusId: "PrdActive"
+            })
+        const explicitBomId = as("spl_method", () =>
+            bom("SPL_EXPLICIT", [{productId: "SPL_SUB", quantity: 2, componentProductBomId: subBomId}])
+        )
+        const boms = ec.resource.script("component://mr-mantle/service/mantle/product/Boms.js")
+        const routings = ec.resource.script("component://mr-mantle/service/mantle/work/Routings.js")
+        const tried = action => {
+            try {
+                return action()
+            } catch (error) {
+                return {error: String(error.message)}
+            }
+        }
+        return as("spl_nomethod", () => ({
+            exploded: tried(() => boms.planningExplosion({productBomId: explicitBomId, asOfDate: ec.user.nowTimestamp, quantity: 1}, org)),
+            routing: tried(() => routings.plannedRouting(routeId, ec.user.nowTimestamp, org)),
+            routingRead: tried(() => routings.released(routeId, ec.user.nowTimestamp)),
+            otherRouting: tried(() => routings.plannedRouting(routeId, ec.user.nowTimestamp, other)),
+            otherBom: tried(() => boms.planningExplosion({productBomId: explicitBomId, asOfDate: ec.user.nowTimestamp, quantity: 1}, other))
+        }))
+    },
+    then({exploded, routing, routingRead, otherRouting, otherBom}) {
+        !exploded.error && Array.from(exploded.findings).length == 0
+        Array.from(exploded.requirements).map(row => row.productId + ":" + Number(row.quantity)).join() == "SPL_SUB:2"
+        !routing.error && Array.from(routing.operations).length == 1
+        // the method screens' own read still needs a method permission
+        routingRead.error.includes("authority")
+        otherRouting.error.includes("not available") && otherBom.error.includes("not available")
     }
 })
 
@@ -1032,7 +1076,7 @@ feature("a facility taken from the schedule of the rest, or moved between two sc
     }
 })
 
-feature("what a run leaves of another plan's facility keeps its exceptions for its own schedule to solve, and an approved requirement stays", {
+feature("what a run leaves of another plan's facility is netted again with its makes, though its runner cannot read a method, and an approved requirement stays", {
     when() {
         const own = run("spl_nomethod", S + "store#PlanSchedule", {organizationPartyId: org, facilityIds: [line]})
         plan("spl_planner")
@@ -1056,7 +1100,9 @@ feature("what a run leaves of another plan's facility keeps its exceptions for i
     },
     then({before, ran, left, due, solved, approvedId, approved}) {
         ran.error == "" && !before
-        left.exceptionCode == "METHOD_INVALID" && n(left.quantity) == 5 && due
+        // the warehouse's plan keeps its make, netted as any run nets it (the run reads the plan's methods itself), so its
+        // own schedule need not run again to solve an exception
+        !!left.productId && !left.exceptionCode && n(left.quantity) == 5 && !due
         !!solved.productId && !solved.exceptionCode && n(solved.quantity) == 5
         !!approvedId && approved == "RqmtStApproved"
     }
@@ -1071,7 +1117,7 @@ feature("the scheduled job holds no schedule's row between runs: one that fails 
         const makes = at.make("WH", 3)
         at.runOf(a)
         const b = at.save(["WH2"], {active: "Y", nextRunDate: later()}).planScheduleId
-        // the first's user cannot sign in; the second's cannot read a method, so its run has the first's row to write
+        // the first's user cannot sign in; the second's cannot read a method, and its run nets the first's plan again
         call("update#mantle.request.requirement.PlanSchedule", {planScheduleId: a, nextRunDate: past(), runAsUserId: null})
         call("update#mantle.request.requirement.PlanSchedule", {
             planScheduleId: b,
@@ -1085,13 +1131,42 @@ feature("the scheduled job holds no schedule's row between runs: one that fails 
         const rowB = scheduleRowOf(b)
         for (const planScheduleId of [a, b])
             call("update#mantle.request.requirement.PlanSchedule", {planScheduleId, active: "N"})
-        return {a, b, makes, ran, seconds, rowA, rowB, run: one("mantle.request.requirement.PlanningRun", {planningRunId: rowB.lastPlanningRunId})}
+        // the first plan's make, netted again by the run of a user without METHOD_VIEW: a make, not a METHOD_INVALID exception
+        const firstMakes = rows("mantle.request.requirement.PlanningSuggestion", {planningRunId: rowA.lastPlanningRunId})
+            .filter(row => row.productId === makes.productId && ["PssProposed", "PssPartial", "PssException"].includes(row.stateEnumId))
+            .map(row => row.methodEnumId + ":" + (row.exceptionCode || ""))
+        return {a, b, makes, ran, seconds, rowA, rowB, firstMakes,
+            run: one("mantle.request.requirement.PlanningRun", {planningRunId: rowB.lastPlanningRunId})}
     },
-    then({a, b, makes, ran, seconds, rowA, rowB, run}) {
+    then({a, b, makes, ran, seconds, rowA, rowB, run, firstMakes}) {
         makes.error == ""
+        firstMakes == ["PsmMake:"]
         ran[a]?.error.includes("SCHEDULE_USER_UNAVAILABLE") && ran[b]?.error == null && seconds < 10
         rowA.lastRunMessage.includes("SCHEDULE_USER_UNAVAILABLE")
         run.isCurrent == "Y" && run.planningRunId == ran[b].planningRunId && msOf(rowB.nextRunDate) > Date.now()
+    }
+})
+
+feature("a closed warehouse is planned no more, as the rest or named; an open one beside it is", {
+    when() {
+        const at = planOrganization("SHUT", {WH: 7, WH2: 10})
+        call("update#mantle.facility.Facility", {facilityId: at.facility("WH2"), closedDate: new Date(Date.now() - dayMs)})
+        const rest = at.save(null, {nextRunDate: later()}).planScheduleId
+        const restRun = at.runOf(rest)
+        const planned = rows("mantle.request.requirement.PlanningRunFacility", {planningRunId: restRun.planningRunId}).map(
+            row => row.facilityId
+        )
+        const proposedRest = at.proposed()
+        // named by a schedule of its own, the closed warehouse is still not planned
+        const named = at.save(["WH2"], {nextRunDate: later()}).planScheduleId
+        const namedRun = at.runOf(named)
+        return {planned, proposedRest, namedRun, proposedNamed: at.proposed(), open: at.facility("WH")}
+    },
+    then({planned, proposedRest, namedRun, proposedNamed, open}) {
+        planned == [open]
+        proposedRest == "WH:7"
+        namedRun.error == "" && !namedRun.planningRunId
+        proposedNamed == "WH:7"
     }
 })
 

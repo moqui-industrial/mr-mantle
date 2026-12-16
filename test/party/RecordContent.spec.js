@@ -221,3 +221,202 @@ feature("imported files are listed with their evidence status, and only a verifi
         missing.includes("RECORD_UNAVAILABLE")
     }
 })
+
+// Evidence (R38, R43; service/mantle/record/Evidence.js and RecordContent.js verifyImported)
+const RS = "mantle.record.RecordServices."
+const evidenceLib = () => ec.resource.script("component://mr-mantle/service/mantle/record/Evidence.js")
+const ORG = "ORG_ZIZI_RETAIL"
+// a user of its own group, one of ADMIN (every permission and organization) when admin
+function evidenceUser(userId, admin) {
+    if (ec.entity.find("moqui.security.UserAccount").condition({userId}).one()) return userId
+    call("create#mantle.party.Party", {partyId: userId, partyTypeEnumId: "PtyPerson"})
+    call("create#mantle.party.Person", {partyId: userId, firstName: "Evidence", lastName: userId})
+    call("create#moqui.security.UserAccount", {userId, username: userId, partyId: userId, userFullName: "Evidence " + userId,
+        currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394", passwordHashType: "SHA"})
+    if (admin) call("create#moqui.security.UserGroupMember", {userId, userGroupId: "ADMIN", fromDate: 0})
+    return userId
+}
+// a call as a user, its error text or ""
+function as(userId, name, parameters) {
+    login(userId)
+    ec.artifactExecution.disableAuthz()
+    try {
+        return {...call(name, parameters), error: ""}
+    } catch (error) {
+        ec.message.clearErrors()
+        return {error: String(error.message)}
+    } finally {
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+    }
+}
+const code = out => (/([A-Z][A-Z0-9_]+):/.exec(out.error || "") || [])[1] || ""
+
+feature("an organization's retention dates each protected use; what is past its date is listed and released, never before", {
+    when() {
+        const files = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
+        const keeper = evidenceUser("EVIDENCE_KEEPER", true), plain = evidenceUser("EVIDENCE_PLAIN", false)
+        const store = (evidenceKindEnumId, retainYears, userId = keeper) =>
+            as(userId, RS + "store#EvidenceRetention", {organizationPartyId: ORG, evidenceKindEnumId, retainYears,
+                changeReason: "Retention of " + evidenceKindEnumId})
+        const refusals = {
+            permission: code(store("EvkInvoicePdf", 7, plain)),
+            years: code(store("EvkInvoicePdf", 101)),
+            kind: code(store("RecInternal", 7))
+        }
+        store("EvkInvoicePdf", 5)
+        const twice = store("EvkInvoicePdf", 7)
+        store("EvkAttachment", 0)
+        const policies = Array.from(ec.entity.find("mantle.record.EvidenceRetention")
+            .condition({organizationPartyId: ORG, evidenceKindEnumId: "EvkInvoicePdf"}).useCache(false).list())
+        // a kept file of a party the organization owns: retained 0 years, so past its date at once
+        const partyId = "RC_EVIDENCE_PARTY"
+        call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson", ownerPartyId: ORG})
+        const recordContentId = files.retain("mantle.party.Party", partyId, {fileName: "kept.txt"}, new Uint8Array([1, 2, 3]))
+        const kept = ec.entity.find(CONTENT).condition({recordContentId}).useCache(false).one()
+        // an issued invoice PDF retained 7 years, and a claim receipt, with no retention set, kept forever
+        const bytes = new Uint8Array([9, 8, 7])
+        const longUse = evidenceLib().protect(bytes, {recordEntityName: INVOICE, recordId: "PROOF_RETAINED", purpose: "invoice-pdf",
+            audience: "internal"}, ORG).contentUseId
+        const foreverUse = evidenceLib().protect(bytes, {recordEntityName: INVOICE, recordId: "PROOF_RETAINED",
+            purpose: "claim-receipt", audience: "internal"}, ORG).contentUseId
+        const until = contentUseId => ec.entity.find("moqui.resource.ProtectedContentUse").condition({contentUseId}).one()
+            .retainUntilDate
+        // past its date too, and a quote's issue keeps it as its evidence
+        const heldUse = evidenceLib().protect(bytes, {recordEntityName: INVOICE, recordId: "PROOF_RETAINED", purpose: "attachment",
+            audience: "internal"}, ORG).contentUseId
+        const eca = ec.artifactExecution.disableEntityEca()
+        try {
+            call("create#mantle.sales.quote.SalesQuoteIssue", {issueId: "RC_HELD_ISSUE", contentUseId: heldUse})
+        } finally {
+            if (!eca) ec.artifactExecution.enableEntityEca()
+        }
+        const dates = {keptUntil: until(kept.contentUseId), longUntil: until(longUse), forever: until(foreverUse)}
+        const expired = as(keeper, RS + "find#ExpiredEvidence", {organizationPartyId: ORG}).expiredList || []
+        const release = (contentUseId, userId = keeper) =>
+            as(userId, RS + "release#Evidence", {contentUseId, releaseReason: "Past its retention"})
+        const early = code(release(longUse)), forever = code(release(foreverUse)), denied = code(release(kept.contentUseId, plain))
+        const held = release(heldUse)
+        const released = release(kept.contentUseId)
+        const again = code(release(kept.contentUseId))
+        return {
+            refusals, twice, policies: policies.map(row => row.retainYears + ":" + (row.thruDate ? "ended" : "current")).sort(),
+            keptUntil: dates.keptUntil, longYears: new Date(Number(dates.longUntil)).getUTCFullYear() - new Date().getUTCFullYear(),
+            forever: dates.forever, listed: expired.map(row => row.contentUseId), keptUse: kept.contentUseId, longUse,
+            early, foreverRefusal: forever, denied, released, again, held: held.error,
+            ended: !!ec.entity.find(CONTENT).condition({recordContentId}).useCache(false).one().thruDate,
+            record: ec.entity.find("mantle.record.EvidenceUse").condition({contentUseId: kept.contentUseId}).useCache(false).one(),
+            useLeft: !!ec.entity.find("moqui.resource.ProtectedContentUse").condition({contentUseId: kept.contentUseId}).useCache(false).one()
+        }
+    },
+    then(r) {
+        r.refusals.permission == "PERMISSION_DENIED" && r.refusals.years == "RETENTION_INVALID" && r.refusals.kind == "EVIDENCE_KIND_INVALID"
+        r.twice.error == "" && r.policies.join() == "5:ended,7:current"
+        r.keptUntil != null && r.longYears == 7 && r.forever == null
+        r.listed.includes(r.keptUse) && !r.listed.includes(r.longUse)
+        r.early == "EVIDENCE_RETAINED" && r.foreverRefusal == "EVIDENCE_RETAINED" && r.denied == "PERMISSION_DENIED"
+        r.released.error == "" && r.again == "EVIDENCE_RELEASED"
+        r.held.includes("EVIDENCE_HELD") && r.held.includes("RC_HELD_ISSUE")
+        r.ended && !r.useLeft
+        r.record.releasedByUserId == "EVIDENCE_KEEPER" && r.record.releaseReason == "Past its retention"
+    }
+})
+
+feature("an imported file is verified by another holder of EVIDENCE_VERIFY, with its proof, and is then reused", {
+    when() {
+        const files = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
+        const verifier = evidenceUser("EVIDENCE_VERIFIER", true), importer = evidenceUser("EVIDENCE_IMPORTER", true)
+        const plain = evidenceUser("EVIDENCE_PLAIN", false)
+        const recordId = "PROOF_VERIFY"
+        call("create#" + INVOICE, {invoiceId: recordId, fromPartyId: ORG, toPartyId: "EX_JOHN_DOE", statusId: "InvoiceInProcess"})
+        // the bytes the import observed, with no original digest: a use of the invoice not verified, as the import makes it
+        const bytes = new Uint8Array([4, 5, 6, 7])
+        const action = {recordEntityName: INVOICE, recordId, purpose: "attachment", audience: "internal"}
+        const stored = ec.resource.protectContent(bytes, action)
+        const observedUse = (userId, n) => {
+            // as the import writes it (protected::protect with imported evidence), which no script may: in SQL
+            const contentUseId = "RC_OBSERVED_" + n
+            ec.entity.runSqlStatement("transactional", "INSERT INTO protected_content_use (content_use_id, record_entity_name, " +
+                "record_id, purpose, audience, blob_id, observed_date, verified, created_date) VALUES ('" + contentUseId + "', '" +
+                INVOICE + "', '" + recordId + "', 'attachment', 'internal', '" + stored.contentHash + "', now(), 'N', now())", 1)
+            const was = ec.artifactExecution.disableEntityEca()
+            try {
+                return call("create#" + CONTENT, {recordEntityName: INVOICE, recordId, contentTypeEnumId: "IctReceipt",
+                    contentLocation: "dbresource://java/observed" + n + ".pdf", contentHash: stored.contentHash, contentUseId,
+                    importedEvidenceStatus: "unverified", observedDate: ec.user.nowTimestamp, userId}).recordContentId
+            } finally {
+                if (!was) ec.artifactExecution.enableEntityEca()
+            }
+        }
+        const own = observedUse(verifier, 1), other = observedUse(importer, 2), unknown = observedUse(null, 3)
+        // an import that recorded no user (the row's default is the caller, so it is cleared as the import leaves it)
+        ec.entity.runSqlStatement("transactional", "UPDATE record_content SET user_id = NULL WHERE record_content_id = '" + unknown + "'", 1)
+        const verify = (userId, recordContentId, contentHash = stored.contentHash) =>
+            as(userId, RS + "verify#ImportedEvidence", {recordContentId, contentHash})
+        const before = (() => {
+            try {
+                files.bytes(INVOICE, recordId, other, "attachment")
+                return ""
+            } catch (error) {
+                ec.message.clearErrors()
+                return String(error.message)
+            }
+        })()
+        const refusals = {
+            permission: code(verify(plain, other)),
+            self: code(verify(verifier, own)),
+            changed: code(verify(verifier, other, ec.resource.digestText("other bytes")))
+        }
+        const verified = verify(verifier, other)
+        const row = ec.entity.find(CONTENT).condition({recordContentId: other}).useCache(false).one()
+        const proof = ec.entity.find("mantle.record.RecordContentVerification").condition({recordContentId: other}).one()
+        const reused = Array.from(files.bytes(INVOICE, recordId, other)).join()
+        // with no importer known, two verifiers: the first is recorded and the file waits, the same one again is refused
+        const firstOfTwo = verify(verifier, unknown)
+        const waiting = ec.entity.find(CONTENT).condition({recordContentId: unknown}).useCache(false).one().importedEvidenceStatus
+        const sameAgain = code(verify(verifier, unknown))
+        const secondOfTwo = verify(importer, unknown)
+        const twoProofs = Array.from(ec.entity.find("mantle.record.RecordContentVerification").condition({recordContentId: unknown})
+            .orderBy("verifiedDate,verificationId").list()).map(row => row.verifiedByUserId + ":" + (row.contentUseId ? "use" : "first"))
+        const unknownRow = ec.entity.find(CONTENT).condition({recordContentId: unknown}).useCache(false).one()
+        const unknownStatus = unknownRow.importedEvidenceStatus + ":" + (unknownRow.userId || "")
+        return {before, refusals, verified, row, proof, reused, again: code(verify(verifier, other)), hash: stored.contentHash,
+            two: {firstOfTwo, waiting, sameAgain, secondOfTwo, twoProofs, unknownStatus},
+            newUse: ec.entity.find("moqui.resource.ProtectedContentUse").condition({contentUseId: verified.contentUseId}).one()}
+    },
+    then({before, refusals, verified, row, proof, reused, again, hash, newUse, two}) {
+        two.firstOfTwo.error == "" && two.firstOfTwo.verified == false && two.waiting == "unverified"
+        two.sameAgain == "EVIDENCE_SECOND_VERIFIER"
+        two.secondOfTwo.verified == true && two.unknownStatus == "verified:"
+        two.twoProofs.join() == "EVIDENCE_VERIFIER:first,EVIDENCE_IMPORTER:use"
+
+        before.includes("RECORD_UNAVAILABLE")
+        refusals.permission == "PERMISSION_DENIED" && refusals.self == "EVIDENCE_SELF_VERIFY" && refusals.changed == "EVIDENCE_CHANGED"
+        verified.error == "" && row.importedEvidenceStatus == "verified" && row.contentUseId == verified.contentUseId
+        newUse.verified == "Y" && newUse.blobId == hash
+        proof.verifiedByUserId == "EVIDENCE_VERIFIER" && proof.contentHash == hash && proof.observedContentUseId == "RC_OBSERVED_2"
+        proof.contentUseId == verified.contentUseId && proof.verifiedDate != null
+        reused == "4,5,6,7"
+        again == "EVIDENCE_NOT_UNVERIFIED"
+    }
+})
+
+// The host reads a protected use only for a relying record the caller can read (crates/moqui-core/src/script/host/protected.rs):
+// a use whose record is not there reads nothing, whatever the script names.
+feature("a protected read finds its relying record first", {
+    when() {
+        const action = {recordEntityName: INVOICE, recordId: "RC_NO_SUCH_INVOICE", purpose: "invoice-pdf", audience: "internal"}
+        const kept = ec.resource.protectContent(new Uint8Array([3, 3, 3]), action)
+        let refused = ""
+        try {
+            ec.resource.readProtectedContent(kept.contentUseId, action)
+        } catch (error) {
+            ec.message.clearErrors()
+            refused = String(error.message)
+        }
+        return {refused}
+    },
+    then({refused}) {
+        refused.includes("Access denied to protected content")
+    }
+})

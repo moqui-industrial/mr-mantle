@@ -221,7 +221,7 @@ kit => {
         const access = core.issueAccess(r, issue, a, topic?.contactListId || null)
         if (!access.canRead) return null
         const root = one(F + "ForumPostState", {communicationEventId: issue.rootCommEventId})
-        const pending = !root || root.visibility !== "approved"
+        const pending = !root || root.statusId !== "FpsApproved"
         if (pending && !(a.partyId && issue.reporterPartyId === a.partyId) && !access.canModerate) return null
         return {issue, topic, access, root, pending}
     }
@@ -281,11 +281,11 @@ kit => {
             stateReason: item.stateReason,
             confidential: access.confidential,
             author: author ? {...author, imported: core.placeholder(siteId, issue.reporterPartyId)} : null,
-            createdAt: issue.createdAt || null,
-            updatedAt: topic?.lastActivity || issue.createdAt || null,
+            createdAt: issue.createdDate || null,
+            updatedAt: topic?.lastActivity || issue.createdDate || null,
             closedAt: item.closedAt || null,
             // the comments are the topic's visible posts after the first; a staff post and a state change are none
-            commentCount: Math.max(0, Number(topic?.visiblePostCount || 0) - (root?.visibility === "approved" ? 1 : 0)),
+            commentCount: Math.max(0, Number(topic?.visiblePostCount || 0) - (root?.statusId === "FpsApproved" ? 1 : 0)),
             topic: {rootCommEventId: issue.rootCommEventId, revision: Number(topic?.revision || 1)},
             revision: Number(issue.revision || 1)
         }
@@ -336,7 +336,7 @@ kit => {
     function discussionOf(siteId, issue) {
         for (const link of rows(
             S + "PublicDiscussionLink",
-            {siteId, sourceType: "issue", sourceId: issue.workEffortId, detachedAt: null},
+            {siteId, sourceType: "issue", sourceId: issue.workEffortId, detachedDate: null},
             5
         ))
             try {
@@ -351,7 +351,7 @@ kit => {
         const {issue, access} = held
         const author = !!me() && issue.reporterPartyId === me()
         const triager = r.rank >= RANK.SmrReporter && !access.limited
-        const inWindow = millis(now()) - millis(issue.createdAt) <= forum.policy(r.repo.siteId).editWindowHours * 3600000
+        const inWindow = millis(now()) - millis(issue.createdDate) <= forum.policy(r.repo.siteId).editWindowHours * 3600000
         return {
             canEdit: access.writable && (triager || (author && inWindow)),
             canComment: access.writable,
@@ -379,7 +379,7 @@ kit => {
         const mine = a.partyId ? cond("reporterPartyId", "equals", a.partyId) : null
         const open = [cond("confidential", "not-equals", "Y")]
         if (r.rank < RANK.SmrReporter) open.push(cond("visibilityEnumId", "equals", "WevGeneral"))
-        const approved = cond("rootVisibility", "equals", "approved")
+        const approved = cond("rootStatusId", "equals", "FpsApproved")
         if (!r.access.staff) open.push(mine ? any([approved, mine]) : approved)
         return all([ofRepository, any(mine ? [all(open), all([cond("confidential", "equals", "Y"), mine])] : [all(open)])])
     }
@@ -478,7 +478,7 @@ kit => {
         if (state !== "all") query = query.condition("statusId", state === "open" ? "not-in" : "in", CLOSED)
         const found = Array.from(
             query
-                .orderBy(sort === "activity" ? "-lastActivity,-createdAt,-issueNumber" : "-createdAt,-issueNumber")
+                .orderBy(sort === "activity" ? "-lastActivity,-createdDate,-issueNumber" : "-createdDate,-issueNumber")
                 .offset(pg.offset)
                 .limit(pg.limit + 1)
                 .list()
@@ -512,11 +512,11 @@ kit => {
                 attachment.siteId === siteId &&
                 attachment.ownerPartyId === partyId &&
                 !attachment.communicationEventId &&
-                !["avatar", "repositoryFile"].includes(attachment.purpose) &&
-                attachment.scanState === "clean" &&
-                !(attachment.expiresAt && millis(attachment.expiresAt) <= millis(now()))
+                !["avatar", "repositoryFile"].includes(attachment.purposeCode) &&
+                attachment.statusId === "FasClean" &&
+                !(attachment.expireDate && millis(attachment.expireDate) <= millis(now()))
             if (!usable) invalid("Attachment is unavailable or has not passed scanning")
-            update(attachment, {communicationEventId: postId, draftId: null, expiresAt: null})
+            update(attachment, {communicationEventId: postId, draftId: null, expireDate: null})
         }
     }
     /* Files an issue after its caller's own checks. o: r (the repository's rights), partyId (the author), title, source
@@ -567,7 +567,7 @@ kit => {
             rootCommEventId: postId,
             confidential: o.confidential ? "Y" : "N",
             reporterPartyId: o.partyId,
-            createdAt: now(),
+            createdDate: now(),
             revision: 1
         })
         if (!o.workEffortId) {
@@ -590,7 +590,7 @@ kit => {
         create(E + "CommunicationEvent", {
             communicationEventId: postId,
             communicationEventTypeId: "Message",
-            audienceEnumId: "RecInternal",
+            audienceEnumId: "RecPublic",
             // a record's post has no category of its own: its topic names the scope
             contactListId: null,
             fromPartyId: o.partyId,
@@ -603,7 +603,7 @@ kit => {
             rootCommEventId: postId,
             siteId,
             contactListId: scopeContactListId,
-            kind: "record",
+            kindCode: "record",
             revision: 1,
             nextOrdinal: 2,
             visiblePostCount: pending ? 0 : 1,
@@ -617,7 +617,7 @@ kit => {
             rootCommEventId: postId,
             ordinal: 1,
             revision: 1,
-            visibility: pending ? "pending" : "approved",
+            statusId: pending ? "FpsPending" : "FpsApproved",
             approvedRevision: pending ? null : 1,
             wiki: "N",
             reactionCount: 0
@@ -625,11 +625,11 @@ kit => {
         create(F + "ForumPostRevision", {
             communicationEventId: postId,
             revision: 1,
-            sourceFormat: format,
+            sourceFormatCode: format,
             sourceText: source,
             sanitizedBody: body,
             editorPartyId: o.partyId,
-            editedAt: now(),
+            editedDate: now(),
             publicHistoryAllowed: "Y"
         })
         attach(siteId, postId, o.attachmentIds, o.partyId)
@@ -641,16 +641,16 @@ kit => {
                 outboxId: forum.id(),
                 siteId,
                 communicationEventId: postId,
-                eventType: "post",
-                state: "pending",
-                createdAt: now()
+                eventTypeCode: "post",
+                statusId: "FobPending",
+                createdDate: now()
             })
         }
         // never for a confidential issue: the classifier is not sent its text
         forum.queueClassification(siteId, postId)
-        const tracking = {siteId, partyId: o.partyId, scopeType: "topic", scopeId: postId}
+        const tracking = {siteId, partyId: o.partyId, scopeTypeCode: "topic", scopeId: postId}
         if (!one(F + "ForumPreference", tracking))
-            create(F + "ForumPreference", {...tracking, watchLevel: "Tracking", revision: 1})
+            create(F + "ForumPreference", {...tracking, watchLevelEnumId: "FwlTracking", revision: 1})
         if (o.draftId) {
             const draft = one(F + "ForumDraft", {draftId: o.draftId, siteId, partyId: o.partyId})
             if (draft) draft.delete()
@@ -791,6 +791,7 @@ kit => {
         return {state: p.state, stateReason: reason, revision: bump(issue)}
     }
     /* A state change as a line of the conversation: a post of kind event, with no text of an account's to moderate. */
+    /* visibility: approved, or staff for a line only the issue's Owners read (its event's audience internal). */
     function eventLine(issue, line, partyId, visibility = "approved") {
         const topic = one(F + "ForumTopic", {rootCommEventId: issue.rootCommEventId}, true)
         const rootEvent = one(E + "CommunicationEvent", {communicationEventId: issue.rootCommEventId})
@@ -800,7 +801,7 @@ kit => {
         create(E + "CommunicationEvent", {
             communicationEventId: postId,
             communicationEventTypeId: "Message",
-            audienceEnumId: "RecInternal",
+            audienceEnumId: visibility === "staff" ? "RecInternal" : "RecPublic",
             contactListId: null,
             fromPartyId: partyId || null,
             rootCommEventId: issue.rootCommEventId,
@@ -816,11 +817,11 @@ kit => {
             rootCommEventId: issue.rootCommEventId,
             ordinal,
             revision: 1,
-            visibility,
+            statusId: "FpsApproved",
             approvedRevision: 1,
             wiki: "N",
             reactionCount: 0,
-            postKind: "event"
+            postKindCode: "event"
         })
     }
     /* note#TaskStatus: the status of a task changed, in Smithy, in Projects or by a commit. When the task is an issue and

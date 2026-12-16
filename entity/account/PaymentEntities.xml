@@ -321,6 +321,7 @@ along with this software (see the LICENSE.md file). If not, see
         </master>
     </entity>
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group C): nothing writes a row; ContactMech and PaymentMethod keep paymentFraudEvidenceId as text. Keep the Java table in the source snapshot.
     <entity entity-name="PaymentFraudEvidence" package="mantle.account.payment" cache="never">
         <description>
             Evidence of payment fraud with references to the Payment and possibly OrderHeader that represents the fraud.
@@ -343,6 +344,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="moqui.server.Visit"/>
     </entity>
+    -->
 
     <entity entity-name="PaymentApplication" package="mantle.account.payment" short-alias="paymentApplications" cache="never">
         <description>
@@ -379,8 +381,6 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="invoiceId"/></relationship>
         <relationship type="one-nofk" related="mantle.account.invoice.InvoiceItem" short-alias="invoiceItem">
             <key-map field-name="invoiceId"/><key-map field-name="invoiceItemSeqId"/></relationship>
-        <relationship type="one" related="mantle.account.billing.BillingAccount" short-alias="billingAccount">
-            <key-map field-name="billingAccountId"/></relationship>
         <relationship type="one" title="To" related="mantle.account.payment.Payment" short-alias="toPayment">
             <key-map field-name="toPaymentId"/></relationship>
         <relationship type="one" title="To" related="mantle.account.invoice.Invoice" short-alias="toInvoice">
@@ -398,6 +398,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PAY_APP_SELLER"><index-field name="sellerOrganizationPartyId"/><index-field name="sellerOrderId"/></index>
     </entity>
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group B): named nowhere but here. Keep the Java table in the source snapshot.
     <entity entity-name="PaymentBudgetAllocation" package="mantle.account.payment" cache="never">
         <field name="paymentId" type="id" is-pk="true"/>
         <field name="budgetId" type="id" is-pk="true"/>
@@ -407,6 +408,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="budgetId"/><key-map field-name="budgetItemSeqId"/></relationship>
         <relationship type="one" related="mantle.account.payment.Payment"/>
     </entity>
+    -->
 
     <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
@@ -520,7 +522,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="unpaidAmount" type="currency-amount"/>
         <field name="discountAmount" type="currency-amount"/>
         <field name="paymentAmount" type="currency-amount"/>
-        <field name="selectedIndicator" type="text-indicator" enable-audit-log="true"/>
+        <field name="isSelected" type="text-indicator" enable-audit-log="true"/>
         <field name="excludeReasonEnumId" type="id" enable-audit-log="true"/>
         <field name="excludeComment" type="text-medium"/>
         <field name="paymentId" type="id"/>
@@ -661,7 +663,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="requestJson" type="text-very-long"/>
         <field name="payloadJson" type="text-very-long"/>
         <field name="createdDate" type="date-time"/>
-        <field name="expiresDate" type="date-time"/>
+        <field name="expireDate" type="date-time"/>
         <field name="operationKey" type="id"/>
         <field name="resultJson" type="text-very-long"/>
         <relationship type="one" title="PaymentReviewKind" related="moqui.basic.Enumeration" short-alias="kind">

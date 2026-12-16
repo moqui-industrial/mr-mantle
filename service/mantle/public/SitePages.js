@@ -33,6 +33,10 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const stores = ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const publicApps = ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
+// a page's role is stored as its PublicSitePageRole id; the operations take and answer its word (PublicWords.js)
+const words = ec.resource.script("component://mr-mantle/service/mantle/public/PublicWords.js")
+const roleWord = page => words.wordOf("pageRole", page?.pageRoleEnumId)
+const roleId = role => words.idOf("pageRole", role)
 const merchandising = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreMerchandising.js")
 const marketingAccess = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const {find, one, rows, call, access} = lib
@@ -219,8 +223,8 @@ const appCan = app => ({edit: access.has(pageApps[app].edit), publish: access.ha
 function siteOf(s, siteId, forUpdate = false, mountRow = null) {
     const app = appOf(s)
     const site = siteId ? find(SITE, {siteId}).forUpdate(forUpdate).one() : null
-    const mount = site ? mountRow || rows(SITE_APP, {siteId, app})[0] : null
-    if (!mount || mount.app !== app || !mount.targetId) refuse("RECORD_UNAVAILABLE", "Site " + (siteId || "") + " is not available")
+    const mount = site ? mountRow || rows(SITE_APP, {siteId, appCode: app})[0] : null
+    if (!mount || mount.appCode !== app || !mount.targetId) refuse("RECORD_UNAVAILABLE", "Site " + (siteId || "") + " is not available")
     if (app === "marketing") {
         if (!marketingAccess().covers(s.marketing, mount.targetId))
             refuse("RECORD_UNAVAILABLE", "Site " + siteId + " is not available")
@@ -241,7 +245,7 @@ function scopeMounts(s) {
     if (app === "marketing") targetIds = marketingAccess().organizationIds(s.marketing)
     else targetIds = Array.from(stores.storeQuery(s).selectField("productStoreId").list()).map(row => row.productStoreId)
     if (!targetIds.length) return []
-    return Array.from(find(SITE_APP).condition("app", app).condition("targetId", "in", targetIds).list())
+    return Array.from(find(SITE_APP).condition("appCode", app).condition("targetId", "in", targetIds).list())
 }
 // The sites of the user's stores (or, for Marketing, organizations): the sites with a mount of the app in scope.
 const scopeSiteIds = s => Array.from(new Set(scopeMounts(s).map(row => row.siteId)))
@@ -252,15 +256,15 @@ function pageOf(sitePageId, need = null, forUpdate = false) {
     const page = sitePageId ? find(PAGE, {sitePageId}).forUpdate(forUpdate).one() : null
     const mount = page?.appMountId ? one(SITE_APP, {siteId: page.siteId, appMountId: page.appMountId}) : null
     const unavailable = () => refuse("RECORD_UNAVAILABLE", "Page " + (sitePageId || "") + " is not available")
-    if (!page || !mount || !Object.hasOwn(pageApps, mount.app || "")) unavailable()
+    if (!page || !mount || !Object.hasOwn(pageApps, mount.appCode || "")) unavailable()
     let found
     try {
-        const s = appScope(mount.app, null)
+        const s = appScope(mount.appCode, null)
         found = Object.assign({page, s}, siteOf(s, page.siteId, false, mount))
     } catch (error) {
         unavailable()
     }
-    const permission = need ? pageApps[mount.app][need] : null
+    const permission = need ? pageApps[mount.appCode][need] : null
     if (permission && !access.has(permission)) refuse("PERMISSION_DENIED", permission + " is required")
     return found
 }
@@ -432,7 +436,7 @@ function menuReferences(siteId, sitePageId) {
 function pageRow(page, site, mount, can) {
     const at = nowMs()
     const state = stateOf(page, at)
-    const url = page.routePath ? publicApps.pageUrl(page.siteId, mount?.app || "shop", "/pages/" + page.routePath) : null
+    const url = page.routePath ? publicApps.pageUrl(page.siteId, mount?.appCode || "shop", "/pages/" + page.routePath) : null
     return {
         sitePageId: page.sitePageId,
         siteId: page.siteId,
@@ -442,8 +446,8 @@ function pageRow(page, site, mount, can) {
         routeText: mountBase(mount || {}) + "/pages/" + (page.routePath || ""),
         locale: page.locale,
         title: page.title || page.routePath || page.sitePageId,
-        pageRole: page.pageRole,
-        roleText: page.pageRole ? policyRoles[page.pageRole] || page.pageRole : "",
+        pageRole: roleWord(page),
+        roleText: page.pageRoleEnumId ? policyRoles[roleWord(page)] || roleWord(page) : "",
         templateKey: page.templateKey,
         seoTitle: page.seoTitle,
         seoDescription: page.seoDescription,
@@ -476,7 +480,7 @@ function pageRow(page, site, mount, can) {
         publishedText: page.publishedByUserId ? userText(page.publishedByUserId) + ", " + lib.dateText(page.publishedDate) : "",
         publicUrl: url,
         lastUpdatedStamp: page.lastUpdatedStamp,
-        app: mount?.app || "shop",
+        app: mount?.appCode || "shop",
         canEdit: !!can?.edit,
         canPublish: !!can?.publish
     }
@@ -489,7 +493,7 @@ function pageRow(page, site, mount, can) {
 function findSitePages(p) {
     if (p.sitePageId) {
         const {page, site, mount} = pageOf(p.sitePageId)
-        const row = pageRow(page, site, mount, appCan(mount.app))
+        const row = pageRow(page, site, mount, appCan(mount.appCode))
         row.menuReferences = menuReferences(page.siteId, page.sitePageId)
         row.wikiSpaceId = one(WIKI_PAGE, {wikiPageId: page.wikiPageId})?.wikiSpaceId || null
         return {pages: [row], pagesCount: 1}
@@ -527,7 +531,7 @@ function findSitePages(p) {
             )
         }
         if (p.locale) query = query.condition("locale", p.locale)
-        if (p.pageRole) query = query.condition("pageRole", p.pageRole)
+        if (p.pageRole) query = query.condition("pageRoleEnumId", Object.hasOwn(words.TABLES.pageRole, p.pageRole) ? roleId(p.pageRole) : "_NA_")
         const state = text(p.state)
         if (state === "draft") query = query.condition("versionName", "is-null", null)
         else if (state === "published")
@@ -621,7 +625,7 @@ function storeSitePage(p) {
     if (!p.sitePageId) return createSitePage(appScope(text(p.app) || "shop", "edit"), p)
     const found = pageOf(p.sitePageId, "edit", true)
     const {page, site, mount, store} = found
-    const app = mount.app
+    const app = mount.appCode
     stale(p, page)
     const values = {}
     if (given(p, "title")) {
@@ -632,7 +636,7 @@ function storeSitePage(p) {
     if (given(p, "locale")) values.locale = localeOf(p.locale)
     if (given(p, "templateKey"))
         values.templateKey = app === "shop" ? templateOf(p.templateKey, site, mount, store) : landingOnly(p.templateKey, "template")
-    if (given(p, "pageRole")) values.pageRole = app === "shop" ? roleOf(p.pageRole) : landingOnly(p.pageRole, "role")
+    if (given(p, "pageRole")) values.pageRoleEnumId = roleId(app === "shop" ? roleOf(p.pageRole) : landingOnly(p.pageRole, "role"))
     if (given(p, "seoTitle")) values.seoTitle = textOf(p.seoTitle, 255, "An SEO title")
     if (given(p, "seoDescription")) values.seoDescription = textOf(p.seoDescription, 500, "An SEO description")
     if (given(p, "socialImageUrl")) values.socialImageUrl = imageUrlOf(p.socialImageUrl)
@@ -645,8 +649,12 @@ function storeSitePage(p) {
                 "ROUTE_TAKEN",
                 "Another page of the site has the route " + next.routePath + (next.locale ? " in " + next.locale : "")
             )
-        if (next.pageRole && next.pageRole !== page.pageRole && rows(PAGE, {siteId: page.siteId, pageRole: next.pageRole}).length)
-            refuse("ROLE_TAKEN", "The site has a " + policyRoles[next.pageRole] + " page already")
+        if (
+            next.pageRoleEnumId &&
+            next.pageRoleEnumId !== page.pageRoleEnumId &&
+            rows(PAGE, {siteId: page.siteId, pageRoleEnumId: next.pageRoleEnumId}).length
+        )
+            refuse("ROLE_TAKEN", "The site has a " + policyRoles[roleWord(next)] + " page already")
         // A live or scheduled page's binding is what the site shows (or will at its date): changing it is a publication
         // (design §1.1), so it takes COMMERCE_PUBLISH (a landing page MARKETING_CONTENT_EDIT) and the page's publicationRevision as
         // read, and advances it.
@@ -706,7 +714,7 @@ function createSitePage(s, p) {
         routePath,
         locale,
         title,
-        pageRole,
+        pageRoleEnumId: roleId(pageRole),
         templateKey: shop ? templateOf(p.templateKey, site, mount, store) : landingOnly(p.templateKey, "template"),
         seoTitle: textOf(p.seoTitle, 255, "An SEO title"),
         seoDescription: textOf(p.seoDescription, 500, "An SEO description"),
@@ -714,7 +722,7 @@ function createSitePage(s, p) {
     }
     if (routeTaken(null, site.siteId, mount.appMountId, routePath, locale))
         refuse("ROUTE_TAKEN", "Another page of the site has the route " + routePath + (locale ? " in " + locale : ""))
-    if (pageRole && rows(PAGE, {siteId: site.siteId, pageRole}).length)
+    if (pageRole && rows(PAGE, {siteId: site.siteId, pageRoleEnumId: roleId(pageRole)}).length)
         refuse("ROLE_TAKEN", "The site has a " + policyRoles[pageRole] + " page already")
     const space = spaceFor(found, true)
     const sitePageId = ec.entity.sequencedIdPrimary(PAGE, null, null)
@@ -806,7 +814,7 @@ function publishSitePage(p) {
             versionName,
             scheduled: fromDate != null && fromDate > nowMs(),
             menuReferences: references,
-            publicUrl: page.routePath ? publicApps.pageUrl(page.siteId, mount.app, "/pages/" + page.routePath) : null,
+            publicUrl: page.routePath ? publicApps.pageUrl(page.siteId, mount.appCode, "/pages/" + page.routePath) : null,
             generation: Number(site.generation || 0),
             nextGeneration: Number(site.generation || 0) + 1
         }
@@ -923,12 +931,12 @@ function activatePage(page, store, versionName, fromDate, thruDate, userId, reas
 function getSitePage(p) {
     const missing = () => refuse("NOT_FOUND", "Page not found", "NotFound")
     const site = p.siteId ? one(SITE, {siteId: p.siteId}) : null
-    if (!site || site.state !== "published") missing()
+    if (!site || site.statusId !== "PsiPublished") missing()
     const at = nowMs()
     let candidates
     if (p.sitePageId) candidates = rows(PAGE, {sitePageId: p.sitePageId}).filter(row => row.siteId === site.siteId)
     else if (p.pageRole)
-        candidates = Object.hasOwn(policyRoles, p.pageRole) ? rows(PAGE, {siteId: site.siteId, pageRole: p.pageRole}) : []
+        candidates = Object.hasOwn(policyRoles, p.pageRole) ? rows(PAGE, {siteId: site.siteId, pageRoleEnumId: roleId(p.pageRole)}) : []
     else if (p.appMountId && p.routePath) {
         const all = rows(PAGE, {
             siteId: site.siteId,
@@ -964,7 +972,7 @@ function getSitePage(p) {
     return {
         page: {
             sitePageId: page.sitePageId,
-            pageRole: page.pageRole || null,
+            pageRole: roleWord(page),
             title: page.title || null,
             seoTitle: page.seoTitle || null,
             seoDescription: page.seoDescription || null,
@@ -1044,7 +1052,7 @@ function checkDestination(ctx, typeEnumId, rawValue, forRedirect = false) {
     if (typeEnumId === "SdtMount") {
         const mount = ctx.mounts.find(row => row.appMountId === (value || ctx.mount.appMountId))
         if (!mount) refuse("DESTINATION_INVALID", "App " + value + " is not on the site")
-        return {url: mount.pathPrefix || "/", label: mount.app}
+        return {url: mount.pathPrefix || "/", label: mount.appCode}
     }
     if (typeEnumId === "SdtPath") {
         const path = sitePathOf(value, "The path")
@@ -1279,7 +1287,7 @@ function checkRedirect(ctx, redirect) {
         refuse("PATH_RESERVED", "The old path " + oldPath + " belongs to another app of the site")
     // a site's first segments are one set of names (mr-pass plan/design-smithy.md §4.2): a redirect takes no group path of
     // the site, nor a handle where the site has Smithy
-    const smithyHere = ctx.mounts.some(mount => mount.app === "smithy")
+    const smithyHere = ctx.mounts.some(mount => mount.appCode === "smithy")
     if (
         ec.resource
             .script("component://mr-mantle/service/mantle/smithy/SmithyCore.js")
@@ -1645,12 +1653,14 @@ function publishRedirect(ctx, redirect, action, fromDate, thruDate, reason) {
     if (action === "withdraw") {
         if (!["SpsActive", "SpsScheduled"].includes(redirect.publicationStateEnumId))
             refuse("NOT_PUBLISHED", "The redirect is not published")
+        // the redirect keeps the reason it was published for; why it was withdrawn is its thruDate's in the audit log (M4)
         call("update#" + REDIRECT, {
             redirectId: redirect.redirectId,
             thruDate: now,
+            thruDate_changeReason: reason || null,
             publicationStateEnumId: "SpsWithdrawn",
-            revision,
-            changeReason: reason
+            publicationStateEnumId_changeReason: reason || null,
+            revision
         })
         return {redirectId: redirect.redirectId, state: "withdrawn", revision, generation: advance(ctx.site.siteId)}
     }
@@ -1682,8 +1692,8 @@ function publishRedirect(ctx, redirect, action, fromDate, thruDate, reason) {
 // A published site's live context: its Shop mount and store when it has them.
 function liveContext(siteId) {
     const site = siteId ? one(SITE, {siteId}) : null
-    if (!site || site.state !== "published") refuse("NOT_FOUND", "Not found", "NotFound")
-    const mount = rows(SITE_APP, {siteId, app: "shop", enabled: "Y"})[0]
+    if (!site || site.statusId !== "PsiPublished") refuse("NOT_FOUND", "Not found", "NotFound")
+    const mount = rows(SITE_APP, {siteId, appCode: "shop", enabled: "Y"})[0]
     const store = mount?.targetId ? one("mantle.product.store.ProductStore", {productStoreId: mount.targetId}) : null
     if (!mount || !store) refuse("NOT_FOUND", "Not found", "NotFound")
     return contextOf(site, mount, store)

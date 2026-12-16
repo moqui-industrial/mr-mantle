@@ -1145,7 +1145,7 @@ feature("a control counter is one row for its scope, found by its match", {
             partnerPartyId: partner,
             usageCode: "Q",
             directionEnumId: "EdiDirOut",
-            controlLevel: "ISA"
+            controlLevelCode: "ISA"
         }
         const first = call("create#mantle.edi.EdiControlSequence", Object.assign({lastNumber: 4}, scope))
         let second = ""

@@ -10,7 +10,7 @@ const one = (name, where) => find(name, where).one()
 const rows = (name, where) => Array.from(find(name, where).list())
 const map = r => (r?.getMap ? r.getMap() : Object.assign({}, r))
 const ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v)))
-const {active: at, rowInEffect, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {active: at, rowInEffect, denied, endRow} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const iso = v => new Date(ms(v)).toISOString()
 const call = (name, params = {}) => {
     const out = ec.service.sync().name(name).parameters(params).disableAuthz().call() || {}
@@ -232,7 +232,7 @@ function storeList(p) {
         if (date <= ms(old.fromDate) || (ms(old.thruDate) != null && date >= ms(old.thruDate)))
             throw new Error("Successor must start within and after the prior interval start")
         data.fromDate = iso(date)
-        call("update#" + L, {priceListId: old.priceListId, thruDate: data.fromDate, changeReason: p.changeReason})
+        endRow(L, {priceListId: old.priceListId}, data.fromDate, p.changeReason)
     }
     const saved = call("create#" + L, pick(data, listFields)),
         id = saved.priceListId
@@ -383,7 +383,7 @@ function storeRule(p) {
     }
     validateRule(data, old?.priceRuleId)
     audit(ruleFields, p.changeReason)
-    if (old) call("update#" + R, {priceRuleId: old.priceRuleId, thruDate: data.fromDate, changeReason: p.changeReason})
+    if (old) endRow(R, {priceRuleId: old.priceRuleId}, data.fromDate, p.changeReason)
     return call("create#" + R, pick(data, ruleFields))
 }
 function publication(p) {
@@ -430,7 +430,7 @@ function retire(p) {
     if (date <= ms(list.fromDate) || date < ms(ec.user.nowTimestamp))
         throw new Error("Choose an end now or later after the list starts")
     audit(["state", "thruDate", "changeReason"], p.changeReason)
-    call("update#" + L, {priceListId: p.priceListId, thruDate: iso(date), changeReason: p.changeReason})
+    endRow(L, {priceListId: p.priceListId}, iso(date), p.changeReason)
     return {priceListId: p.priceListId}
 }
 function settings(p) {

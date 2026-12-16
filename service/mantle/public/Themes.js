@@ -166,7 +166,7 @@ function themeOf(s, themeId, forUpdate = false) {
 // A site's Shop mount and its store, in the user's scope: what publish and restore bind.
 function shopMountOf(s, siteId) {
     const site = siteId ? one(SITE, {siteId}) : null
-    const mount = site ? rows(SITE_APP, {siteId, app: "shop"})[0] : null
+    const mount = site ? rows(SITE_APP, {siteId, appCode: "shop"})[0] : null
     if (!mount || !mount.targetId) refuse("NO_SHOP_MOUNT", "Site " + (siteId || "") + " has no Shop mount", "NotFound")
     const store = stores.storeOf(s, mount.targetId)
     return {site, mount, store}
@@ -456,7 +456,7 @@ function createThemeDraft(p) {
     const created = call("create#" + THEME, {
         productStoreId: store.productStoreId,
         name: name.slice(0, 255),
-        engine: manifest.engine || null,
+        engineCode: manifest.engine || null,
         starterKey,
         sourceReleaseId,
         draftRevision: 0,
@@ -480,7 +480,7 @@ function getThemeDraft(p) {
             themeId: theme.themeId,
             productStoreId: theme.productStoreId,
             name: theme.name,
-            engine: theme.engine,
+            engine: theme.engineCode,
             starterKey: theme.starterKey,
             sourceReleaseId: theme.sourceReleaseId,
             draftRevision: Number(theme.draftRevision || 0)
@@ -495,7 +495,7 @@ function getThemeDraft(p) {
             validationDigest: theme.validationDigest || null,
             validatedRevision: theme.validatedRevision == null ? null : Number(theme.validatedRevision),
             ok: theme.validationOk === "Y",
-            current: theme.validationDigest === packageDigest(files, theme.engine)
+            current: theme.validationDigest === packageDigest(files, theme.engineCode)
         },
         releases: Array.from(find(RELEASE, {themeId: theme.themeId}).orderBy("-releaseSeq").limit(50).list()).map(release => ({
             releaseId: release.releaseId,
@@ -517,7 +517,7 @@ function validateTheme(p) {
     const validationDigest = packageDigest(entries, result.engine)
     call("update#" + THEME, {
         themeId: theme.themeId,
-        engine: result.engine || null,
+        engineCode: result.engine || null,
         validationDigest,
         validatedRevision: Number(theme.draftRevision || 0),
         validationOk: result.ok ? "Y" : "N",
@@ -551,7 +551,7 @@ function activate(site, mount, held, release, activation) {
         appMountId: mount.appMountId,
         themeId: release.themeId,
         releaseId: release.releaseId,
-        activation,
+        activationCode: activation,
         revision: held.revision + 1,
         siteGeneration: generation,
         activatedDate: ec.user.nowTimestamp,
@@ -628,7 +628,7 @@ function makeRelease(theme, entries, files, engine, validationDigest) {
         themeId: theme.themeId,
         releaseSeq,
         name: theme.name,
-        engine,
+        engineCode: engine,
         rendererVersion: renderer.rendererVersion,
         viewApiVersion,
         validationDigest,
@@ -700,7 +700,7 @@ function restoreThemeRelease(p) {
     if (again) return again
     const files = releaseFiles(release)
     const result = validatePackage(files)
-    const renderer = renderers[release.engine]
+    const renderer = renderers[release.engineCode]
     if (!result.ok || !renderer || !renderer.viewApiVersions.includes(Number(release.viewApiVersion)))
         refuse("RELEASE_INVALID", "Release " + release.releaseId + " does not validate on this renderer", "Unprocessable")
     const held = lockedBinding(site.siteId, mount.appMountId, p.expectedActiveRevision)
@@ -730,7 +730,7 @@ function activeRelease(siteId, appMountId) {
     return {
         releaseId: release.releaseId,
         manifestDigest: release.manifestDigest,
-        engine: release.engine,
+        engine: release.engineCode,
         rendererVersion: Number(release.rendererVersion || 0),
         viewApiVersion: Number(release.viewApiVersion || 0),
         revision: Number(binding.revision || 0)
@@ -798,8 +798,8 @@ function getShopThemeAsset(p) {
 // its caches by; nothing personal, so it may be cached.
 function getSiteGeneration(p) {
     const site = p.siteId ? one(SITE, {siteId: p.siteId}) : null
-    if (!site || site.state !== "published") refuse("NOT_AVAILABLE", "This site is not available", "NotFound")
-    const mount = rows(SITE_APP, {siteId: site.siteId, app: "shop", enabled: "Y"})[0]
+    if (!site || site.statusId !== "PsiPublished") refuse("NOT_AVAILABLE", "This site is not available", "NotFound")
+    const mount = rows(SITE_APP, {siteId: site.siteId, appCode: "shop", enabled: "Y"})[0]
     const release = mount ? activeRelease(site.siteId, mount.appMountId) : null
     return {
         siteId: site.siteId,

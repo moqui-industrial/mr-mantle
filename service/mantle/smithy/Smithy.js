@@ -83,7 +83,7 @@ function narrowed(query, scope, kind) {
     }
     let out = query.condition(any(open))
     if (!scope.partyId) {
-        out = out.condition("hiddenAt", null)
+        out = out.condition("hiddenDate", null)
         if (kind === "group") out = out.condition("statusId", "SmgActive")
     }
     return out
@@ -119,7 +119,7 @@ function below(query, r, a, kind) {
         if (r.rank < RANK.SmrGuest) out = narrowed(out, {...scopeOf(r.group.siteId, a), groupPaths: []}, kind)
         if (kind === "group") out = out.condition("statusId", "SmgActive")
     }
-    if (!r.access.staff && r.rank < RANK.SmrOwner) out = out.condition("hiddenAt", null)
+    if (!r.access.staff && r.rank < RANK.SmrOwner) out = out.condition("hiddenDate", null)
     return out
 }
 /* A group as a caller who may not view it knows it: what a path below it already tells. */
@@ -995,7 +995,7 @@ const GROUP_SETTINGS = [
     "maxRepositoryBytes",
     "maxLfsBytes",
     "runnerMinutesMonthly",
-    "hiddenAt",
+    "hiddenDate",
     "hiddenByPartyId",
     "hideReason"
 ]
@@ -1035,10 +1035,10 @@ function makeGroup(g) {
         requestedByPartyId: partyId,
         requestReason: text(g.reason) || null,
         decidedByPartyId: null,
-        decidedAt: null,
+        decidedDate: null,
         decisionReason: null,
         createdByPartyId: partyId,
-        createdAt: now(),
+        createdDate: now(),
         revision: 1
     }
     // a refused request's path is free: its row, which the path's unique index holds, is taken over, with nothing of
@@ -1149,7 +1149,7 @@ function makeRepository(r) {
         docsEnabled: "N",
         nextIssueNumber: 1,
         createdByPartyId: partyId,
-        createdAt: now(),
+        createdDate: now(),
         revision: 1
     })
     core.setPath(created, {repositoryPath})

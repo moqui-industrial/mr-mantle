@@ -495,8 +495,8 @@ function getTraining(p) {
                 recordRevision: summary?.waiting ? summary.recordRevision : null,
                 approvalStepIds: summary?.waiting ? summary.approvalStepIds : null,
                 canDecide: !!summary?.canDecide,
-                attendedFlag: row.attendedFlag || null,
-                attendanceText: row.attendedFlag === "Y" ? "Attended" : row.attendedFlag === "N" ? "Absent" : "",
+                attended: row.attended || null,
+                attendanceText: row.attended === "Y" ? "Attended" : row.attended === "N" ? "Absent" : "",
                 attendedHours: row.attendedHours != null ? Number(String(row.attendedHours)) : null,
                 attemptCount: ofIt.length,
                 resultText: last ? resultTexts[last.resultEnumId] || last.resultEnumId : "",
@@ -508,7 +508,7 @@ function getTraining(p) {
                 canWithdraw:
                     open && (own || row.requestedByUserId === ec.user.userId || access.developEdit) && line.state !== "ended",
                 canMarkAttendance: access.assesses && !own && row.statusEnumId === ENROLLED && started,
-                canAssess: access.assesses && !own && row.statusEnumId === ENROLLED && row.attendedFlag === "Y",
+                canAssess: access.assesses && !own && row.statusEnumId === ENROLLED && row.attended === "Y",
                 revision: stampOf(row)
             }
         })
@@ -1042,13 +1042,13 @@ function markAttendance(p) {
     }
     call("update#" + ENROLLMENT, {
         personTrainingId: enrollment.personTrainingId,
-        attendedFlag: attended ? "Y" : "N",
-        attendedFlag_changeReason: attended ? "Attended" : "Absent",
+        attended: attended ? "Y" : "N",
+        attended_changeReason: attended ? "Attended" : "Absent",
         attendedHours: hours == null ? null : toDecimal(String(Math.round(hours * 100) / 100)),
         attendanceByUserId: ec.user.userId
     })
     const after = one(ENROLLMENT, {personTrainingId: enrollment.personTrainingId})
-    return {personTrainingId: after.personTrainingId, attendedFlag: after.attendedFlag, revision: stampOf(after)}
+    return {personTrainingId: after.personTrainingId, attended: after.attended, revision: stampOf(after)}
 }
 
 // ===== complete#Training =====
@@ -1081,7 +1081,7 @@ function completeTraining(p) {
         return Object.assign(completionAnswer(enrollment, passing), {repeated: true})
     }
     if (enrollment.statusEnumId !== ENROLLED) denied("NOT_ENROLLED", "Only a person enrolled is assessed")
-    if (enrollment.attendedFlag !== "Y") denied("ATTENDANCE_REQUIRED", "Mark the person attended before assessing them")
+    if (enrollment.attended !== "Y") denied("ATTENDANCE_REQUIRED", "Mark the person attended before assessing them")
     let score = null
     if (given(p.score) && text(p.score)) {
         const value = Number(text(p.score))
@@ -1321,10 +1321,10 @@ function sessionTimesOf(partyIds, fromMs, thruMs) {
         find(ENROLLMENT)
             .condition("partyId", "in", ids)
             .condition("statusEnumId", "in", [ENROLLED, COMPLETED])
-            .selectField("workEffortId,partyId,attendedFlag")
+            .selectField("workEffortId,partyId,attended")
             .list()
     ))
-        if (row.attendedFlag !== "N") add(row.workEffortId, row.partyId)
+        if (row.attended !== "N") add(row.workEffortId, row.partyId)
     if (!partiesOf.size) return found
     const events = Array.from(
         find(WORK)

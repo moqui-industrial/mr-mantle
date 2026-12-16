@@ -375,7 +375,7 @@ feature(
             })
             // its text held for review: the merge request, and so its run, is its author's and its moderators'
             const root = lib.row("mantle.smithy.SmithyMergeRequest", {mergeRequestId: mr.mergeRequestId}).rootCommEventId
-            lib.set("mantle.forum.ForumPostState", {communicationEventId: root}, {visibility: "pending"})
+            lib.set("mantle.forum.ForumPostState", {communicationEventId: root}, {statusId: "FpsPending"})
             return {
                 run,
                 check: box.checkList.find(one => one.context === "ci/check/unit"),
@@ -527,9 +527,9 @@ feature("the outbound check holds what a hidden repository sends out", {
         const ask = () =>
             lib.run("mantle.smithy.SmithyGitServices.check#Outbound", {repositoryId: ids.repositoryId, kind: "webhook", event: "push"})
         const shown = ask()
-        lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {hiddenAt: ec.user.nowTimestamp})
+        lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {hiddenDate: ec.user.nowTimestamp})
         const hidden = ask()
-        lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {hiddenAt: null})
+        lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {hiddenDate: null})
         return {shown, hidden}
     },
     then({shown, hidden}) {

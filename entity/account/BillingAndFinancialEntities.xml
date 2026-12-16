@@ -24,6 +24,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.account.billing -->
     <!-- ========================================================= -->
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group C): nothing writes a row; billingAccountId stays on PaymentApplication, Invoice and OrderHeader, deprecated (F3), its value kept as text. Keep the Java table in the source snapshot.
     <entity entity-name="BillingAccount" package="mantle.account.billing">
         <field name="billingAccountId" type="id" is-pk="true"/>
         <field name="billToPartyId" type="id"/>
@@ -44,6 +45,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.contact.PostalAddress">
             <key-map field-name="postalContactMechId"/></relationship>
     </entity>
+    -->
 
     <!-- Retired under Data-Model-Review K1 and R2. Keep the Java table in the source snapshot.
     <entity entity-name="BillingAccountParty" package="mantle.account.billing">
@@ -58,6 +60,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     -->
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group A): nothing writes or reads it. Keep the Java table in the source snapshot.
     <entity entity-name="BillingAccountTerm" package="mantle.account.billing">
         <field name="billingAccountTermId" type="id" is-pk="true"/>
         <field name="billingAccountId" type="id"/>
@@ -70,10 +73,11 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="termUomId"/></relationship>
         <relationship type="one" related="mantle.account.billing.BillingAccount"/>
         <seed-data>
-            <!-- Billing Account Term Type -->
+            Billing Account Term Type
             <moqui.basic.EnumerationType description="Billing Account Term Type" enumTypeId="BillingAccountTermType"/>
         </seed-data>
     </entity>
+    -->
 
 <!-- Customer credit, collections, dunning and recurring invoices (mantle.account.CreditServices, CollectionServices and
     RecurringInvoiceServices): an organization's credit policy per customer and the decisions releasing credit holds;
@@ -259,7 +263,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- don't want status, using create-only approach: <field name="statusId" type="id"/> -->
         <field name="fromPartyId" type="id"/>
         <field name="toPartyId" type="id"/>
-        <field name="glReconciliationId" type="id" create-only="false"/>
+        <field name="glReconciliationId" type="id" create-only="false"><description>An id kept as text: GlReconciliation is retired (Data-Model-Review R2)</description></field>
         <field name="reasonEnumId" type="id"><description>Used to determine the balancing GlAccount to the one based
             on FinancialAccount.finAccountTypeId.</description></field>
         <field name="transactionDate" type="date-time"/>
@@ -291,7 +295,6 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="fromPartyId"/></relationship>
         <relationship type="one" title="To" related="mantle.party.Party" short-alias="toParty">
             <key-map field-name="toPartyId"/></relationship>
-        <relationship type="one" related="mantle.ledger.reconciliation.GlReconciliation" short-alias="glReconciliation"/>
         <relationship type="one" title="FinancialAccountTransReason" related="moqui.basic.Enumeration" short-alias="reasonEnum">
             <key-map field-name="reasonEnumId"/></relationship>
         <relationship type="one" related="mantle.account.payment.Payment" short-alias="payment"/>

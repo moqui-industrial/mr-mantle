@@ -1190,8 +1190,8 @@ function advanceLine(advance, names, organizations, deciding, callerPartyId = nu
         outstandingText: moneyText(amounts.outstanding, currencyUomId),
         invoiceId: advance.invoiceId || null,
         appliedInvoiceIds: amounts.appliedInvoiceIds,
-        requiredDateText: advance.requiredDate ? lib.calendarDateText(advance.requiredDate) : "",
-        expectedSettlementDateText: advance.expectedSettlementDate ? lib.calendarDateText(advance.expectedSettlementDate) : "",
+        requiredDateText: advance.requiredDay ? lib.calendarDateText(advance.requiredDay) : "",
+        expectedSettlementDateText: advance.expectedSettlementDay ? lib.calendarDateText(advance.expectedSettlementDay) : "",
         requestedDateText: dateText(advance.requestedDate),
         statusEnumId: advance.statusEnumId,
         statusText: advanceStatusTexts[advance.statusEnumId] || advance.statusEnumId,
@@ -1269,8 +1269,8 @@ function requestAdvance(p) {
         purpose,
         currencyUomId,
         amount,
-        requiredDate: p.requiredDate || null,
-        expectedSettlementDate: p.expectedSettlementDate || null,
+        requiredDay: p.requiredDate || null,
+        expectedSettlementDay: p.expectedSettlementDate || null,
         statusEnumId: "EasRequested",
         requestedByUserId: ec.user.userId || null,
         requestedDate: ec.user.nowTimestamp,
@@ -1517,8 +1517,8 @@ function advanceBill(advance) {
         quantity: 1,
         amount: advance.amount
     })
-    const dueDate = advance.requiredDate
-        ? ec.l10n.parseTimestamp(lib.calendarDateText(advance.requiredDate) + " 00:00:00", "yyyy-MM-dd HH:mm:ss")
+    const dueDate = advance.requiredDay
+        ? ec.l10n.parseTimestamp(lib.calendarDateText(advance.requiredDay) + " 00:00:00", "yyyy-MM-dd HH:mm:ss")
         : null
     if (dueDate) call("update#" + INVOICE, {invoiceId: created.invoiceId, dueDate})
     call("mantle.account.InvoiceServices.update#InvoiceOrganization", {

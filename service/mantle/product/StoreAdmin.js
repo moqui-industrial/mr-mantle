@@ -11,6 +11,8 @@
 // delivery rates and support P6, the subscription address P12).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+// a site's state as its word (PublicSite.statusId)
+const words = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicWords.js")
 const {find, one, rows, denied, call, ms, active, dateText, partyNames, access} = lib
 // a site by its name, as the store list and the readiness messages name it
 const siteText = siteId => (siteId ? one("mantle.public.PublicSite", {siteId})?.name || siteId : "")
@@ -244,7 +246,7 @@ function saveDated(entity, key, values, p) {
 function shopMounts(storeIds) {
     if (!storeIds.length) return {}
     const mounts = Array.from(
-        find("mantle.public.PublicSiteApp").condition("app", "shop").condition("targetId", "in", storeIds).list()
+        find("mantle.public.PublicSiteApp").condition("appCode", "shop").condition("targetId", "in", storeIds).list()
     )
     const byStore = {}
     for (const mount of mounts) (byStore[mount.targetId] = byStore[mount.targetId] || []).push(mount)
@@ -573,7 +575,7 @@ function getStoreSites(p) {
         return {
             siteId: mount.siteId,
             siteName: site?.name || mount.siteId,
-            state: site?.state || "",
+            state: words().wordOf("siteStatus", site?.statusId) || "",
             canonicalHost: canonical?.hostname || "",
             hostsText: hosts.map(host => host.hostname).join(", "),
             pathPrefix: mount.pathPrefix || "/",

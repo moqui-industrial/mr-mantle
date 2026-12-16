@@ -200,8 +200,8 @@ kit => {
     }
     /* When an outside run waits for approval here: the nearest group's setting, else the site's. */
     function approvalPolicy(chain, s) {
-        const [own] = nearest(chain, "outsideRunApproval")
-        const policy = own || s.outsideRunApproval
+        const [own] = nearest(chain, "outsideRunApprovalEnumId")
+        const policy = core.words().wordOf("outsideRunApproval", own) || s.outsideRunApproval
         return OUTSIDE_APPROVALS.includes(policy) ? policy : "first"
     }
 
@@ -1485,7 +1485,8 @@ kit => {
         }
         const trusted = pick("runnerPoolId")
         const outside = pick("outsideRunnerPoolId")
-        const approval = pick("outsideRunApproval")
+        const approvalId = pick("outsideRunApprovalEnumId")
+        const approval = {...approvalId, value: core.words().wordOf("outsideRunApproval", approvalId.value)}
         const used = usageOf(owner.ownerId)
         const ownerRank = group ? core.groupRights(group, core.actor()).rank : 0
         const top = owner.chain[owner.chain.length - 1] || null
@@ -1503,7 +1504,7 @@ kit => {
             own: {
                 runnerPoolId: ownOf("runnerPoolId"),
                 outsideRunnerPoolId: ownOf("outsideRunnerPoolId"),
-                outsideRunApproval: ownOf("outsideRunApproval")
+                outsideRunApproval: core.words().wordOf("outsideRunApproval", ownOf("outsideRunApprovalEnumId"))
             },
             inheritedFrom: {
                 runnerPoolId: trusted.from,
@@ -1554,10 +1555,12 @@ kit => {
             const top = r.chain[r.chain.length - 1]
             if (policy === "never" && core.groupRights(top, core.actor()).rank < RANK.SmrOwner)
                 fail("Unauthorized", "accessDenied: Only an Owner of the top-level group lets outside runs start without approval")
-            fields.outsideRunApproval = policy
+            fields.outsideRunApprovalEnumId = core.words().idOf("outsideRunApproval", policy)
         }
         update(group, {...fields, revision: before + 1})
-        audit(p.siteId, null, "group", group.groupId, "storePipelineSettings", Object.keys(fields).join(" "), before, before + 1)
+        // the audit names the settings as the operation does
+        const changed = Object.keys(fields).map(field => (field === "outsideRunApprovalEnumId" ? "outsideRunApproval" : field))
+        audit(p.siteId, null, "group", group.groupId, "storePipelineSettings", changed.join(" "), before, before + 1)
         return {revision: before + 1}
     }
 

@@ -71,13 +71,13 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="store" noun="RunItem" allow-remote="false">
-        <description>Put a bill of the run in (selectedIndicator Y) or leave it out with a comment. Refuses putting in a
+        <description>Put a bill of the run in (isSelected Y) or leave it out with a comment. Refuses putting in a
             held bill, one in another open run or one without the supplier's bank account for ACH. An approved run goes back
             to proposed. Needs PAYABLE_EDIT.</description>
         <implements service="mantle.account.PaymentRunServices.define#RunParameters"/>
         <in-parameters>
             <parameter name="paymentRunItemSeqId" required="true"/>
-            <parameter name="selectedIndicator" required="true"/>
+            <parameter name="isSelected" required="true"/>
             <parameter name="excludeComment"/>
         </in-parameters>
         <out-parameters><parameter name="changed" type="Boolean"/></out-parameters>

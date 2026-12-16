@@ -279,13 +279,13 @@ function createRun(p) {
         if (!initialIds.length)
             denied("NOTHING_TO_PAY", "No approved adjustment of the period waits to be paid: an off-cycle run pays those alone")
     }
-    const payDay = blank(p.payDate) ? period.payDate : dayOf(p.payDate)
+    const payDay = blank(p.payDate) ? period.payDay : dayOf(p.payDate)
     const created = call("create#" + RUN, {
         organizationPartyId: group.organizationPartyId,
         payrollGroupId: group.payrollGroupId,
         timePeriodId: period.timePeriodId,
         currencyUomId: group.currencyUomId,
-        payDate: payDay,
+        payDay: payDay,
         runKindEnumId,
         statusId: "PrnDraft",
         cutoffDate: blank(p.cutoffDate) ? null : new Date(ec.user.timestampMillis(p.cutoffDate)),
@@ -460,7 +460,7 @@ function selectEmployments(p) {
     const changes = {}
     if (!blank(p.payDate)) {
         const payDay = dayOf(p.payDate)
-        if (payDay !== lib.calendarDateText(run.payDate)) changes.payDate = payDay
+        if (payDay !== lib.calendarDateText(run.payDay)) changes.payDay = payDay
     }
     if (Object.keys(changes).length) call("update#" + RUN, Object.assign({payrollRunId: run.payrollRunId}, changes))
     run = one(RUN, {payrollRunId: run.payrollRunId})
@@ -727,7 +727,7 @@ function fingerprintsOf(run, facts, units, loaded = null) {
                         row.inputTypeEnumId,
                         row.quantity,
                         row.amount,
-                        lib.calendarDateText(row.inputDate),
+                        lib.calendarDateText(row.inputDay),
                         row.payrollComponentId
                     ]
                         .map(part => (part == null ? "" : String(part)))
@@ -930,7 +930,7 @@ function computeEmployment(run, group, period, zone, periodDays, member, found) 
     const segmentInputs = segments.map(() => [])
     for (const input of taken) {
         if (!input.inputName) continue
-        const dayText = lib.calendarDateText(input.inputDate)
+        const dayText = lib.calendarDateText(input.inputDay)
         let index = segmentOfDay.get(dayText)
         if (index == null && input.inputName === "reimbursement") index = segments.length - 1
         if (index == null)
@@ -1472,7 +1472,7 @@ function runRevision(payrollRunId, known = null) {
         )
     const units = all.sort((a, b) => String(a.payrollRunEmploymentId).localeCompare(String(b.payrollRunEmploymentId)))
     const value = {
-        payDate: lib.calendarDateText(run.payDate),
+        payDate: lib.calendarDateText(run.payDay),
         period: run.timePeriodId,
         units: units.map(unit =>
             [
@@ -1627,7 +1627,7 @@ function createCorrection(p) {
         payrollGroupId: original.payrollGroupId,
         timePeriodId: original.timePeriodId,
         currencyUomId: original.currencyUomId,
-        payDate: blank(p.payDate) ? lib.calendarDateText(original.payDate) : dayOf(p.payDate),
+        payDay: blank(p.payDate) ? lib.calendarDateText(original.payDay) : dayOf(p.payDate),
         runKindEnumId: "PrkCorrection",
         statusId: "PrnDraft",
         correctsPayslipId: original.payslipId,
@@ -1824,7 +1824,7 @@ function getRun(p) {
             const taken = rows(INPUT, {payrollRunId: run.payrollRunId, partyRelationshipId: unit.partyRelationshipId}).map(
                 input => ({
                     payrollInputId: input.payrollInputId,
-                    inputDateText: lib.calendarDateText(input.inputDate),
+                    inputDateText: lib.calendarDateText(input.inputDay),
                     typeText:
                         one("moqui.basic.Enumeration", {enumId: input.inputTypeEnumId})?.description || input.inputTypeEnumId,
                     quantityText:
@@ -1847,7 +1847,7 @@ function getRun(p) {
                 groupName: label.groupName,
                 timePeriodId: run.timePeriodId,
                 periodText: label.periodText,
-                payDateText: lib.calendarDateText(run.payDate),
+                payDateText: lib.calendarDateText(run.payDay),
                 currencyUomId,
                 runKindEnumId: run.runKindEnumId,
                 kindText: kindTexts[run.runKindEnumId] || run.runKindEnumId,
@@ -1962,7 +1962,7 @@ function findRuns(p) {
             timePeriodId: run.timePeriodId,
             periodText: period ? lib.calendarDateText(period.fromDate) + " to " + lib.calendarDateText(period.thruDate) : "",
             periodFrom: period ? lib.calendarDateText(period.fromDate) : "",
-            payDateText: lib.calendarDateText(run.payDate),
+            payDateText: lib.calendarDateText(run.payDay),
             kindText: kindTexts[run.runKindEnumId] || run.runKindEnumId,
             workerCount: own.filter(unit => unit.statusId !== "PruExcluded").length,
             excludedCount: count("PruExcluded"),

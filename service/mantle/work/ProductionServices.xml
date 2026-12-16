@@ -1307,7 +1307,7 @@ along with this software (see the LICENSE.md file). If not, see
             EquipmentDetail, D24), for a stop (its equipment) or for equipment alone: an AssetMaintenance of the asset with
             status AsMntCreated and type MntTpCorrective through mantle.product.EquipmentServices.create#AssetMaintenance,
             and with createRequest an intake Request of type RqtMaintenance, submitted, at the stop's work center (else the
-            equipment's facility), with the problem as its description, the priority, and the organization as OrgInternal,
+            equipment's facility), with the problem as its description, the priority, and the organization as its organizationPartyId,
             linked through mantle.request.RequestServices.link#RequestRecord to the stop, the equipment, the maintenance and
             the stop's operation or run. The stop keeps the maintenance and the request. Nothing closes the stop or starts a
             timer. A retry with the same operation key answers the first. Requires PRODUCTION_OPERATE or
@@ -1825,7 +1825,7 @@ along with this software (see the LICENSE.md file). If not, see
             SubcontractOperations New outside processing, R-MFG-05): a ProductionSubcontract with the supplier, the service
             product, its quantity and unit, the required date, the lead time, the vendor-custody facility and the price basis
             (a buyer's or price reader's note); an RqTpProduct Requirement of the service at the run's facility, proposed,
-            of the run's organization (OrgInternal) and supplier (Supplier), dated from the required date less the lead
+            of the run's organization (organizationPartyId) and supplier (Supplier), dated from the required date less the lead
             time; and its RequirementSupply demand link (RstOperationDemand) to the operation, which covers nothing. The
             request goes into the organization's current supply plans whose facility set covers the run's facility, as an
             outside-processing suggestion a buyer converts to a draft service purchase order line (convert#PlanningSuggestions;

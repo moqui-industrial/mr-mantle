@@ -117,11 +117,11 @@ spec({
                 [ids.other, orgB]
             ])
                 make(S + "ProductStore", {productStoreId: storeId, storeName: "Publication " + storeId, organizationPartyId: org})
-            make("mantle.public.PublicSite", {siteId: ids.site, name: "Publication site", state: "published", generation: 0})
+            make("mantle.public.PublicSite", {siteId: ids.site, name: "Publication site", statusId: "PsiPublished", generation: 0})
             make("mantle.public.PublicSiteApp", {
                 siteId: ids.site,
                 appMountId: "shop",
-                app: "shop",
+                appCode: "shop",
                 pathPrefix: "/shop",
                 enabled: "Y",
                 targetId: ids.store

@@ -217,7 +217,7 @@ kit => {
         const addresses = new Map()
         const inSite = partyId => {
             const membership = forum.member(siteId, partyId)
-            return (forum.active(membership) && membership.state === "active") || forum.internalParty(partyId)
+            return (forum.active(membership) && membership.statusId === "PspActive") || forum.internalParty(partyId)
         }
         function addressParty(email) {
             const address = text(email).trim().toLowerCase()
@@ -358,7 +358,7 @@ kit => {
                         update(row, {
                             authorPartyId,
                             authorEmail: text(commit?.authorEmail).toLowerCase() || null,
-                            checkedAt: now()
+                            checkedDate: now()
                         })
                 }
                 const list = Object.keys(LISTS).find(name => LISTS[name] === row.listEnumId)
@@ -407,7 +407,7 @@ kit => {
                     authorEmail: text(commit?.authorEmail).toLowerCase() || null,
                     unverified: unverified ? "Y" : "N",
                     blobId,
-                    checkedAt: now()
+                    checkedDate: now()
                 })
             map.set(key, {commitId: commit?.commitId || null, authorPartyId, unverified})
         }
@@ -1221,9 +1221,9 @@ kit => {
         if (!held.access.author) core.requireRole(r, "SmrDeveloper")
         return receipt(p, "recheckAgreement", () => {
             // the history of the file is read anew: once a minute for a merge request
-            if (row.agreementCheckedAt && forum.millis(now()) - forum.millis(row.agreementCheckedAt) < 60000)
+            if (row.agreementCheckedDate && forum.millis(now()) - forum.millis(row.agreementCheckedDate) < 60000)
                 fail("Tarpit", "rateLimited: The agreement of this merge request was checked a moment ago; wait a minute")
-            update(row, {agreementCheckedAt: now()})
+            update(row, {agreementCheckedDate: now()})
             compute(mr.mergeRequestId, {force: true})
             return {agreement: view(r, {...held, row: one(SMR, {mergeRequestId: mr.mergeRequestId})})}
         })

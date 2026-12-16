@@ -60,8 +60,9 @@ function recordAccess(rootCommEventId, actorPartyId = me()) {
             category: {
                 contactListId: h.topic?.contactListId || null,
                 siteId: repo.siteId,
-                visibility: "record",
-                mode: "discussion",
+                // as the forum's stand-in category of a private conversation (ForumCore privateTopic): a record has none
+                visibilityEnumId: null,
+                modeEnumId: "FcmDiscussion",
                 policyRevision: 0
             },
             site: r.access.site,
@@ -90,9 +91,10 @@ function postAccess(postId, actorPartyId = me()) {
         const state = one(F + "ForumPostState", {communicationEventId: postId})
         const h = state ? held(state.rootCommEventId, actorPartyId) : null
         if (!h || !h.access.canRead || !rootReadable(h, actorPartyId)) return false
-        if (state.visibility === "staff") return h.access.owner
-        if (state.visibility === "approved") return true
         const event = one("mantle.party.communication.CommunicationEvent", {communicationEventId: postId})
+        const word = forum.postVisibility(state, event)
+        if (word === "staff") return h.access.owner
+        if (word === "approved") return true
         return h.access.canModerate || (!!actorPartyId && event?.fromPartyId === actorPartyId)
     })
 }
@@ -100,7 +102,7 @@ function postAccess(postId, actorPartyId = me()) {
    a post of it or is told of one, whatever they watch or are mentioned in. */
 function rootReadable(h, actorPartyId) {
     const root = one(F + "ForumPostState", {communicationEventId: h.rootCommEventId})
-    return root?.visibility === "approved" || (!!actorPartyId && h.authorPartyId === actorPartyId) || h.access.canModerate
+    return root?.statusId === "FpsApproved" || (!!actorPartyId && h.authorPartyId === actorPartyId) || h.access.canModerate
 }
 /* ownedScopes: the scope categories of the repositories of a site that a party is an Owner of by a repository's own
    row or as its namespace's account: where the review items of the records it moderates are, when it is no staff of
@@ -243,7 +245,7 @@ function linkText(html, rootCommEventId) {
                 const readable =
                     !!other &&
                     core.issueAccess(h.r, other, h.a, null).canRead &&
-                    (state?.visibility === "approved" || other.reporterPartyId === h.a.partyId || h.access.canModerate)
+                    (state?.statusId === "FpsApproved" || other.reporterPartyId === h.a.partyId || h.access.canModerate)
                 // a number that is no issue's names the merge request of that number (§8.4)
                 issueLinks.set(
                     number,
@@ -269,7 +271,7 @@ function linkText(html, rootCommEventId) {
                 const readable =
                     !!other &&
                     core.mergeRequestAccess(h.r, other, h.a, null).canRead &&
-                    (state?.visibility === "approved" || other.authorPartyId === h.a.partyId || h.access.canModerate)
+                    (state?.statusId === "FpsApproved" || other.authorPartyId === h.a.partyId || h.access.canModerate)
                 requestLinks.set(number, readable ? mount + "/" + h.repo.repositoryPath + "/-/merge-requests/" + number : null)
             }
             return requestLinks.get(number)
@@ -420,7 +422,7 @@ function targetInfo(targetType, targetId) {
             path: targetType === "group" ? row.groupPath : row.repositoryPath,
             name: row.name || "",
             visibility: core.VISIBILITY_CODES[core.VISIBILITY_IDS[held.r.visibility]] || "private",
-            hidden: !!row.hiddenAt,
+            hidden: !!row.hiddenDate,
             hideReason: row.hideReason || null,
             revision: Number(row.revision || 1)
         }
@@ -437,7 +439,7 @@ function decideTarget(targetType, targetId, decision, reason) {
         if (!row) return true
         const r = targetType === "group" ? core.groupRights(row, a) : core.repositoryRights(row, a)
         if (!core.decidesReport(targetType, row, r, a)) forum.fail("Unauthorized", "accessDenied: Deciding this is not yours to do")
-        if (decision === "rejected" && !row.hiddenAt) core.setHidden(targetType, row, true, a, r.access.staff, reason)
+        if (decision === "rejected" && !row.hiddenDate) core.setHidden(targetType, row, true, a, r.access.staff, reason)
         return true
     })
 }
@@ -445,7 +447,7 @@ function decideTarget(targetType, targetId, decision, reason) {
    its repository alone, and by an operator on a page: never the site's moderators. Null for a held message that is no
    report of Smithy's. */
 function heldReadable(held, actorPartyId) {
-    if (held.targetType !== "issue") return null
+    if (held.targetTypeCode !== "issue") return null
     return privileged(() => {
         const repo = one(M + "SmithyRepository", {repositoryId: held.targetId})
         if (!repo || !core.mounted(repo.siteId)) return false
@@ -455,7 +457,7 @@ function heldReadable(held, actorPartyId) {
 }
 /* The scope category of a report address's repository: where its held reports wait. */
 function heldScope(route) {
-    if (route.targetType !== "issue") return null
+    if (route.targetTypeCode !== "issue") return null
     return privileged(() => {
         const repo = one(M + "SmithyRepository", {repositoryId: route.targetId})
         return repo ? core.scopeCategory(repo) : null
@@ -464,7 +466,7 @@ function heldScope(route) {
 /* The page a held report's reply links to (§4.4): it leads to Register or Sign in and back, and files the report. */
 const heldLink = (siteId, token) => publicApps().pageUrl(siteId, "smithy", "/-/held-report/" + encodeURIComponent(token))
 /* The service that files a message to a report address as its confirmed sender. */
-const mailReportService = route => (route.targetType === "issue" ? "mantle.smithy.SmithyIssueServices.file#MailReport" : null)
+const mailReportService = route => (route.targetTypeCode === "issue" ? "mantle.smithy.SmithyIssueServices.file#MailReport" : null)
 /* linkCard: an issue, a merge request or a release a forum topic is linked to (PublicDiscussionLink of the source types
    issue, mergeRequest and release), when the caller may read it: its number or tag, title and page. */
 function linkCard(link) {

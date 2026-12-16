@@ -78,7 +78,7 @@
     const grantProjection = (g) => ({
         ...pick(
             g,
-            'grantId targetType targetId sourceType fromDate thruDate revokedAt reason revision',
+            'grantId targetType targetId sourceType fromDate thruDate revokedDate reason revision',
         ),
         active: grantActive(g),
         handle:
@@ -115,7 +115,7 @@
             const fields = {
                 fromDate: p.fromDate ?? now(),
                 thruDate: p.thruDate ?? null,
-                revokedAt: null,
+                revokedDate: null,
                 reason: p.reason,
                 grantedByPartyId: me(),
                 revision: (before || 0) + 1,
@@ -124,7 +124,7 @@
                 ? update(old, fields)
                 : create(S + 'PublicAccessGrant', {
                       grantId: id(),
-                      createdAt: now(),
+                      createdDate: now(),
                       ...key,
                       ...fields,
                   })
@@ -192,7 +192,7 @@
             ),
             list = Array.from(
                 find(S + 'PublicAccessGrant', fields)
-                    .orderBy('-createdAt,grantId')
+                    .orderBy('-createdDate,grantId')
                     .offset(pg.offset)
                     .limit(pg.limit + 1)
                     .list(),
@@ -242,7 +242,7 @@
                 subscriptionResourceId: p.subscriptionResourceId,
                 siteId: p.siteId,
                 ...target,
-                createdAt: now(),
+                createdDate: now(),
                 revision: 1,
             })
         update(resource, HANDLERS)
@@ -266,7 +266,7 @@
             }).map((b) => ({
                 ...pick(
                     b,
-                    'subscriptionResourceId targetType targetId createdAt',
+                    'subscriptionResourceId targetType targetId createdDate',
                 ),
                 description:
                     one(SUB + 'SubscriptionResource', {
@@ -329,21 +329,21 @@
                 const fields = {
                     fromDate: sub.fromDate,
                     thruDate: sub.thruDate,
-                    ...(action === 'restore' ? { revokedAt: null } : {}),
+                    ...(action === 'restore' ? { revokedDate: null } : {}),
                     revision: Number(old?.revision || 0) + 1,
                 }
                 g = old
                     ? update(old, fields)
                     : create(S + 'PublicAccessGrant', {
                           grantId: id(),
-                          createdAt: now(),
+                          createdDate: now(),
                           reason: 'Subscription',
                           ...key,
                           ...fields,
                       })
-            } else if (old && !old.revokedAt)
+            } else if (old && !old.revokedDate)
                 update(old, {
-                    revokedAt: now(),
+                    revokedDate: now(),
                     revision: Number(old.revision || 1) + 1,
                 })
             if (!g) return
@@ -363,12 +363,12 @@
     }
     /* ---- Support and discussion links (design §13.2-13.4) ---- */
     const activeLinks = (fields) =>
-        rows(S + 'PublicDiscussionLink', { ...fields, detachedAt: null })
+        rows(S + 'PublicDiscussionLink', { ...fields, detachedDate: null })
     /* A product is public on a site only while the site's Shop mount sells it: the store the enabled `shop` mount targets,
        where Commerce P3's resolver answers it public now (its publication row or its virtual's, sellable, in the store's
        view tree; impl-shop P3, F28). */
     function productPublic(siteId, productId) {
-        const mount = rows(S + 'PublicSiteApp', { siteId, app: 'shop' }).find(
+        const mount = rows(S + 'PublicSiteApp', { siteId, appCode: 'shop' }).find(
             (row) => row.enabled === 'Y' && !!row.targetId,
         )
         const store = mount
@@ -387,7 +387,7 @@
     /* Whether a product is the site's: its Shop mount's store carries it (published or not). A link's card shows a
        moderator only such a product, and a reader only one the Shop sells now (productPublic). */
     function siteProduct(siteId, productId) {
-        const mount = rows(S + 'PublicSiteApp', { siteId, app: 'shop' }).find(
+        const mount = rows(S + 'PublicSiteApp', { siteId, appCode: 'shop' }).find(
             (row) => row.enabled === 'Y' && !!row.targetId,
         )
         // a row of the store and product not ended: the key is dated, so a find-one by the two found no row or failed on
@@ -420,7 +420,7 @@
     methods.getTopicLinks = (p) => {
         const { t, a } = topic(p.rootCommEventId, p.siteId, false, true)
         // A record's conversation is its record's: it has no product, article or case link, and none is made from it.
-        if (t.kind === 'record')
+        if (t.kindCode === 'record')
             return {
                 linkList: [],
                 capabilities: {
@@ -528,7 +528,7 @@
                 !st ||
                 !event ||
                 st.rootCommEventId !== t.rootCommEventId ||
-                st.visibility !== 'approved'
+                st.statusId !== 'FpsApproved'
             )
                 invalid('Only visible posts of this topic can be selected')
             const author =
@@ -634,9 +634,9 @@
                 sourceType: 'case',
                 sourceId: created.requestId,
                 rootCommEventId: t.rootCommEventId,
-                gate: 'none',
+                gateCode: 'none',
                 createdByPartyId: me(),
-                createdAt: now(),
+                createdDate: now(),
                 revision: 1,
             })
             audit(
@@ -688,9 +688,11 @@
         return {
             body,
             audience:
-                (list?.contactListName || 'Category') + ' · ' + c.visibility,
+                (list?.contactListName || 'Category') +
+                ' · ' +
+                core.wordOf('categoryVisibility', c.visibilityEnumId),
             previewHash: hash(
-                [body, t.rootCommEventId, c.visibility, c.policyRevision].join(
+                [body, t.rootCommEventId, core.wordOf('categoryVisibility', c.visibilityEnumId), c.policyRevision].join(
                     '|',
                 ),
             ),
@@ -728,7 +730,7 @@
         receipt(p, 'linkDiscussion', () => {
             site(p.siteId, true)
             const { t, event } = topic(p.rootCommEventId, p.siteId)
-            if (t.kind !== 'category') invalid('Link a category topic')
+            if (t.kindCode !== 'category') invalid('Link a category topic')
             if (!['product', 'article'].includes(p.sourceType))
                 invalid('Link a product or an article')
             // only what is the site's own: a product its Shop sells, an article of its publishing space (or of a space
@@ -766,7 +768,7 @@
             // A paid article's discussion must not show its title in a public listing.
             if (
                 p.sourceType === 'article' &&
-                c.visibility === 'public' &&
+                c.visibilityEnumId === 'FcvPublic' &&
                 one(S + 'PublicSubscriptionBinding', {
                     siteId: p.siteId,
                     targetType: 'article',
@@ -794,9 +796,9 @@
                 sourceType: p.sourceType,
                 sourceId: p.sourceId,
                 rootCommEventId: t.rootCommEventId,
-                gate,
+                gateCode: gate,
                 createdByPartyId: me(),
-                createdAt: now(),
+                createdDate: now(),
                 revision: 1,
             })
             if (
@@ -830,14 +832,14 @@
             { siteId: p.siteId, linkId: p.linkId },
             true,
         )
-        if (!link || link.detachedAt) missing()
+        if (!link || link.detachedDate) missing()
         if (p.confirmAudience !== true)
             invalid(
                 'Detaching opens the discussion to its category audience: confirm the audience',
             )
         if (!p.reason) invalid('A reason is required')
         update(link, {
-            detachedAt: now(),
+            detachedDate: now(),
             revision: Number(link.revision || 1) + 1,
         })
         audit(
@@ -935,9 +937,9 @@
                 sourceType: 'article-source',
                 sourceId: page.wikiPageId,
                 rootCommEventId: t.rootCommEventId,
-                gate: 'none',
+                gateCode: 'none',
                 createdByPartyId: me(),
-                createdAt: now(),
+                createdDate: now(),
                 revision: 1,
             })
             audit(

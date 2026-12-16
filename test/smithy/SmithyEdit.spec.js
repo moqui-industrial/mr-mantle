@@ -178,13 +178,13 @@ feature("an upload is a staged file of the caller's, of the purpose repositoryFi
             lib.make("mantle.forum.ForumAttachment", {
                 attachmentId,
                 siteId: SITE,
-                purpose,
+                purposeCode: purpose,
                 ownerPartyId,
                 location,
                 filename: "notes.txt",
                 mimeType: "text/plain",
                 byteSize: 9,
-                scanState: "clean"
+                statusId: "FasClean"
             })
         staged("SME_UP_POST", "post", "SME_DEV")
         staged("SME_UP_OTHER", "repositoryFile", "SME_STRANGER")
@@ -248,13 +248,13 @@ feature("a member's staged files and the day's uploads are capped", {
             lib.make("mantle.forum.ForumAttachment", {
                 attachmentId: "SME_CAP_" + at,
                 ...pending,
-                purpose: "repositoryFile",
+                purposeCode: "repositoryFile",
                 location: "runtime://tmp/sme-cap",
                 filename: "cap.txt",
                 mimeType: "text/plain",
                 byteSize: 1,
-                scanState: "clean",
-                expiresAt: Date.now() + 86400000
+                statusId: "FasClean",
+                expireDate: Date.now() + 86400000
             })
         const full = stage()
         // the day's count was not taken by a refused upload

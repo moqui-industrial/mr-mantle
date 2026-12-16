@@ -1,6 +1,7 @@
 // Called after the domain service has authorized the parent and requested operation.
 // Every lookup constrains the parent type, even when another entity has the same id.
-const {find, one, denied, ms, call} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, one, denied, ms, call} = lib
 const INVOICE = "mantle.account.invoice.Invoice"
 const CONTENT = "mantle.record.RecordContent"
 const USE = "moqui.resource.ProtectedContentUse"
@@ -224,6 +225,10 @@ function purposeOf(row) {
     return "attachment"
 }
 const RETAIN = "mantle.record.RecordContent.retain"
+const evidenceLib = () => ec.resource.script("component://mr-mantle/service/mantle/record/Evidence.js")
+// The organization whose evidence a record's kept file is: the one its attachments are scoped to (parentScope).
+const organizationOf = (recordEntityName, recordId) =>
+    parentScope(recordEntityName, parentOf(recordEntityName, recordId).parent).organizationPartyId
 function retain(recordEntityName, recordId, fields, bytes, purpose = null) {
     const recordContentId = ec.entity.sequencedIdPrimary(CONTENT, 0, 50)
     const row = {...metadata(fields), recordEntityName, recordId, recordContentId, isImmutable: "Y"}
@@ -233,7 +238,11 @@ function retain(recordEntityName, recordId, fields, bytes, purpose = null) {
             .audience(row.contentTypeEnumId)
     purpose ||= purposeOf(row)
     if (purpose !== purposeOf(row)) unavailable()
-    const kept = ec.resource.protectContent(bytes, {recordEntityName, recordId, purpose, audience: audience(row)})
+    const kept = evidenceLib().protect(
+        bytes,
+        {recordEntityName, recordId, purpose, audience: audience(row)},
+        organizationOf(recordEntityName, recordId)
+    )
     if (!row.contentLocation)
         row.contentLocation = pathFor(recordEntityName, recordId, recordContentId, fields.fileName || "document.pdf")
     ec.resource.getLocationReference(row.contentLocation).putBytes(bytes)
@@ -357,6 +366,14 @@ function guard(row, original, operation) {
         )
     if (original?.isImmutable === "Y" || original?.importedEvidenceStatus) {
         if (operation === "delete") immutable()
+        // what the release of the use past its retention ends (Evidence.js release): its thruDate alone
+        const shared = ec.context.sharedMap
+        const releasing = !!original.contentUseId && shared[evidenceLib().RELEASE] === original.contentUseId && !original.thruDate
+        // what a verification of the imported file changes (verifyImported): its use and its status, to verified
+        const verifying =
+            shared[VERIFY] === original.recordContentId &&
+            original.importedEvidenceStatus === "unverified" &&
+            row.importedEvidenceStatus === "verified"
         for (const key of [
             "recordEntityName",
             "recordId",
@@ -375,10 +392,17 @@ function guard(row, original, operation) {
             "description",
             "importedEvidenceStatus"
         ]) {
+            if (verifying && ["contentUseId", "importedEvidenceStatus"].includes(key)) continue
+            // a write gives an empty userId its default (the caller); a verification keeps the import's, empty
+            if (verifying && key === "userId" && !original.userId) {
+                row.userId = null
+                continue
+            }
             if (String(row[key] ?? "") !== String(original[key] ?? "")) immutable()
         }
         for (const key of ["fromDate", "thruDate", "contentDate", "observedDate"])
-            if (ms(row[key]) !== ms(original[key])) immutable()
+            if (ms(row[key]) !== ms(original[key]) && !(releasing && key === "thruDate")) immutable()
+        if (verifying && !evidence(row, true)) denied("CONTENT_USE_INVALID", "A verified file must match its verified version")
     }
     if (operation === "delete") return
     if (original && (original.recordEntityName !== row.recordEntityName || original.recordId !== row.recordId))
@@ -435,6 +459,81 @@ function guard(row, original, operation) {
     }
 }
 
+// verify#ImportedEvidence (R43): an imported file whose bytes no original attested (unverified) verified by a holder of
+// EVIDENCE_VERIFY who did not import it (the user the import recorded on the attachment), after checking it: the bytes the
+// import observed, which must still have the digest the verifier saw (contentHash), are kept as a verified use of the
+// record, retained as the organization keeps the kind (Evidence.js), and the attachment points at it, verified, so a
+// decision, copy or send may reuse it. The proof is a RecordContentVerification row: who, when, the digest seen and both
+// uses. A file whose import recorded no user (an offline import has no user of its own, so whoever ran it is not known) needs
+// a second verifier: the first verification is recorded with no use and the file stays unverified, and another holder who
+// saw the same digest verifies it. Refuses a file that is not unverified (EVIDENCE_NOT_UNVERIFIED), the importer
+// (EVIDENCE_SELF_VERIFY), the first verifier again (EVIDENCE_SECOND_VERIFIER) and bytes that differ from the digest given or
+// recorded (EVIDENCE_CHANGED).
+const VERIFY = "mantle.record.RecordContent.verify"
+const VERIFICATION = "mantle.record.RecordContentVerification"
+function verifyImported(p) {
+    if (!ec.user.userId || !lib.access.has("EVIDENCE_VERIFY")) denied("PERMISSION_DENIED", "EVIDENCE_VERIFY is required")
+    const seen = String(p.contentHash || "").trim()
+    if (!/^[0-9a-f]{64}$/.test(seen))
+        denied("CONTENT_HASH_INVALID", "Give the SHA-256 of the bytes you verified, in lowercase hex")
+    const info = ec.service
+        .sync()
+        .name("mantle.party.CommunicationServices.get#RecordLinkInfo")
+        .parameters({recordEntityName: CONTENT, recordId: p.recordContentId, checkOnly: true})
+        .disableAuthz()
+        .call()
+    const row = info?.recordVisible && find(CONTENT, {recordContentId: p.recordContentId}).useCache(false).forUpdate(true).one()
+    if (!row || row.thruDate) denied("RECORD_UNAVAILABLE", "Choose an available attachment")
+    if (row.importedEvidenceStatus !== "unverified")
+        denied("EVIDENCE_NOT_UNVERIFIED", "Only an imported file no original attested is verified")
+    if (row.userId && row.userId === ec.user.userId)
+        denied("EVIDENCE_SELF_VERIFY", "Whoever imported a file does not verify it; another verifier does")
+    const use = observed(row)
+    if (!use) unavailable()
+    const {recordEntityName, recordId, purpose} = use
+    const data = ec.resource.readObservedContent(use.contentUseId, {recordEntityName, recordId, purpose, audience: use.audience})
+    const digest = ec.resource.digestBytes(data)
+    if (digest !== seen || digest !== row.contentHash)
+        denied("EVIDENCE_CHANGED", "The file's bytes are not the ones verified: check it again")
+    const proof = fields =>
+        call("create#" + VERIFICATION, {
+            recordContentId: row.recordContentId,
+            verifiedByUserId: ec.user.userId,
+            verifiedDate: ec.user.nowTimestamp,
+            contentHash: digest,
+            observedContentUseId: use.contentUseId,
+            note: p.note ? String(p.note).slice(0, 255) : null,
+            ...fields
+        }).verificationId
+    if (!row.userId) {
+        const first = Array.from(
+            find(VERIFICATION, {recordContentId: row.recordContentId, contentHash: digest})
+                .condition("contentUseId", "is-null", null)
+                .list()
+        )
+        if (first.some(earlier => earlier.verifiedByUserId === ec.user.userId))
+            denied("EVIDENCE_SECOND_VERIFIER", "A file whose importer is not known needs another verifier than the first")
+        if (!first.length) return {verificationId: proof({}), contentUseId: null, verified: false}
+    }
+    const kept = evidenceLib().protect(
+        data,
+        {recordEntityName, recordId, purpose: purposeOf(row), audience: audience(row)},
+        row.organizationPartyId || organizationOf(recordEntityName, recordId)
+    )
+    const context = ec.context.sharedMap
+    const before = context[VERIFY]
+    context[VERIFY] = row.recordContentId
+    try {
+        // the row itself, which writes only these two (an update service would give an empty userId its default)
+        row.set("contentUseId", kept.contentUseId)
+        row.set("importedEvidenceStatus", "verified")
+        row.update()
+    } finally {
+        context[VERIFY] = before
+    }
+    return {verificationId: proof({contentUseId: kept.contentUseId}), contentUseId: kept.contentUseId, verified: true}
+}
+
 function verify(recordContentId) {
     const info = ec.service
         .sync()
@@ -465,6 +564,7 @@ function verify(recordContentId) {
     scope,
     guard,
     verify,
+    verifyImported,
     validLocation,
     find: findFiles,
     findMany,

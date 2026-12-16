@@ -169,14 +169,15 @@ spec({
             users.other = user("other", orgB, ["COMMERCE_VIEW", "COMMERCE_STORE_EDIT"])
             ids.product = prefix + "_BOX"
             make("mantle.product.Product", {productId: ids.product, productName: "Rated box", productTypeEnumId: "PtAsset"})
-            make("mantle.product.ProductDimension", {
+            make("mantle.product.ProductUomDimension", {
+                productUomDimensionId: prefix + "_BOX_WT",
                 productId: ids.product,
-                dimensionTypeId: "ShippingWeight",
+                uomDimensionTypeId: "ShippingWeight",
                 value: 2,
-                valueUomId: "WT_lb"
+                uomId: "WT_lb"
             })
-            // a box weighed through the catalog (ProductUomDimension), with a stale legacy weight beside it: the catalog's is
-            // the weight rated (plans/Data-Model-Review.md, fault B4)
+            // a box with a shipping weight and a product weight: the shipping weight is the one rated (ProductWeights.js;
+            // plans/Data-Model-Review.md, fault B4 and 12 #43: a weight is a ProductUomDimension, there is no other)
             ids.catalogProduct = prefix + "_CATALOG_BOX"
             make("mantle.product.Product", {
                 productId: ids.catalogProduct,
@@ -190,11 +191,12 @@ spec({
                 value: 3,
                 uomId: "WT_lb"
             })
-            make("mantle.product.ProductDimension", {
+            make("mantle.product.ProductUomDimension", {
+                productUomDimensionId: prefix + "_CATALOG_NET",
                 productId: ids.catalogProduct,
-                dimensionTypeId: "ShippingWeight",
+                uomDimensionTypeId: "Weight",
                 value: 1,
-                valueUomId: "WT_lb"
+                uomId: "WT_lb"
             })
         })
         ids.rated = localStore("Rates rated")
@@ -309,7 +311,7 @@ feature("a store with rates charges the matching rate and delivers nothing where
         r.texasNextDay.total == 20
         // six 2 lb boxes: 12 lb, the heavier band
         r.heavy.total == 9
-        // four 3 lb boxes by the catalog's weight: 12 lb, the heavier band (the legacy 1 lb would make 4 lb)
+        // four 3 lb boxes by the shipping weight: 12 lb, the heavier band (the 1 lb product weight would make 4 lb)
         r.catalogHeavy.total == 9
         r.ontario.total == 12
         r.tokyo.total == null

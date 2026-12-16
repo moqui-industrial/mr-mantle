@@ -196,8 +196,8 @@ function siteFor(siteId, host, org, gatewayId = gateway) {
     make("mantle.public.PublicSite", {
         siteId,
         name: "Registration site",
-        state: "published",
-        registrationMode: "closed",
+        statusId: "PsiPublished",
+        registrationModeEnumId: "PrmClosed",
         locale: "en",
         timeZone: "UTC",
         policyRevision: 1,
@@ -207,7 +207,7 @@ function siteFor(siteId, host, org, gatewayId = gateway) {
     make("mantle.public.PublicSiteApp", {
         siteId,
         appMountId: "marketing",
-        app: "marketing",
+        appCode: "marketing",
         pathPrefix: "/marketing",
         enabled: "Y",
         targetId: org

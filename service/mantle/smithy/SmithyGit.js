@@ -599,7 +599,8 @@ kit => {
             ).length
             const state = one("mantle.forum.ForumMemberState", {siteId: repo.siteId, partyId: a.partyId})
             const today = state?.dayKey === forum.dayKey() ? Number(forum.json(state.dailyCounts, {}).mergeRequest || 0) : 0
-            const allowed = (forum.TRUST_EFFECTS[state?.trustLevel || "new"] || forum.TRUST_EFFECTS.new).mergeRequest
+            const allowed = (forum.TRUST_EFFECTS[forum.wordOf("trustLevel", state?.trustLevelEnumId) || "new"] || forum.TRUST_EFFECTS.new)
+                .mergeRequest
             if (opens > 0 && today + opens > allowed)
                 return ["limitReached: You have opened as many merge requests today as your account may; try again tomorrow"]
         }

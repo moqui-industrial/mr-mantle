@@ -440,6 +440,45 @@ feature("a move into another queue reassigns the case by that queue's rule and k
     }
 })
 
+feature("a case moved into a queue whose rule picks the agent locks the agent before the case, so it cannot deadlock with a merge", {
+    when() {
+        now("2026-11-09", "10:00")
+        const lockTeam = team("Spec lock team")
+        join(lockTeam, state.agent3)
+        const lockQueue = queue("Spec lock queue", lockTeam)
+        run(state.admin, S + "save#AssignmentRule", {organizationPartyId: org, requestCategoryId: lockQueue, ruleName: "Spec lock"})
+        const requestId = newCase(state.plainQueue, {assigneePartyId: state.agent1})
+        // thread 0 locks the agent and then the case, as merge#Parties locks a party and then its records; thread 1 moves the
+        // case into the queue whose rule picks that agent
+        const results = parallel(
+            2,
+            (thread, args) => {
+                ec.user.setEffectiveTime(args.at)
+                if (thread === 0) {
+                    login("john.doe")
+                    ec.artifactExecution.disableAuthz()
+                    ec.entity.find("mantle.party.Party").condition({partyId: args.agent}).forUpdate(true).one()
+                    sleep(900)
+                    ec.entity.find("mantle.request.Request").condition({requestId: args.requestId}).forUpdate(true).one()
+                    return "merged"
+                }
+                login(args.mover)
+                ec.artifactExecution.disableAuthz()
+                sleep(100)
+                call(args.service, {requestId: args.requestId, requestCategoryId: args.queue})
+                return "moved"
+            },
+            {agent: state.agent3, requestId, mover: state.agent1, service: S + "update#Case", queue: lockQueue,
+                at: chicago("2026-11-09", "10:00")}
+        )
+        return {results, assignee: assigneeOf(requestId)}
+    },
+    then({results, assignee}) {
+        results == ["merged", "moved"]
+        assignee == state.agent3
+    }
+})
+
 feature("participation refusals; hours that start later are out of hours; the team's user group follows its members", {
     when() {
         const groupId = "SVT_" + state.team

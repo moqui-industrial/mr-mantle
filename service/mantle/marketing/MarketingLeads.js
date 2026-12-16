@@ -110,6 +110,15 @@ const listOf = value =>
 const firstLine = value => String(value ?? "").split("\n")[0]
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
+const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
+// A capture's status set on its row, along its Default flow only (Data-Model-Review #31): the row is written directly, so the
+// engine's status check of update#Entity does not run; a move the flow does not have is refused.
+function moveCapture(capture, statusId) {
+    if (capture.statusId && capture.statusId !== statusId &&
+        !one("moqui.basic.StatusFlowTransition", {statusFlowId: "Default", statusId: capture.statusId, toStatusId: statusId}))
+        throw new Error("STATUS_TRANSITION: a lead capture does not move from " + capture.statusId + " to " + statusId)
+    capture.set("statusId", statusId)
+}
 const revisionOf = row => String(ms(row.lastUpdatedStamp) ?? "")
 
 // ===== scope =====
@@ -210,20 +219,20 @@ function customerFields(formId, at = null, drafts = false) {
 // Captures counted by state, of the conditions given (a rule, a campaign, a publication, organizations): {captured, handedOff,
 // newLeads, joined, pending, failed, skipped}.
 function countsOf(conditions, organizationPartyIds) {
-    let query = find(COUNT, conditions).selectField(["statusEnumId", "duplicate", "captureCount"])
+    let query = find(COUNT, conditions).selectField(["statusId", "duplicate", "captureCount"])
     if (organizationPartyIds)
         query = query.condition("organizationPartyId", "in", organizationPartyIds.length ? organizationPartyIds : ["-"])
     const counts = {captured: 0, handedOff: 0, newLeads: 0, joined: 0, pending: 0, failed: 0, skipped: 0}
     for (const row of Array.from(query.list())) {
         const count = Number(row.captureCount || 0)
         counts.captured += count
-        if (row.statusEnumId === statuses.handedOff) {
+        if (row.statusId === statuses.handedOff) {
             counts.handedOff += count
             if (row.duplicate === "Y") counts.joined += count
             else counts.newLeads += count
-        } else if (row.statusEnumId === statuses.pending) counts.pending += count
-        else if (row.statusEnumId === statuses.failed) counts.failed += count
-        else if (row.statusEnumId === statuses.skipped) counts.skipped += count
+        } else if (row.statusId === statuses.pending) counts.pending += count
+        else if (row.statusId === statuses.failed) counts.failed += count
+        else if (row.statusId === statuses.skipped) counts.skipped += count
     }
     return counts
 }
@@ -355,14 +364,14 @@ function findLeadRules(p) {
                     "in",
                     found.map(rule => rule.leadRuleId)
                 )
-                .selectField(["leadRuleId", "statusEnumId", "duplicate", "captureCount"])
+                .selectField(["leadRuleId", "statusId", "duplicate", "captureCount"])
                 .list()
         )) {
             const entry = (counts[row.leadRuleId] ||= {handedOff: 0, failed: 0, pending: 0})
             const count = Number(row.captureCount || 0)
-            if (row.statusEnumId === statuses.handedOff) entry.handedOff += count
-            else if (row.statusEnumId === statuses.failed) entry.failed += count
-            else if (row.statusEnumId === statuses.pending) entry.pending += count
+            if (row.statusId === statuses.handedOff) entry.handedOff += count
+            else if (row.statusId === statuses.failed) entry.failed += count
+            else if (row.statusId === statuses.pending) entry.pending += count
         }
     return {
         ruleList: found.map(rule =>
@@ -831,9 +840,9 @@ function handCapture(p) {
     const capture = find(CAPTURE, {leadCaptureId: text(p.leadCaptureId)})
         .forUpdate(true)
         .one()
-    if (!capture) return {statusEnumId: null}
-    if ([statuses.handedOff, statuses.skipped].includes(capture.statusEnumId))
-        return {statusEnumId: capture.statusEnumId, salesOpportunityId: capture.salesOpportunityId || null}
+    if (!capture) return {statusId: null}
+    if ([statuses.handedOff, statuses.skipped].includes(capture.statusId))
+        return {statusId: capture.statusId, salesOpportunityId: capture.salesOpportunityId || null}
     if (!blank(p.reprocessedByUserId)) {
         capture.set("reprocessedByUserId", text(p.reprocessedByUserId))
         capture.set("reprocessReason", limited(p.reprocessReason, limits.name))
@@ -856,11 +865,11 @@ function handCapture(p) {
             inquiry = inquiryOf(rule, submission, publication)
         }
         if (inquiry.skip) {
-            capture.set("statusEnumId", statuses.skipped)
+            moveCapture(capture, statuses.skipped)
             capture.set("errorText", limited(inquiry.skip, limits.error))
             capture.set("nextAttemptDate", null)
             capture.update()
-            return {statusEnumId: statuses.skipped}
+            return {statusId: statuses.skipped}
         }
         const request = Object.assign(inquiry.request, {operationKey: capture.operationKey})
         ec.message.pushErrors()
@@ -882,14 +891,14 @@ function handCapture(p) {
         ec.message.clearErrors()
     }
     if (problem) {
-        capture.set("statusEnumId", statuses.failed)
+        moveCapture(capture, statuses.failed)
         capture.set("errorText", limited(firstLine(problem), limits.error))
         capture.set("nextAttemptDate", nextAttemptOf(capture, attemptCount))
         capture.update()
         ec.logger.warn("Lead capture " + capture.leadCaptureId + " not handed to Sales: " + firstLine(problem))
-        return {statusEnumId: statuses.failed, errorText: capture.errorText}
+        return {statusId: statuses.failed, errorText: capture.errorText}
     }
-    capture.set("statusEnumId", statuses.handedOff)
+    moveCapture(capture, statuses.handedOff)
     capture.set("salesOpportunityId", out.salesOpportunityId)
     capture.set("salesLeadIntakeId", out.salesLeadIntakeId || null)
     capture.set("duplicate", out.duplicate ? "Y" : "N")
@@ -897,7 +906,7 @@ function handCapture(p) {
     capture.set("nextAttemptDate", null)
     capture.set("errorText", noteText)
     capture.update()
-    return {statusEnumId: statuses.handedOff, salesOpportunityId: out.salesOpportunityId}
+    return {statusId: statuses.handedOff, salesOpportunityId: out.salesOpportunityId}
 }
 // The capture of a submission by its rule, made once (the rule and source event are unique): the capture row.
 function ensureCapture(rule, submission, publication) {
@@ -917,7 +926,7 @@ function ensureCapture(rule, submission, publication) {
         publicationId: publication.publicationId,
         formResponseId: submission.formResponseId,
         marketingCampaignId: campaignOfPublication(publication),
-        statusEnumId: statuses.pending,
+        statusId: statuses.pending,
         operationKey: "mkt-lead:" + leadCaptureId,
         attemptCount: 0,
         capturedDate: ec.user.nowTimestamp
@@ -925,7 +934,7 @@ function ensureCapture(rule, submission, publication) {
     return {capture: one(CAPTURE, {leadCaptureId}), created: true}
 }
 // capture#EventRegistration (internal, its own transaction; the capture job, P18): one registration (confirmed, or checked in for an
-// attendance rule) captured by an event offer's rule, once, and handed to Sales. {captured, statusEnumId}.
+// attendance rule) captured by an event offer's rule, once, and handed to Sales. {captured, statusId}.
 function captureRegistration(p) {
     const rule = blank(p.leadRuleId) ? null : one(RULE, {leadRuleId: text(p.leadRuleId)})
     const registration = blank(p.registrationId) ? null : one(REGISTRATION, {registrationId: text(p.registrationId)})
@@ -934,8 +943,8 @@ function captureRegistration(p) {
     const sourceKindEnumId = OFFER_TRIGGERS[rule.triggerEnumId]
     let capture = one(CAPTURE, {leadRuleId: rule.leadRuleId, sourceKindEnumId, sourceId: registration.registrationId})
     if (capture) {
-        if ([statuses.handedOff, statuses.skipped, statuses.failed].includes(capture.statusEnumId))
-            return {captured: false, statusEnumId: capture.statusEnumId}
+        if ([statuses.handedOff, statuses.skipped, statuses.failed].includes(capture.statusId))
+            return {captured: false, statusId: capture.statusId}
     } else {
         const leadCaptureId = ec.entity.sequencedIdPrimary(CAPTURE, 0, 50)
         call("create#" + CAPTURE, {
@@ -946,7 +955,7 @@ function captureRegistration(p) {
             sourceId: registration.registrationId,
             formResponseId: registration.formResponseId || null,
             marketingCampaignId: registration.marketingCampaignId || null,
-            statusEnumId: statuses.pending,
+            statusId: statuses.pending,
             operationKey: "mkt-lead:" + leadCaptureId,
             attemptCount: 0,
             capturedDate: ec.user.nowTimestamp
@@ -956,7 +965,7 @@ function captureRegistration(p) {
     return Object.assign({captured: true}, handCapture({leadCaptureId: capture.leadCaptureId}))
 }
 // capture#FormSubmission (internal, its own transaction; after a lead form's answer commits, and the capture job): the submission
-// captured by the rule in effect when it was submitted, once, and handed to Sales. {captured, statusEnumId}.
+// captured by the rule in effect when it was submitted, once, and handed to Sales. {captured, statusId}.
 function captureSubmission(p) {
     const submission = blank(p.formSubmissionId) ? null : one(SUBMISSION, {formSubmissionId: text(p.formSubmissionId)})
     const publication = submission ? one(PUBLICATION, {publicationId: submission.publicationId}) : null
@@ -964,8 +973,8 @@ function captureSubmission(p) {
     const rule = ruleAt(publication.publicationId, submission.submittedDate)
     if (!rule) return {captured: false}
     const {capture, created} = ensureCapture(rule, submission, publication)
-    if (!created && [statuses.handedOff, statuses.skipped, statuses.failed].includes(capture.statusEnumId))
-        return {captured: false, statusEnumId: capture.statusEnumId}
+    if (!created && [statuses.handedOff, statuses.skipped, statuses.failed].includes(capture.statusId))
+        return {captured: false, statusId: capture.statusId}
     return Object.assign({captured: created}, handCapture({leadCaptureId: capture.leadCaptureId}))
 }
 // A service in a transaction of its own; its errors thrown, the caller's kept apart.
@@ -999,10 +1008,10 @@ function runLeadCaptures(p) {
         .orderBy("fromDate")
         .limit(limits.rulesPerRun)
     if (!blank(p.leadRuleId)) ruleQuery = ruleQuery.condition("leadRuleId", text(p.leadRuleId))
-    const tally = statusEnumId => {
-        if (statusEnumId === statuses.handedOff) totals.handedOff++
-        else if (statusEnumId === statuses.failed) totals.failed++
-        else if (statusEnumId === statuses.skipped) totals.skipped++
+    const tally = statusId => {
+        if (statusId === statuses.handedOff) totals.handedOff++
+        else if (statusId === statuses.failed) totals.failed++
+        else if (statusId === statuses.skipped) totals.skipped++
     }
     for (const rule of Array.from(ruleQuery.list())) {
         try {
@@ -1037,7 +1046,7 @@ function runLeadCaptures(p) {
                     try {
                         const out = apart(SERVICES + "capture#FormSubmission", {formSubmissionId: submission.formSubmissionId})
                         if (out.captured) totals.captured++
-                        tally(out.statusEnumId)
+                        tally(out.statusId)
                     } catch (error) {
                         totals.failed++
                         ec.logger.error(
@@ -1103,7 +1112,7 @@ function runLeadCaptures(p) {
                             registrationId: row.registrationId
                         })
                         if (out.captured) totals.captured++
-                        tally(out.statusEnumId)
+                        tally(out.statusId)
                     } catch (error) {
                         totals.failed++
                         ec.logger.error(
@@ -1122,9 +1131,9 @@ function runLeadCaptures(p) {
         .condition(
             factory.makeCondition(
                 [
-                    factory.makeCondition("statusEnumId", "equals", statuses.pending),
+                    factory.makeCondition("statusId", "equals", statuses.pending),
                     factory.makeCondition([
-                        factory.makeCondition("statusEnumId", "equals", statuses.failed),
+                        factory.makeCondition("statusId", "equals", statuses.failed),
                         factory.makeCondition("nextAttemptDate", "less-equals", ec.user.nowTimestamp)
                     ])
                 ],
@@ -1136,7 +1145,7 @@ function runLeadCaptures(p) {
     if (!blank(p.leadRuleId)) due = due.condition("leadRuleId", text(p.leadRuleId))
     for (const capture of Array.from(due.selectField("leadCaptureId").list())) {
         try {
-            tally(apart(SERVICES + "hand#LeadCapture", {leadCaptureId: capture.leadCaptureId}).statusEnumId)
+            tally(apart(SERVICES + "hand#LeadCapture", {leadCaptureId: capture.leadCaptureId}).statusId)
         } catch (error) {
             totals.failed++
             ec.logger.error("Lead capture " + capture.leadCaptureId + " not handed to Sales: " + firstLine(error?.message))
@@ -1155,7 +1164,7 @@ function processLeadCaptures(p) {
     if (!ids.length && !blank(p.leadRuleId)) {
         const rule = ruleOf(userScope, p.leadRuleId)
         ids = Array.from(
-            find(CAPTURE, {leadRuleId: rule.leadRuleId, statusEnumId: statuses.failed})
+            find(CAPTURE, {leadRuleId: rule.leadRuleId, statusId: statuses.failed})
                 .selectField("leadCaptureId")
                 .orderBy("capturedDate")
                 .limit(limits.ids)
@@ -1173,9 +1182,9 @@ function processLeadCaptures(p) {
             results.push({leadCaptureId, statusText: L("Not available")})
             continue
         }
-        if (![statuses.failed, statuses.pending].includes(capture.statusEnumId)) {
+        if (![statuses.failed, statuses.pending].includes(capture.statusId)) {
             totals.unchanged++
-            results.push({leadCaptureId, statusText: enumText(capture.statusEnumId)})
+            results.push({leadCaptureId, statusText: statusText(capture.statusId)})
             continue
         }
         try {
@@ -1184,10 +1193,10 @@ function processLeadCaptures(p) {
                 reprocessedByUserId: ec.user.userId,
                 reprocessReason: reason
             })
-            if (out.statusEnumId === statuses.handedOff) totals.handedOff++
-            else if (out.statusEnumId === statuses.failed) totals.failed++
+            if (out.statusId === statuses.handedOff) totals.handedOff++
+            else if (out.statusId === statuses.failed) totals.failed++
             else totals.unchanged++
-            results.push({leadCaptureId, statusText: enumText(out.statusEnumId), errorText: out.errorText || ""})
+            results.push({leadCaptureId, statusText: statusText(out.statusId), errorText: out.errorText || ""})
         } catch (error) {
             totals.failed++
             results.push({leadCaptureId, statusText: L("Handoff failed"), errorText: firstLine(error?.message)})
@@ -1218,22 +1227,22 @@ function captureRows(userScope, conditions, limit = limits.rows) {
             leadCaptureId: capture.leadCaptureId,
             leadRuleId: capture.leadRuleId,
             publicationId: capture.publicationId,
-            statusEnumId: capture.statusEnumId,
-            statusText: enumText(capture.statusEnumId),
-            statusColor: statusColors[capture.statusEnumId] || "grey",
+            statusId: capture.statusId,
+            statusText: statusText(capture.statusId),
+            statusColor: statusColors[capture.statusId] || "grey",
             capturedText: lib.dateText(capture.capturedDate),
             handedOffText: lib.dateText(capture.handedOffDate),
             attemptCount: Number(capture.attemptCount || 0),
             errorText: capture.errorText || "",
             nextAttemptText: lib.dateText(capture.nextAttemptDate),
             outcomeText:
-                capture.statusEnumId === statuses.handedOff
+                capture.statusId === statuses.handedOff
                     ? capture.duplicate === "Y"
                         ? L("Joined an open lead")
                         : L("New lead")
                     : "",
             salesOpportunityId: visible ? capture.salesOpportunityId : null,
-            retryable: [statuses.failed, statuses.pending].includes(capture.statusEnumId),
+            retryable: [statuses.failed, statuses.pending].includes(capture.statusId),
             operationKey: capture.operationKey
         }
     })
@@ -1245,7 +1254,7 @@ function findLeadCaptures(p) {
     if (!blank(p.leadRuleId)) conditions.leadRuleId = ruleOf(userScope, p.leadRuleId).leadRuleId
     if (!blank(p.marketingCampaignId)) conditions.marketingCampaignId = text(p.marketingCampaignId)
     if (!blank(p.publicationId)) conditions.publicationId = text(p.publicationId)
-    if (!blank(p.statusEnumId)) conditions.statusEnumId = text(p.statusEnumId)
+    if (!blank(p.statusId)) conditions.statusId = text(p.statusId)
     if (!conditions.leadRuleId && !conditions.marketingCampaignId && !conditions.publicationId)
         denied("RECORD_REQUIRED", "Name a lead rule, a campaign or a lead form")
     return {captureList: captureRows(userScope, conditions)}
@@ -1342,7 +1351,7 @@ function previewLeadRule(p) {
             campaignText: campaignName(campaignOfPublication(publication)),
             verifiedText: request.verified ? L("Verified by the invitation or account") : L("Unverified"),
             duplicateText: L("An open lead of the organization with the same email takes this inquiry as Sales' review item"),
-            captureText: capture ? enumText(capture.statusEnumId) + (capture.errorText ? ": " + capture.errorText : "") : "",
+            captureText: capture ? statusText(capture.statusId) + (capture.errorText ? ": " + capture.errorText : "") : "",
             reasons
         }
     }
@@ -1427,7 +1436,7 @@ function previewOfferRule(userScope, rule, p) {
             campaignText: campaignName(registration?.marketingCampaignId),
             verifiedText: L("Unverified"),
             duplicateText: L("An open lead of the organization with the same email takes this inquiry as Sales' review item"),
-            captureText: capture ? enumText(capture.statusEnumId) + (capture.errorText ? ": " + capture.errorText : "") : "",
+            captureText: capture ? statusText(capture.statusId) + (capture.errorText ? ": " + capture.errorText : "") : "",
             reasons
         }
     }

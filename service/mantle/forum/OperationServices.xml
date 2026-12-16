@@ -52,7 +52,7 @@
     <actions>
       <script><![CDATA[
     const old=ec.artifactExecution.disableAuthz()
-    try{for(const row of ec.entity.find('mantle.forum.ForumCursor').condition('expiresAt','less',ec.user.nowTimestamp).orderBy('expiresAt,cursorId').limit(1000).list()){
+    try{for(const row of ec.entity.find('mantle.forum.ForumCursor').condition('expireDate','less',ec.user.nowTimestamp).orderBy('expireDate,cursorId').limit(1000).list()){
         try{ec.service.sync().throwOnError(true).name('delete#mantle.forum.ForumCursor').parameters({cursorId:row.cursorId}).requireNewTransaction(true).call()}
         catch(error){ec.message.clearErrors();ec.logger.error('Forum cursor cleanup failed for '+row.cursorId)}
     }
@@ -74,14 +74,14 @@
     <actions>
       <script><![CDATA[
     const days=ec.resource.script('component://mr-mantle/service/mantle/other/Limits.js').limit('forum-draft-days')
-    if(days!==Infinity)ec.entity.find('mantle.forum.ForumDraft').condition('updatedAt','less',new Date(ec.user.timestampMillis(ec.user.nowTimestamp)-days*86400000)).disableAuthz().deleteAll()
+    if(days!==Infinity)ec.entity.find('mantle.forum.ForumDraft').condition('updatedDate','less',new Date(ec.user.timestampMillis(ec.user.nowTimestamp)-days*86400000)).disableAuthz().deleteAll()
   ]]></script>
     </actions>
   </service>
   <service verb="cleanup" noun="OptOutTokens" authenticate="false" allow-remote="false">
     <actions>
       <script><![CDATA[
-    ec.entity.find('mantle.forum.ForumOptOut').condition('expiresAt','less',ec.user.nowTimestamp).disableAuthz().deleteAll()
+    ec.entity.find('mantle.forum.ForumOptOut').condition('expireDate','less',ec.user.nowTimestamp).disableAuthz().deleteAll()
   ]]></script>
     </actions>
   </service>

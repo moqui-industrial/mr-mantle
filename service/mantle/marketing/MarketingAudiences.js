@@ -111,7 +111,7 @@ function currentPolicy(contactListId) {
 function offerSites(organizationPartyId) {
     if (!organizationPartyId) return []
     return Array.from(
-        find("mantle.public.PublicSiteApp", {app: "marketing", targetId: organizationPartyId, enabled: "Y"})
+        find("mantle.public.PublicSiteApp", {appCode: "marketing", targetId: organizationPartyId, enabled: "Y"})
             .orderBy("siteId")
             .list()
     ).map(mount => ({siteId: mount.siteId, name: one("mantle.public.PublicSite", {siteId: mount.siteId})?.name || mount.siteId}))
@@ -565,8 +565,8 @@ function requestRow(row) {
         subscriptionRequestId: row.subscriptionRequestId,
         requestedText: lib.dateText(row.requestedDate),
         kindText: enumText(row.requestKindEnumId),
-        statusText: enumText(row.statusEnumId),
-        statusColor: row.statusEnumId === "SrsAccepted" ? "positive" : row.statusEnumId === "SrsPending" ? "warning" : "grey-7",
+        statusText: row.statusId ? one("moqui.basic.StatusItem", {statusId: row.statusId})?.description || row.statusId : "",
+        statusColor: row.statusId === "SrsAccepted" ? "positive" : row.statusId === "SrsPending" ? "warning" : "grey-7",
         reasonCode: row.reasonCode || "",
         sourceText: enumText(row.sourceEnumId),
         evidenceDateText: lib.dateText(row.evidenceDate),
@@ -709,8 +709,8 @@ function fileOne(list, policy, request, partyId) {
     }
     Object.assign(base, request.extra || {})
     let recordedId = null
-    const record = (statusEnumId, reasonCode, extra = {}) => {
-        const values = {statusEnumId, reasonCode: reasonCode || null, decidedDate: ec.user.nowTimestamp}
+    const record = (statusId, reasonCode, extra = {}) => {
+        const values = {statusId, reasonCode: reasonCode || null, decidedDate: ec.user.nowTimestamp}
         if (request.subscriptionRequestId) {
             recordedId = request.subscriptionRequestId
             call(
@@ -718,7 +718,7 @@ function fileOne(list, policy, request, partyId) {
                 Object.assign(
                     {subscriptionRequestId: recordedId},
                     values,
-                    statusEnumId === "SrsRefused" ? {} : {verifiedDate: ec.user.nowTimestamp},
+                    statusId === "SrsRefused" ? {} : {verifiedDate: ec.user.nowTimestamp},
                     extra
                 )
             )

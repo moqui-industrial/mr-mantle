@@ -178,13 +178,4 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
         <index name="SVC_ACCEPT_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
     </extend-entity>
-    <extend-entity entity-name="GiftCardFulfillment" package="mantle.account.method">
-        <field name="organizationPartyId" type="id"/>
-        <field name="buyerOrganizationPartyId" type="id"/>
-        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
-            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
-        <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
-            <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
-        <index name="GIFT_CARD_FUL_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
-    </extend-entity>
 </entities>

@@ -231,7 +231,7 @@ spec({
                 contactListId: prefix + "_LIST",
                 partyId: prefix + "_P4",
                 requestKindEnumId: "SrkMerge",
-                statusEnumId: "SrsAccepted",
+                statusId: "SrsAccepted",
                 partyConsentId: prefix + "_C4",
                 requestedDate: ago(10)
             })
@@ -240,7 +240,7 @@ spec({
                 contactListId: prefix + "_LIST",
                 partyId: prefix + "_P5",
                 requestKindEnumId: "SrkPublic",
-                statusEnumId: "SrsPending",
+                statusId: "SrsPending",
                 requestedDate: ago(2),
                 expireDate: new Date(Date.now() + 5 * dayMs)
             })

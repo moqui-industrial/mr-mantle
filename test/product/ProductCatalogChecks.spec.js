@@ -113,9 +113,10 @@ spec({
                 productId: "CHK_GOOD",
                 fromDate: "2000-01-01T00:00:00Z"
             })
-            call("create#mantle.product.ProductDimension", {
+            call("create#mantle.product.ProductUomDimension", {
+                productUomDimensionId: "CHK_GOOD_PACK",
                 productId: "CHK_GOOD",
-                dimensionTypeId: "QuantityIncluded",
+                uomDimensionTypeId: "QuantityIncluded",
                 value: 12,
                 uomId: "OTH_ea"
             })

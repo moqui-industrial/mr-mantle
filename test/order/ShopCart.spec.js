@@ -50,11 +50,11 @@ function store(productStoreId, currency) {
     })
 }
 function site(siteId, productStoreId) {
-    make("mantle.public.PublicSite", {siteId, name: "Cart site", state: "published", locale: "en", generation: 1})
+    make("mantle.public.PublicSite", {siteId, name: "Cart site", statusId: "PsiPublished", locale: "en", generation: 1})
     make("mantle.public.PublicSiteApp", {
         siteId,
         appMountId: "shop",
-        app: "shop",
+        appCode: "shop",
         pathPrefix: "/shop",
         enabled: "Y",
         targetId: productStoreId

@@ -169,8 +169,8 @@ spec({
         call("create#mantle.public.PublicSite", {
             siteId,
             name: "Feedback spec site",
-            state: "published",
-            registrationMode: "invitation",
+            statusId: "PsiPublished",
+            registrationModeEnumId: "PrmInvitation",
             locale: "en",
             timeZone: "UTC",
             policyRevision: 1,
@@ -180,7 +180,7 @@ spec({
         call("create#mantle.public.PublicSiteApp", {
             siteId,
             appMountId: "support",
-            app: "support",
+            appCode: "support",
             pathPrefix: "/support",
             enabled: "Y",
             targetId: org
@@ -189,8 +189,8 @@ spec({
         call("create#mantle.public.PublicSite", {
             siteId: otherSiteId,
             name: "Feedback spec other site",
-            state: "published",
-            registrationMode: "invitation",
+            statusId: "PsiPublished",
+            registrationModeEnumId: "PrmInvitation",
             locale: "en",
             timeZone: "UTC",
             policyRevision: 1,
@@ -199,7 +199,7 @@ spec({
         call("create#mantle.public.PublicSiteApp", {
             siteId: otherSiteId,
             appMountId: "support",
-            app: "support",
+            appCode: "support",
             pathPrefix: "/support",
             enabled: "Y",
             targetId: otherOrg

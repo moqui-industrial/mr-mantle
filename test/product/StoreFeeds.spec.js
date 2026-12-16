@@ -156,14 +156,14 @@ spec({
                 make("mantle.public.PublicSite", {
                     siteId,
                     name: "Feeds " + siteId,
-                    state: "published",
+                    statusId: "PsiPublished",
                     locale: "en",
                     generation: 4
                 })
                 make("mantle.public.PublicSiteApp", {
                     siteId,
                     appMountId: "shop",
-                    app: "shop",
+                    appCode: "shop",
                     pathPrefix: "/shop",
                     enabled: "Y",
                     targetId: ids.store
@@ -429,11 +429,11 @@ feature("a fatal build leaves the active build served; the job goes on past a fa
         const health = run(users.operator, C + "get#ChannelHealth", {productStoreId: ids.store})
         const json = served("spec-hourly", "json")
         // the site unpublished, then a withdrawal scheduled before the build taking effect (no generation advance)
-        const site = state =>
-            system(() => ec.entity.find("mantle.public.PublicSite").condition({siteId: ids.site}).updateAll({state}))
-        site("draft")
+        const site = statusId =>
+            system(() => ec.entity.find("mantle.public.PublicSite").condition({siteId: ids.site}).updateAll({statusId}))
+        site("PsiDisabled")
         const unpublished = served("spec-main")
-        site("published")
+        site("PsiPublished")
         system(() => call("update#" + S + "ProductStoreProduct", {
             productStoreProductId: state.mugPublicationId, thruDate: ec.user.nowTimestamp
         }))

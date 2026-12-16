@@ -86,8 +86,8 @@ spec({
                 make("mantle.public.PublicSite", {
                     siteId,
                     name: "Subscriptions " + siteId,
-                    state: "published",
-                    registrationMode: "closed",
+                    statusId: "PsiPublished",
+                    registrationModeEnumId: "PrmClosed",
                     locale: "en",
                     timeZone: "UTC",
                     policyRevision: 1,
@@ -98,7 +98,7 @@ spec({
                     make("mantle.public.PublicSiteApp", {
                         siteId,
                         appMountId: "marketing",
-                        app: "marketing",
+                        appCode: "marketing",
                         pathPrefix: "/marketing",
                         enabled: "Y",
                         targetId: target
@@ -402,7 +402,7 @@ feature("a forged, expired or another site's token, a site without the mount and
         r.promotional.receipt.receipt.message.length > 20
         r.promotional.mails === 0
         r.promotional.requests.length === 1
-        r.promotional.requests[0].statusEnumId === "SrsPending" && r.promotional.requests[0].verificationDeliveryId == null
+        r.promotional.requests[0].statusId === "SrsPending" && r.promotional.requests[0].verificationDeliveryId == null
         r.promotional.profileReady === false
     }
 })
@@ -470,7 +470,7 @@ feature("a checkout's store-news choice is a request of the audience: pending at
         r.requests.length === 2
         r.requests.every(q => q.requestKindEnumId === "SrkCheckout" && q.sourceEnumId === "PcsCheckout")
         r.requests
-            .map(q => q.statusEnumId)
+            .map(q => q.statusId)
             .sort()
             .join() === "SrsAccepted,SrsPending"
         r.grant0.sourceEnumId === "PcsCheckout"

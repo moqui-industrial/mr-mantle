@@ -90,8 +90,8 @@ spec({
             make("mantle.public.PublicSite", {
                 siteId,
                 name: "Sales portal spec",
-                state: "published",
-                registrationMode: "invitation",
+                statusId: "PsiPublished",
+                registrationModeEnumId: "PrmInvitation",
                 locale: "en",
                 timeZone: "UTC",
                 policyRevision: 1,
@@ -101,7 +101,7 @@ spec({
             make("mantle.public.PublicSiteApp", {
                 siteId,
                 appMountId: "sales",
-                app: "sales",
+                appCode: "sales",
                 pathPrefix: "/sales",
                 enabled: "Y",
                 targetId: f.orgA
@@ -474,7 +474,7 @@ feature(
                 make("mantle.public.PublicSiteApp", {
                     siteId,
                     appMountId: "shop",
-                    app: "shop",
+                    appCode: "shop",
                     pathPrefix: "/shop",
                     enabled: "Y",
                     targetId: "SPT_STORE"
@@ -531,7 +531,7 @@ feature(
                 make("mantle.public.PublicSiteApp", {
                     siteId,
                     appMountId: "billing",
-                    app: "billing",
+                    appCode: "billing",
                     pathPrefix: "/billing",
                     enabled: "Y",
                     targetId: f.orgA

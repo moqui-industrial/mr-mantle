@@ -180,7 +180,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyId" type="id"/>
         <field name="eventDate" type="date-time"/>
         <field name="filedDate" type="date-time"/>
-        <field name="statusEnumId" type="id"/>
+        <field name="statusId" type="id"/>
         <field name="reasonCode" type="text-short"/>
         <field name="automationEnrollmentId" type="id"/>
         <field name="processedDate" type="date-time"/>
@@ -188,15 +188,18 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="evidenceText" type="text-long"><description>A staff enrollment's evidence</description></field>
         <relationship type="one" related="mantle.marketing.automation.MarketingAutomation"/>
         <relationship type="one" related="mantle.party.Party"/>
-        <relationship type="one" title="AutomationSourceEventStatus" related="moqui.basic.Enumeration"><key-map field-name="statusEnumId"/></relationship>
+        <relationship type="one" title="AutomationSourceEvent" related="moqui.basic.StatusItem"/>
         <index name="MKT_AUTO_EVENT_KEY" unique="true"><index-field name="marketingAutomationId"/><index-field name="sourceKey"/></index>
-        <index name="MKT_AUTO_EVENT_STATUS"><index-field name="statusEnumId"/><index-field name="filedDate"/></index>
+        <index name="MKT_AUTO_EVENT_STATUS"><index-field name="statusId"/><index-field name="filedDate"/></index>
         <seed-data>
-            <moqui.basic.EnumerationType description="Automation source event status" enumTypeId="AutomationSourceEventStatus"/>
-            <moqui.basic.Enumeration enumId="AseFiled" description="Filed" sequenceNum="1" enumTypeId="AutomationSourceEventStatus"/>
-            <moqui.basic.Enumeration enumId="AseAdmitted" description="Admitted" sequenceNum="2" enumTypeId="AutomationSourceEventStatus"/>
-            <moqui.basic.Enumeration enumId="AseRefused" description="Not admitted" sequenceNum="3" enumTypeId="AutomationSourceEventStatus"/>
-            <moqui.basic.Enumeration enumId="AseBaseline" description="Matched at activation" sequenceNum="4" enumTypeId="AutomationSourceEventStatus"/>
+            <!-- an event's lifecycle (Data-Model-Review #31): filed, then admitted or not; a baseline match (at activation) is final -->
+            <moqui.basic.StatusType description="Automation source event" statusTypeId="AutomationSourceEvent"/>
+            <moqui.basic.StatusItem statusId="AseFiled" description="Filed" sequenceNum="1" statusTypeId="AutomationSourceEvent"/>
+            <moqui.basic.StatusItem statusId="AseAdmitted" description="Admitted" sequenceNum="2" statusTypeId="AutomationSourceEvent"/>
+            <moqui.basic.StatusItem statusId="AseRefused" description="Not admitted" sequenceNum="3" statusTypeId="AutomationSourceEvent"/>
+            <moqui.basic.StatusItem statusId="AseBaseline" description="Matched at activation" sequenceNum="4" statusTypeId="AutomationSourceEvent"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AseFiled" toStatusId="AseAdmitted" transitionName="Admit"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AseFiled" toStatusId="AseRefused" transitionName="Refuse"/>
         </seed-data>
     </entity>
 

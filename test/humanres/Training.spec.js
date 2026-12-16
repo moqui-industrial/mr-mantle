@@ -405,7 +405,7 @@ feature(
             out.lateApproval == "SESSION_CLOSED" && out.lateRefusal.statusEnumId == "PtsRefused"
             out.cyNotice.length == 1 && out.cyNotice[0].includes("refused") && !out.cyNotice[0].includes("Covering the store")
             out.notStarted == "SESSION_NOT_STARTED" && out.hrMarks == "RECORD_UNAVAILABLE" && out.tooLong == "HOURS_INVALID"
-            out.marked.attendedFlag == "Y" && out.boAbsent.attendedFlag == "N" && out.boAssessed == "ATTENDANCE_REQUIRED"
+            out.marked.attended == "Y" && out.boAbsent.attended == "N" && out.boAssessed == "ATTENDANCE_REQUIRED"
             out.noAnswers == "ASSESSMENT_REQUIRED" && out.badAnswers == "FORM_VALUES_INVALID"
             // the failure is kept and the place stays enrolled; the pass completes it and grants the qualification once
             out.failed.resultEnumId == "TrrFailed" && out.failed.statusEnumId == "PtsEnrolled" && !out.failed.partyQualificationId

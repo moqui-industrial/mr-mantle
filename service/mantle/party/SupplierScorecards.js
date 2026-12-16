@@ -389,10 +389,11 @@ function storeRisk(p) {
         why || "Recorded"
     )
     if (existing && (p.end === "Y" || p.end === true)) {
+        // the risk keeps the reason it was recorded for; why it ended is its thruDate's in the audit log (M4)
         call("update#" + RISK, {
             supplierRiskId: existing.supplierRiskId,
             thruDate: ec.user.nowTimestamp,
-            changeReason: why,
+            thruDate_changeReason: why || null,
             changedByUserId: ec.user.userId
         })
         return {supplierRiskId: existing.supplierRiskId}

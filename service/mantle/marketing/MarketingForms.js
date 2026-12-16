@@ -87,7 +87,7 @@ function sitesOf(organizationPartyId) {
     return apps()
         .sitesFor("marketing", organizationPartyId)
         .map(siteId => one("mantle.public.PublicSite", {siteId}))
-        .filter(site => site && site.state === "published")
+        .filter(site => site && site.statusId === "PsiPublished")
         .map(site => ({value: site.siteId, label: site.name || site.siteId}))
 }
 function requireSite(siteId, organizationPartyId) {

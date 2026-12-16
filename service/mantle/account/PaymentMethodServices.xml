@@ -308,7 +308,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="description"/>
             <parameter name="purposeEnumId"/>
             <parameter name="trustLevelEnumId"/>
-            <parameter name="paymentFraudEvidenceId"/>
             <parameter name="glAccountId"/>
             <parameter name="gatewayCimId"/>
             <parameter name="gatewayCustomerId"/>
@@ -480,7 +479,7 @@ along with this software (see the LICENSE.md file). If not, see
             Update a Credit Card for a Party. CreditCard is immutable, so this creates a new one and associates
             it with the Party, expiring the old one (if there are any changes).
 
-            NOTE: if you want to update the PaymentMethod.paymentFraudEvidenceId or .trustLevelEnumId fields, do so
+            NOTE: if you want to update the PaymentMethod.trustLevelEnumId field, do so
             directly on the PaymentMethod entity (do not use this service).
         </description>
         <in-parameters>

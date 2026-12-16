@@ -34,6 +34,12 @@ const active = (row, date = ec.user.nowTimestamp) =>
 const startOf = row => ms(row.fromDate) ?? 0
 const rowInEffect = (candidates, date = ec.user.nowTimestamp, rank = () => 0) =>
     candidates.filter(row => active(row, date)).sort((a, b) => rank(b) - rank(a) || startOf(b) - startOf(a))[0] || null
+// The end of a dated row (M4, plans/Data-Model-Review.md): its thruDate, with the end's reason on that field's audit row
+// (thruDate_changeReason). The row keeps the changeReason it started with; key is its primary key.
+function endRow(entity, key, thruDate, reason) {
+    const why = reason == null || String(reason).trim() === "" ? null : String(reason)
+    return call("update#" + entity, {...key, thruDate, thruDate_changeReason: why})
+}
 // The parameters of a save that replaces or changes a row, those the caller did not send taken from the row: a setting a form
 // does not show stays as it is, and only one sent empty is cleared. A create (no row) takes them as they are.
 function keepUnsent(p, row, fields) {
@@ -301,7 +307,7 @@ function confirmPosting(op, preview, recalculate, post, errors) {
         {
             authorized: () => preview.userId === ec.user.userId && preview.organizationPartyId === op.organizationPartyId,
             lockPreview: () => ({
-                expireDate: preview.expiresDate,
+                expireDate: preview.expireDate,
                 fingerprint: preview.inputFingerprint,
                 inclusiveEnd: errors.inclusiveEnd
             }),
@@ -402,6 +408,7 @@ function previous(op) {
     ms,
     active,
     rowInEffect,
+    endRow,
     keepUnsent,
     pick,
     selectedOption,

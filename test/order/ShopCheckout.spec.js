@@ -186,7 +186,7 @@ spec({
             make("mantle.public.PublicSite", {
                 siteId: ids.site,
                 name: "Checkout site",
-                state: "published",
+                statusId: "PsiPublished",
                 locale: "en",
                 generation: 1
             })
@@ -194,7 +194,7 @@ spec({
             make("mantle.public.PublicSiteApp", {
                 siteId: ids.site,
                 appMountId: "shop",
-                app: "shop",
+                appCode: "shop",
                 pathPrefix: "/shop",
                 enabled: "Y",
                 targetId: ids.store
@@ -736,7 +736,7 @@ feature("the store's opt-ins are offered unchecked; a guest's choice waits until
             make("mantle.public.PublicSiteApp", {
                 siteId: ids.site,
                 appMountId: "account",
-                app: "account",
+                appCode: "account",
                 pathPrefix: "/account",
                 enabled: "Y"
             })

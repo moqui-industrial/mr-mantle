@@ -28,7 +28,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="settlementTermId" type="id" enable-audit-log="true"/>
-        <field name="selfBillingIndicator" type="text-indicator" enable-audit-log="true"/>
+        <field name="isSelfBilling" type="text-indicator" enable-audit-log="true"/>
         <!-- the buying fields (impl-purchasing P2, under SUPPLIER_PROFILE_EDIT) -->
         <field name="currencyUomId" type="id" enable-audit-log="true"><description>The currency the organization buys from
             the supplier in by default</description></field>

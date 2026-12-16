@@ -195,7 +195,7 @@ spec({
             make("mantle.public.PublicSite", {
                 siteId: ids.site,
                 name: "Subscriptions site",
-                state: "published",
+                statusId: "PsiPublished",
                 locale: "en",
                 generation: 1
             })
@@ -203,7 +203,7 @@ spec({
             make("mantle.public.PublicSiteApp", {
                 siteId: ids.site,
                 appMountId: "shop",
-                app: "shop",
+                appCode: "shop",
                 pathPrefix: "/shop",
                 enabled: "Y",
                 targetId: ids.store
@@ -250,7 +250,7 @@ spec({
                 siteId: ids.site,
                 targetType: "site",
                 targetId: ids.site,
-                createdAt: ec.user.nowTimestamp,
+                createdDate: ec.user.nowTimestamp,
                 revision: 1
             })
             make("mantle.product.Product", {
@@ -523,7 +523,7 @@ feature(
 feature("a site's subscription address on another site's host is outside its Shop", {
     when() {
         return system(() => {
-            make("mantle.public.PublicSite", {siteId: ids.site + "_2", name: "Another site", state: "published", locale: "en", generation: 1})
+            make("mantle.public.PublicSite", {siteId: ids.site + "_2", name: "Another site", statusId: "PsiPublished", locale: "en", generation: 1})
             make("mantle.public.PublicSiteHost", {hostname: "other-" + ids.host, siteId: ids.site + "_2", canonical: "Y"})
             const subscriptions = ec.resource.script("component://mr-mantle/service/mantle/product/ShopSubscriptions.js")
             const store = ec.entity.find("mantle.product.store.ProductStore").condition("productStoreId", ids.store).one()
@@ -731,7 +731,7 @@ feature("a refund revokes only the term it paid for; a manual grant and the othe
                 sourceType: "manual",
                 sourceId: prefix + "_STAFF",
                 fromDate: ec.user.nowTimestamp,
-                createdAt: ec.user.nowTimestamp,
+                createdDate: ec.user.nowTimestamp,
                 revision: 1
             })
         )
@@ -759,9 +759,9 @@ feature("a refund revokes only the term it paid for; a manual grant and the othe
         r.subs[1].subscriptionId == r.renewal.subscriptionId
         r.subs[1].accessRevokedDate != null
         r.subs[0].accessRevokedDate == null
-        r.grants.find(grant => grant.sourceId == r.subs[1].subscriptionId).revokedAt != null
-        r.grants.find(grant => grant.sourceId == r.subs[0].subscriptionId).revokedAt == null
-        r.grants.find(grant => grant.grantId == prefix + "_MANUAL").revokedAt == null
+        r.grants.find(grant => grant.sourceId == r.subs[1].subscriptionId).revokedDate != null
+        r.grants.find(grant => grant.sourceId == r.subs[0].subscriptionId).revokedDate == null
+        r.grants.find(grant => grant.grantId == prefix + "_MANUAL").revokedDate == null
         Number(r.contract.paidThroughDate) == Number(r.subs[0].thruDate)
     }
 })

@@ -1151,7 +1151,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Scrap free stock (WH-SCRAP): an asset, or part of it, perhaps moved first to a morgue location of its
             facility (move#Asset; the location type's status, AstMorgue), then taken out of stock through
             record#PhysicalInventoryChange with a scrap reason (InVrScrap or InVrExpired, enumCode scrap) or InVrDamaged,
-            on a PhysicalInventory of its own marked scrapIndicator Y, one per operation (F5), which Counts leave out. The
+            on a PhysicalInventory of its own marked isScrap Y, one per operation (F5), which Counts leave out. The
             variance posts by its reason (post#PhysicalInventoryVariance: the organization's VarianceReasonGlAccount, then
             the asset type's scrapGlAccountId). A retry with the same operation key answers the first scrap, so it posts
             once. Refuses without STOCK_ADJUST (PERMISSION_DENIED); as move#Stock: the user's facilities, equipment,
@@ -1249,7 +1249,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the scrap's own PhysicalInventory, then the stock out of it at the asset, posting by the reason -->
             <service-call name="create#mantle.product.asset.PhysicalInventory" disable-authz="true" out-map="created"
                     in-map="{physicalInventoryDate:ec.user.nowTimestamp, statusId:'PIComplete', facilityId:asset.facilityId,
-                        partyId:ec.user.userAccount?.partyId, comments:comments, scrapIndicator:'Y'}"/>
+                        partyId:ec.user.userAccount?.partyId, comments:comments, isScrap:'Y'}"/>
             <entity-find entity-name="mantle.product.asset.Asset" list="scrapAssets" for-update="true" disable-authz="true">
                 <econdition field-name="assetId" from="scrappedAssetId"/>
             </entity-find>

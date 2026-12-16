@@ -168,7 +168,7 @@ feature("AP sets a supplier's term and self-billing as dated rows; a user withou
         const selfBilling = svc("mantle.party.SupplierServices.store#SupplierProfile", {
             organizationPartyId: org,
             supplierPartyId: selfBilled,
-            selfBillingIndicator: "Y",
+            isSelfBilling: "Y",
             fromDate: new Date(Number(ec.user.nowTimestamp) - 60000)
         })
         login(users.approver)
@@ -184,7 +184,7 @@ feature("AP sets a supplier's term and self-billing as dated rows; a user withou
         same.changed == false
         same.supplierProfileId == first.supplierProfileId
         selfBilling.changed == true
-        finance.selfBillingIndicator == "Y"
+        finance.isSelfBilling == "Y"
     }
 })
 

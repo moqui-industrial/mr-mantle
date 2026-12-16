@@ -237,7 +237,7 @@ function lineRole(row, term, group) {
 // The accounts (and payees) a run's calculated results would post to and do not have, named (ACCOUNT_MAPPING_MISSING before
 // anything is made).
 function mappingProblems(run, group) {
-    const atMs = lib.ms(run.payDate) ?? nowMs()
+    const atMs = lib.ms(run.payDay) ?? nowMs()
     const terms = new Map()
     const problems = new Set()
     const calculated = new Set(
@@ -292,8 +292,8 @@ function periodWords(run) {
 // is not the claims' amounts (REIMBURSEMENT_MISMATCH), an invoice whose total is not the wage net (RECONCILE_FAILED), a recovery
 // with no recovery component set up (RECOVERY_SETUP_MISSING).
 function slipObligations(run, group, slip, taken) {
-    const payDay = calendarDateText(run.payDate)
-    const atMs = lib.ms(run.payDate) ?? nowMs()
+    const payDay = calendarDateText(run.payDay)
+    const atMs = lib.ms(run.payDay) ?? nowMs()
     const terms = new Map()
     const items = rows(ITEM, {payslipId: slip.payslipId})
     const reimbursements = taken.filter(input => input.inputTypeEnumId === "PitReimbursement")
@@ -404,7 +404,7 @@ function recoveryOf(run, group, slip, lines, amount, what) {
         createdByUserId: ec.user.userId || null
     }
     if (left) {
-        const payDay = calendarDateText(run.payDate)
+        const payDay = calendarDateText(run.payDay)
         const invoiceId = makeInvoice(
             {
                 invoiceTypeEnumId: "InvoicePayroll",
@@ -475,7 +475,7 @@ function lastWageNet(partyRelationshipId) {
     const regular = rows(OBLIGATION, {partyRelationshipId, obligationKindEnumId: "PokNetPay"})
         .map(row => ({row, run: one(RUN, {payrollRunId: row.payrollRunId})}))
         .filter(entry => entry.run?.runKindEnumId === "PrkRegular" && entry.run.statusId === "PrnFinalized")
-        .sort((a, b) => (lib.ms(b.run.payDate) ?? 0) - (lib.ms(a.run.payDate) ?? 0))
+        .sort((a, b) => (lib.ms(b.run.payDay) ?? 0) - (lib.ms(a.run.payDay) ?? 0))
     return regular.length ? decimalOf(regular[0].row.amount) : null
 }
 // The cap of a period's recovery for an employment (the user's calls of Nov 13, 2026, impl-people P28): with a percentage, that share of
@@ -639,7 +639,7 @@ function finalizeUnit(run, group, unitId) {
 // posted with the run's invoices), one invoice from the payee: the localization's statutory (InvoiceTax), any other a payroll
 // invoice. A bucket that nets to nothing or less (a correction lowering it) makes no invoice and says so.
 function payeeBuckets(run, group) {
-    const atMs = lib.ms(run.payDate) ?? nowMs()
+    const atMs = lib.ms(run.payDay) ?? nowMs()
     const terms = new Map()
     const slipIds = rows(SLIP, {payrollRunId: run.payrollRunId})
         .filter(slip => finalSlipStatuses.includes(slip.statusId))
@@ -677,7 +677,7 @@ function payeeBucket(run, bucket) {
     const key = "PAYEE:" + run.payrollRunId + ":" + bucket.key
     const existing = one(OBLIGATION, {obligationKey: key})
     if (existing) return {obligation: existing}
-    const payDay = calendarDateText(run.payDate)
+    const payDay = calendarDateText(run.payDay)
     const invoiceId = makeInvoice(
         {
             invoiceTypeEnumId: bucket.localization ? "InvoiceTax" : "InvoicePayroll",

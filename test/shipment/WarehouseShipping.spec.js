@@ -222,11 +222,12 @@ spec({
             amountUomId: "OTH_ea",
             ownerPartyId: org
         })
-        call("create#mantle.product.ProductDimension", {
+        call("create#mantle.product.ProductUomDimension", {
+            productUomDimensionId: "WSH_A_WT",
             productId: "WSH_A",
-            dimensionTypeId: "ShippingWeight",
+            uomDimensionTypeId: "ShippingWeight",
             value: 2,
-            valueUomId: "WT_lb"
+            uomId: "WT_lb"
         })
         call("mantle.product.AssetServices.receive#Asset", {
             productId: "WSH_A",

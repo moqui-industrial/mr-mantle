@@ -243,13 +243,13 @@ function dayOfPunch(partyRelationshipId, directionEnumId, punchMs, zone) {
 }
 // An employment's day row, made when it has none.
 function dayRow(employment, attendanceDate, zone) {
-    const found = first(find(DAY, {partyRelationshipId: employment.partyRelationshipId, attendanceDate}))
+    const found = first(find(DAY, {partyRelationshipId: employment.partyRelationshipId, attendanceDay: attendanceDate}))
     if (found) return found
     const created = call("create#" + DAY, {
         partyRelationshipId: employment.partyRelationshipId,
         partyId: employment.fromPartyId,
         organizationPartyId: employment.toPartyId,
-        attendanceDate,
+        attendanceDay: attendanceDate,
         timeZone: zone || null,
         punchCount: 0,
         punchedMinutes: 0,
@@ -482,7 +482,7 @@ function myClock() {
         const zone = scheduleZone(row.partyRelationshipId, now) || userZone()
         const state = on ? clockState(row.partyRelationshipId, now) : {clockedIn: false, last: null}
         const today = on
-            ? first(find(DAY, {partyRelationshipId: row.partyRelationshipId, attendanceDate: dayIn(now, zone)}))
+            ? first(find(DAY, {partyRelationshipId: row.partyRelationshipId, attendanceDay: dayIn(now, zone)}))
             : null
         const todayMinutes =
             (Number(today?.punchedMinutes) || 0) + (state.clockedIn ? Math.round((now - state.sinceMs) / minuteMs) : 0)
@@ -638,7 +638,7 @@ function flagsNow(day, now) {
 const waitingCorrection = attendanceDayId =>
     first(find(CORRECTION, {attendanceDayId, statusEnumId: "AcsRequested"}).orderBy("-requestedDate"))
 function dayLine(day, names, organizations, now, kinds, toDecide) {
-    const date = lib.calendarDateText(day.attendanceDate)
+    const date = lib.calendarDateText(day.attendanceDay)
     const zone = day.timeZone || null
     const flags = flagsNow(day, now)
     const exceptionFlags = flags.filter(flag => flag !== "OPEN")
@@ -726,8 +726,8 @@ function findAttendance(p) {
     if (text(p.partyRelationshipId)) query = query.condition("partyRelationshipId", text(p.partyRelationshipId))
     const fromDay = dayParam(p.fromDate)
     const thruDay = dayParam(p.thruDate)
-    if (fromDay) query = query.condition("attendanceDate", "greater-equals", fromDay)
-    if (thruDay) query = query.condition("attendanceDate", "less-equals", thruDay)
+    if (fromDay) query = query.condition("attendanceDay", "greater-equals", fromDay)
+    if (thruDay) query = query.condition("attendanceDay", "less-equals", thruDay)
     if (truthy(p.exceptionsOnly)) {
         const factory = ec.entity.conditionFactory
         query = query.condition(
@@ -742,7 +742,7 @@ function findAttendance(p) {
             )
         )
     }
-    query = query.orderBy(["-attendanceDate", "partyId"])
+    query = query.orderBy(["-attendanceDay", "partyId"])
     const paged = lib.page(query, p, "days", query.count(), {noLimitCap: exportCap})
     const names = people.personNames(unique(paged.rows.map(row => row.partyId)))
     const organizations = people.organizationNames(unique(paged.rows.map(row => row.organizationPartyId)))
@@ -807,7 +807,7 @@ function readableDay(userScope, attendanceDayId) {
 function getDay(p) {
     const userScope = people.scopeOf()
     const {day, kinds} = readableDay(userScope, p.attendanceDayId)
-    const date = lib.calendarDateText(day.attendanceDate)
+    const date = lib.calendarDateText(day.attendanceDay)
     const zone = day.timeZone || null
     const names = people.personNames([day.partyId])
     const organizations = people.organizationNames([day.organizationPartyId])
@@ -907,7 +907,7 @@ function requestCorrection(p) {
     lockEmployment(employment.partyRelationshipId)
     earlier = firstOf()
     if (earlier) return Object.assign(correctionAnswer(earlier), {repeated: true})
-    const date = day ? lib.calendarDateText(day.attendanceDate) : dayParam(p.attendanceDate)
+    const date = day ? lib.calendarDateText(day.attendanceDay) : dayParam(p.attendanceDate)
     if (!date) denied("DATE_REQUIRED", "Choose the day")
     const zone = day?.timeZone || scheduleZone(employment.partyRelationshipId, instantIn(date, "12:00", null)) || userZone()
     if (date > dayIn(nowMs(), zone)) denied("DATE_FUTURE", "A correction is of today or an earlier day")
@@ -930,7 +930,7 @@ function requestCorrection(p) {
         partyId: employment.fromPartyId,
         organizationPartyId: employment.toPartyId,
         departmentPartyId: departmentAt(employment.partyRelationshipId, noonMs),
-        attendanceDate: date,
+        attendanceDay: date,
         statusEnumId: "AcsRequested",
         workedMinutes,
         reason,

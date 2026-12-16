@@ -1103,9 +1103,9 @@ feature("a forum topic escalated through a route: in the queue on ScForum, held 
         call("create#mantle.public.PublicSiteParty", {
             siteId,
             partyId: poster,
-            state: "active",
-            role: "member",
-            joinedAt: at,
+            statusId: "PspActive",
+            roleEnumId: "PsroMember",
+            joinedDate: at,
             revision: 1
         })
         call("create#mantle.public.PublicSiteProfile", {
@@ -1113,7 +1113,7 @@ feature("a forum topic escalated through a route: in the queue on ScForum, held 
             partyId: poster,
             handle: "pat",
             displayName: "pat",
-            discoverability: "members",
+            discoverabilityEnumId: "PpdMembers",
             revision: 1
         })
         for (const partyId of [poster, ec.user.userAccount.partyId]) {
@@ -1128,7 +1128,7 @@ feature("a forum topic escalated through a route: in the queue on ScForum, held 
             call("store#mantle.forum.ForumMemberState", {
                 siteId,
                 partyId,
-                trustLevel: "basic",
+                trustLevelEnumId: "FtlBasic",
                 approvedContributions: 10,
                 dailyTopics: 0,
                 dailyReplies: 0,

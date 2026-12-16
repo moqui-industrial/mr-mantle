@@ -689,7 +689,7 @@ function audienceGrowth(p) {
         // the grants a list merge carried are a movement, not an acquisition
         const merged = new Set(
             Array.from(
-                find(REQUEST, {contactListId: list.contactListId, requestKindEnumId: "SrkMerge", statusEnumId: "SrsAccepted"})
+                find(REQUEST, {contactListId: list.contactListId, requestKindEnumId: "SrkMerge", statusId: "SrsAccepted"})
                     .selectField("partyConsentId")
                     .list()
             )
@@ -727,12 +727,12 @@ function audienceGrowth(p) {
         const countGranted = map => Array.from(map.values()).filter(statusId => statusId === "PconGranted").length
         for (const [partyId, statusId] of closing) if (statusId === "PconGranted") closingParties.add(partyId)
         withdrawalTotal += withdrawals
-        const pending = find(REQUEST, {contactListId: list.contactListId, statusEnumId: "SrsPending"})
+        const pending = find(REQUEST, {contactListId: list.contactListId, statusId: "SrsPending"})
             .condition("requestedDate", "less", period.thru)
             .count()
         // expired by now: a period that ends later (a date-period's thru day ends at the next midnight) does not count a
         // request whose expiry is still to come
-        const expired = find(REQUEST, {contactListId: list.contactListId, statusEnumId: "SrsPending"})
+        const expired = find(REQUEST, {contactListId: list.contactListId, statusId: "SrsPending"})
             .condition("expireDate", "greater-equals", period.from)
             .condition("expireDate", "less", new Date(Math.min(ms(period.thru), ms(ec.user.nowTimestamp))))
             .count()
@@ -1333,7 +1333,7 @@ function runMarketingRetention(p) {
     )
     // unconfirmed public requests past their expiry and the grace
     const requests = Array.from(
-        find(REQUEST, {statusEnumId: "SrsPending"})
+        find(REQUEST, {statusId: "SrsPending"})
             .condition("expireDate", "less", new Date(now - retention.graceDays * DAY))
             .condition("verifiedDate", "is-null", null)
             .limit(max)

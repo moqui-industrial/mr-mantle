@@ -529,6 +529,23 @@ function notifyUnassigned(theCase, facts, result) {
     }
 }
 
+// The parties a change of a case writes the periods of, to lock before the case as a party merge locks them (the party first,
+// then the request): its current assignee, whose period ends, and with a move into another queue (requestCategoryId) the agent
+// that queue's rules would pick now. Locked in that order, a move whose rules choose the assignee cannot deadlock with a merge
+// of either party. Reads only; an evaluation that fails names none.
+function partiesToLock(p) {
+    if (!p.requestId || !one(PROFILE, {requestId: p.requestId})) return []
+    const facts = factsOf(p.requestId)
+    const ids = [facts.assigneePartyId]
+    if (p.requestCategoryId && p.requestCategoryId !== facts.requestCategoryId)
+        try {
+            ids.push(evaluate(Object.assign({}, facts, {requestCategoryId: p.requestCategoryId})).assigneePartyId)
+        } catch (error) {
+            ec.logger.warn("Case " + p.requestId + ": the assignee of queue " + p.requestCategoryId + " to lock first: " + error.message)
+        }
+    return ids.filter(Boolean)
+}
+
 // ===== preview#Assignment =====
 // What the rules would do for a case (requestId) or for the facts given, without writing: each rule and whether its conditions
 // hold, the winning rule's agents with why each is or is not eligible now, and the agent it would pick. With assignmentRuleId,
@@ -755,6 +772,7 @@ function endParticipation(teamPartyId, partyId, at) {
 
 const operations = {
     assign: assignCase,
+    partiesToLock,
     preview,
     save: saveRule,
     syncTeamGroup: p => syncTeamGroup(p.teamPartyId)

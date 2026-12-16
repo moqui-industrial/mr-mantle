@@ -132,7 +132,7 @@ spec({
             make("mantle.public.PublicSite", {
                 siteId: ids.site,
                 name: "Customer account site",
-                state: "published",
+                statusId: "PsiPublished",
                 locale: "en",
                 generation: 1
             })
@@ -140,7 +140,7 @@ spec({
             make("mantle.public.PublicSiteApp", {
                 siteId: ids.site,
                 appMountId: "shop",
-                app: "shop",
+                appCode: "shop",
                 pathPrefix: "/shop",
                 enabled: "Y",
                 targetId: ids.store
@@ -148,7 +148,7 @@ spec({
             make("mantle.public.PublicSiteApp", {
                 siteId: ids.site,
                 appMountId: "billing",
-                app: "billing",
+                appCode: "billing",
                 pathPrefix: "/billing",
                 enabled: "Y",
                 targetId: ids.org
@@ -498,11 +498,11 @@ feature("a signed-in customer turns a store's cart reminders on and off; a guest
             make("mantle.public.PublicSiteApp", {
                 siteId: ids.site,
                 appMountId: "account",
-                app: "account",
+                appCode: "account",
                 pathPrefix: "/account",
                 enabled: "Y"
             })
-            make("mantle.public.PublicSiteParty", {siteId: ids.site, partyId: ids.buyer, state: "active"})
+            make("mantle.public.PublicSiteParty", {siteId: ids.site, partyId: ids.buyer, statusId: "PspActive"})
             const contactListId = call("create#mantle.marketing.contact.ContactList", {
                 contactListName: "Account news",
                 ownerPartyId: ids.org

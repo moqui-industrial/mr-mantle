@@ -3,6 +3,8 @@
  * no user: an operation through the PASS authority (script/PassAuthority.js), as a page's call arrives, and a service.
  * The operator is john.doe. Each spec has its own prefix, so the specs do not share records. CC0 plus patent grant. */
 const OPERATOR = "john.doe"
+// the ids of the public sites' words (a site role, a profile's discoverability)
+const words = ec.resource.script("component://mr-mantle/service/mantle/public/PublicWords.js")
 const run = (name, parameters) => {
     const out = ec.service.sync().name(name).parameters(parameters).disableAuthz().call() || {}
     if (ec.message.hasError()) {
@@ -38,15 +40,15 @@ function site(siteId) {
     make("mantle.public.PublicSite", {
         siteId,
         name: siteId,
-        state: "published",
-        registrationMode: "closed",
+        statusId: "PsiPublished",
+        registrationModeEnumId: "PrmClosed",
         locale: "en",
         timeZone: "UTC",
         policyRevision: 1,
         generation: 1
     })
-    make("mantle.public.PublicSiteApp", {siteId, appMountId: siteId + "_S", app: "smithy", pathPrefix: "/code", enabled: "Y"})
-    make("mantle.public.PublicSiteApp", {siteId, appMountId: siteId + "_F", app: "forum", pathPrefix: "/forum", enabled: "Y"})
+    make("mantle.public.PublicSiteApp", {siteId, appMountId: siteId + "_S", appCode: "smithy", pathPrefix: "/code", enabled: "Y"})
+    make("mantle.public.PublicSiteApp", {siteId, appMountId: siteId + "_F", appCode: "forum", pathPrefix: "/forum", enabled: "Y"})
     return siteId
 }
 /* An account: options.member (an active member of the site, with options.siteRole), options.handle (a profile, public
@@ -70,9 +72,9 @@ function account(siteId, id, options = {}) {
         make("mantle.public.PublicSiteParty", {
             siteId,
             partyId: id,
-            state: "active",
-            role: options.siteRole || "member",
-            joinedAt: ec.user.nowTimestamp,
+            statusId: "PspActive",
+            roleEnumId: words.idOf("siteRole", options.siteRole || "member"),
+            joinedDate: ec.user.nowTimestamp,
             fromDate: ec.user.nowTimestamp,
             revision: 1
         })
@@ -82,7 +84,7 @@ function account(siteId, id, options = {}) {
             partyId: id,
             handle: options.handle,
             displayName: id,
-            discoverability: options.discoverability || "public",
+            discoverabilityEnumId: words.idOf("discoverability", options.discoverability || "public"),
             revision: 1
         })
     if (options.internal) {
@@ -185,7 +187,7 @@ const sanction = (siteId, partyId, kind) =>
         sanctionId: siteId + "_" + partyId + "_" + kind,
         siteId,
         partyId,
-        kind,
+        sanctionTypeEnumId: kind === "suspend" ? "FstSuspend" : "FstSilence",
         fromDate: ec.user.timestampMillis(ec.user.nowTimestamp) - 1000,
         revision: 1
     })
@@ -206,7 +208,7 @@ function gate(name, parameters) {
    just made, so the gate neither holds its post as a first one nor asks it to wait between two. */
 function settled(siteId, partyId) {
     const key = {siteId, partyId}
-    const fields = {trustLevel: "basic", approvedContributions: 5, lastPostedAt: null, dayKey: null, dailyCounts: null}
+    const fields = {trustLevelEnumId: "FtlBasic", approvedContributions: 5, lastPostedDate: null, dayKey: null, dailyCounts: null}
     if (row("mantle.forum.ForumMemberState", key)) set("mantle.forum.ForumMemberState", key, fields)
     else make("mantle.forum.ForumMemberState", {...key, ...fields, dailyTopics: 0, dailyReplies: 0, revision: 1})
 }
@@ -300,9 +302,9 @@ function siteFixture() {
         siteId: SITE7,
         slug: news,
         sequenceNum: 0,
-        publicationState: "published",
-        visibility: "public",
-        mode: "discussion",
+        statusId: "FcsPublished",
+        visibilityEnumId: "FcvPublic",
+        modeEnumId: "FcmDiscussion",
         policyRevision: 1
     })
     const posted = op("SST_MAINT", SITE7, "publishPost", {

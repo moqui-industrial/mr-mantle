@@ -254,7 +254,7 @@ feature("changed operation requests and stale previews are refused", {
         const expiry = native("JournalServices.preview#Entry", {acctgTransId: draft})
         lib().call("update#mantle.ledger.transaction.JournalPreview", {
             previewId: expiry.previewId,
-            expiresDate: new Date(Number(ec.user.nowTimestamp) - 1000).toISOString(),
+            expireDate: new Date(Number(ec.user.nowTimestamp) - 1000).toISOString(),
         })
         const expired = native("JournalServices.get#Preview", {acctgTransId: draft, previewId: expiry.previewId})
         return { changed, draft, stale, expired }

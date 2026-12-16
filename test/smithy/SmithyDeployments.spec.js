@@ -497,13 +497,13 @@ feature(
                 owner: notices("SDP_OWNER").length - beforeOwned.owner
             }
             op("SDP_OWNER", "cancelDeploy", {deploymentId: owned})
-            lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {hiddenAt: ec.user.nowTimestamp})
+            lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {hiddenDate: ec.user.nowTimestamp})
             const hidden = {
                 list: op("SDP_DEV", "findDeployments"),
                 one: op("SDP_DEV", "getDeployment", {deploymentId: ids.deploymentId}),
                 ask: op("SDP_DEV", "requestDeploy", {environment: "demo", operationId: "sdp-deploy-hidden"})
             }
-            lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {hiddenAt: null})
+            lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {hiddenDate: null})
             return {told, toldOwned, hidden}
         },
         then({told, toldOwned, hidden}) {

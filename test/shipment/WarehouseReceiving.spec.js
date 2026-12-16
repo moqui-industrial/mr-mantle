@@ -200,7 +200,7 @@ spec({
         call("mantle.party.SupplierServices.store#SupplierProfile", {
             organizationPartyId: org,
             supplierPartyId: selfBilled,
-            selfBillingIndicator: "Y",
+            isSelfBilling: "Y",
             fromDate: new Date(Number(ec.user.nowTimestamp) - 60000)
         })
         call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: {receiptInvoiceSelfBilledOnly: "Y"}, changeReason: "Spec switch"})

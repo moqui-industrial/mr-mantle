@@ -117,7 +117,7 @@ function pipelinesOf(organizationPartyId, includeEnded = false) {
 }
 // The organization's default pipeline in effect: its own default, else the shared one; null when none.
 function defaultPipeline(organizationPartyId) {
-    const current = pipelinesOf(organizationPartyId).filter(row => inEffect(row) && row.defaultFlag === "Y")
+    const current = pipelinesOf(organizationPartyId).filter(row => inEffect(row) && row.isDefault === "Y")
     return (
         current.find(row => row.organizationPartyId === organizationPartyId) ||
         current.find(row => !row.organizationPartyId) ||
@@ -178,7 +178,7 @@ function storePipeline(p) {
             pipelineName,
             description: text(p.description),
             teamPartyId,
-            defaultFlag: flag(p.defaultFlag) ? "Y" : "N",
+            isDefault: flag(p.defaultFlag) ? "Y" : "N",
             fromDate
         })
         return {salesPipelineId: created.salesPipelineId}
@@ -197,8 +197,8 @@ function storePipeline(p) {
         changes.teamPartyId = teamPartyId
     }
     if (p.defaultFlag != null) {
-        changes.defaultFlag = flag(p.defaultFlag) ? "Y" : "N"
-        if (changes.defaultFlag === "Y") clearDefault(pipeline.organizationPartyId, pipeline.salesPipelineId)
+        changes.isDefault = flag(p.defaultFlag) ? "Y" : "N"
+        if (changes.isDefault === "Y") clearDefault(pipeline.organizationPartyId, pipeline.salesPipelineId)
     }
     if (flag(p.end) || !blank(p.thruDate)) {
         const thruDate = blank(p.thruDate) ? ec.user.nowTimestamp : fromNow(p.thruDate, "A pipeline ends")
@@ -215,8 +215,8 @@ function storePipeline(p) {
 // One default per organization: the default flag of the organization's other pipelines is cleared.
 function clearDefault(organizationPartyId, exceptId) {
     for (const row of rows(PIPELINE, {organizationPartyId: organizationPartyId || null}))
-        if (row.salesPipelineId !== exceptId && row.defaultFlag === "Y" && !ended(row))
-            call("update#" + PIPELINE, {salesPipelineId: row.salesPipelineId, defaultFlag: "N"})
+        if (row.salesPipelineId !== exceptId && row.isDefault === "Y" && !ended(row))
+            call("update#" + PIPELINE, {salesPipelineId: row.salesPipelineId, isDefault: "N"})
 }
 
 // Number a pipeline's current stages 10, 20, 30... in their order, so a move swaps neighbours.
@@ -252,7 +252,7 @@ function storeStage(p) {
             description,
             defaultProbability: probability,
             sequenceNum: sequenceNum ?? last + 10,
-            foldFlag: flag(p.foldFlag) ? "Y" : "N",
+            folded: flag(p.foldFlag) ? "Y" : "N",
             fromDate: ec.user.nowTimestamp
         })
         return {opportunityStageId: created.opportunityStageId, moved: 0}
@@ -291,7 +291,7 @@ function storeStage(p) {
     }
     if (p.defaultProbability != null) changes.defaultProbability = probability
     if (p.sequenceNum != null) changes.sequenceNum = sequenceNum
-    if (p.foldFlag != null) changes.foldFlag = flag(p.foldFlag) ? "Y" : "N"
+    if (p.foldFlag != null) changes.folded = flag(p.foldFlag) ? "Y" : "N"
     let moved = 0
     if (flag(p.retire)) {
         const open = openOnStage(stage.opportunityStageId)
@@ -664,7 +664,7 @@ const stageView = (stage, withCounts) => {
         // a percentage as a number (a decimal field)
         defaultProbability: stage.defaultProbability == null ? null : Number(String(stage.defaultProbability)),
         sequenceNum: stage.sequenceNum ?? null,
-        folded: stage.foldFlag === "Y",
+        folded: stage.folded === "Y",
         ended: ended(stage),
         stateText: ended(stage) ? "Retired " + dateText(stage.thruDate) : "Current",
         revision: revisionOf(stage)
@@ -683,7 +683,7 @@ function pipelineView(pipeline, organizationPartyId, includeEnded, withCounts) {
         shared: !pipeline.organizationPartyId,
         teamPartyId: pipeline.teamPartyId || null,
         teamName: team?.teamName || "",
-        isDefault: pipeline.defaultFlag === "Y",
+        isDefault: pipeline.isDefault === "Y",
         ended: ended(pipeline),
         stateText: stateText(pipeline),
         fromDateText: dateText(pipeline.fromDate),

@@ -15,10 +15,10 @@ function notAvailable() {
 /* The published site, its Shop mount and its store: {site, mount, store}, or NOT_AVAILABLE. */
 function shopOf(siteId) {
     const site = siteId ? one(S + "PublicSite", {siteId}) : null
-    if (!site || site.state !== "published") notAvailable()
+    if (!site || site.statusId !== "PsiPublished") notAvailable()
     const mount = ec.entity
         .find(S + "PublicSiteApp")
-        .condition({siteId, app: "shop", enabled: "Y"})
+        .condition({siteId, appCode: "shop", enabled: "Y"})
         .disableAuthz()
         .list()[0]
     if (!mount?.targetId) notAvailable()

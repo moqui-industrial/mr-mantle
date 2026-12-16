@@ -1867,7 +1867,7 @@ const periodRow = ({link, period}) => ({
     periodName: period.periodName || "",
     fromDateText: calendarDateText(period.fromDate),
     thruDateText: calendarDateText(period.thruDate),
-    payDateText: calendarDateText(link.payDate),
+    payDateText: calendarDateText(link.payDay),
     stateText: "Open"
 })
 function groupRow(group, at, userScope, names, localizations) {
@@ -1884,7 +1884,7 @@ function groupRow(group, at, userScope, names, localizations) {
         currencyUomId: group.currencyUomId,
         timePeriodTypeId: group.timePeriodTypeId,
         frequencyText: frequencyName(group.timePeriodTypeId),
-        firstPeriodFromDateText: calendarDateText(group.firstPeriodFromDate),
+        firstPeriodFromDateText: calendarDateText(group.firstPeriodFromDay),
         periodsPerYear: group.periodsPerYear ?? null,
         payDateOffsetDays: group.payDateOffsetDays ?? null,
         payDateText:
@@ -1981,7 +1981,9 @@ function storeGroup(p) {
     const timePeriodTypeId = text(pick("timePeriodTypeId"))
     if (!timePeriodTypeId) denied("FREQUENCY_REQUIRED", "Choose the pay frequency")
     if (!frequencies.includes(timePeriodTypeId)) denied("FREQUENCY_INVALID", timePeriodTypeId + " is not a pay frequency")
-    const firstPeriodFromDate = blank(pick("firstPeriodFromDate")) ? "" : calendarDateText(pick("firstPeriodFromDate"))
+    // the row's firstPeriodFromDay, by the parameter's name firstPeriodFromDate
+    const firstPeriod = given(p.firstPeriodFromDate) ? p.firstPeriodFromDate : existing ? existing.firstPeriodFromDay : null
+    const firstPeriodFromDate = blank(firstPeriod) ? "" : calendarDateText(firstPeriod)
     if (!firstPeriodFromDate) denied("FIRST_PERIOD_REQUIRED", "Give the first day of the first period")
     const periodsPerYear = decimalOf(pick("periodsPerYear"), "DIVISOR_INVALID", "periods a year")
     if (periodsPerYear == null) denied("DIVISOR_REQUIRED", "Give the periods a year: no divisor is assumed")
@@ -2039,7 +2041,7 @@ function storeGroup(p) {
         groupName,
         currencyUomId,
         timePeriodTypeId,
-        firstPeriodFromDate,
+        firstPeriodFromDay: firstPeriodFromDate,
         periodsPerYear,
         payDateOffsetDays,
         prorationEnumId,
@@ -2059,7 +2061,7 @@ function storeGroup(p) {
     }
     if (rows(GROUP_PERIOD, {payrollGroupId: existing.payrollGroupId}).length) {
         const locked = ["currencyUomId", "timePeriodTypeId"].filter(field => fields[field] !== existing[field])
-        if (locked.length || firstPeriodFromDate !== calendarDateText(existing.firstPeriodFromDate))
+        if (locked.length || firstPeriodFromDate !== calendarDateText(existing.firstPeriodFromDay))
             denied("POLICY_LOCKED", "The group has periods: its currency, frequency and first period stay; start another group")
     }
     const changes = {payrollGroupId: existing.payrollGroupId}
@@ -2069,7 +2071,7 @@ function storeGroup(p) {
             value != null && typeof value === "object" && value.eq
                 ? before != null && value.eq(toDecimal(before))
                 : String(value ?? "") === String(before ?? "")
-        if (field === "firstPeriodFromDate" ? value !== calendarDateText(before) : !same) changes[field] = value
+        if (field === "firstPeriodFromDay" ? value !== calendarDateText(before) : !same) changes[field] = value
     }
     if (flag(p.end)) {
         const endMs = when(p.thruDate) ?? nowMs()
@@ -2129,7 +2131,7 @@ function preparePeriods(p) {
     const prepared = groupPeriods(group.payrollGroupId)
     const last = prepared[prepared.length - 1]?.period || null
     let previousPeriodId = last?.timePeriodId || null
-    let from = last ? plusDays(utcDay(calendarDateText(last.thruDate)), 1) : utcDay(calendarDateText(group.firstPeriodFromDate))
+    let from = last ? plusDays(utcDay(calendarDateText(last.thruDate)), 1) : utcDay(calendarDateText(group.firstPeriodFromDay))
     const offset = Number(group.payDateOffsetDays) || 0
     const periods = []
     for (let index = 0; index < periodCount; index++) {
@@ -2156,7 +2158,7 @@ function preparePeriods(p) {
             call("create#" + GROUP_PERIOD, {
                 payrollGroupId: group.payrollGroupId,
                 timePeriodId,
-                payDate: payDateText,
+                payDay: payDateText,
                 createdDate: ec.user.nowTimestamp
             })
             created = true

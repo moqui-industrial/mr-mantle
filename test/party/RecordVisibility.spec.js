@@ -400,11 +400,11 @@ feature("a site-scoped registration requires the current membership of that publ
         call("create#mantle.record.RecordLinkType", {recordEntityName, siteField: "siteId"})
         try {
             for (const siteId of ["RV-A", "RV-B"]) {
-                call("create#mantle.public.PublicSite", {siteId, state: "published"})
+                call("create#mantle.public.PublicSite", {siteId, statusId: "PsiPublished"})
                 call("create#" + recordEntityName, {redirectId: siteId, siteId})
             }
             const key = {siteId: "RV-A", partyId: parties.Mo}
-            call("create#mantle.public.PublicSiteParty", {...key, state: "active", fromDate: 0})
+            call("create#mantle.public.PublicSiteParty", {...key, statusId: "PspActive", fromDate: 0})
             const member = seen("rv.mo")
             const outsider = seen("rv.oz")
             call("update#mantle.public.PublicSiteParty", {...key, thruDate: ec.user.nowTimestamp})

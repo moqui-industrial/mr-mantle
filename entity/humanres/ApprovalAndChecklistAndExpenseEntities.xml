@@ -320,8 +320,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="purpose" type="text-medium"/>
         <field name="currencyUomId" type="id"/>
         <field name="amount" type="currency-amount" enable-audit-log="update"/>
-        <field name="requiredDate" type="date"/>
-        <field name="expectedSettlementDate" type="date"/>
+        <field name="requiredDay" type="date"/>
+        <field name="expectedSettlementDay" type="date"/>
         <field name="statusEnumId" type="id" enable-audit-log="true"><description>EmployeeAdvanceStatus</description></field>
         <field name="invoiceId" type="id"><description>Its bill: from the employee to the employer, made when it is approved</description></field>
         <field name="decisionReason" type="text-medium"/>

@@ -158,7 +158,7 @@ feature("numbers are kept; the rate limit holds a run until it resets, and the r
             bob,
             oldBob: lib.row("mantle.smithy.SmithyAccount", {siteId: SITE, partyId: "SGI_OLDBOB"}).githubLogin || null,
             member: !!lib.row("mantle.public.PublicSiteParty", {siteId: SITE, partyId: bob.partyId}),
-            discoverability: lib.row("mantle.public.PublicSiteProfile", {siteId: SITE, partyId: bob.partyId}).discoverability
+            discoverability: lib.row("mantle.public.PublicSiteProfile", {siteId: SITE, partyId: bob.partyId}).discoverabilityEnumId
         }
         return {byMaintainer, elsewhere, dots, privateRefused, limitedStart, started, retried, waited, before, again, ended, repo, issue, closed, run, people}
     },
@@ -176,7 +176,7 @@ feature("numbers are kept; the rate limit holds a run until it resets, and the r
         people.bob.githubHost == "github.com"
         people.oldBob == null
         people.member == false
-        people.discoverability == "hidden"
+        people.discoverability == "PpdHidden"
         started.importId != null
         waited.waitingUntil != null
         before.stage == "SmiIssues"
@@ -502,9 +502,9 @@ feature("a claim needs a GitHub sign-in of the placeholder's host, in a site the
         lib.make("mantle.public.PublicSiteParty", {
             siteId: SITE,
             partyId: "SGI_ALICE",
-            state: "active",
-            role: "member",
-            joinedAt: ec.user.nowTimestamp,
+            statusId: "PspActive",
+            roleEnumId: "PsroMember",
+            joinedDate: ec.user.nowTimestamp,
             fromDate: ec.user.nowTimestamp,
             revision: 1
         })
@@ -652,7 +652,7 @@ feature("a run into an archived repository fails at once; a private repository's
             oldPath: "/old-acmeco",
             targetPath: "/code/acmeco",
             sourceEnumId: "SrsManual",
-            createdAt: ec.user.nowTimestamp
+            createdDate: ec.user.nowTimestamp
         })
         lib.set("mantle.smithy.SmithyGroup", {groupId}, {visibilityEnumId: "SmvPrivate"})
         const hiddenGroup = op(null, "resolveRedirect", {path: "/old-acmeco"}).targetPath
@@ -689,9 +689,9 @@ feature("an account that signed in with GitHub before it joined claims the site'
             lib.make("mantle.public.PublicSiteParty", {
                 siteId: SITE,
                 partyId,
-                state: "active",
-                role: "member",
-                joinedAt: ec.user.nowTimestamp,
+                statusId: "PspActive",
+                roleEnumId: "PsroMember",
+                joinedDate: ec.user.nowTimestamp,
                 fromDate: ec.user.nowTimestamp,
                 revision: 1
             })

@@ -24,8 +24,8 @@ function copy(row, original) {
     for (const [key, value] of Object.entries(fields(header))) row[key] = value
 }
 // What one book keeps of a payment, with the way that book's money moves: between two organizations the one that collects has
-// the link it came by and its fraud evidence, the one that pays its budget and deductions
-const KEPT = {PortalPaymentAttempt: "incoming", PaymentFraudEvidence: "incoming", PaymentBudgetAllocation: "outgoing", Deduction: "outgoing"}
+// the link it came by, the one that pays its deductions
+const KEPT = {PortalPaymentAttempt: "incoming", Deduction: "outgoing"}
 function bookOf(paymentId, legRole) {
     if (!paymentId) return null
     const books = Array.from(find("mantle.account.payment.PaymentOrganization", {paymentId}).useCache(false).list())

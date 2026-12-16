@@ -39,7 +39,7 @@ const signedIn = () => {
 }
 function siteOf(siteId) {
     const site = siteId ? one("mantle.public.PublicSite", {siteId}) : null
-    if (!site || site.state !== "published") refuse("NotFound", "NOT_AVAILABLE", "This site is not available")
+    if (!site || site.statusId !== "PsiPublished") refuse("NotFound", "NOT_AVAILABLE", "This site is not available")
     return site
 }
 
@@ -105,7 +105,7 @@ function siteOrganizations(siteId) {
     const organizations = new Set()
     for (const m of rows("mantle.public.PublicSiteApp", {siteId, enabled: "Y"})) {
         if (!m.targetId) continue
-        const target = kinds[m.app]?.target
+        const target = kinds[m.appCode]?.target
         if (target === "organization") organizations.add(m.targetId)
         else if (target === "productStore") {
             const store = one("mantle.product.store.ProductStore", {productStoreId: m.targetId})

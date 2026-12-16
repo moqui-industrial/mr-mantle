@@ -289,6 +289,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group B): named nowhere but here. Keep the Java table in the source snapshot.
     <entity entity-name="EmplPositionClassPtyClsTp" package="mantle.party">
         <field name="emplPositionClassId" type="id" is-pk="true"/>
         <field name="classificationTypeEnumId" type="id" is-pk="true"/>
@@ -296,6 +297,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="PartyClassificationType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="classificationTypeEnumId"/></relationship>
     </entity>
+    -->
 
 <!-- Organization-scoped staff identity (mantle.party.IdentityServices; mr-boss plan/design-admin.md §4.1, §17.2; impl-admin P5):
     the staff invitation. Separate from PASS's PublicSiteInvitation, which is a site's public identity flow and never grants
@@ -303,8 +305,8 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="UserInvitation" package="mantle.party" cache="never">
         <description>A staff invitation: an address, the organization the invited person will work for (a relationship of
             relationshipTypeEnumId), the grant proposal (registered bundles, checked when it is sent and again when it is accepted)
-            and a single-use token, kept only as its hash, that lasts until expiresDate. statusId is UinvPending until it is
-            accepted (UinvAccepted, with the account it went to) or revoked (UinvRevoked); a pending one past expiresDate reads
+            and a single-use token, kept only as its hash, that lasts until expireDate. statusId is UinvPending until it is
+            accepted (UinvAccepted, with the account it went to) or revoked (UinvRevoked); a pending one past expireDate reads
             as expired (UinvExpired). A resend gives it a new token, so the earlier one no longer matches. operationKey makes a
             retry of the same request answer this invitation. The token itself is mailed, or shown once to the inviter when
             the instance cannot send mail (linkShownDate); it is never stored, listed or logged. Read and changed only through
@@ -327,7 +329,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="tokenHash" type="text-medium"><description>The hash of the current token (singleUseCodeHash);
             never the token.</description></field>
-        <field name="expiresDate" type="date-time" enable-audit-log="true"/>
+        <field name="expireDate" type="date-time" enable-audit-log="true"/>
         <field name="sentDate" type="date-time" enable-audit-log="true"><description>When the current token was
             issued (sent, or made for the link shown).</description></field>
         <field name="sendCount" type="number-integer"/>
@@ -1785,6 +1787,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.PartyClassification" short-alias="classification"/>
     </entity>
     -->
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group C): nothing writes a row. Keep the Java table in the source snapshot.
     <entity entity-name="PartySystemMessage" package="mantle.party" cache="never">
         <field name="partyId" type="id" is-pk="true"/>
         <field name="systemMessageId" type="id" is-pk="true"/>
@@ -1794,4 +1797,5 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="PartyIdType" related="moqui.basic.Enumeration" short-alias="partyIdTypeEnum">
             <key-map field-name="partyIdTypeEnumId"/></relationship>
     </entity>
+    -->
 </entities>

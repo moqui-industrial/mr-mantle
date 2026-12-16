@@ -372,7 +372,7 @@ function previewAudienceImport(p) {
     let fileName
     if (text(p.audienceImportId)) {
         row = importOfScope(userScope, p.audienceImportId, true)
-        if (row.stateEnumId !== "AisStaged") denied("IMPORT_APPLIED", "The import was applied; its results are final")
+        if (row.statusId !== "AisStaged") denied("IMPORT_APPLIED", "The import was applied; its results are final")
         if (expired(row)) denied("IMPORT_EXPIRED", "The import expired; import the file again")
         requireRevision(row, p.expectedRevision)
         list = audience.listOfScope(userScope, row.contactListId)
@@ -412,7 +412,7 @@ function previewAudienceImport(p) {
     if (!row) {
         const importKey = String(lib.hash([ec.user.userId, list.contactListId, fileHash]))
         row =
-            Array.from(find(IMPORT, {importKey, stateEnumId: "AisStaged"}).orderBy("-stagedDate").forUpdate(true).list()).find(
+            Array.from(find(IMPORT, {importKey, statusId: "AisStaged"}).orderBy("-stagedDate").forUpdate(true).list()).find(
                 found => !expired(found)
             ) || null
         if (!row) {
@@ -422,7 +422,7 @@ function previewAudienceImport(p) {
                 importKey,
                 fileName: fileName || null,
                 fileHash,
-                stateEnumId: "AisStaged",
+                statusId: "AisStaged",
                 stagedDate: ec.user.nowTimestamp,
                 stagedByUserId: ec.user.userId || null,
                 expireDate: new Date(nowMs() + retentionDays * dayMs)
@@ -452,7 +452,7 @@ function previewAudienceImport(p) {
         const item = {
             audienceImportId: row.audienceImportId,
             rowNumber: Number(source.rowNumber),
-            outcome: "staged",
+            outcomeCode: "staged",
             attemptCount: 0,
             contactName: nameOf(source).slice(0, 255) || null,
             problemText:
@@ -466,17 +466,17 @@ function previewAudienceImport(p) {
         let exclusion = found.problem || evidence.problem || null
         if (!exclusion && seen.has(found.key)) exclusion = "DUPLICATE_IN_FILE"
         if (exclusion) {
-            item.proposedAction = exclusion === "EMPTY_ROW" || exclusion === "DUPLICATE_IN_FILE" ? "skip" : "exclude"
+            item.proposedActionCode = exclusion === "EMPTY_ROW" || exclusion === "DUPLICATE_IN_FILE" ? "skip" : "exclude"
             item.exclusionCode = exclusion
-            counts[item.proposedAction]++
+            counts[item.proposedActionCode]++
         } else {
             seen.set(found.key, item.rowNumber)
             const match = matchOf(source, channel, found, list.ownerPartyId)
-            item.proposedAction = match ? "match" : "add"
-            counts[item.proposedAction]++
+            item.proposedActionCode = match ? "match" : "add"
+            counts[item.proposedActionCode]++
             if (match) {
                 item.matchedPartyId = match.partyId
-                item.matchReason = match.reason
+                item.matchReasonCode = match.reason
                 item.exclusionCode = membershipNote(list, policy, match.partyId, evidence.evidenceDate)
             }
             if (suppressions.suppressedOf(deliveryChannel(channel), [found.address], list.ownerPartyId).suppressed.length) {
@@ -526,8 +526,8 @@ function applyAudienceImportRow(p) {
         .forUpdate(true)
         .one()
     if (!item) throw new Error("Import " + p.audienceImportId + " has no row " + p.rowNumber)
-    const retry = yes(p.retryFailed) && item.outcome === "failed"
-    if (item.outcome !== "staged" && !retry) return {outcome: item.outcome, reasonCode: item.reasonCode, already: true}
+    const retry = yes(p.retryFailed) && item.outcomeCode === "failed"
+    if (item.outcomeCode !== "staged" && !retry) return {outcome: item.outcomeCode, reasonCode: item.reasonCode, already: true}
     const done = (outcome, reasonCode, extra = {}) => {
         call(
             "update#" + ITEM,
@@ -535,7 +535,7 @@ function applyAudienceImportRow(p) {
                 {
                     audienceImportId: item.audienceImportId,
                     rowNumber: item.rowNumber,
-                    outcome,
+                    outcomeCode: outcome,
                     reasonCode: reasonCode || null,
                     attemptCount: Number(item.attemptCount || 0) + 1,
                     appliedDate: ec.user.nowTimestamp
@@ -545,8 +545,8 @@ function applyAudienceImportRow(p) {
         )
         return {outcome, reasonCode: reasonCode || null}
     }
-    if (item.proposedAction === "skip") return done("skipped", item.exclusionCode)
-    if (item.proposedAction === "exclude") return done("invalid", item.exclusionCode)
+    if (item.proposedActionCode === "skip") return done("skipped", item.exclusionCode)
+    if (item.proposedActionCode === "exclude") return done("invalid", item.exclusionCode)
     const imported = one(IMPORT, {audienceImportId: item.audienceImportId})
     const list = one("mantle.marketing.contact.ContactList", {contactListId: imported.contactListId})
     const channel = channelOf(list)
@@ -618,15 +618,15 @@ function applyAudienceImport(p) {
         const userScope = importScope(imported?.acceptEvidence === "Y")
         const row = importOfScope(userScope, p.audienceImportId)
         requireRevision(row, p.expectedRevision)
-        if (row.stateEnumId === "AisExpired" || (row.stateEnumId === "AisStaged" && expired(row)))
+        if (row.statusId === "AisExpired" || (row.statusId === "AisStaged" && expired(row)))
             denied("IMPORT_EXPIRED", "The import expired; import the file again")
-        if (row.stateEnumId === "AisComplete" && !retryFailed) return {row, nothing: true}
-        if (row.stateEnumId === "AisPartial" && !retryFailed) return {row, nothing: true}
+        if (row.statusId === "AisComplete" && !retryFailed) return {row, nothing: true}
+        if (row.statusId === "AisPartial" && !retryFailed) return {row, nothing: true}
         const list = audience.listOfScope(userScope, row.contactListId)
         audience.requireOpen(list)
         call("update#" + IMPORT, {
             audienceImportId: row.audienceImportId,
-            stateEnumId: "AisApplying",
+            statusId: "AisApplying",
             appliedDate: row.appliedDate || ec.user.nowTimestamp,
             appliedByUserId: ec.user.userId || null
         })
@@ -647,12 +647,12 @@ function applyAudienceImport(p) {
         ec.logger.error("Audience import " + row.audienceImportId + ": its file could not be read: " + error.message)
     }
     const items = Array.from(find(ITEM, {audienceImportId: row.audienceImportId}).orderBy("rowNumber").list()).filter(
-        item => item.outcome === "staged" || (retryFailed && item.outcome === "failed")
+        item => item.outcomeCode === "staged" || (retryFailed && item.outcomeCode === "failed")
     )
     for (const item of items) {
         ec.message.pushErrors()
         try {
-            if (fileProblem && !["skip", "exclude"].includes(item.proposedAction)) throw new Error(fileProblem + ": the file")
+            if (fileProblem && !["skip", "exclude"].includes(item.proposedActionCode)) throw new Error(fileProblem + ": the file")
             ec.service
                 .sync()
                 .name("mantle.marketing.AudienceServices.apply#AudienceImportRow")
@@ -674,7 +674,7 @@ function applyAudienceImport(p) {
                 call("update#" + ITEM, {
                     audienceImportId: item.audienceImportId,
                     rowNumber: item.rowNumber,
-                    outcome: "failed",
+                    outcomeCode: "failed",
                     reasonCode,
                     attemptCount: Number(item.attemptCount || 0) + 1
                 })
@@ -688,7 +688,7 @@ function applyAudienceImport(p) {
         const counts = countsOf(row.audienceImportId)
         call("update#" + IMPORT, {
             audienceImportId: row.audienceImportId,
-            stateEnumId: counts.failed ? "AisPartial" : "AisComplete",
+            statusId: counts.failed ? "AisPartial" : "AisComplete",
             completedDate: ec.user.nowTimestamp,
             pendingCount: counts.pending,
             acceptedCount: counts.accepted,
@@ -703,14 +703,14 @@ function applyAudienceImport(p) {
 }
 function countsOf(audienceImportId) {
     const counts = {staged: 0, pending: 0, accepted: 0, existing: 0, refused: 0, invalid: 0, skipped: 0, failed: 0}
-    for (const item of rows(ITEM, {audienceImportId})) counts[item.outcome] = (counts[item.outcome] || 0) + 1
+    for (const item of rows(ITEM, {audienceImportId})) counts[item.outcomeCode] = (counts[item.outcomeCode] || 0) + 1
     return counts
 }
 function summaryOf(row) {
     const counts = countsOf(row.audienceImportId)
     return {
         audienceImportId: row.audienceImportId,
-        stateEnumId: row.stateEnumId,
+        statusId: row.statusId,
         revision: lib.ms(row.lastUpdatedStamp),
         pendingCount: counts.pending,
         acceptedCount: counts.accepted,
@@ -725,7 +725,7 @@ function summaryOf(row) {
 
 // ===== get#AudienceImport =====
 function importRow(row, list) {
-    const state = states[row.stateEnumId] || ["staged", row.stateEnumId]
+    const state = states[row.statusId] || ["staged", row.statusId]
     return {
         audienceImportId: row.audienceImportId,
         contactListId: row.contactListId,
@@ -736,13 +736,13 @@ function importRow(row, list) {
             : "",
         fileName: row.fileName || "",
         rowCount: Number(row.rowCount || 0),
-        stateEnumId: row.stateEnumId,
+        statusId: row.statusId,
         state: state[0],
         stateText: state[1],
         stateColor:
-            row.stateEnumId === "AisComplete"
+            row.statusId === "AisComplete"
                 ? "positive"
-                : row.stateEnumId === "AisPartial" || row.stateEnumId === "AisExpired"
+                : row.statusId === "AisPartial" || row.statusId === "AisExpired"
                   ? "negative"
                   : "warning",
         sourceText: enumText(row.sourceEnumId),
@@ -768,13 +768,13 @@ function itemRow(item, names) {
     const reason = item.reasonCode || item.exclusionCode || ""
     return {
         rowNumber: item.rowNumber,
-        proposedAction: item.proposedAction,
+        proposedAction: item.proposedActionCode,
         actionText:
-            item.proposedAction === "match"
+            item.proposedActionCode === "match"
                 ? "Existing contact " + (names[item.matchedPartyId] || item.matchedPartyId)
-                : item.proposedAction === "add"
+                : item.proposedActionCode === "add"
                   ? "New contact"
-                  : item.proposedAction === "skip"
+                  : item.proposedActionCode === "skip"
                     ? "Skipped"
                     : "Excluded",
         contactName: item.contactName || "",
@@ -784,9 +784,9 @@ function itemRow(item, names) {
         partyName: item.partyId ? names[item.partyId] || item.partyId : "",
         exclusionCode: item.exclusionCode || "",
         problemText: item.problemText || "",
-        outcome: item.outcome,
-        outcomeText: outcomeTexts[item.outcome] || item.outcome,
-        outcomeColor: outcomeColors[item.outcome] || "grey-7",
+        outcome: item.outcomeCode,
+        outcomeText: outcomeTexts[item.outcomeCode] || item.outcomeCode,
+        outcomeColor: outcomeColors[item.outcomeCode] || "grey-7",
         reasonCode: reason,
         reasonText: reason ? reasonTexts[reason] || reason : "",
         attemptCount: Number(item.attemptCount || 0)
@@ -798,9 +798,9 @@ function getAudienceImport(p) {
     const list = one("mantle.marketing.contact.ContactList", {contactListId: row.contactListId})
     let query = find(ITEM, {audienceImportId: row.audienceImportId}).orderBy("rowNumber")
     const filter = text(p.outcome)
-    if (filter === "errors") query = query.condition("outcome", "in", errorOutcomes)
-    else if (filter === "excluded") query = query.condition("proposedAction", "in", ["exclude", "skip"])
-    else if (filter) query = query.condition("outcome", filter)
+    if (filter === "errors") query = query.condition("outcomeCode", "in", errorOutcomes)
+    else if (filter === "excluded") query = query.condition("proposedActionCode", "in", ["exclude", "skip"])
+    else if (filter) query = query.condition("outcomeCode", filter)
     const paged = lib.page(query, p, "itemList", query.count())
     const names = lib.partyNames(paged.rows.flatMap(item => [item.partyId, item.matchedPartyId]).filter(Boolean))
     paged.itemList = paged.rows.map(item => itemRow(item, names))
@@ -809,8 +809,8 @@ function getAudienceImport(p) {
     const counts = countsOf(row.audienceImportId)
     const proposed = {add: 0, match: 0, exclude: 0, skip: 0, noted: 0}
     for (const item of rows(ITEM, {audienceImportId: row.audienceImportId})) {
-        proposed[item.proposedAction] = (proposed[item.proposedAction] || 0) + 1
-        if (item.exclusionCode && ["add", "match"].includes(item.proposedAction)) proposed.noted++
+        proposed[item.proposedActionCode] = (proposed[item.proposedActionCode] || 0) + 1
+        if (item.exclusionCode && ["add", "match"].includes(item.proposedActionCode)) proposed.noted++
     }
     const importer = !!(caps.audienceEdit && caps.audienceImport)
     const open = list && !audience.archived(list)
@@ -828,15 +828,14 @@ function getAudienceImport(p) {
         columns: Object.keys(stored.columnMapping || {}),
         fieldColumns,
         capabilities: {
-            canPreview:
-                importer && open && row.stateEnumId === "AisStaged" && !expired(row) && (!accepting || !!caps.consentEdit),
+            canPreview: importer && open && row.statusId === "AisStaged" && !expired(row) && (!accepting || !!caps.consentEdit),
             canApply:
                 importer &&
                 open &&
-                (row.stateEnumId === "AisStaged" || row.stateEnumId === "AisApplying") &&
+                (row.statusId === "AisStaged" || row.statusId === "AisApplying") &&
                 !expired(row) &&
                 (!accepting || !!caps.consentEdit),
-            canRetry: importer && open && row.stateEnumId === "AisPartial" && counts.failed > 0 && !!row.fileLocation,
+            canRetry: importer && open && row.statusId === "AisPartial" && counts.failed > 0 && !!row.fileLocation,
             canAccept: !!caps.consentEdit,
             canDownloadErrors: importer && errorCount > 0 && !!row.fileLocation
         }
@@ -913,7 +912,10 @@ function getAudienceImportErrors(p) {
     const lines = [columns.concat(["Row", "Reason"]).map(cell).join(",")]
     let rowCount = 0
     for (const item of Array.from(
-        find(ITEM, {audienceImportId: row.audienceImportId}).condition("outcome", "in", errorOutcomes).orderBy("rowNumber").list()
+        find(ITEM, {audienceImportId: row.audienceImportId})
+            .condition("outcomeCode", "in", errorOutcomes)
+            .orderBy("rowNumber")
+            .list()
     )) {
         const values = sources.get(Number(item.rowNumber))?.values || {}
         const reason = item.reasonCode || item.exclusionCode || ""
@@ -957,7 +959,7 @@ function purgeAudienceImports(p) {
                     audienceImportId: row.audienceImportId,
                     fileLocation: null,
                     purgedDate: ec.user.nowTimestamp,
-                    stateEnumId: row.stateEnumId === "AisStaged" ? "AisExpired" : row.stateEnumId
+                    statusId: row.statusId === "AisStaged" ? "AisExpired" : row.statusId
                 })
             })
             purgedCount++

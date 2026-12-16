@@ -58,8 +58,8 @@ spec({
             call("create#mantle.public.PublicSite", {
                 siteId: SITE,
                 name: SITE,
-                state: "published",
-                registrationMode: "closed",
+                statusId: "PsiPublished",
+                registrationModeEnumId: "PrmClosed",
                 locale: "en",
                 timeZone: "UTC",
                 policyRevision: 1,
@@ -71,8 +71,8 @@ spec({
             call("create#mantle.public.PublicSite", {
                 siteId: OTHER_SITE,
                 name: OTHER_SITE,
-                state: "published",
-                registrationMode: "closed",
+                statusId: "PsiPublished",
+                registrationModeEnumId: "PrmClosed",
                 locale: "en",
                 timeZone: "UTC",
                 policyRevision: 1,
@@ -465,5 +465,31 @@ feature("a REST download is streamed in windows of a mebibyte (SEC-PSA-08)", {
         writes == [1048576, 1048576, 5]
         writes.reduce((sum, length) => sum + length, 0) == size
         headers["content-disposition"] == 'attachment; filename="big.bin"'
+    }
+})
+feature("registration opens on a published open site and is closed on a closed or disabled one", {
+    when() {
+        // the site's registration and state are its ids (PublicSite.registrationModeEnumId, statusId; Data-Model-Review #31)
+        const site = fields => sys(() => call("update#mantle.public.PublicSite", {siteId: SITE, ...fields}))
+        const register = () =>
+            handle({
+                operation: "account.registration",
+                clientId: CLIENT,
+                clientVerified: true,
+                input: {emailAddress: "registration.pas@example.test", username: "registration.pas", password: "Pass-spec-1234!"}
+            })
+        const closed = register()
+        site({registrationModeEnumId: "PrmOpen"})
+        const open = register()
+        site({statusId: "PsiDisabled"})
+        const disabled = register()
+        site({statusId: "PsiPublished", registrationModeEnumId: "PrmClosed"})
+        return {closed, open, disabled}
+    },
+    then({closed, open, disabled}) {
+        // a closed site's refusal is the envelope's 403; an open one goes on to the account service
+        closed.error.code == "Unauthorized"
+        open.error?.code != "Unauthorized"
+        disabled.error.code == "Unauthorized"
     }
 })

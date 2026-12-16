@@ -17,11 +17,13 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.work.estimate -->
     <!-- ========================================================= -->
+    <!-- Retired with ProductionEstimate (Data-Model-Review R2, Unwritten-Legacy group C).
     <view-entity entity-name="ProductionEstimateSummary" package="mantle.work.estimate">
         <member-entity entity-alias="PEST" entity-name="mantle.work.estimate.ProductionEstimate"/>
         <alias-all entity-alias="PEST"><exclude field="quantity"/></alias-all>
         <alias entity-alias="PEST" name="quantity" function="sum"/>
     </view-entity>
+    -->
 
     <view-entity entity-name="MaintenanceWorkOrderDetail" package="mantle.work.maintenance">
         <description>A work order with its root WorkEffort, for the scoped lists (find#MaintenanceWorkOrders): the scope, the

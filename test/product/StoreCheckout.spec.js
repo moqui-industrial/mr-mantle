@@ -332,11 +332,11 @@ feature("readiness for purchase needs the support queue, each site's Support mou
         const queue = finding("supportQueue")
         const noSite = {mount: finding("supportMount"), terms: finding("terms")}
         system(() => {
-            make("mantle.public.PublicSite", {siteId: prefix + "_SITE", name: "Checkout site", state: "disabled"})
+            make("mantle.public.PublicSite", {siteId: prefix + "_SITE", name: "Checkout site", statusId: "PsiDisabled"})
             make("mantle.public.PublicSiteApp", {
                 siteId: prefix + "_SITE",
                 appMountId: "shop",
-                app: "shop",
+                appCode: "shop",
                 pathPrefix: "/",
                 enabled: "Y",
                 targetId: ids.store
@@ -344,7 +344,7 @@ feature("readiness for purchase needs the support queue, each site's Support mou
             make("mantle.public.PublicSiteApp", {
                 siteId: prefix + "_SITE",
                 appMountId: "support",
-                app: "support",
+                appCode: "support",
                 pathPrefix: "/support",
                 enabled: "Y",
                 targetId: orgB

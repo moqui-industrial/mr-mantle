@@ -533,10 +533,10 @@ function accountAction(action, p, raw, siteId, registered, delegation) {
                 .find('mantle.public.PublicSite')
                 .condition('siteId', siteId)
                 .one()
-            if (!s || s.state !== 'published')
+            if (!s || s.statusId !== 'PsiPublished')
                 fail('Unauthorized', 'Registration is closed')
-            if (s.registrationMode !== 'open') {
-                if (s.registrationMode !== 'invitation' || !raw.invitationToken)
+            if (s.registrationModeEnumId !== 'PrmOpen') {
+                if (s.registrationModeEnumId !== 'PrmInvitation' || !raw.invitationToken)
                     fail('Unauthorized', 'Registration is closed')
                 callService('mantle.public.SiteServices.inspect#Invitation', {
                     siteId,

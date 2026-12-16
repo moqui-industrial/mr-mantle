@@ -113,7 +113,9 @@ function storeIdsOf(s) {
 }
 // The site of a store's Shop: its shop mount must target the store.
 function siteOf(store, siteId) {
-    const mount = siteId ? rows("mantle.public.PublicSiteApp", {siteId, app: "shop", targetId: store.productStoreId})[0] : null
+    const mount = siteId
+        ? rows("mantle.public.PublicSiteApp", {siteId, appCode: "shop", targetId: store.productStoreId})[0]
+        : null
     const site = mount ? one("mantle.public.PublicSite", {siteId}) : null
     if (!site) refuse("SITE_INVALID[siteId]", "Choose a site whose Shop sells from this store")
     return {site, mount}
@@ -700,7 +702,7 @@ function storeStoreFeed(p) {
             refuse("STALE_REVISION", "The feed changed since it was shown (revision " + revisionOf(feed) + "); review it again")
         if (!current(feed)) refuse("FEED_ENDED", "The feed has ended")
         if (p.ended === "Y" || p.ended === true) {
-            call("update#" + FEED, {productStoreFeedId: feed.productStoreFeedId, thruDate: ec.user.nowTimestamp, changeReason})
+            lib.endRow(FEED, {productStoreFeedId: feed.productStoreFeedId}, ec.user.nowTimestamp, changeReason)
             return {productStoreFeedId: feed.productStoreFeedId, ended: true}
         }
         const values = checkValues(store, p, feed)

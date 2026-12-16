@@ -135,7 +135,7 @@ function jsonOf(value, fallback) {
 // The organization the Support app of a published site serves, with Customer Service set up for it.
 function served(siteId) {
     const site = siteId && one("mantle.public.PublicSite", {siteId})
-    if (!site || site.state !== "published") unavailable()
+    if (!site || site.statusId !== "PsiPublished") unavailable()
     const mount = apps().mount(siteId, "support")
     if (!mount?.targetId || !cases.isInternal(mount.targetId) || !cases.policyOf(mount.targetId)) unavailable()
     return mount.targetId

@@ -186,7 +186,7 @@ feature("an overnight shift counts on the day it started, its out-punch the next
     then({imported, carlDays}) {
         imported.importedCount == 2
         carlDays.length == 1
-        Number(carlDays[0].attendanceDate) == Date.UTC(2026, 2, 6) && Number(carlDays[0].workedMinutes) == 495
+        Number(carlDays[0].attendanceDay) == Date.UTC(2026, 2, 6) && Number(carlDays[0].workedMinutes) == 495
         !carlDays[0].flagsText && Number(carlDays[0].punchCount) == 2
     }
 })

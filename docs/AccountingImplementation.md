@@ -199,7 +199,7 @@ for the same authority. A settlement funds no application and no refund, and has
 
 **Supplier profile.** `mantle.party.supplier.SupplierProfile` keeps an organization's profile of a supplier as
 effective-dated rows with audit-logged fields: the default payment term of its bills (`settlementTermId`) and
-self-billing (`selfBillingIndicator`). `mantle.party.SupplierServices.store#SupplierProfile` ends the row in effect and
+self-billing (`isSelfBilling`). `mantle.party.SupplierServices.store#SupplierProfile` ends the row in effect and
 starts the next (`SUPPLIER_TERMS_EDIT` for these finance fields; Purchasing adds the buyer fields under
 `SUPPLIER_PROFILE_EDIT`); `get#SupplierFinance` reads a supplier's bills, payments, open, in-review, held and overdue
 amounts, agreements, profile rows and, by permission, its masked bank accounts, masked identifications (never a tax
@@ -261,8 +261,10 @@ its field, or `filter-through`.
 `invoiceApprovalRequired` is `Y`, and otherwise approves the bill for its payer (`approveByPayer`). Before a gateway is asked
 for the money (`capture#`, a sale, `refund#SinglePayment`, an order's payments), `requireChargeable` runs the whole approval
 in a transaction that is rolled back, and reads the payment's own book day (`PostingGuard.cashFindings`: the fiscal period and
-the posting locks of each organization whose cash moves), so nothing it refuses is found after the charge. Payments of
-unapproved bills are captured one to a transaction (`BILL_BUSY`). A charge the gateway reports as made is delivered whatever
+the posting locks of each organization whose cash moves), so nothing it refuses is found after the charge. A capture of an
+unapproved bill in a transaction that captured another before is not sent (`capture#SinglePayment`, and
+`authorize#SinglePayment` for a sale, answer `reasonCode` `BILL_BUSY` with a warning and no error), so the transaction keeps
+the record of the earlier charge. A charge the gateway reports as made is delivered whatever
 the bill's state, and stays unapplied with a `PAYMENT_UNAPPROVED` warning until the bill's approval applies it; its posting,
 refused by the guard, is held in the error journal (`PAYMENT_UNPOSTED`) for finance to post. An approver of the buyer alone
 leaves it waiting for a user of both organizations (`PAYMENT_WAITS`). An order's unapproved bill takes no payment. An order's payment that does not name

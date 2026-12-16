@@ -343,7 +343,7 @@ function retax(orderId) {
 // The site's live terms page (Commerce P4's policy page): {sitePageId, version, title, url}, or null.
 function termsOf(shop) {
     const at = nowMs()
-    const row = rows("mantle.public.PublicSitePage", {siteId: shop.siteId, pageRole: "terms"}).find(page =>
+    const row = rows("mantle.public.PublicSitePage", {siteId: shop.siteId, pageRoleEnumId: "PsprTerms"}).find(page =>
         settings().livePage(page, at)
     )
     if (!row) return null

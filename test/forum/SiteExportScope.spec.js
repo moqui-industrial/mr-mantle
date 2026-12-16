@@ -21,9 +21,9 @@ function category(name) {
         siteId: SITE,
         slug: name.toLowerCase(),
         sequenceNum: 0,
-        publicationState: "published",
-        visibility: "public",
-        mode: "discussion",
+        statusId: "FcsPublished",
+        visibilityEnumId: "FcvPublic",
+        modeEnumId: "FcmDiscussion",
         policyRevision: 1
     })
     return contactListId
@@ -38,23 +38,23 @@ function topic(contactListId, subject, body) {
         contentType: "text/html",
         entryDate: ec.user.nowTimestamp
     }).communicationEventId
-    lib.make("mantle.forum.ForumTopic", {rootCommEventId, siteId: SITE, kind: "category", contactListId, revision: 1, nextOrdinal: 2})
+    lib.make("mantle.forum.ForumTopic", {rootCommEventId, siteId: SITE, kindCode: "category", contactListId, revision: 1, nextOrdinal: 2})
     lib.make("mantle.forum.ForumPostState", {
         communicationEventId: rootCommEventId,
         rootCommEventId,
         ordinal: 1,
         revision: 1,
-        visibility: "visible"
+        statusId: "FpsApproved"
     })
     lib.make("mantle.forum.ForumModerationAction", {
         actionId: rootCommEventId + "_A",
         siteId: SITE,
         contactListId,
-        targetType: "topic",
+        targetTypeCode: "topic",
         targetId: rootCommEventId,
-        action: "pin",
+        actionCode: "pin",
         reason: subject + " pinned",
-        createdAt: ec.user.nowTimestamp
+        createdDate: ec.user.nowTimestamp
     })
     return rootCommEventId
 }
@@ -99,7 +99,7 @@ feature("a site owner's export and moderation report leave out a private group's
     },
     then({started, finished, publicExported, privateExported, categories, report}) {
         started.runId != null
-        finished.state == "complete"
+        finished.statusId == "FjrComplete"
         publicExported == true
         privateExported == false
         categories.includes("SXS public")

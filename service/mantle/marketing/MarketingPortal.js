@@ -134,7 +134,7 @@ function throttleLookup() {
 // The organization the Marketing app of a published site serves (the marketing mount's target, an internal organization).
 function served(siteId) {
     const site = siteId && one("mantle.public.PublicSite", {siteId})
-    if (!site || site.state !== "published") unavailable()
+    if (!site || site.statusId !== "PsiPublished") unavailable()
     const mount = apps().mount(siteId, "marketing")
     if (!mount?.targetId || !one("mantle.party.PartyRole", {partyId: mount.targetId, roleTypeId: "OrgInternal"})) unavailable()
     return mount.targetId
@@ -333,13 +333,13 @@ function buildVerification(p) {
     if (!rowsOfGroup.length) return {suppress: "The subscription request is gone"}
     const first = rowsOfGroup[0]
     if (first.expireDate != null && ms(first.expireDate) <= nowMs()) return {suppress: "The subscription request expired"}
-    if (!rowsOfGroup.some(row => row.statusEnumId === "SrsPending")) return {suppress: "The subscription request is decided"}
+    if (!rowsOfGroup.some(row => row.statusId === "SrsPending")) return {suppress: "The subscription request is decided"}
     const template = one("mantle.party.MessageTemplate", {emailTemplateId: delivery.templateKey})
     const content = template ? templates().currentOf(templates().contentsOf(template.messageTemplateId)) : null
     if (!template || template.organizationPartyId !== delivery.organizationPartyId || !content)
         return {suppress: "The confirmation template is not published"}
     const names = rowsOfGroup
-        .filter(row => row.statusEnumId === "SrsPending")
+        .filter(row => row.statusId === "SrsPending")
         .map(row => one(LIST, {contactListId: row.contactListId})?.contactListName || row.contactListId)
     const rendered = templates().render(content, {listName: names.join(", ")})
     const token = ec.user.randomString(40).replace(/[^A-Za-z0-9_-]/g, "")
@@ -414,7 +414,7 @@ function fileGroup({siteId, organizationPartyId, offers, subscriber, address, re
             )
         }
     }
-    const waiting = group ? rows(REQUEST, {requestGroupId: group}).filter(row => row.statusEnumId === "SrsPending") : []
+    const waiting = group ? rows(REQUEST, {requestGroupId: group}).filter(row => row.statusId === "SrsPending") : []
     if (waiting.length && allowed("mkt-mail:" + addressKey(address), limits.addressMails, DAY)) {
         const deliveryId = queueVerification(group, waiting, organizationPartyId, address)
         if (deliveryId)
@@ -494,7 +494,7 @@ const addressOf = contactMechId =>
 const confirmedOf = row => row.verifiedDate != null
 // The request's view: the masked address, the topics and their consent wording, and its state.
 function requestView(organizationPartyId, rowsOfGroup) {
-    const decided = rowsOfGroup.every(row => row.statusEnumId !== "SrsPending")
+    const decided = rowsOfGroup.every(row => row.statusId !== "SrsPending")
     const confirmed = rowsOfGroup.some(confirmedOf)
     return {
         organizationName: organizationName(organizationPartyId),
@@ -528,14 +528,14 @@ function verifySubscription(p) {
     find(REQUEST, {subscriptionRequestId: found.group}).forUpdate(true).one()
     const current = rows(REQUEST, {requestGroupId: found.group})
     const audience = audiences()
-    for (const row of current.filter(item => item.statusEnumId === "SrsPending")) {
+    for (const row of current.filter(item => item.statusId === "SrsPending")) {
         const list = one(LIST, {contactListId: row.contactListId})
         const offer = offerOf(row.contactListId, p.siteId, organizationPartyId)
         // a topic no longer offered is refused, the others go on
         if (!offer) {
             call("update#" + REQUEST, {
                 subscriptionRequestId: row.subscriptionRequestId,
-                statusEnumId: "SrsRefused",
+                statusId: "SrsRefused",
                 reasonCode: "OFFER_CLOSED",
                 decidedDate: ec.user.nowTimestamp
             })
@@ -563,7 +563,7 @@ function verifySubscription(p) {
         String(a.subscriptionRequestId).localeCompare(String(b.subscriptionRequestId))
     )
     const view = requestView(organizationPartyId, after)
-    const accepted = after.filter(row => row.statusEnumId === "SrsAccepted").length
+    const accepted = after.filter(row => row.statusId === "SrsAccepted").length
     return Object.assign(view, {
         receipt: {
             message: accepted
@@ -816,7 +816,7 @@ const embedPattern = /<p>\s*\[\[(subscribe|form|event)\s+([A-Za-z0-9_-]{1,40})\]
 const embedLimit = 5
 // The site's marketing mount row (its appMountId), the one served.
 const marketingMountOf = siteId =>
-    Array.from(find("mantle.public.PublicSiteApp", {siteId, app: "marketing", enabled: "Y"}).list())[0] || null
+    Array.from(find("mantle.public.PublicSiteApp", {siteId, appCode: "marketing", enabled: "Y"}).list())[0] || null
 // A page's parts in order: its clean HTML (the site page services' markdown, cleaned) between the embedded components it names. The
 // page renders each component through its own operation (getMarketingPublication, getMarketingForm), which answers only a list
 // offered or a form open on this site, so naming a draft or another organization's record shows nothing.

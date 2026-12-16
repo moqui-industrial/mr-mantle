@@ -27,6 +27,7 @@ const M = "mantle.smithy."
 const GIT = "org.moqui.git.GitServices."
 const publicApps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
 const confirmedAddress = () => ec.resource.script("component://mr-mantle/service/mantle/public/ConfirmedAddress.js")
+const words = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicWords.js")
 
 // ===== enumerations: the word of an operation, the enumeration's id, and its order =====
 /* From widest to narrowest; an unknown value reads as private, so bad data fails closed. */
@@ -127,7 +128,7 @@ function nameHeld(siteId, name, handles = true) {
 }
 /* An old path redirects until it is taken (§4.3): by the party it belongs to at once, by another after 90 days. */
 const REDIRECT_DAYS = 90
-const redirectExpired = createdAt => !createdAt || millis(createdAt) + REDIRECT_DAYS * 86400000 <= millis(now())
+const redirectExpired = createdDate => !createdDate || millis(createdDate) + REDIRECT_DAYS * 86400000 <= millis(now())
 /* Whether a party is an Owner of a group by its active rows on it and the groups above. */
 function ownsGroup(groupId, partyId) {
     const chain = partyId ? groupChain(groupId) : null
@@ -141,7 +142,7 @@ function ownsGroup(groupId, partyId) {
 function pathHeld(siteId, path, partyId, own = {}) {
     const oldPath = String(path || "").toLowerCase()
     const moved = one(M + "SmithyPathRedirect", {siteId, oldPath})
-    if (moved && !own.all && !redirectExpired(moved.createdAt)) {
+    if (moved && !own.all && !redirectExpired(moved.createdDate)) {
         const mine =
             moved.redirectKindEnumId === "SrkAccount"
                 ? !!partyId && moved.partyId === partyId
@@ -175,7 +176,7 @@ function keepRedirect(siteId, oldPath, newPath, target) {
         redirectKindEnumId: target.groupId ? "SrkGroup" : "SrkAccount",
         groupId: target.groupId || null,
         partyId: target.partyId || null,
-        createdAt: now()
+        createdDate: now()
     })
 }
 /* Whether a first-segment name is free in a site's one name set, for a new top-level group (kind "group") or a
@@ -230,13 +231,20 @@ const SETTING_DEFAULTS = {
     // the most jobs an outside pipeline run may have
     outsideRunMaxJobs: 10
 }
+/* The settings whose column is not their name: the kind a code, the approval an enumeration whose word is answered. */
+const SETTING_COLUMNS = {repositoryKind: "repositoryKindCode", outsideRunApproval: "outsideRunApprovalEnumId"}
+const settingOf = (row, name) =>
+    name === "outsideRunApproval"
+        ? words().wordOf("outsideRunApproval", row?.outsideRunApprovalEnumId)
+        : row?.[SETTING_COLUMNS[name] || name]
 /* A site's Smithy settings, each its default where the row, or its field, is empty; row is the SmithySite or null. */
 function settings(siteId) {
     const row = one(M + "SmithySite", {siteId})
     const out = {row, homeGroupId: row?.homeGroupId || null, revision: Number(row?.revision || 0)}
-    for (const [name, fallback] of Object.entries(SETTING_DEFAULTS))
-        out[name] =
-            row?.[name] == null || row[name] === "" ? fallback : typeof fallback === "number" ? Number(row[name]) : row[name]
+    for (const [name, fallback] of Object.entries(SETTING_DEFAULTS)) {
+        const value = settingOf(row, name)
+        out[name] = value == null || value === "" ? fallback : typeof fallback === "number" ? Number(value) : value
+    }
     return out
 }
 
@@ -272,16 +280,18 @@ function siteAccess(siteId, a) {
         const site = one(S + "PublicSite", {siteId})
         const m = a.partyId ? member(siteId, a.partyId) : null
         const suspended = !!a.partyId && sanctioned(siteId, a.partyId, null, "suspend")
-        const joined = !!m && active(m) && m.state === "active" && !suspended
+        const joined = !!m && active(m) && m.statusId === "PspActive" && !suspended
         const operator = a.pages && isOperator()
         return {
             site,
             suspended,
             joined,
             operator,
-            owner: operator || (joined && m.role === "owner"),
-            staff: operator || (joined && ["owner", "moderator"].includes(m.role)),
-            open: !!site && (site.state === "published" || (joined && m.role === "owner") || operator || internalParty(a.partyId))
+            owner: operator || (joined && m.roleEnumId === "PsroOwner"),
+            staff: operator || (joined && ["PsroOwner", "PsroModerator"].includes(m.roleEnumId)),
+            open:
+                !!site &&
+                (site.statusId === "PsiPublished" || (joined && m.roleEnumId === "PsroOwner") || operator || internalParty(a.partyId))
         }
     })
 }
@@ -379,7 +389,7 @@ function groupRights(group, a) {
         if (whole && a.partyId && !access.suspended) rank = groupRank(whole, a.partyId)[0]
         if (access.operator) rank = RANK.SmrOwner
         const visibility = whole ? Math.max(...whole.map(g => visibilityRank(g.visibilityEnumId))) : 3
-        const hidden = !!whole && whole.some(g => !!g.hiddenAt)
+        const hidden = !!whole && whole.some(g => !!g.hiddenDate)
         return {
             group,
             chain: whole || [],
@@ -421,7 +431,7 @@ function repositoryRights(repo, a, depth = 0) {
           )
         : 3
     // a fork of a hidden repository is hidden with it (to all but the fork's own Owners and the site's staff)
-    const hidden = !!repo.hiddenAt || (!!whole && whole.some(g => !!g.hiddenAt)) || forkHidden(repo.repositoryId)
+    const hidden = !!repo.hiddenDate || (!!whole && whole.some(g => !!g.hiddenDate)) || forkHidden(repo.repositoryId)
     return {
         repo,
         chain: whole || [],
@@ -469,7 +479,7 @@ function forkHidden(repositoryId, depth = 0) {
         const parentId = one("moqui.resource.GitRepository", {repositoryId})?.forkOfRepositoryId
         const parent = parentId && depth < 8 ? one(M + "SmithyRepository", {repositoryId: parentId}) : null
         if (!parent) return false
-        if (parent.hiddenAt || (parent.groupId && (groupChain(parent.groupId) || []).some(g => !!g.hiddenAt))) return true
+        if (parent.hiddenDate || (parent.groupId && (groupChain(parent.groupId) || []).some(g => !!g.hiddenDate))) return true
         return forkHidden(parentId, depth + 1)
     })
 }
@@ -477,7 +487,7 @@ function forkHidden(repositoryId, depth = 0) {
 function repositoryViewable(repo, a) {
     if (
         repo.groupId &&
-        !repo.hiddenAt &&
+        !repo.hiddenDate &&
         visibilityRank(repo.visibilityEnumId) === 1 &&
         forkCeiling(repo.repositoryId) === 1 &&
         !forkHidden(repo.repositoryId)
@@ -606,9 +616,9 @@ function makeScopeCategory(siteId, name, parentContactListId) {
         parentContactListId: parentContactListId || null,
         slug: list.contactListId,
         sequenceNum: 0,
-        publicationState: "disabled",
-        visibility: "members",
-        mode: "discussion",
+        statusId: "FcsDisabled",
+        visibilityEnumId: "FcvMembers",
+        modeEnumId: "FcmDiscussion",
         policyRevision: 1
     })
     return list.contactListId
@@ -678,7 +688,7 @@ function targetRights(siteId, kind, targetId, a) {
 function setHidden(kind, row, hidden, a, byStaff, reason) {
     const before = Number(row.revision || 1)
     update(row, {
-        hiddenAt: hidden ? now() : null,
+        hiddenDate: hidden ? now() : null,
         hiddenByPartyId: hidden ? a.partyId : null,
         hideReason: hidden ? String(reason || "").slice(0, 2000) : null,
         revision: before + 1
@@ -698,12 +708,12 @@ function setHidden(kind, row, hidden, a, byStaff, reason) {
 /* Whether what is hidden was hidden by the site's staff: by the last hiding in the log. */
 const hiddenByStaff = (kind, row) =>
     Array.from(
-        find(forum.F + "ForumModerationAction", {siteId: row.siteId, targetType: kind, targetId: row[kind + "Id"]})
-            .condition("action", "in", ["hide", "hide-staff"])
-            .orderBy("-createdAt")
+        find(forum.F + "ForumModerationAction", {siteId: row.siteId, targetTypeCode: kind, targetId: row[kind + "Id"]})
+            .condition("actionCode", "in", ["hide", "hide-staff"])
+            .orderBy("-createdDate")
             .limit(1)
             .list()
-    )[0]?.action === "hide-staff"
+    )[0]?.actionCode === "hide-staff"
 
 /* What an actor holds on an issue (§5.3, §8.1, §8.3), from the rights it holds on the repository (r):
    - read: a viewer of a repository with issues on, when the task is public (WevGeneral) or the actor is a Reporter; a
@@ -882,7 +892,7 @@ function profileShown(profile, a) {
     if (!profile) return false
     if (profile.partyId === a.partyId) return true
     const access = siteAccess(profile.siteId, a)
-    return profile.discoverability === "public" || (profile.discoverability === "members" && access.joined)
+    return profile.discoverabilityEnumId === "PpdPublic" || (profile.discoverabilityEnumId === "PpdMembers" && access.joined)
 }
 /* Whether a profile is shown as the author of a record the caller reads: as profileShown, and a placeholder of the
    GitHub import (§18.2), which is no member and not discoverable (no handle page, list or search names it) but is shown
@@ -1043,6 +1053,7 @@ function resolvePath(siteId, path) {
     ownsGroup,
     settings,
     SETTING_DEFAULTS,
+    words,
     actor,
     withMemo,
     siteAccess,

@@ -380,8 +380,9 @@ kit => {
                 // read by who views the group: a public group's news is a published public category
                 const open =
                     g.visibility === 3 ||
-                    (category.publicationState === "published" &&
-                        (category.visibility === "public" || (g.visibility === 2 && category.visibility === "members")))
+                    (category.statusId === "FcsPublished" &&
+                        (category.visibilityEnumId === "FcvPublic" ||
+                            (g.visibility === 2 && category.visibilityEnumId === "FcvMembers")))
                 if (!open) invalid("newsContactListId: The category is not readable by everyone who views the group")
                 fields.newsContactListId = category.contactListId
             }
@@ -612,8 +613,8 @@ kit => {
         )
     const announcementOf = (siteId, workEffortId) =>
         Array.from(
-            find(S + "PublicDiscussionLink", {siteId, sourceType: "release", sourceId: workEffortId, detachedAt: null})
-                .orderBy("createdAt")
+            find(S + "PublicDiscussionLink", {siteId, sourceType: "release", sourceId: workEffortId, detachedDate: null})
+                .orderBy("createdDate")
                 .limit(1)
                 .list()
         )[0]?.rootCommEventId || null
@@ -850,10 +851,10 @@ kit => {
         // the topic is read by the category's readers: none of them may learn of a repository they may not view
         const category = one(F + "ForumCategory", {contactListId})
         const audience =
-            category?.publicationState === "published"
-                ? category.visibility === "public"
+            category?.statusId === "FcsPublished"
+                ? category.visibilityEnumId === "FcvPublic"
                     ? 1
-                    : category.visibility === "members"
+                    : category.visibilityEnumId === "FcvMembers"
                       ? 2
                       : 3
                 : 3
@@ -874,9 +875,9 @@ kit => {
             sourceType: "release",
             sourceId: release.workEffortId,
             rootCommEventId: posted.rootCommEventId,
-            gate: "none",
+            gateCode: "none",
             createdByPartyId: partyId,
-            createdAt: now(),
+            createdDate: now(),
             revision: 1
         })
         return posted.rootCommEventId
@@ -938,7 +939,7 @@ kit => {
             repositoryId: r.repo.repositoryId,
             workEffortId: release.workEffortId,
             tagName: ref.shortName,
-            createdAt: now(),
+            createdDate: now(),
             ...fields
         })
         return one(M + "SmithyReleaseAsset", {assetId})
@@ -1061,10 +1062,10 @@ kit => {
                     attachment &&
                     attachment.siteId === p.siteId &&
                     attachment.ownerPartyId === partyId &&
-                    attachment.purpose === "repositoryFile" &&
+                    attachment.purposeCode === "repositoryFile" &&
                     !attachment.communicationEventId &&
-                    attachment.scanState === "clean" &&
-                    !(attachment.expiresAt && millis(attachment.expiresAt) <= millis(now()))
+                    attachment.statusId === "FasClean" &&
+                    !(attachment.expireDate && millis(attachment.expireDate) <= millis(now()))
                 if (!usable) invalid("Attachment is unavailable or has not passed scanning")
                 const size = Number(attachment.byteSize || 0)
                 const name = given(p.name) ? text(p.name).trim() : text(attachment.filename)
@@ -1429,10 +1430,10 @@ kit => {
             const out = []
             let seen = 0
             const rows = Array.from(
-                find(M + "SmithyIssueTask", {siteId: place.siteId, rootVisibility: "approved"})
+                find(M + "SmithyIssueTask", {siteId: place.siteId, rootStatusId: "FpsApproved"})
                     .condition("repositoryId", "in", [...byId.keys()])
                     .condition(cf().makeCondition("workEffortName", "like", kit.likeOf(place.query)).ignoreCase())
-                    .orderBy("-createdAt,-issueNumber")
+                    .orderBy("-createdDate,-issueNumber")
                     .limit(500)
                     .list()
             )
@@ -1448,7 +1449,7 @@ kit => {
                     snippet: "",
                     path: repoPath(r.repo, "/-/issues/" + Number(row.issueNumber)),
                     repositoryPath: r.repo.repositoryPath,
-                    date: row.createdAt || null
+                    date: row.createdDate || null
                 })
             }
             return out
@@ -1730,7 +1731,7 @@ kit => {
             redirectId,
             siteId,
             createdByPartyId: partyId,
-            createdAt: now()
+            createdDate: now()
         })
         return {redirectId, created: true}
     }

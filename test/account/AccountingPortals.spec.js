@@ -56,14 +56,14 @@ function publicSite(siteId, org, hostname) {
     c("create#mantle.public.PublicSite", {
         siteId,
         name: siteId,
-        state: "published",
-        registrationMode: "invitation",
+        statusId: "PsiPublished",
+        registrationModeEnumId: "PrmInvitation",
         locale: "en",
         timeZone: "UTC",
         policyRevision: 1,
         generation: 1
     })
-    c("create#mantle.public.PublicSiteParty", {siteId, partyId: ec.user.userAccount.partyId, state: "active", role: "owner", revision: 1})
+    c("create#mantle.public.PublicSiteParty", {siteId, partyId: ec.user.userAccount.partyId, statusId: "PspActive", roleEnumId: "PsroOwner", revision: 1})
     c("mantle.public.SiteServices.store#Mounts", {
         input: {
             siteId,
@@ -362,6 +362,8 @@ feature("send#Invoice carries the pay link of the organization's Billing site", 
             toAddresses: "payer@customer.example",
             lastUpdatedStamp: draft.lastUpdatedStamp
         })
+        // the invoice mail is attempted after the commit, in the worker pool (as AccountingDelivery's drained())
+        assert(ec.factory.waitWorkerPoolEmpty(50), "Invoice mail worker pool did not drain")
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         const links = settlement().lib.rows("mantle.party.ExternalAccessCapability", {recordId: draft.invoiceId})
@@ -394,7 +396,7 @@ feature("Billing and Supplier mounts take an internal organization from an opera
         c("mantle.public.SiteServices.store#Mounts", {
             input: {siteId: site, expectedRevision: revision(), mounts: [{app: "forum", pathPrefix: "/forum"}, {app: "account", pathPrefix: "/account"}]}
         })
-        const kept = settlement().lib.rows("mantle.public.PublicSiteApp", {siteId: site}).map(row => row.app + ":" + (row.targetId || ""))
+        const kept = settlement().lib.rows("mantle.public.PublicSiteApp", {siteId: site}).map(row => row.appCode + ":" + (row.targetId || ""))
         payThrough("ACCT_PORTAL_HOSTED")
         const ready = c("mantle.public.SiteServices.check#Readiness", {input: {siteId: site}}).result.checks
         payThrough(null)

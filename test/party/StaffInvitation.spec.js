@@ -327,7 +327,7 @@ feature("a resend invalidates the earlier token; revoked, expired and wrong-addr
         {
             const v = ec.entity.makeValue("mantle.party.UserInvitation")
             v.setFields(
-                {invitationId: invitations.expired, expiresDate: new Date(effectiveTime - 60000).toISOString()},
+                {invitationId: invitations.expired, expireDate: new Date(effectiveTime - 60000).toISOString()},
                 true,
                 null,
                 null

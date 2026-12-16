@@ -302,12 +302,12 @@ kit => {
         for (const name of SETTING_NUMBERS) if (given(p[name])) fields[name] = wholeNumber(p[name], name)
         if (given(p.repositoryKind)) {
             if (p.repositoryKind && !["db", "local"].includes(p.repositoryKind)) invalid("repositoryKind must be db or local")
-            fields.repositoryKind = p.repositoryKind || null
+            fields.repositoryKindCode = p.repositoryKind || null
         }
         if (given(p.outsideRunApproval)) {
             if (p.outsideRunApproval && !kit.OUTSIDE_APPROVALS.includes(p.outsideRunApproval))
                 invalid("outsideRunApproval must be first, always or never")
-            fields.outsideRunApproval = p.outsideRunApproval || null
+            fields.outsideRunApprovalEnumId = core.words().idOf("outsideRunApproval", p.outsideRunApproval)
         }
         if (given(p.homeGroupPath)) {
             const home = p.homeGroupPath
@@ -359,7 +359,7 @@ kit => {
         const found = Array.from(
             find(M + "SmithyGroup", {siteId: p.siteId, statusId})
                 .condition("parentGroupId", null)
-                .orderBy("createdAt,groupId")
+                .orderBy("createdDate,groupId")
                 .offset(pg.offset)
                 .limit(pg.limit + 1)
                 .list()
@@ -369,8 +369,8 @@ kit => {
                 group: groupView(core.groupRights(row, a), a),
                 requestedBy: handleOf(p.siteId, row.requestedByPartyId),
                 requestReason: row.requestReason || "",
-                createdAt: row.createdAt || null,
-                decidedAt: row.decidedAt || null,
+                createdAt: row.createdDate || null,
+                decidedAt: row.decidedDate || null,
                 decisionReason: row.decisionReason || ""
             })),
             nextCursor: found.length > pg.limit ? pg.next(pg.offset + pg.limit) : null
@@ -389,7 +389,7 @@ kit => {
         update(row, {
             statusId: approve ? "SmgActive" : "SmgRefused",
             decidedByPartyId: partyId,
-            decidedAt: now(),
+            decidedDate: now(),
             decisionReason: text(p.reason) || null,
             revision: before + 1
         })
@@ -420,19 +420,19 @@ kit => {
                 !attachment ||
                 attachment.siteId !== siteId ||
                 attachment.ownerPartyId !== partyId ||
-                attachment.purpose !== "avatar" ||
+                attachment.purposeCode !== "avatar" ||
                 attachment.communicationEventId ||
-                attachment.scanState !== "clean" ||
+                attachment.statusId !== "FasClean" ||
                 !text(attachment.mimeType).startsWith("image/") ||
-                !attachment.expiresAt ||
-                forum.millis(attachment.expiresAt) <= forum.millis(now())
+                !attachment.expireDate ||
+                forum.millis(attachment.expireDate) <= forum.millis(now())
             )
                 invalid("avatarId names no image of yours that has passed scanning")
-            update(attachment, {expiresAt: null, draftId: null})
+            update(attachment, {expireDate: null, draftId: null})
         }
         if (oldAvatarId && oldAvatarId !== kept) {
             const abandoned = one("mantle.forum.ForumAttachment", {attachmentId: oldAvatarId}, true)
-            if (abandoned) update(abandoned, {expiresAt: forum.millis(now()) + 7 * 86400000})
+            if (abandoned) update(abandoned, {expireDate: forum.millis(now()) + 7 * 86400000})
         }
         return kept
     }
@@ -666,7 +666,7 @@ kit => {
                 row: {
                     partyId: r.repo.ownerPartyId,
                     roleEnumId: "SmrOwner",
-                    fromDate: r.repo.createdAt,
+                    fromDate: r.repo.createdDate,
                     thruDate: null,
                     revision: null
                 },
@@ -885,7 +885,7 @@ kit => {
         if (r.hidden && !r.access.staff)
             fail(
                 "Conflict",
-                (core.hiddenByStaff("repository", r.repo) || r.chain.some(group => !!group.hiddenAt && core.hiddenByStaff("group", group))
+                (core.hiddenByStaff("repository", r.repo) || r.chain.some(group => !!group.hiddenDate && core.hiddenByStaff("group", group))
                     ? "repositoryHidden: The site's staff hid this repository or a group above it; ask them to move it"
                     : "repositoryHidden: This repository or a group above it is hidden; show it again before moving it")
             )

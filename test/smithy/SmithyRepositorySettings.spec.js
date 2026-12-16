@@ -95,14 +95,14 @@ feature("a group's avatar is its Owner's image, served to who sees the group and
             lib.make("mantle.forum.ForumAttachment", {
                 attachmentId,
                 siteId: SITE,
-                purpose: "avatar",
+                purposeCode: "avatar",
                 ownerPartyId: "SRS_OWNER",
                 location,
                 filename: "avatar.png",
                 mimeType: "image/png",
                 byteSize: 19,
-                scanState: "clean",
-                expiresAt: ec.user.timestampMillis(ec.user.nowTimestamp) + 86400000
+                statusId: "FasClean",
+                expireDate: ec.user.timestampMillis(ec.user.nowTimestamp) + 86400000
             })
         image("SRS_AVATAR")
         image("SRS_LOOSE")

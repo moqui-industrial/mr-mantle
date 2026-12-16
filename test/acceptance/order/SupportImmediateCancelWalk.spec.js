@@ -148,8 +148,8 @@ spec({
         call("create#mantle.public.PublicSite", {
             siteId,
             name: "Immediate cancel walk",
-            state: "published",
-            registrationMode: "invitation",
+            statusId: "PsiPublished",
+            registrationModeEnumId: "PrmInvitation",
             locale: "en",
             timeZone: "UTC",
             policyRevision: 1,
@@ -159,7 +159,7 @@ spec({
         call("create#mantle.public.PublicSiteApp", {
             siteId,
             appMountId: "support",
-            app: "support",
+            appCode: "support",
             pathPrefix: "/support",
             enabled: "Y",
             targetId: org

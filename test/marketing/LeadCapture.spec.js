@@ -105,8 +105,8 @@ spec({
             make("mantle.public.PublicSite", {
                 siteId: site,
                 name: "Leads site",
-                state: "published",
-                registrationMode: "closed",
+                statusId: "PsiPublished",
+                registrationModeEnumId: "PrmClosed",
                 locale: "en",
                 timeZone: "UTC",
                 policyRevision: 1,
@@ -116,7 +116,7 @@ spec({
             make("mantle.public.PublicSiteApp", {
                 siteId: site,
                 appMountId: "marketing",
-                app: "marketing",
+                appCode: "marketing",
                 pathPrefix: "/marketing",
                 enabled: "Y",
                 targetId: orgA
@@ -340,7 +340,7 @@ feature(
         then(r) {
             r.first.receipt.message && r.again.receipt.message
             r.submissions.length === 1 && r.captures.length === 1
-            r.captures[0].statusEnumId === "MlcHandedOff" && r.captures[0].duplicate === "N"
+            r.captures[0].statusId === "MlcHandedOff" && r.captures[0].duplicate === "N"
             r.intakes.length === 1 && r.intakes[0].teamPartyId === ids.east
             r.intakes[0].organizationPartyId === orgA && r.intakes[0].marketingCampaignId === ids.campaign
             r.intakes[0].submittedName === "Pat Buyer" && r.intakes[0].submittedEmail === leadEmail("pat")
@@ -404,12 +404,12 @@ feature(
             return {failed, response, notDue, retried, after, intakes, byReader, noReason, again, byOther}
         },
         then(r) {
-            r.failed.length === 1 && r.failed[0].statusEnumId === "MlcFailed"
+            r.failed.length === 1 && r.failed[0].statusId === "MlcFailed"
             r.failed[0].errorText.includes("TEAM_UNAVAILABLE") && r.failed[0].nextAttemptDate != null
             r.response != null
             r.notDue.handedOff === 0 && r.notDue.captured === 0
             r.retried.handedOff === 1
-            r.after.length === 1 && r.after[0].statusEnumId === "MlcHandedOff" && Number(r.after[0].attemptCount) === 2
+            r.after.length === 1 && r.after[0].statusId === "MlcHandedOff" && Number(r.after[0].attemptCount) === 2
             r.intakes.length === 1 && r.intakes[0].teamPartyId === ids.east
             r.byReader.refusal.includes("PERMISSION_DENIED")
             r.noReason.refusal.includes("REASON_REQUIRED")
@@ -535,9 +535,7 @@ feature("an event's attended rule hands each attendance to Sales once; a reader 
         r.made.refusal == "" && r.made.created
         r.twice.refusal.includes("RULE_EXISTS")
         r.firstRun.captured == 1 && r.secondRun.captured == 0
-        r.captures.length == 1 &&
-            r.captures[0].statusEnumId == "MlcHandedOff" &&
-            r.captures[0].sourceKindEnumId == "MlcsAttendance"
+        r.captures.length == 1 && r.captures[0].statusId == "MlcHandedOff" && r.captures[0].sourceKindEnumId == "MlcsAttendance"
         r.intakes.length == 1 && r.intakes[0].submittedEmail == leadEmail("Rosa") && r.intakes[0].submittedName == "Rosa Visitor"
         r.intakes[0].teamPartyId == ids.east &&
             r.intakes[0].marketingCampaignId == ids.campaign &&

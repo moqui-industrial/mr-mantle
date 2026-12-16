@@ -768,7 +768,7 @@ feature("the access token is cached; a 401 gets a new token and is sent once mor
             call("update#" + TOKEN_ROW, {
                 accessTokenKey: row.accessTokenKey,
                 accessToken: "spec-access-stale",
-                expiresAt: Number(ec.user.nowTimestamp) - 1000
+                expireDate: new Date(Number(ec.user.nowTimestamp) - 1000)
             })
         tokensSent.push("spec-access-stale")
         accessToken()

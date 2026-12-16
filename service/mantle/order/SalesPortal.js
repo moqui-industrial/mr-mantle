@@ -103,7 +103,7 @@ function refused(error) {
 // The organization the Sales app of a published site serves (the sales mount's target, an internal organization).
 function served(siteId) {
     const site = siteId && one("mantle.public.PublicSite", {siteId})
-    if (!site || site.state !== "published") unavailable()
+    if (!site || site.statusId !== "PsiPublished") unavailable()
     const mount = apps().mount(siteId, "sales")
     if (!mount?.targetId || !one("mantle.party.PartyRole", {partyId: mount.targetId, roleTypeId: "OrgInternal"})) unavailable()
     return mount.targetId

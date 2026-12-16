@@ -281,7 +281,7 @@ function approvedInputs(group, timePeriodId) {
     return Array.from(
         find(INPUT)
             .condition({payrollGroupId: group.payrollGroupId, timePeriodId, statusId: "PinApproved"})
-            .orderBy(["partyRelationshipId", "inputDate", "payrollInputId"])
+            .orderBy(["partyRelationshipId", "inputDay", "payrollInputId"])
             .limit(listCap + 1)
             .list()
     )
@@ -315,7 +315,7 @@ function previewExport(userScope, p) {
                 ? components[input.payrollComponentId]?.componentCode || input.payrollComponentId
                 : input.inputName || inputTypeTexts[input.inputTypeEnumId] || input.inputTypeEnumId,
             sourceKey: input.entitlementKey || input.payrollInputId,
-            payDate: input.inputDate,
+            payDay: input.inputDay,
             quantity: input.quantity ?? null,
             amount: input.amount ?? null,
             currencyUomId: input.currencyUomId || null,
@@ -382,21 +382,21 @@ function paidFrom(partyRelationshipId) {
     let first = null
     for (const slip of rows(SLIP, {partyRelationshipId}).filter(found => factStatuses.includes(found.statusId))) {
         const period = slip.timePeriodId ? one(PERIOD, {timePeriodId: slip.timePeriodId}) : null
-        const days = [calendarDateText(slip.payDate), period ? calendarDateText(period.fromDate) : ""].filter(Boolean)
+        const days = [calendarDateText(slip.payDay), period ? calendarDateText(period.fromDate) : ""].filter(Boolean)
         for (const day of days) if (!first || day < first) first = day
     }
     return first
 }
 // Verify the original employee and employer again before reconciling or recording historical pay.
 function checkedHistoryState(batch, row) {
-    const current = historyEmployment(row.partyId, batch.organizationPartyId, calendarDateText(row.payDate))
+    const current = historyEmployment(row.partyId, batch.organizationPartyId, calendarDateText(row.payDay))
     if (current.employment?.partyRelationshipId !== row.partyRelationshipId)
         return {outcome: "refused", reasonCode: "EMPLOYMENT_CHANGED", message: "The employment changed. Preview the file again."}
     return historyState(row, batch.sourceSystem)
 }
 // A period already paid here cannot also count towards prior pay.
 function historyState(row, sourceSystem) {
-    const day = calendarDateText(row.payDate)
+    const day = calendarDateText(row.payDay)
     const from = paidFrom(row.partyRelationshipId)
     if (from && day >= from)
         return {
@@ -462,7 +462,7 @@ function previewHistory(userScope, p) {
             const net = amountOf(cell("net"))
             const currencyUomId = cell("currency") || defaultCurrency
             Object.assign(row, {
-                payDate: day,
+                payDay: day,
                 grossAmount: gross,
                 netAmount: net,
                 currencyUomId: currencyUomId || null
@@ -492,7 +492,7 @@ function previewHistory(userScope, p) {
                     if (!previous) {
                         seen.set(key, row)
                         Object.assign(row, historyState(row, sourceSystem))
-                    } else if (previous.payDate === day && previous.currencyUomId === currencyUomId &&
+                    } else if (previous.payDay === day && previous.currencyUomId === currencyUomId &&
                         decimalOf(previous.grossAmount).eq(gross) && decimalOf(previous.netAmount).eq(net)) {
                         Object.assign(row, {outcome: "duplicate", message: "Repeated in the file"})
                     } else {
@@ -519,7 +519,7 @@ function previewHistory(userScope, p) {
             {
                 exchangeKindEnumId: "PxkHistory",
                 organizationPartyId,
-                cutoverDate: cutover,
+                cutoverDay: cutover,
                 currencyUomId: defaultCurrency,
                 sourceSystem,
                 fileName: fileName || "payroll-history.csv",
@@ -580,7 +580,7 @@ function previewResults(userScope, p) {
     })
     const organizationPartyId = group.organizationPartyId
     const resolve = workerOf(workerIdKind, organizationPartyId)
-    const payMs = ms(dayNoon(period.payDate))
+    const payMs = ms(dayNoon(period.payDay))
     const components = new Map(rows(COMPONENT, {organizationPartyId}).map(row => [text(row.componentCode).toLowerCase(), row]))
     // the group's members of the period, by person
     const zone = inputs().zoneOf(group)
@@ -860,10 +860,10 @@ function reconciled(batch, write) {
         // each employee's history a year (year to date as the history holds it)
         const byYear = {}
         for (const row of ready) {
-            const key = row.partyRelationshipId + "|" + calendarDateText(row.payDate).slice(0, 4)
+            const key = row.partyRelationshipId + "|" + calendarDateText(row.payDay).slice(0, 4)
             const entry = (byYear[key] ||= {
                 partyId: row.partyId,
-                year: calendarDateText(row.payDate).slice(0, 4),
+                year: calendarDateText(row.payDay).slice(0, 4),
                 gross: zero(),
                 net: zero(),
                 count: 0
@@ -939,7 +939,7 @@ function reconciled(batch, write) {
     const revision = revisionOf({
         rows: list.map(row => row.rowSeqId + ":" + row.outcome + ":" + (row.reasonCode || "")),
         ...(batch.exchangeKindEnumId === "PxkHistory" && list.some(row => row.externalRecordId)
-            ? {sourceSystem: batch.sourceSystem, payments: list.map(row => [row.partyRelationshipId, calendarDateText(row.payDate), row.externalRecordId])}
+            ? {sourceSystem: batch.sourceSystem, payments: list.map(row => [row.partyRelationshipId, calendarDateText(row.payDay), row.externalRecordId])}
             : {}),
         totals: summary.totals.map(total => total.what + "=" + total.value),
         expected: [batch.expectedCount, batch.expectedGross, batch.expectedNet].map(value => (value == null ? "" : String(value)))
@@ -1084,7 +1084,7 @@ function executeHistory(batch) {
                 sourceSystem: batch.sourceSystem,
                 externalRecordId: row.externalRecordId || null,
                 partyRelationshipId: row.partyRelationshipId,
-                payDate: calendarDateText(row.payDate),
+                payDate: calendarDateText(row.payDay),
                 internalPayroll: "N",
                 payAmount: row.grossAmount,
                 netPayAmount: row.netAmount,
@@ -1128,7 +1128,7 @@ function executeResults(batch) {
                 payrollGroupId: group.payrollGroupId,
                 timePeriodId: period.timePeriodId,
                 currencyUomId: group.currencyUomId,
-                payDate: period.payDate,
+                payDay: period.payDay,
                 runKindEnumId: "PrkRegular",
                 statusId: "PrnReview",
                 activeRunKey,
@@ -1144,7 +1144,7 @@ function executeResults(batch) {
         for (const userId of new Set(batchPreparers)) approvals().contribute(RUN, payrollRunId, {userId})
     })
     const run = one(RUN, {payrollRunId})
-    const payMs = ms(dayNoon(period.payDate))
+    const payMs = ms(dayNoon(period.payDay))
     const byEmployment = {}
     for (const row of rows(ROW, {payrollExchangeBatchId: batch.payrollExchangeBatchId, outcome: "ready"}))
         (byEmployment[row.partyRelationshipId] ||= []).push(row)
@@ -1276,10 +1276,10 @@ function batchRow(batch, groups, organizations, users) {
         timePeriodId: batch.timePeriodId || null,
         periodText: batch.timePeriodId
             ? periodText(batch.timePeriodId)
-            : batch.cutoverDate
-              ? "Before " + calendarDateText(batch.cutoverDate)
+            : batch.cutoverDay
+              ? "Before " + calendarDateText(batch.cutoverDay)
               : "",
-        cutoverDateText: batch.cutoverDate ? calendarDateText(batch.cutoverDate) : "",
+        cutoverDateText: batch.cutoverDay ? calendarDateText(batch.cutoverDay) : "",
         currencyUomId: batch.currencyUomId || null,
         sourceSystem: batch.sourceSystem || "",
         fileName: batch.fileName || "",
@@ -1336,7 +1336,7 @@ function getBatch(p) {
             workerText: found.workerText || "",
             personName: found.partyId ? names[found.partyId] || "" : "",
             componentText: found.componentText || found.externalRecordId || "",
-            payDateText: found.payDate ? calendarDateText(found.payDate) : "",
+            payDateText: found.payDay ? calendarDateText(found.payDay) : "",
             amountText:
                 batch.exchangeKindEnumId === "PxkHistory"
                     ? [moneyText(found.grossAmount, found.currencyUomId), moneyText(found.netAmount, found.currencyUomId)]
@@ -1517,7 +1517,7 @@ function exportInputs(p) {
         found = rowsIn(INPUT, "payrollInputId", ids).sort(
             (a, b) =>
                 String(a.partyRelationshipId).localeCompare(String(b.partyRelationshipId)) ||
-                String(calendarDateText(a.inputDate)).localeCompare(String(calendarDateText(b.inputDate))) ||
+                String(calendarDateText(a.inputDay)).localeCompare(String(calendarDateText(b.inputDay))) ||
                 String(a.payrollInputId).localeCompare(String(b.payrollInputId))
         )
     } else found = approvedInputs(group, timePeriodId)
@@ -1542,7 +1542,7 @@ function exportInputs(p) {
             inputKind: inputTypeTexts[input.inputTypeEnumId] || input.inputTypeEnumId,
             component: input.payrollComponentId ? components[input.payrollComponentId]?.componentCode || "" : "",
             inputName: input.inputName || "",
-            date: calendarDateText(input.inputDate),
+            date: calendarDateText(input.inputDay),
             quantity: input.quantity == null ? "" : String(input.quantity),
             unit: input.quantityUomId || "",
             amount: plainAmount(input.amount),

@@ -152,7 +152,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="gatewayCimId" type="text-short" ai-opt-out="true" enable-audit-log="update"/>
         <field name="trustLevelEnumId" type="id"/>
         <field name="validateMessage" type="text-medium"/>
-        <field name="paymentFraudEvidenceId" type="id"><description>Refer to evidence here if trustLevelEnumId is gray listed or black listed</description></field>
+        <field name="paymentFraudEvidenceId" type="id"><description>The evidence a gray or black trust level was set on: an id kept as text, since PaymentFraudEvidence is retired (Data-Model-Review R2)</description></field>
         <field name="replacesContactMechId" type="id"><description>For update by copy-on-write this is the ID of the ContactMech it replaces</description></field>
 
         <relationship type="one" title="ContactMechType" related="moqui.basic.Enumeration" short-alias="type">
@@ -160,7 +160,6 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.basic.DataSource"/>
         <relationship type="one" title="ContactPaymentTrustLevel" related="moqui.basic.Enumeration" short-alias="trustLevel">
             <key-map field-name="trustLevelEnumId"/></relationship>
-        <relationship type="one" related="mantle.account.payment.PaymentFraudEvidence" short-alias="fraudEvidence" mutable="true"/>
 
         <relationship type="one-nofk" title="Replaces" related="mantle.party.contact.ContactMech" short-alias="replacesContactMech">
             <key-map field-name="replacesContactMechId"/></relationship>

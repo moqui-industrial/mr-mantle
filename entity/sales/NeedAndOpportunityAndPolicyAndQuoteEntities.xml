@@ -17,6 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.sales.need -->
     <!-- ========================================================= -->
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group C): nothing writes a row. Keep the Java table in the source snapshot.
     <entity entity-name="PartyNeed" package="mantle.sales.need">
         <field name="partyNeedId" type="id" is-pk="true"/>
         <field name="needTypeEnumId" type="id"/>
@@ -37,6 +38,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.category.ProductCategory"/>
         <relationship type="one" related="moqui.server.Visit"/>
     </entity>
+    -->
 
     <!-- ========================================================= -->
     <!--  - mantle.sales.opportunity -->
@@ -148,7 +150,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- impl-sales P2 (design-sales §9 Stages): a pipeline scopes its stages. organizationPartyId empty is the instance's
         shared pipeline, offered to every organization (the seeded default, data/15-seed-initial/MarketingAndSales.xml), changed only by a reader of
-        every organization; defaultFlag Y is its organization's default (one in effect at a time). An optional team narrows it
+        every organization; isDefault Y is its organization's default (one in effect at a time). An optional team narrows it
         to that team's opportunities. Dated: a pipeline is ended, never deleted (OpportunityServices store#Pipeline). -->
     <entity entity-name="SalesPipeline" package="mantle.sales.opportunity">
         <field name="salesPipelineId" type="id" is-pk="true"/>
@@ -156,7 +158,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="pipelineName" type="text-medium"/>
         <field name="description" type="text-long"/>
         <field name="teamPartyId" type="id"/>
-        <field name="defaultFlag" type="text-indicator"/>
+        <field name="isDefault" type="text-indicator"/>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
         <relationship type="one" title="Organization" related="mantle.party.Party">
@@ -173,7 +175,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- impl-sales P2: the pipeline the stage belongs to, whether the board folds its column, and its effective interval: a
             stage in use is retired (thruDate) with its open deals moved to another stage, never deleted (store#Stage) -->
         <field name="salesPipelineId" type="id"/>
-        <field name="foldFlag" type="text-indicator"/>
+        <field name="folded" type="text-indicator"/>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
         <relationship type="one" related="mantle.sales.opportunity.SalesPipeline"/>

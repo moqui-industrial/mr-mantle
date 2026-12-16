@@ -1,6 +1,7 @@
 // Definitions and assignments are scoped to the same organization, including the
 // first assignment and the conditions of a saved reply or routing rule.
-const {find, one, call, denied, access} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, one, call, denied, access} = lib
 const scope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const TYPE = "mantle.record.RecordTagDefinition"
 const TAG = "mantle.record.RecordTag"
@@ -98,13 +99,20 @@ function guard(row, original, operation) {
     if (keys.length !== 1) unknown()
     const key = {[keys[0]]: recordId}
     const parent = find(recordEntityName, key).forNoKeyUpdate(true).one()
+    // tagging is a change of the record, so a user tags only a record its registration's edit rule lets them change
+    // (RecordLinkType editService: a request's is SupportCaseServices check#CaseEditable); a type with none is refused
+    if (ec.user.userId) {
+        const editable =
+            !!registration.editService &&
+            !!parent &&
+            ec.service.sync().name(registration.editService).parameters({recordEntityName, recordId}).disableAuthz().call()
+                ?.canChange
+        if (ec.message.hasError()) throw lib.errorsError()
+        if (!editable) denied("TAG_EDIT_DENIED", "This record's tags are changed by those who may change it")
+    }
     const owner = parent?.[registration.organizationField || "organizationPartyId"]
     if (!definition(owner, recordTagDefinitionId) || (row.organizationPartyId && row.organizationPartyId !== owner)) unknown()
     if (ec.user.userId && !owned(owner)) unknown()
-    if (ec.user.userId && recordEntityName === REQUEST)
-        ec.resource
-            .script("component://mr-mantle/service/mantle/request/SupportCases.js")
-            .execute("checkChange", {requestId: recordId})
     if (ec.user.userId && !original) {
         if (row.userId && row.userId !== ec.user.userId) denied("TAG_AUTHOR", "A tag records its actual author")
         row.userId = ec.user.userId

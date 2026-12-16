@@ -28,7 +28,7 @@
 //
 // Conversion turns make suggestions into draft runs through mantle.work.ProductionServices.create#ProductionOrder (never a
 // release), each suggestion on its own: the requirement locked, its covered quantity read, the run created with the method
-// as of the plan date (or the date given), then RequirementSupply and WorkRequirementFulfillment WrfDelivers. A second
+// as of the plan date (or the date given), then the RequirementSupply link to the run. A second
 // conversion of a covered requirement answers its existing run. A stale run (superseded, or older than the policy's
 // freshness limit) is refused. A buy suggestion (impl-purchasing P14a) is converted by a buyer into a line of a draft
 // purchase order of its supplier for its facility (convertBuy: one order per supplier and facility in the call, never placed
@@ -102,6 +102,7 @@ const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.d
 const facilityName = facility => (facility ? facility.facilityName || facility.facilityId : "")
 const productionPolicy = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionPolicy.js")
 const methodPolicy = () => ec.resource.script("component://mr-mantle/service/mantle/product/MethodPolicy.js")
+const boms = () => ec.resource.script("component://mr-mantle/service/mantle/product/Boms.js")
 const routings = () => ec.resource.script("component://mr-mantle/service/mantle/work/Routings.js")
 const workCalendar = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionCalendar.js")
 const routes = () => ec.resource.script("component://mr-mantle/service/mantle/product/SupplyPlanningRoutes.js")
@@ -111,8 +112,11 @@ function requireAny(permissions) {
     if (!ec.user.userId) denied("PERMISSION_DENIED", "A signed-in user is required")
     if (!permissions.some(access.has)) denied("PERMISSION_DENIED", permissions.join(" or ") + " is required")
 }
-// The organization's warehouses and plants that are under no other of them.
-const planned = facility => ["FcTpWarehouse", "FcTpPlant"].includes(facility.facilityTypeEnumId)
+// A facility closed by now (its closedDate reached) is planned no more: not as a top warehouse or plant, a line under one, or
+// a facility a schedule names or a run is given.
+const open = facility => !facility.closedDate || ms(facility.closedDate) > ms(ec.user.nowTimestamp)
+// The organization's open warehouses and plants that are under no other open one.
+const planned = facility => ["FcTpWarehouse", "FcTpPlant"].includes(facility.facilityTypeEnumId) && open(facility)
 function topFacilities(organizationPartyId) {
     return rows(FACILITY, {ownerPartyId: organizationPartyId})
         .filter(planned)
@@ -136,7 +140,7 @@ const inOrder = (a, b) => String(a).localeCompare(String(b))
 function nodesOf(facilityIds, namedElsewhere) {
     const nodes = facilityIds
         .map(facilityId => one(FACILITY, {facilityId}))
-        .filter(Boolean)
+        .filter(facility => facility && open(facility))
         .map(facility => {
             const without = []
             const ids = facilityTree(facility, id => {
@@ -250,6 +254,7 @@ function facilityTree(facility, leaveOut) {
         const children = Array.from(
             find(FACILITY, {ownerPartyId: facility.ownerPartyId}).condition("parentFacilityId", "in", level).list()
         )
+            .filter(open)
             .map(row => row.facilityId)
             .filter(id => !ids.includes(id) && !leaveOut(id))
         ids.push(...children)
@@ -616,23 +621,20 @@ function structureOf(ctx, productId) {
     }
     if (!bom) return structure
     structure.bom = bom
-    // get#BomExplosion needs a method read (METHOD_VIEW, MethodPolicy.js); a runner without it gets this product named, not
-    // a failed run: the explosion's refusal would leave its error in the run's transaction (impl-purchasing F-P14a-2)
-    if (ctx.methodRead == null) ctx.methodRead = !!methodPolicy().capabilities().read
-    if (!ctx.methodRead) {
-        structure.error = {
-            code: "METHOD_INVALID",
-            message: "Reading the BOM of " + productId + " needs method view (METHOD_VIEW)"
-        }
-        return structure
-    }
+    // the plan reads the released methods it nets as its own (Boms.js planningExplosion), whatever the runner's method
+    // permissions: a run by a user without METHOD_VIEW plans what is made, its own plan's and those it nets again, as any run
+    // does (it named each made product an exception before, impl-purchasing F-P14a-2, which turned another plan's make
+    // suggestions into exceptions until that plan ran)
     try {
-        const exploded = call("mantle.product.BomServices.get#BomExplosion", {
-            productBomId: bom.productBomId,
-            asOfDate: ctx.planDate,
-            quantity: 1,
-            quantityUomId: structure.stockUomId || null
-        })
+        const exploded = boms().planningExplosion(
+            {
+                productBomId: bom.productBomId,
+                asOfDate: ctx.planDate,
+                quantity: 1,
+                quantityUomId: structure.stockUomId || null
+            },
+            ctx.organizationPartyId
+        )
         const findings = Array.from(exploded.findings || [])
         if (findings.length) {
             const cycle = findings.some(row => String(row.message).includes("cycle"))
@@ -666,7 +668,7 @@ function leadDaysOf(ctx, structure, quantity) {
     const prepare = structure.prepareDays || zero()
     if (ctx.policy.leadTimeBasisEnumId === "PltRouting" && structure.routingWorkEffortId) {
         try {
-            const released = routings().released(structure.routingWorkEffortId, ctx.planDate)
+            const released = routings().plannedRouting(structure.routingWorkEffortId, ctx.planDate, ctx.organizationPartyId)
             if (!ctx.calendar) ctx.calendar = {time: workCalendar(), context: workCalendar().forCall(), dayHours: new Map()}
             const dayHoursOf = facilityId => {
                 if (!facilityId) return 24
@@ -779,7 +781,8 @@ function runPlan(p) {
     }
     const done = productScope.length ? recalculate(organizationPartyId, all, productScope, planDate, options) : null
     const nodes = done ? done.unplanned : all
-    if (!nodes.length) return done.result
+    // nothing open to plan (every facility closed) answers no run
+    if (!nodes.length) return done?.result || {planningRunId: null, suggestionCount: 0, exceptionCount: 0, findings: []}
     const setKey = nodes.length === all.length ? scope.setKey : nodes.map(node => node.facilityId).join(",")
     const policy = policyFor(organizationPartyId, facilityIds, planDate)
     const horizonDays = Number(p.horizonDays ?? schedule?.row.horizonDays ?? policy.planningHorizonDays ?? 90)
@@ -1022,8 +1025,6 @@ function netAgain(run, nodes, planDate, schedules, reusable) {
     const ctx = contextFor(run, nodes, planDate)
     netNodes(ctx, planningRunId, nodes, listOf(run.productScope), reusable)
     refreshRun(run, ctx)
-    // a runner without a method read leaves what is made as an exception: its own schedule plans it again now
-    if (ctx.methodRead === false) runNow(schedules, nodes.map(node => node.facilityId))
 }
 // The levels of the products given and their components, as far as the limit.
 function levelsOf(ctx, productIds) {
@@ -2034,12 +2035,6 @@ function convertOne(p) {
             operationKey: p.operationKey,
             fromDate: ec.user.nowTimestamp,
             createdByUserId: ec.user.userId
-        })
-    if (!one("mantle.request.requirement.WorkRequirementFulfillment", {requirementId: requirement.requirementId, workEffortId}))
-        call("create#mantle.request.requirement.WorkRequirementFulfillment", {
-            requirementId: requirement.requirementId,
-            workEffortId,
-            fulfillmentTypeEnumId: "WrfDelivers"
         })
     // the requirement accepted, and ordered once it is covered
     if (["RqmtStProposed", "RqmtStCreated"].includes(requirement.statusId))

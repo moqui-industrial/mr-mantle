@@ -629,3 +629,83 @@ feature("children are read by the organizations of their parent, and what one bo
         moved.before === orgA && moved.after === orgB && moved.due === orgB && moved.refused.includes("ORGANIZATION_DENIED")
     }
 })
+
+feature("a bill moved to another buyer takes its ended match to the new book and is refused while a match is applied", {
+    when() {
+        const A = "mantle.account.invoice."
+        return system(() => {
+            const supplier = prefix + "_MATCH_SUPPLIER"
+            make("mantle.party.Party", {partyId: supplier, partyTypeEnumId: "PtyOrganization"})
+            const bill = (invoiceId, statusId) => {
+                make(A + "Invoice", {invoiceId, invoiceTypeEnumId: "InvoiceSales", statusId: "InvoiceIncoming", fromPartyId: supplier,
+                    toPartyId: orgA, currencyUomId: "USD"})
+                make(A + "InvoiceMatch", {invoiceMatchId: invoiceId, invoiceId, organizationPartyId: orgA, statusId})
+                make(A + "InvoiceMatchLine", {invoiceMatchId: invoiceId, invoiceMatchLineSeqId: "01", invoiceId})
+            }
+            const move = (invoiceId, toPartyId = orgB) => {
+                const {lastUpdatedStamp} = ec.entity.find(A + "Invoice").condition("invoiceId", invoiceId).one()
+                try {
+                    call("update#" + A + "Invoice", {invoiceId, toPartyId, lastUpdatedStamp})
+                    return ""
+                } catch (error) {
+                    ec.message.clearErrors()
+                    return String(error.message)
+                }
+            }
+            const books = invoiceId => [
+                ec.entity.find(A + "InvoiceMatch").condition("invoiceMatchId", invoiceId).useCache(false).one().organizationPartyId,
+                ...Array.from(ec.entity.find(A + "InvoiceMatchLine").condition("invoiceMatchId", invoiceId).useCache(false).list())
+                    .map(row => row.organizationPartyId)
+            ].join()
+            const ended = prefix + "_MATCH_ENDED", applied = prefix + "_MATCH_APPLIED"
+            bill(ended, "ImUnapplied")
+            bill(applied, "ImApplied")
+            // to a buyer that is no organization of ours, the bill has no payable book for its match to follow
+            const outside = prefix + "_MATCH_OUTSIDE", stranger = prefix + "_MATCH_STRANGER"
+            make("mantle.party.Party", {partyId: stranger, partyTypeEnumId: "PtyOrganization"})
+            bill(outside, "ImUnapplied")
+            return {endedMove: move(ended), endedBooks: books(ended), appliedMove: move(applied), appliedBooks: books(applied),
+                outsideMove: move(outside, stranger), outsideBooks: books(outside),
+                appliedBuyer: ec.entity.find(A + "Invoice").condition("invoiceId", applied).useCache(false).one().toPartyId}
+        })
+    },
+    then({endedMove, endedBooks, appliedMove, appliedBooks, appliedBuyer, outsideMove, outsideBooks}) {
+        outsideMove.includes("MATCH_ORGANIZATION_UNKNOWN") && outsideBooks == [orgA, orgA].join()
+        endedMove == "" && endedBooks == [orgB, orgB].join()
+        appliedMove.includes("MATCH_APPLIED")
+        appliedBooks == [orgA, orgA].join() && appliedBuyer == orgA
+    }
+})
+
+// The host's protected read finds the relying record under the caller's authorization (crates/moqui-core/src/script/host/
+// protected.rs): a user whose organization filter hides organization A's invoice reads none of its evidence, whatever the
+// script names; its organization's user does, and so does code that disabled authorization.
+feature("a protected use of one organization's invoice is read by its users and by system code, never through another's filter", {
+    when() {
+        const invoiceId = prefix + "_EVIDENCE_A"
+        const action = {recordEntityName: "mantle.account.invoice.Invoice", recordId: invoiceId, purpose: "invoice-pdf", audience: "internal"}
+        const kept = system(() => {
+            make("mantle.account.invoice.Invoice", {invoiceId, fromPartyId: orgA, toPartyId: prefix + "_EXTERNAL",
+                statusId: "InvoiceInProcess", currencyUomId: "USD"})
+            return ec.resource.protectContent(new Uint8Array([5, 4, 3]), action)
+        })
+        const readAs = () => {
+            try {
+                return Array.from(ec.resource.readProtectedContent(kept.contentUseId, action)).join()
+            } catch (error) {
+                ec.message.clearErrors()
+                return String(error.message)
+            }
+        }
+        return {
+            own: found(users.one, null, readAs),
+            other: found(users.other, null, readAs),
+            system: system(readAs)
+        }
+    },
+    then({own, other, system}) {
+        own == "5,4,3"
+        other.includes("Access denied to protected content")
+        system == "5,4,3"
+    }
+})

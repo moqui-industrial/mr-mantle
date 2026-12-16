@@ -152,14 +152,14 @@ spec({
             make("mantle.public.PublicSite", {
                 siteId: site,
                 name: "Authoring site",
-                state: "disabled",
+                statusId: "PsiDisabled",
                 locale: "en",
                 generation: 1
             })
             make("mantle.public.PublicSiteApp", {
                 siteId: site,
                 appMountId: "shop",
-                app: "shop",
+                appCode: "shop",
                 pathPrefix: "/",
                 enabled: "Y",
                 targetId: storeA

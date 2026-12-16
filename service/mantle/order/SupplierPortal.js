@@ -133,7 +133,7 @@ function refused(error) {
 // The organization the Supplier app of a published site serves.
 function served(siteId) {
     const site = siteId && one("mantle.public.PublicSite", {siteId})
-    if (!site || site.state !== "published") unavailable()
+    if (!site || site.statusId !== "PsiPublished") unavailable()
     const mount = apps.mount(siteId, "supplier")
     if (!mount?.targetId) unavailable()
     return mount.targetId

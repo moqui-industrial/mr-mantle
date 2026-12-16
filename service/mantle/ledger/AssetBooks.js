@@ -220,7 +220,7 @@ function preview(p) {
         productStandardCostId: p.productStandardCostId,
         userId: ec.user.userId,
         createdDate: now,
-        expiresDate: new Date(ms(now) + 1800000).toISOString(),
+        expireDate: new Date(ms(now) + 1800000).toISOString(),
         requestJson: JSON.stringify(out.request),
         inputFingerprint: out.inputFingerprint,
         complete: out.complete ? "Y" : "N"
@@ -233,7 +233,7 @@ function getPreview(p) {
     scope(c)
     if (c.userId !== ec.user.userId) throw new Error("Review your own revaluation")
     const out = calculate(JSON.parse(c.requestJson)),
-        stale = out.inputFingerprint !== c.inputFingerprint || ms(c.expiresDate) < ms(ec.user.nowTimestamp)
+        stale = out.inputFingerprint !== c.inputFingerprint || ms(c.expireDate) < ms(ec.user.nowTimestamp)
     return Object.assign(out, {
         previewId: c.previewId,
         inputFingerprint: c.inputFingerprint,

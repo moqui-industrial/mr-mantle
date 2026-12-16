@@ -210,8 +210,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" title="Template" related="moqui.screen.form.DbForm" short-alias="template">
             <key-map field-name="templateFormId" related="formId"/></relationship>
         <relationship type="one-nofk" related="moqui.screen.form.FormResponse" short-alias="templateResponse"/>
-        <relationship type="one-nofk" title="CaseWorkflow" related="moqui.basic.Enumeration" short-alias="workflow">
-            <key-map field-name="caseWorkflowId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="CaseWorkflow" related="moqui.basic.StatusFlow" short-alias="workflow">
+            <key-map field-name="caseWorkflowId" related="statusFlowId"/></relationship>
         <relationship type="one-nofk" title="Intake" related="mantle.request.RequestCategory" short-alias="intakeCategory">
             <key-map field-name="intakeCategoryId" related="requestCategoryId"/></relationship>
         <seed-data>
@@ -235,10 +235,11 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the privacy request (design §8, Admin Open 5): a case type offered only in a restricted Privacy queue -->
             <moqui.basic.Enumeration enumId="RqtPrivacy" description="Privacy" enumTypeId="RequestType"/>
 
-            <!-- the case workflows (CaseStatusMapping, CaseTransition); the default one's rows are seeded in
-                15-seed-initial/SupportCases.xml -->
-            <moqui.basic.EnumerationType description="Case Workflow" enumTypeId="CaseWorkflow"/>
-            <moqui.basic.Enumeration enumId="CwfDefault" description="Default case workflow" enumTypeId="CaseWorkflow"/>
+            <!-- the case workflows (Data-Model-Review M9): each a StatusFlow of the Request statuses, named by the case's
+                Request.statusFlowId; its labels (CaseStatusMapping) and its moves with their flags (CaseTransition) are its
+                extensions, and its StatusFlowTransition rows are the moves the engine allows (SupportCases.js syncFlow). The
+                default one's rows are seeded in 15-seed-initial/SupportCases.xml -->
+            <moqui.basic.StatusFlow statusFlowId="CwfDefault" statusTypeId="Request" description="Default case workflow"/>
             <!-- the status categories a mapping gives a status (design StatusCategories) -->
             <moqui.basic.EnumerationType description="Case Status Category" enumTypeId="CaseStatusCategory"/>
             <moqui.basic.Enumeration enumId="CscOpen" description="Open" sequenceNum="1" enumTypeId="CaseStatusCategory"/>
@@ -366,8 +367,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sequenceNum" type="number-integer"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <relationship type="one" title="CaseWorkflow" related="moqui.basic.Enumeration" short-alias="workflow">
-            <key-map field-name="caseWorkflowId" related="enumId"/></relationship>
+        <relationship type="one" title="CaseWorkflow" related="moqui.basic.StatusFlow" short-alias="workflow">
+            <key-map field-name="caseWorkflowId" related="statusFlowId"/></relationship>
         <relationship type="one" title="Request" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one" title="CaseStatusCategory" related="moqui.basic.Enumeration" short-alias="category">
             <key-map field-name="statusCategoryEnumId" related="enumId"/></relationship>
@@ -388,8 +389,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="notifyCustomer" type="text-indicator"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <relationship type="one" title="CaseWorkflow" related="moqui.basic.Enumeration" short-alias="workflow">
-            <key-map field-name="caseWorkflowId" related="enumId"/></relationship>
+        <relationship type="one" title="CaseWorkflow" related="moqui.basic.StatusFlow" short-alias="workflow">
+            <key-map field-name="caseWorkflowId" related="statusFlowId"/></relationship>
         <relationship type="one" title="From" related="moqui.basic.StatusItem" short-alias="fromStatus">
             <key-map field-name="statusId"/></relationship>
         <relationship type="one" title="To" related="moqui.basic.StatusItem" short-alias="toStatus">

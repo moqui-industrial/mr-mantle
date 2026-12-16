@@ -17,6 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.ledger.reconciliation -->
     <!-- ========================================================= -->
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group C): nothing writes a row; bank reconciliation is BankReconciliation. FinancialAccountTrans keeps glReconciliationId as text. Keep the Java table in the source snapshot.
     <entity entity-name="GlReconciliation" package="mantle.ledger.reconciliation" cache="never">
         <field name="glReconciliationId" type="id" is-pk="true"/>
         <field name="glReconciliationName" type="text-medium"/>
@@ -32,14 +33,16 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId"/></relationship>
         <relationship type="one" title="GlReconciliation" related="moqui.basic.StatusItem"/>
         <seed-data>
-            <!-- GlReconciliation Status -->
+            GlReconciliation Status
             <moqui.basic.StatusType statusTypeId="GlReconciliation" description="GL Reconciliation Status"/>
             <moqui.basic.StatusItem statusId="GLREC_CREATED" statusTypeId="GlReconciliation" sequenceNum="1" description="Created"/>
             <moqui.basic.StatusItem statusId="GLREC_RECONCILED" statusTypeId="GlReconciliation" sequenceNum="2" description="Reconciled"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="GLREC_CREATED" toStatusId="GLREC_RECONCILED" transitionName="Set Created to Reconciled"/>
         </seed-data>
     </entity>
+    -->
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group B): named nowhere but here. Keep the Java table in the source snapshot.
     <entity entity-name="GlReconciliationEntry" package="mantle.ledger.reconciliation" cache="never">
         <field name="glReconciliationId" type="id" is-pk="true"/>
         <field name="acctgTransId" type="id" is-pk="true"/>
@@ -50,6 +53,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.ledger.transaction.AcctgTransEntry">
             <key-map field-name="acctgTransId"/><key-map field-name="acctgTransEntrySeqId"/></relationship>
     </entity>
+    -->
 
     <entity entity-name="AccountingCloseRun" package="mantle.ledger.transaction" cache="never">
         <description>One close of an organization's fiscal period (CloseServices.close#Period): who closed it, why, the
@@ -201,7 +205,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="acctgTransId" type="id" enable-audit-log="true"/>
         <field name="userId" type="id" enable-audit-log="true"/>
         <field name="inputFingerprint" type="text-long" enable-audit-log="true"/>
-        <field name="expiresDate" type="date-time" enable-audit-log="true"/>
+        <field name="expireDate" type="date-time" enable-audit-log="true"/>
         <field name="glJournalId" type="id"/>
         <field name="requestJson" type="text-very-long"/>
         <field name="resultJson" type="text-very-long"/>

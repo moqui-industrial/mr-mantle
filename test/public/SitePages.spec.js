@@ -119,11 +119,11 @@ spec({
                 [ids.site, ids.store],
                 [ids.otherSite, ids.other]
             ]) {
-                make("mantle.public.PublicSite", {siteId, name: "Pages site " + siteId, state: "published", generation: 0})
+                make("mantle.public.PublicSite", {siteId, name: "Pages site " + siteId, statusId: "PsiPublished", generation: 0})
                 make("mantle.public.PublicSiteApp", {
                     siteId,
                     appMountId: "shop",
-                    app: "shop",
+                    appCode: "shop",
                     pathPrefix: "/",
                     enabled: "Y",
                     targetId: storeId
@@ -132,7 +132,7 @@ spec({
             make("mantle.public.PublicSiteApp", {
                 siteId: ids.site,
                 appMountId: "account",
-                app: "account",
+                appCode: "account",
                 pathPrefix: "/account",
                 enabled: "Y"
             })
@@ -190,7 +190,7 @@ feature("the Forum's guidelines page binds and reads by its role as before, and 
         const row = system(() =>
             ec.entity
                 .find("mantle.public.PublicSitePage")
-                .condition({siteId: ids.site, pageRole: "guidelines"})
+                .condition({siteId: ids.site, pageRoleEnumId: "PsprGuidelines"})
                 .disableAuthz()
                 .one()
         )
@@ -730,7 +730,7 @@ feature(
                     make("mantle.public.PublicSiteApp", {
                         siteId,
                         appMountId: "marketing",
-                        app: "marketing",
+                        appCode: "marketing",
                         pathPrefix: "/marketing",
                         enabled: "Y",
                         targetId: target

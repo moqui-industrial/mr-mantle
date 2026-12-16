@@ -143,7 +143,7 @@ function group(id, organizationPartyId, currencyUomId) {
         groupName: id,
         currencyUomId,
         timePeriodTypeId: "PayrollMonth",
-        firstPeriodFromDate: "2026-01-01",
+        firstPeriodFromDay: "2026-01-01",
         periodsPerYear: 12,
         payDateOffsetDays: 0,
         prorationEnumId: "PprCalendarDays",

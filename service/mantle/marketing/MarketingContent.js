@@ -179,7 +179,7 @@ function sitePagePublication(page) {
         publishedVersionName: live ? page.versionName : null,
         reviewText: "",
         restricted: false,
-        publicUrl: live && mount ? publicApps().pageUrl(page.siteId, mount.app, "/pages/" + page.routePath) : null,
+        publicUrl: live && mount ? publicApps().pageUrl(page.siteId, mount.appCode, "/pages/" + page.routePath) : null,
         publicText: live ? "Public on the site" : "Not public"
     }
 }
@@ -262,8 +262,8 @@ function sourceFields(userScope, campaign, kind, sourceId) {
         const page = one(SITE_PAGE, {sitePageId: id})
         const mount = page?.appMountId ? one(SITE_APP, {siteId: page.siteId, appMountId: page.appMountId}) : null
         let owner = null
-        if (mount?.app === "marketing") owner = mount.targetId
-        else if (mount?.app === "shop")
+        if (mount?.appCode === "marketing") owner = mount.targetId
+        else if (mount?.appCode === "shop")
             owner = one("mantle.product.store.ProductStore", {productStoreId: mount.targetId})?.organizationPartyId || null
         // another organization's page answers as a missing one
         if (!owner || owner !== campaign.organizationPartyId) unavailable("Page")
@@ -821,7 +821,7 @@ const pageKind = {
         if (query && lock) query = query.forUpdate(true)
         const page = query ? query.one() : null
         const mount = page?.appMountId ? one(SITE_APP, {siteId: page.siteId, appMountId: page.appMountId}) : null
-        if (!page || !mount || mount.app !== "marketing" || !mount.targetId) return null
+        if (!page || !mount || mount.appCode !== "marketing" || !mount.targetId) return null
         return {
             sitePageId: page.sitePageId,
             siteId: page.siteId,

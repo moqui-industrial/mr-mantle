@@ -33,7 +33,7 @@ function restUrl(siteId) {
 }
 /* Whether a site is published and mounts Smithy. */
 const serves = siteId =>
-    !!siteId && one(S + "PublicSite", {siteId})?.state === "published" && !!publicApps().mount(siteId, "smithy")
+    !!siteId && one(S + "PublicSite", {siteId})?.statusId === "PsiPublished" && !!publicApps().mount(siteId, "smithy")
 
 /* check#GitRestWrite: a repository Smithy keeps (a SmithyRepository row) is changed through Smithy's REST, with its
    roles, confirmed address, gate and conversation, never through the framework's: every write is refused there, with
@@ -100,7 +100,7 @@ function offeredSite(offer) {
         const host = one(S + "PublicSiteHost", {hostname})
         if (host && !publicApps().isPreviewHost(host) && serves(host.siteId)) return host.siteId
     }
-    const mounted = list(S + "PublicSiteApp", {app: "smithy", enabled: "Y"})
+    const mounted = list(S + "PublicSiteApp", {appCode: "smithy", enabled: "Y"})
         .map(row => row.siteId)
         .filter((siteId, index, all) => all.indexOf(siteId) === index && serves(siteId))
     return mounted.length === 1 ? mounted[0] : null

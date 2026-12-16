@@ -10,7 +10,7 @@ const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/f
 const {find, one, rows, call, denied, access, ms} = lib
 
 const PROFILE = "mantle.party.supplier.SupplierProfile"
-const financeFields = ["settlementTermId", "selfBillingIndicator"]
+const financeFields = ["settlementTermId", "isSelfBilling"]
 const buyingFields = [
     "currencyUomId",
     "incotermEnumId",
@@ -44,7 +44,7 @@ function buyingSupplier(partyId, organizationPartyId) {
 function validate(values) {
     if (values.settlementTermId && !one("mantle.account.invoice.SettlementTerm", {settlementTermId: values.settlementTermId}))
         denied("TERM_INVALID", "Choose an existing payment term")
-    if (values.selfBillingIndicator && !["Y", "N"].includes(values.selfBillingIndicator))
+    if (values.isSelfBilling && !["Y", "N"].includes(values.isSelfBilling))
         denied("SELF_BILLING_INVALID", "Self-billing is Y or N")
     if (values.currencyUomId && one("moqui.basic.Uom", {uomId: values.currencyUomId})?.uomTypeEnumId !== "UT_CURRENCY_MEASURE")
         denied("PROFILE_INVALID", "Choose a currency")
@@ -115,17 +115,17 @@ function store(p, decided = false) {
         denied("PERMISSION_DENIED", "PURCHASE_APPROVE authority is required")
     const values = {}
     for (const field of financeFields.concat(buyingFields)) values[field] = currentRow ? (currentRow[field] ?? null) : null
-    if (!currentRow) values.selfBillingIndicator = selfBillingDefault
+    if (!currentRow) values.isSelfBilling = selfBillingDefault
     for (const field of financeGiven.concat(buyingGiven)) values[field] = blank(p[field]) ? null : p[field]
-    values.selfBillingIndicator = values.selfBillingIndicator || "N"
+    values.isSelfBilling = values.isSelfBilling || "N"
     for (const field of dateFields) if (values[field] != null) values[field] = iso(ms(values[field]))
     if (values.purchaseBlockFromDate == null && values.purchaseBlockThruDate == null) values.purchaseBlockReason = null
     validate(values)
     const differs = financeFields
         .concat(buyingFields)
         .some(field =>
-            field === "selfBillingIndicator"
-                ? (currentRow?.selfBillingIndicator || "N") !== values.selfBillingIndicator
+            field === "isSelfBilling"
+                ? (currentRow?.isSelfBilling || "N") !== values.isSelfBilling
                 : !same(field, currentRow?.[field], values[field])
         )
     if (currentRow && !differs) return {supplierProfileId: currentRow.supplierProfileId, changed: false}

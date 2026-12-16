@@ -29,7 +29,7 @@ function clean() {
     wipe("mantle.request.support.CaseProfile", {requestId: ids.caseRequest})
     for (const requestId of [ids.caseRequest, ids.plainRequest]) wipe("mantle.request.Request", {requestId})
     wipe("mantle.request.support.CaseStatusMapping", {caseWorkflowId: ids.workflow})
-    wipe("moqui.basic.Enumeration", {enumId: ids.workflow})
+    wipe("moqui.basic.StatusFlow", {statusFlowId: ids.workflow})
     for (const row of localized) wipe("moqui.basic.LocalizedMessage", {original: row.original, locale: row.locale})
 }
 
@@ -91,7 +91,7 @@ spec({
             releasedDate: past
         })
         // a case on a workflow of its own, whose In progress the agents call "Being worked"
-        make("moqui.basic.Enumeration", {enumId: ids.workflow, enumTypeId: "CaseWorkflow", description: "Status labels spec"})
+        make("moqui.basic.StatusFlow", {statusFlowId: ids.workflow, statusTypeId: "Request", description: "Status labels spec"})
         make("mantle.request.support.CaseStatusMapping", {
             caseStatusMappingId: "STLBL_CSM",
             caseWorkflowId: ids.workflow,

@@ -24,8 +24,7 @@ const CHILDREN = [
     "order.OrderPromoCode",
     "order.OrderEmailMessage",
     "order.OrderSystemMessage",
-    "order.purchase.ServiceAcceptance",
-    "account.method.GiftCardFulfillment"
+    "order.purchase.ServiceAcceptance"
 ]
 const siblings = leadOrderId => rows(ORDER, {leadOrderId})
 const marker = "OrderScopeFromPart"

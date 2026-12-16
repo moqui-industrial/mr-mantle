@@ -390,14 +390,14 @@ function cycleLines(userScope, cycles) {
                     : organizationNames[row.organizationPartyId] || row.organizationPartyId,
                 reviewTemplateId: row.reviewTemplateId,
                 templateName: template?.templateName || row.reviewTemplateId || "",
-                periodFromDate: dayText(row.periodFromDate),
-                periodThruDate: dayText(row.periodThruDate),
-                periodText: dayText(row.periodFromDate) + " – " + dayText(row.periodThruDate),
-                selfDueDate: dayText(row.selfDueDate),
-                managerDueDate: dayText(row.managerDueDate),
+                periodFromDate: dayText(row.periodFromDay),
+                periodThruDate: dayText(row.periodThruDay),
+                periodText: dayText(row.periodFromDay) + " – " + dayText(row.periodThruDay),
+                selfDueDate: dayText(row.selfDueDay),
+                managerDueDate: dayText(row.managerDueDay),
                 dueText:
-                    (row.selfDueDate ? "Self " + dayText(row.selfDueDate) + " · " : "") +
-                    (row.managerDueDate ? "Reviewer " + dayText(row.managerDueDate) : ""),
+                    (row.selfDueDay ? "Self " + dayText(row.selfDueDay) + " · " : "") +
+                    (row.managerDueDay ? "Reviewer " + dayText(row.managerDueDay) : ""),
                 statusEnumId: row.statusEnumId,
                 statusText: cycleTexts[row.statusEnumId] || row.statusEnumId,
                 progressText:
@@ -448,7 +448,7 @@ function findCycles(p) {
         query = query.condition(
             ec.entity.conditionFactory.makeCondition("cycleName", "like", likeText(text(p.term))).ignoreCase()
         )
-    const cycles = Array.from(query.orderBy("-periodThruDate").orderBy("cycleName").limit(listCap).list())
+    const cycles = Array.from(query.orderBy("-periodThruDay").orderBy("cycleName").limit(listCap).list())
     return Object.assign(lib.pageList(cycleLines(userScope, cycles), p, "cycles"), extra)
 }
 function templatesOf(userScope, p) {
@@ -500,10 +500,10 @@ function storeCycle(p) {
     if (!template || template.organizationPartyId !== organizationPartyId || !isCurrent(template))
         denied("TEMPLATE_INVALID", "Choose a template of the employer that has not ended")
     const day = (name, fallback, what) => (given(p[name]) ? dayOf(p[name], what) : fallback ? dayText(fallback) : null)
-    const periodFromDate = day("periodFromDate", existing?.periodFromDate, "the period's start")
-    const periodThruDate = day("periodThruDate", existing?.periodThruDate, "the period's end")
-    const selfDueDate = day("selfDueDate", existing?.selfDueDate, "the self assessment's due date")
-    const managerDueDate = day("managerDueDate", existing?.managerDueDate, "the reviewer's due date")
+    const periodFromDate = day("periodFromDate", existing?.periodFromDay, "the period's start")
+    const periodThruDate = day("periodThruDate", existing?.periodThruDay, "the period's end")
+    const selfDueDate = day("selfDueDate", existing?.selfDueDay, "the self assessment's due date")
+    const managerDueDate = day("managerDueDate", existing?.managerDueDay, "the reviewer's due date")
     if (!periodFromDate || !periodThruDate || periodThruDate < periodFromDate)
         denied("DATES_INVALID", "The period starts on or before it ends")
     if (selfDueDate && managerDueDate && managerDueDate < selfDueDate)
@@ -513,10 +513,10 @@ function storeCycle(p) {
         departmentPartyId,
         cycleName,
         reviewTemplateId,
-        periodFromDate,
-        periodThruDate,
-        selfDueDate,
-        managerDueDate
+        periodFromDay: periodFromDate,
+        periodThruDay: periodThruDate,
+        selfDueDay: selfDueDate,
+        managerDueDay: managerDueDate
     }
     let reviewCycleId = id
     if (existing) call("update#" + CYCLE, Object.assign({reviewCycleId: id}, values))
@@ -681,7 +681,7 @@ function startReview(cycle, template, participant) {
             partyId: participant.partyId,
             statusEnumId: WAITING,
             statusEnumId_changeReason: "Cycle started",
-            dueDate: cycle.selfDueDate || null,
+            dueDay: cycle.selfDueDay || null,
             formId: template.selfFormId || null,
             requestedDate: now
         })
@@ -691,7 +691,7 @@ function startReview(cycle, template, participant) {
         partyId: participant.managerPartyId,
         statusEnumId: WAITING,
         statusEnumId_changeReason: "Cycle started",
-        dueDate: cycle.managerDueDate || null,
+        dueDay: cycle.managerDueDay || null,
         formId: template.managerFormId || null,
         requestedDate: now
     })
@@ -702,7 +702,7 @@ function startReview(cycle, template, participant) {
             performanceReviewId,
             "Your self assessment for " +
                 cycleName +
-                (cycle.selfDueDate ? " is due " + dayText(cycle.selfDueDate) : " waits for you")
+                (cycle.selfDueDay ? " is due " + dayText(cycle.selfDueDay) : " waits for you")
         )
     tell(
         [participant.managerPartyId],
@@ -710,7 +710,7 @@ function startReview(cycle, template, participant) {
         "A review for " +
             cycleName +
             " waits for your assessment" +
-            (cycle.managerDueDate ? ", by " + dayText(cycle.managerDueDate) : "")
+            (cycle.managerDueDay ? ", by " + dayText(cycle.managerDueDay) : "")
     )
     return performanceReviewId
 }
@@ -768,14 +768,14 @@ function reviewLines(userScope, reviews, todoMap = {}) {
         const cycle = cycles.get(review.reviewCycleId)
         const self = review.partyId === userScope.partyId
         const due = [selfStep, managerStep]
-            .filter(step => step?.statusEnumId === WAITING && step.dueDate)
-            .map(step => dayText(step.dueDate))
+            .filter(step => step?.statusEnumId === WAITING && step.dueDay)
+            .map(step => dayText(step.dueDay))
             .sort()[0]
         return {
             performanceReviewId: review.performanceReviewId,
             reviewCycleId: review.reviewCycleId,
             cycleName: cycle?.cycleName || review.reviewCycleId,
-            periodText: cycle ? dayText(cycle.periodFromDate) + " – " + dayText(cycle.periodThruDate) : "",
+            periodText: cycle ? dayText(cycle.periodFromDay) + " – " + dayText(cycle.periodThruDay) : "",
             partyId: review.partyId,
             personName: names[review.partyId] || review.partyId,
             organizationName: organizationNames[review.organizationPartyId] || review.organizationPartyId,
@@ -913,7 +913,7 @@ function stepLine(step, review, access, template, names, ratings, userScope) {
         assigneeName: step.partyId ? names[step.partyId] || step.partyId : "No reviewer yet",
         statusEnumId: step.statusEnumId,
         statusText: stepTexts[step.statusEnumId] || step.statusEnumId,
-        dueText: dayText(step.dueDate),
+        dueText: dayText(step.dueDay),
         submittedText: dateText(step.submittedDate),
         readable: reads,
         summary: reads ? step.summary || "" : null,
@@ -986,7 +986,7 @@ function getReview(p) {
             performanceReviewId: review.performanceReviewId,
             reviewCycleId: review.reviewCycleId,
             cycleName: cycle?.cycleName || review.reviewCycleId,
-            periodText: cycle ? dayText(cycle.periodFromDate) + " – " + dayText(cycle.periodThruDate) : "",
+            periodText: cycle ? dayText(cycle.periodFromDay) + " – " + dayText(cycle.periodThruDay) : "",
             partyId: review.partyId,
             personName: names[review.partyId] || review.partyId,
             organizationPartyId: review.organizationPartyId,
@@ -1220,7 +1220,7 @@ function requestFeedback({userScope, review, access, p}) {
         partyId,
         statusEnumId: WAITING,
         statusEnumId_changeReason: "Feedback asked for",
-        dueDate,
+        dueDay: dueDate,
         formId: template.feedbackFormId || null,
         requestedByPartyId: userScope.partyId,
         requestedDate: ec.user.nowTimestamp
@@ -1502,7 +1502,7 @@ function releaseHtml(review) {
         reviewNumber: review.performanceReviewId,
         personName: names[review.partyId] || review.partyId,
         cycleName: cycle?.cycleName || review.reviewCycleId,
-        periodText: cycle ? dayText(cycle.periodFromDate) + " – " + dayText(cycle.periodThruDate) : "",
+        periodText: cycle ? dayText(cycle.periodFromDay) + " – " + dayText(cycle.periodThruDay) : "",
         organizationName: people.organizationNames([review.organizationPartyId])[review.organizationPartyId] || "",
         reviewerName: review.managerPartyId ? names[review.managerPartyId] || "" : "",
         ratingText: review.ratingEnumId ? ratings[review.ratingEnumId] || "" : "",

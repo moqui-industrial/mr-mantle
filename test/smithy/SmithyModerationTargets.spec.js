@@ -39,7 +39,7 @@ const items = targetType =>
     Array.from(
         ec.entity
             .find("mantle.forum.ForumReviewItem")
-            .condition({siteId: SITE, targetType, targetId: targetType === "group" ? ids.groupId : ids.repositoryId})
+            .condition({siteId: SITE, targetTypeCode: targetType, targetId: targetType === "group" ? ids.groupId : ids.repositoryId})
             .disableAuthz()
             .list()
     )
@@ -88,7 +88,7 @@ feature("a report files one item in the queue of the scope above its target, and
             reason: "Spam",
             operationId: "smt-report-6"
         })
-        const secretItem = lib.row("mantle.forum.ForumReviewItem", {siteId: SITE, targetType: "group", targetId: ids.secretGroup})
+        const secretItem = lib.row("mantle.forum.ForumReviewItem", {siteId: SITE, targetTypeCode: "group", targetId: ids.secretGroup})
         const secretView = op("SMT_MOD", "getReview", {reviewId: secretItem.reviewId})
         const secretHide = (username, hidden) =>
             op(username, "hideSmithyTarget", {
@@ -209,7 +209,7 @@ feature(
                 decision: "rejected",
                 reason: "It is spam"
             })
-            const byStaff = !!repository().hiddenAt
+            const byStaff = !!repository().hiddenDate
             const ownerShows = hide("SMT_OWNER", "repository", false, "Please")
             const staffShows = hide("SMT_MOD", "repository", false, "Cleaned up")
             return {
@@ -227,12 +227,12 @@ feature(
                 log: Array.from(
                     ec.entity
                         .find("mantle.forum.ForumModerationAction")
-                        .condition({siteId: SITE, targetType: "repository", targetId: ids.repositoryId})
-                        .condition("action", "in", ["hide", "hide-staff", "unhide"])
-                        .orderBy("createdAt")
+                        .condition({siteId: SITE, targetTypeCode: "repository", targetId: ids.repositoryId})
+                        .condition("actionCode", "in", ["hide", "hide-staff", "unhide"])
+                        .orderBy("createdDate")
                         .disableAuthz()
                         .list()
-                ).map(action => action.action + " " + (action.contactListId === group().contactListId))
+                ).map(action => action.actionCode + " " + (action.contactListId === group().contactListId))
             }
         },
         then({before, maintainer, repositoryOwner, hidden, while_, shown, after, decided, byStaff, ownerShows, staffShows, log}) {

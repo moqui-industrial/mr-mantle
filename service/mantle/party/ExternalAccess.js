@@ -614,7 +614,7 @@ function invite(p) {
             )
         ]),
         inviterPartyId: ec.user.userAccount?.partyId,
-        expiresAt
+        expireDate: expiresAt
     })
     return {
         invitationId,

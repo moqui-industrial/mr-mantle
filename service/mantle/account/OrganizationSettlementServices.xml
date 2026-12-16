@@ -32,7 +32,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="inputFingerprint"/>
             <parameter name="status"><description>review, then complete</description></parameter>
             <parameter name="operationKey"/>
-            <parameter name="expiresDate" type="Timestamp"/>
+            <parameter name="expireDate" type="Timestamp"/>
             <parameter name="canApply" type="Boolean"/>
             <parameter name="organizationPartyId"/>
             <parameter name="otherOrganizationPartyId"/>
@@ -102,7 +102,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="inputFingerprint" from="retained.review.inputFingerprint"/>
             <set field="status" from="retained.review.status"/>
             <set field="operationKey" from="retained.review.operationKey"/>
-            <set field="expiresDate" from="retained.review.expiresDate"/>
+            <set field="expireDate" from="retained.review.expireDate"/>
             <set field="canApply" from="retained.review.canConfirm"/>
             <set field="results" from="retained.result"/>
             <set field="workflow" value="component://mr-mantle/service/mantle/account/PaymentWorkflow.js"/>

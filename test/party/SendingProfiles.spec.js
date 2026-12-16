@@ -83,7 +83,7 @@ function otherOrganizationStores() {
     make("mantle.public.PublicSiteApp", {
         siteId: prefix + "_SITE_A",
         appMountId: "billing",
-        app: "billing",
+        appCode: "billing",
         pathPrefix: "/billing",
         enabled: "Y",
         targetId: orgA

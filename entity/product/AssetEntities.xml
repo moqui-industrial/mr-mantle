@@ -60,7 +60,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productStandardCostId" type="id" enable-audit-log="true"/>
         <field name="userId" type="id" enable-audit-log="true"/>
         <field name="createdDate" type="date-time" enable-audit-log="true"/>
-        <field name="expiresDate" type="date-time" enable-audit-log="true"/>
+        <field name="expireDate" type="date-time" enable-audit-log="true"/>
         <field name="requestJson" type="text-very-long" enable-audit-log="true"/>
         <field name="inputFingerprint" type="text-long" enable-audit-log="true"/>
         <field name="complete" type="text-indicator" enable-audit-log="true"/>
@@ -612,6 +612,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
     -->
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group A): nothing writes or reads it. Keep the Java table in the source snapshot.
     <entity entity-name="AssetPaymentMethod" package="mantle.product.asset">
         <field name="assetId" type="id" is-pk="true"/>
         <field name="paymentMethodId" type="id" is-pk="true"/>
@@ -626,6 +627,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="ApmtSecuredLoan" description="Secured Loan" enumTypeId="AssetPaymentMethodType"/>
         </seed-data>
     </entity>
+    -->
 
     <entity entity-name="AssetPool" package="mantle.product.asset">
         <field name="assetPoolId" type="id" is-pk="true"/>

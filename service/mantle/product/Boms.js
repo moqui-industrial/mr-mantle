@@ -1,5 +1,6 @@
 // Dated Manufacturing BOMs. A released line is immutable except for its end; replacements retain lineage.
 const policy = () => ec.resource.script("component://mr-mantle/service/mantle/product/MethodPolicy.js")
+const entityLib = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const B = "mantle.product.bom.ProductBom",
     L = "mantle.product.bom.ProductBomItem",
     D = "mantle.work.method.MethodReleaseDecision",
@@ -311,9 +312,11 @@ function projected(bom, date) {
     }
     return result
 }
-function choose(productId, organizationPartyId, date, explicit) {
+// planningScope: the scope of a plan's own read (planningExplosion), which looks an explicit component BOM up itself, with its
+// organization and product checked, and never through getBom's method permissions
+function choose(productId, organizationPartyId, date, explicit, planningScope = null) {
     if (explicit) {
-        const g = getBom(explicit)
+        const g = planningScope ? planningBom(explicit, organizationPartyId, planningScope) : getBom(explicit)
         if (g.bom.organizationPartyId !== organizationPartyId || g.bom.productId !== productId)
             throw new Error("Component BOM does not match its product and organization")
         return headerAt(g.bom, date)
@@ -458,7 +461,7 @@ function release(p) {
             const source = one(L, {bomItemId: row.replacesBomItemId})
             if (!source || source.thruDate || ms(source.fromDate) >= ms(date))
                 throw new Error("Replacement source changed; review the latest released line")
-            call("update#" + L, {bomItemId: source.bomItemId, thruDate: iso(date), changeReason: why})
+            entityLib().endRow(L, {bomItemId: source.bomItemId}, iso(date), why)
             stamped.push({lineId: source.bomItemId, action: "end", previousFromDate: source.fromDate})
         }
         call("update#" + L, {
@@ -506,8 +509,8 @@ function applicable(row, features) {
             .every(f => features.has(f))
     )
 }
-function explode(p) {
-    const g = getBom(p.productBomId),
+function explode(p, bom = null) {
+    const g = bom || getBom(p.productBomId),
         date = p.asOfDate || ec.user.nowTimestamp,
         quantity = toDecimal(p.quantity ?? 1),
         out = [],
@@ -560,7 +563,13 @@ function explode(p) {
                     complete: true
                 })
                 if (row.roleEnumId === "BmirByproduct") continue
-                const child = choose(row.productId, g.bom.organizationPartyId, date, row.componentProductBomId)
+                const child = choose(
+                    row.productId,
+                    g.bom.organizationPartyId,
+                    date,
+                    row.componentProductBomId,
+                    g.planning ? g.scope : null
+                )
                 const boundary = planning && (!child || (child.header.isPhantom !== "Y" && !p.fullBlowThrough))
                 node.requiredForProduction = boundary
                 node.planningBoundary = !!child && boundary
@@ -627,6 +636,23 @@ function explode(p) {
         complete: findings.length === 0,
         buildableQuantity: findings.length ? null : buildableQuantity == null ? null : String(buildableQuantity)
     }
+}
+// The explosion a supply plan nets with (SupplyPlanning.js): the run is authorized for the organization (SUPPLY_PLAN_RUN in one
+// of the user's organizations) and reads the released methods it nets as the plan's own, whatever the runner's method
+// permissions, so a run by a user without METHOD_VIEW plans what is made as anyone's run does. A BOM of another
+// organization is refused, and the products are those the organization may use (its own and the shared masters).
+function planningExplosion(p, organizationPartyId) {
+    const scope = {systemAdmin: false, ownerPartyIds: ["_NA_", organizationPartyId], organizationPartyId}
+    return explode(Object.assign({}, p, {facilityId: null}), planningBom(p.productBomId, organizationPartyId, scope))
+}
+// A BOM as a plan reads it: of the organization, for a product the organization may use, never a pick kit.
+function planningBom(productBomId, organizationPartyId, scope) {
+    const row = productBomId && one(B, {productBomId})
+    if (!row || !organizationPartyId || row.organizationPartyId !== organizationPartyId) throw new Error("BOM is not available")
+    const product = policy().product(row.productId, scope)
+    if (product.productTypeEnumId === "PtPickAssembly")
+        throw new Error("Pick kits use Kit components and are never manufacturing BOMs")
+    return {bom: map(row), scope, product: map(product), planning: true}
 }
 function compareDates(p) {
     const g = getBom(p.productBomId),
@@ -852,6 +878,7 @@ function execute(op, p) {
 ;({
     execute,
     getBom,
+    planningExplosion,
     detail,
     list,
     storeBom,

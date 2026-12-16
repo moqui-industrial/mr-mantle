@@ -67,6 +67,33 @@
             toStatusId="ReqCancelled" resolutionRequired="Y" reasonRequired="Y" manageRequired="N" notifyCustomer="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_COMPLETED_INPROGRESS" caseWorkflowId="CwfDefault" statusId="ReqCompleted"
             toStatusId="ReqInProgress" resolutionRequired="N" reasonRequired="Y" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+    <!-- the default workflow's moves as its StatusFlow's transitions (Data-Model-Review M9): what the engine allows a case's
+        status (Request.statusFlowId CwfDefault), kept by save#CaseWorkflow (SupportCases.js syncFlow): the moves above, and from a
+        status with none of them (a draft) the Default flow's -->
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqDraft" toStatusId="ReqSubmitted"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqDraft" toStatusId="ReqCancelled"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqSubmitted" toStatusId="ReqReviewed"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqSubmitted" toStatusId="ReqInProgress"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqSubmitted" toStatusId="ReqWaitingCustomer"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqSubmitted" toStatusId="ReqOnHold"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqSubmitted" toStatusId="ReqCompleted"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqSubmitted" toStatusId="ReqCancelled"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqReviewed" toStatusId="ReqInProgress"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqReviewed" toStatusId="ReqWaitingCustomer"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqReviewed" toStatusId="ReqOnHold"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqReviewed" toStatusId="ReqCompleted"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqReviewed" toStatusId="ReqCancelled"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqInProgress" toStatusId="ReqWaitingCustomer"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqInProgress" toStatusId="ReqOnHold"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqInProgress" toStatusId="ReqCompleted"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqInProgress" toStatusId="ReqCancelled"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqWaitingCustomer" toStatusId="ReqInProgress"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqWaitingCustomer" toStatusId="ReqCompleted"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqWaitingCustomer" toStatusId="ReqCancelled"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqOnHold" toStatusId="ReqInProgress"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqOnHold" toStatusId="ReqCompleted"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqOnHold" toStatusId="ReqCancelled"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="CwfDefault" statusId="ReqCompleted" toStatusId="ReqInProgress"/>
     <!-- the support case topics (mantle.request.SupportCaseServices; F44): a case assigned to the user by someone else
         (SupportCaseAssigned: requestId, requestName, customerName, assignedByName, the case as the record) and a customer's
         reply on a case the user is assigned (SupportCaseCustomerReply: requestId, requestName, customerName, fromName, the

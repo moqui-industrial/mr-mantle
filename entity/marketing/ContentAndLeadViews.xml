@@ -35,7 +35,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="organizationPartyId" entity-alias="CAP"/>
         <alias name="publicationId" entity-alias="CAP"/>
         <alias name="marketingCampaignId" entity-alias="CAP"/>
-        <alias name="statusEnumId" entity-alias="CAP"/>
+        <alias name="statusId" entity-alias="CAP"/>
         <alias name="duplicate" entity-alias="CAP"/>
         <alias name="captureCount" entity-alias="CAP" field="leadCaptureId" function="count" type="number-integer"/>
     </view-entity>

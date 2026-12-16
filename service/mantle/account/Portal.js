@@ -32,7 +32,7 @@ const name = partyId => {
 // The organization an app of a published site serves.
 function served(siteId, app) {
     const site = siteId && one("mantle.public.PublicSite", {siteId})
-    if (!site || site.state !== "published") unavailable()
+    if (!site || site.statusId !== "PsiPublished") unavailable()
     const mount = apps.mount(siteId, app)
     if (!mount?.targetId) unavailable()
     return mount.targetId

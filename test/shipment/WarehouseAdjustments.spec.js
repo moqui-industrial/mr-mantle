@@ -283,7 +283,7 @@ feature("an adjuster previews and posts a count of one lot bucket with a reason,
         r.first.result.resultCode == "ADJUSTED" && r.first.result.alreadyApplied === false
         r.retry.result.alreadyApplied === true && r.retry.result.physicalInventoryId == r.first.result.physicalInventoryId
         qoh(r.lotA) == 7 && qoh(r.lotB) == 4 && qoh(r.noLot) == 3
-        r.physicalInventory.statusId == "PIComplete" && r.physicalInventory.scrapIndicator == null
+        r.physicalInventory.statusId == "PIComplete" && r.physicalInventory.isScrap == null
         r.details.length == 1 && r.details[0].varianceReasonEnumId == "InVrLost" && n(r.details[0].quantityOnHandDiff) == -3
         // the variance posts once, at the asset's cost, to shrinkage
         r.trans.length == 1
@@ -427,7 +427,7 @@ feature("a scrapped expired lot moves to the morgue, posts once to the scrap acc
         qoh(r.expired) == 5 && qoh(r.first.result.scrappedAssetId) == 0
         asset(r.first.result.scrappedAssetId).statusId == "AstMorgue"
         // one scrap PhysicalInventory, which Counts leave out, and one posting to the scrap account
-        r.physicalInventory.scrapIndicator == "Y"
+        r.physicalInventory.isScrap == "Y"
         r.trans.length == 1
         net([r.trans[0].acctgTransId], "519200000") == 30
         r.quarantined.error.includes("HELD_STOCK")

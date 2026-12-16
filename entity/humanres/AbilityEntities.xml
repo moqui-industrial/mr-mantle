@@ -166,8 +166,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="resumeLineTypeEnumId" type="id"/>
         <field name="organizationName" type="text-medium"><description>The employer, school or other organization</description></field>
         <field name="title" type="text-medium"><description>The role or course</description></field>
-        <field name="fromDate" type="date"/>
-        <field name="thruDate" type="date"/>
+        <field name="fromDay" type="date"/>
+        <field name="thruDay" type="date"/>
         <field name="description" type="text-long"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" title="ResumeLineType" related="moqui.basic.Enumeration">
@@ -275,7 +275,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="requestedDate" type="date-time"/>
         <field name="decidedDate" type="date-time"/>
         <field name="decisionReason" type="text-medium"/>
-        <field name="attendedFlag" type="text-indicator" enable-audit-log="true"/>
+        <field name="attended" type="text-indicator" enable-audit-log="true"/>
         <field name="attendedHours" type="number-decimal"/>
         <field name="attendanceByUserId" type="id"/>
         <field name="completedDate" type="date-time"/>
@@ -394,10 +394,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="departmentPartyId" type="id"><description>The unit reviewed (and the units under it); empty: the whole employer</description></field>
         <field name="cycleName" type="text-medium"/>
         <field name="reviewTemplateId" type="id"/>
-        <field name="periodFromDate" type="date"/>
-        <field name="periodThruDate" type="date"/>
-        <field name="selfDueDate" type="date"/>
-        <field name="managerDueDate" type="date"/>
+        <field name="periodFromDay" type="date"/>
+        <field name="periodThruDay" type="date"/>
+        <field name="selfDueDay" type="date"/>
+        <field name="managerDueDay" type="date"/>
         <field name="statusEnumId" type="id" enable-audit-log="true"/>
         <field name="startedDate" type="date-time"/>
         <field name="closedDate" type="date-time"/>
@@ -492,7 +492,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="stepKindEnumId" type="id"/>
         <field name="partyId" type="id"><description>Who answers it; empty for a reviewer's step with no reviewer yet</description></field>
         <field name="statusEnumId" type="id" enable-audit-log="true"/>
-        <field name="dueDate" type="date"/>
+        <field name="dueDay" type="date"/>
         <field name="formId" type="id"/>
         <field name="formResponseId" type="id"/>
         <field name="invitationId" type="id"/>

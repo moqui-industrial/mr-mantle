@@ -105,7 +105,7 @@ kit => {
         const access = core.mergeRequestAccess(r, row, a, topic?.contactListId || null)
         if (!access.canRead) return null
         const root = one(F + "ForumPostState", {communicationEventId: row.rootCommEventId})
-        const pending = !root || root.visibility !== "approved"
+        const pending = !root || root.statusId !== "FpsApproved"
         if (pending && !access.author && !access.canModerate) return null
         return {mr, row, topic, access, root, pending}
     }
@@ -182,8 +182,8 @@ kit => {
             checkState: extra.checkState ?? null,
             agreementState: agreement().stateCode(row, mr),
             // the comments are the topic's visible posts after the first
-            commentCount: Math.max(0, Number(topic?.visiblePostCount || 0) - (root?.visibility === "approved" ? 1 : 0)),
-            createdAt: mr.createdDate || row.createdAt || null,
+            commentCount: Math.max(0, Number(topic?.visiblePostCount || 0) - (root?.statusId === "FpsApproved" ? 1 : 0)),
+            createdAt: mr.createdDate || row.createdDate || null,
             updatedAt: mr.lastUpdatedDate || null,
             mergedAt: mr.mergedDate || null,
             mergedBy: mergedBy?.handle || null,
@@ -403,10 +403,15 @@ kit => {
         let anchors = find(ANCHOR, {mergeRequestId: mr.mergeRequestId})
         if (path) anchors = anchors.condition("path", path)
         const out = []
-        const readable = (state, event) =>
-            state.visibility === "approved" ||
-            (state.visibility === "pending" && (access.canModerate || (!!me() && event.fromPartyId === me()))) ||
-            (state.visibility === "staff" && access.owner)
+        // a post's word: approved, pending, staff (its event's audience internal) or another lifecycle status
+        const readable = (state, event) => {
+            const word = forum.postVisibility(state, event)
+            return (
+                word === "approved" ||
+                (word === "pending" && (access.canModerate || (!!me() && event.fromPartyId === me()))) ||
+                (word === "staff" && access.owner)
+            )
+        }
         const view = (event, state) => ({
             postId: event.communicationEventId,
             author: profileView(r.repo.siteId, event.fromPartyId),
@@ -415,7 +420,7 @@ kit => {
             body: state
                 ? forum.recordText(event.body || "", row.rootCommEventId)
                 : forum.renderSource("markdown", event.body || ""),
-            state: state && state.visibility !== "approved" ? state.visibility : "published"
+            state: state && forum.postVisibility(state, event) !== "approved" ? forum.postVisibility(state, event) : "published"
         })
         for (const anchor of Array.from(anchors.orderBy("path,newLine,oldLine,communicationEventId").limit(2000).list())) {
             const first = one(E + "CommunicationEvent", {communicationEventId: anchor.communicationEventId})
@@ -530,7 +535,7 @@ kit => {
         create(E + "CommunicationEvent", {
             communicationEventId: postId,
             communicationEventTypeId: "Message",
-            audienceEnumId: "RecInternal",
+            audienceEnumId: "RecPublic",
             // a record's post has no category of its own: its topic names the scope
             contactListId: null,
             fromPartyId: partyId,
@@ -543,7 +548,7 @@ kit => {
             rootCommEventId: postId,
             siteId,
             contactListId: scopeContactListId,
-            kind: "record",
+            kindCode: "record",
             revision: 1,
             nextOrdinal: 2,
             visiblePostCount: pending ? 0 : 1,
@@ -557,7 +562,7 @@ kit => {
             rootCommEventId: postId,
             ordinal: 1,
             revision: 1,
-            visibility: pending ? "pending" : "approved",
+            statusId: pending ? "FpsPending" : "FpsApproved",
             approvedRevision: pending ? null : 1,
             wiki: "N",
             reactionCount: 0
@@ -565,11 +570,11 @@ kit => {
         create(F + "ForumPostRevision", {
             communicationEventId: postId,
             revision: 1,
-            sourceFormat: format,
+            sourceFormatCode: format,
             sourceText: source,
             sanitizedBody: body,
             editorPartyId: partyId,
-            editedAt: now(),
+            editedDate: now(),
             publicHistoryAllowed: "Y"
         })
         return postId
@@ -652,7 +657,7 @@ kit => {
             rootCommEventId: postId,
             authorPartyId: partyId,
             agreementStateEnumId: "SmasOff",
-            createdAt: now(),
+            createdDate: now(),
             revision: 1
         })
         if (!tooSoon) forum.gateCommit(gated, {pending})
@@ -663,15 +668,15 @@ kit => {
                 outboxId: forum.id(),
                 siteId,
                 communicationEventId: postId,
-                eventType: "post",
-                state: "pending",
-                createdAt: now()
+                eventTypeCode: "post",
+                statusId: "FobPending",
+                createdDate: now()
             })
         }
         forum.queueClassification(siteId, postId)
-        const tracking = {siteId, partyId, scopeType: "topic", scopeId: postId}
+        const tracking = {siteId, partyId, scopeTypeCode: "topic", scopeId: postId}
         if (!one(F + "ForumPreference", tracking))
-            create(F + "ForumPreference", {...tracking, watchLevel: "Tracking", revision: 1})
+            create(F + "ForumPreference", {...tracking, watchLevelEnumId: "FwlTracking", revision: 1})
         // the host's copy is plain text, and what a rule censored is not kept there either
         const copy = plainText(kept.body || "").slice(0, 30000) || null
         const title = text(kept.title).replace(/[<>]/g, "").trim() || mr.title
@@ -693,7 +698,7 @@ kit => {
                 .list()
         )[0]
         if (
-            last?.postKind === "event" &&
+            last?.postKindCode === "event" &&
             one(E + "CommunicationEvent", {communicationEventId: last.communicationEventId})?.body === line
         )
             return
@@ -702,7 +707,7 @@ kit => {
         create(E + "CommunicationEvent", {
             communicationEventId: postId,
             communicationEventTypeId: "Message",
-            audienceEnumId: "RecInternal",
+            audienceEnumId: "RecPublic",
             contactListId: null,
             fromPartyId: partyId || null,
             rootCommEventId: row.rootCommEventId,
@@ -718,11 +723,11 @@ kit => {
             rootCommEventId: row.rootCommEventId,
             ordinal,
             revision: 1,
-            visibility: "approved",
+            statusId: "FpsApproved",
             approvedRevision: 1,
             wiki: "N",
             reactionCount: 0,
-            postKind: "event"
+            postKindCode: "event"
         })
     }
     /* handle#MergeRequestEvent: the host's events of a merge request, for a repository Smithy keeps (Smithy.secas.xml).
@@ -749,7 +754,7 @@ kit => {
         const mr = row ? one(GMR, {mergeRequestId: row.mergeRequestId}) : null
         if (!mr) return
         const state = one(F + "ForumPostState", {communicationEventId})
-        const hidden = state?.visibility !== "approved"
+        const hidden = state?.statusId !== "FpsApproved"
         if (hidden === !!mr.hiddenDate) return
         setHidden(mr.mergeRequestId, hidden)
         if (!hidden) agreement().compute(mr.mergeRequestId)
@@ -798,7 +803,7 @@ kit => {
         invalid(problem.slice(0, 200))
     }
     const postState = row =>
-        one(F + "ForumPostState", {communicationEventId: row.rootCommEventId})?.visibility === "approved"
+        one(F + "ForumPostState", {communicationEventId: row.rootCommEventId})?.statusId === "FpsApproved"
             ? "published"
             : "pending"
     /* The accounts of some handles as reviewers: each one whose profile the caller is shown and who may view the
@@ -1546,10 +1551,10 @@ kit => {
                     attachment &&
                     attachment.siteId === p.siteId &&
                     attachment.ownerPartyId === partyId &&
-                    attachment.purpose === "repositoryFile" &&
+                    attachment.purposeCode === "repositoryFile" &&
                     !attachment.communicationEventId &&
-                    attachment.scanState === "clean" &&
-                    !(attachment.expiresAt && millis(attachment.expiresAt) <= millis(now()))
+                    attachment.statusId === "FasClean" &&
+                    !(attachment.expireDate && millis(attachment.expireDate) <= millis(now()))
                 if (!usable) invalid("Attachment is unavailable or has not passed scanning")
                 if (Number(attachment.byteSize || 0) > maxEditBytes)
                     invalid("notEditable: A file of more than " + maxEditBytes + " bytes is pushed with git and Git LFS")
@@ -1648,8 +1653,8 @@ kit => {
             }
         }
         if (!oldContactListId) return
-        for (const item of find(F + "ForumReviewItem", {siteId: repo.siteId, contactListId: oldContactListId, targetType: "post"})
-            .condition("state", "in", ["pending", "claimed"])
+        for (const item of find(F + "ForumReviewItem", {siteId: repo.siteId, contactListId: oldContactListId, targetTypeCode: "post"})
+            .condition("statusId", "in", ["FriPending", "FriClaimed"])
             .limit(2000)
             .list()) {
             const rootCommEventId = one(F + "ForumPostState", {communicationEventId: item.targetId})?.rootCommEventId

@@ -212,9 +212,9 @@ feature("the run's creator, a user who changed its selection and a user without 
         login("john.doe")
         const editor = helper().user(f, "RUNEDIT", ["PAYABLE_EDIT", "PAYABLE_VIEW", "PAYMENT_RUN_APPROVE"])
         login(editor)
-        const item = rows("mantle.account.payment.PaymentRunItem", {paymentRunId: runId}).find(row => row.selectedIndicator === "Y")
-        for (const selectedIndicator of ["N", "Y"])
-            runs("store#RunItem", {paymentRunId: runId, paymentRunItemSeqId: item.paymentRunItemSeqId, selectedIndicator, excludeComment: "Check"})
+        const item = rows("mantle.account.payment.PaymentRunItem", {paymentRunId: runId}).find(row => row.isSelected === "Y")
+        for (const isSelected of ["N", "Y"])
+            runs("store#RunItem", {paymentRunId: runId, paymentRunItemSeqId: item.paymentRunItemSeqId, isSelected, excludeComment: "Check"})
         const changer = refused("approve#Run", {paymentRunId: runId, lastUpdatedStamp: stamp()})
         login(users.ap)
         const notice = runs("request#RunApproval", {paymentRunId: runId})
@@ -299,7 +299,7 @@ feature("execution refuses a run whose selection no longer matches its approval,
         login("john.doe")
         const approvals = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
         const run = one("mantle.account.payment.PaymentRun", {paymentRunId: runId})
-        const item = rows("mantle.account.payment.PaymentRunItem", {paymentRunId: runId}).find(row => row.selectedIndicator === "Y")
+        const item = rows("mantle.account.payment.PaymentRunItem", {paymentRunId: runId}).find(row => row.isSelected === "Y")
         const key = {paymentRunId: runId, paymentRunItemSeqId: item.paymentRunItemSeqId}
         const decision = approvals.runApproval(run)
         // the amount changed behind the run's services: the approval no longer holds

@@ -242,8 +242,8 @@ spec({
         svc("create#mantle.public.PublicSite", {
             siteId,
             name: "Support portal spec",
-            state: "published",
-            registrationMode: "invitation",
+            statusId: "PsiPublished",
+            registrationModeEnumId: "PrmInvitation",
             locale: "en",
             timeZone: "UTC",
             policyRevision: 1,
@@ -253,7 +253,7 @@ spec({
         svc("create#mantle.public.PublicSiteApp", {
             siteId,
             appMountId: "support",
-            app: "support",
+            appCode: "support",
             pathPrefix: "/support",
             enabled: "Y",
             targetId: org

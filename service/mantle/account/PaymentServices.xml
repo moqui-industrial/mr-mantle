@@ -1810,7 +1810,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="paymentGatewayResponse" type="EntityValue"/>
             <parameter name="reasonCode"><description>GATEWAY_OUTCOME_UNKNOWN when it sent nothing because an earlier
                 operation of the payment has an unknown outcome, GATEWAY_OUTCOME_PENDING because its earlier authorization
-                is still pending at the gateway</description></parameter>
+                is still pending at the gateway, BILL_BUSY when a sale of a bill sent nothing because the transaction took another
+                bill's money before</description></parameter>
         </out-parameters>
         <actions>
             <if condition="payment == null"><entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/></if>
@@ -1885,9 +1886,13 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="testGatewayRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/account/TestGateways.js').refusal(paymentGatewayConfig)"/>
             <if condition="testGatewayRefusal"><return error="true" message="${testGatewayRefusal}"/></if>
             <!-- a sale takes the money at once -->
+            <!-- a bill's sale in a transaction that took another bill's money before (BILL_BUSY) is not sent, with a warning and no
+                error, so that transaction keeps the record of the earlier charge (busyOrChargeable) -->
             <if condition="paymentGatewayConfig.authorizeServiceName.includes('authorizeAndCapture#')">
-                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
-                    .requireChargeable({paymentId, organizationPartyId, direction})</script></if>
+                <set field="busyRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
+                    .busyOrChargeable({paymentId, organizationPartyId, direction})"/>
+                <if condition="busyRefusal"><set field="reasonCode" value="BILL_BUSY"/>
+                    <message type="warning">Not sending Payment ${paymentId} to the gateway: ${busyRefusal}</message><return/></if></if>
             <service-call name="${paymentGatewayConfig.authorizeServiceName}" out-map="authOut"
                     in-map="{paymentId:payment.paymentId, cardSecurityCode:cardSecurityCode, returnUrl:returnUrl,
                         paymentGatewayConfigId:paymentGatewayConfig.paymentGatewayConfigId, operationKey:operationKey,
@@ -2024,10 +2029,11 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="capture" noun="SinglePayment">
         <description>Capture a payment's authorization at its gateway, authorized first when it is not, then deliver it. Before
             the gateway is asked it refuses what would refuse the payment after the charge: the approval of the bill it is for,
-            tried in full and rolled back, and its own book day in each organization whose cash moves. Capture the payments of
-            bills nobody approved one to a transaction: the first one's approval holds its records until its transaction ends,
-            so a second in the same transaction is refused (BILL_BUSY) before its gateway is asked. The refusal ends the
-            transaction, with the record of the first charge. A charge the gateway reports as made is always recorded.</description>
+            tried in full and rolled back, and its own book day in each organization whose cash moves. The first capture of a
+            bill nobody approved holds its records until its transaction ends, so a second bill's in the same transaction is
+            not sent (reasonCode BILL_BUSY, a warning and no error) before its gateway is asked: the transaction goes on and
+            keeps the record of the first charge, and the second waits, authorized, for a capture of its own. A charge the
+            gateway reports as made is always recorded.</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
             <parameter name="payment" type="EntityValue"/>
@@ -2042,7 +2048,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="paymentGatewayResponseId"/>
             <parameter name="paymentGatewayResponse" type="EntityValue"/>
             <parameter name="reasonCode"><description>GATEWAY_OUTCOME_UNKNOWN when it sent nothing because an earlier
-                operation of the payment has an unknown outcome</description></parameter>
+                operation of the payment has an unknown outcome; BILL_BUSY when it sent nothing because the transaction
+                captured another bill before</description></parameter>
         </out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
@@ -2166,8 +2173,10 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="{paymentId:paymentId, payment:payment, paymentGatewayConfigId:paymentGatewayConfigId}"/>
                 <if condition="detailOut.gatewayStatusId == 'PmntPromised'"><then>
                     <!-- probably expired, set Payment to Promised, then auth and don't return now so will capture below -->
-                    <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
-                    .requireChargeable({paymentId, organizationPartyId, direction})</script>
+                    <set field="busyRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
+                        .busyOrChargeable({paymentId, organizationPartyId, direction})"/>
+                    <if condition="busyRefusal"><set field="reasonCode" value="BILL_BUSY"/>
+                        <message type="warning">Not sending Payment ${paymentId} to the gateway: ${busyRefusal}</message><return/></if>
                     <set field="chargeable" from="true"/>
                     <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:'PmntPromised'}"/>
                     <service-call name="mantle.account.PaymentServices.authorize#SinglePayment" out-map="authOut"
@@ -2210,9 +2219,13 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a test gateway takes no payment on a production instance (TestGateways.js, SEC-BOS-129) -->
             <set field="testGatewayRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/account/TestGateways.js').refusal(paymentGatewayConfig)"/>
             <if condition="testGatewayRefusal"><return error="true" message="${testGatewayRefusal}"/></if>
+            <!-- a bill of a transaction that captured one before (BILL_BUSY) is not sent, without an error, so that
+                transaction keeps the record of the charge it made (busyOrChargeable) -->
             <if condition="!chargeable">
-                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
-                    .requireChargeable({paymentId, organizationPartyId, direction})</script></if>
+                <set field="busyRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
+                    .busyOrChargeable({paymentId, organizationPartyId, direction})"/>
+                <if condition="busyRefusal"><set field="reasonCode" value="BILL_BUSY"/>
+                    <message type="warning">Not sending Payment ${paymentId} to the gateway: ${busyRefusal}</message><return/></if></if>
             <service-call name="${paymentGatewayConfig.captureServiceName}" out-map="captOut"
                     in-map="{paymentId:payment.paymentId, amount:amount, paymentGatewayConfigId:paymentGatewayConfig.paymentGatewayConfigId,
                         operationKey:operationKey, idempotencyKey:keyOut.idempotencyKey}"/>
@@ -2879,15 +2892,15 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="previewId"/>
-            <parameter name="expiresDate" type="Timestamp"/>
+            <parameter name="expireDate" type="Timestamp"/>
         </out-parameters>
         <actions>
-            <set field="expiresDate" from="Number(ec.user.nowTimestamp) + expireMinutes * 60000"/>
+            <set field="expireDate" from="Number(ec.user.nowTimestamp) + expireMinutes * 60000"/>
             <service-call name="create#mantle.account.payment.PaymentReview" out-map="created" disable-authz="true"
                     in-map="{previewKindEnumId:previewKindEnumId, statusId:'PrvReview',
                         organizationPartyId:organizationPartyId, paymentId:paymentId, userId:ec.user.userId,
                         inputFingerprint:inputFingerprint, requestJson:JSON.stringify(request),
-                        payloadJson:JSON.stringify(payload), createdDate:ec.user.nowTimestamp, expiresDate:expiresDate,
+                        payloadJson:JSON.stringify(payload), createdDate:ec.user.nowTimestamp, expireDate:expireDate,
                         operationKey:operationKey}"/>
             <set field="previewId" from="created.previewId"/>
         </actions>
@@ -2907,7 +2920,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="review" type="Map"><description>previewId, previewKindEnumId, previewKind (the kind's
                 enumCode), organizationPartyId, paymentId, inputFingerprint, status (the status's statusCode: draft, review
-                or complete), operationKey, expiresDate and canConfirm</description></parameter>
+                or complete), operationKey, expireDate and canConfirm</description></parameter>
             <parameter name="request" type="Map"/>
             <parameter name="payload" type="Map"/>
             <parameter name="result" type="Map"/>
@@ -2943,9 +2956,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="review" from="{previewId:reviewRow.previewId, previewKindEnumId:reviewRow.previewKindEnumId,
                     previewKind:kind?.enumCode, codePrefix:codePrefix, organizationPartyId:reviewRow.organizationPartyId,
                     paymentId:reviewRow.paymentId, inputFingerprint:reviewRow.inputFingerprint, statusId:reviewRow.statusId,
-                    status:status?.statusCode, operationKey:reviewRow.operationKey, expiresDate:reviewRow.expiresDate,
+                    status:status?.statusCode, operationKey:reviewRow.operationKey, expireDate:reviewRow.expireDate,
                     canConfirm:reviewRow.statusId == 'PrvReview' &amp;&amp;
-                        ec.resource.script('component://framework/service/org/moqui/OperationReceipt.js').current(reviewRow.expiresDate)}"/>
+                        ec.resource.script('component://framework/service/org/moqui/OperationReceipt.js').current(reviewRow.expireDate)}"/>
             <set field="request" from="reviewRow.requestJson ? JSON.parse(reviewRow.requestJson) : {}"/>
             <set field="payload" from="reviewRow.payloadJson ? JSON.parse(reviewRow.payloadJson) : {}"/>
             <set field="result" from="reviewRow.resultJson ? JSON.parse(reviewRow.resultJson) : null"/>
@@ -3191,7 +3204,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="capabilities" type="Map"/>
             <parameter name="canApply" type="Boolean"/>
             <parameter name="errors" type="List"/>
-            <parameter name="expiresDate" type="Timestamp"/>
+            <parameter name="expireDate" type="Timestamp"/>
             <parameter name="status"/>
             <parameter name="operationKey"/>
             <parameter name="results" type="Map"/>
@@ -3250,7 +3263,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="direction" from="retained.request.direction"/>
             <set field="currencyUomId" from="retained.request.currencyUomId"/>
             <set field="inputFingerprint" from="retained.review.inputFingerprint"/>
-            <set field="expiresDate" from="retained.review.expiresDate"/>
+            <set field="expireDate" from="retained.review.expireDate"/>
             <set field="status" from="retained.review.status"/>
             <set field="operationKey" from="retained.review.operationKey"/>
             <set field="results" from="retained.result"/>
@@ -3296,7 +3309,7 @@ along with this software (see the LICENSE.md file). If not, see
                     previewKindEnumId:'PrkSettlementDraft', statusId:'PrvDraft',
                     requestJson:JSON.stringify({direction:direction}),
                     payloadJson:draftJson, createdDate:ec.user.nowTimestamp,
-                    expiresDate:Number(ec.user.nowTimestamp) + 86400000}"/>
+                    expireDate:Number(ec.user.nowTimestamp) + 86400000}"/>
             <entity-find-one entity-name="mantle.account.payment.PaymentReview" value-field="draftRow" for-update="true"
                     disable-authz="true">
                 <field-map field-name="previewId" from="draftId"/>
@@ -3330,7 +3343,7 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find-one>
             <if condition="draftRow == null || draftRow.userId != ec.user.userId ||
                     draftRow.previewKindEnumId != 'PrkSettlementDraft' ||
-                    Number(draftRow.expiresDate) &lt;= Number(ec.user.nowTimestamp)">
+                    Number(draftRow.expireDate) &lt;= Number(ec.user.nowTimestamp)">
                 <return/>
             </if>
             <set field="settlement" value="component://mr-mantle/service/mantle/account/PaymentSettlement.js"/>
@@ -3696,7 +3709,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="inputFingerprint"/>
             <parameter name="operationKey"/>
             <parameter name="expiresAt" type="Timestamp"/>
-            <parameter name="expiresDate" type="Timestamp"/>
+            <parameter name="expireDate" type="Timestamp"/>
             <parameter name="status"/>
             <parameter name="canApply" type="Boolean"/>
             <parameter name="action"/>
@@ -4287,7 +4300,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="inputFingerprint"/>
             <parameter name="status"><description>review, then complete</description></parameter>
             <parameter name="operationKey"/>
-            <parameter name="expiresDate" type="Timestamp"/>
+            <parameter name="expireDate" type="Timestamp"/>
             <parameter name="canApply" type="Boolean"/>
             <parameter name="organizationPartyId"/>
             <parameter name="paymentId"/>
@@ -4381,7 +4394,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="inputFingerprint" from="retained.review.inputFingerprint"/>
             <set field="status" from="retained.review.status"/>
             <set field="operationKey" from="retained.review.operationKey"/>
-            <set field="expiresDate" from="retained.review.expiresDate"/>
+            <set field="expireDate" from="retained.review.expireDate"/>
             <set field="canApply" from="retained.review.canConfirm &amp;&amp; access.canChange"/>
             <set field="results" from="retained.result"/>
         </actions>
@@ -4541,7 +4554,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="inputFingerprint"/>
             <parameter name="status"><description>review, then complete</description></parameter>
             <parameter name="operationKey"/>
-            <parameter name="expiresDate" type="Timestamp"/>
+            <parameter name="expireDate" type="Timestamp"/>
             <parameter name="canApply" type="Boolean"/>
             <parameter name="organizationPartyId"/>
             <parameter name="paymentId"><description>The original payment</description></parameter>
@@ -4689,7 +4702,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="inputFingerprint" from="retained.review.inputFingerprint"/>
             <set field="status" from="retained.review.status"/>
             <set field="operationKey" from="retained.review.operationKey"/>
-            <set field="expiresDate" from="retained.review.expiresDate"/>
+            <set field="expireDate" from="retained.review.expireDate"/>
             <set field="canApply" from="retained.review.canConfirm &amp;&amp; access.canChange"/>
             <set field="results" from="retained.result"/>
             <set field="workflow" value="component://mr-mantle/service/mantle/account/PaymentWorkflow.js"/>
@@ -5306,7 +5319,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="inputFingerprint"/>
             <parameter name="status"><description>review, then complete</description></parameter>
             <parameter name="operationKey"/>
-            <parameter name="expiresDate" type="Timestamp"/>
+            <parameter name="expireDate" type="Timestamp"/>
             <parameter name="canApply" type="Boolean"/>
             <parameter name="capabilities" type="Map"/>
             <parameter name="results" type="Map"><description>What create#InternalTransfer returned</description></parameter>
@@ -5365,7 +5378,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="inputFingerprint" from="retained.review.inputFingerprint"/>
             <set field="status" from="retained.review.status"/>
             <set field="operationKey" from="retained.review.operationKey"/>
-            <set field="expiresDate" from="retained.review.expiresDate"/>
+            <set field="expireDate" from="retained.review.expireDate"/>
             <set field="canApply" from="retained.review.canConfirm"/>
             <set field="workflow" value="component://mr-mantle/service/mantle/account/PaymentWorkflow.js"/>
             <set field="canReadLedger" from="ec.resource.script(workflow).execute('readAuthority', {}).canReadLedger"/>

@@ -32,18 +32,16 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="runConsumeDocumentName" default-value="MantleInventoryRunConsume"/>
             <parameter name="getRunProduceData" type="Boolean" default="true"/>
             <parameter name="runProduceDocumentName" default-value="MantleInventoryRunProduce"/>
-            <parameter name="getProdEstimateData" type="Boolean" default="true"/>
-            <parameter name="prodEstimateDocumentName" default-value="MantleInventoryProdEstimate"/>
         </in-parameters>
         <out-parameters>
             <parameter name="infoByProductId" type="Map"><description>A Map where the key is a productId and the value
                 is a Map with: orderQuantitySum, quantityReservedSum, quantityNotAvailableSum, quantityNotIssuedSum,
-                orderNotReserved, prodEstQuantitySum, availableToPromiseTotalSum, quantityOnHandTotalSum,
+                orderNotReserved, availableToPromiseTotalSum, quantityOnHandTotalSum,
                 estimatedConsumeQuantitySum, consumeQuantitySum, estimatedProduceQuantitySum, produceQuantitySum,
                 estRunConsumeRemaining, estRunProduceRemaining, and totalProjected.
 
                 The totalProjected value = availableToPromiseTotalSum - orderNotReserved -
-                    estRunConsumeRemaining + estRunProduceRemaining + prodEstQuantitySum
+                    estRunConsumeRemaining + estRunProduceRemaining
             </description></parameter>
         </out-parameters>
         <!-- this could work in theory, but ElasticSearch only searches on the first document in the list, doesn't
@@ -58,7 +56,6 @@ along with this software (see the LICENSE.md file). If not, see
                         consumeQuantitySum: [sum: [field:'consumeQuantity']],
                         estimatedProduceQuantitySum: [sum: [field:'estimatedProduceQuantity']],
                         produceQuantitySum: [sum: [field:'produceQuantity']],
-                        prodEstQuantitySum: [sum: [field:'prodEstQuantity']],
                         availableToPromiseTotalSum: [sum: [field:'availableToPromiseTotal']],
                         quantityOnHandTotalSum: [sum: [field:'quantityOnHandTotal']]
                     ]
@@ -69,7 +66,7 @@ along with this software (see the LICENSE.md file). If not, see
         </script>
         <service-call name="org.moqui.search.SearchServices.search#CountBySource" out-map="globalOut"
                 in-map="{indexName:indexName, sourceMap:searchSourceMap,
-                    documentTypeList:[orderItemDocumentName,prodEstimateDocumentName,assetDocumentName,runConsumeDocumentName,runProduceDocumentName]}"/>
+                    documentTypeList:[orderItemDocumentName,assetDocumentName,runConsumeDocumentName,runProduceDocumentName]}"/>
         <log level="warn" message="========== globalOut.responseString: ${globalOut.searchResponse.toString()}"/>
         -->
         <actions><script><![CDATA[
@@ -106,14 +103,6 @@ along with this software (see the LICENSE.md file). If not, see
                          quantityNotAvailableSum:'reservations.quantityNotAvailable', quantityNotIssuedSum:'reservations.quantityNotIssued'})
             }
 
-            if (getProdEstimateData) {
-                // ready from the start of today (the user's day, as getPeriodRange counts it) through estThruDate, if there is one
-                const todayStart = Number(ec.user.getPeriodRange('day', 0)[0])
-                const readyRange = {name: 'readyDate', op: 'range', gte: todayStart}
-                if (estThruMillis != null) readyRange.lte = estThruMillis
-                sumsByProduct(prodEstimateDocumentName, [{field: readyRange}], {prodEstQuantitySum:'prodEstQuantity'})
-            }
-
             if (getAssetData) {
                 sumsByProduct(assetDocumentName, [{field: {name: 'statusId', op: 'eq', value: 'AstAvailable'}}],
                         {availableToPromiseTotalSum:'availableToPromiseTotal', quantityOnHandTotalSum:'quantityOnHandTotal'})
@@ -134,7 +123,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
 
             const sumNames = ['orderQuantitySum', 'quantityReservedSum', 'quantityNotAvailableSum', 'quantityNotIssuedSum',
-                    'prodEstQuantitySum', 'availableToPromiseTotalSum', 'quantityOnHandTotalSum', 'estimatedConsumeQuantitySum',
+                    'availableToPromiseTotalSum', 'quantityOnHandTotalSum', 'estimatedConsumeQuantitySum',
                     'consumeQuantitySum', 'estimatedProduceQuantitySum', 'produceQuantitySum']
             for (const infoMap of Object.values(infoByProductId)) {
                 for (const name of sumNames) if (infoMap[name] == null) infoMap[name] = 0
@@ -144,7 +133,7 @@ along with this software (see the LICENSE.md file). If not, see
                 infoMap.estRunProduceRemaining = Math.max(infoMap.estimatedProduceQuantitySum - infoMap.produceQuantitySum, 0)
 
                 infoMap.totalProjected = infoMap.availableToPromiseTotalSum - infoMap.orderNotReserved -
-                        infoMap.estRunConsumeRemaining + infoMap.estRunProduceRemaining + infoMap.prodEstQuantitySum
+                        infoMap.estRunConsumeRemaining + infoMap.estRunProduceRemaining
             }
         ]]></script></actions>
     </service>

@@ -228,10 +228,10 @@ function stockQuery(facilityId) {
         .condition(anyOf([cond("assetTypeEnumId", "is-null", null), cond("assetTypeEnumId", "in", posting.stockTypes)]))
         .condition(anyOf([cond("statusId", "is-null", null), cond("statusId", "not-equals", "AstMorgue")]))
 }
-// Whether an asset's stock went to zero by scrap (P6's scrap PhysicalInventory, scrapIndicator): no zero to confirm.
+// Whether an asset's stock went to zero by scrap (P6's scrap PhysicalInventory, isScrap): no zero to confirm.
 function scrapDepleted(detail) {
     if (!detail?.physicalInventoryId) return false
-    return one(PI, {physicalInventoryId: detail.physicalInventoryId})?.scrapIndicator === "Y"
+    return one(PI, {physicalInventoryId: detail.physicalInventoryId})?.isScrap === "Y"
 }
 // The last movement of an asset (its latest AssetDetail).
 function lastMovement(assetId) {
@@ -481,7 +481,7 @@ function record(p) {
     const changes = {physicalInventoryCountId: line.physicalInventoryCountId, countedByUserId: ec.user.userId}
     if (p.comments != null) changes.comments = text(p.comments)
     if (skipping) {
-        if (line.extraIndicator === "Y") denied("COUNT_INVALID", "Remove found stock by counting zero, not by skipping")
+        if (line.isExtra === "Y") denied("COUNT_INVALID", "Remove found stock by counting zero, not by skipping")
         Object.assign(changes, {
             statusId: "PicSkipped",
             skipReasonEnumId: checkEnum(p.skipReasonEnumId, "CountSkipReason", "skip reason"),
@@ -525,19 +525,19 @@ function extraLine(userScope, p) {
     if (lotId && !one("mantle.product.asset.Lot", {lotId})) denied("COUNT_INVALID", "Lot " + lotId + " is not available")
     const same = {physicalInventoryId: count.physicalInventoryId, productId: product.productId, locationSeqId, lotId}
     const existing = rows(LINE, same)
-    const snapshotLine = existing.find(line => line.extraIndicator !== "Y")
+    const snapshotLine = existing.find(line => line.isExtra !== "Y")
     if (snapshotLine)
         denied(
             "LINE_EXISTS",
             "Count this stock on line " + snapshotLine.physicalInventoryCountId + " (" + snapshotLine.assetId + ")"
         )
-    let line = existing.find(row => row.extraIndicator === "Y")
+    let line = existing.find(row => row.isExtra === "Y")
     if (!line) {
         const created = call(
             "create#" + LINE,
             Object.assign({}, same, {
                 facilityId: facility.facilityId,
-                extraIndicator: "Y",
+                isExtra: "Y",
                 statusId: "PicOpen",
                 quantityUomId: product.amountUomId || null,
                 snapshotQuantity: 0,
@@ -585,7 +585,7 @@ const quantityDrifted = (asset, line, intervening) =>
 // A line compared: the balance when it was counted, the movements since the snapshot, a move of the asset, and the delta
 // it would post (observed less snapshot; with a conflict, observed less the balance at the count's time once carried).
 function compare(line, count) {
-    if (line.extraIndicator === "Y" || !line.assetId)
+    if (line.isExtra === "Y" || !line.assetId)
         return {countTime: dec(0), intervening: dec(0), conflict: null, delta: dec(line.quantityOnHand)}
     const asset = one(ASSET, {assetId: line.assetId})
     const countTime = quantityAsOf(line.assetId, line.countDate || now())
@@ -701,7 +701,7 @@ function recountLine(line) {
             snapshotQuantity: asset.quantityOnHandTotal ?? 0,
             snapshotDate: now()
         })
-    else if (line.extraIndicator === "Y") changes.snapshotDate = now()
+    else if (line.isExtra === "Y") changes.snapshotDate = now()
     call("update#" + LINE, changes)
 }
 function backToCounting(count) {
@@ -1127,7 +1127,7 @@ function lineView(line, count, expected, financial, names = {}) {
         ownerPartyId: line.ownerPartyId || null,
         assetStatusId: line.assetStatusId || null,
         quantityUomId: line.quantityUomId || null,
-        extra: line.extraIndicator === "Y",
+        extra: line.isExtra === "Y",
         counted: line.quantityOnHand != null,
         quantityOnHand: textOf(line.quantityOnHand),
         countDate: line.countDate || null,
@@ -1448,7 +1448,7 @@ function dueOf(facility, throughDay, todayDay) {
             countScheduleId: schedule.countScheduleId,
             kind: kindNames[schedule.scheduleKindEnumId] || "periodic",
             countModeEnumId: schedule.countModeEnumId || "CntModeCycle",
-            blindIndicator: schedule.blindIndicator || null,
+            blindIndicator: schedule.isBlind || null,
             assigneePartyId: schedule.assigneePartyId || null
         }
         const fromDay = dayOf(schedule.fromDate) || todayDay
@@ -1619,7 +1619,7 @@ function zeroDaysOf(facilityId, locations) {
                     "in",
                     unique([...latest.values()].map(row => row.physicalInventoryId)).concat(["_NA_"])
                 )
-                .condition("scrapIndicator", "Y")
+                .condition("isScrap", "Y")
                 .selectField("physicalInventoryId")
                 .list()
         ).map(row => row.physicalInventoryId)
@@ -1874,7 +1874,7 @@ function importLines(p) {
                     locationSeqId,
                     lotId: lotId || null
                 })
-                const existing = same.find(line => line.extraIndicator !== "Y") || same[0]
+                const existing = same.find(line => line.isExtra !== "Y") || same[0]
                 if (existing) parameters.physicalInventoryCountId = existing.physicalInventoryCountId
                 else Object.assign(parameters, {productId, locationSeqId, lotId})
             } else if (!oneWith(LINE, {physicalInventoryCountId: lineId}, {physicalInventoryId: count.physicalInventoryId}))
