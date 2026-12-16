@@ -531,7 +531,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions><script><![CDATA[
             const me = ec.user.userAccount?.partyId || null
-            if (partyId === me || !ec.user.userId || ec.artifactExecution.authzDisabled() || ec.user.isInGroup('ADMIN')) return
+            if (partyId === me || !ec.user.userId || ec.artifactExecution.authzDisabled() || ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('PROJECT_ALL_ORGANIZATIONS')) return
             const quiet = (name, parameters) => {
                 ec.message.pushErrors()
                 try { return ec.service.sync().name(name).parameters(parameters).call() || {} }
@@ -1832,7 +1832,7 @@ along with this software (see the LICENSE.md file). If not, see
             const L = (text) => ec.l10n.localize(text)
             const cf = ec.entity.conditionFactory
             const me = ec.user.userAccount?.partyId || null
-            const isAdmin = !!ec.user.userId && ec.user.isInGroup('ADMIN')
+            const isAdmin = ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('PROJECT_ALL_ORGANIZATIONS')
             ratesShown = !!withRates && (isAdmin || ec.user.hasPermission('TIME_ENTRY_RATE'))
             const size = Math.max(1, Math.min(Number(pageSize) || 50, 500))
             const index = Math.max(0, Number(pageIndex) || 0)

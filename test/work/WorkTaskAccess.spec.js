@@ -1016,3 +1016,38 @@ feature("an entry goes only on its own person's timesheet: one who may record th
         onPat == 0
     }
 })
+
+feature("PROJECT_ALL_ORGANIZATIONS, not the ADMIN group, is every organization's work: its holder sees every project and changes another organization's task of no project, one without it neither", {
+    when() {
+        call("create#mantle.work.effort.WorkEffort", {
+            workEffortId: "WTA_O2_TASK",
+            workEffortTypeEnumId: "WetTask",
+            workEffortName: "Other organization's task",
+            ownerPartyId: "WTA_ORG2",
+            statusId: "WeInPlanning"
+        })
+        call("create#moqui.security.UserGroup", {userGroupId: "WTA_ALL_ORGS", description: "Spec every organization's work"})
+        call("create#moqui.security.UserGroupPermission", {
+            userGroupId: "WTA_ALL_ORGS",
+            userPermissionId: "PROJECT_ALL_ORGANIZATIONS",
+            fromDate: 0
+        })
+        const {userGroupMemberId} = call("create#moqui.security.UserGroupMember", {userGroupId: "WTA_ALL_ORGS", userId: users.Pat, fromDate: 0})
+        const reads = first =>
+            as(`wta.${first.toLowerCase()}`, () => ({
+                all: !!call("mantle.work.ProjectServices.get#VisibleProjectInfo", {}).allProjects,
+                update: !!call("mantle.work.TaskServices.get#TaskAccess", {workEffortId: "WTA_O2_TASK", need: "check", app: "projects"})
+                    .canUpdate
+            }))
+        const pat = reads("Pat"),
+            mia = reads("Mia")
+        call("delete#moqui.security.UserGroupMember", {userGroupMemberId})
+        return {pat, mia}
+    },
+    then({pat, mia}) {
+        pat.all == true
+        pat.update == true
+        mia.all == false
+        mia.update == false
+    }
+})

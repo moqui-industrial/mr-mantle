@@ -511,7 +511,8 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 return
             }
-            allProjects = !!ec.user.userId && ec.user.isInGroup('ADMIN')
+            // every organization's projects: PROJECT_ALL_ORGANIZATIONS (ADMIN's by seed), as Mantle's has() reads it
+            allProjects = ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('PROJECT_ALL_ORGANIZATIONS')
             if (!userPartyId) return
             const shared = ['WevAllUsers', 'WevGeneral']
             const wasDisabled = ec.artifactExecution.disableAuthz()
@@ -3117,7 +3118,7 @@ along with this software (see the LICENSE.md file). If not, see
                 })
                 // impl-projects.md P7: the requested allocations, for those who decide them (null for a manager who does not)
                 part('allocationRequests', () => {
-                    if (!ec.user.isInGroup('ADMIN') && !ec.user.hasPermission('ALLOCATION_APPROVE')) return
+                    if (!ec.user.hasPermission('ALLOCATION_APPROVE')) return
                     counts.allocationRequests = Number(ec.service.sync().name('mantle.work.ResourceServices.find#Allocations').parameters({list: 'requested',
                         withCounts: true, limit: 1}).call()?.counts?.requested ?? 0)
                 })

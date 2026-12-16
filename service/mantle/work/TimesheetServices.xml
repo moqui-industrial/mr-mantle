@@ -495,7 +495,7 @@ const days = Array.from(dayList || []).map(String)
             isOwner = false; isApprover = false; canView = false; canEdit = false; canSubmit = false; canApprove = false; canReturn = false
             canReopen = false; invoiced = false; payrollPaid = false; locked = false; timesheet = null; statusId = null; approverPartyIds = []
             const me = ec.user.userAccount?.partyId || null
-            const isAdmin = !!ec.user.userId && ec.user.isInGroup('ADMIN')
+            const isAdmin = ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('PROJECT_ALL_ORGANIZATIONS')
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
                 let person = partyId || null, approverParams = null
@@ -1114,7 +1114,7 @@ const days = Array.from(dayList || []).map(String)
             rowList = []; counts = {}
             const L = (text) => ec.l10n.localize(text)
             const me = ec.user.userAccount?.partyId || null
-            const isAdmin = !!ec.user.userId && ec.user.isInGroup('ADMIN')
+            const isAdmin = ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('PROJECT_ALL_ORGANIZATIONS')
             const toMillis = (value) => value == null || value === '' ? null : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value)))
             const round = (value) => Math.round(value * 100) / 100
             const policy = ec.service.sync().name('mantle.work.TimesheetServices.get#TimesheetPolicy').call()?.policy || {}
@@ -1381,7 +1381,7 @@ const days = Array.from(dayList || []).map(String)
             canAct = false
             const me = ec.user.userAccount?.partyId || null
             if (!me) return
-            if (partyId === me || ec.user.isInGroup('ADMIN')) { canAct = true; return }
+            if (partyId === me || ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('PROJECT_ALL_ORGANIZATIONS')) { canAct = true; return }
             ec.message.pushErrors()
             try {
                 if (ec.service.sync().name('mantle.work.TimesheetServices.get#TimesheetAccess').parameters({partyId: partyId}).call()?.isApprover) { canAct = true; return }

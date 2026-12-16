@@ -17,7 +17,11 @@ function orgsOf(partyId) {
           )
         : []
 }
-const importerScope = () => (ec.user.isInGroup("ADMIN") ? ALL : orgsOf(ec.user.userAccount?.partyId || null).join(","))
+// every organization's for a holder of PROJECT_ALL_ORGANIZATIONS (ADMIN's by seed), as Mantle's has() reads it
+const importerScope = () =>
+    ec.resource.script("component://mr-mantle/service/mantle/Access.js").has("PROJECT_ALL_ORGANIZATIONS")
+        ? ALL
+        : orgsOf(ec.user.userAccount?.partyId || null).join(",")
 /* run the file's import with the importer's organizations held for its records, for a person's call (personCall, asked by
  * the file service in its own actions); one already held (an upload's, around its import) stays */
 function hold(personCall, run) {

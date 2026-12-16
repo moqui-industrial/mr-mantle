@@ -533,7 +533,7 @@ along with this software (see the LICENSE.md file). If not, see
             const partyId = ec.user.userAccount?.partyId || null
             const isAuthor = !!partyId && value.fromPartyId === partyId
             if (action === 'delete') {
-                if (!isAuthor && !(ec.user.userId && (ec.user.isInGroup('ADMIN') || ec.user.hasPermission('RECORD_NOTE_ADMIN')))) {
+                if (!isAuthor && !(ec.user.userId && ec.user.hasPermission('RECORD_NOTE_ADMIN'))) {
                     ec.message.addError('You may delete only your own comments'); return }
                 // a support case's comment a merge or split referenced on another case is evidence on both: deleting it here
                 // would delete it there too (impl-customer-service P8, F-P8-4)

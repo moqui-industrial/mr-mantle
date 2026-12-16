@@ -352,7 +352,9 @@
             config.exportId = pendingExport(p.siteId, 'site', p.contactListId)
             // the run exports only the topics of the categories its starter moderates (SEC-PFS-84); an operator moderates
             // every one, which the run, made with no user, cannot ask later
-            config.operator = ec.user.isInGroup('ADMIN')
+            config.operator = ec.resource
+                .script('component://mr-mantle/service/mantle/Access.js')
+                .has('PUBLIC_SITE_OPERATE')
         }
         const runId = startRun(p.siteId, jobType, config)
         audit(

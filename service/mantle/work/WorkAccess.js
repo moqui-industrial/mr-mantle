@@ -75,11 +75,15 @@ function orgsOf(partyId) {
           )
         : []
 }
-/* the projects rule for a work item of no project, by its organization (organizationPartyId) else its owner: ADMIN, or
- * PROJECT_MANAGE (never a client contact) when that is one of the user's organizations, or none (get#TaskAccess's rule) */
+// every organization's work: PROJECT_ALL_ORGANIZATIONS (ADMIN's by seed), as Mantle's has() reads it
+const allOrganizations = () =>
+    ec.resource.script("component://mr-mantle/service/mantle/Access.js").has("PROJECT_ALL_ORGANIZATIONS")
+/* the projects rule for a work item of no project, by its organization (organizationPartyId) else its owner: every
+ * organization's (allOrganizations), or PROJECT_MANAGE (never a client contact) when that is one of the user's organizations,
+ * or none (get#TaskAccess's rule) */
 function managesUnprojected(ownerPartyId, organizationPartyId) {
     if (ec.user.hasPermission("PROJECT_CLIENT")) return false
-    if (ec.user.isInGroup("ADMIN")) return true
+    if (allOrganizations()) return true
     if (!ec.user.hasPermission("PROJECT_MANAGE")) return false
     const owner =
         !organizationPartyId && ownerPartyId
@@ -106,7 +110,8 @@ function taskOrganization(p) {
         .newWorkOrganization(Object.assign({}, p, {workEffortTypeEnumId: "WetTask"}))
 }
 /* true when the user may create the task (p: create#Task's or create#SimpleTask's parameters); else an error is added and
- * false is answered. A task in an organization (taskOrganization) only of one of the user's organizations, but for ADMIN.
+ * false is answered. A task in an organization (taskOrganization) only of one of the user's organizations, but for
+ * allOrganizations.
  * In a project, one who works in it (get#ProjectAccess update: a member or one who manages it, never a client contact,
  * never in a closed project; BOSS Projects' quick add asks the same); of no project, a personal task (the user its owner or
  * its assignee), or ADMIN or PROJECT_MANAGE in its organization (managesUnprojected); under a parent, a task the user may
@@ -118,7 +123,7 @@ function requireCreate(p) {
         return false
     }
     const organization = taskOrganization(p)
-    if (organization && !ec.user.isInGroup("ADMIN") && !orgsOf(me()).includes(organization))
+    if (organization && !allOrganizations() && !orgsOf(me()).includes(organization))
         return refuse("A task of organization " + organization + " is made by one who works for it")
     if (p.parentWorkEffortId) {
         const access = app =>
@@ -197,7 +202,7 @@ function requireOtherKind(row) {
                 .conditionDate("fromDate", "thruDate", null)
                 .disableAuthz()
                 .count() > 0)
-    if (onIt || ec.user.isInGroup("ADMIN")) return true
+    if (onIt || allOrganizations()) return true
     ec.message.addError("PERMISSION_DENIED: You may not change event " + row.workEffortId)
     return false
 }

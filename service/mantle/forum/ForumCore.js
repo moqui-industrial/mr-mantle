@@ -208,7 +208,9 @@ const active = (row) =>
 const grantActive = (g) => active(g) && !g.revokedDate
 const member = (siteId, partyId = me()) =>
     partyId ? one(S + 'PublicSiteParty', { siteId, partyId }) : null
-const isOperator = () => ec.user.isInGroup('ADMIN')
+// the operator of every site: PUBLIC_SITE_OPERATE (ADMIN's by seed), as Mantle's has() reads it
+const isOperator = () =>
+    ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('PUBLIC_SITE_OPERATE')
 function site(id, staff = false) {
     // read without a lock first: a staff call locks the row only once the caller is found to be its owner or an operator,
     // so a refused call holds no lock on the site (SEC-PFS-105)

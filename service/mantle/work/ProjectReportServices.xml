@@ -317,7 +317,7 @@ along with this software (see the LICENSE.md file). If not, see
             managedProjectIds = Array.from(vis.managedProjectIds || [])
             restrictedItemIds = Array.from(vis.restrictedItemIds || [])
             hiddenItemIds = Array.from(vis.hiddenItemIds || [])
-            const isAdmin = !!ec.user.userId && ec.user.isInGroup('ADMIN')
+            const isAdmin = ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('PROJECT_ALL_ORGANIZATIONS')
             moneyShown = !!ec.user.userId && (isAdmin || ec.user.hasPermission('TIME_ENTRY_RATE'))
             timePartyIds = []
             seesAllTime = isAdmin
