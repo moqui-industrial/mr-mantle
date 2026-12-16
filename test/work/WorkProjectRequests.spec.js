@@ -268,7 +268,7 @@ feature("a reply from the address the project's form was given confirms its send
 feature("a rule whose owner is not on the project files no project: the request waits for triage with none", {
     when() {
         call("store#moqui.basic.email.EmailRule", { emailRuleId: "RQP_STRANGER", ownerUserId: "joe@public.com", emailAccountId: "RQP_ACCOUNT",
-            ruleName: "Not mine", sequenceNum: 0, enabled: "Y", matchAllEnumId: "ErmAll", stopProcessing: "Y" })
+            ruleName: "Not mine", sequenceNum: 0, matchAllEnumId: "ErmAll", stopProcessing: "Y" })
         call("store#moqui.basic.email.EmailRuleCondition", { emailRuleId: "RQP_STRANGER", conditionSeq: 1, fieldCode: "subject", operatorCode: "contains",
             conditionValue: "RQP stranger" })
         call("store#moqui.basic.email.EmailRuleAction", { emailRuleId: "RQP_STRANGER", actionSeq: 1, actionCode: "createRequest", actionValue: "RQP" })
@@ -286,7 +286,7 @@ feature("a rule whose owner is not on the project files no project: the request 
 feature("createWorkItem: an internal sender on the project makes a work item; an outside sender a request", {
     when() {
         call("store#moqui.basic.email.EmailRule", { emailRuleId: "RQP_WORK", ownerUserId: "EX_JOHN_DOE", emailAccountId: "RQP_ACCOUNT",
-            ruleName: "Work", sequenceNum: 1, enabled: "Y", matchAllEnumId: "ErmAll", stopProcessing: "Y" })
+            ruleName: "Work", sequenceNum: 1, matchAllEnumId: "ErmAll", stopProcessing: "Y" })
         call("store#moqui.basic.email.EmailRuleCondition", { emailRuleId: "RQP_WORK", conditionSeq: 1, fieldCode: "subject", operatorCode: "startsWith",
             conditionValue: "RQP work" })
         call("store#moqui.basic.email.EmailRuleAction", { emailRuleId: "RQP_WORK", actionSeq: 1, actionCode: "createWorkItem", actionValue: "RQP" })

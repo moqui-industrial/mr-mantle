@@ -313,7 +313,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="employmentSalaryId" type="id"><description>The salary started by this applied pay change</description></field>
         <field name="reason" type="text-long"/>
         <field name="employmentRevision" type="text-short"><description>The employment's revision the change was asked at</description></field>
-        <field name="operationKey" type="text-short"><description>The requester's key: a retry with it answers the first</description></field>
+        <field name="operationKey" type="text-medium"><description>The requester's key: a retry with it answers the first</description></field>
         <field name="requestedByUserId" type="id"/>
         <field name="requestedDate" type="date-time"/>
         <field name="appliedDate" type="date-time"/>
@@ -374,7 +374,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="EmploymentChangePay" package="mantle.humanres.employment" cache="never">
-        <description>A pay change's new salary (P23), an extension of its EmploymentChange (plans/Data-Model-Review.md K5, 12 #8):
+        <description>A pay change's new salary (P23), an extension of its EmploymentChange (plans/archive/Data-Model-Review.md K5, 12 #8):
             a row for each change of kind EckPayChange, written in its transaction. Its read rule is its own, narrower than the
             change's: a payroll reader of the employer (PAYROLL_VIEW) and the approver of its step alone (Employment.js
             findEmploymentChanges, the PakPayChange revision of PeopleApprovalKinds.js). It has no organization of its own:
@@ -407,7 +407,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyRelationshipId" type="id"><description>A change's employment</description></field>
         <field name="changeKind" type="text-short"><description>A change's kind: transfer, manager, leave, return or separation</description></field>
         <field name="draftJson" type="text-very-long"/>
-        <field name="operationKey" type="text-short"/>
+        <field name="operationKey" type="text-medium"/>
         <field name="fromDate" type="date-time"><description>When it was started</description></field>
         <relationship type="one-nofk" related="moqui.security.UserAccount" short-alias="user"/>
         <index name="EMPL_DRAFT_USER"><index-field name="userId"/><index-field name="draftKind"/></index>
@@ -781,6 +781,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PAY_GARNISH_DATE"><index-field name="stateOrCountryGeoId"/><index-field name="timePeriodTypeId"/><index-field name="fromDate"/></index>
     </entity>
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group B): named nowhere but here. Keep the Java table in the source snapshot.
     <entity entity-name="UnemploymentClaim" package="mantle.humanres.employment" use="nontransactional">
         <field name="unemploymentClaimId" type="id" is-pk="true"/>
         <field name="unemploymentClaimDate" type="date-time"/>
@@ -792,10 +793,11 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.humanres.employment.Employment"/>
         <relationship type="one" title="UnemploymentClaim" related="moqui.basic.StatusItem"/>
         <seed-data>
-            <!-- Unemployment Claim Status -->
+            Unemployment Claim Status
             <moqui.basic.StatusType description="Unemployment Claim Status" statusTypeId="UnemploymentClaim"/>
         </seed-data>
     </entity>
+    -->
 
     <entity entity-name="WorkTypeGlOverride" package="mantle.humanres.employment" use="configuration">
         <field name="organizationPartyId" type="id" is-pk="true"/>

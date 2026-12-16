@@ -65,7 +65,7 @@ const arf = mailFrom => [
     "Feedback-Type: abuse\r\nVersion: 1\r\nOriginal-Mail-From: <" + mailFrom + ">\r\nOriginal-Rcpt-To: <x@example.net>\r\n"
 ]
 // a delivery's VERP address carries its random key (P6 review)
-const keyOf = name => row("mantle.party.MessageDelivery", {deliveryId: deliveries[name]}).bounceKey
+const keyOf = name => row("mantle.party.MessageDelivery", {messageDeliveryId: deliveries[name]}).bounceKey
 const verp = name => "bounces+" + deliveries[name] + "." + keyOf(name) + "@" + domain
 const processReport = emailMessageId => system(() => lib.run(M + "process#DeliveryReport", {emailMessageId}))
 
@@ -149,14 +149,14 @@ feature("a hard bounce and a complaint each record their fact and suppress once;
     },
     then({first, again, copy, complaint}) {
         first.statusEnumId == "MrsApplied" && first.deliveryId == deliveries.hard && first.receiptEnumId == "MdrHardBounce"
-        row("mantle.party.MessageDelivery", {deliveryId: deliveries.hard}).receiptEnumId == "MdrHardBounce"
+        row("mantle.party.MessageDelivery", {messageDeliveryId: deliveries.hard}).receiptEnumId == "MdrHardBounce"
         // the hand-off state is untouched by the fact
-        row("mantle.party.MessageDelivery", {deliveryId: deliveries.hard}).stateEnumId == "MdsSent"
+        row("mantle.party.MessageDelivery", {messageDeliveryId: deliveries.hard}).stateEnumId == "MdsSent"
         const hardBlocks = blocks("hard@reports.example.test")
         hardBlocks.length == 1 && hardBlocks[0].reasonEnumId == "MsrHardBounce" && hardBlocks[0].organizationPartyId == null
         again.duplicate == true
         copy.statusEnumId == "MrsNoChange"
-        rows("mantle.party.MessageDeliveryReceipt", {deliveryId: deliveries.hard}).length == 1
+        rows("mantle.party.MessageDeliveryReceipt", {messageDeliveryId: deliveries.hard}).length == 1
         complaint.statusEnumId == "MrsApplied" && complaint.receiptEnumId == "MdrComplaint"
         const complaintBlocks = blocks("complaint@reports.example.test")
         complaintBlocks.length == 1 &&
@@ -175,8 +175,8 @@ feature("a soft bounce suppresses nothing; a later delivered fact never moves a 
         soft.receiptEnumId == "MdrSoftBounce" && soft.statusEnumId == "MrsApplied"
         blocks("soft@reports.example.test").length == 0
         delivered.receiptEnumId == "MdrDelivered" && delivered.statusEnumId == "MrsApplied"
-        rows("mantle.party.MessageDeliveryReceipt", {deliveryId: deliveries.hard}).length == 2
-        row("mantle.party.MessageDelivery", {deliveryId: deliveries.hard}).receiptEnumId == "MdrHardBounce"
+        rows("mantle.party.MessageDeliveryReceipt", {messageDeliveryId: deliveries.hard}).length == 2
+        row("mantle.party.MessageDelivery", {messageDeliveryId: deliveries.hard}).receiptEnumId == "MdrHardBounce"
     }
 })
 
@@ -188,7 +188,7 @@ feature(
             const unreadable = processReport(received(verp("later"), [["text/plain", "Out of office"]]))
             const next = processReport(received(verp("later"), [dsn("later@reports.example.test", "failed", "5.7.1")]))
             // the edge relay marks the delivery's sent message bounced itself: its ECA reads it after the write commits
-            const attempt = row("mantle.party.MessageDeliveryAttempt", {deliveryId: deliveries.edge})
+            const attempt = row("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: deliveries.edge})
             system(() =>
                 lib.run("update#moqui.basic.email.EmailMessage", {
                     emailMessageId: attempt.emailMessageId,
@@ -209,7 +209,7 @@ feature(
             unreadable.statusEnumId == "MrsUnreadable"
             next.statusEnumId == "MrsApplied" && next.receiptEnumId == "MdrHardBounce"
             edge != null && edge.statusEnumId == "MrsApplied" && edge.reportKindEnumId == "MrkEdge"
-            row("mantle.party.MessageDelivery", {deliveryId: deliveries.edge}).receiptEnumId == "MdrHardBounce"
+            row("mantle.party.MessageDelivery", {messageDeliveryId: deliveries.edge}).receiptEnumId == "MdrHardBounce"
             blocks("edge@reports.example.test").length == 1
             // nothing left for the poll: each message was read once
             polled.applied == 0
@@ -241,7 +241,7 @@ feature("a forged report suppresses nothing: no key, a wrong key, another recipi
         another.statusEnumId == "MrsIgnored" && another.deliveryId == deliveries.forged
         personal.notBounceAccount == true && row("mantle.party.MessageDeliveryReport", {emailMessageId: personalId}) == null
         blocks("forged@reports.example.test").length == 0 && blocks("victim@reports.example.test").length == 0
-        rows("mantle.party.MessageDeliveryReceipt", {deliveryId: deliveries.forged}).length == 0
+        rows("mantle.party.MessageDeliveryReceipt", {messageDeliveryId: deliveries.forged}).length == 0
     }
 })
 

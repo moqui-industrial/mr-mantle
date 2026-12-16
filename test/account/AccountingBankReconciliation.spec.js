@@ -508,6 +508,34 @@ feature("a deposit's one bank line reconciles its receipts once", {
             referenceNumber: "Slip 7",
             operationKey: "p9-deposit-7"
         })
+        // M6: the key's scoped receipt; the same key for another request is refused
+        const changed = rejected("mantle.account.PaymentServices.create#DepositSlip", {
+            paymentMethodId: f.bankId,
+            paymentIdList: [a, b],
+            referenceNumber: "Slip 7 changed",
+            operationKey: "p9-deposit-7"
+        })
+        const slipReceipt = Array.from(
+            ec.entity
+                .find("moqui.service.OperationReceipt")
+                .condition({operationType: "DepositSlipCreate", callerKey: "p9-deposit-7"})
+                .disableAuthz()
+                .list()
+        )
+            .map(row => row.resultRecordId)
+            .join()
+        // a deposit under the key with no receipt of its own (one made before receipts): the retry that claims one completes it
+        // with the deposit, so a later retry is answered too, never refused as still running
+        ec.entity
+            .find("moqui.service.OperationReceipt")
+            .condition({operationType: "DepositSlipCreate", callerKey: "p9-deposit-7"})
+            .disableAuthz()
+            .deleteAll()
+        const slipRequest = {paymentMethodId: f.bankId, paymentIdList: [a, b], referenceNumber: "Slip 7", operationKey: "p9-deposit-7"}
+        const unreceipted = [1, 2].map(() => {
+            const out = native("mantle.account.PaymentServices.create#DepositSlip", slipRequest)
+            return [out.alreadyCreated, out.paymentDepositId].join()
+        })
         const twice = rejected("mantle.account.PaymentServices.create#DepositSlip", {
             paymentMethodId: f.bankId,
             paymentIdList: [a],
@@ -552,6 +580,9 @@ feature("a deposit's one bank line reconciles its receipts once", {
             offered,
             slip,
             retry,
+            changed,
+            slipReceipt,
+            unreceipted,
             twice,
             outside,
             candidates,
@@ -568,6 +599,9 @@ feature("a deposit's one bank line reconciles its receipts once", {
         offered,
         slip,
         retry,
+        changed,
+        slipReceipt,
+        unreceipted,
         twice,
         outside,
         candidates,
@@ -586,6 +620,9 @@ feature("a deposit's one bank line reconciles its receipts once", {
         offered.receiptRows.every(row => row.paymentId !== receipts[2])
         toDecimal(slip.totalAmount).eq(100) && slip.paymentCount == 2
         retry.alreadyCreated == true && retry.paymentDepositId == slip.paymentDepositId
+        changed.includes("OPERATION_KEY_CONFLICT")
+        slipReceipt == slip.paymentDepositId
+        unreceipted.join(";") == ["true", slip.paymentDepositId].join() + ";" + ["true", slip.paymentDepositId].join()
         payment(receipts[0]).paymentDepositId == slip.paymentDepositId
         twice.includes("RECEIPT_DEPOSITED")
         outside.includes("RECEIPT_INVALID")

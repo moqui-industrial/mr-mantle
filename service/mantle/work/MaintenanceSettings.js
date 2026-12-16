@@ -92,7 +92,7 @@ function applicabilityOf(enumIds, includeEnded = false) {
 function applicabilityRow(row) {
     const product = row.productId ? one("mantle.product.Product", {productId: row.productId}) : null
     return {
-        applicabilityId: row.applicabilityId,
+        applicabilityId: row.maintenanceLookupApplicabilityId,
         classEnumId: row.classEnumId || null,
         productId: row.productId || null,
         appliesText: row.classEnumId
@@ -291,10 +291,10 @@ function storeLookup(p) {
         })
     }
     if (endId) {
-        const applicability = one(APPLICABILITY, {applicabilityId: endId})
+        const applicability = one(APPLICABILITY, {maintenanceLookupApplicabilityId: endId})
         if (!applicability || applicability.enumId !== row.enumId || !lib.active(applicability))
             denied("RECORD_UNAVAILABLE", "This applicability is not available")
-        call("update#" + APPLICABILITY, {applicabilityId: endId, thruDate: ec.user.nowTimestamp})
+        call("update#" + APPLICABILITY, {maintenanceLookupApplicabilityId: endId, thruDate: ec.user.nowTimestamp})
     }
     const stored = one(ENUM, {enumId: row.enumId})
     return {enumId: stored.enumId, revision: String(stampOf(stored))}

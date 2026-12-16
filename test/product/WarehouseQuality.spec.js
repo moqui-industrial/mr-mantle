@@ -163,7 +163,7 @@ function inspectAndSubmit(qualityInspectionId, inspectionTemplateId, accepted, r
             qualityInspectionId,
             inspectionTemplateItemId: itemNamed(inspectionTemplateId, "Finish").inspectionTemplateItemId,
             sampleNumber,
-            passIndicator: "Y"
+            passed: "Y"
         })
     }
     return run(username, Q + "submit#Inspection", {
@@ -409,13 +409,13 @@ feature("an inspector saves readings and submits; an inspector cannot verify, an
         const reader = run("whq_reader", Q + "save#InspectionReading", {
             qualityInspectionId: inspectionId,
             inspectionTemplateItemId: itemNamed(templateId, "Finish").inspectionTemplateItemId,
-            passIndicator: "Y"
+            passed: "Y"
         })
         const wrongSample = run("whq_inspector", Q + "save#InspectionReading", {
             qualityInspectionId: inspectionId,
             inspectionTemplateItemId: itemNamed(templateId, "Finish").inspectionTemplateItemId,
             sampleNumber: 3,
-            passIndicator: "Y"
+            passed: "Y"
         })
         const mismatch = inspectAndSubmit(inspectionId, templateId, 6, 3)
         run("whq_inspector", Q + "submit#Inspection", {
@@ -426,7 +426,7 @@ feature("an inspector saves readings and submits; an inspector cannot verify, an
         })
         const submitted = inspectionOf(inspectionId)
         const failed = rows("mantle.product.quality.InspectionReading", {qualityInspectionId: inspectionId}).filter(
-            row => row.passIndicator == "N"
+            row => row.passed == "N"
         )
         const inspectorVerify = run("whq_inspector", Q + "verify#Inspection", {qualityInspectionId: inspectionId})
         const disposeEarly = run("whq_manager", Q + "dispose#Inspection", {
@@ -543,8 +543,7 @@ feature("a quality manager releases part, reserved to the waiting order, and scr
         scrapped.error == ""
         scrapped.result.statusId == "AstMorgue"
         scrapped.result.physicalInventoryId != null
-        one("mantle.product.asset.PhysicalInventory", {physicalInventoryId: scrapped.result.physicalInventoryId})
-            .scrapIndicator == "Y"
+        one("mantle.product.asset.PhysicalInventory", {physicalInventoryId: scrapped.result.physicalInventoryId}).isScrap == "Y"
         n(asset(scrapped.result.resultAssetId).quantityOnHandTotal) == 0
         after.statusId == "QiDisposed"
         n(after.heldQuantity) == 0

@@ -134,7 +134,7 @@ function group(payrollGroupId, payrollLocalizationId, extra = {}) {
                 groupName: payrollGroupId,
                 currencyUomId: "USD",
                 timePeriodTypeId: "PayrollMonth",
-                firstPeriodFromDate: state.months.from,
+                firstPeriodFromDay: state.months.from,
                 periodsPerYear: 12,
                 payDateOffsetDays: 0,
                 prorationEnumId: "PprCalendarDays",
@@ -151,7 +151,7 @@ function group(payrollGroupId, payrollLocalizationId, extra = {}) {
         [state.period, state.months.today],
         [state.next, state.months.nextThru]
     ])
-        call("create#mantle.humanres.payroll.PayrollGroupPeriod", {payrollGroupId, timePeriodId, payDate})
+        call("create#mantle.humanres.payroll.PayrollGroupPeriod", {payrollGroupId, timePeriodId, payDay: payDate})
 }
 function assign(partyRelationshipId, partyId, payrollGroupId, annual) {
     call("create#mantle.humanres.payroll.PayrollAssignment", {
@@ -318,7 +318,7 @@ spec({
             timePeriodId: state.period,
             inputTypeEnumId: "PitReimbursement",
             inputName: "reimbursement",
-            inputDate: state.months.from,
+            inputDay: state.months.from,
             amount: "100",
             currencyUomId: "USD",
             statusId: "PinApproved",
@@ -714,7 +714,7 @@ feature("Accounting settles: the 100 claim less a 40 advance and the 1,000 wage 
         settlement.people.find(row => row.partyId == state.EMP).reimbursementDueText.includes("60.00")
         settlement.people.find(row => row.partyId == state.EMP).instructionText.includes("1,060.00")
         settlement.obligations.some(row => row.invoiceId == net && row.postedText == "Posted")
-        items.filter(item => item.supplierPartyId == state.EMP && item.selectedIndicator == "Y").length == 2
+        items.filter(item => item.supplierPartyId == state.EMP && item.isSelected == "Y").length == 2
         items.filter(item => item.supplierPartyId == state.EMP).every(item => item.toPaymentMethodId == state.payrollAccount)
         items.find(item => item.invoiceId == payee).excludeReasonEnumId == "PrxPayeeChannel"
         // a finance reader of the run without PAYROLL_VIEW sees the net pay as one masked amount, the claim as any bill

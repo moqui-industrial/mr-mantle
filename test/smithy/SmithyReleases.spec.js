@@ -44,7 +44,7 @@ spec({
             finishedDate: at
         })
         lib.make("moqui.resource.GitJobRun", {
-            jobRunId: "SST_JOB",
+            gitJobRunId: "SST_JOB",
             pipelineRunId: "SST_RUN",
             repositoryId: ids.repositoryId,
             jobName: "build",
@@ -54,15 +54,15 @@ spec({
             finishedDate: at
         })
         lib.make("moqui.resource.GitRunArtifact", {
-            artifactId: "SST_ARTIFACT",
-            jobRunId: "SST_JOB",
+            gitRunArtifactId: "SST_ARTIFACT",
+            gitJobRunId: "SST_JOB",
             pipelineRunId: "SST_RUN",
             repositoryId: ids.repositoryId,
             artifactKind: "artifact",
             name: "dist",
             blobId: sha256,
             sizeBytes: ARTIFACT_TEXT.length,
-            sha256,
+            contentHash: sha256,
             createdDate: at
         })
         ids.sha256 = sha256
@@ -157,21 +157,21 @@ feature("an asset downloads for who views the release, and is Not Found to a str
             imageName: "registry.test/x:1",
             operationId: "sst-asset-2"
         })
-        const open = op(null, "downloadReleaseAsset", {assetId: asset.assetId})
+        const open = op(null, "downloadReleaseAsset", {assetId: asset.smithyReleaseAssetId})
         // as the PASS gRPC transport gets it: the run's artifact by its ci-artifact:// location
         const download = lib.as(null, () =>
             ec.resource.script("component://mr-mantle/script/PassAuthority.js").handle({
                 siteId: lib.SITE7,
                 operation: "downloadReleaseAsset",
-                input: {repositoryId: ids.repositoryId, assetId: asset.assetId},
+                input: {repositoryId: ids.repositoryId, assetId: asset.smithyReleaseAssetId},
                 sessionChecked: true
             })
         ).download
         lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {visibilityEnumId: "SmvPrivate"})
         let closed, maintainer
         try {
-            closed = op("SST_STRANGER", "downloadReleaseAsset", {assetId: asset.assetId})
-            maintainer = op("SST_MAINT", "downloadReleaseAsset", {assetId: asset.assetId})
+            closed = op("SST_STRANGER", "downloadReleaseAsset", {assetId: asset.smithyReleaseAssetId})
+            maintainer = op("SST_MAINT", "downloadReleaseAsset", {assetId: asset.smithyReleaseAssetId})
         } finally {
             lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {visibilityEnumId: "SmvPublic"})
         }
@@ -183,13 +183,16 @@ feature("an asset downloads for who views the release, and is Not Found to a str
             download,
             closed,
             maintainer,
-            artifact: lib.row("moqui.resource.GitRunArtifact", {artifactId: "SST_ARTIFACT"})
+            artifact: lib.row("moqui.resource.GitRunArtifact", {gitRunArtifactId: "SST_ARTIFACT"}),
+            imageRow: lib.row("mantle.smithy.SmithyReleaseAsset", {repositoryId: ids.repositoryId, imageName: "registry.test/sst/site:1.2.0"})
         }
     },
-    then({asset, image, taken, open, download, closed, maintainer, artifact}) {
+    then({asset, image, taken, open, download, closed, maintainer, artifact, imageRow}) {
+        // the answer and the download's parameter keep assetId; the row is keyed by smithyReleaseAssetId (K3)
+        image.assetId == imageRow?.smithyReleaseAssetId
         // the asset names the run's artifact, not a copy, and the artifact is kept past its expiry while it does
         asset.contentLocation == null
-        asset.artifactId == "SST_ARTIFACT"
+        asset.gitRunArtifactId == "SST_ARTIFACT"
         asset.pipelineRunId == "SST_RUN"
         asset.sha256 == ids.sha256
         artifact.keep == "Y"
@@ -208,11 +211,11 @@ feature("notes keep the site's rules, an artifact of another commit is not a rel
     when() {
         const revision = () => op("SST_MAINT", "getRelease", {tag: "v1.2.0"}).release.revision
         lib.make("mantle.forum.ForumRule", {
-            ruleId: "SST_CENSOR",
+            forumRuleId: "SST_CENSOR",
             siteId: lib.SITE7,
-            ruleType: "word",
+            ruleTypeEnumId: "FrtWord",
             pattern: "frobnicate",
-            action: "censor",
+            actionEnumId: "FraCensor",
             enabled: "Y",
             priority: 1
         })
@@ -225,7 +228,7 @@ feature("notes keep the site's rules, an artifact of another commit is not a rel
             // the edit form's Markdown, as the rules left it, is a Maintainer's
             source = op("SST_MAINT", "getRelease", {tag: "v1.2.0"}).notes
         } finally {
-            lib.set("mantle.forum.ForumRule", {ruleId: "SST_CENSOR"}, {enabled: "N"})
+            lib.set("mantle.forum.ForumRule", {forumRuleId: "SST_CENSOR"}, {enabled: "N"})
         }
         // a successful run of another commit, with an artifact
         const at = ec.user.nowTimestamp
@@ -243,7 +246,7 @@ feature("notes keep the site's rules, an artifact of another commit is not a rel
             finishedDate: at
         })
         lib.make("moqui.resource.GitJobRun", {
-            jobRunId: "SST_JOB_OLD",
+            gitJobRunId: "SST_JOB_OLD",
             pipelineRunId: "SST_RUN_OLD",
             repositoryId: ids.repositoryId,
             jobName: "build",
@@ -251,8 +254,8 @@ feature("notes keep the site's rules, an artifact of another commit is not a rel
             statusId: "success"
         })
         lib.make("moqui.resource.GitRunArtifact", {
-            artifactId: "SST_ARTIFACT_OLD",
-            jobRunId: "SST_JOB_OLD",
+            gitRunArtifactId: "SST_ARTIFACT_OLD",
+            gitJobRunId: "SST_JOB_OLD",
             pipelineRunId: "SST_RUN_OLD",
             repositoryId: ids.repositoryId,
             artifactKind: "artifact",
@@ -264,14 +267,14 @@ feature("notes keep the site's rules, an artifact of another commit is not a rel
         })
         const otherCommit = op("SST_MAINT", "addReleaseAsset", {tag: "v1.2.0", artifactId: "SST_ARTIFACT_OLD", operationId: "sst-asset-old"})
         // the group's news is a public category; the repository is private
-        lib.set("mantle.smithy.SmithyGroup", {groupId: ids.groupId}, {newsContactListId: ids.newsId})
+        lib.set("mantle.smithy.SmithyGroup", {smithyGroupId: ids.groupId}, {newsContactListId: ids.newsId})
         lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {visibilityEnumId: "SmvPrivate"})
         let announced
         try {
             announced = op("SST_MAINT", "storeRelease", {tag: "v1.2.0", announce: true, expectedRevision: revision()})
         } finally {
             lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {visibilityEnumId: "SmvPublic"})
-            lib.set("mantle.smithy.SmithyGroup", {groupId: ids.groupId}, {newsContactListId: null})
+            lib.set("mantle.smithy.SmithyGroup", {smithyGroupId: ids.groupId}, {newsContactListId: null})
         }
         const marked = op("SST_MAINT", "storeRelease", {tag: "v1.2.0", name: "<b>Big</b>", expectedRevision: revision()})
         return {censored, source, strangersSource, marked, otherCommit, announced}
@@ -297,15 +300,15 @@ feature("a release file is kept under the content root setting, whatever the Mai
         const location = "runtime://tmp/sst-upload-" + ec.user.randomString(8)
         lib.privileged(() => ec.resource.getLocationReference(location).putText("Uploaded\n"))
         lib.make("mantle.forum.ForumAttachment", {
-            attachmentId: "SST_UP_FILE",
+            forumAttachmentId: "SST_UP_FILE",
             siteId: lib.SITE7,
-            purpose: "repositoryFile",
+            purposeCode: "repositoryFile",
             ownerPartyId: "SST_MAINT",
             location,
             filename: "notes.txt",
             mimeType: "text/plain",
             byteSize: 9,
-            scanState: "clean"
+            statusId: "FasClean"
         })
         lib.as("SST_MAINT", () => ec.user.setPreference("mantle.content.root", MOVED))
         let added
@@ -322,7 +325,7 @@ feature("a release file is kept under the content root setting, whatever the Mai
     },
     then({added, asset, moved}) {
         added.assetId != null
-        asset.contentLocation == SET_ROOT + "/smithy/" + lib.SITE7 + "/release-assets/" + asset.assetId + "/notes-file.txt"
+        asset.contentLocation == SET_ROOT + "/smithy/" + lib.SITE7 + "/release-assets/" + asset.smithyReleaseAssetId + "/notes-file.txt"
         lib.privileged(() => ec.resource.getLocationReference(asset.contentLocation).getText()) == "Uploaded\n"
         !moved
     }

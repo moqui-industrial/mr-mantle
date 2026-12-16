@@ -191,7 +191,7 @@ function prepareStep(p) {
 }
 const lockRows = orderId => Array.from(find(F, {orderId}).forUpdate(true).list()).filter(row => row.stepEnumId !== "SifRevoked")
 const setRows = (list, values) => {
-    for (const row of list) call("update#" + F, Object.assign({fulfillmentId: row.fulfillmentId}, values))
+    for (const row of list) call("update#" + F, Object.assign({storeItemFulfillmentId: row.storeItemFulfillmentId}, values))
 }
 // capture: the checkout's payment captured in full in a transaction that holds only it (no provider is asked while an
 // invoice, the order or the rows are held; one capture of an authorization is what a provider allows, so a mixed order's
@@ -216,7 +216,7 @@ function captureOutcomeStep(p) {
     const declined = ["PmntDeclined", "PmntVoid", "PmntCancelled", "PmntPromised"].includes(p.statusId)
     for (const row of list)
         call("update#" + F, {
-            fulfillmentId: row.fulfillmentId,
+            storeItemFulfillmentId: row.storeItemFulfillmentId,
             stepEnumId: declined ? "SifHeld" : "SifPending",
             tries: Number(row.tries || 0) + 1,
             failureCode: declined ? "CAPTURE_DECLINED" : "CAPTURE_PENDING",
@@ -282,7 +282,7 @@ function completeStep(p) {
         for (const content of activated ? [] : downloadContents(row.productId))
             if (!one(G, {orderId: row.orderId, orderItemSeqId: row.orderItemSeqId, productContentId: content.productContentId}))
                 call("create#" + G, {
-                    fulfillmentId: row.fulfillmentId,
+                    storeItemFulfillmentId: row.storeItemFulfillmentId,
                     orderId: row.orderId,
                     orderItemSeqId: row.orderItemSeqId,
                     productId: row.productId,
@@ -299,7 +299,7 @@ function completeStep(p) {
                     createdDate: ec.user.nowTimestamp
                 })
         call("update#" + F, {
-            fulfillmentId: row.fulfillmentId,
+            storeItemFulfillmentId: row.storeItemFulfillmentId,
             completedDate: ec.user.nowTimestamp,
             stepEnumId: "SifCompleted",
             subscriptionId: activated?.subscriptionIds?.[0] || null,
@@ -315,7 +315,7 @@ function failedStep(p) {
     for (const row of list) {
         const tries = Number(row.tries || 0) + 1
         call("update#" + F, {
-            fulfillmentId: row.fulfillmentId,
+            storeItemFulfillmentId: row.storeItemFulfillmentId,
             tries,
             failureCode: /^([A-Z][A-Z0-9_]+):/.exec(text(p.message))?.[1] || "FULFILLMENT_FAILED",
             failureMessage: text(p.message).slice(0, 255),
@@ -550,7 +550,7 @@ function getDownloads(p) {
             const file = fileOf(content)
             const product = one("mantle.product.Product", {productId: row.productId})
             return {
-                downloadGrantId: row.downloadGrantId,
+                downloadGrantId: row.storeDownloadGrantId,
                 orderId: row.orderId,
                 productName: product?.productName || row.productId,
                 fileName: content?.description || file?.filename || "",
@@ -570,9 +570,9 @@ function getDownloads(p) {
     }
 }
 function grantOf(reached, downloadGrantId) {
-    const row = text(downloadGrantId) ? one(G, {downloadGrantId: text(downloadGrantId)}) : null
-    if (!row || !grantsReached(reached).some(grant => grant.downloadGrantId === row.downloadGrantId)) notAvailable()
-    const fulfillment = row.fulfillmentId ? one(F, {fulfillmentId: row.fulfillmentId}) : null
+    const row = text(downloadGrantId) ? one(G, {storeDownloadGrantId: text(downloadGrantId)}) : null
+    if (!row || !grantsReached(reached).some(grant => grant.storeDownloadGrantId === row.storeDownloadGrantId)) notAvailable()
+    const fulfillment = row.storeItemFulfillmentId ? one(F, {storeItemFulfillmentId: row.storeItemFulfillmentId}) : null
     if (!activeGrant(row) || !ownership.matches(fulfillment, reached.shop.store) || fulfillment.stepEnumId !== "SifCompleted") notAvailable()
     return row
 }
@@ -591,14 +591,14 @@ function issueDownload(p) {
         thruDate: new Date(nowMs() + minutes * 60000),
         issuerKind: "organization"
     })
-    return {downloadGrantId: grant.downloadGrantId, downloadToken: made.token, expiresText: lib.dateText(made.thruDate)}
+    return {downloadGrantId: grant.storeDownloadGrantId, downloadToken: made.token, expiresText: lib.dateText(made.thruDate)}
 }
 // get#DownloadFile: the capability and the grant checked again (a revoked grant or an expired capability reaches nothing),
 // the use counted, and the file's location for the transport to stream (it stays on the server), with the range asked
 // (bytes=start-end) when it is within the file.
 function getDownloadFile(p) {
     const shop = shopOf(p)
-    const grantRow = text(p.downloadGrantId) ? one(G, {downloadGrantId: text(p.downloadGrantId)}) : null
+    const grantRow = text(p.downloadGrantId) ? one(G, {storeDownloadGrantId: text(p.downloadGrantId)}) : null
     if (!grantRow || grantRow.productStoreId !== shop.productStoreId) notAvailable()
     const checked = externalAccess().check({
         token: text(p.downloadToken),
@@ -607,12 +607,12 @@ function getDownloadFile(p) {
         recordId: grantRow.orderId,
         organizationPartyId: shop.store.organizationPartyId
     })
-    const grant = grantOf({shop, orderId: checked.recordId, partyId: checked.partyId}, grantRow.downloadGrantId)
+    const grant = grantOf({shop, orderId: checked.recordId, partyId: checked.partyId}, grantRow.storeDownloadGrantId)
     const content = one("mantle.product.ProductContent", {productContentId: grant.productContentId})
     const file = fileOf(content)
     if (!file) notAvailable()
     call("update#" + G, {
-        downloadGrantId: grant.downloadGrantId,
+        storeDownloadGrantId: grant.storeDownloadGrantId,
         downloadCount: Number(grant.downloadCount || 0) + 1,
         lastDownloadDate: ec.user.nowTimestamp
     })
@@ -689,7 +689,7 @@ function reconcileRefunded(p) {
         for (const grant of rows(G, target))
             if (!grant.revokedDate) {
                 call("update#" + G, {
-                    downloadGrantId: grant.downloadGrantId,
+                    storeDownloadGrantId: grant.storeDownloadGrantId,
                     revokedDate: ec.user.nowTimestamp,
                     revokeReasonEnumId: reason
                 })
@@ -700,7 +700,7 @@ function reconcileRefunded(p) {
             revoked += subscriptions().revokeLine(target.orderId, target.orderItemSeqId).revoked
         const row = one(F, target)
         if (row && row.stepEnumId !== "SifRevoked")
-            call("update#" + F, {fulfillmentId: row.fulfillmentId, stepEnumId: "SifRevoked", revokedDate: ec.user.nowTimestamp})
+            call("update#" + F, {storeItemFulfillmentId: row.storeItemFulfillmentId, stepEnumId: "SifRevoked", revokedDate: ec.user.nowTimestamp})
     }
     return {revoked}
 }

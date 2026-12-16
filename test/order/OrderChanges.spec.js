@@ -417,7 +417,7 @@ feature("a short pick's substitute: proposed with consent, approved by another p
             addedReserved: added ? reserved(orderId, added.orderItemSeqId) : 0,
             addedSource: added ? sourceOf(orderId, added.orderItemSeqId) : null,
             shipmentId: shipment.shipmentId,
-            exception: one("mantle.shipment.ShipmentPickException", {exceptionId}),
+            exception: one("mantle.shipment.ShipmentPickException", {shipmentPickExceptionId: exceptionId}),
             order: one("mantle.order.OrderHeader", {orderId}),
             holds: openHolds(orderId),
             request: one("mantle.request.Request", {requestId}),

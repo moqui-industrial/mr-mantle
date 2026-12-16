@@ -48,7 +48,7 @@ function as(username, action) {
     }
 }
 const rows = (entityName, conditions) => Array.from(ec.entity.find(entityName).condition(conditions).disableAuthz().list())
-const invitation = invitationId => rows("mantle.party.UserInvitation", {invitationId})[0]
+const invitation = invitationId => rows("mantle.party.UserInvitation", {userInvitationId: invitationId})[0]
 const tokenOf = acceptUrl => String(acceptUrl || "").split("/i/")[1] || ""
 const email = key => "sinv." + key + "." + run + "@example.com"
 // an invitation by the operator (or another inviter) and its link, shown once (no mail server)
@@ -232,16 +232,26 @@ feature(
                     lastName: "Ther",
                     organizationPartyId: otherOrgId,
                     bundleGroupIdList: ["SINV_BUNDLE"]
+                }),
+                // the proposal's rows are bounded: at most 50 bundles
+                many: result(S + "invite#User", {
+                    emailAddress: email("many"),
+                    firstName: "M",
+                    lastName: "Any",
+                    organizationPartyId: orgId,
+                    bundleGroupIdList: Array.from({length: 51}, (_, i) => "SINV_BUNDLE_" + i)
                 })
             }))
         },
-        then({mail, admin, sealed, other}) {
+        then({mail, admin, sealed, other, many}) {
             mail.includes("Olive invited you to join Invite One Co") &&
                 mail.includes('href="https://boss.example.com/i/TokenForTheMailOnly0000"')
             admin.applied == false && admin.reasonCode == "PRIVILEGED_GROUP"
             sealed.applied == false && sealed.reasonCode == "SEALED_PERMISSION"
             other.error.includes("RECORD_UNAVAILABLE")
+            many.error.includes("BUNDLES_TOO_MANY")
             rows("mantle.party.UserInvitation", {emailAddress: email("admin")}).length == 0
+            rows("mantle.party.UserInvitation", {emailAddress: email("many")}).length == 0
         }
     }
 )
@@ -327,7 +337,7 @@ feature("a resend invalidates the earlier token; revoked, expired and wrong-addr
         {
             const v = ec.entity.makeValue("mantle.party.UserInvitation")
             v.setFields(
-                {invitationId: invitations.expired, expiresDate: new Date(effectiveTime - 60000).toISOString()},
+                {userInvitationId: invitations.expired, expireDate: new Date(effectiveTime - 60000).toISOString()},
                 true,
                 null,
                 null
@@ -406,9 +416,10 @@ feature("an existing account is linked after it signs in, not duplicated; a prop
         const linked = as("sinv.existing." + run, () => result(S + "accept#Invitation", {token: tokens.existing}))
         invite("tampered", {firstName: "Tom", lastName: "Tampered", bundleGroupIdList: ["SINV_BUNDLE"]})
         {
-            const v = ec.entity.makeValue("mantle.party.UserInvitation")
-            v.setFields({invitationId: invitations.tampered, bundleGroupIds: "SINV_BUNDLE,ADMIN"}, true, null, null)
-            v.update()
+            // a bundle added to the proposal's rows behind the services is read at acceptance and refused
+            const v = ec.entity.makeValue("mantle.party.UserInvitationGroup")
+            v.setFields({userInvitationId: invitations.tampered, userGroupId: "ADMIN", sequenceNum: 2}, true, null, null)
+            v.create()
         }
         const tampered = as(null, () =>
             result(S + "accept#Invitation", {
@@ -497,7 +508,7 @@ feature("a holder of a sealed permission (ADMIN) invites into a group that grant
     }
 })
 
-// plans/Data-Model-Review.md M7, 12 #41: with a mail server the invitation's mail is one delivery of the outbound ledger, queued
+// plans/archive/Data-Model-Review.md M7, 12 #41: with a mail server the invitation's mail is one delivery of the outbound ledger, queued
 // with the invitation and sent once it commits; its build makes the link's token at the attempt (only the hash kept, and no
 // stored message keeps the link), and a resend's delivery replaces the earlier send's, whose retry is suppressed
 feature("with a mail server the invitation's mail is a queued delivery whose attempt makes the link, kept in no stored message", {
@@ -530,8 +541,8 @@ feature("with a mail server the invitation's mail is a queued delivery whose att
                 })
             )
             assert(ec.factory.waitWorkerPoolEmpty(50), "Invitation mail worker pool did not drain")
-            const delivery = rows("mantle.party.MessageDelivery", {deliveryId: sent.deliveryId})[0]
-            const attempt = rows("mantle.party.MessageDeliveryAttempt", {deliveryId: sent.deliveryId})[0]
+            const delivery = rows("mantle.party.MessageDelivery", {messageDeliveryId: sent.deliveryId})[0]
+            const attempt = rows("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: sent.deliveryId})[0]
             const message = capture.last() || {}
             const token = tokenOf(
                 (String(message.body || "").match(/https:\/\/boss\.example\.com\/i\/[A-Za-z0-9_-]+/) || [""])[0]
@@ -546,7 +557,7 @@ feature("with a mail server the invitation's mail is a queued delivery whose att
             )
             assert(ec.factory.waitWorkerPoolEmpty(50), "Invitation mail worker pool did not drain")
             call("update#mantle.party.MessageDelivery", {
-                deliveryId: sent.deliveryId,
+                messageDeliveryId: sent.deliveryId,
                 stateEnumId: "MdsRetry",
                 nextAttemptDate: new Date(Date.now() - 1000)
             })
@@ -556,10 +567,11 @@ feature("with a mail server the invitation's mail is a queued delivery whose att
                 delivery,
                 attempt,
                 token,
+                invitationRow: row,
                 hashMatches: !!token && ec.user.singleUseCodeHash(token) === row.tokenHash,
                 resent,
-                replaced: rows("mantle.party.MessageDelivery", {deliveryId: sent.deliveryId})[0],
-                resentDelivery: rows("mantle.party.MessageDelivery", {deliveryId: resent.deliveryId})[0]
+                replaced: rows("mantle.party.MessageDelivery", {messageDeliveryId: sent.deliveryId})[0],
+                resentDelivery: rows("mantle.party.MessageDelivery", {messageDeliveryId: resent.deliveryId})[0]
             }
         } finally {
             call("update#moqui.basic.email.EmailTemplate", {
@@ -569,8 +581,10 @@ feature("with a mail server the invitation's mail is a queued delivery whose att
             })
         }
     },
-    then({sent, delivery, attempt, token, hashMatches, resent, replaced, resentDelivery}) {
+    then({sent, delivery, attempt, token, invitationRow, hashMatches, resent, replaced, resentDelivery}) {
         sent.applied == true && sent.mailSent == true && sent.linkPending == false
+        // the answers keep their names (invitationId, deliveryId); the rows are keyed by their entities (K3)
+        invitationRow.userInvitationId == sent.invitationId && delivery.messageDeliveryId == sent.deliveryId
         delivery.sourceEnumId == "MdsrcUserInvitation" && delivery.recordId == sent.invitationId
         delivery.stateEnumId == "MdsSent"
         attempt.emailMessageId == null

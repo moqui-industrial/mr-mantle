@@ -54,7 +54,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="imageUrl" type="text-medium"><description>Usually specific to a type or sub-type of PaymentMethod, for display to users</description></field>
 
         <field name="trustLevelEnumId" type="id"/>
-        <field name="paymentFraudEvidenceId" type="id"><description>Refer to evidence here if trust level is gray listed or black listed</description></field>
+        <field name="paymentFraudEvidenceId" type="id"><description>The evidence a gray or black trust level was set on: an id kept as text, since PaymentFraudEvidence is retired (Data-Model-Review R2)</description></field>
         <field name="glAccountId" type="id"><description>A GL Account associated with this PaymentMethod for reconciliation, etc</description></field>
         <field name="finAccountId" type="id"><description>Refers to FinancialAccount when paymentMethodTypeEnumId=PmtFinancialAccount</description></field>
         <field name="originalPaymentMethodId" type="id"><description>Because PaymentMethod records are treated as
@@ -82,15 +82,11 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.method.PaymentGatewayConfig" short-alias="gatewayConfig"/>
         <relationship type="one" title="ContactPaymentTrustLevel" related="moqui.basic.Enumeration" short-alias="trustLevel">
             <key-map field-name="trustLevelEnumId"/></relationship>
-        <relationship type="one" related="mantle.account.payment.PaymentFraudEvidence" short-alias="paymentFraudEvidence" mutable="true"/>
         <relationship type="one" related="mantle.ledger.account.GlAccount" short-alias="glAccount"/>
         <relationship type="one" related="mantle.account.financial.FinancialAccount" short-alias="financialAccount"/>
 
         <relationship type="one-nofk" related="mantle.account.method.BankAccount" short-alias="bankAccount" mutable="true"/>
-        <relationship type="one-nofk" related="mantle.account.method.BitcoinWallet" short-alias="bitcoinWallet" mutable="true"/>
         <relationship type="one-nofk" related="mantle.account.method.CreditCard" short-alias="creditCard" mutable="true"/>
-        <relationship type="one-nofk" related="mantle.account.method.GiftCard" short-alias="giftCard" mutable="true"/>
-        <relationship type="one-nofk" related="mantle.account.method.PayPalAccount" short-alias="payPalAccount" mutable="true"/>
 
 
         <seed-data>
@@ -123,10 +119,7 @@ along with this software (see the LICENSE.md file). If not, see
             <detail relationship="email" use-master="default"/>
             <detail relationship="trustLevel"/>
             <detail relationship="bankAccount"/>
-            <detail relationship="bitcoinWallet"/>
             <detail relationship="creditCard"><detail relationship="type"/></detail>
-            <detail relationship="giftCard"/>
-            <detail relationship="payPalAccount"/>
         </master>
     </entity>
 
@@ -310,6 +303,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.payment.Payment"/>
     </entity>
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group A): nothing writes or reads it. Keep the Java table in the source snapshot.
     <entity entity-name="BitcoinWallet" package="mantle.account.method" cache="never">
         <field name="paymentMethodId" type="id" is-pk="true"/>
         <field name="walletAddress" type="text-medium"/>
@@ -317,6 +311,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="onlineWalletUrl" type="text-medium"/>
         <relationship type="one" related="mantle.account.method.PaymentMethod"/>
     </entity>
+    -->
 
     <entity entity-name="CreditCard" package="mantle.account.method" cache="never">
         <field name="paymentMethodId" type="id" is-pk="true"/>
@@ -367,6 +362,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group B): named nowhere but here; a gift card is a FinancialAccount of type GiftCard. Keep the Java table in the source snapshot.
     <entity entity-name="GiftCard" package="mantle.account.method" cache="never">
         <description>For externally managed gift cards (not locally managed in a FinancialAccount)</description>
         <field name="paymentMethodId" type="id" is-pk="true"/>
@@ -375,7 +371,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="expireDate" type="text-short"/>
         <relationship type="one" related="mantle.account.method.PaymentMethod"/>
     </entity>
+    -->
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group C): nothing writes a row. Keep the Java table in the source snapshot.
     <entity entity-name="GiftCardFulfillment" package="mantle.account.method" cache="never">
         <field name="fulfillmentId" type="id" is-pk="true"/>
         <field name="typeEnumId" type="id"/>
@@ -383,7 +381,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyId" type="id"/>
         <field name="orderId" type="id"/>
         <field name="orderItemSeqId" type="id"/>
-        <field name="surveyResponseId" type="id"><!-- TODO replace this with dyn form or something --></field>
+        <field name="surveyResponseId" type="id">TODO replace this with dyn form or something</field>
         <field name="cardNumber" type="text-medium" encrypt="true"/>
         <field name="pinNumber" type="text-medium" encrypt="true"/>
         <field name="amount" type="currency-amount"/>
@@ -398,7 +396,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.order.OrderItem">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></relationship>
     </entity>
+    -->
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group A): nothing writes or reads it. Keep the Java table in the source snapshot.
     <entity entity-name="PayPalAccount" package="mantle.account.method" cache="never">
         <field name="paymentMethodId" type="id" is-pk="true"/>
         <field name="payerId" type="id"/>
@@ -410,6 +410,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="transactionId" type="text-short"/>
         <relationship type="one" related="mantle.account.method.PaymentMethod"/>
     </entity>
+    -->
 
     <entity entity-name="PaymentGatewayConfig" package="mantle.account.method">
         <field name="paymentGatewayConfigId" type="id" is-pk="true"/>
@@ -527,7 +528,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="duplicateCount" type="number-integer"/>
         <field name="rejectedCount" type="number-integer"/>
         <field name="committedCount" type="number-integer"/>
-        <field name="warningsJson" type="text-long"><description>File-level warnings, such as a BAI2 control total that
+        <field name="warningsJson" type="text-very-long"><description>File-level warnings, such as a BAI2 control total that
             does not match the rows read</description></field>
         <field name="rowsJson" type="text-very-long"/>
         <field name="createdByUserId" type="id"/>
@@ -736,6 +737,6 @@ along with this software (see the LICENSE.md file). If not, see
             API user), never of a secret.</description></field>
         <field name="systemMessageRemoteId" type="id"/>
         <field name="accessToken" type="text-medium" encrypt="true"/>
-        <field name="expiresAt" type="number-integer"><description>When the token expires, in milliseconds.</description></field>
+        <field name="expireDate" type="date-time"><description>When the token expires.</description></field>
     </entity>
 </entities>

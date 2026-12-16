@@ -93,20 +93,20 @@ feature("a group's avatar is its Owner's image, served to who sees the group and
         ec.resource.getLocationReference(location).putText("not really an image")
         const image = attachmentId =>
             lib.make("mantle.forum.ForumAttachment", {
-                attachmentId,
+                forumAttachmentId: attachmentId,
                 siteId: SITE,
-                purpose: "avatar",
+                purposeCode: "avatar",
                 ownerPartyId: "SRS_OWNER",
                 location,
                 filename: "avatar.png",
                 mimeType: "image/png",
                 byteSize: 19,
-                scanState: "clean",
-                expiresAt: ec.user.timestampMillis(ec.user.nowTimestamp) + 86400000
+                statusId: "FasClean",
+                expireDate: ec.user.timestampMillis(ec.user.nowTimestamp) + 86400000
             })
         image("SRS_AVATAR")
         image("SRS_LOOSE")
-        const revision = Number(lib.row("mantle.smithy.SmithyGroup", {groupId: closed}).revision)
+        const revision = Number(lib.row("mantle.smithy.SmithyGroup", {smithyGroupId: closed}).revision)
         const read = (username, attachmentId) => op(username, "getAttachment", {attachmentId})
         return {
             saved: op("SRS_OWNER", "updateGroup", {groupId: closed, avatarId: "SRS_AVATAR", expectedRevision: revision}),
@@ -128,7 +128,7 @@ feature("a group's avatar is its Owner's image, served to who sees the group and
 
 feature("a repository is no wider than its group, and a narrower group narrows what is in it", {
     when() {
-        const groupRevision = groupId => Number(lib.row("mantle.smithy.SmithyGroup", {groupId}).revision)
+        const groupRevision = groupId => Number(lib.row("mantle.smithy.SmithyGroup", {smithyGroupId: groupId}).revision)
         const narrow = (username, groupId, visibility) =>
             op(username, "updateGroup", {groupId, visibility, expectedRevision: groupRevision(groupId)})
         const set = (username, repositoryId, visibility) =>
@@ -326,7 +326,8 @@ feature("a webhook's query is masked and its address holds no credential; a make
         op("SRS_OWNER", "setRepositoryMember", {repositoryId: ids.spare, handle: "srshooker", role: "maintainer"})
         const hook = op("SRS_OWNER", "storeWebhook", {repositoryId: ids.spare, url: "https://hooks.example.test/owner", operationId: "srs-hook-7"})
         op("SRS_HOOKER", "storeWebhook", {repositoryId: ids.spare, webhookId: hook.webhookId, url: "https://hooker.example.test/x"})
-        const active = () => lib.row("moqui.resource.GitWebhook", {webhookId: hook.webhookId}).active
+        // the row keeps disabled; the interface's active is its inverse
+        const active = () => lib.row("moqui.resource.GitWebhook", {webhookId: hook.webhookId}).disabled === "Y" ? "N" : "Y"
         const before = active()
         // a change that leaves the setter its right leaves the webhook on
         op("SRS_OWNER", "setRepositoryMember", {repositoryId: ids.spare, handle: "srsreporter", role: "developer"})
@@ -352,6 +353,29 @@ feature("a webhook's query is masked and its address holds no credential; a make
         again == "Y"
         outbound.allowed == true
         disabled == "N"
+    }
+})
+// SEC-PFS-102: turning a paused webhook on again (the row's disabled Y) makes whoever turned it on its setter, with the
+// address unchanged; saving it again while it is on leaves the setter as it is.
+feature("a paused webhook turned on again answers to the one who turned it on", {
+    when() {
+        const url = "https://hooks.example.test/paused"
+        const hook = op("SRS_OWNER", "storeWebhook", {repositoryId: ids.spare, url, operationId: "srs-hook-8"})
+        const row = () => lib.row("moqui.resource.GitWebhook", {webhookId: hook.webhookId})
+        // as pauseLostWebhooks leaves it: off, its setter one who lost the repository
+        lib.set("moqui.resource.GitWebhook", {webhookId: hook.webhookId}, {disabled: "Y", urlSetByUserId: "SRS_LATER"})
+        op("SRS_OWNER", "storeWebhook", {repositoryId: ids.spare, webhookId: hook.webhookId, url, active: "Y"})
+        const turnedOn = {disabled: row().disabled || "", setter: row().urlSetByUserId}
+        lib.set("moqui.resource.GitWebhook", {webhookId: hook.webhookId}, {urlSetByUserId: "SRS_LATER"})
+        op("SRS_OWNER", "storeWebhook", {repositoryId: ids.spare, webhookId: hook.webhookId, url, active: "Y"})
+        const keptOn = row().urlSetByUserId
+        op("SRS_OWNER", "deleteWebhook", {repositoryId: ids.spare, webhookId: hook.webhookId})
+        return {turnedOn, keptOn}
+    },
+    then({turnedOn, keptOn}) {
+        turnedOn.disabled != "Y"
+        turnedOn.setter == "SRS_OWNER"
+        keptOn == "SRS_LATER"
     }
 })
 feature("an Owner archives a repository, which then takes no write and no push", {

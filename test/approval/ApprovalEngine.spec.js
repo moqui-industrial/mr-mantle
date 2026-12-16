@@ -1,4 +1,4 @@
-// The one approval engine (mantle/approval/Approvals.js; plans/Data-Model-Review.md M5, R14, §9 row 6): a changed rule on an
+// The one approval engine (mantle/approval/Approvals.js; plans/archive/Data-Model-Review.md M5, R14, §9 row 6): a changed rule on an
 // unchanged record asks only the new step and keeps the valid decision, and an approval no longer holds at the action when a
 // rule is added; an expired vote counts neither toward its quorum nor at the action; the alternate, then the organization's
 // fallback, while fewer may decide than the votes a step needs; separation across steps and a quorum of distinct parties; a
@@ -940,7 +940,7 @@ feature("asked again after a refusal, the new step keeps separation from the dec
     }
 })
 
-// the forms of work and production (plans/data-model-review/Work.md 3, R40): a requester the domain names is the requester and
+// the forms of work and production (plans/archive/data-model-review/Work.md 3, R40): a requester the domain names is the requester and
 // self; a requester with no party is self by their user; a hook's default steps are asked in order, each decided by a holder
 // of its permission; a decision recorded for the party a step names counts as that party's, the recorder kept beside it
 feature("a named requester and one with no party are self; a hook's default steps in order; a decision recorded for a named party", {

@@ -17,6 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.sales.need -->
     <!-- ========================================================= -->
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group C): nothing writes a row. Keep the Java table in the source snapshot.
     <entity entity-name="PartyNeed" package="mantle.sales.need">
         <field name="partyNeedId" type="id" is-pk="true"/>
         <field name="needTypeEnumId" type="id"/>
@@ -37,6 +38,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.category.ProductCategory"/>
         <relationship type="one" related="moqui.server.Visit"/>
     </entity>
+    -->
 
     <!-- ========================================================= -->
     <!--  - mantle.sales.opportunity -->
@@ -148,7 +150,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- impl-sales P2 (design-sales §9 Stages): a pipeline scopes its stages. organizationPartyId empty is the instance's
         shared pipeline, offered to every organization (the seeded default, data/15-seed-initial/MarketingAndSales.xml), changed only by a reader of
-        every organization; defaultFlag Y is its organization's default (one in effect at a time). An optional team narrows it
+        every organization; isDefault Y is its organization's default (one in effect at a time). An optional team narrows it
         to that team's opportunities. Dated: a pipeline is ended, never deleted (OpportunityServices store#Pipeline). -->
     <entity entity-name="SalesPipeline" package="mantle.sales.opportunity">
         <field name="salesPipelineId" type="id" is-pk="true"/>
@@ -156,7 +158,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="pipelineName" type="text-medium"/>
         <field name="description" type="text-long"/>
         <field name="teamPartyId" type="id"/>
-        <field name="defaultFlag" type="text-indicator"/>
+        <field name="isDefault" type="text-indicator"/>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
         <relationship type="one" title="Organization" related="mantle.party.Party">
@@ -173,7 +175,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- impl-sales P2: the pipeline the stage belongs to, whether the board folds its column, and its effective interval: a
             stage in use is retired (thruDate) with its open deals moved to another stage, never deleted (store#Stage) -->
         <field name="salesPipelineId" type="id"/>
-        <field name="foldFlag" type="text-indicator"/>
+        <field name="folded" type="text-indicator"/>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
         <relationship type="one" related="mantle.sales.opportunity.SalesPipeline"/>
@@ -242,7 +244,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sourceKindEnumId" type="id"/>
         <field name="sourceId" type="text-medium"/>
         <field name="outcomeEnumId" type="id"/>
-        <field name="operationKey" type="text-short"/>
+        <field name="operationKey" type="text-medium"/>
         <field name="requestHash" type="text-medium"/>
         <field name="submittedName" type="text-medium"/>
         <field name="submittedOrganization" type="text-medium"/>
@@ -336,7 +338,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="defaultFacilityId" type="id" enable-audit-log="true"><description>The facility of the organization a Sales
             order part ships from (a quote, a direct order, a copy, a recurring order) when it names none: reservation and the
             shipment's origin read it (impl-sales follow-up 5); empty leaves the part without one</description></field>
-        <!-- the selling organization's order switches, moved from PartyAcctgPreference (plans/Data-Model-Review.md R42) -->
+        <!-- the selling organization's order switches, moved from PartyAcctgPreference (plans/archive/Data-Model-Review.md R42) -->
         <field name="orderConfirmationOnPlace" type="text-indicator" enable-audit-log="true">
             <description>Y: store each placed sales order's confirmation PDF as OrderContent (OctOrderConfirmation) after the
                 placement commits, in a transaction of its own; a failure is logged and never fails the placement. N or empty:
@@ -378,7 +380,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- A Sales approval rule is an ApprovalPolicy of kind SapQuote (a quote's exception, decided before the quote is proposed) or
         SapOrder (the final approval of a sales order, decided when it is approved) with this extension of its bounded type (design §9
-        ApprovalPolicies; plans/Data-Model-Review.md M5): the amount type's threshold is the rule's fromAmount in its currencyUomId,
+        ApprovalPolicies; plans/archive/Data-Model-Review.md M5): the amount type's threshold is the rule's fromAmount in its currencyUomId,
         its approvers the members of approverUserGroupId (AprGroup), or with none every holder of the kind's permission on the
         organization's staff (AprPermission), and selfApprovalAllowed whether the quote's or order's authors may approve it. Every
         rule of an organization the order meets is required, in any order (sequenceNum 1, parallel). A change ends the row in
@@ -452,7 +454,7 @@ along with this software (see the LICENSE.md file). If not, see
             its location) and, once it no longer stands, when and why it ended (SalesQuoteIssueEnd: revised, withdrawn, declined,
             superseded by a later revision). An issue stands while it is not ended, the order is Proposed at its revision and its
             validity has not passed.</description>
-        <field name="issueId" type="id" is-pk="true"/>
+        <field name="salesQuoteIssueId" type="id" is-pk="true"/>
         <field name="orderId" type="id"/>
         <field name="orderPartSeqId" type="id"/>
         <field name="orderRevision" type="number-integer"/>
@@ -472,7 +474,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="endReasonEnumId" type="id"/>
         <field name="endedByUserId" type="id"/>
         <field name="endNote" type="text-medium"/>
-        <field name="operationKey" type="text-short"/>
+        <field name="operationKey" type="text-medium"/>
         <relationship type="one" related="mantle.order.OrderHeader"/>
         <relationship type="one-nofk" related="mantle.order.OrderContent"/>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
@@ -499,8 +501,8 @@ along with this software (see the LICENSE.md file). If not, see
             evidence (a mail of the quote's conversation, a file of the quote) and the reason, the order's status after the
             response (placed, approved or held for an acceptance; cancelled for a decline) and the operation key a retry answers
             by. At most one response for an issue.</description>
-        <field name="responseId" type="id" is-pk="true"/>
-        <field name="issueId" type="id"/>
+        <field name="salesQuoteResponseId" type="id" is-pk="true"/>
+        <field name="salesQuoteIssueId" type="id"/>
         <field name="orderId" type="id"/>
         <field name="responseTypeEnumId" type="id"/>
         <field name="responseSourceEnumId" type="id"/>
@@ -513,7 +515,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="evidenceOrderContentId" type="id"/>
         <field name="reasonText" type="text-medium"/>
         <field name="resultStatusId" type="id"/>
-        <field name="operationKey" type="text-short"/>
+        <field name="operationKey" type="text-medium"/>
         <relationship type="one" related="mantle.sales.quote.SalesQuoteIssue"/>
         <relationship type="one" related="mantle.order.OrderHeader"/>
         <relationship type="one-nofk" title="Contact" related="mantle.party.Party" short-alias="contact">
@@ -524,7 +526,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="responseSourceEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" title="ResultStatus" related="moqui.basic.StatusItem" short-alias="resultStatus">
             <key-map field-name="resultStatusId" related="statusId"/></relationship>
-        <index name="SAL_QRSP_ISSUE"><index-field name="issueId"/></index>
+        <index name="SAL_QRSP_ISSUE"><index-field name="salesQuoteIssueId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Sales quote response type" enumTypeId="SalesQuoteResponseType"/>
             <moqui.basic.Enumeration enumId="SqrAccept" description="Accepted" sequenceNum="1" enumTypeId="SalesQuoteResponseType"/>

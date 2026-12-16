@@ -1089,7 +1089,7 @@ function nextControl(c, controlLevel, max) {
         partnerPartyId: c.partnerPartyId,
         usageCode: c.usageCode || "_",
         directionEnumId: OUT,
-        controlLevel
+        controlLevelCode: controlLevel
     }
     // The scope's first allocation makes its row in a transaction of its own, so two first allocations at once do not
     // both create it (the unique EDI_CONTROL_SCOPE refuses the second, which finds the first's); every allocation then

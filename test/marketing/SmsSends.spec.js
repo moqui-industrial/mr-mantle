@@ -202,7 +202,7 @@ spec({
                     })
             }
             make("mantle.party.MessageSendingProfile", {
-                sendingProfileId: prefix + "_EMAIL",
+                messageSendingProfileId: prefix + "_EMAIL",
                 organizationPartyId: orgA,
                 profileName: "Sms spec email",
                 channelEnumId: "MdcEmail",
@@ -258,7 +258,7 @@ feature("an SMS profile is bound to one of the organization's messaging numbers 
         // a profile bound to the number with no messaging bridge (made as the data would be, since the store refuses it)
         system(() =>
             make("mantle.party.MessageSendingProfile", {
-                sendingProfileId: prefix + "_BARE",
+                messageSendingProfileId: prefix + "_BARE",
                 organizationPartyId: orgA,
                 profileName: "Sms spec bare",
                 channelEnumId: "MdcSms",
@@ -366,7 +366,7 @@ feature(
             // the ledger's job, as it runs every minute
             system(() => run(M + "run#Deliveries", {}))
             const delivery = deliveriesOf(campaignSendId)[0] || {}
-            const attempts = rows("mantle.party.MessageDeliveryAttempt", {deliveryId: delivery.deliveryId})
+            const attempts = rows("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: delivery.messageDeliveryId})
             return {released, delivery, attempts, promo: promoCount()}
         },
         then(r) {
@@ -387,12 +387,12 @@ feature("an uncertain text is never handed off again", {
         const delivery = deliveriesOf(ids.first)[0]
         // the provider's answer lost (what moqui-channels' adapter answers then): the delivery waits for review
         system(() =>
-            run("update#" + DELIVERY, {deliveryId: delivery.deliveryId, stateEnumId: "MdsUncertain", nextAttemptDate: ago(1)})
+            run("update#" + DELIVERY, {messageDeliveryId: delivery.messageDeliveryId, stateEnumId: "MdsUncertain", nextAttemptDate: ago(1)})
         )
         system(() => run(M + "run#Deliveries", {}))
         return {
-            delivery: row(DELIVERY, {deliveryId: delivery.deliveryId}),
-            attempts: rows("mantle.party.MessageDeliveryAttempt", {deliveryId: delivery.deliveryId})
+            delivery: row(DELIVERY, {messageDeliveryId: delivery.messageDeliveryId}),
+            attempts: rows("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: delivery.messageDeliveryId})
         }
     },
     then(r) {

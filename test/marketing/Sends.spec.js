@@ -174,7 +174,7 @@ spec({
                 [profileB, orgB, "MtpPromotional"]
             ])
                 make("mantle.party.MessageSendingProfile", {
-                    sendingProfileId,
+                    messageSendingProfileId: sendingProfileId,
                     organizationPartyId,
                     profileName: sendingProfileId,
                     channelEnumId: "MdcEmail",
@@ -192,7 +192,7 @@ spec({
                 testAddresses: "tester@mkn.example.test\nblocked@mkn.example.test"
             })
             make("mantle.party.MessageSuppression", {
-                suppressionId: prefix + "_SUP",
+                messageSuppressionId: prefix + "_SUP",
                 channelEnumId: "MdcEmail",
                 destinationKey: "blocked@mkn.example.test",
                 organizationPartyId: orgA,
@@ -636,7 +636,7 @@ feature("a test goes to the allowlist only, marked TEST, refused at a suppressed
             })
         )
         const message = testsTo("tester@mkn.example.test")[0] || {}
-        const delivery = row("mantle.party.MessageDelivery", {deliveryId: sent.deliveryId}) || {}
+        const delivery = row("mantle.party.MessageDelivery", {messageDeliveryId: sent.deliveryId}) || {}
         return {
             before,
             sent,
@@ -659,7 +659,7 @@ feature("a test goes to the allowlist only, marked TEST, refused at a suppressed
         String(message.subject).startsWith("[TEST] Spring is here, Alex")
         String(message.body).includes("TEST: not sent to the audience. Check")
         message.bounceAddress?.startsWith("bounces+")
-        delivery.sendingProfileId == profile
+        delivery.messageSendingProfileId == profile
         delivery.transactional == "N"
         JSON.parse(delivery.consentJson).test == true
         outside.refusal.includes("TEST_ADDRESS_NOT_ALLOWED")

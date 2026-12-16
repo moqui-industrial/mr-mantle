@@ -82,8 +82,8 @@ function preview(p) {
     })
     results.forEach((r, index) =>
         call("create#" + RESULT, {
-            periodRunId: run.periodRunId,
-            resultSeqId: String(index + 1).padStart(5, "0"),
+            accountingPeriodRunId: run.accountingPeriodRunId,
+            periodRunResultSeqId: String(index + 1).padStart(5, "0"),
             recordEntityName: r.recordEntityName || null,
             recordId: r.recordId || null,
             description: r.description || null,
@@ -102,11 +102,15 @@ function preview(p) {
         timePeriodId: period.timePeriodId,
         statusId: "PrnPreview"
     }))
-        if (old.periodRunId !== run.periodRunId && (old.sourceSelectionJson || null) === selection)
-            call("update#" + RUN, {periodRunId: old.periodRunId, statusId: "PrnSuperseded", supersededByRunId: run.periodRunId})
-    const created = one(RUN, {periodRunId: run.periodRunId})
+        if (old.accountingPeriodRunId !== run.accountingPeriodRunId && (old.sourceSelectionJson || null) === selection)
+            call("update#" + RUN, {
+                accountingPeriodRunId: old.accountingPeriodRunId,
+                statusId: "PrnSuperseded",
+                supersededByRunId: run.accountingPeriodRunId
+            })
+    const created = one(RUN, {accountingPeriodRunId: run.accountingPeriodRunId})
     return {
-        periodRunId: run.periodRunId,
+        periodRunId: run.accountingPeriodRunId,
         calculationVersion: created.calculationVersion,
         resultCount: results.length,
         failedCount: failed.length,
@@ -116,7 +120,7 @@ function preview(p) {
 
 // A run the user may read, with its kind's name and its results.
 function get(p) {
-    const run = p.periodRunId && one(RUN, {periodRunId: p.periodRunId})
+    const run = p.periodRunId && one(RUN, {accountingPeriodRunId: p.periodRunId})
     if (!run) denied("RUN_UNAVAILABLE", "The period run is not available")
     const s = lib.organization({organizationPartyId: run.organizationPartyId}, "read")
     if (!s.capabilities.glPost && !s.capabilities.reportRead && !s.capabilities.admin)
@@ -125,14 +129,22 @@ function get(p) {
     const period = one("mantle.party.time.TimePeriod", {timePeriodId: run.timePeriodId})
     const statusText = id => one("moqui.basic.StatusItem", {statusId: id})?.description || id
     return {
+        // the answer keeps periodRunId and resultSeqId
         run: Object.assign(display(run), {
+            periodRunId: run.accountingPeriodRunId,
             kindText: kind?.description || run.runKindEnumId,
             periodText: period?.periodName || run.timePeriodId,
             statusText: statusText(run.statusId),
             canPost: run.statusId === "PrnPreview" && !!s.capabilities.glPost && period?.isClosed !== "Y"
         }),
-        results: Array.from(find(RESULT, {periodRunId: run.periodRunId}).orderBy("resultSeqId").list()).map(r =>
-            Object.assign(display(r), {statusText: statusText(r.statusId)})
+        results: Array.from(
+            find(RESULT, {accountingPeriodRunId: run.accountingPeriodRunId}).orderBy("periodRunResultSeqId").list()
+        ).map(r =>
+            Object.assign(display(r), {
+                periodRunId: r.accountingPeriodRunId,
+                resultSeqId: r.periodRunResultSeqId,
+                statusText: statusText(r.statusId)
+            })
         )
     }
 }
@@ -141,17 +153,17 @@ function get(p) {
 // version the user reviewed (RUN_CHANGED otherwise); its kind's posting service posts the ready results. A retry with the
 // same operation key answers the first post.
 function post(p) {
-    const initial = p.periodRunId && one(RUN, {periodRunId: p.periodRunId})
+    const initial = p.periodRunId && one(RUN, {accountingPeriodRunId: p.periodRunId})
     if (!initial) denied("RUN_UNAVAILABLE", "The period run is not available")
     const s = lib.organization({organizationPartyId: initial.organizationPartyId}, "glPost")
     const op = lib.lib.operation(p, "PeriodRunPost", s.organizationPartyId, {
-        periodRunId: initial.periodRunId,
+        periodRunId: initial.accountingPeriodRunId,
         calculationVersion: p.calculationVersion
     })
     if (op.old) return lib.lib.previous(op)
     // only the run is locked here: each result posts in its own transaction (define#RunPosting), which takes the
     // organization's and the period's posting locks itself
-    const run = find(RUN, {periodRunId: initial.periodRunId}).forUpdate(true).one()
+    const run = find(RUN, {accountingPeriodRunId: initial.accountingPeriodRunId}).forUpdate(true).one()
     if (run.statusId !== "PrnPreview") denied("RUN_NOT_PREVIEW", "Only a previewed run is posted")
     if (run.calculationVersion !== p.calculationVersion) denied("RUN_CHANGED", "The run changed; review it again")
     const kind = kindOf(run.runKindEnumId)
@@ -160,21 +172,21 @@ function post(p) {
     const sourceIdList = lib.lib.json(run.sourceSelectionJson, [])
     if (versionOf(calculate(kind, s, period, day, sourceIdList)) !== run.calculationVersion)
         denied("RUN_CHANGED", "The sources changed since the preview; recalculate the run")
-    const out = call(kind.optionValue, {periodRunId: run.periodRunId})
+    const out = call(kind.optionValue, {periodRunId: run.accountingPeriodRunId})
     const postedCount = Number(out.postedCount || 0),
         failedCount = Number(out.failedCount || 0)
     // the sources that failed at posting and those that failed at calculation: a run with either is partly posted
     const totalFailed = failedCount + Number(run.failedCount || 0)
     const statusId = !postedCount ? "PrnFailed" : totalFailed ? "PrnPartial" : "PrnPosted"
     call("update#" + RUN, {
-        periodRunId: run.periodRunId,
+        accountingPeriodRunId: run.accountingPeriodRunId,
         statusId,
         postedByUserId: ec.user.userId,
         postedDate: ec.user.nowTimestamp,
         failedCount: totalFailed
     })
-    const answer = {periodRunId: run.periodRunId, statusId, postedCount, failedCount}
-    lib.lib.complete(op, RUN, run.periodRunId, answer)
+    const answer = {periodRunId: run.accountingPeriodRunId, statusId, postedCount, failedCount}
+    lib.lib.complete(op, RUN, run.accountingPeriodRunId, answer)
     return answer
 }
 

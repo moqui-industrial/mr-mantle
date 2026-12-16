@@ -7,7 +7,7 @@
 //   (ORGANIZATION_DENIED). A read needs a Marketing read (MARKETING_VIEW, MARKETING_AUDIENCE_VIEW or MARKETING_REPORT_VIEW).
 // - Revisions: every write names the revision it read (expectedRevision, the campaign's lastUpdatedStamp in millis): none
 //   REVISION_REQUIRED, another STALE_REVISION naming the current one.
-// - The organization: organizationPartyId alone (plans/Data-Model-Review.md 12 #48), audit-logged; no MarketingOrganization
+// - The organization: organizationPartyId alone (plans/archive/Data-Model-Review.md 12 #48), audit-logged; no MarketingOrganization
 //   MarketingCampaignParty row is written or read for it (the Java import converts the role to the field, its rows kept as
 //   history). store#CampaignParty with the organization role changes the field, refused while the campaign has costs,
 //   associations or child campaigns (ORGANIZATION_IN_USE): they belong to the organization they were made in.
@@ -504,8 +504,8 @@ const associationKinds = {
     CakForm: {
         name: "Form",
         organization: sourceId => {
-            const publication = one("mantle.party.FormPublication", {publicationId: sourceId})
-            return publication ? {owner: publication.organizationPartyId, label: publication.publicationId} : null
+            const publication = one("mantle.party.FormPublication", {formPublicationId: sourceId})
+            return publication ? {owner: publication.organizationPartyId, label: publication.formPublicationId} : null
         }
     },
     CakEvent: {

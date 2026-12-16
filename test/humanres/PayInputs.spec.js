@@ -47,7 +47,7 @@ const summary = partyRelationshipId =>
         .map(row =>
             [
                 row.inputTypeEnumId,
-                ec.l10n.format(new Date(Number(row.inputDate)), "MM-dd", null, "UTC"),
+                ec.l10n.format(new Date(Number(row.inputDay)), "MM-dd", null, "UTC"),
                 row.quantity == null ? String(Number(String(row.amount))) : String(Number(String(row.quantity)))
             ].join(" ")
         )
@@ -129,7 +129,7 @@ function group(id, organizationPartyId, timeBasisEnumId) {
         groupName: id,
         currencyUomId: "USD",
         timePeriodTypeId: "PayrollMonth",
-        firstPeriodFromDate: "2026-03-01",
+        firstPeriodFromDay: "2026-03-01",
         periodsPerYear: 12,
         payDateOffsetDays: 0,
         prorationEnumId: "PprCalendarDays",
@@ -148,7 +148,7 @@ function period(organizationPartyId, fromDate, thruDate, groupIds) {
         thruDate
     }).timePeriodId
     for (const payrollGroupId of groupIds)
-        call("create#mantle.humanres.payroll.PayrollGroupPeriod", {payrollGroupId, timePeriodId, payDate: thruDate})
+        call("create#mantle.humanres.payroll.PayrollGroupPeriod", {payrollGroupId, timePeriodId, payDay: thruDate})
     return timePeriodId
 }
 const assign = (partyRelationshipId, partyId, payrollGroupId) =>
@@ -196,7 +196,7 @@ const attendance = (partyRelationshipId, partyId, dayText, minutes, statusEnumId
         partyRelationshipId,
         partyId,
         organizationPartyId: orgA,
-        attendanceDate: dayText,
+        attendanceDay: dayText,
         workedMinutes: minutes,
         punchedMinutes: minutes,
         punchCount: 2,
@@ -510,7 +510,7 @@ feature("an authorized rate change voids an input not finalized; a finalized one
             live(state.anaEmp).find(
                 row =>
                     row.inputTypeEnumId === "PitWorked" &&
-                    ec.l10n.format(new Date(Number(row.inputDate)), "MM-dd", null, "UTC") === dayText
+                    ec.l10n.format(new Date(Number(row.inputDay)), "MM-dd", null, "UTC") === dayText
             )
         const mondayBefore = workedOn("03-02").payrollInputId
         const changed = run("john.doe", "mantle.work.TimeServices.store#TimeEntry", {
@@ -593,7 +593,7 @@ feature(
                 reason: "Quarterly target"
             })
             const series = rows(INPUT, {seriesInputId: bonus.payrollInputId})
-                .sort((a, b) => Number(a.inputDate) - Number(b.inputDate))
+                .sort((a, b) => Number(a.inputDay) - Number(b.inputDay))
                 .map(row => [row.statusId, String(row.timePeriodId === state.april)])
             const notices = Array.from(
                 ec.entity

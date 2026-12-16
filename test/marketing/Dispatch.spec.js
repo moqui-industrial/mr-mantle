@@ -206,7 +206,7 @@ spec({
                 statusId: "EasActive"
             })
             make("mantle.party.MessageSendingProfile", {
-                sendingProfileId: profile,
+                messageSendingProfileId: profile,
                 organizationPartyId: orgA,
                 profileName: "Dispatch news",
                 channelEnumId: "MdcEmail",
@@ -647,7 +647,7 @@ feature(
     {
         when() {
             const recipient = byStatus(ids.first, "CrsHandedOff").find(r => r.partyId === ids.Eve)
-            system(() => run("update#" + DELIVERY, {deliveryId: recipient.messageDeliveryId, stateEnumId: "MdsUncertain"}))
+            system(() => run("update#" + DELIVERY, {messageDeliveryId: recipient.messageDeliveryId, stateEnumId: "MdsUncertain"}))
             const reconcile = (username, fields = {}) =>
                 as(
                     username,
@@ -674,7 +674,7 @@ feature(
                 noEvidence,
                 done,
                 detail,
-                delivery: row(DELIVERY, {deliveryId: recipient.messageDeliveryId})
+                delivery: row(DELIVERY, {messageDeliveryId: recipient.messageDeliveryId})
             }
         },
         then({noReview, otherOrganization, noEvidence, done, detail, delivery}) {

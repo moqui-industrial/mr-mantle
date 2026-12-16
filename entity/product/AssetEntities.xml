@@ -36,7 +36,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="assetGlAccountId" type="id" enable-audit-log="true"/>
         <field name="offsetGlAccountId" type="id" enable-audit-log="true"/>
         <field name="reversalOfAssetBookEventId" type="id" enable-audit-log="true"/>
-        <field name="operationKey" type="id" enable-audit-log="true"/>
+        <field name="operationKey" type="text-medium" enable-audit-log="true"/>
         <field name="postedByUserId" type="id" enable-audit-log="true"/>
         <field name="postedDate" type="date-time" enable-audit-log="true"/>
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
@@ -53,14 +53,14 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="AssetRevaluationPreview" package="mantle.product.asset" cache="never">
         <description>The exact reviewed revaluation scope and input fingerprint. Posting recomputes and locks those inputs; the preview is not a second stock ledger.</description>
-        <field name="previewId" type="id" is-pk="true"/>
+        <field name="assetRevaluationPreviewId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="productId" type="id" enable-audit-log="true"/>
         <field name="facilityId" type="id" enable-audit-log="true"/>
         <field name="productStandardCostId" type="id" enable-audit-log="true"/>
         <field name="userId" type="id" enable-audit-log="true"/>
         <field name="createdDate" type="date-time" enable-audit-log="true"/>
-        <field name="expiresDate" type="date-time" enable-audit-log="true"/>
+        <field name="expireDate" type="date-time" enable-audit-log="true"/>
         <field name="requestJson" type="text-very-long" enable-audit-log="true"/>
         <field name="inputFingerprint" type="text-long" enable-audit-log="true"/>
         <field name="complete" type="text-indicator" enable-audit-log="true"/>
@@ -834,7 +834,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="AssetIdentification" package="mantle.product.asset" cache="never">
         <description>An identifier of an asset, a row for each: a second tag of one type (a fleet number, a regulator's
-            number) is another row (plans/Data-Model-Review.md K2, 12 #1). The maintenance import keeps one source key
+            number) is another row (plans/archive/Data-Model-Review.md K2, 12 #1). The maintenance import keeps one source key
             (AitMntSourceKey) per asset itself.</description>
         <field name="assetIdentificationId" type="id" is-pk="true"
                 default="ec.entity.sequencedIdPrimary('mantle.product.asset.AssetIdentification')"/>
@@ -908,6 +908,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
     -->
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group A): nothing writes or reads it. Keep the Java table in the source snapshot.
     <entity entity-name="AssetPaymentMethod" package="mantle.product.asset">
         <field name="assetId" type="id" is-pk="true"/>
         <field name="paymentMethodId" type="id" is-pk="true"/>
@@ -922,6 +923,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="ApmtSecuredLoan" description="Secured Loan" enumTypeId="AssetPaymentMethodType"/>
         </seed-data>
     </entity>
+    -->
 
     <entity entity-name="AssetPool" package="mantle.product.asset">
         <field name="assetPoolId" type="id" is-pk="true"/>

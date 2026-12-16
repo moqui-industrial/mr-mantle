@@ -17,6 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.ledger.reconciliation -->
     <!-- ========================================================= -->
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group C): nothing writes a row; bank reconciliation is BankReconciliation. FinancialAccountTrans keeps glReconciliationId as text. Keep the Java table in the source snapshot.
     <entity entity-name="GlReconciliation" package="mantle.ledger.reconciliation" cache="never">
         <field name="glReconciliationId" type="id" is-pk="true"/>
         <field name="glReconciliationName" type="text-medium"/>
@@ -32,14 +33,16 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId"/></relationship>
         <relationship type="one" title="GlReconciliation" related="moqui.basic.StatusItem"/>
         <seed-data>
-            <!-- GlReconciliation Status -->
+            GlReconciliation Status
             <moqui.basic.StatusType statusTypeId="GlReconciliation" description="GL Reconciliation Status"/>
             <moqui.basic.StatusItem statusId="GLREC_CREATED" statusTypeId="GlReconciliation" sequenceNum="1" description="Created"/>
             <moqui.basic.StatusItem statusId="GLREC_RECONCILED" statusTypeId="GlReconciliation" sequenceNum="2" description="Reconciled"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="GLREC_CREATED" toStatusId="GLREC_RECONCILED" transitionName="Set Created to Reconciled"/>
         </seed-data>
     </entity>
+    -->
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group B): named nowhere but here. Keep the Java table in the source snapshot.
     <entity entity-name="GlReconciliationEntry" package="mantle.ledger.reconciliation" cache="never">
         <field name="glReconciliationId" type="id" is-pk="true"/>
         <field name="acctgTransId" type="id" is-pk="true"/>
@@ -50,19 +53,20 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.ledger.transaction.AcctgTransEntry">
             <key-map field-name="acctgTransId"/><key-map field-name="acctgTransEntrySeqId"/></relationship>
     </entity>
+    -->
 
     <entity entity-name="AccountingCloseRun" package="mantle.ledger.transaction" cache="never">
         <description>One close of an organization's fiscal period (CloseServices.close#Period): who closed it, why, the
             checklist it passed, the closing transactions it posted and the totals of the summary rows it stored. A
             reopen (reopen#Period) marks the run reopened with its reason and keeps it; the next close is a new run.</description>
-        <field name="closeRunId" type="id" is-pk="true"/>
+        <field name="accountingCloseRunId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="timePeriodId" type="id"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="closedByUserId" type="id"/>
         <field name="closedDate" type="date-time"/>
         <field name="closeReason" type="text-medium"/>
-        <field name="operationKey" type="text-short"/>
+        <field name="operationKey" type="text-medium"/>
         <field name="checklistJson" type="text-very-long"><description>The checklist rows at close</description></field>
         <!-- the closing transactions are found by their types (AttPeriodClosing, AttNetIncomeClosing), organization and the period's dates; the
             service's answer names them (R36) -->
@@ -100,7 +104,7 @@ along with this software (see the LICENSE.md file). If not, see
             organization and period: previewed by PeriodRunServices.preview#Run, which stores its results and the
             version of its calculation, then posted by its kind's post service. Recalculating supersedes the earlier
             preview of the same kind, organization and period. A failed source is a failed result; the others stand.</description>
-        <field name="periodRunId" type="id" is-pk="true"/>
+        <field name="accountingPeriodRunId" type="id" is-pk="true"/>
         <field name="runKindEnumId" type="id"/>
         <field name="organizationPartyId" type="id"/>
         <field name="timePeriodId" type="id"/>
@@ -109,7 +113,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="calculationVersion" type="text-long"><description>A hash of the results; posting takes it and
             refuses a run whose results changed</description></field>
-        <field name="sourceSelectionJson" type="text-long">
+        <field name="sourceSelectionJson" type="text-very-long">
             <description>The sources the user chose, when not all</description></field>
         <field name="totalAmount" type="currency-amount"/>
         <field name="resultCount" type="number-integer"/>
@@ -128,7 +132,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.time.TimePeriod"/>
         <relationship type="one" title="AccountingPeriodRun" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="many" related="mantle.ledger.transaction.AccountingPeriodRunResult" short-alias="results">
-            <key-map field-name="periodRunId"/></relationship>
+            <key-map field-name="accountingPeriodRunId"/></relationship>
         <index name="ACCTG_PERIOD_RUN_ORG"><index-field name="organizationPartyId"/><index-field name="timePeriodId"/></index>
         <seed-data>
             <moqui.basic.StatusType statusTypeId="AccountingPeriodRun" description="Period run"/>
@@ -160,8 +164,8 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="AccountingPeriodRunResult" package="mantle.ledger.transaction" cache="never">
         <description>One source of a period run (an asset, a time entry): its amount and accounts, or why it failed, and
             the transaction that posted it and any that reversed it.</description>
-        <field name="periodRunId" type="id" is-pk="true"/>
-        <field name="resultSeqId" type="id" is-pk="true"/>
+        <field name="accountingPeriodRunId" type="id" is-pk="true"/>
+        <field name="periodRunResultSeqId" type="id" is-pk="true"/>
         <field name="recordEntityName" type="text-medium"/>
         <field name="recordId" type="id"/>
         <field name="description" type="text-medium"/>
@@ -196,12 +200,12 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="JournalPreview" package="mantle.ledger.transaction" cache="never">
-        <field name="previewId" type="id" is-pk="true"/>
+        <field name="journalPreviewId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="acctgTransId" type="id" enable-audit-log="true"/>
         <field name="userId" type="id" enable-audit-log="true"/>
         <field name="inputFingerprint" type="text-long" enable-audit-log="true"/>
-        <field name="expiresDate" type="date-time" enable-audit-log="true"/>
+        <field name="expireDate" type="date-time" enable-audit-log="true"/>
         <field name="glJournalId" type="id"/>
         <field name="requestJson" type="text-very-long"/>
         <field name="resultJson" type="text-very-long"/>
@@ -224,9 +228,10 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="AcctgTransTemplateEntry" package="mantle.ledger.transaction" cache="never">
         <field name="acctgTransTemplateId" type="id" is-pk="true"/>
-        <field name="entrySeqId" type="id" is-pk="true"/>
+        <field name="templateEntrySeqId" type="id" is-pk="true"/>
         <field name="glAccountId" type="id" enable-audit-log="true"/>
-        <field name="debitCreditFlag" type="text-indicator" enable-audit-log="true"/>
+        <field name="debitCredit" type="text-indicator" enable-audit-log="true"><description>D for a debit, C for a
+            credit; the services take and answer it as debitCreditFlag, the journal line's name.</description></field>
         <field name="amount" type="currency-amount" enable-audit-log="true"/>
         <field name="amountParameter" type="text-short" enable-audit-log="true"/>
         <field name="facilityId" type="id" enable-audit-log="true"/>
@@ -495,12 +500,12 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="PostingOperation" package="mantle.ledger.transaction" cache="never">
         <description>The shared CX-POSTING transaction boundary: one operation key and request hash, checked and stored in the posting transaction. Identical retries return the stored result; changed requests are refused.</description>
-        <field name="operationKey" type="id" is-pk="true"/>
+        <field name="operationKey" type="id-long" is-pk="true"/>
         <field name="operationType" type="text-short" enable-audit-log="true"/>
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="userId" type="id" enable-audit-log="true"/>
         <field name="submittedDate" type="date-time" enable-audit-log="true"/>
-        <field name="requestHash" type="text-long" enable-audit-log="true"/>
+        <field name="requestHash" type="text-medium" enable-audit-log="true"/>
         <field name="previewId" type="id" enable-audit-log="true"/>
         <field name="previewFingerprint" type="text-long" enable-audit-log="true"/>
         <field name="status" type="text-short" enable-audit-log="true"/>

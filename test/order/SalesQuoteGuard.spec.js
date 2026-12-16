@@ -70,7 +70,7 @@ spec({
                 .disableAuthz()
                 .one().orderRevision
             call("create#mantle.sales.quote.SalesQuoteIssue", {
-                issueId: orderId,
+                salesQuoteIssueId: orderId,
                 orderId,
                 orderPartSeqId: "01",
                 orderRevision: revision ?? 1,
@@ -112,7 +112,7 @@ feature("a quote's lines, part, codes, changes and close are refused by the prim
         const revision = orderId =>
             ec.entity.find("mantle.order.OrderHeader").condition("orderId", orderId).disableAuthz().one().orderRevision
         const issue = issueId =>
-            ec.entity.find("mantle.sales.quote.SalesQuoteIssue").condition("issueId", issueId).disableAuthz().one()
+            ec.entity.find("mantle.sales.quote.SalesQuoteIssue").condition("salesQuoteIssueId", issueId).disableAuthz().one()
         return {
             cancel: attempt(S + "cancel#Order", {orderId: WITHDRAWN}),
             cancelPart: attempt(S + "cancel#OrderPart", {orderId: WITHDRAWN, orderPartSeqId: "01"}),

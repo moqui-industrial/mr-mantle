@@ -450,7 +450,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="annualMonth" type="number-integer" enable-audit-log="true"/>
         <field name="annualDay" type="number-integer" enable-audit-log="true"/>
         <field name="countModeEnumId" type="id" enable-audit-log="true"/>
-        <field name="blindIndicator" type="text-indicator" enable-audit-log="true"/>
+        <field name="isBlind" type="text-indicator" enable-audit-log="true"/>
         <field name="assigneePartyId" type="id" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
@@ -558,7 +558,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="blindCount" type="text-indicator" enable-audit-log="true"/>
         <field name="autoPrint" type="text-indicator" enable-audit-log="true"/>
         <field name="kitCostFromComponents" type="text-indicator" enable-audit-log="true">
-            <description>Operation policy, moved from PartyAcctgPreference (plans/Data-Model-Review.md R42). Y: a pick-assembly
+            <description>Operation policy, moved from PartyAcctgPreference (plans/archive/Data-Model-Review.md R42). Y: a pick-assembly
                 kit made at pack (produce#AvailableAssemblies, for every caller) is received at the cost of the component
                 issuances it uses (each issuance's quantity times its asset's acquireCost), divided by the kit quantity at the
                 four decimals acquireCost keeps, a remainder received apart on its own unit, so the components leave work in

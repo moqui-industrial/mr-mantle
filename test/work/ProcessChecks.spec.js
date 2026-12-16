@@ -334,7 +334,7 @@ feature(
             unchanged == "WeComplete"
             amended.executionAmendmentId != null
             reopened.join(",") == "WeInProgress,WeInProgress"
-            checksOf(state.Drain).some(row => row.checkStatusEnumId == "WcsInvalidated" && row.executionAmendmentId == amended.executionAmendmentId)
+            checksOf(state.Drain).some(row => row.checkStatusEnumId == "WcsInvalidated" && row.workEffortExecutionAmendmentId == amended.executionAmendmentId)
             blocked == "STEPS_OPEN"
             drained.accepted == true
             completed.statusId == "WeComplete"

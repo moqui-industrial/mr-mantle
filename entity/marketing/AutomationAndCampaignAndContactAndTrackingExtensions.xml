@@ -19,7 +19,7 @@ along with this software (see the LICENSE.md file). If not, see
     <extend-entity entity-name="MarketingAutomation" package="mantle.marketing.automation">
         <field name="formPublicationId" type="id" enable-audit-log="update"/>
         <relationship type="one-nofk" title="FormPublication" related="mantle.party.FormPublication">
-            <key-map field-name="formPublicationId" related="publicationId"/></relationship>
+            <key-map field-name="formPublicationId" related="formPublicationId"/></relationship>
     </extend-entity>
 
     <!-- ===== Marketing P18: the registration triggers (impl-marketing P18, §4 Nov 15; design-marketing §6 triggers, §10 LeadRules) ===== -->
@@ -53,7 +53,7 @@ along with this software (see the LICENSE.md file). If not, see
         rows refer to, the root of the server's own unsubscribe page when the sending profile names no site, and the attachments
         copied at preparation (P8 review F200: a campaign's file changed after approval never reaches a message). -->
     <extend-entity entity-name="CampaignSend" package="mantle.marketing.campaign">
-        <field name="preparedAttachmentsJson" type="text-long"><description>The attachments as prepared: [{location, fileName,
+        <field name="preparedAttachmentsJson" type="text-very-long"><description>The attachments as prepared: [{location, fileName,
             contentType}], copies of the files made at preparation that no later change touches</description></field>
         <field name="releasedDate" type="date-time" enable-audit-log="update"/>
         <field name="releasedByUserId" type="id"/>
@@ -101,15 +101,16 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.marketing.campaign.CampaignExperimentVariant"/>
     </extend-entity>
 
-    <!-- A send step's content (P11): a CampaignSend of an automation (its marketingAutomationId and automationStepId), status
+    <!-- A send step's content (P11): a CampaignSend of an automation (its marketingAutomationId and marketingAutomationStepId), status
         CsAutomation, which the send services neither list, edit, prepare, approve nor release: it is prepared when its step is stored,
         approved with the automation, and each participant who reaches the step becomes one of its CampaignRecipient rows, handed to the
         ledger by the step run (MarketingAutomations.js) through the dispatch's checks. The automation's steps also have a policy bound:
         MarketingPolicy automationMaxSteps (ten when none). -->
     <extend-entity entity-name="CampaignSend" package="mantle.marketing.campaign">
         <field name="marketingAutomationId" type="id"/>
-        <field name="automationStepId" type="id"/>
+        <field name="marketingAutomationStepId" type="id"/>
         <relationship type="one" related="mantle.marketing.automation.MarketingAutomation"/>
+        <relationship type="one-nofk" related="mantle.marketing.automation.MarketingAutomationStep"/>
         <index name="CMP_SEND_AUTOMATION"><index-field name="marketingAutomationId"/></index>
     </extend-entity>
 
@@ -124,7 +125,7 @@ along with this software (see the LICENSE.md file). If not, see
     <extend-entity entity-name="CampaignSend" package="mantle.marketing.campaign">
         <field name="formPublicationId" type="id" enable-audit-log="update"/>
         <relationship type="one-nofk" title="FormPublication" related="mantle.party.FormPublication">
-            <key-map field-name="formPublicationId" related="publicationId"/></relationship>
+            <key-map field-name="formPublicationId" related="formPublicationId"/></relationship>
         <index name="CMP_SEND_FORM_PUB"><index-field name="formPublicationId"/></index>
     </extend-entity>
 
@@ -154,7 +155,7 @@ along with this software (see the LICENSE.md file). If not, see
     </extend-entity>
 
     <!-- A campaign's derived summaries (design §11 CampaignPerformance; the reporting job, §15.3), a companion keyed by the campaign
-        (plans/Data-Model-Review.md D4, K5): sentCount (the transport-accepted promotional recipient executions of its sends,
+        (plans/archive/Data-Model-Review.md D4, K5): sentCount (the transport-accepted promotional recipient executions of its sends,
         never a test or a transactional receipt) and qualifiedLeadCount (its leads Sales qualified, each once; not the legacy
         id-typed convertedLeads), with the time they were computed. Rebuildable: the aggregation recomputes them whole, and a
         refresh never changes the campaign row (its edit stamp, cache or approval evidence). No row: never computed. The legacy
@@ -175,12 +176,11 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- A list's public offer is its policy's publicOffer with a site and an opening interval (P7): offered on that site's Marketing
         mount only while the interval is open; ContactList.isPublic alone publishes nothing (mantle.marketing.MarketingPortalServices). -->
     <extend-entity entity-name="ContactListPolicy" package="mantle.marketing.contact">
-        <field name="publicSiteId" type="id"><description>The PASS site whose Marketing mount offers the list (a public offer needs
+        <field name="siteId" type="id"><description>The PASS site whose Marketing mount offers the list (a public offer needs
             one whose mount targets the list's organization)</description></field>
         <field name="offerFromDate" type="date-time"><description>The public offer opens (empty: from the policy's start)</description></field>
         <field name="offerThruDate" type="date-time"><description>The public offer closes (empty: open while the policy is)</description></field>
-        <relationship type="one" title="PublicSite" related="mantle.public.PublicSite">
-            <key-map field-name="publicSiteId" related="siteId"/></relationship>
+        <relationship type="one" related="mantle.public.PublicSite"/>
     </extend-entity>
 
     <!-- P7: a public request (the PASS Subscribe page, PASS's request key) or a checkout's store-news choice: its site, the request
@@ -198,7 +198,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="PublicSite" related="mantle.public.PublicSite">
             <key-map field-name="siteId"/></relationship>
         <relationship type="one" title="Verification" related="mantle.party.MessageDelivery">
-            <key-map field-name="verificationDeliveryId" related="deliveryId"/></relationship>
+            <key-map field-name="verificationDeliveryId" related="messageDeliveryId"/></relationship>
         <index name="SUBSCR_REQ_GROUP"><index-field name="requestGroupId"/></index>
         <index name="SUBSCR_REQ_KEY"><index-field name="requestKey"/></index>
     </extend-entity>
@@ -209,7 +209,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- A campaign's tracking link (design §14.1 TrackingCode, extended; mantle.marketing.TrackingServices store#TrackingLink): its
         organization (the campaign's), the site its public URL is on (/trk/{siteId}/{publicCode} at the site's canonical host, the
         public code random and unique, never the id), the typed UTM source, medium and content (the organization's vocabulary codes),
-        and its registered destination: a landing page of the organization's Marketing mount (sitePageId) or an https URL (the native
+        and its registered destination: a landing page of the organization's Marketing mount (publicSitePageId) or an https URL (the native
         redirectUrl) on a host of a site that serves the organization or on the privileged external allowlist (MarketingPolicy
         trackingDomains). A disabled or ended link answers its safe destination (safeUrl, checked the same way) or a neutral page;
         nothing of a request ever names where a link goes. -->
@@ -218,7 +218,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="siteId" type="id" enable-audit-log="update"><description>The site the public URL is on</description></field>
         <field name="publicCode" type="text-short"><description>The code of the public URL, random and unique</description></field>
         <field name="destinationKindEnumId" type="id" enable-audit-log="update"/>
-        <field name="sitePageId" type="id" enable-audit-log="update"><description>For a landing page: the page of the organization's
+        <field name="publicSitePageId" type="id" enable-audit-log="update"><description>For a landing page: the page of the organization's
             Marketing mount</description></field>
         <field name="safeUrl" type="text-long" enable-audit-log="update"><description>Where a disabled or ended link goes (else a
             neutral page)</description></field>

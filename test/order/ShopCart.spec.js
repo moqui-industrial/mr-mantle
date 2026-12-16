@@ -50,11 +50,11 @@ function store(productStoreId, currency) {
     })
 }
 function site(siteId, productStoreId) {
-    make("mantle.public.PublicSite", {siteId, name: "Cart site", state: "published", locale: "en", generation: 1})
+    make("mantle.public.PublicSite", {siteId, name: "Cart site", statusId: "PsiPublished", locale: "en", generation: 1})
     make("mantle.public.PublicSiteApp", {
         siteId,
         appMountId: "shop",
-        app: "shop",
+        appCode: "shop",
         pathPrefix: "/shop",
         enabled: "Y",
         targetId: productStoreId
@@ -273,7 +273,7 @@ feature("a guest's cart has no party until its checkout begins, which makes its 
         const partAfter = partOf()
         const guest = after?.guestPartyId ? one("mantle.party.Person", {partyId: after.guestPartyId}) : null
         const roles = after?.guestPartyId ? list("mantle.party.PartyRole", {partyId: after.guestPartyId}) : []
-        const checkout = list("mantle.order.StoreCheckout", {cartAccessId: before.cartAccessId})[0]
+        const checkout = list("mantle.order.StoreCheckout", {storeCartAccessId: before.storeCartAccessId})[0]
         const viewed = cart("get#Cart", {token})
         return {coded, before, partBefore, begun, after, partAfter, guest, roles, checkout, viewed}
     },
@@ -483,7 +483,7 @@ feature("merge#Parties moves a cart's access with its party (F23)", {
                 expireDate: new Date(Date.now() + 86400000)
             })
             call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: to, fromPartyId: from})
-            return {to, access: one("mantle.order.StoreCartAccess", {cartAccessId: access.cartAccessId})}
+            return {to, access: one("mantle.order.StoreCartAccess", {storeCartAccessId: access.storeCartAccessId})}
         })
     },
     then({to, access}) {

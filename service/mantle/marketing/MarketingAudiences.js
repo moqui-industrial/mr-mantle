@@ -111,7 +111,7 @@ function currentPolicy(contactListId) {
 function offerSites(organizationPartyId) {
     if (!organizationPartyId) return []
     return Array.from(
-        find("mantle.public.PublicSiteApp", {app: "marketing", targetId: organizationPartyId, enabled: "Y"})
+        find("mantle.public.PublicSiteApp", {appCode: "marketing", targetId: organizationPartyId, enabled: "Y"})
             .orderBy("siteId")
             .list()
     ).map(mount => ({siteId: mount.siteId, name: one("mantle.public.PublicSite", {siteId: mount.siteId})?.name || mount.siteId}))
@@ -120,7 +120,7 @@ function offerSites(organizationPartyId) {
 function offerState(policy) {
     if (policy?.publicOffer !== "Y") return {offered: false, stateText: "Not offered"}
     // a P3 offer names no site: it is offered nowhere until one is chosen
-    if (!policy.publicSiteId) return {offered: false, stateText: "Offered on no site yet"}
+    if (!policy.siteId) return {offered: false, stateText: "Offered on no site yet"}
     const at = nowMs()
     if (policy.offerFromDate != null && lib.ms(policy.offerFromDate) > at)
         return {offered: false, stateText: "Opens " + lib.dateText(policy.offerFromDate)}
@@ -326,7 +326,7 @@ function getList(p) {
             thruText: lib.dateText(row.thruDate),
             current: lib.active(row),
             publicOfferText:
-                row.publicOffer === "Y" ? "Offered" + (row.publicSiteId ? " on " + row.publicSiteId : "") : "Not offered",
+                row.publicOffer === "Y" ? "Offered" + (row.siteId ? " on " + row.siteId : "") : "Not offered",
             confirmationText: row.confirmationRequired === "N" ? "Accepted with evidence" : "Confirmation required",
             purposeText: enumText(purposeOf(list, row)),
             evidenceText: row.evidenceText || "",
@@ -370,7 +370,7 @@ function getList(p) {
                   confirmEmailTemplateId: policy.confirmEmailTemplateId || null,
                   noticeEmailTemplateId: policy.noticeEmailTemplateId || null,
                   wikiPageCategoryId: policy.wikiPageCategoryId || null,
-                  publicSiteId: policy.publicSiteId || null,
+                  publicSiteId: policy.siteId || null,
                   offerFromDate: policy.offerFromDate || null,
                   offerThruDate: policy.offerThruDate || null,
                   offerText: offerState(policy).stateText,
@@ -416,7 +416,7 @@ function publishPolicy({list, policy, now, thruDate}, changes) {
     const fields = {}
     if (policy) {
         for (const field of [
-            "publicOffer", "publicSiteId", "offerFromDate", "offerThruDate", "confirmationRequired", "purposeEnumId",
+            "publicOffer", "siteId", "offerFromDate", "offerThruDate", "confirmationRequired", "purposeEnumId",
             "evidenceText", "confirmEmailTemplateId", "unsubscribeConfirmationRequired", "wikiPageCategoryId",
             ...Object.values(templateFields)
         ]) fields[field] = policy[field]
@@ -430,7 +430,8 @@ function publishPolicy({list, policy, now, thruDate}, changes) {
 function storeSubscriptionPolicy(p) {
     const edit = policyForEdit(p)
     const {list, policy} = edit
-    p = lib.keepUnsent(p, policy, [
+    // the parameter publicSiteId is the policy's siteId
+    p = lib.keepUnsent(p, policy && {...policy, publicSiteId: policy.siteId}, [
         "publicOffer",
         "publicSiteId",
         "offerFromDate",
@@ -463,7 +464,7 @@ function storeSubscriptionPolicy(p) {
         denied("OFFER_INTERVAL_INVALID", "The offer closes after it opens")
     return publishPolicy(edit, {
         publicOffer,
-        publicSiteId,
+        siteId: publicSiteId,
         offerFromDate: offerFromMs == null ? null : new Date(offerFromMs),
         offerThruDate: offerThruMs == null ? null : new Date(offerThruMs),
         confirmationRequired: p.confirmationRequired === "N" || p.confirmationRequired === false ? "N" : "Y",
@@ -565,8 +566,8 @@ function requestRow(row) {
         subscriptionRequestId: row.subscriptionRequestId,
         requestedText: lib.dateText(row.requestedDate),
         kindText: enumText(row.requestKindEnumId),
-        statusText: enumText(row.statusEnumId),
-        statusColor: row.statusEnumId === "SrsAccepted" ? "positive" : row.statusEnumId === "SrsPending" ? "warning" : "grey-7",
+        statusText: row.statusId ? one("moqui.basic.StatusItem", {statusId: row.statusId})?.description || row.statusId : "",
+        statusColor: row.statusId === "SrsAccepted" ? "positive" : row.statusId === "SrsPending" ? "warning" : "grey-7",
         reasonCode: row.reasonCode || "",
         sourceText: enumText(row.sourceEnumId),
         evidenceDateText: lib.dateText(row.evidenceDate),
@@ -709,8 +710,8 @@ function fileOne(list, policy, request, partyId) {
     }
     Object.assign(base, request.extra || {})
     let recordedId = null
-    const record = (statusEnumId, reasonCode, extra = {}) => {
-        const values = {statusEnumId, reasonCode: reasonCode || null, decidedDate: ec.user.nowTimestamp}
+    const record = (statusId, reasonCode, extra = {}) => {
+        const values = {statusId, reasonCode: reasonCode || null, decidedDate: ec.user.nowTimestamp}
         if (request.subscriptionRequestId) {
             recordedId = request.subscriptionRequestId
             call(
@@ -718,7 +719,7 @@ function fileOne(list, policy, request, partyId) {
                 Object.assign(
                     {subscriptionRequestId: recordedId},
                     values,
-                    statusEnumId === "SrsRefused" ? {} : {verifiedDate: ec.user.nowTimestamp},
+                    statusId === "SrsRefused" ? {} : {verifiedDate: ec.user.nowTimestamp},
                     extra
                 )
             )

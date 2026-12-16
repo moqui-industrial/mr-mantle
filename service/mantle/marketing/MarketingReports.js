@@ -463,8 +463,8 @@ function tallyRecipients(recipients) {
     for (const part of slices(deliveryIds))
         for (const delivery of Array.from(
             find(DELIVERY)
-                .condition("deliveryId", "in", part)
-                .selectField("deliveryId")
+                .condition("messageDeliveryId", "in", part)
+                .selectField("messageDeliveryId")
                 .selectField("stateEnumId")
                 .selectField("receiptEnumId")
                 .list()
@@ -481,7 +481,7 @@ function tallyRecipients(recipients) {
             else if (receipt === "MdrHardBounce") tally.hardBounceCount++
             else if (receipt === "MdrSoftBounce") tally.softBounceCount++
             else if (receipt === "MdrComplaint") tally.complaintCount++
-            const recipient = byDelivery.get(delivery.deliveryId)
+            const recipient = byDelivery.get(delivery.messageDeliveryId)
             if (state === "MdsSent" && recipient?.tracked === "Y") trackedAccepted.push(recipient.campaignRecipientId)
         }
     tally.trackedAcceptedCount = trackedAccepted.length
@@ -492,7 +492,7 @@ function tallyRecipients(recipients) {
         for (const event of Array.from(
             find(EVENT)
                 .condition("campaignRecipientId", "in", part)
-                .selectField("trackingEventId")
+                .selectField("marketingTrackingEventId")
                 .selectField("campaignRecipientId")
                 .selectField("eventKindEnumId")
                 .selectField("automated")
@@ -504,7 +504,7 @@ function tallyRecipients(recipients) {
             }
             if (event.eventKindEnumId === "MteOpen") opened.add(event.campaignRecipientId)
             else if (event.eventKindEnumId === "MteClick") clicked.add(event.campaignRecipientId)
-            if (engagementKinds.includes(event.eventKindEnumId)) engagementEventIds.push(event.trackingEventId)
+            if (engagementKinds.includes(event.eventKindEnumId)) engagementEventIds.push(event.marketingTrackingEventId)
         }
     tally.openCount = opened.size
     tally.clickCount = clicked.size
@@ -512,7 +512,7 @@ function tallyRecipients(recipients) {
     for (const part of slices(engagementEventIds))
         for (const link of Array.from(
             find(LINK)
-                .condition("trackingEventId", "in", part)
+                .condition("marketingTrackingEventId", "in", part)
                 .condition("thruDate", "is-null", null)
                 .selectField("orderId")
                 .list()
@@ -581,7 +581,7 @@ function deliveryAnalysis(p) {
             )
         if (!blank(p.marketingCampaignId))
             query = query.condition("marketingCampaignId", campaignOf(context, p.marketingCampaignId).marketingCampaignId)
-        if (!blank(p.sendingProfileId)) query = query.condition("sendingProfileId", text(p.sendingProfileId))
+        if (!blank(p.sendingProfileId)) query = query.condition("messageSendingProfileId", text(p.sendingProfileId))
         if (!blank(p.channelEnumId)) query = query.condition("channelEnumId", text(p.channelEnumId))
         tooMany(query.count(), limits.sends, "sends")
         sends = Array.from(query.orderBy("-releasedDate").list())
@@ -689,7 +689,7 @@ function audienceGrowth(p) {
         // the grants a list merge carried are a movement, not an acquisition
         const merged = new Set(
             Array.from(
-                find(REQUEST, {contactListId: list.contactListId, requestKindEnumId: "SrkMerge", statusEnumId: "SrsAccepted"})
+                find(REQUEST, {contactListId: list.contactListId, requestKindEnumId: "SrkMerge", statusId: "SrsAccepted"})
                     .selectField("partyConsentId")
                     .list()
             )
@@ -727,12 +727,12 @@ function audienceGrowth(p) {
         const countGranted = map => Array.from(map.values()).filter(statusId => statusId === "PconGranted").length
         for (const [partyId, statusId] of closing) if (statusId === "PconGranted") closingParties.add(partyId)
         withdrawalTotal += withdrawals
-        const pending = find(REQUEST, {contactListId: list.contactListId, statusEnumId: "SrsPending"})
+        const pending = find(REQUEST, {contactListId: list.contactListId, statusId: "SrsPending"})
             .condition("requestedDate", "less", period.thru)
             .count()
         // expired by now: a period that ends later (a date-period's thru day ends at the next midnight) does not count a
         // request whose expiry is still to come
-        const expired = find(REQUEST, {contactListId: list.contactListId, statusEnumId: "SrsPending"})
+        const expired = find(REQUEST, {contactListId: list.contactListId, statusId: "SrsPending"})
             .condition("expireDate", "greater-equals", period.from)
             .condition("expireDate", "less", new Date(Math.min(ms(period.thru), ms(ec.user.nowTimestamp))))
             .count()
@@ -901,7 +901,7 @@ function attribution(p) {
         const amount = amounts.get(decision.orderId) || {}
         const campaign = campaigns.get(decision.marketingCampaignId)
         outcomeRows.push({
-            outcomeLinkId: decision.outcomeLinkId,
+            outcomeLinkId: decision.marketingOutcomeLinkId,
             orderId: decision.orderId,
             placedText: lib.dateText(decision.placedDate),
             marketingCampaignId: decision.marketingCampaignId || null,
@@ -1333,7 +1333,7 @@ function runMarketingRetention(p) {
     )
     // unconfirmed public requests past their expiry and the grace
     const requests = Array.from(
-        find(REQUEST, {statusEnumId: "SrsPending"})
+        find(REQUEST, {statusId: "SrsPending"})
             .condition("expireDate", "less", new Date(now - retention.graceDays * DAY))
             .condition("verifiedDate", "is-null", null)
             .limit(max)
@@ -1359,20 +1359,20 @@ function runMarketingRetention(p) {
         const events = Array.from(
             find(EVENT, {organizationPartyId: policy.organizationPartyId})
                 .condition("eventDate", "less", new Date(now - days * DAY))
-                .selectField("trackingEventId")
+                .selectField("marketingTrackingEventId")
                 .limit(max)
                 .list()
-        ).map(row => row.trackingEventId)
+        ).map(row => row.marketingTrackingEventId)
         const named = new Set()
         for (const part of slices(events))
             for (const link of Array.from(
-                find(LINK).condition("trackingEventId", "in", part).selectField("trackingEventId").list()
+                find(LINK).condition("marketingTrackingEventId", "in", part).selectField("marketingTrackingEventId").list()
             ))
-                named.add(link.trackingEventId)
+                named.add(link.marketingTrackingEventId)
         eachOnItsOwn(
             events.filter(id => !named.has(id)),
             id => "tracking event " + id,
-            id => find(EVENT, {trackingEventId: id}).deleteAll(),
+            id => find(EVENT, {marketingTrackingEventId: id}).deleteAll(),
             outcome
         )
         // follow-up 4 review: the visitor-key digest a checkout kept with an order of the organization, past the same retention

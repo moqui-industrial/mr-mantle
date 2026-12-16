@@ -91,7 +91,7 @@ feature("a target is kept as the site's path and is refused when it leads back t
         const first = store({oldPath: "/m/loop/a", targetPath: "https://" + lib.SITE7_HOST + "/m/loop/b/"}, "1")
         return {
             first,
-            stored: lib.row("mantle.smithy.SmithyRedirect", {redirectId: first.redirectId}).targetPath,
+            stored: lib.row("mantle.smithy.SmithyRedirect", {smithyRedirectId: first.redirectId}).targetPath,
             self: store({oldPath: "/m/loop/c", targetPath: "/M/Loop/C/"}, "2").reason,
             cycle: store({oldPath: "/m/loop/b", targetPath: "/m/LOOP/a"}, "3").reason,
             chain: store({oldPath: "/m/loop/b", targetPath: "/forum"}, "4").redirectId

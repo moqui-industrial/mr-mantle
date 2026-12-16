@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md. -->
-<!-- An invoice's delivery through the outbound ledger (plans/Data-Model-Review.md M7, Invoice delivery;
+<!-- An invoice's delivery through the outbound ledger (plans/archive/Data-Model-Review.md M7, Invoice delivery;
     service/mantle/account/InvoiceDelivery.js): an attempt that records its stored message files it with the invoice
     (InvoiceEmailMessage), as the direct sends did, so the invoice's emails and the readers of them (its detail's deliveries, the
     store notices of a type, mark sent) still find it. A failure is logged and never rolls back the attempt's record. -->
@@ -11,11 +11,11 @@
         <actions><script><![CDATA[
             try {
                 ec.service.sync().name('mantle.account.InvoiceDeliveryServices.link#InvoiceDeliveryMessage')
-                    .parameters({deliveryId: deliveryId, emailMessageId: emailMessageId}).disableAuthz().requireNewTransaction(true).call()
+                    .parameters({deliveryId: messageDeliveryId, emailMessageId: emailMessageId}).disableAuthz().requireNewTransaction(true).call()
                 if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
             } catch (error) {
                 ec.message.clearErrors()
-                ec.logger.error('The message of delivery ' + deliveryId + ' was not filed with its invoice: ' + String(error.message).split('\n')[0])
+                ec.logger.error('The message of delivery ' + messageDeliveryId + ' was not filed with its invoice: ' + String(error.message).split('\n')[0])
             }
         ]]></script></actions>
     </eeca>

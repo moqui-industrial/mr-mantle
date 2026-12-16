@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md. -->
-<!-- Whether an address may be solicited is PartyConsent's (plans/Data-Model-Review.md 12 #26; Party.md, consent):
+<!-- Whether an address may be solicited is PartyConsent's (plans/archive/Data-Model-Review.md 12 #26; Party.md, consent):
     PartyContactMech.allowSolicitation is a value derived from the address's consent rows, which store#PartyConsent keeps. A
     contact form or service that sets it otherwise (follow#SolicitationChoice): N, a refusal, is recorded as the address's
     withdrawal; Y grants nothing and the flag is set back to what the rows give, since a grant is store#PartyConsent's with its

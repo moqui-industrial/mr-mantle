@@ -56,8 +56,8 @@ spec({
                 make("mantle.public.PublicSite", {
                     siteId,
                     name: "Tracking " + siteId,
-                    state: "published",
-                    registrationMode: "closed",
+                    statusId: "PsiPublished",
+                    registrationModeEnumId: "PrmClosed",
                     locale: "en",
                     timeZone: "UTC",
                     policyRevision: 1,
@@ -67,7 +67,7 @@ spec({
                 make("mantle.public.PublicSiteApp", {
                     siteId,
                     appMountId: "marketing",
-                    app: "marketing",
+                    appCode: "marketing",
                     pathPrefix: "/marketing",
                     enabled: "Y",
                     targetId: org
@@ -78,7 +78,7 @@ spec({
                 [prefix + "_PAGE_B", siteB]
             ])
                 make("mantle.public.PublicSitePage", {
-                    sitePageId,
+                    publicSitePageId: sitePageId,
                     siteId,
                     appMountId: "marketing",
                     routePath: "spring",
@@ -344,7 +344,7 @@ feature(
                     siteId: siteB,
                     publicCode: "MktrBLink01",
                     destinationKindEnumId: "TdkSitePage",
-                    sitePageId: prefix + "_PAGE_B",
+                    publicSitePageId: prefix + "_PAGE_B",
                     disabled: "N",
                     fromDate: new Date(Date.now() - dayMs)
                 })

@@ -43,7 +43,7 @@ function cloneBom(p) {
     for (const line of lines.filter(row => row.removeOnRelease !== "Y"))
         call(
             "mantle.product.BomServices.store#BomItem",
-            Object.assign(pick(line, boms().lineFields), {productBomId, changeReason: why + " (from " + line.bomItemId + ")"})
+            Object.assign(pick(line, boms().lineFields), {productBomId, changeReason: why + " (from " + line.productBomItemId + ")"})
         )
     return Object.assign(boms().detail({productBomId}), {sourceProductBomId: source.bom.productBomId})
 }

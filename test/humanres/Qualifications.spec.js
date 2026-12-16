@@ -163,7 +163,7 @@ feature("a job class's requirement has a level, a certificate and required or de
             badLevel: code(requirement({skillTypeEnumId: state.safety, minimumLevel: "9"})),
             badType: code(requirement({skillTypeEnumId: state.safety, qualificationTypeEnumId: state.weld})),
             reader: code(requirement({skillTypeEnumId: state.safety, minimumLevel: "2"}, state.dev)),
-            desired: code(requirement({skillTypeEnumId: state.safety, minimumLevel: "2", requiredFlag: "N"}))
+            desired: code(requirement({skillTypeEnumId: state.safety, minimumLevel: "2", isRequired: "N"}))
         }
         const read = () => run(state.dev, P + "get#JobClass", {emplPositionClassId: state.classId})
         const before = read()
@@ -201,7 +201,7 @@ feature("a job class's requirement has a level, a certificate and required or de
                     .list()
             ).map(row => [row.minimumLevel, row.thruDate != null])
         out.kept = periods()
-        out.again = code(requirement({skillTypeEnumId: state.safety, minimumLevel: "2", requiredFlag: "N"}))
+        out.again = code(requirement({skillTypeEnumId: state.safety, minimumLevel: "2", isRequired: "N"}))
         // a change from a later date: the period in effect ends then, and readers take the period of their date
         const again = read().skills.find(row => row.skillTypeEnumId === state.safety)
         out.later = code(

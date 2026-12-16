@@ -14,7 +14,7 @@
 // - States: Draft (WeInPlanning), Approved (WeApproved), Retired (WeClosed). An author's change of an approved procedure takes it
 //   back to Draft (amended; new work waits for the next approval) and cancels a request waiting; work made earlier keeps its own
 //   rows. The approval is the one approval model's (mantle.approval, kind WakProcedure on the template root, WorkApprovals.js;
-//   plans/Data-Model-Review.md M5, R35): requested (request#WorkProcessApproval, which checks the definition and tells the
+//   plans/archive/Data-Model-Review.md M5, R35): requested (request#WorkProcessApproval, which checks the definition and tells the
 //   organization's approvers on WorkProcessApproval), then approved or refused by an approver who neither asked for it nor
 //   authored it since its last approval (each author's change is an ApprovalContributor row of the root) unless the
 //   organization's MaintenancePolicy allows self-approval. Approval sets the effective time (now or later),

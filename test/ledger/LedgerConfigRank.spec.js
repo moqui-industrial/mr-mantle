@@ -1,4 +1,4 @@
-// The row a posting takes from a match table (plans/Data-Model-Review.md K2, R5; LedgerConfigRank.js): the organization's own
+// The row a posting takes from a match table (plans/archive/Data-Model-Review.md K2, R5; LedgerConfigRank.js): the organization's own
 // before its parents', nearest first, then the most specific row within the organization, and two rows of one rank that answer
 // differently refused; the order of the tables stays (a parent's mapping of the product before the organization's of its
 // category). Spec-local organizations: a child with two parents. Run: ./moq test mr-mantle --spec LedgerConfigRank

@@ -773,7 +773,7 @@ along with this software (see the LICENSE.md file). If not, see
             passed this will create new ContactMech and TelecomNumber records but not associate them with the Party (to support
             TelecomNumber used only for PostalAddress, etc that refer to it directly).
 
-            NOTE: if you want to update the ContactMech.paymentFraudEvidenceId, trustLevelEnumId, etc fields then use
+            NOTE: if you want to update the ContactMech.trustLevelEnumId, etc fields then use
             the update#ContactMechMutable service (do not use this service).
         </description>
         <in-parameters>
@@ -1069,7 +1069,7 @@ along with this software (see the LICENSE.md file). If not, see
             passed this will create new ContactMech and TelecomNumber records but not associate them with the Party (to support
             TelecomNumber used only for PostalAddress, etc that refer to it directly).
 
-            NOTE: if you want to update the ContactMech.paymentFraudEvidenceId or .trustLevelEnumId fields, do so
+            NOTE: if you want to update the ContactMech.trustLevelEnumId field, do so
             with the update#ContactMechMutable service (do not use this service).
         </description>
         <in-parameters>
@@ -1336,7 +1336,7 @@ along with this software (see the LICENSE.md file). If not, see
             passed this will create a new ContactMech record but not associate them with the Party (to support
             ContactMech used only for PostalAddress, etc that refer to it directly).
 
-            NOTE: if you want to update the ContactMech.paymentFraudEvidenceId or .trustLevelEnumId fields, do so
+            NOTE: if you want to update the ContactMech.trustLevelEnumId field, do so
             with the update#ContactMechMutable service (do not use this service).
         </description>
         <in-parameters>
@@ -1412,7 +1412,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="dataSourceId"/>
             <parameter name="trustLevelEnumId"/>
             <parameter name="validateMessage"/>
-            <parameter name="paymentFraudEvidenceId"/>
         </in-parameters>
         <actions>
             <service-call name="update#mantle.party.contact.ContactMech" in-map="context"/>

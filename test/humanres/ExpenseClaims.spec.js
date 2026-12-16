@@ -223,7 +223,7 @@ feature("a claimant creates only their own claim; HR of the employer creates one
     }
 })
 // two first calls at once under one key make one claim: the key is unique for its creator (EXP_CLAIM_OPKEY_UQ), so the
-// second's insert fails and rolls back its invoice (plans/Data-Model-Review.md, fault T1)
+// second's insert fails and rolls back its invoice (plans/archive/Data-Model-Review.md, fault T1)
 feature("two claims made at once under one operation key make one claim and one invoice", {
     when() {
         const results = parallel(

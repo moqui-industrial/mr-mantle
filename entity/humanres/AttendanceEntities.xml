@@ -58,9 +58,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="recordedByUserId" type="id"/>
         <field name="recordedDate" type="date-time"/>
         <!-- P30: a kiosk punch's device (moqui.security.DeviceCredential) and the badge the worker proved themselves by -->
-        <field name="deviceId" type="id"><description>The registered shared device a kiosk punch was recorded at</description></field>
+        <field name="deviceCredentialId" type="id"><description>The registered shared device a kiosk punch was recorded at</description></field>
         <field name="kioskBadgeId" type="id"><description>The badge a kiosk punch's worker was identified by</description></field>
         <relationship type="one-nofk" related="mantle.humanres.attendance.AttendanceDay" short-alias="day"/>
+        <relationship type="one-nofk" related="moqui.security.DeviceCredential" short-alias="device"/>
         <relationship type="one" title="AttendanceDirection" related="moqui.basic.Enumeration" short-alias="direction">
             <key-map field-name="directionEnumId" related="enumId"/></relationship>
         <relationship type="one" title="AttendanceSource" related="moqui.basic.Enumeration" short-alias="source">
@@ -85,7 +86,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="AttendanceDay" package="mantle.humanres.attendance" cache="never">
-        <description>An employment's day of attendance, one a day (attendanceDate in the zone of the employment's working schedule,
+        <description>An employment's day of attendance, one a day (attendanceDay in the zone of the employment's working schedule,
             else the recorder's, timeZone): what its punches say, refreshed as they come (the first in, the last out, how many, the
             minutes between paired punches, and the flags MISSING_OUT, MISSING_IN and REPEATED), and its state (AttendanceDayStatus:
             from the punches, a correction asked, corrected). A corrected day's minutes are its approved correction's
@@ -94,7 +95,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyRelationshipId" type="id"/>
         <field name="partyId" type="id"/>
         <field name="organizationPartyId" type="id"/>
-        <field name="attendanceDate" type="date"/>
+        <field name="attendanceDay" type="date"/>
         <field name="timeZone" type="text-short"/>
         <field name="firstInDate" type="date-time"/>
         <field name="lastOutDate" type="date-time"/>
@@ -109,9 +110,9 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="statusEnumId" related="enumId"/></relationship>
         <relationship type="many" related="mantle.humanres.attendance.AttendancePunch" short-alias="punches">
             <key-map field-name="attendanceDayId"/></relationship>
-        <index name="ATT_DAY_EMPL" unique="true"><index-field name="partyRelationshipId"/><index-field name="attendanceDate"/></index>
-        <index name="ATT_DAY_ORG"><index-field name="organizationPartyId"/><index-field name="attendanceDate"/></index>
-        <index name="ATT_DAY_PARTY"><index-field name="partyId"/><index-field name="attendanceDate"/></index>
+        <index name="ATT_DAY_EMPL" unique="true"><index-field name="partyRelationshipId"/><index-field name="attendanceDay"/></index>
+        <index name="ATT_DAY_ORG"><index-field name="organizationPartyId"/><index-field name="attendanceDay"/></index>
+        <index name="ATT_DAY_PARTY"><index-field name="partyId"/><index-field name="attendanceDay"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Attendance Day Status" enumTypeId="AttendanceDayStatus"/>
             <moqui.basic.Enumeration enumId="AdsRecorded" description="Recorded" sequenceNum="1" enumTypeId="AttendanceDayStatus"/>
@@ -131,7 +132,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyId" type="id"/>
         <field name="organizationPartyId" type="id"/>
         <field name="departmentPartyId" type="id"><description>The employment's department on the day, which approval routing reads</description></field>
-        <field name="attendanceDate" type="date"/>
+        <field name="attendanceDay" type="date"/>
         <field name="statusEnumId" type="id"><description>AttendanceCorrectionStatus</description></field>
         <field name="workedMinutes" type="number-integer"/>
         <field name="reason" type="text-medium"/>
@@ -175,7 +176,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sourceSystem" type="text-medium"/>
         <field name="timeZone" type="text-short"/>
         <field name="workerIdKind" type="text-short"/>
-        <field name="mappingJson" type="text-medium"><description>The columns read: worker, time, direction, key and device</description></field>
+        <field name="mappingJson" type="text-very-long"><description>The columns read: worker, time, direction, key and device</description></field>
         <field name="statusEnumId" type="id"><description>AttendanceImportStatus</description></field>
         <field name="rowCount" type="number-integer"/>
         <field name="readyCount" type="number-integer"/>
@@ -273,20 +274,22 @@ along with this software (see the LICENSE.md file). If not, see
             growing pause, and a burst of them tells the employer's HR. Pruned after 90 days (KioskIdentity's prune#KioskAttempts
             job).</description>
         <field name="kioskAttemptId" type="id" is-pk="true"/>
-        <field name="deviceId" type="id"/>
+        <field name="deviceCredentialId" type="id"/>
         <field name="kioskBadgeId" type="id"/>
         <field name="attemptDate" type="date-time"/>
         <field name="reasonCode" type="text-short"/>
-        <index name="KIOSK_ATTEMPT_DEVICE"><index-field name="deviceId"/><index-field name="attemptDate"/></index>
+        <relationship type="one-nofk" related="moqui.security.DeviceCredential" short-alias="device"/>
+        <index name="KIOSK_ATTEMPT_DEVICE"><index-field name="deviceCredentialId"/><index-field name="attemptDate"/></index>
         <index name="KIOSK_ATTEMPT_DATE"><index-field name="attemptDate"/></index>
         <index name="KIOSK_ATTEMPT_BADGE"><index-field name="kioskBadgeId"/><index-field name="attemptDate"/></index>
     </entity>
 
     <entity entity-name="KioskDeviceNotice" package="mantle.humanres.attendance" cache="never">
         <description>When a clocking device's burst of refused proofs was last told to its employer's HR, so it is told at most once
-            an hour (KioskIdentity.js).</description>
-        <field name="deviceId" type="id" is-pk="true"/>
+            an hour (KioskIdentity.js). An extension of the registered device (moqui.security.DeviceCredential), keyed by its key.</description>
+        <field name="deviceCredentialId" type="id" is-pk="true"/>
         <field name="lastNoticeDate" type="date-time"/>
         <field name="lastRefusalCount" type="number-integer"/>
+        <relationship type="one-nofk" related="moqui.security.DeviceCredential"/>
     </entity>
 </entities>

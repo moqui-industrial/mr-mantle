@@ -226,7 +226,7 @@ kit => {
             if (problem != null) invalid(problem.slice(0, 200))
             // whoever sets the address, or turns the webhook on, answers for where its deliveries go: they stop once that
             // account loses the repository (SEC-PFS-102, SmithyCore.js pauseLostWebhooks)
-            if (!before || before.url !== url || (before.active === "N" && turnedOn)) {
+            if (!before || before.url !== url || (before.disabled === "Y" && turnedOn)) {
                 const was = ec.artifactExecution.disableAuthz()
                 try {
                     const row = ec.entity.find("moqui.resource.GitWebhook").condition({webhookId: out.webhookId}).forUpdate(true).one()
@@ -599,7 +599,8 @@ kit => {
             ).length
             const state = one("mantle.forum.ForumMemberState", {siteId: repo.siteId, partyId: a.partyId})
             const today = state?.dayKey === forum.dayKey() ? Number(forum.json(state.dailyCounts, {}).mergeRequest || 0) : 0
-            const allowed = (forum.TRUST_EFFECTS[state?.trustLevel || "new"] || forum.TRUST_EFFECTS.new).mergeRequest
+            const allowed = (forum.TRUST_EFFECTS[forum.wordOf("trustLevel", state?.trustLevelEnumId) || "new"] || forum.TRUST_EFFECTS.new)
+                .mergeRequest
             if (opens > 0 && today + opens > allowed)
                 return ["limitReached: You have opened as many merge requests today as your account may; try again tomorrow"]
         }

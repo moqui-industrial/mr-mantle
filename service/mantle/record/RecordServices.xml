@@ -22,4 +22,72 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>verification = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
             .verify(recordContentId)</script></actions>
     </service>
+    <service verb="check" noun="RecordEditable" type="interface">
+        <description>The edit service a record type's registration names (RecordLinkType editService): whether the current
+            user may change the record, by its owner's rule; called with authorization disabled before a change of the
+            record its own services do not make (a tag, RecordTags.js). canChange false, or an error naming why, refuses.</description>
+        <in-parameters>
+            <parameter name="recordEntityName" required="true"/>
+            <parameter name="recordId" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="canChange" type="Boolean"/></out-parameters>
+    </service>
+    <service verb="verify" noun="ImportedEvidence" allow-remote="false">
+        <description>Verify an imported file no original attested (R43, RecordContent.js verifyImported): needs
+            EVIDENCE_VERIFY, is refused to the user the import recorded on the attachment (EVIDENCE_SELF_VERIFY), and the
+            bytes the import observed must have the digest the verifier gives (EVIDENCE_CHANGED). The file is kept as a
+            verified use, which may be reused, and the proof recorded (RecordContentVerification). A file whose import recorded
+            no user needs two verifiers, the second another user (EVIDENCE_SECOND_VERIFIER).</description>
+        <in-parameters>
+            <parameter name="recordContentId" required="true"/>
+            <parameter name="contentHash" required="true"><description>SHA-256 of the bytes verified, lowercase hex</description></parameter>
+            <parameter name="note"/>
+        </in-parameters>
+        <out-parameters><parameter name="verificationId"/><parameter name="contentUseId"/>
+            <parameter name="verified" type="Boolean"><description>false: a first verification of a file whose import recorded no
+                user, which waits for a second verifier</description></parameter></out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                .verifyImported({recordContentId, contentHash, note})"/>
+            <set field="verificationId" from="out.verificationId"/><set field="contentUseId" from="out.contentUseId"/>
+            <set field="verified" from="out.verified"/>
+        </actions>
+    </service>
+    <service verb="store" noun="EvidenceRetention" allow-remote="false">
+        <description>From now, the years an organization keeps a kind of evidence (R38; empty: forever), with the reason;
+            ended Y ends the row in effect. Needs EVIDENCE_ADMIN in the organization (Evidence.js store).</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="evidenceKindEnumId" required="true"/>
+            <parameter name="retainYears" type="Integer"/>
+            <parameter name="changeReason" required="true"/>
+            <parameter name="ended"/>
+        </in-parameters>
+        <out-parameters><parameter name="evidenceRetentionId"/></out-parameters>
+        <actions><set field="evidenceRetentionId" from="ec.resource.script('component://mr-mantle/service/mantle/record/Evidence.js')
+            .store({organizationPartyId, evidenceKindEnumId, retainYears, changeReason, ended}).evidenceRetentionId"/></actions>
+    </service>
+    <service verb="find" noun="ExpiredEvidence" allow-remote="false" read-only="true">
+        <description>The organization's protected uses past their retention and not released, the earliest first, at most
+            200 (R38). Needs EVIDENCE_ADMIN in the organization (Evidence.js expired).</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="evidenceKindEnumId"/>
+        </in-parameters>
+        <out-parameters><parameter name="expiredList" type="List"/></out-parameters>
+        <actions><set field="expiredList" from="ec.resource.script('component://mr-mantle/service/mantle/record/Evidence.js')
+            .expired({organizationPartyId, evidenceKindEnumId}).expiredList"/></actions>
+    </service>
+    <service verb="release" noun="Evidence" allow-remote="false">
+        <description>Release one protected use past its retention, with the reason (R38): the attachments that held it end
+            and the framework releases the use; refused before its date (EVIDENCE_RETAINED), for a use kept forever and for
+            another organization's. Needs EVIDENCE_ADMIN in the use's organization (Evidence.js release).</description>
+        <in-parameters>
+            <parameter name="contentUseId" required="true"/>
+            <parameter name="releaseReason" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="contentUseId"/></out-parameters>
+        <actions><set field="contentUseId" from="ec.resource.script('component://mr-mantle/service/mantle/record/Evidence.js')
+            .release({contentUseId, releaseReason}).contentUseId"/></actions>
+    </service>
 </services>

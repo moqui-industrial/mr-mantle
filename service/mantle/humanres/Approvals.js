@@ -1,4 +1,4 @@
-// People's approvals over the one approval engine (mantle/approval/Approvals.js; plans/Data-Model-Review.md M5; IronStone People
+// People's approvals over the one approval engine (mantle/approval/Approvals.js; plans/archive/Data-Model-Review.md M5; IronStone People
 // design §12 ApprovalPolicies, §13 Approvals, PE-15; impl-people P5): mantle.humanres.PeopleApprovalServices find#Policies,
 // store#Policy, resolve#Approvers, record#Decision, assign#ApprovalStep, find#OwnedApprovals and transfer#ApprovalOwner, and the
 // functions the People domain modules call after their own checks (request, retried, recordChanged, summary, keepWaiting,

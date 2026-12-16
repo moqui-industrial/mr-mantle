@@ -275,6 +275,9 @@ General Order Placement and eCommerce Usage
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <auto-parameters entity-name="mantle.order.OrderItem" include="nonpk"/>
+            <!-- the line's price list and rule keep their parameter names; its fields are named for their entities (K3) -->
+            <parameter name="priceListId"/>
+            <parameter name="priceRuleId"/>
             <parameter name="orderPartSeqId" required="true"/>
             <parameter name="itemTypeEnumId" default-value="ItemProduct"/>
             <parameter name="quantity" type="BigDecimal" default="1"/>
@@ -342,6 +345,8 @@ General Order Placement and eCommerce Usage
                 productStandardCostId=snapshot.sales &amp;&amp; snapshot.costAvailable?snapshot.productStandardCostId:null
                 if(snapshot.sales &amp;&amp; snapshot.costAvailable) { standardCost=snapshot.unitCost; ec.context.putAll({standardCost_changeReason:'Approved standard estimate at line creation',productStandardCostId_changeReason:'Approved standard estimate at line creation'}) }
             </script></if>
+            <set field="productPriceListId" from="priceListId ?? productPriceListId ?? null"/>
+            <set field="productPriceRuleId" from="priceRuleId ?? productPriceRuleId ?? null"/>
             <service-call name="create#mantle.order.OrderItem" in-map="context" out-map="context"/>
         </actions>
     </service>
@@ -360,6 +365,9 @@ General Order Placement and eCommerce Usage
         <in-parameters>
             <auto-parameters include="pk" required="true"/>
             <auto-parameters include="nonpk"/>
+            <!-- the line's price list and rule keep their parameter names; its fields are named for their entities (K3) -->
+            <parameter name="priceListId"/>
+            <parameter name="priceRuleId"/>
             <parameter name="unitAmount_changeReason"/>
             <parameter name="quantity_changeReason"/>
             <parameter name="requireInventory" type="Boolean">
@@ -560,6 +568,8 @@ General Order Placement and eCommerce Usage
                 } else if(productStandardCostId &amp;&amp; sales) standardCost=current.standardCost
                 else if(!sales) productStandardCostId=null
             </script>
+            <if condition="context.containsKey('priceListId')"><set field="productPriceListId" from="priceListId"/></if>
+            <if condition="context.containsKey('priceRuleId')"><set field="productPriceRuleId" from="priceRuleId"/></if>
             <service-call name="update#mantle.order.OrderItem" in-map="context"/>
             <!-- leave this out, may be nice to have a way to easily ignore messages from a specific service call: <message>Order item ${orderItemSeqId} updated</message> -->
         </actions>
@@ -612,9 +622,9 @@ General Order Placement and eCommerce Usage
                         orderPartSeqId:orderItem.orderPartSeqId}"/>
 
             <if condition="priceOut.priceAvailable"><then>
-                <if condition="orderItem.unitAmount == null || !toDecimal(priceOut.price).eq(orderItem.unitAmount) || orderItem.productPriceId !== priceOut.productPriceId || orderItem.priceListId !== priceOut.priceListId || orderItem.priceRuleId !== priceOut.priceRuleId">
+                <if condition="orderItem.unitAmount == null || !toDecimal(priceOut.price).eq(orderItem.unitAmount) || orderItem.productPriceId !== priceOut.productPriceId || orderItem.productPriceListId !== priceOut.priceListId || orderItem.productPriceRuleId !== priceOut.priceRuleId">
                     <service-call name="update#mantle.order.OrderItem" in-map="{orderId:orderId, orderItemSeqId:orderItem.orderItemSeqId,
-                        unitAmount:priceOut.price, unitListPrice:priceOut.listPrice, productPriceId:priceOut.productPriceId, priceListId:priceOut.priceListId, priceRuleId:priceOut.priceRuleId, isModifiedPrice:'N'}"/>
+                        unitAmount:priceOut.price, unitListPrice:priceOut.listPrice, productPriceId:priceOut.productPriceId, productPriceListId:priceOut.priceListId, productPriceRuleId:priceOut.priceRuleId, isModifiedPrice:'N'}"/>
                 </if>
             </then><else>
                 <message type="warning">No price found for Product ${orderItem.productId} on Order Item ${orderId}:${orderItemSeqId}, not resetting</message>

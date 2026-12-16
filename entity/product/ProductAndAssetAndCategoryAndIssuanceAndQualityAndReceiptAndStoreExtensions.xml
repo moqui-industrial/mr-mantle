@@ -127,7 +127,7 @@ along with this software (see the LICENSE.md file). If not, see
     policy written by mantle.facility.WarehousePolicyServices.store#CountSchedule. A count of these services has a count
     mode; PhysicalInventory rows without one are Mantle's immediate postings (record#PhysicalInventoryQuantity, scrap),
     which the count services never list. The count's fields are its InventoryCount, an extension keyed by the
-    PhysicalInventory (plans/Data-Model-Review.md K5, 12 #3): a row exactly for each count, none for an immediate posting;
+    PhysicalInventory (plans/archive/Data-Model-Review.md K5, 12 #3): a row exactly for each count, none for an immediate posting;
     PhysicalInventoryAndCount reads the two as one. -->
     <entity entity-name="InventoryCount" package="mantle.product.asset" cache="never">
         <description>A count's own fields, an extension of its PhysicalInventory (K5). It has no organization of its own: outside
@@ -206,8 +206,8 @@ along with this software (see the LICENSE.md file). If not, see
     <extend-entity entity-name="PhysicalInventoryCount" package="mantle.product.asset">
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="assetId" type="id"><description>The exact stock counted; empty on a line for stock found that the
-            snapshot did not hold (extraIndicator).</description></field>
-        <field name="extraIndicator" type="text-indicator"/>
+            snapshot did not hold (isExtra).</description></field>
+        <field name="isExtra" type="text-indicator"/>
         <field name="ownerPartyId" type="id"/>
         <field name="assetPoolId" type="id"/>
         <field name="assetStatusId" type="id"/>
@@ -249,7 +249,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- WH-SCRAP (impl-warehouse P6): a PhysicalInventory scrap#Asset made, one per scrap operation (F5), which Counts,
         CountVariance and the count record kind leave out -->
     <extend-entity entity-name="PhysicalInventory" package="mantle.product.asset">
-        <field name="scrapIndicator" type="text-indicator"/>
+        <field name="isScrap" type="text-indicator"/>
     </extend-entity>
 
     <extend-entity entity-name="ProductCategoryContent" package="mantle.product.category">

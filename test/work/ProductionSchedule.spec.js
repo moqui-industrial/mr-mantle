@@ -413,7 +413,7 @@ feature("a move to the alternate line conflicts on capacity; the scheduler asks 
         const schedulerApproves = run("ps12_scheduler", L + "schedule#ProductionOperation", approveParameters)
         const approved = run("ps12_super", L + "schedule#ProductionOperation", approveParameters)
         const retry = run("ps12_super", L + "schedule#ProductionOperation", approveParameters)
-        const change = one("mantle.work.production.ProductionScheduleChange", {scheduleChangeId: changeId || "_NA_"})
+        const change = one("mantle.work.production.ProductionScheduleChange", {productionScheduleChangeId: changeId || "_NA_"})
         const cleared = rows("moqui.security.user.NotificationMessageUser", {
             notificationMessageId: notices[0]?.notificationMessageId || "_NA_"
         })
@@ -435,7 +435,7 @@ feature("a move to the alternate line conflicts on capacity; the scheduler asks 
             ownApply,
             ownDecision,
             otherRefuses,
-            ownChange: one("mantle.work.production.ProductionScheduleChange", {scheduleChangeId: ownId || "_NA_"}),
+            ownChange: one("mantle.work.production.ProductionScheduleChange", {productionScheduleChangeId: ownId || "_NA_"}),
             ownApproval: approvalOf(ownId),
             approval: approvalOf(changeId),
             request,
@@ -467,6 +467,8 @@ feature("a move to the alternate line conflicts on capacity; the scheduler asks 
         r.approved.result.resultCode == "OVERRIDDEN"
         r.retry.result.alreadyApplied == true
         r.change.statusId == "SchApplied"
+        // the answer keeps scheduleChangeId; the row's key is productionScheduleChangeId (K3)
+        r.request.result.scheduleChangeId == r.change.productionScheduleChangeId
         r.change.overrideApplied == "Y"
         r.ownApply.error.includes("SELF_APPROVAL_DENIED")
         r.ownDecision.error.includes("SELF_APPROVAL_DENIED")

@@ -1,4 +1,4 @@
-// A party's identifications (plans/Data-Model-Review.md K2, 12 #1): a party may hold more than one of a type, so "the" one
+// A party's identifications (plans/archive/Data-Model-Review.md K2, 12 #1): a party may hold more than one of a type, so "the" one
 // of a type is the open one (no expiry) first, then the latest expiring, then the latest made. A descending date in SQL
 // puts an empty one last (DESC NULLS LAST), so the order is made here. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")

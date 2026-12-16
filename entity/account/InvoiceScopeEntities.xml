@@ -30,11 +30,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="invoiceToPartyId" type="id"/>
         <field name="invoiceOverrideOrgPartyId" type="id"/>
     </extend-entity>
-    <extend-entity entity-name="InvoiceTerm" package="mantle.account.invoice">
-        <field name="invoiceFromPartyId" type="id"/>
-        <field name="invoiceToPartyId" type="id"/>
-        <field name="invoiceOverrideOrgPartyId" type="id"/>
-    </extend-entity>
     <extend-entity entity-name="InvoiceContactMech" package="mantle.account.invoice">
         <field name="invoiceFromPartyId" type="id"/>
         <field name="invoiceToPartyId" type="id"/>
@@ -63,12 +58,6 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <index name="INVOICE_EMAIL_ORG"><index-field name="organizationPartyId"/><index-field name="invoiceId"/></index>
-    </extend-entity>
-    <extend-entity entity-name="InvoiceSystemMessage" package="mantle.account.invoice">
-        <field name="organizationPartyId" type="id"/>
-        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
-            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
-        <index name="INVOICE_SYSMSG_ORG"><index-field name="organizationPartyId"/><index-field name="invoiceId"/></index>
     </extend-entity>
     <extend-entity entity-name="InvoiceMatchLine" package="mantle.account.invoice">
         <field name="organizationPartyId" type="id"/>

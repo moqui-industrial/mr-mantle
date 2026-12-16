@@ -168,7 +168,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="inspectionTemplateItemId" type="id"/>
         <field name="sampleNumber" type="number-integer"/>
         <field name="numericValue" type="number-decimal" enable-audit-log="true"/>
-        <field name="passIndicator" type="text-indicator" enable-audit-log="true"/>
+        <field name="passed" type="text-indicator" enable-audit-log="true"/>
         <field name="textValue" type="text-medium" enable-audit-log="true"/>
         <field name="uomId" type="id"/>
         <field name="comments" type="text-long" enable-audit-log="true"/>

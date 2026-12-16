@@ -36,7 +36,7 @@ const salesSettings = () => ec.resource.script("component://mr-mantle/service/ma
 const {find, one, rows, denied, call, ms} = lib
 
 const ORDER = "mantle.order.OrderHeader"
-// a base's recurrence (Mantle's extension of the order, plans/Data-Model-Review.md K5), and the base read with it
+// a base's recurrence (Mantle's extension of the order, plans/archive/Data-Model-Review.md K5), and the base read with it
 const RECURRENCE = "mantle.order.OrderRecurrence"
 const BASE = "mantle.order.OrderHeaderAndRecurrence"
 const recurrenceFields = [
@@ -717,16 +717,16 @@ function contractRows(userScope, p) {
     return Array.from(query.list()).filter(contract =>
         contract.organizationPartyId && contract.organizationPartyId === storeOf[contract.productStoreId]?.organizationPartyId
     ).map(contract => {
-        const subs = shop().subscriptionsOf(contract.contractId)
+        const subs = shop().subscriptionsOf(contract.storeRecurringContractId)
         const hasAccess = subs.some(shop().accessActive)
         const renews = contract.autoRenew === "Y" && shop().renewableStates.includes(contract.stateEnumId)
         const store = storeOf[contract.productStoreId]
         return {
-            rowKey: "C" + contract.contractId,
+            rowKey: "C" + contract.storeRecurringContractId,
             kind: "store",
             kindText: L("Store contract"),
             subscriptionId: null,
-            contractId: contract.contractId,
+            contractId: contract.storeRecurringContractId,
             customerPartyId: contract.customerPartyId,
             customerName: partyName(contract.customerPartyId),
             organizationPartyId: store.organizationPartyId,
@@ -775,14 +775,14 @@ function addSubscriptionFollowUp(p) {
     salesAccess.requireCapability(userScope, "accountEdit")
     let row = null
     if (text(p.contractId)) {
-        const contract = one(CONTRACT, {contractId: text(p.contractId)})
+        const contract = one(CONTRACT, {storeRecurringContractId: text(p.contractId)})
         const store = contract ? one(STORE, {productStoreId: contract.productStoreId}) : null
         if (contract?.organizationPartyId && store?.organizationPartyId === contract.organizationPartyId &&
             salesAccess.covers(userScope, contract.organizationPartyId))
             row = {
                 customerPartyId: contract.customerPartyId,
                 organizationPartyId: store.organizationPartyId,
-                label: contract.contractId
+                label: contract.storeRecurringContractId
             }
     } else if (text(p.subscriptionId)) {
         const sub = one(SUBSCRIPTION, {subscriptionId: text(p.subscriptionId)})

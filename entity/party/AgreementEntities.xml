@@ -129,6 +129,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group B): named nowhere but here. Keep the Java table in the source snapshot.
     <entity entity-name="AgreementAddendum" package="mantle.party.agreement">
         <field name="agreementAddendumId" type="id" is-pk="true"/>
         <field name="agreementId" type="id"/>
@@ -142,6 +143,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="agreementItemSeqId"/>
         </relationship>
     </entity>
+    -->
 
     <entity entity-name="AgreementAssoc" package="mantle.party.agreement">
         <field name="agreementAssocId" type="id" is-pk="true"/>
@@ -437,6 +439,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group A): nothing writes or reads it. Keep the Java table in the source snapshot.
     <entity entity-name="AgreementItemEmployment" package="mantle.party.agreement">
         <field name="agreementId" type="id" is-pk="true"/>
         <field name="agreementItemSeqId" type="id" is-pk="true"/>
@@ -447,7 +450,9 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="agreementItemSeqId"/>
         </relationship>
     </entity>
+    -->
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group A): nothing writes or reads it. Keep the Java table in the source snapshot.
     <entity entity-name="AgreementItemGeo" package="mantle.party.agreement">
         <field name="agreementId" type="id" is-pk="true"/>
         <field name="agreementItemSeqId" type="id" is-pk="true"/>
@@ -458,7 +463,9 @@ along with this software (see the LICENSE.md file). If not, see
         </relationship>
         <relationship type="one" related="moqui.basic.Geo"/>
     </entity>
+    -->
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group C): nothing writes a row. Keep the Java table in the source snapshot.
     <entity entity-name="AgreementItemParty" package="mantle.party.agreement">
         <field name="agreementId" type="id" is-pk="true"/>
         <field name="agreementItemSeqId" type="id" is-pk="true"/>
@@ -471,7 +478,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
     </entity>
+    -->
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group B): named nowhere but here. Keep the Java table in the source snapshot.
     <entity entity-name="AgreementItemWorkEffort" package="mantle.party.agreement">
         <field name="agreementId" type="id" is-pk="true"/>
         <field name="agreementItemSeqId" type="id" is-pk="true"/>
@@ -482,6 +491,7 @@ along with this software (see the LICENSE.md file). If not, see
         </relationship>
         <relationship type="one" related="mantle.work.effort.WorkEffort"/>
     </entity>
+    -->
 
     <entity entity-name="AgreementRelease" package="mantle.party.agreement" cache="never">
         <description>One release of a purchase agreement's item to a purchase order line, a fact of its own (impl-purchasing
@@ -505,7 +515,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productPriceId" type="id"/>
         <field name="releaseDate" type="date-time"/>
         <field name="releasedByUserId" type="id"/>
-        <field name="operationKey" type="text-short"/>
+        <field name="operationKey" type="text-medium"/>
         <relationship type="one" related="mantle.party.agreement.Agreement" short-alias="agreement"/>
         <relationship type="one" related="mantle.party.agreement.AgreementItem" short-alias="agreementItem">
             <key-map field-name="agreementId"/><key-map field-name="agreementItemSeqId"/></relationship>

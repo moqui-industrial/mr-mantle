@@ -236,6 +236,20 @@ feature("the rule saves: typed conditions and their refusals; a draft changes in
             conditionValue: "1"
         })
         state.rule = replaced.assignmentRuleId
+        // the members a rule names are its ServiceAssignmentRuleParty rows, in order, copied onto a published rule's new row
+        const named = run(state.admin, S + "save#AssignmentRule", {
+            ...rule,
+            ruleName: "Spec named",
+            sequenceNum: 90,
+            eligiblePartyIds: [state.agent2, state.agent1]
+        })
+        const renamed = run(state.admin, S + "save#AssignmentRule", {assignmentRuleId: named.assignmentRuleId, ruleName: "Spec renamed"})
+        const partiesOf = assignmentRuleId =>
+            Array.from(find("mantle.request.support.ServiceAssignmentRuleParty", {assignmentRuleId}).orderBy("sequenceNum").list()).map(
+                row => row.partyId
+            )
+        const namedParties = {before: partiesOf(named.assignmentRuleId), after: partiesOf(renamed.assignmentRuleId)}
+        run(state.admin, S + "save#AssignmentRule", {assignmentRuleId: renamed.assignmentRuleId, end: true})
         const first = one("mantle.request.support.ServiceAssignmentRule", {assignmentRuleId: draft.assignmentRuleId})
         const second = one("mantle.request.support.ServiceAssignmentRule", {assignmentRuleId: replaced.assignmentRuleId})
         return {
@@ -251,11 +265,12 @@ feature("the rule saves: typed conditions and their refusals; a draft changes in
             otherOrg,
             outsider,
             sameDraft: added.assignmentRuleId == draft.assignmentRuleId,
+            namedParties,
             published,
             first,
             second,
             conditions: rows("mantle.request.support.ServiceAssignmentCondition", {assignmentRuleId: replaced.assignmentRuleId}),
-            cursor: one("mantle.request.support.ServiceAssignmentCursor", {rootRuleId: draft.assignmentRuleId})
+            cursor: one("mantle.request.support.ServiceAssignmentCursor", {rootAssignmentRuleId: draft.assignmentRuleId})
         }
     },
     then(r) {
@@ -273,12 +288,16 @@ feature("the rule saves: typed conditions and their refusals; a draft changes in
         r.sameDraft == true
         r.published.error == ""
         r.first.thruDate != null
-        r.second.previousRuleId == r.first.assignmentRuleId
-        r.second.rootRuleId == r.first.assignmentRuleId
+        r.second.previousAssignmentRuleId == r.first.assignmentRuleId
+        r.second.rootAssignmentRuleId == r.first.assignmentRuleId
         r.second.thruDate == null
         r.conditions.length == 1
         r.conditions[0].conditionValue == "1"
+        // the update named the condition by the parameter conditionSeqId; the row's key is assignmentConditionSeqId (K3)
+        r.conditions[0].assignmentConditionSeqId == "01"
         r.cursor != null
+        r.namedParties.before == [state.agent2, state.agent1]
+        r.namedParties.after == [state.agent2, state.agent1]
     }
 })
 
@@ -436,6 +455,45 @@ feature("a move into another queue reassigns the case by that queue's rule and k
         before.length > 0
         after == before
         moved.error == ""
+        assignee == state.agent3
+    }
+})
+
+feature("a case moved into a queue whose rule picks the agent locks the agent before the case, so it cannot deadlock with a merge", {
+    when() {
+        now("2026-11-09", "10:00")
+        const lockTeam = team("Spec lock team")
+        join(lockTeam, state.agent3)
+        const lockQueue = queue("Spec lock queue", lockTeam)
+        run(state.admin, S + "save#AssignmentRule", {organizationPartyId: org, requestCategoryId: lockQueue, ruleName: "Spec lock"})
+        const requestId = newCase(state.plainQueue, {assigneePartyId: state.agent1})
+        // thread 0 locks the agent and then the case, as merge#Parties locks a party and then its records; thread 1 moves the
+        // case into the queue whose rule picks that agent
+        const results = parallel(
+            2,
+            (thread, args) => {
+                ec.user.setEffectiveTime(args.at)
+                if (thread === 0) {
+                    login("john.doe")
+                    ec.artifactExecution.disableAuthz()
+                    ec.entity.find("mantle.party.Party").condition({partyId: args.agent}).forUpdate(true).one()
+                    sleep(900)
+                    ec.entity.find("mantle.request.Request").condition({requestId: args.requestId}).forUpdate(true).one()
+                    return "merged"
+                }
+                login(args.mover)
+                ec.artifactExecution.disableAuthz()
+                sleep(100)
+                call(args.service, {requestId: args.requestId, requestCategoryId: args.queue})
+                return "moved"
+            },
+            {agent: state.agent3, requestId, mover: state.agent1, service: S + "update#Case", queue: lockQueue,
+                at: chicago("2026-11-09", "10:00")}
+        )
+        return {results, assignee: assigneeOf(requestId)}
+    },
+    then({results, assignee}) {
+        results == ["merged", "moved"]
         assignee == state.agent3
     }
 })

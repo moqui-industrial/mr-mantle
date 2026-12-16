@@ -137,7 +137,7 @@
         default pipeline (no organization: every organization's until it sets a default of its own) with Qualified, Discovery,
         Proposal and Negotiation; Won and Lost are outcomes (SalesOpportunity.statusId), not stages. The lost reasons and the
         recurring plans (enumCode: months). The fixed values are 10-seed/Sales.xml's, named to load before this file. -->
-    <mantle.sales.opportunity.SalesPipeline salesPipelineId="SalesDefault" pipelineName="Sales pipeline" defaultFlag="Y"
+    <mantle.sales.opportunity.SalesPipeline salesPipelineId="SalesDefault" pipelineName="Sales pipeline" isDefault="Y"
             description="The default pipeline of every organization that has not set its own"/>
     <mantle.sales.opportunity.SalesOpportunityStage opportunityStageId="SalesQualified" salesPipelineId="SalesDefault"
             description="Qualified" defaultProbability="10" sequenceNum="10"/>

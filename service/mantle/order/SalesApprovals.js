@@ -7,7 +7,7 @@
 //   setting are read by the phases that send, accept and approve (P10, P11, P13). Follow-up 5: its default facility (a warehouse,
 //   store or plant the organization owns) is given to a Sales order part that names none when it is made and before it is placed
 //   (applyDefaultFacility), so reservation and the shipment's origin have one; facilityRefusal is the one check of a part's facility.
-// - Approval rules: an organization's dated rules on the one approval model (mantle.approval, plans/Data-Model-Review.md M5): an
+// - Approval rules: an organization's dated rules on the one approval model (mantle.approval, plans/archive/Data-Model-Review.md M5): an
 //   ApprovalPolicy of kind SapQuote (a quote's exception, decided before it is proposed) or SapOrder (the final approval of a sales
 //   order, a person's approve#Order) with its bounded type (SalesApprovalRule): SarAmount (the total at or above the rule's fromAmount
 //   in its currency), SarDiscount (a line's price at or beyond a percent under its calculated price), SarPriceFloor (a line's price

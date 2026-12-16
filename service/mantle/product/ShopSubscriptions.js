@@ -125,11 +125,11 @@ function termText(term) {
 const currentOffers = productStoreId =>
     rows(OFFER, {productStoreId})
         .filter(row => lib.active(row))
-        .sort((a, b) => String(a.offerId).localeCompare(String(b.offerId)))
+        .sort((a, b) => String(a.storeRecurringOfferId).localeCompare(String(b.storeRecurringOfferId)))
 function offerView(offer) {
     const term = termOf(offer.productId, offer.subscriptionResourceId)
     return {
-        offerId: offer.offerId,
+        offerId: offer.storeRecurringOfferId,
         name: offer.offerName || productName(offer.productId),
         productName: productName(offer.productId),
         price: money(offer.priceAmount, offer.currencyUomId),
@@ -170,7 +170,7 @@ function storeRecurringOffer(p) {
     const store = admin().storeOf(s, text(p.productStoreId))
     let current = null
     if (text(p.offerId)) {
-        current = find(OFFER, {offerId: text(p.offerId)})
+        current = find(OFFER, {storeRecurringOfferId: text(p.offerId)})
             .forUpdate(true)
             .one()
         if (!current || current.productStoreId !== store.productStoreId) notAvailable()
@@ -178,13 +178,13 @@ function storeRecurringOffer(p) {
             refuse("Conflict", "STALE_REVISION", "The offer changed. Reload it and try again")
     }
     const end = () => {
-        if (current && lib.active(current)) call("update#" + OFFER, {offerId: current.offerId, thruDate: ec.user.nowTimestamp})
+        if (current && lib.active(current)) call("update#" + OFFER, {storeRecurringOfferId: current.storeRecurringOfferId, thruDate: ec.user.nowTimestamp})
     }
     if (yes(p.ended)) {
         if (!current) notAvailable()
         end()
         subscriptionAddresses(store.productStoreId)
-        return {offerId: current.offerId}
+        return {offerId: current.storeRecurringOfferId}
     }
     const productId = text(p.productId) || current?.productId
     const term = productId ? termOf(productId, text(p.subscriptionResourceId) || current?.subscriptionResourceId) : null
@@ -220,7 +220,7 @@ function storeRecurringOffer(p) {
         createdDate: ec.user.nowTimestamp
     })
     subscriptionAddresses(store.productStoreId)
-    return {offerId: created.offerId}
+    return {offerId: created.storeRecurringOfferId}
 }
 // PublicSite.subscriptionUrl of each site with an enabled Shop mount of the store (design-shop §4.3): Shop's Subscriptions
 // page while the store has a current offer, cleared when none remains; an outside address a site owner entered is never
@@ -283,7 +283,7 @@ function reach(p) {
 }
 function contractReached(reached, contractId, forUpdate = false) {
     const row = text(contractId)
-        ? find(CONTRACT, {contractId: text(contractId)})
+        ? find(CONTRACT, {storeRecurringContractId: text(contractId)})
               .forUpdate(forUpdate)
               .one()
         : null
@@ -299,7 +299,7 @@ function checkRevision(contract, expected) {
 
 // ===== the views =====
 function subscriptionsOf(contractId) {
-    const contract = one(CONTRACT, {contractId})
+    const contract = one(CONTRACT, {storeRecurringContractId: contractId})
     if (!contract?.organizationPartyId) return []
     return rows(SUBSCRIPTION, {resourceInstanceId: contractId, organizationPartyId: contract.organizationPartyId}).sort((a, b) => (ms(a.fromDate) ?? 0) - (ms(b.fromDate) ?? 0))
 }
@@ -307,17 +307,17 @@ const accessActive = sub =>
     !sub.accessRevokedDate && lib.active(sub)
 // Billing and access apart (design-shop §10): a cancelled renewal still has access until the paid term ends.
 function summary(contract) {
-    const subs = subscriptionsOf(contract.contractId)
+    const subs = subscriptionsOf(contract.storeRecurringContractId)
     const accessUntil = subs
         .filter(sub => !sub.accessRevokedDate)
         .reduce((latest, sub) => Math.max(latest, ms(sub.thruDate) ?? 0), 0)
     const hasAccess = subs.some(accessActive)
-    const waiting = rows(OCC, {contractId: contract.contractId, organizationPartyId: contract.organizationPartyId}).find(row => reopenable(contract, row))
-    const offer = contract.offerId ? one(OFFER, {offerId: contract.offerId}) : null
+    const waiting = rows(OCC, {storeRecurringContractId: contract.storeRecurringContractId, organizationPartyId: contract.organizationPartyId}).find(row => reopenable(contract, row))
+    const offer = contract.storeRecurringOfferId ? one(OFFER, {storeRecurringOfferId: contract.storeRecurringOfferId}) : null
     const term = termOf(contract.productId, contract.subscriptionResourceId)
     const renews = contract.autoRenew === "Y" && renewableStates.includes(contract.stateEnumId)
     return {
-        contractId: contract.contractId,
+        contractId: contract.storeRecurringContractId,
         revision: String(contract.revision || 1),
         name: offer?.offerName || productName(contract.productId),
         productName: productName(contract.productId),
@@ -386,16 +386,16 @@ function getSubscription(p) {
     const history = [
         {
             kind: "purchase",
-            periodText: lib.dateText(subscriptionsOf(contract.contractId)[0]?.fromDate),
+            periodText: lib.dateText(subscriptionsOf(contract.storeRecurringContractId)[0]?.fromDate),
             orderId: contract.originOrderId,
             stateText: "Bought",
             amount: money(contract.priceAmount ?? 0, contract.currencyUomId)
         }
     ].concat(
-        Array.from(find(OCC, {contractId: contract.contractId, organizationPartyId: contract.organizationPartyId}).orderBy("-periodStartDate").limit(limits.history).list()).map(
+        Array.from(find(OCC, {storeRecurringContractId: contract.storeRecurringContractId, organizationPartyId: contract.organizationPartyId}).orderBy("-periodStartDate").limit(limits.history).list()).map(
             row => ({
                 kind: "renewal",
-                occurrenceId: row.occurrenceId,
+                occurrenceId: row.storeRenewalOccurrenceId,
                 periodText: lib.dateText(row.periodStartDate),
                 orderId: row.stateEnumId === "SrsActivated" || row.stateEnumId === "SrsPlaced" ? row.orderId : null,
                 stateText: enumText(row.stateEnumId),
@@ -423,7 +423,7 @@ function getSubscription(p) {
 // The current offer a prepaid contract renews by: its own offer while in effect, else the store's current prepaid offer of
 // the same product.
 function renewOffer(contract) {
-    const own = contract.offerId ? one(OFFER, {offerId: contract.offerId}) : null
+    const own = contract.storeRecurringOfferId ? one(OFFER, {storeRecurringOfferId: contract.storeRecurringOfferId}) : null
     if (own && lib.active(own) && own.autoRenew !== "Y") return own
     return (
         currentOffers(contract.productStoreId).find(row => row.productId === contract.productId && row.autoRenew !== "Y") || null
@@ -441,7 +441,7 @@ function beginSubscriptionPurchase(p) {
         offer = renewOffer(contract)
         if (!offer) refuse("Unprocessable", "OFFER_UNAVAILABLE", "This subscription cannot be renewed now")
     } else {
-        offer = text(p.offerId) ? one(OFFER, {offerId: text(p.offerId)}) : null
+        offer = text(p.offerId) ? one(OFFER, {storeRecurringOfferId: text(p.offerId)}) : null
         if (!offer || offer.productStoreId !== reached.shop.productStoreId || !lib.active(offer))
             refuse("NotFound", "OFFER_UNAVAILABLE", "This offer is not available")
     }
@@ -461,9 +461,9 @@ function beginSubscriptionPurchase(p) {
     const row = checkoutOfAccount(shop)
     if (!row) notAvailable()
     call("update#" + C, {
-        checkoutId: row.checkoutId,
-        recurringOfferId: offer.offerId,
-        renewContractId: contract ? contract.contractId : null,
+        storeCheckoutId: row.storeCheckoutId,
+        storeRecurringOfferId: offer.storeRecurringOfferId,
+        renewStoreRecurringContractId: contract ? contract.storeRecurringContractId : null,
         recurringConsentDate: null
     })
     return {offer: offerView(offer), checkoutReference: row.returnReference, next: "checkout"}
@@ -471,13 +471,13 @@ function beginSubscriptionPurchase(p) {
 function checkoutOfAccount(shop) {
     const cart = carts().cartOf(shop, null)
     if (!cart) return null
-    return Array.from(find(C, {cartAccessId: cart.row.cartAccessId}).orderBy("-createdDate").limit(1).list())[0] || null
+    return Array.from(find(C, {storeCartAccessId: cart.row.storeCartAccessId}).orderBy("-createdDate").limit(1).list())[0] || null
 }
 // The checkout's subscription (CheckoutView's recurring; ShopCheckout.js view): the offer, its price and term, whether it
 // renews and the consent it needs. Null for any other checkout.
 function checkoutView(checkout) {
-    if (!checkout?.recurringOfferId) return null
-    const offer = one(OFFER, {offerId: checkout.recurringOfferId})
+    if (!checkout?.storeRecurringOfferId) return null
+    const offer = one(OFFER, {storeRecurringOfferId: checkout.storeRecurringOfferId})
     if (!offer) return null
     const view = offerView(offer)
     return Object.assign(view, {
@@ -497,10 +497,10 @@ function checkoutView(checkout) {
 // What a subscription checkout needs at submit (ShopCheckout.js submitCheckout): a signed-in verified account, and for an
 // automatic offer the buyer's consent to the renewal charges.
 function submitCheck(checkout, p) {
-    if (!checkout?.recurringOfferId) return
+    if (!checkout?.storeRecurringOfferId) return
     if (checkout.accountCheckout !== "Y" || !externalAccess().selfOf(checkout.customerPartyId))
         refuse("AuthenticationRequired", "SIGN_IN_REQUIRED", "Sign in with a verified email address to subscribe")
-    const offer = one(OFFER, {offerId: checkout.recurringOfferId})
+    const offer = one(OFFER, {storeRecurringOfferId: checkout.storeRecurringOfferId})
     if (offer?.autoRenew === "Y" && !yes(p.recurringConsent))
         invalid("recurringConsent", "Agree to the renewal charges to subscribe")
 }
@@ -508,8 +508,8 @@ function submitCheck(checkout, p) {
 // and a way to pay that keeps the card for off-session renewals; the consent recorded with what was shown. {changes,
 // values} (a change asks for review; values go on the checkout).
 function freezeValues(checkout, orderId) {
-    if (!checkout?.recurringOfferId) return {changes: [], values: {}}
-    const offer = one(OFFER, {offerId: checkout.recurringOfferId})
+    if (!checkout?.storeRecurringOfferId) return {changes: [], values: {}}
+    const offer = one(OFFER, {storeRecurringOfferId: checkout.storeRecurringOfferId})
     const line = carts()
         .productLines(orderId)
         .find(row => row.productId === offer?.productId)
@@ -527,7 +527,7 @@ function freezeValues(checkout, orderId) {
             recurringConsentDate: ec.user.nowTimestamp,
             recurringConsentTerms: offer.termsVersion || "1",
             recurringConsentEvidence: lib.hash({
-                offerId: offer.offerId,
+                offerId: offer.storeRecurringOfferId,
                 price: dec(offer.priceAmount).toString(),
                 currencyUomId: offer.currencyUomId,
                 term: termText(term),
@@ -556,7 +556,7 @@ function shopManaged(orderId) {
 function renewalSourceOf(orderId) {
     const occurrence = orderId ? one(OCC, {orderId}) : null
     if (!occurrence) return null
-    const contract = one(CONTRACT, {contractId: occurrence.contractId})
+    const contract = one(CONTRACT, {storeRecurringContractId: occurrence.storeRecurringContractId})
     if (!ownership.owned(contract) || contract.organizationPartyId !== occurrence.organizationPartyId) return null
     return {
         productStoreId: contract.productStoreId,
@@ -565,7 +565,7 @@ function renewalSourceOf(orderId) {
         paymentId: occurrence.paymentId,
         contactEmail: emailOf(contract.customerPartyId),
         accountCheckout: "Y",
-        occurrenceId: occurrence.occurrenceId
+        occurrenceId: occurrence.storeRenewalOccurrenceId
     }
 }
 // activate (ShopFulfillment.js complete step, the line settled): the line's term on its contract's resource instance, once.
@@ -577,14 +577,14 @@ function activate(p) {
     if (!item) throw new Error("Order line " + p.orderId + ":" + p.orderItemSeqId + " not found")
     const occurrence = one(OCC, {orderId: p.orderId})
     let contract = null
-    if (occurrence) contract = find(CONTRACT, {contractId: occurrence.contractId}).forUpdate(true).one()
+    if (occurrence) contract = find(CONTRACT, {storeRecurringContractId: occurrence.storeRecurringContractId}).forUpdate(true).one()
     else {
         const checkout = one(C, {orderId: p.orderId, statusId: "ScoCompleted"})
         if (!ownership.owned(checkout)) throw new Error("Order " + p.orderId + " is not a Shop order")
         // another prepaid term extends its contract for that contract's product only; any other paid-access line of the
         // checkout is a contract of its own (review R3)
-        const renewing = checkout.renewContractId
-            ? find(CONTRACT, {contractId: checkout.renewContractId}).forUpdate(true).one()
+        const renewing = checkout.renewStoreRecurringContractId
+            ? find(CONTRACT, {storeRecurringContractId: checkout.renewStoreRecurringContractId}).forUpdate(true).one()
             : null
         if (renewing && !ownership.matches(renewing, checkout)) notAvailable()
         contract =
@@ -613,7 +613,7 @@ function activate(p) {
                       productId: item.productId,
                       subscriptionResourceId: term.subscriptionResourceId,
                       productSubscriptionResourceId: term.productSubscriptionResourceId,
-                      resourceInstanceId: contract.contractId
+                      resourceInstanceId: contract.storeRecurringContractId
                   }).subscriptionId
         )
     }
@@ -623,31 +623,31 @@ function activate(p) {
     const cancelled = contract.stateEnumId === "ScsCancelled"
     const renews = contract.autoRenew === "Y" && !cancelled
     call("update#" + CONTRACT, {
-        contractId: contract.contractId,
+        storeRecurringContractId: contract.storeRecurringContractId,
         paidThroughDate: new Date(paidThrough),
         nextRenewalDate: renews ? new Date(paidThrough) : null,
         cancelAtDate: cancelled ? new Date(paidThrough) : contract.cancelAtDate || null,
         stateEnumId: cancelled ? "ScsCancelled" : contract.autoRenew === "Y" ? "ScsActive" : "ScsPrepaid",
         revision: Number(contract.revision || 1) + 1
     })
-    if (renews && !contract.baseOrderId) makeBase(one(CONTRACT, {contractId: contract.contractId}))
+    if (renews && !contract.baseOrderId) makeBase(one(CONTRACT, {storeRecurringContractId: contract.storeRecurringContractId}))
     if (occurrence)
         call("update#" + OCC, {
-            occurrenceId: occurrence.occurrenceId,
+            storeRenewalOccurrenceId: occurrence.storeRenewalOccurrenceId,
             stateEnumId: "SrsActivated",
             subscriptionId: subscriptionIds[0] || null,
             activatedDate: ec.user.nowTimestamp,
             failureCode: null,
             failureMessage: null
         })
-    return {subscriptionIds, contractId: contract.contractId, occurrenceId: occurrence?.occurrenceId || null}
+    return {subscriptionIds, contractId: contract.storeRecurringContractId, occurrenceId: occurrence?.storeRenewalOccurrenceId || null}
 }
 // The contract a first purchase's line makes (once, by its origin line): the checkout's offer as accepted, with the
 // consent and the card kept at the checkout; a paid-access line bought without an offer is a prepaid contract of its own.
 function contractOfLine(checkout, item) {
     const existing = one(CONTRACT, {originOrderId: item.orderId, originOrderItemSeqId: item.orderItemSeqId})
-    if (existing) return find(CONTRACT, {contractId: existing.contractId}).forUpdate(true).one()
-    const offer = checkout.recurringOfferId ? one(OFFER, {offerId: checkout.recurringOfferId}) : null
+    if (existing) return find(CONTRACT, {storeRecurringContractId: existing.storeRecurringContractId}).forUpdate(true).one()
+    const offer = checkout.storeRecurringOfferId ? one(OFFER, {storeRecurringOfferId: checkout.storeRecurringOfferId}) : null
     const forOffer = offer && offer.productId === item.productId ? offer : null
     const payment = checkout.paymentId ? one(P, {paymentId: checkout.paymentId}) : null
     const autoRenew = forOffer?.autoRenew === "Y" ? "Y" : "N"
@@ -657,7 +657,7 @@ function contractOfLine(checkout, item) {
         productStoreId: checkout.productStoreId,
         siteId: checkout.siteId,
         customerPartyId: checkout.customerPartyId,
-        offerId: forOffer?.offerId || null,
+        storeRecurringOfferId: forOffer?.storeRecurringOfferId || null,
         productId: item.productId,
         subscriptionResourceId: term?.subscriptionResourceId || null,
         priceAmount: forOffer ? forOffer.priceAmount : item.unitAmount,
@@ -677,7 +677,7 @@ function contractOfLine(checkout, item) {
         revision: 1,
         createdDate: ec.user.nowTimestamp
     })
-    return find(CONTRACT, {contractId: created.contractId}).forUpdate(true).one()
+    return find(CONTRACT, {storeRecurringContractId: created.storeRecurringContractId}).forUpdate(true).one()
 }
 // The recurring base of an automatic contract (X5): the first order cloned with copyPayment=false into OrderApproved, marked
 // RecurringTemplate, holding only the contract's line at its accepted price with promotions off, scheduled nightly so
@@ -710,7 +710,7 @@ function makeBase(contract) {
             item.update()
         } else item.delete()
     }
-    call("update#" + CONTRACT, {contractId: contract.contractId, baseOrderId})
+    call("update#" + CONTRACT, {storeRecurringContractId: contract.storeRecurringContractId, baseOrderId})
     return baseOrderId
 }
 
@@ -733,11 +733,11 @@ const dueNow = contract => (ms(contract.nextRenewalDate || contract.paidThroughD
 // A step's contract and occurrence, locked in that order (as claim and cancel#Subscription take them), so a cancellation
 // and a renewal step never interleave (review R2).
 function lockedOccurrence(occurrenceId) {
-    const plain = occurrenceId ? one(OCC, {occurrenceId}) : null
+    const plain = occurrenceId ? one(OCC, {storeRenewalOccurrenceId: occurrenceId}) : null
     if (!plain) return {contract: null, occurrence: null}
-    const contract = find(CONTRACT, {contractId: plain.contractId}).forUpdate(true).one()
+    const contract = find(CONTRACT, {storeRecurringContractId: plain.storeRecurringContractId}).forUpdate(true).one()
     if (!ownership.owned(contract) || plain.organizationPartyId !== contract.organizationPartyId) notAvailable()
-    return {contract, occurrence: find(OCC, {occurrenceId}).forUpdate(true).one()}
+    return {contract, occurrence: find(OCC, {storeRenewalOccurrenceId: occurrenceId}).forUpdate(true).one()}
 }
 // A contract no longer renewing (cancelled): its unstarted occurrence is closed and its open order cancelled, never charged.
 function closedIfStopped(contract, occurrence) {
@@ -745,7 +745,7 @@ function closedIfStopped(contract, occurrence) {
     if (occurrence.orderId && one(ORDER, {orderId: occurrence.orderId})?.statusId === "OrderOpen")
         call("mantle.order.OrderServices.cancel#Order", {orderId: occurrence.orderId})
     if (!doneStates.includes(occurrence.stateEnumId))
-        call("update#" + OCC, {occurrenceId: occurrence.occurrenceId, stateEnumId: "SrsCancelled", nextRetryDate: null})
+        call("update#" + OCC, {storeRenewalOccurrenceId: occurrence.storeRenewalOccurrenceId, stateEnumId: "SrsCancelled", nextRetryDate: null})
     return true
 }
 // Whether the customer can have a renewal tried again (resume#Renewal, change#SubscriptionMethod): one waiting for a retry
@@ -769,9 +769,9 @@ function dispatch(p) {
 // and the hourly job together make one occurrence) and advanced. {occurrenceId}, empty when nothing is due.
 function claimDue(contract, mode) {
     if (!renewable(contract) || !dueNow(contract) || !ownership.owned(contract)) return {}
-    const claimed = step("claim", {contractId: contract.contractId})
+    const claimed = step("claim", {contractId: contract.storeRecurringContractId})
     if (claimed.error) {
-        ec.logger.error("Shop renewal of contract " + contract.contractId + " not claimed: " + firstLine(claimed.error))
+        ec.logger.error("Shop renewal of contract " + contract.storeRecurringContractId + " not claimed: " + firstLine(claimed.error))
         return {}
     }
     if (claimed.result.occurrenceId) advance(claimed.result.occurrenceId, mode)
@@ -779,19 +779,19 @@ function claimDue(contract, mode) {
 }
 // claim: under the contract's lock, its due period's occurrence (unique by contract and period start), made once.
 function claimStep(p) {
-    const contract = find(CONTRACT, {contractId: p.contractId}).forUpdate(true).one()
+    const contract = find(CONTRACT, {storeRecurringContractId: p.contractId}).forUpdate(true).one()
     if (!renewable(contract) || !dueNow(contract) || !ownership.owned(contract)) return {}
     const periodStartDate = contract.paidThroughDate
-    const existing = one(OCC, {contractId: contract.contractId, periodStartDate})
-    if (existing) return {occurrenceId: existing.occurrenceId}
+    const existing = one(OCC, {storeRecurringContractId: contract.storeRecurringContractId, periodStartDate})
+    if (existing) return {occurrenceId: existing.storeRenewalOccurrenceId}
     const created = call("create#" + OCC, {
-        contractId: contract.contractId,
+        storeRecurringContractId: contract.storeRecurringContractId,
         periodStartDate,
         stateEnumId: "SrsClaimed",
         attemptCount: 0,
         createdDate: ec.user.nowTimestamp
     })
-    return {occurrenceId: created.occurrenceId, created: true}
+    return {occurrenceId: created.storeRenewalOccurrenceId, created: true}
 }
 // prepare: the renewal order, once: the base cloned with copyPayment=false (OrderOpen; its tax figured by the order's own
 // change handling), not a template.
@@ -807,7 +807,7 @@ function prepareStep(p) {
     const header = find(ORDER, {orderId}).forUpdate(true).one()
     header.set("orderPurposeEnumId", null)
     header.update()
-    call("update#" + OCC, {occurrenceId: occurrence.occurrenceId, orderId})
+    call("update#" + OCC, {storeRenewalOccurrenceId: occurrence.storeRenewalOccurrenceId, orderId})
     return {orderId}
 }
 const orderTotal = orderId =>
@@ -831,7 +831,7 @@ function payStep(p) {
         const state = attempts().stateOf(one(P, {paymentId: occurrence.paymentId}))
         if (["approved", "pending", "unknown"].includes(state)) {
             if (occurrence.stateEnumId !== "SrsCharging")
-                call("update#" + OCC, {occurrenceId: occurrence.occurrenceId, stateEnumId: "SrsCharging"})
+                call("update#" + OCC, {storeRenewalOccurrenceId: occurrence.storeRenewalOccurrenceId, stateEnumId: "SrsCharging"})
             return {paymentId: occurrence.paymentId}
         }
     }
@@ -839,13 +839,13 @@ function payStep(p) {
     if (closedIfStopped(contract, occurrence)) return {}
     if (!consentHolds(contract)) {
         call("update#" + OCC, {
-            occurrenceId: occurrence.occurrenceId,
+            storeRenewalOccurrenceId: occurrence.storeRenewalOccurrenceId,
             stateEnumId: "SrsActionRequired",
             failureCode: "CONSENT_REQUIRED",
             failureMessage: "No off-session consent is recorded for the subscription's card"
         })
         if (contract.stateEnumId !== "ScsPastDue")
-            call("update#" + CONTRACT, {contractId: contract.contractId, stateEnumId: "ScsPastDue"})
+            call("update#" + CONTRACT, {storeRecurringContractId: contract.storeRecurringContractId, stateEnumId: "ScsPastDue"})
         return {action: true}
     }
     const method = one("mantle.account.method.PaymentMethod", {paymentMethodId: contract.paymentMethodId})
@@ -859,20 +859,20 @@ function payStep(p) {
         amount: orderTotal(occurrence.orderId),
         statusId: "PmntPromised",
         effectiveDate: ec.user.nowTimestamp,
-        comments: "Shop renewal " + occurrence.occurrenceId
+        comments: "Shop renewal " + occurrence.storeRenewalOccurrenceId
     }).paymentId
     attempts().create({
         purpose: "shopRenewal",
         paymentId,
         orderId: occurrence.orderId,
-        occurrenceId: occurrence.occurrenceId,
+        occurrenceId: occurrence.storeRenewalOccurrenceId,
         productStoreId: contract.productStoreId,
         siteId: contract.siteId,
         contactPartyId: contract.customerPartyId,
         snapshotHash: lib.hash({orderId: occurrence.orderId, total: orderTotal(occurrence.orderId).toString()})
     })
     call("update#" + OCC, {
-        occurrenceId: occurrence.occurrenceId,
+        storeRenewalOccurrenceId: occurrence.storeRenewalOccurrenceId,
         paymentId,
         stateEnumId: "SrsCharging",
         attemptCount: Number(occurrence.attemptCount || 0) + 1,
@@ -901,12 +901,12 @@ function storedCredential(contract) {
 // authorize: the attempt's payment authorized once, with its operation key (a retry answers the first gateway response)
 // and the stored credential; the transaction holds the payment only.
 function authorizeStep(p) {
-    const occurrence = one(OCC, {occurrenceId: p.occurrenceId})
+    const occurrence = one(OCC, {storeRenewalOccurrenceId: p.occurrenceId})
     if (!occurrence?.paymentId || occurrence.stateEnumId !== "SrsCharging") return {}
     const paymentId = occurrence.paymentId
     find(P, {paymentId}).forUpdate(true).one()
     if (attempts().latestAuthorization(paymentId)) return {}
-    const contract = one(CONTRACT, {contractId: occurrence.contractId})
+    const contract = one(CONTRACT, {storeRecurringContractId: occurrence.storeRecurringContractId})
     attempts().asAttempt(paymentId, () =>
         call("mantle.account.PaymentServices.authorize#SinglePayment", {
             paymentId,
@@ -935,25 +935,25 @@ function applyStep(p) {
                 call("mantle.order.OrderServices.place#Order", {orderId: occurrence.orderId, requireInventory: false})
             )
         attempts().record(payment.paymentId, "placed")
-        call("update#" + OCC, {occurrenceId: occurrence.occurrenceId, stateEnumId: "SrsPlaced", failureCode: null})
+        call("update#" + OCC, {storeRenewalOccurrenceId: occurrence.storeRenewalOccurrenceId, stateEnumId: "SrsPlaced", failureCode: null})
         return {state: "SrsPlaced"}
     }
     if (["declined", "cancelled", "failed"].includes(state)) {
         if (payment.statusId === "PmntPromised") call("update#" + P, {paymentId: payment.paymentId, statusId: "PmntCancelled"})
         attempts().record(payment.paymentId, "failed", state)
-        const days = retryDaysOf(contract.offerId ? one(OFFER, {offerId: contract.offerId}) : null)
+        const days = retryDaysOf(contract.storeRecurringOfferId ? one(OFFER, {storeRecurringOfferId: contract.storeRecurringOfferId}) : null)
         const first = ms(occurrence.firstFailureDate) ?? nowMs()
         const failures = Number(occurrence.attemptCount || 1)
         const exhausted = failures > days.length
         call("update#" + OCC, {
-            occurrenceId: occurrence.occurrenceId,
+            storeRenewalOccurrenceId: occurrence.storeRenewalOccurrenceId,
             stateEnumId: exhausted ? "SrsFailed" : "SrsRetry",
             firstFailureDate: new Date(first),
             nextRetryDate: exhausted ? null : new Date(first + days[failures - 1] * 86400000),
             failureCode: "PAYMENT_" + state.toUpperCase(),
             failureMessage: state === "declined" ? "The renewal payment was declined" : "The renewal payment did not go through"
         })
-        call("update#" + CONTRACT, {contractId: contract.contractId, stateEnumId: "ScsPastDue"})
+        call("update#" + CONTRACT, {storeRecurringContractId: contract.storeRecurringContractId, stateEnumId: "ScsPastDue"})
         return {state: exhausted ? "SrsFailed" : "SrsRetry", notice: {kind: "retry", paymentId: payment.paymentId}}
     }
     return {state: "SrsCharging"}
@@ -961,7 +961,7 @@ function applyStep(p) {
 // failed: a step that could not run is recorded on the occurrence (its safe failure); the job tries it again.
 function failedStep(p) {
     call("update#" + OCC, {
-        occurrenceId: p.occurrenceId,
+        storeRenewalOccurrenceId: p.occurrenceId,
         failureCode: /^([A-Z][A-Z0-9_]+):/.exec(text(p.message))?.[1] || "RENEWAL_FAILED",
         failureMessage: text(p.message).slice(0, 255)
     })
@@ -982,7 +982,7 @@ function advance(occurrenceId, mode = "job") {
         return done.result
     }
     for (let count = 0; count < limits.steps; count++) {
-        const occurrence = one(OCC, {occurrenceId})
+        const occurrence = one(OCC, {storeRenewalOccurrenceId: occurrenceId})
         const state = occurrence?.stateEnumId
         if (!occurrence || doneStates.includes(state)) break
         if (!occurrence.orderId) {
@@ -1019,12 +1019,12 @@ function advance(occurrenceId, mode = "job") {
         if (state === "SrsPlaced" && mode === "job") ensureFulfilled(occurrence)
         break
     }
-    return one(OCC, {occurrenceId})
+    return one(OCC, {storeRenewalOccurrenceId: occurrenceId})
 }
 // The renewal's notice once its term is activated (ShopFulfillment.js, after the activation commits).
 function renewedNotice(orderId) {
     const occurrence = orderId ? one(OCC, {orderId}) : null
-    if (occurrence?.stateEnumId === "SrsActivated") notify("renewed", occurrence.occurrenceId, null)
+    if (occurrence?.stateEnumId === "SrsActivated") notify("renewed", occurrence.storeRenewalOccurrenceId, null)
 }
 // A placed renewal whose approval came later (a hold released) or whose fulfillment stopped: Shop's fulfillment resumed.
 function ensureFulfilled(occurrence) {
@@ -1034,7 +1034,7 @@ function ensureFulfilled(occurrence) {
         call("mantle.product.ShopFulfillmentServices.fulfill#ShopOrder", {orderId: occurrence.orderId})
     } catch (error) {
         ec.message.clearErrors()
-        ec.logger.error("Shop renewal " + occurrence.occurrenceId + " fulfillment: " + firstLine(error.message))
+        ec.logger.error("Shop renewal " + occurrence.storeRenewalOccurrenceId + " fulfillment: " + firstLine(error.message))
     }
 }
 // run#Renewals (the run_StoreRenewals job, hourly): occurrences in flight (claimed, charging, placed) and retries that are
@@ -1054,13 +1054,13 @@ function dueContracts(batch) {
                 .condition("baseOrderId", "is-not-null", null)
                 .condition("nextRenewalDate", "less-equals", ec.user.nowTimestamp)
                 .orderBy("nextRenewalDate")
-                .orderBy("contractId")
+                .orderBy("storeRecurringContractId")
                 .offset(offset)
                 .limit(batch)
                 .list()
         )
         for (const row of page)
-            if (contracts.length < batch && !one(OCC, {contractId: row.contractId, periodStartDate: row.paidThroughDate}))
+            if (contracts.length < batch && !one(OCC, {storeRecurringContractId: row.storeRecurringContractId, periodStartDate: row.paidThroughDate}))
                 contracts.push(row)
         if (page.length < batch) break
     }
@@ -1094,12 +1094,12 @@ function runRenewals(p) {
         failed = 0
     for (const row of due) {
         try {
-            advance(row.occurrenceId, "job")
+            advance(row.storeRenewalOccurrenceId, "job")
             advanced++
         } catch (error) {
             ec.message.clearErrors()
             failed++
-            ec.logger.error("Shop renewal " + row.occurrenceId + " failed: " + firstLine(error.message))
+            ec.logger.error("Shop renewal " + row.storeRenewalOccurrenceId + " failed: " + firstLine(error.message))
         }
     }
     // the due contracts, each claimed on its own
@@ -1111,7 +1111,7 @@ function runRenewals(p) {
         } catch (error) {
             ec.message.clearErrors()
             failed++
-            ec.logger.error("Shop renewal of contract " + contract.contractId + " failed: " + firstLine(error.message))
+            ec.logger.error("Shop renewal of contract " + contract.storeRecurringContractId + " failed: " + firstLine(error.message))
         }
     }
     return {occurrences: due.length + claimed, advanced: advanced + claimed, failed}
@@ -1136,7 +1136,7 @@ function changeSubscriptionMethod(p) {
     // committed in a transaction of its own (at the revision, under the contract's lock) before a waiting renewal's steps,
     // each in its own transaction, read it (review R1)
     const recorded = step("consent", {
-        contractId: contract.contractId,
+        contractId: contract.storeRecurringContractId,
         expectedRevision: text(p.expectedRevision),
         paymentMethodId: method.paymentMethodId,
         visitId: ec.user.visitId || null
@@ -1144,8 +1144,8 @@ function changeSubscriptionMethod(p) {
     if (recorded.error) stepRefusal(recorded.error)
     // a renewal past its bound of customer resumptions today is not charged now: the job tries it with the new card a day
     // later (SEC-PSS-86), and the customer is told so
-    const waiting = resumeWaiting(contract.contractId, null, true, true)
-    const out = getSubscription(Object.assign({}, p, {contractId: contract.contractId}))
+    const waiting = resumeWaiting(contract.storeRecurringContractId, null, true, true)
+    const out = getSubscription(Object.assign({}, p, {contractId: contract.storeRecurringContractId}))
     if (waiting.limited)
         out.notice = {
             reasonCode: "RENEWAL_LATER",
@@ -1156,17 +1156,17 @@ function changeSubscriptionMethod(p) {
 }
 // consent: the contract's card and the customer's consent to renewal charges of it, at its revision.
 function consentStep(p) {
-    const contract = find(CONTRACT, {contractId: p.contractId}).forUpdate(true).one()
+    const contract = find(CONTRACT, {storeRecurringContractId: p.contractId}).forUpdate(true).one()
     if (!ownership.owned(contract)) notAvailable()
     checkRevision(contract, p.expectedRevision)
     call("update#" + CONTRACT, {
-        contractId: contract.contractId,
+        storeRecurringContractId: contract.storeRecurringContractId,
         paymentMethodId: p.paymentMethodId,
         consentDate: ec.user.nowTimestamp,
         consentMethodId: p.paymentMethodId,
         consentTermsVersion: contract.termsVersion || null,
         consentEvidence: lib.hash({
-            contractId: contract.contractId,
+            contractId: contract.storeRecurringContractId,
             paymentMethodId: p.paymentMethodId,
             price: dec(contract.priceAmount).toString(),
             visitId: p.visitId || null,
@@ -1190,32 +1190,32 @@ function stepRefusal(message) {
 // own, StoreSubscriptions.js); with later, one past that bound is left to the job a day later (laterStep). {limited}: the
 // renewals left waiting by that bound.
 function resumeWaiting(contractId, occurrenceId = null, customer = false, later = false) {
-    const contract = one(CONTRACT, {contractId})
+    const contract = one(CONTRACT, {storeRecurringContractId: contractId})
     let limited = 0
     if (!ownership.owned(contract)) notAvailable()
-    for (const row of rows(OCC, {contractId, organizationPartyId: contract.organizationPartyId}).filter(
-        row => reopenable(contract, row) && (!occurrenceId || row.occurrenceId === occurrenceId)
+    for (const row of rows(OCC, {storeRecurringContractId: contractId, organizationPartyId: contract.organizationPartyId}).filter(
+        row => reopenable(contract, row) && (!occurrenceId || row.storeRenewalOccurrenceId === occurrenceId)
     )) {
-        if (customer && !customerResumeAllowed(row.occurrenceId)) {
+        if (customer && !customerResumeAllowed(row.storeRenewalOccurrenceId)) {
             limited++
             if (later) {
-                const scheduled = step("later", {occurrenceId: row.occurrenceId})
+                const scheduled = step("later", {occurrenceId: row.storeRenewalOccurrenceId})
                 if (scheduled.error)
-                    ec.logger.error("Shop renewal " + row.occurrenceId + " not scheduled: " + firstLine(scheduled.error))
+                    ec.logger.error("Shop renewal " + row.storeRenewalOccurrenceId + " not scheduled: " + firstLine(scheduled.error))
             }
             continue
         }
-        const reopened = step("reopen", {occurrenceId: row.occurrenceId})
+        const reopened = step("reopen", {occurrenceId: row.storeRenewalOccurrenceId})
         if (reopened.error) {
-            ec.logger.error("Shop renewal " + row.occurrenceId + " not reopened: " + firstLine(reopened.error))
+            ec.logger.error("Shop renewal " + row.storeRenewalOccurrenceId + " not reopened: " + firstLine(reopened.error))
             continue
         }
         if (!reopened.result.reopened) continue
         try {
-            advance(row.occurrenceId, "resume")
+            advance(row.storeRenewalOccurrenceId, "resume")
         } catch (error) {
             ec.message.clearErrors()
-            ec.logger.error("Shop renewal " + row.occurrenceId + " not resumed: " + firstLine(error.message))
+            ec.logger.error("Shop renewal " + row.storeRenewalOccurrenceId + " not resumed: " + firstLine(error.message))
         }
     }
     return {limited}
@@ -1248,7 +1248,7 @@ function reopenStep(p) {
     const {contract, occurrence} = lockedOccurrence(p.occurrenceId)
     if (!occurrence || !reopenable(contract, occurrence)) return {}
     call("update#" + OCC, {
-        occurrenceId: occurrence.occurrenceId,
+        storeRenewalOccurrenceId: occurrence.storeRenewalOccurrenceId,
         stateEnumId: occurrence.stateEnumId === "SrsFailed" ? "SrsRetry" : occurrence.stateEnumId,
         nextRetryDate: ec.user.nowTimestamp
     })
@@ -1260,7 +1260,7 @@ function laterStep(p) {
     const {contract, occurrence} = lockedOccurrence(p.occurrenceId)
     if (!occurrence || !reopenable(contract, occurrence)) return {}
     call("update#" + OCC, {
-        occurrenceId: occurrence.occurrenceId,
+        storeRenewalOccurrenceId: occurrence.storeRenewalOccurrenceId,
         stateEnumId: "SrsRetry",
         nextRetryDate: new Date(nowMs() + 86400000)
     })
@@ -1274,11 +1274,11 @@ function resumeRenewal(p) {
     const contract = contractReached(reached, p.contractId)
     if (!consentHolds(contract))
         refuse("Unprocessable", "CONSENT_REQUIRED", "Choose a card and agree to renewal charges first", "paymentMethodId")
-    if (resumeWaiting(contract.contractId, null, true).limited)
+    if (resumeWaiting(contract.storeRecurringContractId, null, true).limited)
         refuse("Tarpit", "RATE_LIMITED", "This renewal was tried again today. Try it again tomorrow")
-    for (const row of rows(OCC, {contractId: contract.contractId, organizationPartyId: contract.organizationPartyId}).filter(row => row.stateEnumId === "SrsCharging"))
-        advance(row.occurrenceId, "page")
-    return getSubscription(Object.assign({}, p, {contractId: contract.contractId}))
+    for (const row of rows(OCC, {storeRecurringContractId: contract.storeRecurringContractId, organizationPartyId: contract.organizationPartyId}).filter(row => row.stateEnumId === "SrsCharging"))
+        advance(row.storeRenewalOccurrenceId, "page")
+    return getSubscription(Object.assign({}, p, {contractId: contract.storeRecurringContractId}))
 }
 // cancel#Subscription (CancelRenewal): future renewals stopped, access kept to the end of the paid term (no refund or
 // immediate end: those are a separate financial action). A renewal whose payment is in flight must settle first
@@ -1300,7 +1300,7 @@ function cancelSubscription(p) {
 // and its open order cancelled; cancel-at the paid-through date; the base no longer scheduled. Access is kept.
 function stopRenewal(contract, reason, refuseInFlight = true) {
     const inFlight = row => row.stateEnumId === "SrsPlaced" || (row.stateEnumId === "SrsCharging" && !!row.paymentId)
-    const occurrences = Array.from(find(OCC, {contractId: contract.contractId, organizationPartyId: contract.organizationPartyId}).forUpdate(true).list()).filter(
+    const occurrences = Array.from(find(OCC, {storeRecurringContractId: contract.storeRecurringContractId, organizationPartyId: contract.organizationPartyId}).forUpdate(true).list()).filter(
         row => !doneStates.includes(row.stateEnumId)
     )
     if (refuseInFlight && occurrences.some(inFlight))
@@ -1312,10 +1312,10 @@ function stopRenewal(contract, reason, refuseInFlight = true) {
             const order = one(ORDER, {orderId: row.orderId})
             if (order?.statusId === "OrderOpen") call("mantle.order.OrderServices.cancel#Order", {orderId: row.orderId})
         }
-        call("update#" + OCC, {occurrenceId: row.occurrenceId, stateEnumId: "SrsCancelled", nextRetryDate: null})
+        call("update#" + OCC, {storeRenewalOccurrenceId: row.storeRenewalOccurrenceId, stateEnumId: "SrsCancelled", nextRetryDate: null})
     }
     call("update#" + CONTRACT, {
-        contractId: contract.contractId,
+        storeRecurringContractId: contract.storeRecurringContractId,
         stateEnumId: "ScsCancelled",
         cancelDate: ec.user.nowTimestamp,
         cancelAtDate: contract.paidThroughDate,
@@ -1354,13 +1354,13 @@ function revokeLine(orderId, orderItemSeqId) {
         revoked++
     }
     for (const contractId of contractIds) {
-        const contract = find(CONTRACT, {contractId}).forUpdate(true).one()
+        const contract = find(CONTRACT, {storeRecurringContractId: contractId}).forUpdate(true).one()
         if (!contract) continue
         const paid = subscriptionsOf(contractId)
             .filter(sub => !sub.accessRevokedDate)
             .reduce((latest, sub) => Math.max(latest, ms(sub.thruDate) ?? 0), 0)
         call("update#" + CONTRACT, {
-            contractId,
+            storeRecurringContractId: contractId,
             paidThroughDate: paid ? new Date(paid) : ec.user.nowTimestamp,
             revision: Number(contract.revision || 1) + 1
         })
@@ -1371,7 +1371,7 @@ function revokeLine(orderId, orderItemSeqId) {
         // its paid-through moving to now must not open a new period to claim)
         const dropped = paid < (ms(contract.paidThroughDate) ?? 0)
         if (dropped && renewable(contract))
-            stopRenewal(one(CONTRACT, {contractId}), "Renewal ended: the latest paid term was refunded", false)
+            stopRenewal(one(CONTRACT, {storeRecurringContractId: contractId}), "Renewal ended: the latest paid term was refunded", false)
     }
     return {revoked}
 }
@@ -1388,8 +1388,8 @@ const emailOf = partyId =>
 // A store with no such email sends none; a failure is logged and never stops the renewal.
 function notify(kind, occurrenceId, paymentId) {
     try {
-        const occurrence = one(OCC, {occurrenceId})
-        const contract = one(CONTRACT, {contractId: occurrence.contractId})
+        const occurrence = one(OCC, {storeRenewalOccurrenceId: occurrenceId})
+        const contract = one(CONTRACT, {storeRecurringContractId: occurrence.storeRecurringContractId})
         const emailTypeEnumId = kind === "renewed" ? "PsetSubscriptionRenewal" : "PsetPaymentRetry"
         const email = rows("mantle.product.store.ProductStoreEmail", {
             productStoreId: contract.productStoreId,
@@ -1421,7 +1421,7 @@ function notify(kind, occurrenceId, paymentId) {
                 amount: ec.l10n.formatCurrency(dec(contract.priceAmount), contract.currencyUomId),
                 paidThrough: lib.dateText(contract.paidThroughDate),
                 nextRetry: occurrence.stateEnumId === "SrsRetry" ? lib.dateText(occurrence.nextRetryDate) : "",
-                subscriptionUrl: publicApps().pageUrl(contract.siteId, "shop", "/Subscriptions/" + contract.contractId)
+                subscriptionUrl: publicApps().pageUrl(contract.siteId, "shop", "/Subscriptions/" + contract.storeRecurringContractId)
             }
         })
     } catch (error) {

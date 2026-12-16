@@ -1,5 +1,5 @@
-// Production's approvals on the one approval model (mantle.approval; plans/Data-Model-Review.md M5, R35, R40, S3, §12 #39;
-// plans/data-model-review/Work.md 3 "Approvals and decisions"). Each production form is an ApprovalKind on its own record: a
+// Production's approvals on the one approval model (mantle.approval; plans/archive/Data-Model-Review.md M5, R35, R40, S3, §12 #39;
+// plans/archive/data-model-review/Work.md 3 "Approvals and decisions"). Each production form is an ApprovalKind on its own record: a
 // loss (WakProductionLoss), an overproduction request (WakOverproduction), a stop (WakDowntime), a schedule change
 // (WakScheduleChange), a substitution (WakSubstitution) and an amendment (WakAmendment: a method approver, then a supervisor)
 // of a run, a staged release (WakStagedRelease) and a cost review (WakCostReview) of a run, and a start override of an

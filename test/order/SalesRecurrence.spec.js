@@ -498,7 +498,7 @@ feature("a Shop contract's base is only Shop's; Subscriptions show a storeless s
         ).baseOrderId
         system(() => {
             make("mantle.product.subscription.StoreRecurringContract", {
-                contractId: f.prefix + "_CONTRACT",
+                storeRecurringContractId: f.prefix + "_CONTRACT",
                 productStoreId: f.prefix + "_STORE",
                 customerPartyId: f.accounts.a,
                 productId: f.product,

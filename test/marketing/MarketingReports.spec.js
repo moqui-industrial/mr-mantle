@@ -79,7 +79,7 @@ spec({
                 const deliveryId = state ? prefix + "_DLV" + n : null
                 if (deliveryId)
                     make("mantle.party.MessageDelivery", {
-                        deliveryId,
+                        messageDeliveryId: deliveryId,
                         eventKey: "CampaignSend:" + prefix + "_SEND:" + n,
                         sourceEnumId: "MdsrcCampaignSend",
                         recipientPartyId: prefix + "_P" + n,
@@ -112,7 +112,7 @@ spec({
             const event = (n, fields) =>
                 make(
                     "mantle.marketing.tracking.MarketingTrackingEvent",
-                    Object.assign({trackingEventId: prefix + "_EV" + n, organizationPartyId: orgA, eventDate: ago(4)}, fields)
+                    Object.assign({marketingTrackingEventId: prefix + "_EV" + n, organizationPartyId: orgA, eventDate: ago(4)}, fields)
                 )
             // R1 opened and clicked (twice), a scanner fetched its link; two visits by key K1 and one without a key
             event("1", {campaignRecipientId: prefix + "_R1", campaignSendId: prefix + "_SEND", eventKindEnumId: "MteOpen"})
@@ -178,7 +178,7 @@ spec({
                     organizationPartyId: orgA,
                     marketingCampaignId,
                     basisEnumId: marketingCampaignId ? (eventId ? "MobTrackingEvent" : "MobOpportunity") : "MobNone",
-                    trackingEventId: eventId,
+                    marketingTrackingEventId: eventId,
                     placedDate: ago(3),
                     decidedDate: ago(3)
                 })
@@ -231,7 +231,7 @@ spec({
                 contactListId: prefix + "_LIST",
                 partyId: prefix + "_P4",
                 requestKindEnumId: "SrkMerge",
-                statusEnumId: "SrsAccepted",
+                statusId: "SrsAccepted",
                 partyConsentId: prefix + "_C4",
                 requestedDate: ago(10)
             })
@@ -240,7 +240,7 @@ spec({
                 contactListId: prefix + "_LIST",
                 partyId: prefix + "_P5",
                 requestKindEnumId: "SrkPublic",
-                statusEnumId: "SrsPending",
+                statusId: "SrsPending",
                 requestedDate: ago(2),
                 expireDate: new Date(Date.now() + 5 * dayMs)
             })

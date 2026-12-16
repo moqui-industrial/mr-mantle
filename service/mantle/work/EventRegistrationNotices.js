@@ -92,7 +92,7 @@ function queue(eventKey, recipientPartyId, to, offer, values = {}) {
                 templateKey: TEMPLATE_KEY,
                 siteId: offer.siteId || null,
                 organizationPartyId: offer.organizationPartyId,
-                sendingProfileId: profile.profile.sendingProfileId,
+                sendingProfileId: profile.profile.messageSendingProfileId,
                 transactional: true
             },
             values
@@ -121,7 +121,7 @@ function queueNotice(p) {
     const kind = text(p.kind)
     const suffix = text(p.suffix)
     if (kind === "receipt") {
-        const reservation = one(RESERVATION, {reservationId: text(p.recordId)})
+        const reservation = one(RESERVATION, {eventReservationId: text(p.recordId)})
         if (!reservation) return {}
         const offer = one(OFFER, {eventRegistrationOfferId: reservation.eventRegistrationOfferId})
         const facts = places().stateOfReservation(reservation, offer)
@@ -129,18 +129,18 @@ function queueNotice(p) {
         // a held reservation gets no receipt, but a free one held for its buyer's address, whose receipt confirms it (SEC-PSS-88)
         if (state === "expired" || (state === "held" && !facts.addressToConfirm)) return {}
         queue(
-            "evreg-receipt:" + reservation.reservationId + ":" + state + (suffix ? ":" + suffix : ""),
+            "evreg-receipt:" + reservation.eventReservationId + ":" + state + (suffix ? ":" + suffix : ""),
             reservation.buyerPartyId,
             buyerAddress(reservation),
             offer
         )
         return {}
     }
-    const row = one(REGISTRATION, {registrationId: text(p.recordId)})
+    const row = one(REGISTRATION, {eventRegistrationId: text(p.recordId)})
     if (!row) return {}
     const offer = one(OFFER, {eventRegistrationOfferId: row.eventRegistrationOfferId})
-    const reservation = row.reservationId ? one(RESERVATION, {reservationId: row.reservationId}) : null
-    const key = "evreg-" + kind + ":" + row.registrationId + (suffix ? ":" + suffix : "")
+    const reservation = row.eventReservationId ? one(RESERVATION, {eventReservationId: row.eventReservationId}) : null
+    const key = "evreg-" + kind + ":" + row.eventRegistrationId + (suffix ? ":" + suffix : "")
     if (kind === "ticket") {
         // the attendee's own address, else the buyer's
         const attendee = addressOfParty(row.attendeePartyId)
@@ -159,7 +159,7 @@ function scheduled(row, offer, triggerEnumId, keySuffix = "") {
         lib.active(schedule)
     )
     for (const schedule of schedules) {
-        const reservation = row.reservationId ? one(RESERVATION, {reservationId: row.reservationId}) : null
+        const reservation = row.eventReservationId ? one(RESERVATION, {eventReservationId: row.eventReservationId}) : null
         const targets = []
         if (["EcrAttendee", "EcrBoth"].includes(schedule.recipientScopeEnumId) && row.attendeePartyId)
             targets.push({partyId: row.attendeePartyId, to: addressOfParty(row.attendeePartyId)})
@@ -173,7 +173,7 @@ function scheduled(row, offer, triggerEnumId, keySuffix = "") {
             const promotional = schedule.purposeEnumId === "MtpPromotional"
             try {
                 queue(
-                    "evreg-schedule:" + schedule.scheduleId + ":" + row.registrationId + keySuffix,
+                    "evreg-schedule:" + schedule.eventCommunicationScheduleId + ":" + row.eventRegistrationId + keySuffix,
                     target.partyId,
                     target.to,
                     offer,
@@ -189,9 +189,9 @@ function scheduled(row, offer, triggerEnumId, keySuffix = "") {
             } catch (error) {
                 ec.logger.error(
                     "Registration " +
-                        row.registrationId +
+                        row.eventRegistrationId +
                         " notice " +
-                        schedule.scheduleId +
+                        schedule.eventCommunicationScheduleId +
                         ": " +
                         String(error?.message || error).split("\n")[0]
                 )
@@ -239,16 +239,16 @@ function runNotices(p) {
                 if (!due) continue
                 for (const row of confirmed())
                     try {
-                        ec.transaction.runRequireNew(null, "Registration notice " + schedule.scheduleId, () => {
+                        ec.transaction.runRequireNew(null, "Registration notice " + schedule.eventCommunicationScheduleId, () => {
                             scheduledOne(row, offer, schedule, suffix)
                             queued++
                         })
                     } catch (error) {
                         ec.logger.error(
                             "Registration " +
-                                row.registrationId +
+                                row.eventRegistrationId +
                                 " notice " +
-                                schedule.scheduleId +
+                                schedule.eventCommunicationScheduleId +
                                 ": " +
                                 String(error?.message || error).split("\n")[0]
                         )
@@ -270,7 +270,7 @@ function scheduledOne(row, offer, schedule, suffix) {
         eventRegistrationOfferId: offer.eventRegistrationOfferId,
         triggerEnumId: schedule.triggerEnumId
     })
-    if (!saved.some(other => other.scheduleId === schedule.scheduleId)) return
+    if (!saved.some(other => other.eventCommunicationScheduleId === schedule.eventCommunicationScheduleId)) return
     scheduled(row, offer, schedule.triggerEnumId, suffix)
 }
 
@@ -306,13 +306,15 @@ function registrationLink(reservation, more = []) {
     try {
         const made = externalAccess().create({
             recordType: "EventRegistration",
-            recordId: reservation.reservationId,
+            recordId: reservation.eventReservationId,
             scopes: ["RegistrationView", "RegistrationCancel", ...more],
             validDays: 366
         })
         return made.url || null
     } catch (error) {
-        ec.logger.warn("Registration " + reservation.reservationId + " link: " + String(error?.message || error).split("\n")[0])
+        ec.logger.warn(
+            "Registration " + reservation.eventReservationId + " link: " + String(error?.message || error).split("\n")[0]
+        )
         ec.message.clearErrors()
         return null
     }
@@ -323,19 +325,20 @@ function eventFacts(offer) {
     return {workEffort, title: view.title, when: view.whenText, where: view.where, online: !!workEffort?.infoUrl}
 }
 function buildDelivery(p) {
-    const delivery = one("mantle.party.MessageDelivery", {deliveryId: text(p.deliveryId)})
+    const delivery = one("mantle.party.MessageDelivery", {messageDeliveryId: text(p.deliveryId)})
     if (!delivery || delivery.sourceEnumId !== SOURCE) return {suppress: "The delivery is gone"}
     const [prefix, recordId, third, ...rest] = String(delivery.eventKey || "").split(":")
     const kind = prefix.replace(/^evreg-/, "")
     let reservation = null,
         row = null,
         schedule = null
-    if (kind === "receipt") reservation = one(RESERVATION, {reservationId: recordId})
+    if (kind === "receipt") reservation = one(RESERVATION, {eventReservationId: recordId})
     else if (kind === "schedule") {
-        schedule = one(SCHEDULE, {scheduleId: recordId})
-        row = one(REGISTRATION, {registrationId: third})
-    } else row = one(REGISTRATION, {registrationId: recordId})
-    if (row && !reservation && row.reservationId) reservation = one(RESERVATION, {reservationId: row.reservationId})
+        schedule = one(SCHEDULE, {eventCommunicationScheduleId: recordId})
+        row = one(REGISTRATION, {eventRegistrationId: third})
+    } else row = one(REGISTRATION, {eventRegistrationId: recordId})
+    if (row && !reservation && row.eventReservationId)
+        reservation = one(RESERVATION, {eventReservationId: row.eventReservationId})
     const offer = one(OFFER, {eventRegistrationOfferId: (row || reservation)?.eventRegistrationOfferId})
     if (!offer || offer.organizationPartyId !== delivery.organizationPartyId)
         return {suppress: "The registration is not available"}
@@ -355,7 +358,7 @@ function buildDelivery(p) {
     } else if (kind === "ticket") {
         if (row.statusId !== "EvrConfirmed") return {suppress: "The place is not confirmed"}
         ;[subject, intro] = MESSAGES.ticket
-        const issued = places().issueCode(row.registrationId)
+        const issued = places().issueCode(row.eventRegistrationId)
         if (issued) lines.push({label: L("Entry code"), text: issued.code})
         if (facts.online && facts.workEffort.infoUrl) lines.push({label: L("Join online"), url: facts.workEffort.infoUrl})
         // the link to MyRegistration is the reservation's (view and cancel every place, show any place's code): the buyer's only, never
@@ -403,7 +406,7 @@ function buildDelivery(p) {
             eventDate: facts.when,
             eventPlace: facts.where,
             attendeeName: row.attendeeName || places().partyName(row.attendeePartyId),
-            ticketName: places().ticketName(row.ticketTypeId)
+            ticketName: places().ticketName(row.eventTicketTypeId)
         })
         if (row.statusId === "EvrConfirmed" && facts.online && facts.workEffort.infoUrl)
             lines.push({label: L("Join online"), url: facts.workEffort.infoUrl})

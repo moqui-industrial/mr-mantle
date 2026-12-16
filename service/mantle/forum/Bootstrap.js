@@ -10,17 +10,21 @@ const create = (n, p) => {
     return v
 }
 const update = (v, p) => {
+    // a job's status moves along its flow, as every forum write does (ForumCore.js checkStatusMove)
+    ec.resource
+        .script('component://mr-mantle/service/mantle/forum/ForumCore.js')
+        .checkStatusMove(v, p)
     for (const [k, x] of Object.entries(p)) v.set(k, x)
     v.update()
 }
 function root(p) {
-    const run = one(F + 'ForumJobRun', { runId: p.runId })
+    const run = one(F + 'ForumJobRun', { forumJobRunId: p.runId })
     if (!run) return {}
     const config = JSON.parse(run.checkpoint),
         category = one(F + 'ForumCategory', {
             contactListId: config.contactListId,
         })
-    if (category?.publicationState === 'published')
+    if (category?.statusId === 'FcsPublished')
         throw new Error('Conversion requires a disabled category')
     const root = one(E + 'CommunicationEvent', {
         communicationEventId: p.rootCommEventId,
@@ -35,14 +39,14 @@ function root(p) {
             rootCommEventId: p.rootCommEventId,
             siteId: category?.siteId || null,
             contactListId: config.contactListId,
-            kind: 'category',
+            kindCode: 'category',
             revision: 1,
             nextOrdinal: 1,
             visiblePostCount: 0,
         })
     if (
-        one(F + 'ForumJobItem', { runId: p.runId, itemId: p.rootCommEventId })
-            ?.state === 'complete'
+        one(F + 'ForumJobItem', { forumJobRunId: p.runId, itemId: p.rootCommEventId })
+            ?.statusId === 'FjiComplete'
     )
         return { alreadyComplete: true }
     const cf = ec.entity.conditionFactory,
@@ -106,9 +110,9 @@ function root(p) {
     for (let i = 0; i < events.length; i++) {
         const event = events[i],
             old = existing.get(event.communicationEventId),
-            visibility =
-                old?.visibility ||
-                (event.statusId === 'CeCancelled' ? 'deleted' : 'approved')
+            statusId =
+                old?.statusId ||
+                (event.statusId === 'CeCancelled' ? 'FpsDeleted' : 'FpsApproved')
         if (old) update(old, { ordinal: i + 1 })
         else
             create(F + 'ForumPostState', {
@@ -116,8 +120,8 @@ function root(p) {
                 rootCommEventId: p.rootCommEventId,
                 ordinal: i + 1,
                 revision: 1,
-                approvedRevision: visibility === 'approved' ? 1 : null,
-                visibility,
+                approvedRevision: statusId === 'FpsApproved' ? 1 : null,
+                statusId,
             })
         if (
             !one(F + 'ForumPostRevision', {
@@ -128,14 +132,14 @@ function root(p) {
             create(F + 'ForumPostRevision', {
                 communicationEventId: event.communicationEventId,
                 revision: 1,
-                sourceFormat: 'html',
+                sourceFormatCode: 'html',
                 sourceText: event.body || '',
                 sanitizedBody: StringUtilities.cleanHtml(event.body || ''),
                 editorPartyId: event.fromPartyId,
-                editedAt: event.entryDate,
+                editedDate: event.entryDate,
                 publicHistoryAllowed: 'N',
             })
-        if (visibility === 'approved') {
+        if (statusId === 'FpsApproved') {
             visible++
             lastActivity = event.entryDate
         }
@@ -148,21 +152,21 @@ function root(p) {
         lastActivity,
         revision: Number(topic.revision) + 1,
     })
-    const key = { runId: p.runId, itemId: p.rootCommEventId },
+    const key = { forumJobRunId: p.runId, itemId: p.rootCommEventId },
         item = one(F + 'ForumJobItem', key)
     item
         ? update(item, {
-              state: 'complete',
+              statusId: 'FjiComplete',
               errorText: null,
               attempts: Number(item.attempts) + 1,
           })
-        : create(F + 'ForumJobItem', { ...key, state: 'complete', attempts: 1 })
+        : create(F + 'ForumJobItem', { ...key, statusId: 'FjiComplete', attempts: 1 })
     return { postCount: events.length }
 }
 function dispatch() {
     const failed = []
     for (const run of Array.from(
-        find(F + 'ForumJobRun', { jobType: 'bootstrap', state: 'pending' })
+        find(F + 'ForumJobRun', { jobTypeCode: 'bootstrap', statusId: 'FjrPending' })
             .limit(20)
             .list(),
     )) {
@@ -173,7 +177,7 @@ function dispatch() {
             ec.message.clearErrors()
             ec.logger.error(
                 'Forum conversion run ' +
-                    run.runId +
+                    run.forumJobRunId +
                     ' could not continue: ' +
                     String(e?.message || e).split('\n')[0],
             )
@@ -197,8 +201,8 @@ function dispatchRun(run, failed) {
         query.orderBy('communicationEventId').limit(10).list(),
     )
     for (const event of roots) {
-        const key = { runId: run.runId, itemId: event.communicationEventId }
-        if (one(F + 'ForumJobItem', key)?.state === 'complete') {
+        const key = { forumJobRunId: run.forumJobRunId, itemId: event.communicationEventId }
+        if (one(F + 'ForumJobItem', key)?.statusId === 'FjiComplete') {
             config.after = event.communicationEventId
             continue
         }
@@ -208,7 +212,7 @@ function dispatchRun(run, failed) {
                 .throwOnError(true)
                 .name('mantle.forum.BootstrapServices.convert#Root')
                 .parameters({
-                    runId: run.runId,
+                    runId: run.forumJobRunId,
                     rootCommEventId: event.communicationEventId,
                 })
                 .requireNewTransaction(true)
@@ -220,21 +224,21 @@ function dispatchRun(run, failed) {
                 'Forum conversion failed for root ' +
                     event.communicationEventId +
                     ' in run ' +
-                    run.runId +
+                    run.forumJobRunId +
                     ': ' +
                     String(e?.message || e).split('\n')[0],
             )
             const item = one(F + 'ForumJobItem', key)
             item
                 ? update(item, {
-                      state: 'failed',
+                      statusId: 'FjiFailed',
                       errorText:
                           'Root conversion failed; inspect correlation log',
                       attempts: Number(item.attempts) + 1,
                   })
                 : create(F + 'ForumJobItem', {
                       ...key,
-                      state: 'failed',
+                      statusId: 'FjiFailed',
                       attempts: 1,
                       errorText:
                           'Root conversion failed; inspect correlation log',
@@ -248,7 +252,7 @@ function dispatchRun(run, failed) {
     update(run, { checkpoint: JSON.stringify(config) })
     if (roots.length < 10)
         update(run, {
-            state: Number(run.failedCount) > 0 ? 'failed' : 'complete',
+            statusId: Number(run.failedCount) > 0 ? 'FjrFailed' : 'FjrComplete',
         })
 }
 function execute(op, p) {

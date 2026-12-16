@@ -261,7 +261,7 @@
             description="Warranty repair finished" typeString="info" showAlert="Y" persistOnSend="Y" receiveNotifications="Y"
             isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="The repair of ${assetText} on claim ${requestId} is finished: ${requestName} (${customerName})"/>
-    <!-- A warranty exception to approve (plans/Data-Model-Review.md M5, §12 #36; Warranty.js): a claim's goodwill or coverage
+    <!-- A warranty exception to approve (plans/archive/Data-Model-Review.md M5, §12 #36; Warranty.js): a claim's goodwill or coverage
         override, sent by the approval engine (kind RqkWarrantyException) to the holders of WARRANTY_APPROVE of the organization
         who may decide it (never the assessor who asked, unless the organization allows it): requestId, requestName, claimRevision,
         decisionText, customerName, organizationName, approvalId, recordRevision and approvalStepIds, the case as the record; its

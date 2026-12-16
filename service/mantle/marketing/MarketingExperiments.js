@@ -408,7 +408,7 @@ const observedOf = (variant, tracked) =>
         .script("component://mr-mantle/service/mantle/marketing/MarketingTracking.js")
         .uniqueClickers(tracked.map(recipient => recipient.campaignRecipientId))
 // P20: conversions of a variant's tracking-enabled sample: the orders whose decision in force is one of its recipients' own
-// non-automated clicks or page visits (MarketingOutcomeLink trackingEventId), each order once.
+// non-automated clicks or page visits (MarketingOutcomeLink marketingTrackingEventId), each order once.
 function conversionsOf(tracked) {
     const eventIds = []
     for (const ids of slices(tracked.map(recipient => recipient.campaignRecipientId)))
@@ -417,15 +417,15 @@ function conversionsOf(tracked) {
                 .condition("campaignRecipientId", "in", ids)
                 .condition("eventKindEnumId", "in", ["MteClick", "MteVisit"])
                 .condition("automated", "is-null", null)
-                .selectField("trackingEventId")
+                .selectField("marketingTrackingEventId")
                 .list()
         ))
-            eventIds.push(event.trackingEventId)
+            eventIds.push(event.marketingTrackingEventId)
     const orders = new Set()
     for (const ids of slices(eventIds))
         for (const link of Array.from(
             find("mantle.marketing.tracking.MarketingOutcomeLink")
-                .condition("trackingEventId", "in", ids)
+                .condition("marketingTrackingEventId", "in", ids)
                 .condition("thruDate", "is-null", null)
                 .selectField("orderId")
                 .list()
@@ -437,7 +437,7 @@ function conversionsOf(tracked) {
 function deliveryTotals(deliveryIds) {
     const totals = {accepted: 0, delivered: 0, failed: 0, suppressed: 0}
     for (const ids of slices(deliveryIds)) {
-        const base = () => find(D).condition("deliveryId", "in", ids)
+        const base = () => find(D).condition("messageDeliveryId", "in", ids)
         totals.accepted += base().condition("stateEnumId", "MdsSent").count()
         totals.delivered += base().condition("receiptEnumId", "MdrDelivered").count()
         totals.failed += base().condition("stateEnumId", "MdsFailed").count()
@@ -644,7 +644,7 @@ function getExperiment(p) {
             canChoose,
             canRelease,
             releaseSelf,
-            canTest: !!caps.sendEdit && !!row.sendingProfileId
+            canTest: !!caps.sendEdit && !!row.messageSendingProfileId
         }
     }
 }

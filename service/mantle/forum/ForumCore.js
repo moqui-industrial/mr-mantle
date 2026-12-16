@@ -36,13 +36,154 @@ const create = (entity, fields) => {
     v.create()
     return v
 }
+/* The stored ids of the forum's class fields and the words of its API (Data-Model-Review #31, Marketing-Public.md §6):
+   a lifecycle is a statusId to a StatusItem, a class a user sees an Enumeration, each id <prefix><Word> of the word
+   split on - and _ (mail-held: FrrMailHeld). Service parameters and answers keep the words; idOf stores one, wordOf
+   answers one. The last five are the public site's fields that forum code reads. */
+const VOCABULARY = {
+    categoryStatus: ['Fcs', 'disabled published'],
+    categoryVisibility: ['Fcv', 'public members category help'],
+    categoryMode: ['Fcm', 'discussion qa list'],
+    postStatus: ['Fps', 'pending approved rejected hidden deleted'],
+    watchLevel: ['Fwl', 'Muted Normal Tracking Watching WatchingFirstPost'],
+    emailMode: ['Fem', 'None Notifications EveryPost Digest'],
+    digestPeriod: ['Fdp', 'daily weekly'],
+    attachmentScan: ['Fas', 'pending clean quarantined'],
+    reviewStatus: ['Fri', 'pending claimed approved rejected dismissed'],
+    reviewReason: [
+        'Frr',
+        'flag rule appeal classifier account first-post mail-verdict mail-held',
+    ],
+    trustLevel: ['Ftl', 'new basic member regular'],
+    sanctionType: ['Fst', 'silence suspend'],
+    outboxStatus: ['Fob', 'pending classify prepared complete failed'],
+    deliveryStatus: [
+        'Fdl',
+        'pending sending sent retry failed suppressed read uncertain',
+    ],
+    jobRunStatus: ['Fjr', 'pending running complete failed cancelled'],
+    jobItemStatus: ['Fji', 'pending running complete failed'],
+    heldMailStatus: ['Fhm', 'held claimed dropped'],
+    participantRole: ['Fptr', 'owner member'],
+    memberPreference: ['Fmp', 'mute block none'],
+    ruleType: ['Frt', 'word regex link'],
+    ruleAction: ['Fra', 'block approve flag censor'],
+    timerStatus: ['Ftt', 'pending done cancelled failed'],
+    exportStatus: ['Fex', 'pending complete failed'],
+    dataRequestType: ['Fdk', 'export erasure'],
+    dataRequestStatus: ['Fdr', 'requested running complete rejected failed cancelled'],
+    importRunStatus: [
+        'Fir',
+        'registered staging staged importing imported reconciled active cancelled mbox-importing mbox-imported mbox-failed',
+    ],
+    importMapStatus: [
+        'Fim',
+        'index staged changed imported failed removed skipped claimed',
+    ],
+    pollResults: ['Fpol', 'always voted closed'],
+    siteStatus: ['Psi', 'disabled published'],
+    registrationMode: ['Prm', 'closed invitation open'],
+    memberStatus: ['Psp', 'active pending suspended ended'],
+    siteRole: ['Psro', 'member moderator owner'],
+    discoverability: ['Ppd', 'hidden members public'],
+}
+const pascalWord = (word) =>
+    String(word)
+        .split(/[-_]/)
+        .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
+        .join('')
+const WORDS = Object.fromEntries(
+    Object.entries(VOCABULARY).map(([kind, [prefix, words]]) => [
+        kind,
+        Object.fromEntries(
+            words.split(' ').map((w) => [prefix + pascalWord(w), w]),
+        ),
+    ]),
+)
+function idOf(kind, word) {
+    const v = VOCABULARY[kind]
+    if (!v) throw new Error('No forum vocabulary ' + kind)
+    if (word == null || word === '') return null
+    const id = v[0] + pascalWord(word)
+    // a word outside the set is refused, naming it, as a caller's own check of the words does
+    if (WORDS[kind][id] === undefined) invalid('Unknown ' + kind + ': ' + word)
+    return id
+}
+function wordOf(kind, id) {
+    if (!VOCABULARY[kind]) throw new Error('No forum vocabulary ' + kind)
+    if (id == null || id === '') return null
+    return WORDS[kind][id] ?? id
+}
+/* A post's word in the API: staff for a shown post of a record whose event is RecInternal (a staff post, its Owners'
+   alone: #32), else its lifecycle's. Only a record's conversation has staff posts, so a post of a category or a
+   conversation that an older writer left RecInternal is never taken for one. A topic's kind never changes, so it is
+   remembered for the run. */
+const topicKinds = new Map()
+function topicKind(rootCommEventId) {
+    if (!topicKinds.has(rootCommEventId))
+        topicKinds.set(
+            rootCommEventId,
+            ec.entity
+                .find(F + 'ForumTopic')
+                .condition('rootCommEventId', rootCommEventId)
+                .disableAuthz()
+                .one()?.kindCode || null,
+        )
+    return topicKinds.get(rootCommEventId)
+}
+const postVisibility = (state, event) =>
+    state?.statusId === 'FpsApproved' &&
+    event?.audienceEnumId === 'RecInternal' &&
+    !event.contactListId &&
+    topicKind(state.rootCommEventId) === 'record'
+        ? 'staff'
+        : wordOf('postStatus', state?.statusId)
+/* A category's class fields in the API's words: {publicationState, visibility, mode}. */
+const categoryWords = (c) => ({
+    publicationState: wordOf('categoryStatus', c?.statusId),
+    visibility: wordOf('categoryVisibility', c?.visibilityEnumId),
+    mode: wordOf('categoryMode', c?.modeEnumId),
+})
+/* A staff post: shown, and its event's audience internal (#32). */
+const isStaffPost = (state, event) => postVisibility(state, event) === 'staff'
+/* A changed statusId of a forum or public site row moves only along its Default flow (Data-Model-Review #31): a move
+   with no StatusFlowTransition is refused. The other entities this module writes (a list membership, an event) keep
+   their own services' rules. */
+function checkStatusMove(v, fields) {
+    if (!('statusId' in fields)) return
+    const entity = String(v.getEntityName?.() || '')
+    if (!entity.startsWith(F) && !entity.startsWith(S)) return
+    const from = v.statusId,
+        to = fields.statusId
+    if (!from || !to || from === to) return
+    if (
+        !ec.entity
+            .find('moqui.basic.StatusFlowTransition')
+            .condition({ statusFlowId: 'Default', statusId: from, toStatusId: to })
+            .useCache(true)
+            .disableAuthz()
+            .one()
+    )
+        fail(
+            'Conflict',
+            'STATUS_TRANSITION: ' + from + ' cannot become ' + to,
+        )
+}
 const update = (v, fields) => {
+    checkStatusMove(v, fields)
     for (const [k, x] of Object.entries(fields)) v.set(k, x)
     v.update()
     return v
 }
+/* The named fields of a row as the API's words: 'name' is the field of that name, 'name=field' the API's name for a field
+   named otherwise (a key named for its entity, K3, keeps the API's name). */
 const pick = (v, names) =>
-    Object.fromEntries(names.split(' ').map((k) => [k, v?.[k] ?? null]))
+    Object.fromEntries(
+        names.split(' ').map((k) => {
+            const [name, field = name] = k.split('=')
+            return [name, v?.[field] ?? null]
+        }),
+    )
 function fail(kind, message) {
     const e = new Error(message)
     e.moquiErrorKind = kind
@@ -58,7 +199,7 @@ const requireUser = () => {
 const active = (row) =>
     row && ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').active(row, now())
 /* A source grant in its effective dates and not revoked. */
-const grantActive = (g) => active(g) && !g.revokedAt
+const grantActive = (g) => active(g) && !g.revokedDate
 const member = (siteId, partyId = me()) =>
     partyId ? one(S + 'PublicSiteParty', { siteId, partyId }) : null
 const isOperator = () => ec.user.isInGroup('ADMIN')
@@ -70,8 +211,8 @@ function site(id, staff = false) {
     const m = member(id),
         owner =
             active(m) &&
-            m.state === 'active' &&
-            m.role === 'owner' &&
+            m.statusId === 'PspActive' &&
+            m.roleEnumId === 'PsroOwner' &&
             !sanctioned(id, m.partyId, null, 'suspend')
     if (staff && !owner && !isOperator())
         fail('Unauthorized', 'Site owner access required')
@@ -82,7 +223,7 @@ function site(id, staff = false) {
     // Internal staff keep using bound mailboxes through Comms before publication; category access still decides
     // what they can read there.
     if (
-        v.state !== 'published' &&
+        v.statusId !== 'PsiPublished' &&
         !owner &&
         !isOperator() &&
         !internalParty(me())
@@ -118,7 +259,11 @@ function sanctioned(siteId, partyId, contactListId, kind) {
     const cf = ec.entity.conditionFactory
     const chain = categoryChain(contactListId)
     return (
-        find(F + 'ForumSanction', { siteId, partyId, kind })
+        find(F + 'ForumSanction', {
+            siteId,
+            partyId,
+            sanctionTypeEnumId: idOf('sanctionType', kind),
+        })
             .conditionDate('fromDate', 'thruDate', now())
             .condition(
                 cf.makeCondition(
@@ -254,10 +399,10 @@ function evaluateCategoryAccess(contactListId, actor, seen) {
         lm = listMember(contactListId, actor)
     const joined =
         active(m) &&
-        m.state === 'active' &&
+        m.statusId === 'PspActive' &&
         !sanctioned(c.siteId, actor, contactListId, 'suspend')
-    const owner = joined && m.role === 'owner',
-        staff = joined && ['owner', 'moderator'].includes(m.role)
+    const owner = joined && m.roleEnumId === 'PsroOwner',
+        staff = joined && ['PsroOwner', 'PsroModerator'].includes(m.roleEnumId)
     // Internal list members keep their mailbox through Comms whether or not they ever join the public site.
     const internalMember =
         !!lm &&
@@ -302,15 +447,16 @@ function evaluateCategoryAccess(contactListId, actor, seen) {
         : null
     const granted = !!grant
     const published =
-        s?.state === 'published' && c.publicationState === 'published'
+        s?.statusId === 'PsiPublished' && c.statusId === 'FcsPublished'
     let read =
         moderate ||
         internalMember ||
         (published &&
-            (c.visibility === 'public' ||
-                (joined && (c.visibility === 'members' || !!lm || granted))))
-    if (c.visibility === 'help' && !moderate && !lm) read = false
-    let own = !read && published && joined && c.visibility === 'help'
+            (c.visibilityEnumId === 'FcvPublic' ||
+                (joined &&
+                    (c.visibilityEnumId === 'FcvMembers' || !!lm || granted))))
+    if (c.visibilityEnumId === 'FcvHelp' && !moderate && !lm) read = false
+    let own = !read && published && joined && c.visibilityEnumId === 'FcvHelp'
     // A category bound to a group or a repository is no wider than it (the access ceiling): who may not view that
     // scope reads and moderates nothing here, and a private scope's readers and posters are the accounts with a role
     // in it, not the list's members.
@@ -345,7 +491,10 @@ function evaluateCategoryAccess(contactListId, actor, seen) {
         site: s,
         isOwner: owner,
         entitlement: grant
-            ? pick(grant, 'grantId targetType sourceType fromDate thruDate')
+            ? {
+                  grantId: grant.publicAccessGrantId,
+                  ...pick(grant, 'targetType sourceType fromDate thruDate'),
+              }
             : null,
         canDiscover: read,
         canRead: read,
@@ -408,11 +557,11 @@ function sourceGate(rootCommEventId, partyId = me()) {
     for (const link of rows(S + 'PublicDiscussionLink', {
         rootCommEventId,
         sourceType: 'article',
-        detachedAt: null,
+        detachedDate: null,
     }))
         // A paid article's discussion is always gated by the article, whatever gate the link was given.
         if (
-            (link.gate === 'narrow' ||
+            (link.gateCode === 'narrow' ||
                 one(S + 'PublicSubscriptionBinding', {
                     siteId: link.siteId,
                     targetType: 'article',
@@ -428,13 +577,13 @@ function sourceGate(rootCommEventId, partyId = me()) {
 function topic(root, siteId, lock = false, records = false) {
     const t = one(F + 'ForumTopic', { rootCommEventId: root }, lock)
     if (!t || t.siteId !== siteId) missing()
-    if (t.kind === 'private') return privateTopic(t)
-    if (t.kind === 'record') {
+    if (t.kindCode === 'private') return privateTopic(t)
+    if (t.kindCode === 'record') {
         const out = recordTopic(t)
         if (!records) notForRecord()
         return out
     }
-    if (t.kind !== 'category') missing()
+    if (t.kindCode !== 'category') missing()
     const event = one(E + 'CommunicationEvent', { communicationEventId: root })
     if (!event) missing()
     const a = category(event.contactListId, siteId)
@@ -453,7 +602,7 @@ function topic(root, siteId, lock = false, records = false) {
     const state = one(F + 'ForumPostState', { communicationEventId: root })
     if (
         state &&
-        state.visibility !== 'approved' &&
+        state.statusId !== 'FpsApproved' &&
         event.fromPartyId !== me() &&
         !a.canModerate
     )
@@ -462,19 +611,23 @@ function topic(root, siteId, lock = false, records = false) {
 }
 function postVisible(state, event, a) {
     // A staff post of a record is its Owners' alone, checked for each reader.
-    if (state.visibility === 'staff') return !!a.canReadStaff
+    if (isStaffPost(state, event)) return !!a.canReadStaff
     return (
-        state.visibility === 'approved' ||
+        state.statusId === 'FpsApproved' ||
         event.fromPartyId === me() ||
         a.canModerate ||
         // a private conversation's message held as spam is its participants' to see and release (Forum.js)
-        (state.visibility === 'pending' &&
-            a.category?.visibility === 'private' &&
+        (state.statusId === 'FpsPending' &&
+            a.category?.private === true &&
             !!a.canRead)
     )
 }
 const trustLevel = (siteId, partyId = me()) =>
-    (partyId && one(F + 'ForumMemberState', { siteId, partyId })?.trustLevel) ||
+    (partyId &&
+        wordOf(
+            'trustLevel',
+            one(F + 'ForumMemberState', { siteId, partyId })?.trustLevelEnumId,
+        )) ||
     'new'
 const json = (text, fallback) => {
     try {
@@ -496,12 +649,12 @@ function page(p, scope) {
             !/^[A-Za-z0-9_-]{32}$/.test(p.cursor)
         )
             invalid('Invalid cursor')
-        const cursor = one(F + 'ForumCursor', { cursorId: p.cursor })
+        const cursor = one(F + 'ForumCursor', { forumCursorId: p.cursor })
         if (
             !cursor ||
             cursor.actorKey !== actorKey ||
             cursor.scopeHash !== scopeHash ||
-            millis(cursor.expiresAt) <= millis(now())
+            millis(cursor.expireDate) <= millis(now())
         )
             invalid('Invalid cursor')
         offset = Number(cursor.position)
@@ -512,20 +665,20 @@ function page(p, scope) {
         next: (position) => {
             const prior = Array.from(
                 find(F + 'ForumCursor', { actorKey, scopeHash, position })
-                    .orderBy('-expiresAt,cursorId')
+                    .orderBy('-expireDate,forumCursorId')
                     .limit(1)
                     .list(),
             )[0]
-            if (prior && millis(prior.expiresAt) > millis(now()))
-                return prior.cursorId
+            if (prior && millis(prior.expireDate) > millis(now()))
+                return prior.forumCursorId
             if (prior) prior.delete()
             const cursorId = id()
             create(F + 'ForumCursor', {
-                cursorId,
+                forumCursorId: cursorId,
                 actorKey,
                 scopeHash,
                 position,
-                expiresAt: millis(now()) + 15 * 60000,
+                expireDate: millis(now()) + 15 * 60000,
             })
             return cursorId
         },
@@ -541,6 +694,55 @@ function lockActor() {
             .forUpdate(true)
             .one()
 }
+/* The receipt of an operation (M6, #45): an OperationReceipt of kind forum, its type the action, its caller key the
+   operationId and its scope the site and the actor, so one member never meets or probes another's operationId; the same
+   key with another payload is refused, and a retry answers the stored result. ForumOperationReceipt keeps the site and
+   the actor beside it. */
+const receipts = ec.resource.script(
+    'component://framework/service/org/moqui/OperationReceipt.js',
+)
+function receiptRequest(siteId, actorPartyId, operationId, action, payload) {
+    const asked = { ...payload }
+    delete asked.operationId
+    return {
+        receiptKind: 'forum',
+        operationType: action,
+        callerKey: operationId,
+        scopeKey: JSON.stringify([siteId || null, actorPartyId]),
+        requestHash: hash(
+            JSON.stringify(
+                Object.fromEntries(
+                    Object.entries(asked).sort(([a], [b]) => a.localeCompare(b)),
+                ),
+            ),
+        ),
+    }
+}
+/* The receipt's answer, or null when none is kept; another payload under the key is a Conflict. claim inserts the
+   receipt before the work, so a racing first call waits on it. */
+function receiptAnswer(request, claim) {
+    try {
+        if (!claim) {
+            const row = receipts.previous(request)
+            return row?.completedDate ? { row, answer: JSON.parse(row.resultJson) } : null
+        }
+        const { row, duplicate } = receipts.claim(request)
+        if (!duplicate) return { row }
+        if (!row.completedDate) fail('Conflict', 'The operation is still running')
+        return { row, answer: JSON.parse(row.resultJson) }
+    } catch (e) {
+        if (!e.receiptConflict) throw e
+        fail('Conflict', 'Operation ID was used with different input')
+    }
+}
+function keepReceipt(row, siteId, actorPartyId, result, kept = (r) => r) {
+    create(F + 'ForumOperationReceipt', {
+        operationKey: row.operationKey,
+        siteId,
+        actorPartyId,
+    })
+    receipts.complete(row, JSON.stringify(kept(result)))
+}
 /* lock: what serializes the actor's retries, the actor's account row unless the work writes, in a transaction of its
    own, a row that refers to it (a login key), which would wait for that lock. */
 function receipt(p, action, work, lock = lockActor) {
@@ -550,45 +752,25 @@ function receipt(p, action, work, lock = lockActor) {
             'operationId must contain 8–64 letters, numbers, underscores or hyphens',
         )
     lock()
-    const key = {
-            siteId: p.siteId,
-            actorPartyId,
-            operationId: p.operationId,
-            action,
-        },
-        payload = { ...p }
-    delete payload.operationId
-    const payloadHash = hash(
-        JSON.stringify(
-            Object.fromEntries(
-                Object.entries(payload).sort(([a], [b]) => a.localeCompare(b)),
+    const claimed = receiptAnswer(
+        receiptRequest(p.siteId, actorPartyId, p.operationId, action, p),
+        true,
+    )
+    if ('answer' in claimed) return claimed.answer
+    const result = work()
+    keepReceipt(claimed.row, p.siteId, actorPartyId, result, (r) =>
+        Object.fromEntries(
+            Object.entries(r).filter(
+                ([key]) => key !== 'token' && key !== 'credential',
             ),
         ),
     )
-    const old = one(F + 'ForumOperationReceipt', key)
-    if (old) {
-        if (old.payloadHash !== payloadHash)
-            fail('Conflict', 'Operation ID was used with different input')
-        return JSON.parse(old.resultJson)
-    }
-    const result = work()
-    create(F + 'ForumOperationReceipt', {
-        ...key,
-        payloadHash,
-        resultJson: JSON.stringify(
-            Object.fromEntries(
-                Object.entries(result).filter(
-                    ([key]) => key !== 'token' && key !== 'credential',
-                ),
-            ),
-        ),
-    })
     return result
 }
 function protectOwner(siteId, partyId) {
     const replacements = rows(
         S + 'PublicSiteParty',
-        { siteId, role: 'owner', state: 'active' },
+        { siteId, roleEnumId: 'PsroOwner', statusId: 'PspActive' },
         1000,
     ).some(
         (owner) =>
@@ -608,33 +790,33 @@ function review(
 ) {
     let r = find(F + 'ForumReviewItem', {
         siteId,
-        targetType,
+        targetTypeCode: targetType,
         targetId,
-        reasonFamily,
+        reasonEnumId: idOf('reviewReason', reasonFamily),
     })
-        .condition('state', 'in', ['pending', 'claimed'])
+        .condition('statusId', 'in', ['FriPending', 'FriClaimed'])
         .forUpdate(true)
         .one()
     if (r && Number(r.targetRevision) !== Number(targetRevision))
         update(r, {
             targetRevision,
             revision: Number(r.revision) + 1,
-            state: 'pending',
+            statusId: 'FriPending',
             claimedByPartyId: null,
-            claimExpiresAt: null,
+            claimExpireDate: null,
         })
     if (!r)
         r = create(F + 'ForumReviewItem', {
-            reviewId: id(),
+            forumReviewItemId: id(),
             siteId,
             contactListId,
-            targetType,
+            targetTypeCode: targetType,
             targetId,
             targetRevision,
-            reasonFamily,
-            state: 'pending',
+            reasonEnumId: idOf('reviewReason', reasonFamily),
+            statusId: 'FriPending',
             revision: 1,
-            createdAt: now(),
+            createdDate: now(),
         })
     return r
 }
@@ -649,17 +831,17 @@ function audit(
     after,
 ) {
     create(F + 'ForumModerationAction', {
-        actionId: id(),
+        forumModerationActionId: id(),
         siteId,
         contactListId,
         staffPartyId: requireUser(),
-        targetType,
+        targetTypeCode: targetType,
         targetId,
-        action,
+        actionCode: action,
         reason: reason || '',
         beforeRevision: before,
         afterRevision: after,
-        createdAt: now(),
+        createdDate: now(),
     })
 }
 /* An audit entry for automatic work, such as entitlement and trust changes, with no acting staff member. */
@@ -673,33 +855,33 @@ function systemAudit(
     staffPartyId,
 ) {
     create(F + 'ForumModerationAction', {
-        actionId: id(),
+        forumModerationActionId: id(),
         siteId,
         contactListId,
         staffPartyId: staffPartyId || null,
-        targetType,
+        targetTypeCode: targetType,
         targetId,
-        action,
+        actionCode: action,
         reason: reason || '',
-        createdAt: now(),
+        createdDate: now(),
     })
 }
 function refreshReviews(siteId, postId, targetRevision) {
     for (const r of find(F + 'ForumReviewItem', {
         siteId,
-        targetType: 'post',
+        targetTypeCode: 'post',
         targetId: postId,
     })
-        .condition('state', 'in', ['pending', 'claimed'])
+        .condition('statusId', 'in', ['FriPending', 'FriClaimed'])
         .forUpdate(true)
         .list())
         if (Number(r.targetRevision) !== Number(targetRevision))
             update(r, {
                 targetRevision,
                 revision: Number(r.revision) + 1,
-                state: 'pending',
+                statusId: 'FriPending',
                 claimedByPartyId: null,
-                claimExpiresAt: null,
+                claimExpireDate: null,
             })
 }
 function staff(siteId, contactListId) {
@@ -713,9 +895,9 @@ function staff(siteId, contactListId) {
         !isOperator() &&
         !(
             active(m) &&
-            m.state === 'active' &&
+            m.statusId === 'PspActive' &&
             !sanctioned(siteId, me(), null, 'suspend') &&
-            ['owner', 'moderator'].includes(m.role)
+            ['PsroOwner', 'PsroModerator'].includes(m.roleEnumId)
         )
     )
         fail('Unauthorized', 'Scoped moderator access required')
@@ -810,7 +992,7 @@ function forumPrefixes(siteId) {
     if (!forumMounts.has(siteId))
         forumMounts.set(
             siteId,
-            rows(S + 'PublicSiteApp', { siteId, app: 'forum' }, 20)
+            rows(S + 'PublicSiteApp', { siteId, appCode: 'forum' }, 20)
                 .filter((row) => row.enabled === 'Y')
                 .map((row) => String(row.pathPrefix || '').replace(/\/+$/, '')),
         )
@@ -897,7 +1079,7 @@ function mailSettings(siteId) {
     const settings = one(F + 'ForumMailSettings', { siteId })
     if (!settings) return null
     const refusal = mailSettingsRefusal(siteId, settings.senderAddress, settings.templateId)
-    const key = { siteId, sourceType: 'mail-refusal', sourceId: siteId.slice(0, 40) }
+    const key = { siteId, sourceTypeCode: 'mail-refusal', sourceId: siteId.slice(0, 40) }
     const logged = one(F + 'ForumImportMap', key)
     if (!refusal) {
         if (logged)
@@ -912,7 +1094,7 @@ function mailSettings(siteId) {
             const row = one(F + 'ForumImportMap', key, true)
             row
                 ? update(row, { payload: refusal })
-                : create(F + 'ForumImportMap', { ...key, state: 'index', payload: refusal })
+                : create(F + 'ForumImportMap', { ...key, statusId: 'FimIndex', payload: refusal })
         })
     }
     return null
@@ -1147,10 +1329,10 @@ function clearAnswer(t, a, postId, reason) {
 function softDelete(st, event, t, a, reason) {
     if (st.communicationEventId === t.rootCommEventId)
         invalid('Delete a whole topic through moderation')
-    const wasVisible = st.visibility === 'approved'
+    const wasVisible = st.statusId === 'FpsApproved'
     update(st, {
-        visibility: 'deleted',
-        deletedAt: now(),
+        statusId: 'FpsDeleted',
+        deletedDate: now(),
         deletedByPartyId: me(),
         deleteReason: reason || '',
         revision: Number(st.revision) + 1,
@@ -1231,10 +1413,12 @@ const escapeRegex = (text) =>
    pattern cannot hold a worker until the deadline on every post of the site (SEC-PFS-90). A pattern the matcher does not
    take throws here, as a RegExp did. */
 function ruleRegex(r) {
+    // a rule row (ruleTypeEnumId) or a proposed rule in the API's words (ruleType)
+    const type = r.ruleTypeEnumId ? wordOf('ruleType', r.ruleTypeEnumId) : r.ruleType
     const source =
-        r.ruleType === 'regex'
+        type === 'regex'
             ? String(r.pattern || '')
-            : r.ruleType === 'link'
+            : type === 'link'
               ? '(?:https?://|www\\.)(?:[^\\s/"\'<>]*\\.)?' + escapeRegex(r.pattern)
               : '\\b' + escapeRegex(r.pattern) + '\\b'
     StringUtilities.regexTest(source, '', true)
@@ -1259,7 +1443,7 @@ function memberStateFor(siteId, partyId) {
         one(F + 'ForumMemberState', key, true) ||
         create(F + 'ForumMemberState', {
             ...key,
-            trustLevel: 'new',
+            trustLevelEnumId: 'FtlNew',
             approvedContributions: 0,
             dailyTopics: 0,
             dailyReplies: 0,
@@ -1274,21 +1458,28 @@ function queueClassification(siteId, postId) {
     const st = one(F + 'ForumPostState', { communicationEventId: postId })
     if (
         st &&
-        one(F + 'ForumTopic', { rootCommEventId: st.rootCommEventId })?.kind ===
-            'private'
+        one(F + 'ForumTopic', { rootCommEventId: st.rootCommEventId })
+            ?.kindCode === 'private'
     )
         return
     // The text of a confidential record, and of a staff post, never goes to the classifier.
-    if (st && (st.visibility === 'staff' || !classifiable(st.rootCommEventId)))
+    if (
+        st &&
+        (isStaffPost(
+            st,
+            one(E + 'CommunicationEvent', { communicationEventId: postId }),
+        ) ||
+            !classifiable(st.rootCommEventId))
+    )
         return
     create(F + 'ForumOutbox', {
-        outboxId: id(),
+        forumOutboxId: id(),
         siteId,
         communicationEventId: postId,
-        eventType: 'classify',
-        state: 'classify',
+        eventTypeCode: 'classify',
+        statusId: 'FobClassify',
         cursor: '0',
-        createdAt: now(),
+        createdDate: now(),
     })
 }
 /* A member's own mute or block of another member on one site. */
@@ -1302,8 +1493,8 @@ function memberBlocks(siteId, partyId, targetPartyId) {
               })
             : null
     return (
-        v?.preference === 'block' &&
-        (!v.expiresAt || millis(v.expiresAt) > millis(now()))
+        v?.preferenceEnumId === 'FmpBlock' &&
+        (!v.expireDate || millis(v.expireDate) > millis(now()))
     )
 }
 /* ---- Stage 2 private conversations: explicit participants, no category, no staff browsing ---- */
@@ -1313,7 +1504,7 @@ function conversationAccess(t, actor = me()) {
         m = member(t.siteId, actor),
         joined =
             active(m) &&
-            m.state === 'active' &&
+            m.statusId === 'PspActive' &&
             !sanctioned(t.siteId, actor, null, 'suspend'),
         part = actor
             ? one(F + 'ForumParticipant', {
@@ -1321,7 +1512,7 @@ function conversationAccess(t, actor = me()) {
                   partyId: actor,
               })
             : null,
-        participant = !!(joined && part && !part.endedAt),
+        participant = !!(joined && part && !part.endedDate),
         pol = policy(t.siteId),
         write =
             participant &&
@@ -1329,14 +1520,16 @@ function conversationAccess(t, actor = me()) {
             (pol.privateEnabled || pol.privateExistingReplies)
     return {
         category: {
+            // a conversation has no category: this stands for one in the access answer
             contactListId: null,
             siteId: t.siteId,
-            visibility: 'private',
-            mode: 'discussion',
+            private: true,
+            visibilityEnumId: null,
+            modeEnumId: 'FcmDiscussion',
             policyRevision: 0,
         },
         site: s,
-        isOwner: participant && part.role === 'owner',
+        isOwner: participant && part.roleEnumId === 'FptrOwner',
         canDiscover: participant,
         canRead: participant,
         canReadOwn: false,
@@ -1348,7 +1541,7 @@ function conversationAccess(t, actor = me()) {
         canReact: write,
         canVote: write,
         canModerate: false,
-        canInvite: participant && part.role === 'owner',
+        canInvite: participant && part.roleEnumId === 'FptrOwner',
     }
 }
 /* ---- Record conversations: the topic kind 'record' (an issue), whose access its app's scope module answers ---- */
@@ -1431,9 +1624,10 @@ function audience(contactListId, seen = new Set()) {
     seen.add(contactListId)
     const s = one(S + 'PublicSite', { siteId: c.siteId })
     const published =
-        s?.state === 'published' && c.publicationState === 'published'
-    let anonymous = published && c.visibility === 'public'
-    let members = published && ['public', 'members'].includes(c.visibility)
+        s?.statusId === 'PsiPublished' && c.statusId === 'FcsPublished'
+    let anonymous = published && c.visibilityEnumId === 'FcvPublic'
+    let members =
+        published && ['FcvPublic', 'FcvMembers'].includes(c.visibilityEnumId)
     const bound = scopeView(contactListId, null)
     if (bound) {
         anonymous = anonymous && bound.canView
@@ -1508,7 +1702,9 @@ function asUser(username, work) {
    member's row is locked. */
 function takeDaily(siteId, partyId, counter, wanted) {
     const m = memberStateFor(siteId, partyId)
-    const effects = TRUST_EFFECTS[m.trustLevel] || TRUST_EFFECTS.new
+    const effects =
+        TRUST_EFFECTS[wordOf('trustLevel', m.trustLevelEnumId)] ||
+        TRUST_EFFECTS.new
     const day = dayKey(),
         same = m.dayKey === day,
         counts = same ? json(m.dailyCounts, {}) : {}
@@ -1541,17 +1737,22 @@ function scopeAnswer(name, ...args) {
     return null
 }
 const heldMail = (r) =>
-    r.targetType === 'mail'
-        ? one(F + 'ForumHeldMail', { heldId: r.targetId })
+    r.targetTypeCode === 'mail'
+        ? one(F + 'ForumHeldMail', { forumHeldMailId: r.targetId })
         : null
 /* Whether the caller reads and decides a review item of an app's target or of a held message: true or false; null for an
    item that is the forum's own, whose staff decide it. A report on a repository or a group is its scope's Owners' above
    it and the site's staff's; a held report is the Owners' of its repository alone. */
 function reviewScoped(r) {
-    if (TARGET_TYPES.includes(r.targetType))
-        return !!scopeAnswer('targetModerator', r.targetType, r.targetId, me())
+    if (TARGET_TYPES.includes(r.targetTypeCode))
+        return !!scopeAnswer(
+            'targetModerator',
+            r.targetTypeCode,
+            r.targetId,
+            me(),
+        )
     const held = heldMail(r)
-    if (held && held.targetType !== 'category')
+    if (held && held.targetTypeCode !== 'category')
         return !!scopeAnswer('heldReadable', held, me())
     return null
 }
@@ -1562,7 +1763,7 @@ const recordScopes = (siteId, actor = me()) => [
 ]
 /* Whether a record's posts may be sent to the classifier: never a confidential one's. */
 const classifiable = (rootCommEventId) =>
-    one(F + 'ForumTopic', { rootCommEventId })?.kind !== 'record' ||
+    one(F + 'ForumTopic', { rootCommEventId })?.kindCode !== 'record' ||
     !scopes().some((scope) => scope.confidential(rootCommEventId))
 /* The Owners of a confidential record, who are told of each of its posts whatever they watch. */
 const recordOwners = (rootCommEventId) =>
@@ -1621,7 +1822,7 @@ function recordTopic(t) {
     // A held first post is its author's and the record's moderators' until it is approved.
     if (
         state &&
-        state.visibility !== 'approved' &&
+        state.statusId !== 'FpsApproved' &&
         event.fromPartyId !== me() &&
         !a.canModerate
     )
@@ -1631,12 +1832,12 @@ function recordTopic(t) {
 /* Who decides a review item: for a post of a record its moderators by recordAccess (the Owners alone for a confidential
    one), never the category's or the site's staff by that alone; for anything else staff(). */
 function reviewRecord(r) {
-    if (r.targetType !== 'post') return null
+    if (r.targetTypeCode !== 'post') return null
     const st = one(F + 'ForumPostState', { communicationEventId: r.targetId })
     const t = st
         ? one(F + 'ForumTopic', { rootCommEventId: st.rootCommEventId })
         : null
-    return t?.kind === 'record' ? t : null
+    return t?.kindCode === 'record' ? t : null
 }
 function reviewStaff(siteId, r) {
     const scoped = reviewScoped(r)
@@ -1749,7 +1950,7 @@ function applyRules(siteId, contactListId, html) {
         out = { block: null, approve: false, flag: false, body: html }
     for (const r of Array.from(
         find(F + 'ForumRule', { siteId, enabled: 'Y' })
-            .orderBy('priority,ruleId')
+            .orderBy('priority,forumRuleId')
             .limit(200)
             .list(),
     )) {
@@ -1761,17 +1962,18 @@ function applyRules(siteId, contactListId, html) {
             // a rule stored before the linear matcher (SEC-PFS-90) may hold look-around or back references, which it does
             // not take: named here, and answered as invalid in the rule list (findRules), until its owner edits it
             ec.logger.error(
-                'Forum rule ' + r.ruleId + ' of site ' + siteId + ' is not a pattern the rule matcher takes (look-around ' +
+                'Forum rule ' + r.forumRuleId + ' of site ' + siteId + ' is not a pattern the rule matcher takes (look-around ' +
                     'and back references are not), so it is skipped: ' + String(e?.message || e).split('\n')[0],
             )
             continue
         }
-        if (!re.test(r.action === 'censor' ? plainText(out.body) : text))
+        const action = r.actionEnumId
+        if (!re.test(action === 'FraCensor' ? plainText(out.body) : text))
             continue
-        if (r.action === 'block') out.block = r
-        else if (r.action === 'approve') out.approve = true
-        else if (r.action === 'flag') out.flag = true
-        else if (r.action === 'censor') out.body = censor(out.body, re)
+        if (action === 'FraBlock') out.block = r
+        else if (action === 'FraApprove') out.approve = true
+        else if (action === 'FraFlag') out.flag = true
+        else if (action === 'FraCensor') out.body = censor(out.body, re)
     }
     return out
 }
@@ -1876,14 +2078,17 @@ function gate(g) {
     const memberState =
         limited || created ? memberStateFor(g.siteId, actor) : null
     const effects =
-        TRUST_EFFECTS[memberState?.trustLevel || trustLevel(g.siteId, actor)] ||
+        TRUST_EFFECTS[
+            wordOf('trustLevel', memberState?.trustLevelEnumId) ||
+                trustLevel(g.siteId, actor)
+        ] ||
         TRUST_EFFECTS.new
     if (limited) {
         // 3. The interval between posts, which the forum asks of its moderators too, and a topic's slow mode.
         if (
             (forumKind || !mod) &&
-            memberState.lastPostedAt &&
-            millis(now()) - millis(memberState.lastPostedAt) <
+            memberState.lastPostedDate &&
+            millis(now()) - millis(memberState.lastPostedDate) <
                 pol.postIntervalSeconds * 1000
         )
             return refuse(
@@ -2077,7 +2282,7 @@ function gateCommit(result, { pending } = {}) {
         return
     }
     update(m, {
-        lastPostedAt: now(),
+        lastPostedDate: now(),
         approvedContributions:
             Number(m.approvedContributions || 0) + (pending ? 0 : 1),
         dayKey: day,
@@ -2123,6 +2328,13 @@ function privateTopic(t) {
     F,
     S,
     E,
+    VOCABULARY,
+    idOf,
+    wordOf,
+    postVisibility,
+    isStaffPost,
+    categoryWords,
+    checkStatusMove,
     fieldMailbox,
     fieldAddressCount,
     nameShowsOtherAddress,
@@ -2189,6 +2401,9 @@ function privateTopic(t) {
     page,
     lockActor,
     receipt,
+    receiptRequest,
+    receiptAnswer,
+    keepReceipt,
     protectOwner,
     review,
     audit,

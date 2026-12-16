@@ -799,7 +799,7 @@ feature("the period close lists the runs awaiting their cost close and the produ
     }
 })
 
-// the cost review where the production policy asks for it (closeApproval Y; plans/Data-Model-Review.md M5, S3): a close needs
+// the cost review where the production policy asks for it (closeApproval Y; plans/archive/Data-Model-Review.md M5, S3): a close needs
 // the review requested at the run's revision, a return sends it back, and the close approves it, never by who asked for it
 // unless the policy lets supervisors approve their own. Last: its policy row stays in effect for the runs released after it.
 feature("with closeApproval Y the close needs a review and approves it, never by who asked for it", {

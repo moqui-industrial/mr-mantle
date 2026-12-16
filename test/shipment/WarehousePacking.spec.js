@@ -189,11 +189,12 @@ spec({
                 amountUomId: "OTH_ea",
                 ownerPartyId: org
             })
-            call("create#mantle.product.ProductDimension", {
+            call("create#mantle.product.ProductUomDimension", {
+                productUomDimensionId: productId + "_WT",
                 productId,
-                dimensionTypeId: "ShippingWeight",
+                uomDimensionTypeId: "ShippingWeight",
                 value: 0.5,
-                valueUomId: "WT_lb"
+                uomId: "WT_lb"
             })
         }
         receive("WPN_A", 20, "PICK1")

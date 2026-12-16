@@ -16,7 +16,7 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
     <view-entity entity-name="SmithyIssueTask" package="mantle.smithy">
         <description>An issue with what its lists filter and sort by: its task's name, status, resolution and visibility,
-            its topic's activity and count, and the visibility of its first post (a held one is its author's and the
+            its topic's activity and count, and the status of its first post (ForumPost: a held one is its author's and the
             moderators').</description>
         <member-entity entity-alias="I" entity-name="mantle.smithy.SmithyIssue"/>
         <member-entity entity-alias="W" entity-name="mantle.work.effort.WorkEffort" join-from-alias="I">
@@ -33,7 +33,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="W" name="rootWorkEffortId"/>
         <alias entity-alias="T" name="lastActivity"/>
         <alias entity-alias="T" name="visiblePostCount"/>
-        <alias entity-alias="P" name="rootVisibility" field="visibility"/>
+        <alias entity-alias="P" name="rootStatusId" field="statusId"/>
     </view-entity>
 
     <view-entity entity-name="SmithyReleaseTag" package="mantle.smithy">

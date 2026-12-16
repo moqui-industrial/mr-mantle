@@ -125,7 +125,7 @@ function cartOf(shop, token) {
     return row ? loaded(row) : null
 }
 function loaded(row) {
-    const fresh = one(A, {cartAccessId: row.cartAccessId})
+    const fresh = one(A, {storeCartAccessId: row.storeCartAccessId})
     const order = one("mantle.order.OrderHeader", {orderId: fresh.orderId})
     const part = find("mantle.order.OrderPart", {orderId: fresh.orderId}).orderBy("orderPartSeqId").list()[0]
     return {row: fresh, order, part}
@@ -138,7 +138,7 @@ const submittedCheckoutStatuses = ["ScoPaymentPending", "ScoPlacementPending"]
 const pendingCheckout = cart =>
     ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js").payments(cart.row.orderId)
         .some(row => !settledPaymentStatuses.includes(row.statusId)) ||
-    find("mantle.order.StoreCheckout", {cartAccessId: cart.row.cartAccessId})
+    find("mantle.order.StoreCheckout", {storeCartAccessId: cart.row.storeCartAccessId})
         .condition("statusId", "in", submittedCheckoutStatuses)
         .count() > 0
 function editable(cart) {
@@ -159,7 +159,7 @@ function checkRevision(cart, expected, required) {
 // A shopper action: the cart's activity, and its expiry moved on.
 function touch(cart) {
     lib.call("update#" + A, {
-        cartAccessId: cart.row.cartAccessId,
+        storeCartAccessId: cart.row.storeCartAccessId,
         lastActivityDate: ec.user.nowTimestamp,
         // a new visit: cart recovery's mark of the last one cleared (Commerce F133)
         recoveryHandledDate: null,
@@ -216,7 +216,7 @@ function createCart(shop) {
         expireDate: days(shop.customerPartyId ? limits.accountDays : limits.guestDays),
         createdDate: ec.user.nowTimestamp
     })
-    return {cart: loaded({cartAccessId: access.cartAccessId}), token}
+    return {cart: loaded({storeCartAccessId: access.storeCartAccessId}), token}
 }
 // A new capability for the cart (sign-in, sign-out): the old one reaches nothing. The new token, which the caller hands to
 // the session or drops.
@@ -224,7 +224,7 @@ function rotate(row, extra) {
     const token = newToken()
     lib.call(
         "update#" + A,
-        Object.assign({cartAccessId: row.cartAccessId, capabilityDigest: digest(token), rotatedDate: ec.user.nowTimestamp}, extra)
+        Object.assign({storeCartAccessId: row.storeCartAccessId, capabilityDigest: digest(token), rotatedDate: ec.user.nowTimestamp}, extra)
     )
     return token
 }
@@ -281,7 +281,7 @@ function replayOf(cart, operation, p, request) {
     const id = text(p.operationId)
     if (!id) return null
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(id)) refuse("Unprocessable", "VALUE_INVALID", "This request cannot be sent", "operationId")
-    const operationKey = "SC" + ec.resource.digestText(cart.row.cartAccessId + ":" + id, "sha256").slice(0, 38)
+    const operationKey = "SC" + ec.resource.digestText(cart.row.storeCartAccessId + ":" + id, "sha256").slice(0, 38)
     const requestHash = lib.hash(Object.assign({operation}, request))
     const old = one(OPERATION, {operationKey})
     if (old && (old.operationType !== "ShopCart" || old.requestHash !== requestHash))
@@ -421,7 +421,7 @@ function view(shop, cart) {
             })
     } catch (error) {
         ec.message.clearErrors()
-        ec.logger.warn("Shop cart " + cart.row.cartAccessId + " promotion limits not read: " + error.message)
+        ec.logger.warn("Shop cart " + cart.row.storeCartAccessId + " promotion limits not read: " + error.message)
     }
     const total = itemsTotal
         .add(discounts)
@@ -648,10 +648,10 @@ function merge(shop, from, into) {
         }
     }
     lib.call("update#" + A, {
-        cartAccessId: from.row.cartAccessId,
+        storeCartAccessId: from.row.storeCartAccessId,
         revokedDate: ec.user.nowTimestamp,
         revokeReasonEnumId: "ScrMerged",
-        mergedToCartAccessId: into.row.cartAccessId,
+        mergedToStoreCartAccessId: into.row.storeCartAccessId,
         capabilityDigest: digest(newToken())
     })
     lib.call("mantle.order.OrderServices.cancel#Order", {orderId: from.row.orderId})
@@ -671,7 +671,7 @@ function attachCart(p) {
     let target = null
     let merged = false
     let missing = []
-    if (session && !session.row.customerPartyId && own && own.row.cartAccessId !== session.row.cartAccessId) {
+    if (session && !session.row.customerPartyId && own && own.row.storeCartAccessId !== session.row.storeCartAccessId) {
         if (pendingCheckout(session) || pendingCheckout(own))
             return answer(shop, session, {
                 token: null,
@@ -689,7 +689,7 @@ function attachCart(p) {
             orderPartSeqId: session.part.orderPartSeqId,
             customerPartyId: shop.customerPartyId
         })
-        lib.call("update#" + A, {cartAccessId: session.row.cartAccessId, customerPartyId: shop.customerPartyId})
+        lib.call("update#" + A, {storeCartAccessId: session.row.storeCartAccessId, customerPartyId: shop.customerPartyId})
         // the account's promotions (and the guest's that no longer apply) as the customer changed
         lib.call("mantle.order.OrderServices.handle#OrderMajorChange", {
             orderId: session.part.orderId,

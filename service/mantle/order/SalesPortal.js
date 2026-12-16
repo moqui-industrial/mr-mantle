@@ -103,7 +103,7 @@ function refused(error) {
 // The organization the Sales app of a published site serves (the sales mount's target, an internal organization).
 function served(siteId) {
     const site = siteId && one("mantle.public.PublicSite", {siteId})
-    if (!site || site.state !== "published") unavailable()
+    if (!site || site.statusId !== "PsiPublished") unavailable()
     const mount = apps().mount(siteId, "sales")
     if (!mount?.targetId || !one("mantle.party.PartyRole", {partyId: mount.targetId, roleTypeId: "OrgInternal"})) unavailable()
     return mount.targetId
@@ -144,7 +144,7 @@ function quoteFor(p, organizationPartyId, scope) {
               )
             : issueList[0]
     if (!issue) unavailable()
-    const response = issues.responseOf(issue.issueId)
+    const response = issues.responseOf(issue.salesQuoteIssueId)
     if (checked.via === "token" && !response && !issues.stands(issue, order)) unavailable()
     // P13 review: an unanswered quote whose revision moved past its latest issue (revised, or proposed again and not yet sent) shows
     // nothing to a signed-in contact either: its lines and totals are the seller's unissued work, not an offer
@@ -183,7 +183,7 @@ function responseView(q) {
     const result = issues.resultOf(response, one(ORDER, {orderId: q.order.orderId}))
     const accepted = response.responseTypeEnumId === "SqrAccept"
     return {
-        responseId: response.responseId,
+        responseId: response.salesQuoteResponseId,
         accepted,
         responseText: accepted ? L("Accepted") : L("Declined"),
         respondedText: dateText(response.respondedDate),
@@ -288,7 +288,7 @@ function findCustomerQuotes(p) {
         const order = one(ORDER, {orderId: issue.orderId})
         const part = order ? salesPart(order.orderId, organizationPartyId, issue.customerPartyId) : null
         if (!part || order.orderPurposeEnumId !== "OrpSalesQuote") continue
-        const q = {order, part, issue, response: issues.responseOf(issue.issueId)}
+        const q = {order, part, issue, response: issues.responseOf(issue.salesQuoteIssueId)}
         // P13 review: a quote revised past its latest issue and not yet sent again is not listed (its total is unissued work)
         if (!q.response && !issuedAsIs(issue, order)) continue
         const state = stateOf(q)
@@ -345,7 +345,7 @@ function respondCustomerQuote(p) {
     // P13 review: the offer's checks (revision, terms, the threshold against the total) read the order under its lock, as
     // respondTo's do, so a change committed between the read and the lock is seen (design §10: eligibility revalidated under lock)
     const order = find(ORDER, {orderId: found.order.orderId}).forUpdate(true).one()
-    const q = Object.assign({}, found, {order, response: issues.responseOf(found.issue.issueId)})
+    const q = Object.assign({}, found, {order, response: issues.responseOf(found.issue.salesQuoteIssueId)})
     // a repeat of an answered quote's request answers its receipt before the offer's checks (design §10 QuoteResponse)
     if (!q.response) {
         if (action === "accept") {
@@ -376,7 +376,7 @@ function respondCustomerQuote(p) {
             operationType: "SalesQuotePortalRespond",
             operationKey: key,
             identity: q.checked.via === "token" ? "capability:" + q.checked.capabilityId : "party:" + ownParty,
-            issueId: q.issue.issueId,
+            issueId: q.issue.salesQuoteIssueId,
             contactPartyId: ownParty,
             capabilityId: q.checked.via === "token" ? q.checked.capabilityId : null,
             acceptorName: action === "accept" ? String(p.acceptorName || "").slice(0, 120) : null,
@@ -385,7 +385,7 @@ function respondCustomerQuote(p) {
     )
     const answered = Object.assign({}, q, {
         order: one(ORDER, {orderId: q.order.orderId}),
-        response: issues.responseOf(q.issue.issueId)
+        response: issues.responseOf(q.issue.salesQuoteIssueId)
     })
     const view = responseView(answered)
     return {
@@ -639,7 +639,7 @@ const contentFileName = location => String(location || "").substring(String(loca
 function acceptedQuoteOf(order) {
     if (order.orderPurposeEnumId !== "OrpSalesQuote") return null
     for (const issue of issues.issuesOf(order.orderId)) {
-        const response = issues.responseOf(issue.issueId)
+        const response = issues.responseOf(issue.salesQuoteIssueId)
         if (response?.responseTypeEnumId === "SqrAccept")
             return {
                 orderId: order.orderId,

@@ -8,8 +8,8 @@ const fields = invoice => ({
 })
 // Children of the invoice as both sides see it, and those one book keeps to itself with the side that has them by default:
 // a hold is on a payable, a message is the issuer's unless the row names the other organization
-const SHARED = ["InvoiceItem", "InvoiceParty", "InvoiceDueSchedule", "InvoiceTerm", "InvoiceContactMech", "InvoiceItemDetail", "InvoiceItemAssoc"]
-const KEPT = ["InvoiceHold", "InvoiceEmailMessage", "InvoiceSystemMessage"]
+const SHARED = ["InvoiceItem", "InvoiceParty", "InvoiceDueSchedule", "InvoiceContactMech", "InvoiceItemDetail", "InvoiceItemAssoc"]
+const KEPT = ["InvoiceHold", "InvoiceEmailMessage"]
 const moved = (invoice, original) =>
     original && ["fromPartyId", "toPartyId", "overrideOrgPartyId"].some(key => invoice[key] !== original[key])
 function copy(row, original) {
@@ -40,11 +40,32 @@ function book(row, original, preferred) {
 // Runs once the invoice's books are made again for its corrected parties
 function refreshBooks(invoice, original) {
     if (!moved(invoice, original)) return
+    matchesFollow(invoice.invoiceId)
     for (const child of KEPT)
         for (const row of find("mantle.account.invoice." + child, {invoiceId: invoice.invoiceId}).useCache(false).list()) {
             row.set("organizationPartyId", null)
             if (child === "InvoiceHold") row.set("direction", null)
             row.update()
         }
+}
+// A bill's matches follow it to its payable book now (Accounting.md 3.4, InvoiceMatch): an ended one moves with its lines; an
+// applied one, whose lines bill another buyer's order lines and receipts, is refused (MATCH_APPLIED) until it is unapplied.
+function matchesFollow(invoiceId) {
+    const payable = Array.from(
+        find("mantle.account.invoice.InvoiceOrganization", {invoiceId, direction: "payable"}).useCache(false).list()
+    )
+    const matches = Array.from(find("mantle.account.invoice.InvoiceMatch", {invoiceId}).useCache(false).forUpdate(true).list())
+    // a bill with no payable book now, or with two, has no book its matches can follow: the move is refused
+    if (matches.length && payable.length !== 1)
+        denied("MATCH_ORGANIZATION_UNKNOWN", "Bill " + invoiceId + " has matches and no one buyer's book for them to follow")
+    const organizationPartyId = payable.length === 1 ? payable[0].organizationPartyId : null
+    for (const match of matches) {
+        if ((match.organizationPartyId || null) === organizationPartyId) continue
+        if (match.statusId === "ImApplied")
+            denied("MATCH_APPLIED", "Unapply the match of bill " + invoiceId + " before the bill moves to another buyer")
+        match.set("organizationPartyId", organizationPartyId)
+        match.update()
+        find("mantle.account.invoice.InvoiceMatchLine", {invoiceMatchId: match.invoiceMatchId}).updateAll({organizationPartyId})
+    }
 }
 ;({copy, refresh, book, refreshBooks})

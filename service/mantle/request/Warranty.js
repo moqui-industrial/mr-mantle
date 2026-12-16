@@ -8,7 +8,7 @@
 // only goodwill covers it. A decision is a WarrantyDecision at the claim's revision, the agent's assessment. A goodwill decision,
 // and a covered or partial decision against a lookup that found the coverage ended (a rejection override, with a manual coverage
 // end and its reason), is an exception (isException Y): it takes effect only while its approval holds (the one approval model,
-// plans/Data-Model-Review.md M5, §12 #36: kind RqkWarrantyException on the claim, bound to the claim's revision and that decision),
+// plans/archive/Data-Model-Review.md M5, §12 #36: kind RqkWarrantyException on the claim, bound to the claim's revision and that decision),
 // decided by another holder of WARRANTY_APPROVE (decide#WarrantyException); the assessor approves their own only where the
 // organization's ServicePolicy warrantyExceptionSelfApproval is Y (or a rule of the kind allows it), recorded as a self-approval.
 // A repair is one AssetMaintenance on the sold serial's Asset (EquipmentServices

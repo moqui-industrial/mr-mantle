@@ -11,7 +11,7 @@ const one = (n, p) => find(n, p).one()
 const rows = (n, p) => Array.from(find(n, p).list())
 const map = r => (r.getMap ? r.getMap() : Object.assign({}, r))
 const ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v)))
-const {active, rowInEffect} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {active, rowInEffect, endRow} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const call = (n, p) => {
     const out =
         ec.service
@@ -349,7 +349,7 @@ function replace(p) {
         sourceOrderItemSeqId: null
     })
     validate(next, [old.productPriceId])
-    call("update#" + E, {productPriceId: old.productPriceId, thruDate: new Date(at).toISOString(), changeReason: p.changeReason})
+    endRow(E, {productPriceId: old.productPriceId}, new Date(at).toISOString(), p.changeReason)
     const out = call("create#" + E, pick(next, writeFields))
     return {productPriceId: out.productPriceId, previousProductPriceId: old.productPriceId}
 }
@@ -368,7 +368,7 @@ function expire(p) {
     )
         throw new Error("Choose an end now or later within the price interval")
     if (!String(p.changeReason || "").trim()) throw new Error("Give a reason for ending the price")
-    call("update#" + E, {productPriceId: old.productPriceId, thruDate: new Date(at).toISOString(), changeReason: p.changeReason})
+    endRow(E, {productPriceId: old.productPriceId}, new Date(at).toISOString(), p.changeReason)
     return {productPriceId: old.productPriceId}
 }
 function findPrices(p) {

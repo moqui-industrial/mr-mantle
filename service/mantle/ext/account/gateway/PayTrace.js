@@ -196,7 +196,7 @@ function keepToken(gw, token, expiresAt) {
                 accessTokenKey: tokenId(gw),
                 systemMessageRemoteId: gw.remote.systemMessageRemoteId,
                 accessToken: token,
-                expiresAt
+                expireDate: new Date(expiresAt)
             })
             .requireNewTransaction(true)
             .disableAuthz()
@@ -241,7 +241,7 @@ function accessToken(gw, fresh) {
         dropToken(gw)
     } else {
         const kept = heldToken(gw)
-        if (kept?.accessToken && Number(kept.expiresAt) - TOKEN_MARGIN_SECONDS * 1000 > now) return {token: kept.accessToken}
+        if (kept?.accessToken && Number(kept.expireDate) - TOKEN_MARGIN_SECONDS * 1000 > now) return {token: kept.accessToken}
     }
     const form =
         "grant_type=client_credentials&client_id=" + encode(gw.remote.username) + "&client_secret=" + encode(gw.remote.password)

@@ -266,7 +266,7 @@ spec({
                 emailAccountId: prefix + "_MAIL",
                 ruleName: "Requests for quote",
                 sequenceNum: 5,
-                enabled: "N"
+                disabled: "Y"
             })
             make("moqui.basic.email.EmailRuleAction", {
                 emailRuleId: prefix + "_RULE",
@@ -503,7 +503,7 @@ feature("a declined request tells its requester only at the address the preview 
             notify: "Y",
             toAddress: "buyer@acme.example"
         })
-        system(() => call("update#moqui.basic.email.EmailRule", {emailRuleId: prefix + "_RULE", enabled: "Y"}))
+        system(() => call("update#moqui.basic.email.EmailRule", {emailRuleId: prefix + "_RULE", disabled: null}))
         const preview = as(users.rep, "preview#QuoteRequestDecline", {requestId})
         const changed = as(users.rep, "decline#QuoteRequest", {
             requestId,
@@ -754,7 +754,7 @@ feature("an organization that turns it on acknowledges a mailed request once, to
             automaticDeliveries: ackOf(automatic.requestId),
             strangerDeliveries: ackOf(stranger.requestId),
             built: JSON.parse(JSON.stringify(built)),
-            attempted: rowsOf(D, {deliveryId: first.acknowledgementDeliveryId || "-"})[0]?.stateEnumId || attempted.refused,
+            attempted: rowsOf(D, {messageDeliveryId: first.acknowledgementDeliveryId || "-"})[0]?.stateEnumId || attempted.refused,
             mails
         }
     },
@@ -768,7 +768,7 @@ feature("an organization that turns it on acknowledges a mailed request once, to
         r.again.alreadyApplied == true
         // one delivery of the intake's organization, transactional, to the address the mail came from
         r.deliveries.length == 1
-        r.first.acknowledgementDeliveryId == r.deliveries[0].deliveryId
+        r.first.acknowledgementDeliveryId == r.deliveries[0].messageDeliveryId
         r.deliveries[0].toAddress == "buyer@acme.example"
         r.deliveries[0].recipientPartyId == ids.contact
         r.deliveries[0].organizationPartyId == orgA

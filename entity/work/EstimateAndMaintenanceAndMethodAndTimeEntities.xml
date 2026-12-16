@@ -17,6 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.work.estimate -->
     <!-- ========================================================= -->
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group C) with its view ProductionEstimateSummary and data document: nothing writes a row. Keep the Java table in the source snapshot.
     <entity entity-name="ProductionEstimate" package="mantle.work.estimate" cache="never">
         <field name="productionEstimateId" type="id" is-pk="true"/>
         <field name="estimateName" type="text-medium"/>
@@ -35,51 +36,25 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PRODEST_PDDFRD"><index-field name="productId"/><index-field name="destinationFacilityId"/>
             <index-field name="readyDate"/></index>
     </entity>
+    -->
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group B): named nowhere but here. Keep the Java table in the source snapshot.
     <entity entity-name="ProductionEstimateWorkEff" package="mantle.work.estimate" cache="never">
         <field name="productionEstimateId" type="id" is-pk="true"/>
         <field name="workEffortId" type="id" is-pk="true"/>
         <relationship type="one" related="mantle.work.estimate.ProductionEstimate"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort"/>
     </entity>
+    -->
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group B): named nowhere but here. Keep the Java table in the source snapshot.
     <entity entity-name="ProductionEstimateAsset" package="mantle.work.estimate" cache="never">
         <field name="productionEstimateId" type="id" is-pk="true"/>
         <field name="assetId" type="id" is-pk="true"/>
         <relationship type="one" related="mantle.work.estimate.ProductionEstimate"/>
         <relationship type="one" related="mantle.product.asset.Asset"/>
     </entity>
-    <entity entity-name="ProductionEstimateParty" package="mantle.work.estimate" cache="never">
-        <field name="productionEstimateId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="roleTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
-        <field name="receiveNotifications" type="text-indicator"/>
-        <relationship type="one" related="mantle.work.estimate.ProductionEstimate" short-alias="estimate"/>
-        <relationship type="one" related="mantle.party.Party" short-alias="party"/>
-        <relationship type="one" related="mantle.party.RoleType" short-alias="role"/>
-        <relationship type="one-nofk" related="mantle.party.Person" short-alias="person"/>
-        <relationship type="one-nofk" related="mantle.party.Organization" short-alias="organization"/>
-        <seed-data>
-            <moqui.basic.Enumeration description="ProductionEstimate" enumId="RgpProductionEstimate" enumTypeId="RoleGroup"/>
-            <mantle.party.RoleGroupMember roleGroupEnumId="RgpProductionEstimate" roleTypeId="Assignee"/>
-            <mantle.party.RoleGroupMember roleGroupEnumId="RgpProductionEstimate" roleTypeId="Manager"/>
-            <mantle.party.RoleGroupMember roleGroupEnumId="RgpProductionEstimate" roleTypeId="Reporter"/>
-            <mantle.party.RoleGroupMember roleGroupEnumId="RgpProductionEstimate" roleTypeId="Analyst"/>
-        </seed-data>
-    </entity>
-    <entity entity-name="ProductionEstimateBudgetAllocation" package="mantle.work.estimate" cache="never">
-        <field name="productionEstimateId" type="id" is-pk="true"/>
-        <field name="budgetId" type="id" is-pk="true"/>
-        <field name="budgetItemSeqId" type="id" is-pk="true"/>
-        <field name="amount" type="currency-amount"/>
-        <relationship type="one" related="mantle.other.budget.BudgetItem">
-            <key-map field-name="budgetId"/>
-            <key-map field-name="budgetItemSeqId"/>
-        </relationship>
-        <relationship type="one" related="mantle.work.estimate.ProductionEstimate"/>
-    </entity>
+    -->
 
 <!-- Maintenance work orders (IronStone Maintenance design §3 "Record shape", §9 Settings, MT-02; impl-maintenance P3). A work
     order is a root WorkEffort (a WetTask of purpose WepMaintenance with no project) and its MaintenanceWorkOrder row, keyed by the
@@ -151,7 +126,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" title="Project" related="mantle.work.effort.WorkEffort" short-alias="project">
             <key-map field-name="projectWorkEffortId" related="workEffortId"/></relationship>
         <index name="MNT_WO_ASSET_MNT"><index-field name="assetMaintenanceId"/></index>
-        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/Data-Model-Review.md, fault T4) -->
+        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/archive/Data-Model-Review.md, fault T4) -->
         <index name="MNT_WO_OPKEY_UQ" unique="true"><index-field name="operationKey"/></index>
         <index name="MNT_WO_ASSET"><index-field name="assetId"/></index>
         <index name="MNT_WO_PROCEDURE"><index-field name="procedureWorkEffortId"/></index>
@@ -247,7 +222,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="MNT_SCH_ORG"><index-field name="organizationPartyId"/></index>
         <index name="MNT_SCH_ASSET"><index-field name="assetId"/></index>
         <index name="MNT_SCH_FACILITY"><index-field name="facilityId"/></index>
-        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/Data-Model-Review.md, fault T4) -->
+        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/archive/Data-Model-Review.md, fault T4) -->
         <index name="MNT_SCH_OPKEY_UQ" unique="true"><index-field name="operationKey"/></index>
         <seed-data>
             <moqui.basic.StatusType statusTypeId="MaintenanceSchedule" description="Maintenance Plan Status"/>
@@ -396,7 +371,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="MaintenanceLookupApplicability" package="mantle.work.maintenance" cache="never">
         <description>Where a maintenance lookup value applies, from fromDate to thruDate: equipment of an asset class (classEnumId,
             AssetClass) or of a model (productId), one of the two. A value with no row in effect applies everywhere.</description>
-        <field name="applicabilityId" type="id" is-pk="true"/>
+        <field name="maintenanceLookupApplicabilityId" type="id" is-pk="true"/>
         <field name="enumId" type="id"/>
         <field name="classEnumId" type="id"/>
         <field name="productId" type="id"/>
@@ -445,7 +420,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="MethodReleaseDecision" package="mantle.work.method" create-only="true">
         <description>A method's release, what took effect, not a method version: audit references identify the values approved;
             stamped line facts are its children. Its approval is the one approval model's (mantle.approval, kind WakRoutingRelease
-            on a routing, WakBomRelease on a BOM; plans/Data-Model-Review.md M5, R35), which it names: who approved it and when are
+            on a routing, WakBomRelease on a BOM; plans/archive/Data-Model-Review.md M5, R35), which it names: who approved it and when are
             that approval's decision.</description>
         <field name="methodReleaseDecisionId" type="id" is-pk="true"/>
         <field name="methodEntityName" type="text-medium" enable-audit-log="true"/>
@@ -619,6 +594,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group C): nothing writes a row. Keep the Java table in the source snapshot.
     <entity entity-name="TimesheetParty" package="mantle.work.time" cache="never">
         <field name="timesheetId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true"/>
@@ -627,4 +603,5 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
     </entity>
+    -->
 </entities>

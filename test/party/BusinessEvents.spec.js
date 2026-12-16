@@ -48,7 +48,7 @@ feature("a published price list is one marker of its organization, made from the
             ["BEV_SHARED", "published", null]
         ])
             call("create#mantle.product.ProductPriceList", {
-                priceListId,
+                productPriceListId: priceListId,
                 listName: "Spring list " + priceListId,
                 state,
                 organizationPartyId,
@@ -79,7 +79,7 @@ feature("a published price list is one marker of its organization, made from the
             thruDate: "2026-03-31"
         })
         call("create#mantle.ledger.transaction.AccountingCloseRun", {
-            closeRunId: "BEV_RUN",
+            accountingCloseRunId: "BEV_RUN",
             organizationPartyId: "BEV_ORG",
             timePeriodId: "BEV_PERIOD",
             statusId: "CrnClosed",

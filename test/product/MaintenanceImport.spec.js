@@ -293,7 +293,7 @@ feature("a row that fails at apply does not stop the next; equipment whose sourc
         keyed("MILL2-" + run).length == 0
     }
 })
-// K2 (plans/Data-Model-Review.md 12 #1): an asset's identifiers have ids of their own, so a second tag of one type is another
+// K2 (plans/archive/Data-Model-Review.md 12 #1): an asset's identifiers have ids of their own, so a second tag of one type is another
 // row, and the import still reads the one source key it wrote
 feature("an asset holds two identifiers of one type", {
     when() {

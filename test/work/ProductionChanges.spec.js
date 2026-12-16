@@ -291,7 +291,7 @@ spec({
             changeReason: "Spec substitutes without approval"
         })
         if (free.error) throw new Error("Policy failed: " + free.error)
-        // a plant whose supervisors approve their own (plans/Data-Model-Review.md S3)
+        // a plant whose supervisors approve their own (plans/archive/Data-Model-Review.md S3)
         const self = run("pch_admin", P + "store#ProductionPolicy", {
             organizationPartyId: org,
             facilityId: selfPlant,
@@ -453,7 +453,7 @@ feature("an approved substitute is issued, the original's demand drops, and an a
 })
 
 // a supervisor's own substitute waits for another supervisor: the policy's allowSelfApproval is N by default
-// (plans/Data-Model-Review.md, fault S3)
+// (plans/archive/Data-Model-Review.md, fault S3)
 feature("a supervisor's own substitute waits for another supervisor, and a refused one leaves the line as it was", {
     when() {
         const workEffortId = released(5)
@@ -682,7 +682,7 @@ feature(
             x.issuanceAfter.productionMaterialLineId === x.rm1After.productionRunLineId
             n(x.issuanceAfter.quantity) === 5
             n(x.rm2After.stockQuantity) === 15
-            x.rm2After.bomItemId !== x.rm2Before.bomItemId
+            x.rm2After.productBomItemId !== x.rm2Before.productBomItemId
             x.rm2After.operationWorkEffortId === x.assemble.workEffortId
             x.rm2Demand === 15
             x.rm1Demand === 5
@@ -704,7 +704,7 @@ feature("strict release refuses an amendment and a substitute of a released run"
         tick()
         as("pch_method", () => {
             call(B + "store#BomItem", {
-                bomItemId: lineOf(workEffortId, "PCH_RM2").bomItemId,
+                bomItemId: lineOf(workEffortId, "PCH_RM2").productBomItemId,
                 quantity: 4,
                 changeReason: "Spec strict change"
             })
@@ -1068,7 +1068,7 @@ feature("a clone is a new draft through create#ProductionOrder with no postings"
     }
 })
 
-// an amendment's two reviews by one person (plans/Data-Model-Review.md M5, S3): a holder of both who did not ask gives both in
+// an amendment's two reviews by one person (plans/archive/Data-Model-Review.md M5, S3): a holder of both who did not ask gives both in
 // one call; the requester holding both does not decide it, unless the plant's policy lets supervisors approve their own, and
 // then asking applies it at once, recorded as self-approved
 feature("one who holds both reviews gives both in one call, but never of their own amendment unless the policy allows it", {
@@ -1078,7 +1078,7 @@ feature("one who holds both reviews gives both in one call, but never of their o
         tick()
         as("pch_method", () => {
             call(B + "store#BomItem", {
-                bomItemId: lineOf(plain, "PCH_RM2").bomItemId,
+                bomItemId: lineOf(plain, "PCH_RM2").productBomItemId,
                 quantity: 6,
                 changeReason: "Spec both change"
             })

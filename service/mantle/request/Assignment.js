@@ -21,6 +21,7 @@ const {find, one, rows, call, denied, access, ms} = lib
 
 const RULE = "mantle.request.support.ServiceAssignmentRule",
     CONDITION = "mantle.request.support.ServiceAssignmentCondition",
+    RULE_PARTY = "mantle.request.support.ServiceAssignmentRuleParty",
     CURSOR = "mantle.request.support.ServiceAssignmentCursor",
     PARTICIPATION = "mantle.request.support.ServiceTeamParticipation",
     PROFILE = "mantle.request.support.CaseProfile",
@@ -186,7 +187,7 @@ const rulesOf = (organizationPartyId, requestCategoryId, date = now()) =>
         .currentRows(RULE, {organizationPartyId, requestCategoryId}, date)
         .sort((a, b) => (a.sequenceNum ?? 99) - (b.sequenceNum ?? 99) || Number(ms(a.fromDate)) - Number(ms(b.fromDate)))
 const conditionsOf = assignmentRuleId =>
-    rows(CONDITION, {assignmentRuleId}).sort((a, b) => String(a.conditionSeqId).localeCompare(String(b.conditionSeqId)))
+    rows(CONDITION, {assignmentRuleId}).sort((a, b) => String(a.assignmentConditionSeqId).localeCompare(String(b.assignmentConditionSeqId)))
 // The band of a priority (CasePriorityBand: enumCode its first priority, optionValue its last).
 function bandOf(priority) {
     if (priority == null || priority === "") return null
@@ -266,12 +267,16 @@ function conditionText(condition, organizationPartyId) {
     return enumText(condition.fieldEnumId) + " " + enumText(condition.operatorEnumId) + " " + (value || "")
 }
 
+// The members a rule names (ServiceAssignmentRuleParty rows, D2), in order; none: every member of the team.
+const eligibleOf = rule =>
+    Array.from(find(RULE_PARTY, {assignmentRuleId: rule.assignmentRuleId}).orderBy("sequenceNum").list()).map(row => row.partyId)
+
 // ===== the evaluator =====
 // The agents a rule may give the case to, each with whether it is eligible now and why not.
 function candidatesOf(rule, queue, ctx) {
     const teamPartyId = rule.eligibleTeamPartyId || queue?.responsibleTeamPartyId || null
     if (!teamPartyId) return {teamPartyId: null, candidates: []}
-    const only = listOf(rule.eligiblePartyIds)
+    const only = eligibleOf(rule)
     const atMs = Number(ms(now()))
     // the team's agents (its managers only when the rule names them)
     const members = cases()
@@ -422,16 +427,16 @@ const reasonTexts = {
     AT_MAX_LOAD: "At their most open cases",
     OUTSIDE_HOURS: "Outside their working hours"
 }
-const rootOf = rule => rule.rootRuleId || rule.assignmentRuleId
+const rootOf = rule => rule.rootAssignmentRuleId || rule.assignmentRuleId
 const cursorOf = (rule, lock = false) => {
-    const query = find(CURSOR, {rootRuleId: rootOf(rule)})
+    const query = find(CURSOR, {rootAssignmentRuleId: rootOf(rule)})
     return (lock ? query.forUpdate(true) : query).one()
 }
 // The rule's cursor, locked for the assignment (made when missing: a rule loaded as data).
 function lockedCursor(rule) {
     let cursor = cursorOf(rule, true)
     if (!cursor) {
-        call("create#" + CURSOR, {rootRuleId: rootOf(rule), assignedCount: 0})
+        call("create#" + CURSOR, {rootAssignmentRuleId: rootOf(rule), assignedCount: 0})
         cursor = cursorOf(rule, true)
     }
     return cursor
@@ -529,6 +534,23 @@ function notifyUnassigned(theCase, facts, result) {
     }
 }
 
+// The parties a change of a case writes the periods of, to lock before the case as a party merge locks them (the party first,
+// then the request): its current assignee, whose period ends, and with a move into another queue (requestCategoryId) the agent
+// that queue's rules would pick now. Locked in that order, a move whose rules choose the assignee cannot deadlock with a merge
+// of either party. Reads only; an evaluation that fails names none.
+function partiesToLock(p) {
+    if (!p.requestId || !one(PROFILE, {requestId: p.requestId})) return []
+    const facts = factsOf(p.requestId)
+    const ids = [facts.assigneePartyId]
+    if (p.requestCategoryId && p.requestCategoryId !== facts.requestCategoryId)
+        try {
+            ids.push(evaluate(Object.assign({}, facts, {requestCategoryId: p.requestCategoryId})).assigneePartyId)
+        } catch (error) {
+            ec.logger.warn("Case " + p.requestId + ": the assignee of queue " + p.requestCategoryId + " to lock first: " + error.message)
+        }
+    return ids.filter(Boolean)
+}
+
 // ===== preview#Assignment =====
 // What the rules would do for a case (requestId) or for the facts given, without writing: each rule and whether its conditions
 // hold, the winning rule's agents with why each is or is not eligible now, and the agent it would pick. With assignmentRuleId,
@@ -608,7 +630,7 @@ function conditionsAfter(p, existing, organizationPartyId) {
     const list = existing ? conditionsOf(existing.assignmentRuleId).map(row => lib.map(row)) : []
     const action = text(p.conditionAction)
     if (!action) return list.map(row => checkCondition(row, organizationPartyId))
-    const index = list.findIndex(row => row.conditionSeqId === p.conditionSeqId)
+    const index = list.findIndex(row => row.assignmentConditionSeqId === p.conditionSeqId)
     if (action === "remove") {
         if (index < 0) denied("CONDITION_UNKNOWN", "The rule has no condition " + (p.conditionSeqId || ""))
         list.splice(index, 1)
@@ -652,7 +674,10 @@ function saveRule(p) {
     if (eligibleTeamPartyId) cases().requireTeam(eligibleTeamPartyId, organizationPartyId)
     const teamPartyId = eligibleTeamPartyId || queue.queue.responsibleTeamPartyId || null
     if (distributionEnumId !== "AdManual" && !teamPartyId) denied("TEAM_REQUIRED", "The rule needs a team: the queue has none")
-    const eligible = listOf(pickField("eligiblePartyIds"))
+    // the members named: the list given, else the row's (copied onto a new row as its conditions are)
+    const eligible = Array.from(
+        new Set(listOf(p.eligiblePartyIds != null ? p.eligiblePartyIds : existing ? eligibleOf(existing) : null))
+    )
     for (const partyId of eligible)
         if (!teamPartyId || !cases().isTeamMember(partyId, teamPartyId))
             denied("MEMBER_UNAVAILABLE", partyName(partyId) + " is not a member of the rule's team")
@@ -670,7 +695,6 @@ function saveRule(p) {
         sequenceNum: blank(sequenceRaw) ? 10 : Number(sequenceRaw),
         distributionEnumId,
         eligibleTeamPartyId,
-        eligiblePartyIds: eligible.join(",") || null,
         respectSchedule: yn(pickField("respectSchedule"), "Y"),
         maxOpenCases,
         fallbackPartyId,
@@ -683,33 +707,35 @@ function saveRule(p) {
         assignmentRuleId = existing.assignmentRuleId
         call("update#" + RULE, Object.assign({assignmentRuleId, fromDate}, fields))
         for (const row of rows(CONDITION, {assignmentRuleId})) row.delete()
+        for (const row of rows(RULE_PARTY, {assignmentRuleId})) row.delete()
     } else {
         assignmentRuleId = call(
             "create#" + RULE,
             Object.assign(
-                {organizationPartyId, previousRuleId: existing?.assignmentRuleId || null, fromDate, thruDate: null},
+                {organizationPartyId, previousAssignmentRuleId: existing?.assignmentRuleId || null, fromDate, thruDate: null},
                 fields
             )
         ).assignmentRuleId
-        call("update#" + RULE, {assignmentRuleId, rootRuleId: existing ? rootOf(existing) : assignmentRuleId})
+        call("update#" + RULE, {assignmentRuleId, rootAssignmentRuleId: existing ? rootOf(existing) : assignmentRuleId})
     }
     conditions.forEach((row, index) =>
         call("create#" + CONDITION, {
             assignmentRuleId,
-            conditionSeqId: String(index + 1).padStart(2, "0"),
+            assignmentConditionSeqId: String(index + 1).padStart(2, "0"),
             fieldEnumId: row.fieldEnumId,
             operatorEnumId: row.operatorEnumId,
             conditionValue: row.conditionValue
         })
     )
-    const replaces = editDraft ? existing.previousRuleId : existing?.assignmentRuleId
+    eligible.forEach((partyId, index) => call("create#" + RULE_PARTY, {assignmentRuleId, partyId, sequenceNum: index + 1}))
+    const replaces = editDraft ? existing.previousAssignmentRuleId : existing?.assignmentRuleId
     if (!draft && replaces) {
         const replaced = one(RULE, {assignmentRuleId: replaces})
         if (replaced?.fromDate && (!replaced.thruDate || Number(ms(replaced.thruDate)) > Number(ms(fromDate))))
             endRule(replaced, fromDate)
     }
     const root = one(RULE, {assignmentRuleId})
-    if (!one(CURSOR, {rootRuleId: rootOf(root)})) call("create#" + CURSOR, {rootRuleId: rootOf(root), assignedCount: 0})
+    if (!one(CURSOR, {rootAssignmentRuleId: rootOf(root)})) call("create#" + CURSOR, {rootAssignmentRuleId: rootOf(root), assignedCount: 0})
     return {assignmentRuleId}
 }
 
@@ -734,7 +760,7 @@ function saveParticipation(p, teamPartyId, organizationPartyId) {
     }
     const participationId = cases().startRow(
         PARTICIPATION,
-        "participationId",
+        "serviceTeamParticipationId",
         {teamPartyId, partyId: p.partyId},
         {
             assignmentEligible: yn(value("assignmentEligible", "Y"), "Y"),
@@ -755,6 +781,7 @@ function endParticipation(teamPartyId, partyId, at) {
 
 const operations = {
     assign: assignCase,
+    partiesToLock,
     preview,
     save: saveRule,
     syncTeamGroup: p => syncTeamGroup(p.teamPartyId)
@@ -768,6 +795,7 @@ const operations = {
     participationOf,
     rulesOf,
     conditionsOf,
+    eligibleOf,
     conditionText,
     operatorsOf,
     enumTypeOf,

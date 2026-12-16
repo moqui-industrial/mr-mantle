@@ -295,6 +295,49 @@ feature(
     }
 )
 
+feature("two first hires at once under one key wait on the employer: one employment, the second answered with the first's hire", {
+    when() {
+        const partyId = person("PARALLEL", "Pia")
+        const terms = {
+            organizationPartyId: orgA,
+            fromDate: since,
+            partyId,
+            workEmail: emailOf(partyId),
+            departmentPartyId: state.stores,
+            operationKey: "HIRE-PARALLEL"
+        }
+        const answers = parallel(
+            2,
+            (i, a) => {
+                login(a.username)
+                ec.artifactExecution.disableAuthz()
+                ec.message.pushErrors()
+                try {
+                    const out = ec.service.sync().name(a.service).parameters(a.terms).call() || {}
+                    return {
+                        error: ec.message.hasError() ? ec.message.getErrorsString() : "",
+                        partyRelationshipId: out.partyRelationshipId,
+                        repeated: out.repeated
+                    }
+                } catch (error) {
+                    return {error: String(error.message || error)}
+                } finally {
+                    ec.message.clearErrors()
+                    ec.message.popErrors()
+                }
+            },
+            {username: state.hr, service: P + "hire#Employee", terms}
+        )
+        return {answers, employments: employments(partyId, orgA).length}
+    },
+    then({answers, employments}) {
+        answers.map(out => out.error).join() == ","
+        new Set(answers.map(out => out.partyRelationshipId)).size == 1
+        answers.map(out => out.repeated).sort().join() == "false,true"
+        employments == 1
+    }
+})
+
 feature(
     "a person employed by another employer is found, not made again; a new person someone matches needs confirming; an orphan relationship is completed and a rehire keeps the old employment",
     {
@@ -471,6 +514,18 @@ feature(
             const asked = change(employment, transfer)
             out.asked = [asked.error, asked.statusId, asked.applied]
             out.retry = change(employment, transfer).employmentChangeId === asked.employmentChangeId
+            // M6: the change's key is a scoped receipt naming the change; the same key and employment with other terms answers
+            // the first change (the API's replay is by key), never a second change
+            out.receipt = Array.from(
+                ec.entity
+                    .find("moqui.service.OperationReceipt")
+                    .condition({operationType: "EmploymentChangeApply", callerKey: "TRANSFER-1"})
+                    .disableAuthz()
+                    .list()
+            ).map(row => [row.scopeKey === employment, row.resultRecordId === asked.employmentChangeId].join())
+            out.otherTerms =
+                change(employment, Object.assign({}, transfer, {reason: "Moves again"})).employmentChangeId ===
+                asked.employmentChangeId
             out.notified = Object.keys(notices(asked.employmentChangeId)).join()
             // HR asked: it may not decide; the manager approves through the notice
             out.hrDecides = code(run(state.hr, P + "decide#EmploymentChange", {employmentChangeId: asked.employmentChangeId}))
@@ -539,6 +594,8 @@ feature(
             out.preview[4].includes("Emp MGR")
             out.asked.join() == ",EchRequested,false"
             out.retry == true
+            out.receipt.join(";") == "true,true"
+            out.otherTerms == true
             out.notified == state.uMGR
             out.hrDecides == "SELF_APPROVAL"
             out.approved.join() == ",EchApplied"

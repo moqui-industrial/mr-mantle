@@ -1,4 +1,4 @@
-// The projected CardDAV address book (impl-sales P5, F29; mantle.party.ContactDavServices projected-{projectionId}; CX-SYNC) and
+// The projected CardDAV address book (impl-sales P5, F29; mantle.party.ContactDavServices projected-{contactProjectionId}; CX-SYNC) and
 // Sales' My accounts on it (SalesWorkspaceServices get#AccountContactProjection): a rep's collections list My accounts, read only,
 // with the contacts of the account they manage and of their team's deal's account, and not those of another team's account; a
 // card's write and delete are refused; a user who reads nothing of Sales gets no such collection. Called as the DAV server calls

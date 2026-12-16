@@ -339,7 +339,7 @@ const sources = {
                     query
                         .condition("sentDate", "greater-equals", since)
                         .condition("sentDate", "less-equals", ctx.asOf)
-                        .selectField("deliveryId,recipientPartyId,sentDate")
+                        .selectField("messageDeliveryId,recipientPartyId,sentDate")
             )) {
                 const fact = facts.get(row.recipientPartyId)
                 if (!fact) continue

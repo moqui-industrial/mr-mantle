@@ -1,4 +1,4 @@
-// The method specs' second approver (plans/Data-Model-Review.md M5; plans/data-model-review/Work.md 3, the method release): who
+// The method specs' second approver (plans/archive/Data-Model-Review.md M5; plans/archive/data-model-review/Work.md 3, the method release): who
 // wrote a BOM's or a routing's draft since its last release does not release it (WakBomRelease, WakRoutingRelease), so a spec
 // that writes a method as one user releases it as another, an administrator made once for the run (not a self-approval rule).
 // release(name, parameters) calls the release service as that user, authorization off (the service's own rules apply), and

@@ -216,7 +216,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="groupName" type="text-medium" enable-audit-log="update"/>
         <field name="currencyUomId" type="id"/>
         <field name="timePeriodTypeId" type="id" enable-audit-log="update"/>
-        <field name="firstPeriodFromDate" type="date"/>
+        <field name="firstPeriodFromDay" type="date"/>
         <field name="periodsPerYear" type="number-decimal" enable-audit-log="update"/>
         <field name="payDateOffsetDays" type="number-integer" enable-audit-log="update"/>
         <field name="prorationEnumId" type="id" enable-audit-log="update"><description>PayrollProration</description></field>
@@ -257,7 +257,7 @@ along with this software (see the LICENSE.md file). If not, see
             never closed merely to mark a run finished.</description>
         <field name="payrollGroupId" type="id" is-pk="true"/>
         <field name="timePeriodId" type="id" is-pk="true"/>
-        <field name="payDate" type="date"/>
+        <field name="payDay" type="date"/>
         <field name="createdDate" type="date-time"/>
         <relationship type="one" related="mantle.humanres.payroll.PayrollGroup" short-alias="group"/>
         <relationship type="one" related="mantle.party.time.TimePeriod" short-alias="period"/>
@@ -331,7 +331,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>An employment's dated pay terms (design §8.1 PayrollAssignment, §8 PayAssignments; PE-08; impl-people P23): the
             structure it is calculated with and the pay group it is paid in (both its employer's, in one currency), from fromDate
             until thruDate, the values of its structure's declared inputs that are the employment's own (inputValues, a JSON object
-            of decimal texts), and the components of elective lines it takes (electedComponentIds). EmploymentSalary stays the
+            of decimal texts), and the components of elective lines it takes (PayrollAssignmentComponent). EmploymentSalary stays the
             salary and RateAmount the hourly rate: an assignment refers to them and keeps no salary of its own, and assigning a
             structure changes no salary. One primary assignment (isPrimary Y) applies per employment and date across every group;
             another earning source is a component or an input, or a secondary assignment of another structure. Ended (thruDate,
@@ -347,19 +347,29 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="thruDate" type="date-time" enable-audit-log="true"><description>Audited from its first value (an end is the
             change; "update" would skip it), with its reason (P23 review)</description></field>
         <field name="inputValues" type="text-long" ai-opt-out="true"/>
-        <field name="electedComponentIds" type="text-medium"><description>The components of elective lines (PleElected) the
-            assignment takes, comma separated</description></field>
         <field name="reason" type="text-long"/>
-        <field name="operationKey" type="text-short"><description>The assigner's key: a retry with it answers the first</description></field>
+        <field name="operationKey" type="text-medium"><description>The assigner's key: a retry with it answers the first</description></field>
         <field name="assignedByUserId" type="id"/>
         <field name="createdDate" type="date-time"/>
         <relationship type="one" related="mantle.humanres.employment.Employment" short-alias="employment"/>
         <relationship type="one" related="mantle.humanres.payroll.PayrollStructure" short-alias="structure"/>
         <relationship type="one" related="mantle.humanres.payroll.PayrollGroup" short-alias="group"/>
+        <relationship type="many" related="mantle.humanres.payroll.PayrollAssignmentComponent" short-alias="electedComponents">
+            <key-map field-name="payrollAssignmentId"/></relationship>
         <index name="PAY_ASGN_EMPL"><index-field name="partyRelationshipId"/></index>
         <index name="PAY_ASGN_ORG"><index-field name="organizationPartyId"/></index>
         <index name="PAY_ASGN_STRUCT"><index-field name="payrollStructureId"/></index>
         <index name="PAY_ASGN_GROUP"><index-field name="payrollGroupId"/></index>
+    </entity>
+    <!-- D2: the elected components, one row each, in place of a comma separated text, so "which assignments elect this
+        component" is a find. Written with the assignment, which is ended and never changed or deleted. -->
+    <entity entity-name="PayrollAssignmentComponent" package="mantle.humanres.payroll" cache="never">
+        <description>A component of an elective line (PleElected) of the structure that a pay assignment takes.</description>
+        <field name="payrollAssignmentId" type="id" is-pk="true"/>
+        <field name="payrollComponentId" type="id" is-pk="true"/>
+        <relationship type="one" related="mantle.humanres.payroll.PayrollAssignment"/>
+        <relationship type="one" related="mantle.humanres.payroll.PayrollComponent"/>
+        <index name="PAY_ASGN_COMP"><index-field name="payrollComponentId"/></index>
     </entity>
 
     <entity entity-name="PayrollTaxProfile" package="mantle.humanres.payroll" cache="never">
@@ -399,7 +409,7 @@ along with this software (see the LICENSE.md file). If not, see
         service reads (design §8.4). -->
     <entity entity-name="PayrollInput" package="mantle.humanres.payroll" cache="never">
         <description>An approved (or, for an adjustment, proposed) pay input of an employment for a pay group's period: its kind
-            (PayrollInputType), the day or date it is for (inputDate), the formula input it supplies (inputName: workedHours,
+            (PayrollInputType), the day or date it is for (inputDay), the formula input it supplies (inputName: workedHours,
             paidLeaveHours, unpaidLeaveHours, pieces, reimbursement) or the component an adjustment is to (payrollComponentId), a
             quantity with its unit or an amount with its currency (never assumed), the source's own rate where it has one
             (rateAmount: a time entry's worker rate, evidence for the calculation), its state (PayrollInput status: proposed,
@@ -417,7 +427,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="inputName" type="text-short"><description>The formula input it supplies, for an input of time, pieces or a
             reimbursement</description></field>
         <field name="payrollComponentId" type="id"><description>The component an adjustment is to</description></field>
-        <field name="inputDate" type="date"><description>The day it is for (an adjustment's date)</description></field>
+        <field name="inputDay" type="date"><description>The day it is for (an adjustment's date)</description></field>
         <field name="quantity" type="number-decimal"/>
         <field name="quantityUomId" type="id"/>
         <field name="amount" type="currency-amount" ai-opt-out="true"/>
@@ -452,7 +462,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="many" related="mantle.humanres.payroll.PayrollInputSource" short-alias="sources">
             <key-map field-name="payrollInputId"/></relationship>
-        <index name="PAY_INPUT_EMPL"><index-field name="partyRelationshipId"/><index-field name="inputDate"/></index>
+        <index name="PAY_INPUT_EMPL"><index-field name="partyRelationshipId"/><index-field name="inputDay"/></index>
         <index name="PAY_INPUT_GROUP"><index-field name="payrollGroupId"/><index-field name="timePeriodId"/></index>
         <index name="PAY_INPUT_ORG"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <index name="PAY_INPUT_SERIES"><index-field name="seriesInputId"/></index>
@@ -533,7 +543,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="payrollGroupId" type="id"/>
         <field name="timePeriodId" type="id"/>
         <field name="currencyUomId" type="id"/>
-        <field name="payDate" type="date" enable-audit-log="update"/>
+        <field name="payDay" type="date" enable-audit-log="update"/>
         <field name="runKindEnumId" type="id"><description>PayrollRunKind</description></field>
         <field name="statusId" type="id" enable-audit-log="update"><description>PayrollRun</description></field>
         <field name="cutoffDate" type="date-time"/>
@@ -707,7 +717,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyId" type="id"/>
         <field name="payrollGroupId" type="id"/>
         <field name="timePeriodId" type="id"/>
-        <field name="payDate" type="date"/>
+        <field name="payDay" type="date"/>
         <field name="currencyUomId" type="id"/>
         <field name="runKindEnumId" type="id"><description>PayrollRunKind: regular, off-cycle or correction</description></field>
         <field name="correctsPayslipId" type="id"><description>The original slip a correction corrects</description></field>
@@ -743,7 +753,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="payslipId"/></relationship>
         <index name="PAYSLIP_UNIT" unique="true"><index-field name="payrollRunEmploymentId"/></index>
         <index name="PAYSLIP_RUN"><index-field name="payrollRunId"/></index>
-        <index name="PAYSLIP_EMPL"><index-field name="partyRelationshipId"/><index-field name="payDate"/></index>
+        <index name="PAYSLIP_EMPL"><index-field name="partyRelationshipId"/><index-field name="payDay"/></index>
         <index name="PAYSLIP_PARTY"><index-field name="partyId"/><index-field name="statusId"/></index>
         <index name="PAYSLIP_ORG"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <index name="PAYSLIP_CORRECTS"><index-field name="correctsPayslipId"/></index>
@@ -820,13 +830,13 @@ along with this software (see the LICENSE.md file). If not, see
             content: batchKey, unique, makes a file replayed answer this batch), the totals its sender signed off (expected count,
             gross and net, compared at reconciliation), its state (previewed, reconciled at a revision, executed), its counts, the
             manifest (an export's source identities and totals; an import's reconciliation), and what it made: the export's record
-            (transferId, the framework's TransferBatch) and stored file, or the results' pay run.</description>
+            (transferBatchId, the framework's TransferBatch) and stored file, or the results' pay run.</description>
         <field name="payrollExchangeBatchId" type="id" is-pk="true"/>
         <field name="exchangeKindEnumId" type="id"><description>PayrollExchangeKind</description></field>
         <field name="organizationPartyId" type="id"><description>The employer</description></field>
         <field name="payrollGroupId" type="id"/>
         <field name="timePeriodId" type="id"/>
-        <field name="cutoverDate" type="date"><description>History: the day People's own pay starts; history is before it</description></field>
+        <field name="cutoverDay" type="date"><description>History: the day People's own pay starts; history is before it</description></field>
         <field name="currencyUomId" type="id"/>
         <field name="sourceSystem" type="text-medium"><description>The former system or the processor</description></field>
         <field name="fileName" type="text-medium"/>
@@ -844,7 +854,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="manifestJson" type="text-very-long" ai-opt-out="true"/>
         <field name="reconcileRevision" type="text-medium"><description>What the reconciliation saw (each row's outcome, the totals):
             an execution at another is refused</description></field>
-        <field name="transferId" type="id-long"><description>An export's record kept by the framework (moqui.server.TransferBatch)</description></field>
+        <field name="transferBatchId" type="id-long"><description>An export's record kept by the framework (moqui.server.TransferBatch)</description></field>
         <field name="contentLocation" type="text-medium"><description>An export's file, stored</description></field>
         <field name="manifestLocation" type="text-medium"><description>An export's manifest, stored</description></field>
         <field name="payrollRunId" type="id"><description>The pay run results were imported into</description></field>
@@ -858,6 +868,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollGroup" short-alias="group"/>
         <relationship type="one-nofk" related="mantle.party.time.TimePeriod" short-alias="period"/>
+        <relationship type="one-nofk" related="moqui.server.TransferBatch" short-alias="transfer"/>
         <relationship type="one" title="PayrollExchangeKind" related="moqui.basic.Enumeration" short-alias="kind">
             <key-map field-name="exchangeKindEnumId" related="enumId"/></relationship>
         <relationship type="one" related="moqui.basic.StatusItem" short-alias="status"/>
@@ -898,7 +909,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="payrollInputId" type="id"><description>An export's input</description></field>
         <field name="sourceKey" type="text-medium"><description>An export's input's entitlement; an import's record key</description></field>
         <field name="externalRecordId" type="text-medium"><description>History only. The optional identifier supplied by the former payroll.</description></field>
-        <field name="payDate" type="date"/>
+        <field name="payDay" type="date"/>
         <field name="quantity" type="number-decimal"/>
         <field name="amount" type="currency-amount" ai-opt-out="true"/>
         <field name="grossAmount" type="currency-amount" ai-opt-out="true"/>

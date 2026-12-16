@@ -37,7 +37,7 @@ function overdue(customerPartyId, amount, daysAgo) {
     for (const row of rows("mantle.account.invoice.InvoiceDueSchedule", {invoiceId: made.invoiceId}))
         svc("update#mantle.account.invoice.InvoiceDueSchedule", {
             invoiceId: made.invoiceId,
-            scheduleSeqId: row.scheduleSeqId,
+            dueScheduleSeqId: row.dueScheduleSeqId,
             dueDate: day(-daysAgo)
         })
     return made.invoiceId
@@ -77,17 +77,17 @@ spec({
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         svc("create#" + SUB + "StoreRecurringContract", {
-            contractId: prefix + "_CONTRACT",
+            storeRecurringContractId: prefix + "_CONTRACT",
             customerPartyId: f.customer,
             autoRenew: "Y"
         })
         occurrenceId = svc("create#" + SUB + "StoreRenewalOccurrence", {
-            contractId: prefix + "_CONTRACT",
+            storeRecurringContractId: prefix + "_CONTRACT",
             periodStartDate: ec.user.nowTimestamp,
             stateEnumId: "SrsRetry",
             invoiceId: renewalInvoiceId,
             attemptCount: 1
-        }).occurrenceId
+        }).storeRenewalOccurrenceId
     },
     setup() {
         ec.artifactExecution.disableAuthz()
@@ -111,7 +111,7 @@ feature("once the renewal's retries are exhausted its invoice is Dunning's again
     when() {
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        svc("update#" + SUB + "StoreRenewalOccurrence", {occurrenceId, stateEnumId: "SrsFailed"})
+        svc("update#" + SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: occurrenceId, stateEnumId: "SrsFailed"})
         return {notices: preview()}
     },
     then({notices}) {

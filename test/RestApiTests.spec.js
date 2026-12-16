@@ -84,7 +84,7 @@ feature("call Moqui Tools REST API (#requestMethod, #screenPath, #containsTextLi
 })
 
 // A dated link is listed by its old fields, and read, changed and ended by its period's ID under its parent. An ID of another
-// parent and the old key in the path find nothing and change nothing (plans/Data-Model-Review.md R34).
+// parent and the old key in the path find nothing and change nothing (plans/archive/Data-Model-Review.md R34).
 feature("a period is addressed by its ID under its parent: #path", {
     where: [
         {

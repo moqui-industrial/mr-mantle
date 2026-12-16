@@ -69,9 +69,9 @@ spec({
             siteId: SITE,
             slug: ids.outside,
             sequenceNum: 0,
-            publicationState: "published",
-            visibility: "public",
-            mode: "discussion",
+            statusId: "FcsPublished",
+            visibilityEnumId: "FcvPublic",
+            modeEnumId: "FcmDiscussion",
             policyRevision: 1
         })
     }
@@ -80,7 +80,7 @@ spec({
 feature("an Owner turns a group's forum on and a repository's under it; a scoped read gives the subtree only", {
     when() {
         const before = op(null, "getGroup", {groupId: ids.groupId}).forum
-        const revision = revisionOf("SmithyGroup", {groupId: ids.groupId})
+        const revision = revisionOf("SmithyGroup", {smithyGroupId: ids.groupId})
         const notOwner = op("SFS_MAINT", "setScopeForum", {groupId: ids.groupId, enabled: true, expectedRevision: revision})
         // a repository's forum is inside its group's
         const early = op("SFS_OWNER", "setScopeForum", {
@@ -163,8 +163,8 @@ feature("an Owner turns a group's forum on and a repository's under it; a scoped
         notOwner.reason == "accessDenied"
         early.reason == "policyRefused"
         group.enabled == true
-        category.publicationState == "published"
-        category.visibility == "public"
+        category.statusId == "FcsPublished"
+        category.visibilityEnumId == "FcvPublic"
         child.parentContactListId == ids.groupCategory
         views.map(view => view.enabled) == [true, true]
         views.map(view => view.contactListId) == [ids.groupCategory, ids.repositoryCategory]
@@ -190,19 +190,19 @@ feature(
             const on = op("SFS_OWNER", "setScopeForum", {
                 groupId: ids.privateGroup,
                 enabled: true,
-                expectedRevision: revisionOf("SmithyGroup", {groupId: ids.privateGroup})
+                expectedRevision: revisionOf("SmithyGroup", {smithyGroupId: ids.privateGroup})
             })
             const root = topic("SFS_REPORTER", on.contactListId, "SFS private words", "SFSWORD kept private")
             // the other group's forum is on while it is public, then the group is members only
             const other = op("SFS_OWNER", "setScopeForum", {
                 groupId: ids.otherGroup,
                 enabled: true,
-                expectedRevision: revisionOf("SmithyGroup", {groupId: ids.otherGroup})
+                expectedRevision: revisionOf("SmithyGroup", {smithyGroupId: ids.otherGroup})
             })
             const open = kind(op(null, "findTopics", {scopeContactListId: other.contactListId}))
             op("SFS_OWNER", "updateGroup", {groupId: ids.otherGroup, visibility: "members", expectedRevision: other.revision})
             return {
-                category: lib.row("mantle.forum.ForumCategory", {contactListId: on.contactListId}).visibility,
+                category: lib.row("mantle.forum.ForumCategory", {contactListId: on.contactListId}).visibilityEnumId,
                 stranger: scoped("SFS_STRANGER", on.contactListId, root),
                 moderator: scoped("SFS_MOD", on.contactListId, root),
                 guest: scoped("SFS_REPORTER", on.contactListId, root),
@@ -224,13 +224,13 @@ feature(
                     )
                 },
                 open,
-                narrowed: lib.row("mantle.forum.ForumCategory", {contactListId: other.contactListId}).visibility,
+                narrowed: lib.row("mantle.forum.ForumCategory", {contactListId: other.contactListId}).visibilityEnumId,
                 closed: kind(op(null, "findTopics", {scopeContactListId: other.contactListId})),
                 member: kind(op("SFS_STRANGER", "findTopics", {scopeContactListId: other.contactListId}))
             }
         },
         then({category, stranger, moderator, guest, guestTopics, unscoped, open, narrowed, closed, member}) {
-            category == "category"
+            category == "FcvCategory"
             const hidden = {
                 topics: "NotFound",
                 categories: "NotFound",
@@ -247,7 +247,7 @@ feature(
             guestTopics == ["SFS private words"]
             unscoped == {topics: false, categories: false, search: 0, topic: "NotFound", reply: "NotFound"}
             open == null
-            narrowed == "members"
+            narrowed == "FcvMembers"
             closed == "NotFound"
             // a member of the site reads a members only group's forum
             member == null
@@ -297,7 +297,7 @@ feature("a topic of the scope becomes an issue of a repository of it, by a Repor
             topic: op(null, "getTopic", {rootCommEventId: ids.groupTopic}).topic,
             // a category read by the site's members only: its topic is no public issue, and is a confidential one
             narrower: (() => {
-                lib.set("mantle.forum.ForumCategory", {contactListId: ids.groupCategory}, {visibility: "members"})
+                lib.set("mantle.forum.ForumCategory", {contactListId: ids.groupCategory}, {visibilityEnumId: "FcvMembers"})
                 lib.settled(SITE, "SFS_REPORTER")
                 const open = op("SFS_REPORTER", "convertTopicToIssue", {...input, operationId: "sfs-convert-5"})
                 lib.settled(SITE, "SFS_REPORTER")
@@ -306,7 +306,7 @@ feature("a topic of the scope becomes an issue of a repository of it, by a Repor
                     confidential: true,
                     operationId: "sfs-convert-6"
                 })
-                lib.set("mantle.forum.ForumCategory", {contactListId: ids.groupCategory}, {visibility: "public"})
+                lib.set("mantle.forum.ForumCategory", {contactListId: ids.groupCategory}, {visibilityEnumId: "FcvPublic"})
                 return [open.reason, confidential.issueNumber > made.issueNumber]
             })()
         }
@@ -384,12 +384,12 @@ feature("a silence its Owner sets in a group's category refuses an issue in that
 
 feature("a widened group widens its category; the site's owners link a category to a scope, never opening it, and what was in the scope's own moves to it", {
     when() {
-        const groupRevision = groupId => revisionOf("SmithyGroup", {groupId})
+        const groupRevision = groupId => revisionOf("SmithyGroup", {smithyGroupId: groupId})
         // the other group was narrowed to members: widened again, its forum is the public's again
         op("SFS_OWNER", "updateGroup", {groupId: ids.otherGroup, visibility: "public", expectedRevision: groupRevision(ids.otherGroup)})
         const widened = lib.row("mantle.forum.ForumCategory", {
-            contactListId: lib.row("mantle.smithy.SmithyGroup", {groupId: ids.otherGroup}).contactListId
-        }).visibility
+            contactListId: lib.row("mantle.smithy.SmithyGroup", {smithyGroupId: ids.otherGroup}).contactListId
+        }).visibilityEnumId
         // a category nobody reads yet (not published): linking it to a public group's forum would publish it
         const unpublished = lib.make("mantle.marketing.contact.ContactList", {
             contactListTypeEnumId: "MAILBOX",
@@ -402,9 +402,9 @@ feature("a widened group widens its category; the site's owners link a category 
             siteId: SITE,
             slug: unpublished,
             sequenceNum: 0,
-            publicationState: "disabled",
-            visibility: "members",
-            mode: "discussion",
+            statusId: "FcsDisabled",
+            visibilityEnumId: "FcvMembers",
+            modeEnumId: "FcmDiscussion",
             policyRevision: 1
         })
         const opened = op(lib.OPERATOR, "setScopeForum", {
@@ -413,7 +413,7 @@ feature("a widened group widens its category; the site's owners link a category 
             expectedRevision: groupRevision(ids.otherGroup)
         })
         // the public category of the site linked to the private group: narrower, so it may be, by the site's owners only
-        const own = lib.row("mantle.smithy.SmithyGroup", {groupId: ids.privateGroup}).contactListId
+        const own = lib.row("mantle.smithy.SmithyGroup", {smithyGroupId: ids.privateGroup}).contactListId
         const byOwner = op("SFS_OWNER", "setScopeForum", {
             groupId: ids.privateGroup,
             contactListId: ids.outside,
@@ -442,18 +442,18 @@ feature("a widened group widens its category; the site's owners link a category 
             left: Array.from(
                 ec.entity.find("mantle.forum.ForumTopic").condition({siteId: SITE, contactListId: own}).disableAuthz().list()
             ).length,
-            old: lib.row("mantle.forum.ForumCategory", {contactListId: own}).publicationState,
+            old: lib.row("mantle.forum.ForumCategory", {contactListId: own}).statusId,
             stranger: kind(op("SFS_STRANGER", "getTopic", {rootCommEventId: ids.outsideTopic}))
         }
     },
     then({widened, opened, byOwner, linked, topics, left, old, stranger}) {
-        widened == "public"
+        widened == "FcvPublic"
         opened == "policyRefused"
         byOwner == "accessDenied"
         linked == ids.outside
         topics == true
         left == 0
-        old == "disabled"
+        old == "FcsDisabled"
         // what the private group's forum holds is the group's: Not Found to a stranger
         stranger == "NotFound"
     }

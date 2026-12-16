@@ -178,13 +178,13 @@ function storePolicy(store) {
     return out
 }
 function checkoutRow(checkoutId, forUpdate) {
-    return checkoutId ? find(C, {checkoutId}).forUpdate(!!forUpdate).one() : null
+    return checkoutId ? find(C, {storeCheckoutId: checkoutId}).forUpdate(!!forUpdate).one() : null
 }
 // The cart's current checkout (not expired or cancelled), else null.
 function checkoutOfCart(cart) {
     return (
         Array.from(
-            find(C, {cartAccessId: cart.row.cartAccessId, organizationPartyId: cart.row.organizationPartyId})
+            find(C, {storeCartAccessId: cart.row.storeCartAccessId, organizationPartyId: cart.row.organizationPartyId})
                 .condition("statusId", "in", openStatuses.concat(["ScoCompleted"]))
                 .orderBy("-createdDate")
                 .limit(1)
@@ -221,11 +221,11 @@ function reach(p, needCheckout = true) {
     // a reference with its key (a provider's return) names its checkout first; else the cart's
     let checkout = p.reference && p.key ? checkoutOfReference(shop, p.reference, p.key) : null
     let via = checkout ? "reference" : null
-    if (checkout && cart && cart.row.cartAccessId === checkout.cartAccessId) via = "cart"
+    if (checkout && cart && cart.row.storeCartAccessId === checkout.storeCartAccessId) via = "cart"
     // Shop P6 (F85): the session's own placed cart names the same checkout: the session's, not only the reference's
     if (checkout && via === "reference" && !cart && p.token) {
         const placed = placedCheckoutOfToken(shop, p.token)
-        if (placed && placed.checkoutId === checkout.checkoutId) via = "placedCart"
+        if (placed && placed.storeCheckoutId === checkout.storeCheckoutId) via = "placedCart"
     }
     // the signed-in buyer's own account checkout, named by its reference and key, is the account's (SEC-PSS-84)
     if (
@@ -270,7 +270,7 @@ function checkRevision(cart, expected, required) {
 }
 const freshCart = reached => carts().loaded(reached.cart.row)
 const reload = reached =>
-    Object.assign({}, reached, {cart: reached.cart && freshCart(reached), checkout: checkoutRow(reached.checkout.checkoutId)})
+    Object.assign({}, reached, {cart: reached.cart && freshCart(reached), checkout: checkoutRow(reached.checkout.storeCheckoutId)})
 
 // ===== operation ids =====
 // A checkout write with an operationId answers its first result again (PostingOperation, keyed by the checkout and the id);
@@ -299,7 +299,7 @@ function remember(replay, checkout, result) {
         requestHash: replay.requestHash,
         status: "complete",
         resultRecordEntityName: C,
-        resultRecordId: checkout.checkoutId,
+        resultRecordId: checkout.storeCheckoutId,
         resultJson: JSON.stringify(kept)
     })
     return result
@@ -343,12 +343,12 @@ function retax(orderId) {
 // The site's live terms page (Commerce P4's policy page): {sitePageId, version, title, url}, or null.
 function termsOf(shop) {
     const at = nowMs()
-    const row = rows("mantle.public.PublicSitePage", {siteId: shop.siteId, pageRole: "terms"}).find(page =>
+    const row = rows("mantle.public.PublicSitePage", {siteId: shop.siteId, pageRoleEnumId: "PsprTerms"}).find(page =>
         settings().livePage(page, at)
     )
     if (!row) return null
     return {
-        sitePageId: row.sitePageId,
+        sitePageId: row.publicSitePageId,
         version: String(row.versionName),
         title: row.title || "Terms of sale",
         url: row.routePath ? shop.base + "/pages/" + row.routePath : null
@@ -443,7 +443,7 @@ function restate(reached) {
     if (!editableStatuses.includes(checkout.statusId)) return fresh
     const missing = missingOf(fresh.shop, checkout, fresh.cart.order, fresh.cart.part)
     const statusId = checkout.statusId === "ScoReviewRequired" ? "ScoReviewRequired" : missing.length ? "ScoEditing" : "ScoReady"
-    if (statusId !== checkout.statusId) call("update#" + C, {checkoutId: checkout.checkoutId, statusId})
+    if (statusId !== checkout.statusId) call("update#" + C, {storeCheckoutId: checkout.storeCheckoutId, statusId})
     return reload(fresh)
 }
 const addressText = contactMechId => {
@@ -484,7 +484,7 @@ function view(reached, extra) {
     const currency = checkout.currencyUomId
     const order = orderOf(checkout.orderId)
     const part = partOf(checkout.orderId)
-    const cartView = carts().view(shop, {row: one(A, {cartAccessId: checkout.cartAccessId}), order, part}).cart
+    const cartView = carts().view(shop, {row: one(A, {storeCartAccessId: checkout.storeCartAccessId}), order, part}).cart
     const missing = editableStatuses.includes(checkout.statusId) ? missingOf(shop, checkout, order, part) : []
     const needsDelivery = physical(order.orderId)
     const terms = policyOf(checkout).termsRequired === "false" ? null : termsOf(shop)
@@ -625,7 +625,7 @@ function guestParty(cart) {
         orderPartSeqId: fresh.part.orderPartSeqId,
         customerPartyId: partyId
     })
-    call("update#" + A, {cartAccessId: fresh.row.cartAccessId, guestPartyId: partyId})
+    call("update#" + A, {storeCartAccessId: fresh.row.storeCartAccessId, guestPartyId: partyId})
     call("mantle.order.OrderServices.handle#OrderMajorChange", {
         orderId: fresh.part.orderId,
         orderPartSeqId: fresh.part.orderPartSeqId
@@ -662,7 +662,7 @@ function beginCheckout(p) {
     const account = shop.customerPartyId ? ec.user.userAccount : null
     const person = account?.partyId ? one("mantle.party.Person", {partyId: account.partyId}) : null
     const created = call("create#" + C, {
-        cartAccessId: cart.row.cartAccessId,
+        storeCartAccessId: cart.row.storeCartAccessId,
         orderId: cart.row.orderId,
         siteId: shop.siteId,
         appMountId: shop.mount.appMountId,
@@ -677,10 +677,10 @@ function beginCheckout(p) {
         expireDate: new Date(nowMs() + limits.checkoutDays * 86400000),
         createdDate: ec.user.nowTimestamp
     })
-    call("update#" + C, {checkoutId: created.checkoutId, returnReference: created.checkoutId})
+    call("update#" + C, {storeCheckoutId: created.storeCheckoutId, returnReference: created.storeCheckoutId})
     // a cart with nothing to deliver has its tax now (its address is the provider's)
     if (!physical(cart.row.orderId)) retax(cart.row.orderId)
-    return view(restate({shop, cart, checkout: checkoutRow(created.checkoutId), via: "cart"}))
+    return view(restate({shop, cart, checkout: checkoutRow(created.storeCheckoutId), via: "cart"}))
 }
 // get#Checkout: the checkout the cart (or the reference and key) reaches; nothing is changed but its editing state.
 function getCheckout(p) {
@@ -694,8 +694,8 @@ function getCheckout(p) {
 function resumeCheckout(p) {
     paymentCalls()
     const reached = reach(p)
-    const result = refreshAttempt(reached.shop, reached.checkout.checkoutId, "page")
-    const checkout = checkoutRow(reached.checkout.checkoutId)
+    const result = refreshAttempt(reached.shop, reached.checkout.storeCheckoutId, "page")
+    const checkout = checkoutRow(reached.checkout.storeCheckoutId)
     return view(Object.assign({}, reached, {checkout}), Object.assign({resumed: reached.via === "cart"}, result))
 }
 
@@ -707,7 +707,7 @@ const emailPattern = /^[^@\s<>"]{1,64}@[^@\s<>"]{1,190}\.[A-Za-z]{2,63}$/
 function setCheckoutContact(p) {
     const reached = requireCartWrite(reach(p))
     const {checkout, cart} = reached
-    const replay = replayOf(checkout.checkoutId, "setCheckoutContact", p, {
+    const replay = replayOf(checkout.storeCheckoutId, "setCheckoutContact", p, {
         emailAddress: text(p.emailAddress).toLowerCase(),
         name: text(p.name),
         phone: text(p.phone)
@@ -724,7 +724,7 @@ function setCheckoutContact(p) {
     if (phoneMode === "required" && !phone) invalid("phone", "Enter a phone number")
     if (phone && !/^[0-9+()\-. ]{5,30}$/.test(phone)) invalid("phone", "Enter a phone number")
     const values = {
-        checkoutId: checkout.checkoutId,
+        storeCheckoutId: checkout.storeCheckoutId,
         contactEmail: email,
         contactName: name,
         contactPhone: phoneMode === "hidden" ? null : phone || null
@@ -825,7 +825,7 @@ function suggestionOf(shop, checkout, contactMechId) {
         return out.contactMechId && out.contactMechId !== contactMechId ? out.contactMechId : null
     } catch (error) {
         ec.message.clearErrors()
-        ec.logger.warn("Shop checkout " + checkout.checkoutId + " address validation failed: " + error.message)
+        ec.logger.warn("Shop checkout " + checkout.storeCheckoutId + " address validation failed: " + error.message)
         return null
     }
 }
@@ -839,7 +839,7 @@ function setCheckoutAddresses(p) {
             .filter(([key]) => !["siteId", "token", "operationId", "expectedRevision"].includes(key))
             .map(([key, value]) => [key, text(value)])
     )
-    const replay = replayOf(checkout.checkoutId, "setCheckoutAddresses", p, request)
+    const replay = replayOf(checkout.storeCheckoutId, "setCheckoutAddresses", p, request)
     if (replay?.answer) return replay.answer
     checkRevision(cart, p.expectedRevision, true)
     const policy = policyOf(checkout)
@@ -885,7 +885,7 @@ function setCheckoutAddresses(p) {
         ).contactMechId
     }
     call("update#" + C, {
-        checkoutId: checkout.checkoutId,
+        storeCheckoutId: checkout.storeCheckoutId,
         shippingContactMechId: shippingId,
         billingContactMechId: billingId,
         addressSuggestionId: suggestion
@@ -928,7 +928,7 @@ function applyQuote(checkout, cart, quote) {
     call("mantle.shipment.CarrierServices.calculate#OrderShipping", {orderId: cart.part.orderId})
     retax(cart.part.orderId)
     call("update#" + C, {
-        checkoutId: checkout.checkoutId,
+        storeCheckoutId: checkout.storeCheckoutId,
         carrierPartyId: quote.carrierPartyId,
         shipmentMethodEnumId: quote.shipmentMethodEnumId,
         quoteAmount: shippingTotal(cart.part.orderId),
@@ -941,7 +941,7 @@ function selectDelivery(p) {
     const reached = requireCartWrite(reach(p))
     const {checkout, cart, shop} = reached
     const request = {carrierPartyId: text(p.carrierPartyId), shipmentMethodEnumId: text(p.shipmentMethodEnumId)}
-    const replay = replayOf(checkout.checkoutId, "selectDelivery", p, request)
+    const replay = replayOf(checkout.storeCheckoutId, "selectDelivery", p, request)
     if (replay?.answer) return replay.answer
     checkRevision(cart, p.expectedRevision, true)
     if (!physical(cart.row.orderId)) invalid("shipmentMethodEnumId", "Nothing in your cart is delivered")
@@ -973,14 +973,14 @@ function selectPayment(p) {
     const reached = requireCartWrite(reach(p))
     const {checkout, shop} = reached
     const request = {paymentOptionId: text(p.paymentOptionId), savePaymentMethod: yes(p.savePaymentMethod)}
-    const replay = replayOf(checkout.checkoutId, "selectPayment", p, request)
+    const replay = replayOf(checkout.storeCheckoutId, "selectPayment", p, request)
     if (replay?.answer) return replay.answer
     const option = paymentOptions(shop, checkout.accountCheckout === "Y").find(
         candidate => candidate.paymentOptionId === request.paymentOptionId
     )
     if (!option) invalid("paymentOptionId", "Choose a way to pay")
     call("update#" + C, {
-        checkoutId: checkout.checkoutId,
+        storeCheckoutId: checkout.storeCheckoutId,
         paymentInstrumentEnumId: option.paymentOptionId,
         paymentGatewayConfigId: option.paymentGatewayConfigId,
         savePaymentMethod: request.savePaymentMethod && option.canSave ? "Y" : "N"
@@ -1002,15 +1002,15 @@ function submitCheckout(p) {
     const request = Object.assign(
         {revision: text(p.expectedRevision), termsVersion: text(p.termsVersion), acceptTerms: yes(p.acceptTerms)},
         askedOptIns.length ? {optIns: askedOptIns} : {},
-        checkout.recurringOfferId ? {recurringConsent: yes(p.recurringConsent)} : {}
+        checkout.storeRecurringOfferId ? {recurringConsent: yes(p.recurringConsent)} : {}
     )
     // a retry of a submit answers its first result, also once the order is placed (the cart's capability then reads it)
-    const replay = replayOf(checkout.checkoutId, "submitCheckout", p, request)
+    const replay = replayOf(checkout.storeCheckoutId, "submitCheckout", p, request)
     if (replay?.answer) return replay.answer
     if (reached.via !== "cart" || !cart) notAvailable()
     // a submitted checkout: its attempt again, never a second one
     if (["ScoPaymentPending", "ScoPlacementPending"].includes(checkout.statusId)) {
-        const result = refreshAttempt(shop, checkout.checkoutId, "page")
+        const result = refreshAttempt(shop, checkout.storeCheckoutId, "page")
         return view(reload(reached), Object.assign({alreadySubmitted: true}, result))
     }
     if (!editableStatuses.includes(checkout.statusId)) notAvailable()
@@ -1034,7 +1034,7 @@ function submitCheckout(p) {
     const returnKey = ec.user.randomString(40)
     const frozen = step("freeze", {
         siteId: shop.siteId,
-        checkoutId: checkout.checkoutId,
+        checkoutId: checkout.storeCheckoutId,
         expectedRevision: request.revision,
         termsVersion: request.termsVersion,
         quote: quote
@@ -1053,7 +1053,7 @@ function submitCheckout(p) {
     // another submit froze it first (two tabs, a double click): its attempt again, without this request's key, whose digest
     // was not kept (a page keeping it would lose the first submit's key)
     if (frozen.result.already) {
-        const result = refreshAttempt(shop, checkout.checkoutId, "page")
+        const result = refreshAttempt(shop, checkout.storeCheckoutId, "page")
         return view(reload(reached), Object.assign({alreadySubmitted: true}, result))
     }
     if (frozen.result.reviewRequired) {
@@ -1063,10 +1063,10 @@ function submitCheckout(p) {
     }
     // the payment's provider call, in a transaction holding only the payment
     if (frozen.result.paymentId) {
-        const authorized = step("authorize", {checkoutId: checkout.checkoutId, siteId: shop.siteId, returnKey})
-        if (authorized.error) ec.logger.warn("Shop checkout " + checkout.checkoutId + " authorization: " + authorized.error)
+        const authorized = step("authorize", {checkoutId: checkout.storeCheckoutId, siteId: shop.siteId, returnKey})
+        if (authorized.error) ec.logger.warn("Shop checkout " + checkout.storeCheckoutId + " authorization: " + authorized.error)
     }
-    const result = refreshAttempt(shop, checkout.checkoutId, "none")
+    const result = refreshAttempt(shop, checkout.storeCheckoutId, "none")
     return remember(replay, checkout, view(reload(reached), Object.assign({returnKey}, result)))
 }
 
@@ -1079,7 +1079,7 @@ function visitorKeyHashOf(visitorKey, checkout, part) {
         visitorKey,
         part.customerPartyId || checkout.customerPartyId || null,
         part.vendorPartyId,
-        "Checkout " + checkout.checkoutId
+        "Checkout " + checkout.storeCheckoutId
     )
 }
 
@@ -1145,7 +1145,7 @@ function freeze(p) {
         if (!p.quote) {
             changes.push({kind: "quoteExpired"})
             call("update#" + C, {
-                checkoutId: checkout.checkoutId,
+                storeCheckoutId: checkout.storeCheckoutId,
                 carrierPartyId: null,
                 shipmentMethodEnumId: null,
                 quoteRevision: null
@@ -1176,7 +1176,7 @@ function freeze(p) {
     changes.push(...recurring.changes)
     if (changes.length) {
         call("update#" + C, {
-            checkoutId: checkout.checkoutId,
+            storeCheckoutId: checkout.storeCheckoutId,
             statusId: "ScoReviewRequired",
             reviewJson: JSON.stringify(changes.map(change => Object.assign({}, change, {text: changeTexts[change.kind](change)})))
         })
@@ -1206,7 +1206,7 @@ function freeze(p) {
     }
     const snapshotHash = lib.hash(snapshot)
     const values = {
-        checkoutId: checkout.checkoutId,
+        storeCheckoutId: checkout.storeCheckoutId,
         frozenRevision: snapshot.revision,
         snapshotJson: JSON.stringify(snapshot),
         snapshotHash,
@@ -1242,13 +1242,13 @@ function freeze(p) {
         amount: due,
         statusId: "PmntPromised",
         effectiveDate: ec.user.nowTimestamp,
-        comments: "Shop checkout " + checkout.checkoutId
+        comments: "Shop checkout " + checkout.storeCheckoutId
     }).paymentId
     attempts().create({
         purpose: "shopCheckout",
         paymentId,
         orderId: order.orderId,
-        checkoutId: checkout.checkoutId,
+        checkoutId: checkout.storeCheckoutId,
         productStoreId: checkout.productStoreId,
         siteId: checkout.siteId,
         contactPartyId: checkout.customerPartyId,
@@ -1300,7 +1300,7 @@ function applyStep(p) {
     if (state === "approved") {
         attempts().record(payment.paymentId, "authorized", "approved")
         call("update#" + C, {
-            checkoutId: checkout.checkoutId,
+            storeCheckoutId: checkout.storeCheckoutId,
             statusId: "ScoPlacementPending",
             placementIntentDate: ec.user.nowTimestamp
         })
@@ -1309,7 +1309,7 @@ function applyStep(p) {
     if (["declined", "cancelled", "failed"].includes(state)) {
         if (payment.statusId === "PmntPromised") call("update#" + P, {paymentId: payment.paymentId, statusId: "PmntCancelled"})
         attempts().record(payment.paymentId, "failed", state)
-        call("update#" + C, {checkoutId: checkout.checkoutId, statusId: "ScoReady", failureCode: state.toUpperCase()})
+        call("update#" + C, {storeCheckoutId: checkout.storeCheckoutId, statusId: "ScoReady", failureCode: state.toUpperCase()})
         return {statusId: "ScoReady"}
     }
     return {statusId: checkout.statusId}
@@ -1337,22 +1337,22 @@ function placeStep(p) {
     recordOptIns(checkout)
     if (!placedStatuses.includes(order.statusId)) {
         if (!checkout.placementIntentDate)
-            call("update#" + C, {checkoutId: checkout.checkoutId, placementIntentDate: ec.user.nowTimestamp})
+            call("update#" + C, {storeCheckoutId: checkout.storeCheckoutId, placementIntentDate: ec.user.nowTimestamp})
         keptVisitorKey(order)
         attempts().asAttempt(checkout.paymentId, () => call("mantle.order.OrderServices.place#Order", {orderId: order.orderId}))
     }
     call("update#" + C, {
-        checkoutId: checkout.checkoutId,
+        storeCheckoutId: checkout.storeCheckoutId,
         statusId: "ScoCompleted",
         placedDate: orderOf(order.orderId).placedDate || ec.user.nowTimestamp,
         completedDate: ec.user.nowTimestamp,
         failureCode: null,
         failureMessage: null
     })
-    const cartRow = one(A, {cartAccessId: checkout.cartAccessId})
+    const cartRow = one(A, {storeCartAccessId: checkout.storeCartAccessId})
     if (cartRow && !cartRow.revokedDate)
         call("update#" + A, {
-            cartAccessId: cartRow.cartAccessId,
+            storeCartAccessId: cartRow.storeCartAccessId,
             revokedDate: ec.user.nowTimestamp,
             revokeReasonEnumId: "ScrPlaced"
         })
@@ -1379,7 +1379,7 @@ function recordOptIns(checkout) {
     try {
         storeTopics().recordCheckout(checkout)
     } catch (error) {
-        ec.logger.error("Checkout " + checkout.checkoutId + " opt-ins not recorded: " + String(error.message).split("\n")[0])
+        ec.logger.error("Checkout " + checkout.storeCheckoutId + " opt-ins not recorded: " + String(error.message).split("\n")[0])
     }
 }
 // The buyer's billing email (Shop P6): the checkout's contact email, the address the order's invoices and their receipt go
@@ -1414,7 +1414,7 @@ function placementFailedStep(p) {
     const checkout = checkoutRow(p.checkoutId, true)
     if (!checkout || checkout.statusId !== "ScoPlacementPending") return {}
     call("update#" + C, {
-        checkoutId: checkout.checkoutId,
+        storeCheckoutId: checkout.storeCheckoutId,
         placementTries: Number(checkout.placementTries || 0) + 1,
         failureCode: /^([A-Z][A-Z0-9_]+):/.exec(text(p.message))?.[1] || "PLACEMENT_FAILED",
         failureMessage: text(p.message).slice(0, 255)
@@ -1524,7 +1524,7 @@ function saveMethod(checkout) {
     try {
         lib.probe(service, {paymentId: payment.paymentId})
     } catch (error) {
-        ec.logger.warn("Shop checkout " + checkout.checkoutId + " card not kept: " + String(error.message).split("\n")[0])
+        ec.logger.warn("Shop checkout " + checkout.storeCheckoutId + " card not kept: " + String(error.message).split("\n")[0])
     }
 }
 
@@ -1536,7 +1536,7 @@ function getCheckoutPaymentResult(p) {
     paymentCalls()
     const reached = reach(p)
     // the provider's return (returned: the payer came back from its page) looks the payment up at once the first time
-    refreshAttempt(reached.shop, reached.checkout.checkoutId, p.returned === true || p.returned === "true" ? "return" : "page")
+    refreshAttempt(reached.shop, reached.checkout.storeCheckoutId, p.returned === true || p.returned === "true" ? "return" : "page")
     return view(reload(reached))
 }
 // get#CheckoutPaymentForm: a fresh hosted payment form for a pending attempt whose provider page takes a posted token
@@ -1583,7 +1583,7 @@ function getCheckoutPaymentForm(p) {
             merchantName: reached.shop.store.storeName || null
         })
     } catch (error) {
-        ec.logger.warn("Shop checkout " + checkout.checkoutId + " payment form: " + String(error.message).split("\n")[0])
+        ec.logger.warn("Shop checkout " + checkout.storeCheckoutId + " payment form: " + String(error.message).split("\n")[0])
         refuse("Unavailable", "PROVIDER_UNAVAILABLE", "The payment page cannot be opened now. Try again in a moment")
     }
     if (!out.formUrl || !out.token) refuse("Unavailable", "PROVIDER_UNAVAILABLE", "The payment page cannot be opened now")
@@ -1635,7 +1635,7 @@ function getOrderConfirmation(p) {
     // reads (two tabs) are serialized on the checkout's lock, and the second issues none
     const issues = via === "cart" || via === "placedCart"
     if (issues && checkout.accountCheckout !== "Y" && !checkout.orderCapabilityId)
-        checkout = checkoutRow(checkout.checkoutId, true)
+        checkout = checkoutRow(checkout.storeCheckoutId, true)
     if (issues && checkout.accountCheckout !== "Y" && !checkout.orderCapabilityId) {
         const created = externalAccess().create({
             recordType: "SalesOrder",
@@ -1646,7 +1646,7 @@ function getOrderConfirmation(p) {
             validDays: limits.orderLinkDays,
             issuerKind: "organization"
         })
-        call("update#" + C, {checkoutId: checkout.checkoutId, orderCapabilityId: created.capabilityId})
+        call("update#" + C, {storeCheckoutId: checkout.storeCheckoutId, orderCapabilityId: created.capabilityId})
         orderToken = created.token
     }
     const payment = checkout.paymentId ? one(P, {paymentId: checkout.paymentId}) : null
@@ -1710,7 +1710,7 @@ function reconcileCheckouts(p) {
         failed = 0
     const ids = attempts()
         .due("shopCheckout", limit)
-        .map(row => row.checkoutId)
+        .map(row => row.storeCheckoutId)
         .filter(Boolean)
     const placing = Array.from(
         find(C, {statusId: "ScoPlacementPending"})
@@ -1724,7 +1724,7 @@ function reconcileCheckouts(p) {
                 find(C, {statusId: "ScoPlacementPending"}).condition("placementTries", "is-null", null).limit(limit).list()
             )
         )
-        .map(row => row.checkoutId)
+        .map(row => row.storeCheckoutId)
     for (const checkoutId of Array.from(new Set(ids.concat(placing)))) {
         checked++
         try {
@@ -1753,9 +1753,9 @@ function expireCheckouts(p) {
     )
     let expired = 0
     for (const row of due) {
-        const out = step("expire", {checkoutId: row.checkoutId})
+        const out = step("expire", {checkoutId: row.storeCheckoutId})
         if (out.error)
-            ec.logger.error("Shop checkout " + row.checkoutId + " was not expired: " + String(out.error).split("\n")[0])
+            ec.logger.error("Shop checkout " + row.storeCheckoutId + " was not expired: " + String(out.error).split("\n")[0])
         else expired++
     }
     return {expired}
@@ -1763,7 +1763,7 @@ function expireCheckouts(p) {
 function expireStep(p) {
     const checkout = checkoutRow(p.checkoutId, true)
     if (checkout && editableStatuses.includes(checkout.statusId))
-        call("update#" + C, {checkoutId: checkout.checkoutId, statusId: "ScoExpired"})
+        call("update#" + C, {storeCheckoutId: checkout.storeCheckoutId, statusId: "ScoExpired"})
     return {}
 }
 // check#CaptureOutcome (a SECA on capture#SinglePayment): a capture of a Shop checkout's payment that did not succeed,

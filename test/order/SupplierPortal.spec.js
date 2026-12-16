@@ -124,8 +124,8 @@ function publicSite(id, target, hostname) {
     call("create#mantle.public.PublicSite", {
         siteId: id,
         name: id,
-        state: "published",
-        registrationMode: "invitation",
+        statusId: "PsiPublished",
+        registrationModeEnumId: "PrmInvitation",
         locale: "en",
         timeZone: "UTC",
         policyRevision: 1,
@@ -134,8 +134,8 @@ function publicSite(id, target, hostname) {
     call("create#mantle.public.PublicSiteParty", {
         siteId: id,
         partyId: ec.user.userAccount.partyId,
-        state: "active",
-        role: "owner",
+        statusId: "PspActive",
+        roleEnumId: "PsroOwner",
         revision: 1
     })
     call("mantle.public.SiteServices.store#Mounts", {

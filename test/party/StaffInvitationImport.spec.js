@@ -48,7 +48,21 @@ const has = (value, pattern) => pattern.test(String(value ?? ""))
 const rows = (entityName, conditions) => Array.from(ec.entity.find(entityName).condition(conditions).disableAuthz().list())
 const step = (verb, params) => result(T + verb, Object.assign({targetId: TARGET}, params))
 const email = key => "sinvi." + key + "." + run + "@example.com"
-const invitationsOf = key => rows("mantle.party.UserInvitation", {emailAddress: email(key)})
+// each invitation with its proposal's bundles (UserInvitationGroup rows, in order) as bundleGroupIds
+const invitationsOf = key =>
+    rows("mantle.party.UserInvitation", {emailAddress: email(key)}).map(row => ({
+        ...row.getMap(),
+        bundleGroupIds: Array.from(
+            ec.entity
+                .find("mantle.party.UserInvitationGroup")
+                .condition({userInvitationId: row.userInvitationId})
+                .orderBy("sequenceNum")
+                .disableAuthz()
+                .list()
+        )
+            .map(group => group.userGroupId)
+            .join(",")
+    }))
 const rowOf = (out, itemSeqId) => Array.from(out.importRows || []).find(row => Number(row.itemSeqId) === itemSeqId)
 
 spec({
@@ -187,7 +201,7 @@ feature(
             has(out.badOption.error, /whole number from 1 to 30/)
             has(operator.error, /ADMIN_TRANSFER_RUN is required/)
             invitationsOf("pw").length == 0
-            rows("moqui.server.TransferBatch", {targetId: TARGET}).length == 0
+            rows("moqui.server.TransferBatch", {transferTargetId: TARGET}).length == 0
         }
     }
 )
@@ -228,7 +242,7 @@ feature(
             })
             // an apply that stopped before a row's result was kept: the row reads valid again, and its invitation is there
             const item = ec.entity.makeValue("moqui.server.TransferItem")
-            item.setFields({transferId: out.staged.operationKey, itemSeqId: 1, result: "valid"}, true, null, null)
+            item.setFields({transferBatchId: out.staged.operationKey, itemSeqId: 1, result: "valid"}, true, null, null)
             item.update()
             as("sinvi.importer." + run, () => {
                 const current = step("get#Transfer", {operationKey: out.staged.operationKey})
@@ -275,15 +289,15 @@ feature(
             ana[0].firstName == "Ana María"
             ana[0].lastName == "López"
             ana[0].message == "Welcome\naboard"
-            Math.round((Number(ana[0].expiresDate) - Number(ana[0].lastUpdatedStamp ?? Date.now())) / dayMillis) <= 3
-            rowOf(out.applied, 1).resultRecordId == ana[0].invitationId
+            Math.round((Number(ana[0].expireDate) - Number(ana[0].lastUpdatedStamp ?? Date.now())) / dayMillis) <= 3
+            rowOf(out.applied, 1).resultRecordId == ana[0].userInvitationId
             invitationsOf("ben").length == 1
             ;["sealed", "admin", "unknown", "other", "expr"].every(key => invitationsOf(key).length === 0)
             rows("mantle.party.UserInvitation", {emailAddress: "sinvi.existing." + run + "@example.com"}).length == 0
             // the resumed row answers the invitation it made: applied, and not invited again
             out.resumed.appliedCount == 2
             rowOf(out.resumed, 1).result == "applied"
-            rowOf(out.resumed, 1).resultRecordId == ana[0].invitationId
+            rowOf(out.resumed, 1).resultRecordId == ana[0].userInvitationId
             invitationsOf("ana").length == 1
             has(out.outsider.read.error, /not available/)
             has(out.outsider.report.error, /not available/)

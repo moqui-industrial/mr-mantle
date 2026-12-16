@@ -16,7 +16,8 @@ const fresh = (n, p) => {
         if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
         return r
     },
-    own = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
+    own = (o, k) => Object.prototype.hasOwnProperty.call(o, k),
+    lib = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 function granted(permission, s) {
     return permission === "PRODUCT_CATALOG_EDIT"
         ? s.edit
@@ -25,7 +26,7 @@ function granted(permission, s) {
           : access().has(permission)
 }
 function kind(id, s, write = false) {
-    const r = one(K, {kindId: id})
+    const r = one(K, {catalogImportKindId: id})
     if (!r) throw new Error("Import kind is not available")
     if (
         !granted(write ? r.permissionId : r.readPermissionId || r.permissionId, s) &&
@@ -35,7 +36,7 @@ function kind(id, s, write = false) {
     for (const n of [r.validatorService, r.storeService, r.afterStoreService, r.batchValidatorService].filter(Boolean))
         if (!/^mantle\.[A-Za-z0-9_.]+\.[A-Za-z]+#[A-Za-z0-9]+$/.test(n))
             throw new Error("Import adapters must be guarded Mantle services")
-    return Object.assign(map(r), {columns: JSON.parse(r.columnsJson), fixedParameters: JSON.parse(r.fixedParametersJson || "{}")})
+    return Object.assign(map(r), {kindId: r.catalogImportKindId, columns: JSON.parse(r.columnsJson), fixedParameters: JSON.parse(r.fixedParametersJson || "{}")})
 }
 function kinds(p) {
     const s = policy().scope(p)
@@ -43,7 +44,7 @@ function kinds(p) {
         kindOptions: rows(K)
             .sort((a, b) => Number(a.sequenceNum || 0) - Number(b.sequenceNum || 0))
             .filter(r => granted(r.permissionId, s))
-            .map(r => ({value: r.kindId, label: r.description}))
+            .map(r => ({value: r.catalogImportKindId, label: r.description}))
     }
 }
 function revision(request) {
@@ -91,7 +92,7 @@ function stage(p) {
         delimiter = p.delimiter === "tab" ? "\t" : p.delimiter || ",",
         parsed = csv().parse(text, delimiter),
         fileHash = hash({text, delimiter}),
-        operationKey =
+        callerKey =
             "import-" +
             hash({
                 actor: ec.user.userId,
@@ -101,7 +102,9 @@ function stage(p) {
                 salt: p.forceNew ? ec.user.randomString(20) : ""
             }).slice(0, 32)
     find("mantle.party.Party", {partyId: s.organizationPartyId}).forNoKeyUpdate(true).one()
-    if (one(J, {operationKey})) return get({operationKey})
+    // the batch extends the receipt of its stage (M6, #45): the same file staged again answers the same import
+    const {operationKey, duplicate} = lib().claimBatch("import", callerKey, s.organizationPartyId, {kindId: cfg.kindId, fileHash})
+    if (duplicate) return get({operationKey})
     const request = {
         kindId: cfg.kindId,
         fileHash,
@@ -119,7 +122,7 @@ function stage(p) {
         numberFormat: {decimal: ".", group: ""},
         dateFormat: "iso",
         defaultFromDate: policy().iso(ec.user.nowTimestamp),
-        sourceLocation: "dbresource://mantle/catalog-import/" + operationKey + "/source.csv"
+        sourceLocation: "dbresource://mantle/catalog-import/" + lib().batchPath(operationKey) + "/source.csv"
     }
     call("create#" + J, {
         operationKey,
@@ -289,7 +292,7 @@ function preview(g, data) {
         organizationPartyId: g.row.ownerPartyId,
         rowParameters,
         updateMode: g.request.updateMode,
-        registryFingerprint: hash(map(one(K, {kindId: g.cfg.kindId})))
+        registryFingerprint: hash(map(one(K, {catalogImportKindId: g.cfg.kindId})))
     })
     if (result.valid) {
         ec.service
@@ -622,7 +625,7 @@ function runs(p) {
             const organization = one("mantle.party.Organization", {partyId: row.ownerPartyId})
             return {
                 runId: row.operationKey,
-                fileLabel: [request.filename, one(K, {kindId: request.kindId})?.description].filter(Boolean).join(" · "),
+                fileLabel: [request.filename, one(K, {catalogImportKindId: request.kindId})?.description].filter(Boolean).join(" · "),
                 scopeKey: row.ownerPartyId,
                 scopeTitle: organization?.organizationName || row.ownerPartyId,
                 state: Object.prototype.hasOwnProperty.call(stateText, row.state) ? row.state : "staged",

@@ -22,7 +22,7 @@ along with this software (see the LICENSE.md file). If not, see
             the party (a customer or supplier), its scopes (comma separated, such as
             InvoicePay or BillUpload), its expiry and revocation, and the digest of its bearer token. The token itself is
             shown once, when it is created, and never stored.</description>
-        <field name="capabilityId" type="id" is-pk="true"/>
+        <field name="externalAccessCapabilityId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="partyId" type="id">
             <description>The outside party: the invoice's customer, the order's supplier.</description></field>
@@ -49,7 +49,7 @@ along with this software (see the LICENSE.md file). If not, see
         </relationship>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one-nofk" title="Bound" related="mantle.party.ExternalAccessCapability">
-            <key-map field-name="boundCapabilityId" related="capabilityId"/></relationship>
+            <key-map field-name="boundCapabilityId" related="externalAccessCapabilityId"/></relationship>
         <index name="EXT_ACCESS_TOKEN" unique="true"><index-field name="tokenDigest"/></index>
         <index name="EXT_ACCESS_RECORD"><index-field name="recordType"/><index-field name="recordId"/></index>
         <index name="EXT_ACCESS_BOUND"><index-field name="boundCapabilityId"/></index>
@@ -59,7 +59,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A public account's grant as a contact of an outside party (a customer, a supplier) on one app of one
             organization's site, made by redeeming an invite#Contact invitation. The Billing and Supplier pages check it;
             a CRM contact relationship gives no portal access, and the account holds no user group.</description>
-        <field name="contactGrantId" type="id" is-pk="true"/>
+        <field name="externalAccessContactId" type="id" is-pk="true"/>
         <field name="partyId" type="id"><description>The account's party.</description></field>
         <field name="outsidePartyId" type="id"/>
         <field name="organizationPartyId" type="id"/>
@@ -90,7 +90,7 @@ along with this software (see the LICENSE.md file). If not, see
             (a campaign, an event; empty for case feedback, whose invitations carry their own), the PASS site it is answered
             on when it is fixed (empty: the organization's site of the app), open from fromDate to thruDate, its access
             (invited recipients, anyone, or signed-in accounts) and its repeat policy (once per invitation, or more).</description>
-        <field name="publicationId" type="id" is-pk="true"/>
+        <field name="formPublicationId" type="id" is-pk="true"/>
         <field name="formId" type="id"/>
         <field name="purposeEnumId" type="id"/>
         <field name="organizationPartyId" type="id"/>
@@ -160,7 +160,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="editPermission" type="text-medium"/>
         <field name="viewPermission" type="text-medium"/>
         <field name="scopeServiceName" type="text-medium"/>
-        <field name="accessEnumIds" type="text-medium"/>
+        <field name="accessEnumIds" type="text-long"/>
         <field name="formNoun" type="text-short"/>
         <field name="fieldAudienceEnumId" type="id"><description>impl-marketing P12: the audience every field of the purpose takes
             (RecExternal for a public purpose, whose every question a visitor answers); empty: the one each field is given,
@@ -193,11 +193,11 @@ along with this software (see the LICENSE.md file). If not, see
             subscription choice, an automation, a lead handoff), each separate and replay-safe. Its response is kept as
             submitted, as an invited one is (FormPublication.eecas.xml).</description>
         <field name="formSubmissionId" type="id" is-pk="true"/>
-        <field name="publicationId" type="id"/>
+        <field name="formPublicationId" type="id"/>
         <field name="formId" type="id"/>
         <field name="organizationPartyId" type="id"/>
         <field name="formResponseId" type="id"/>
-        <field name="invitationId" type="id"/>
+        <field name="formInvitationId" type="id"/>
         <field name="partyId" type="id"/>
         <field name="siteId" type="id"/>
         <field name="requestKey" type="text-medium"/>
@@ -214,7 +214,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="statusEnumId" related="enumId"/></relationship>
         <index name="FORM_SUB_KEY" unique="true"><index-field name="requestKey"/></index>
         <index name="FORM_SUB_RESPONSE"><index-field name="formResponseId"/></index>
-        <index name="FORM_SUB_PUB"><index-field name="publicationId"/><index-field name="submittedDate"/></index>
+        <index name="FORM_SUB_PUB"><index-field name="formPublicationId"/><index-field name="submittedDate"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Form Submission Status" enumTypeId="FormSubmissionStatus"/>
             <moqui.basic.Enumeration enumId="FsbAccepted" description="Accepted, effects pending" sequenceNum="1" enumTypeId="FormSubmissionStatus"/>
@@ -232,8 +232,8 @@ along with this software (see the LICENSE.md file). If not, see
             its link works (expireDate), its delivery (statusEnumId, the sends, reminders and the last error) and its one
             response (formResponseId, responseDate and the score when the form has a rating). The links are
             ExternalAccessCapability rows of record type FormInvitation; each send makes one that ends at expireDate.</description>
-        <field name="invitationId" type="id" is-pk="true"/>
-        <field name="publicationId" type="id"/>
+        <field name="formInvitationId" type="id" is-pk="true"/>
+        <field name="formPublicationId" type="id"/>
         <field name="formId" type="id"/>
         <field name="organizationPartyId" type="id"/>
         <field name="partyId" type="id"/>
@@ -256,7 +256,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="attemptCount" type="number-integer"><description>The sends that could not be queued (no site for the link),
             tried again by the job; the mail's own attempts are its MessageDelivery's (recordId the invitation)</description></field>
         <field name="emailMessageId" type="id"><description>Not written since the mail is a delivery of the outbound ledger
-            (plans/Data-Model-Review.md M7, 12 #41): the attempt keeps its stored message</description></field>
+            (plans/archive/Data-Model-Review.md M7, 12 #41): the attempt keeps its stored message</description></field>
         <field name="lastError" type="text-medium"/>
         <field name="formResponseId" type="id"/>
         <field name="responseDate" type="date-time"/>
@@ -289,6 +289,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group B): named nowhere but here. Keep the Java table in the source snapshot.
     <entity entity-name="EmplPositionClassPtyClsTp" package="mantle.party">
         <field name="emplPositionClassId" type="id" is-pk="true"/>
         <field name="classificationTypeEnumId" type="id" is-pk="true"/>
@@ -296,6 +297,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="PartyClassificationType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="classificationTypeEnumId"/></relationship>
     </entity>
+    -->
 
 <!-- Organization-scoped staff identity (mantle.party.IdentityServices; mr-boss plan/design-admin.md §4.1, §17.2; impl-admin P5):
     the staff invitation. Separate from PASS's PublicSiteInvitation, which is a site's public identity flow and never grants
@@ -303,13 +305,13 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="UserInvitation" package="mantle.party" cache="never">
         <description>A staff invitation: an address, the organization the invited person will work for (a relationship of
             relationshipTypeEnumId), the grant proposal (registered bundles, checked when it is sent and again when it is accepted)
-            and a single-use token, kept only as its hash, that lasts until expiresDate. statusId is UinvPending until it is
-            accepted (UinvAccepted, with the account it went to) or revoked (UinvRevoked); a pending one past expiresDate reads
+            and a single-use token, kept only as its hash, that lasts until expireDate. statusId is UinvPending until it is
+            accepted (UinvAccepted, with the account it went to) or revoked (UinvRevoked); a pending one past expireDate reads
             as expired (UinvExpired). A resend gives it a new token, so the earlier one no longer matches. operationKey makes a
             retry of the same request answer this invitation. The token itself is mailed, or shown once to the inviter when
             the instance cannot send mail (linkShownDate); it is never stored, listed or logged. Read and changed only through
             mantle.party.IdentityServices.</description>
-        <field name="invitationId" type="id" is-pk="true"/>
+        <field name="userInvitationId" type="id" is-pk="true"/>
         <field name="emailAddress" type="text-medium"><description>The invited address; the account the invitation
             goes to has it.</description></field>
         <field name="firstName" type="text-medium"><description>The person's name when the invitation makes a new
@@ -321,13 +323,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id"><description>The internal organization the person will work
             for; the organization entity filters apply to it.</description></field>
         <field name="relationshipTypeEnumId" type="id"><description>PrtEmployee, PrtAgent or PrtMember.</description></field>
-        <field name="bundleGroupIds" type="text-medium"><description>The grant proposal: registered bundles (UserGroup
-            ids, comma separated) the app supplied, validated structured data, never executable.</description></field>
         <field name="message" type="text-long"><description>The inviter's note in the email.</description></field>
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="tokenHash" type="text-medium"><description>The hash of the current token (singleUseCodeHash);
             never the token.</description></field>
-        <field name="expiresDate" type="date-time" enable-audit-log="true"/>
+        <field name="expireDate" type="date-time" enable-audit-log="true"/>
         <field name="sentDate" type="date-time" enable-audit-log="true"><description>When the current token was
             issued (sent, or made for the link shown).</description></field>
         <field name="sendCount" type="number-integer"/>
@@ -344,15 +344,29 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="revokedByUserId" type="id"/>
         <field name="operationKey" type="text-medium"><description>The caller's key of the request: a retry with the same
             key answers this invitation.</description></field>
-        <relationship type="one" related="mantle.party.Party" short-alias="organization">
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="moqui.basic.StatusItem"/>
         <relationship type="one" title="Inviter" related="moqui.security.UserAccount">
             <key-map field-name="inviterUserId" related="userId"/></relationship>
+        <relationship type="many" related="mantle.party.UserInvitationGroup" short-alias="groups">
+            <key-map field-name="userInvitationId"/></relationship>
         <index name="USER_INVITE_TOKEN" unique="true"><index-field name="tokenHash"/></index>
         <index name="USER_INVITE_OPKEY" unique="true"><index-field name="operationKey"/></index>
         <index name="USER_INVITE_EMAIL"><index-field name="emailAddress"/></index>
+    </entity>
+    <!-- D2: the grant proposal, one row a bundle, in place of a comma separated text cut at 255 characters. -->
+    <entity entity-name="UserInvitationGroup" package="mantle.party" cache="never">
+        <description>A registered bundle (a UserGroup id) an invitation proposes to grant, in the order the app gave
+            them: validated structured data, never executable, checked when the invitation is sent and again when it is
+            accepted. Written and read only through mantle.party.IdentityServices, with the invitation.</description>
+        <field name="userInvitationId" type="id" is-pk="true"/>
+        <field name="userGroupId" type="id" is-pk="true"/>
+        <field name="sequenceNum" type="number-integer"/>
+        <relationship type="one" related="mantle.party.UserInvitation"/>
+        <relationship type="one-nofk" related="moqui.security.UserGroup"/>
+        <index name="USER_INVITE_GROUP"><index-field name="userGroupId"/></index>
     </entity>
 
     <!-- An account's lifecycle (impl-admin P6; design-admin §4.1 Offboarding, §4 LifecycleOperations and LifecycleDetail, §17.2) -->
@@ -365,7 +379,7 @@ along with this software (see the LICENSE.md file). If not, see
             for a global operation the target's organization in the requester's scope), which the organization entity filters
             apply to. operationKey makes a retry of the same request answer this operation. Read and changed only through
             mantle.party.IdentityServices.</description>
-        <field name="operationId" type="id" is-pk="true"/>
+        <field name="userLifecycleOperationId" type="id" is-pk="true"/>
         <field name="userId" type="id"><description>The account the operation is about.</description></field>
         <field name="partyId" type="id"/>
         <field name="kindEnumId" type="id"><description>UlkDisable, UlkOrgRemoval, UlkRestore, or UlkProvision (a People hire's
@@ -393,7 +407,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="RequestedBy" related="moqui.security.UserAccount">
             <key-map field-name="requestedByUserId" related="userId"/></relationship>
         <relationship type="many" related="mantle.party.UserLifecycleOperationStep" short-alias="steps">
-            <key-map field-name="operationId"/></relationship>
+            <key-map field-name="userLifecycleOperationId"/></relationship>
         <index name="USER_LIFE_OPKEY" unique="true"><index-field name="operationKey"/></index>
         <index name="USER_LIFE_USER"><index-field name="userId"/></index>
     </entity>
@@ -405,7 +419,7 @@ along with this software (see the LICENSE.md file). If not, see
             its action, the state, the attempts and the reason; never a copy of the owner's records or a secret. A participant
             step names only a service carrying the owned-resource contract (org.moqui.admin.IdentityServices
             define#OwnedResourceTransfer or define#OwnedResourcePause).</description>
-        <field name="operationId" type="id" is-pk="true"/>
+        <field name="userLifecycleOperationId" type="id" is-pk="true"/>
         <field name="stepSeqId" type="id" is-pk="true"/>
         <field name="stepKind" type="text-short"><description>disableAccount, endDate, revokeAccess, endRelationships,
             endMemberships, enableAccount, pause or transfer; a provisioning's membership, invite, grants and notify.</description></field>
@@ -451,7 +465,7 @@ along with this software (see the LICENSE.md file). If not, see
       queued, sent, retry, failed, suppressed, uncertain), the attempts with the next one's time, the provider's message id
       and the last safe error. The event, recipient, channel and template key are unique, so a retry or a second source call
       never sends twice.</description>
-    <field name="deliveryId" type="id" is-pk="true"/>
+    <field name="messageDeliveryId" type="id" is-pk="true"/>
     <field name="eventKey" type="text-medium"/>
     <field name="sourceEnumId" type="id"/>
     <field name="recipientPartyId" type="id"/>
@@ -463,23 +477,23 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="organizationPartyId" type="id"><description>The organization the delivery is from (a seller's quote, Sales P10;
       a campaign's, Marketing P9), whose suppressions it meets beside every organization's; empty: its store's organization, when
       it names a store (impl-marketing P3 review).</description></field>
-    <field name="sendingProfileId" type="id"><description>The sending profile it goes out from (impl-marketing P6, F13): its
-      relay, sender and reply-to, within its throttle and quiet hours, with the bounce address bounces+(deliveryId).(bounceKey)@ its bounce
+    <field name="messageSendingProfileId" type="id"><description>The sending profile it goes out from (impl-marketing P6, F13): its
+      relay, sender and reply-to, within its throttle and quiet hours, with the bounce address bounces+(messageDeliveryId).(bounceKey)@ its bounce
       domain; empty: as the template says.</description></field>
     <field name="bounceKey" type="text-short"><description>The random key of its VERP bounce address,
-      bounces+(deliveryId).(bounceKey)@ the profile's bounce domain (P6 review): anyone can mail the bounce address, so the intake
+      bounces+(messageDeliveryId).(bounceKey)@ the profile's bounce domain (P6 review): anyone can mail the bounce address, so the intake
       takes a report for this delivery only with this key, never by the delivery id alone.</description></field>
     <field name="receiptEnumId" type="id"><description>The strongest later fact of the delivery (MessageDeliveryReceipt, P6, F14):
       delivered, soft bounce, hard bounce or complaint; apart from the hand-off's state, and never moved back by a weaker
       one.</description></field>
     <field name="receiptDate" type="date-time"/>
-    <field name="parametersJson" type="text-long"><description>The template's body parameters as handed off, without
+    <field name="parametersJson" type="text-very-long"><description>The template's body parameters as handed off, without
       secrets kept elsewhere (a link's token is put in only for the send and never stored).</description></field>
     <field name="transactional" type="text-indicator"><description>Y for a notice of the recipient's own purchase or
       account, which needs no marketing consent.</description></field>
-    <field name="consentJson" type="text-medium"><description>The consent snapshot taken before the hand-off.</description></field>
+    <field name="consentJson" type="text-very-long"><description>The consent snapshot taken before the hand-off.</description></field>
     <field name="stateEnumId" type="id"/>
-    <!-- the retried row's field set (plans/Data-Model-Review.md M7, Q8) -->
+    <!-- the retried row's field set (plans/archive/Data-Model-Review.md M7, Q8) -->
     <field name="attemptCount" type="number-integer"/>
     <field name="nextAttemptDate" type="date-time"/>
     <field name="lastAttemptDate" type="date-time"/>
@@ -522,7 +536,7 @@ along with this software (see the LICENSE.md file). If not, see
       <index-field name="nextAttemptDate"/>
     </index>
     <index name="MESSAGE_DELIVERY_PROFILE">
-      <index-field name="sendingProfileId"/>
+      <index-field name="messageSendingProfileId"/>
       <index-field name="sentDate"/>
     </index>
     <!-- a report or an unsubscribe finds its delivery by the Message-ID it went out with -->
@@ -555,7 +569,7 @@ along with this software (see the LICENSE.md file). If not, see
       An attempt that hands off is written and committed before the hand-off with its attemptKey, which goes with the message
       (the X-Mantle-Delivery header the stored EmailMessage keeps), so a worker that stops after the provider took it leaves
       evidence of what happened. History only.</description>
-    <field name="deliveryId" type="id" is-pk="true"/>
+    <field name="messageDeliveryId" type="id" is-pk="true"/>
     <field name="attemptSeqId" type="id" is-pk="true"/>
     <field name="attemptDate" type="date-time"/>
     <field name="attemptKey" type="text-short"><description>The attempt's identity, random, sent with the message</description></field>
@@ -581,7 +595,7 @@ along with this software (see the LICENSE.md file). If not, see
       and source (a provider callback, a delivery status or abuse report, staff entry), with the evidence, from and thru dates, who
       added it and who ended it with what evidence. Rows are history: an end sets thruDate and the reviewer's evidence; nothing is
       deleted.</description>
-    <field name="suppressionId" type="id" is-pk="true"/>
+    <field name="messageSuppressionId" type="id" is-pk="true"/>
     <field name="channelEnumId" type="id"><description>MessageDeliveryChannel (MdcEmail)</description></field>
     <field name="destinationKey" type="text-medium"><description>The normalized destination (an email address trimmed and in
       lower case)</description></field>
@@ -682,7 +696,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="preheader" type="text-medium"/>
     <field name="bodyLocation" type="text-medium" enable-audit-log="true"/>
     <field name="bodyTextLocation" type="text-medium"/>
-    <field name="variablesJson" type="text-long"/>
+    <field name="variablesJson" type="text-very-long"/>
     <field name="fromDate" type="date-time" enable-audit-log="true"/>
     <field name="thruDate" type="date-time" enable-audit-log="true"/>
     <field name="createdByUserId" type="id"/>
@@ -703,7 +717,7 @@ along with this software (see the LICENSE.md file). If not, see
       (at most so many messages an hour), quiet hours (from and to as HH:mm in its time zone, when nothing is sent), its tracking policy
       (MessageTrackingPolicy), the bounce domain of its VERP addresses (bounces+(delivery)@ the domain, received by the hosted account
       bounces@ the domain), the PASS site whose Account page takes its unsubscribes, and dates; with its last readiness check.</description>
-    <field name="sendingProfileId" type="id" is-pk="true"/>
+    <field name="messageSendingProfileId" type="id" is-pk="true"/>
     <field name="organizationPartyId" type="id" enable-audit-log="true"/>
     <field name="profileName" type="text-medium"/>
     <field name="channelEnumId" type="id"/>
@@ -747,10 +761,10 @@ along with this software (see the LICENSE.md file). If not, see
   <entity entity-name="MessageDeliveryReceipt" package="mantle.party" cache="never">
     <description>One later fact of a delivery, once per kind (MessageDeliveryReceipt: delivered, soft bounce, hard bounce,
       complaint): when, the report it came from and its safe detail (a status code and the remote server's diagnostic).</description>
-    <field name="deliveryId" type="id" is-pk="true"/>
+    <field name="messageDeliveryId" type="id" is-pk="true"/>
     <field name="receiptEnumId" type="id" is-pk="true"/>
     <field name="receiptDate" type="date-time"/>
-    <field name="reportId" type="id"/>
+    <field name="messageDeliveryReportId" type="id"/>
     <field name="detail" type="text-medium"/>
     <relationship type="one" related="mantle.party.MessageDelivery"/>
     <relationship type="one" title="MessageDeliveryReceipt" related="moqui.basic.Enumeration">
@@ -770,10 +784,10 @@ along with this software (see the LICENSE.md file). If not, see
       relay marked bounced), its kind (MessageDeliveryReportKind: DSN, ARF, the edge's bounce), the delivery its key found, the fact
       it recorded, its outcome (MessageDeliveryReportStatus: applied, no change, unknown key, unreadable, ignored, failed) with the
       reason, and the tries of a failed one. One row a message, so reading it again changes nothing.</description>
-    <field name="reportId" type="id" is-pk="true"/>
+    <field name="messageDeliveryReportId" type="id" is-pk="true"/>
     <field name="emailMessageId" type="id"/>
     <field name="reportKindEnumId" type="id"/>
-    <field name="deliveryId" type="id"/>
+    <field name="messageDeliveryId" type="id"/>
     <field name="receiptEnumId" type="id"/>
     <field name="statusEnumId" type="id"/>
     <field name="reasonText" type="text-medium"/>
@@ -1291,7 +1305,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="PartyIdentification" package="mantle.party">
         <description>An identifier of a party, a row for each: a renewed document, or a second identifier of a type, is another
-            row (plans/Data-Model-Review.md K2, 12 #1). A reader of "the" identifier of a type takes the open or latest
+            row (plans/archive/Data-Model-Review.md K2, 12 #1). A reader of "the" identifier of a type takes the open or latest
             expiring one (PARTY_ID_TYPE, ordered by -expireDate). The party is changed only by the party merge.</description>
         <field name="partyIdentificationId" type="id" is-pk="true"
                 default="ec.entity.sequencedIdPrimary('mantle.party.PartyIdentification')"/>
@@ -1792,7 +1806,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <roles roleTypeId="OrgInternal"/></mantle.party.PartySettingType>
 
             <!-- The Projects app settings of an organization are a ProjectPolicy (work/EffortEntities.xml), no longer eight
-                PartySettings of JSON (plans/Data-Model-Review.md, fault B7) -->
+                PartySettings of JSON (plans/archive/Data-Model-Review.md, fault B7) -->
         </seed-data>
     </entity>
 
@@ -1811,6 +1825,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.PartyClassification" short-alias="classification"/>
     </entity>
     -->
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group C): nothing writes a row. Keep the Java table in the source snapshot.
     <entity entity-name="PartySystemMessage" package="mantle.party" cache="never">
         <field name="partyId" type="id" is-pk="true"/>
         <field name="systemMessageId" type="id" is-pk="true"/>
@@ -1820,4 +1835,5 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="PartyIdType" related="moqui.basic.Enumeration" short-alias="partyIdTypeEnum">
             <key-map field-name="partyIdTypeEnumId"/></relationship>
     </entity>
+    -->
 </entities>

@@ -227,7 +227,7 @@ feature("a month's depreciation posts each asset once; one fails to calculate, o
             const results = Array.from(
                 ec.entity
                     .find("mantle.ledger.transaction.AccountingPeriodRunResult")
-                    .condition({periodRunId: preview.periodRunId})
+                    .condition({accountingPeriodRunId: preview.periodRunId})
                     .disableAuthz()
                     .list()
             )
@@ -239,6 +239,9 @@ feature("a month's depreciation posts each asset once; one fails to calculate, o
     then({preview, shown, posted, again, status, results, truckRow}) {
         preview.resultCount == 5 && preview.failedCount == 1
         shown.results.find(r => r.recordId == "P12_TRUCK").endingNetBook.toNumber() == 11850
+        // the rows are keyed by accountingPeriodRunId and periodRunResultSeqId; the answers keep periodRunId and resultSeqId
+        shown.run.periodRunId == preview.periodRunId && shown.results.every(r => r.periodRunId == preview.periodRunId && r.resultSeqId)
+        results.every(r => r.accountingPeriodRunId == preview.periodRunId && r.periodRunResultSeqId)
         posted.statusId == "PrnPartial" && posted.postedCount == 3 && posted.failedCount == 1
         status["P12_TRUCK"] == "PrrPosted" && status["P12_VAN"] == "PrrPosted" && status["P12_OLD"] == "PrrPosted"
         status["P12_PRESS"] == "PrrFailed" && status["P12_PRINTER"] == "PrrFailed"
@@ -299,7 +302,7 @@ feature("a run whose only failure is at calculation is posted with failures (F25
                 calculationVersion: preview.calculationVersion,
                 operationKey: "p12-dep2-" + preview.periodRunId
             })
-            const run = one("mantle.ledger.transaction.AccountingPeriodRun", {periodRunId: preview.periodRunId})
+            const run = one("mantle.ledger.transaction.AccountingPeriodRun", {accountingPeriodRunId: preview.periodRunId})
             return {preview, posted, run}
         })
     },

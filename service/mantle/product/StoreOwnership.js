@@ -10,7 +10,7 @@ const REVIEW = "mantle.product.ProductReview"
 const conflict = () => denied("ORGANIZATION_MISMATCH", "Review the organization of the store and its source records")
 const storeOwner = productStoreId => productStoreId ? one(STORE, {productStoreId})?.organizationPartyId || null : null
 function subscriptionOwner(row) {
-    const contract = row.resourceInstanceId ? one(CONTRACT, {contractId: row.resourceInstanceId}) : null
+    const contract = row.resourceInstanceId ? one(CONTRACT, {storeRecurringContractId: row.resourceInstanceId}) : null
     const order = row.orderId ? one("mantle.order.OrderHeader", {orderId: row.orderId}) : null
     const store = storeOwner(order?.productStoreId)
     if (contract) {
@@ -31,7 +31,7 @@ function owner(type, row) {
     let organizationPartyId
     if (type === "Subscription") organizationPartyId = subscriptionOwner(row)
     else if (type === "StoreRenewalOccurrence") {
-        const contract = row.contractId && one(CONTRACT, {contractId: row.contractId})
+        const contract = row.storeRecurringContractId && one(CONTRACT, {storeRecurringContractId: row.storeRecurringContractId})
         organizationPartyId = contract?.organizationPartyId
     } else {
         const orderId = type === "StoreRecurringContract" ? row.originOrderId : row.orderId
@@ -41,10 +41,10 @@ function owner(type, row) {
         }
         organizationPartyId = storeOwner(row.productStoreId)
         let parent
-        if (type === "StoreCheckout" && row.cartAccessId) parent = one(CART, {cartAccessId: row.cartAccessId})
-        if (type === "StoreDownloadGrant" && row.fulfillmentId) parent = one(FULFILLMENT, {fulfillmentId: row.fulfillmentId})
-        if ((type === "StoreCheckout" && row.cartAccessId && !parent) ||
-            (type === "StoreDownloadGrant" && row.fulfillmentId && !parent)) conflict()
+        if (type === "StoreCheckout" && row.storeCartAccessId) parent = one(CART, {storeCartAccessId: row.storeCartAccessId})
+        if (type === "StoreDownloadGrant" && row.storeItemFulfillmentId) parent = one(FULFILLMENT, {storeItemFulfillmentId: row.storeItemFulfillmentId})
+        if ((type === "StoreCheckout" && row.storeCartAccessId && !parent) ||
+            (type === "StoreDownloadGrant" && row.storeItemFulfillmentId && !parent)) conflict()
         if (parent && (parent.productStoreId !== row.productStoreId || parent.organizationPartyId !== organizationPartyId ||
             (row.orderId && parent.orderId && row.orderId !== parent.orderId))) conflict()
     }

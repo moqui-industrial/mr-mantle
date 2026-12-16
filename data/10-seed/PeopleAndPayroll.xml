@@ -159,7 +159,7 @@
         PEOPLE_HR_EDIT to import and PEOPLE_HR_VIEW to view, and no ADMIN_* permission (impl-people §4: a target's permissions are all
         required, so ADMIN_TRANSFER_RUN beside them would shut HR out of EmployeeImport); Admin's Imports lists a run for a data
         operator who also holds PEOPLE_HR_VIEW. Its owner place is People's EmployeeImport (the app maps ownerRoute). -->
-    <moqui.server.TransferTarget targetId="employees" direction="import" targetMode="rows" title="Employees"
+    <moqui.server.TransferTarget transferTargetId="employees" direction="import" targetMode="rows" title="Employees"
             description="Employees hired into an employer, each with the first assignment"
             effectsNote="Each row hires one person into the employer, as Hire employee does: a new person or one People knows, one employment, its first assignment. No account is made. A first salary is set only for an importer who may change pay; for anyone else its columns are left out."
             ownerApp="People" targetVersion="1" fieldLabel="Employee field" scopeLabel="Employer"
@@ -217,7 +217,7 @@
           are read with PAYROLL_VIEW and People's scope, which find#ExchangeRuns checks again.
         Nothing is staged, applied or exported through a registration on anyone's behalf, and it adds no right. Their owner place is
         People's PayrollExchange (the app maps ownerRoute). -->
-    <moqui.server.TransferTarget targetId="payrollExchangeInputs" direction="export" targetMode="file" title="Pay inputs for a payroll processor"
+    <moqui.server.TransferTarget transferTargetId="payrollExchangeInputs" direction="export" targetMode="file" title="Pay inputs for a payroll processor"
             description="A pay group's period's approved pay inputs (hours, leave, pieces, reimbursements, adjustments and recoveries), each with its source key, as a file an external payroll processor reads"
             ownerApp="People" targetVersion="1" scopeLabel="Pay group and period"
             columnsJson="[{&quot;name&quot;:&quot;worker&quot;,&quot;label&quot;:&quot;Worker&quot;,&quot;required&quot;:true},{&quot;name&quot;:&quot;workerName&quot;,&quot;label&quot;:&quot;Worker name&quot;},{&quot;name&quot;:&quot;employment&quot;,&quot;label&quot;:&quot;Employment&quot;},{&quot;name&quot;:&quot;inputKind&quot;,&quot;label&quot;:&quot;Kind of input&quot;,&quot;required&quot;:true},{&quot;name&quot;:&quot;component&quot;,&quot;label&quot;:&quot;Pay component&quot;},{&quot;name&quot;:&quot;inputName&quot;,&quot;label&quot;:&quot;Formula input&quot;},{&quot;name&quot;:&quot;date&quot;,&quot;label&quot;:&quot;Day&quot;,&quot;required&quot;:true},{&quot;name&quot;:&quot;quantity&quot;,&quot;label&quot;:&quot;Quantity&quot;},{&quot;name&quot;:&quot;unit&quot;,&quot;label&quot;:&quot;Unit&quot;},{&quot;name&quot;:&quot;amount&quot;,&quot;label&quot;:&quot;Amount&quot;,&quot;permission&quot;:&quot;PAYROLL_VIEW&quot;},{&quot;name&quot;:&quot;currency&quot;,&quot;label&quot;:&quot;Currency&quot;},{&quot;name&quot;:&quot;rate&quot;,&quot;label&quot;:&quot;Source rate&quot;,&quot;permission&quot;:&quot;PAYROLL_VIEW&quot;,&quot;selected&quot;:false},{&quot;name&quot;:&quot;sourceKey&quot;,&quot;label&quot;:&quot;Source key&quot;,&quot;required&quot;:true}]"
@@ -227,7 +227,7 @@
             maxRows="5000" maxBytes="2097152"
             exportPermission="PAYROLL_VIEW,PAYROLL_EDIT" viewPermission="PAYROLL_VIEW"
             ownerRoute="peoplePayrollExchange" sequenceNum="42"/>
-    <moqui.server.TransferTarget targetId="payrollExchange" direction="import" targetMode="wizard" title="Payroll history and processor results"
+    <moqui.server.TransferTarget transferTargetId="payrollExchange" direction="import" targetMode="wizard" title="Payroll history and processor results"
             description="A former system's pay records before the cutover, or an external processor's signed-off results of a pay group's period, previewed, reconciled and imported in People's Payroll exchange"
             effectsNote="History becomes read-only historical pay records and makes no invoice; a day People paid is refused. A processor's results become a pay run of the period, approved and finalized as any run. Rows recorded already are skipped."
             ownerApp="People" targetVersion="1" scopeLabel="Employer"

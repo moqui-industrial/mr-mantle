@@ -96,7 +96,8 @@ function identityEvents(order, part) {
     const fromDate = new Date(ms(placedDate) - limits.windowDays * DAY)
     const byId = new Map()
     const add = (events, identity) => {
-        for (const event of events) if (!byId.has(event.trackingEventId)) byId.set(event.trackingEventId, {event, identity})
+        for (const event of events)
+            if (!byId.has(event.marketingTrackingEventId)) byId.set(event.marketingTrackingEventId, {event, identity})
     }
     if (order.visitId) {
         const visited = eventsWhere(organizationPartyId, fromDate, placedDate, "visitId", [order.visitId])
@@ -197,7 +198,7 @@ function recordOrderAttribution(p) {
         return {
             attributable: true,
             created: false,
-            outcomeLinkId: existing.outcomeLinkId,
+            outcomeLinkId: existing.marketingOutcomeLinkId,
             marketingCampaignId: existing.marketingCampaignId || null,
             basisEnumId: existing.basisEnumId
         }
@@ -214,7 +215,7 @@ function recordOrderAttribution(p) {
             marketingCampaignId: chosen.link.marketingCampaignId,
             basisEnumId: "MobTrackingEvent",
             trackingCodeId: chosen.link.trackingCodeId,
-            trackingEventId: chosen.event.trackingEventId,
+            marketingTrackingEventId: chosen.event.marketingTrackingEventId,
             evidenceDate: chosen.event.eventDate
         })
     } else {
@@ -228,7 +229,7 @@ function recordOrderAttribution(p) {
             })
         else values.basisEnumId = "MobNone"
     }
-    const outcomeLinkId = call("create#" + LINK, values).outcomeLinkId
+    const outcomeLinkId = call("create#" + LINK, values).marketingOutcomeLinkId
     if (chosen) nativeOrderRow(order, chosen)
     return {
         attributable: true,
@@ -263,9 +264,13 @@ function correctOrderAttribution(p) {
     if (!reason) denied("REASON_REQUIRED", "Say why the attribution changes")
     // the decision in force (made now when the SECA's call and the job have not yet decided), and the one the caller read
     const existing =
-        currentOf(order.orderId) || one(LINK, {outcomeLinkId: recordOrderAttribution({orderId: order.orderId}).outcomeLinkId})
-    if (!blank(p.expectedOutcomeLinkId) && text(p.expectedOutcomeLinkId) !== existing.outcomeLinkId)
-        denied("STALE_REVISION", "The attribution changed since you read it: decision " + existing.outcomeLinkId + " is in force")
+        currentOf(order.orderId) ||
+        one(LINK, {marketingOutcomeLinkId: recordOrderAttribution({orderId: order.orderId}).outcomeLinkId})
+    if (!blank(p.expectedOutcomeLinkId) && text(p.expectedOutcomeLinkId) !== existing.marketingOutcomeLinkId)
+        denied(
+            "STALE_REVISION",
+            "The attribution changed since you read it: decision " + existing.marketingOutcomeLinkId + " is in force"
+        )
     const marketingCampaignId = text(p.marketingCampaignId) || null
     if (marketingCampaignId) {
         const campaign = one(CAMPAIGN, {marketingCampaignId})
@@ -273,7 +278,7 @@ function correctOrderAttribution(p) {
             denied("CAMPAIGN_INVALID", "Campaign " + marketingCampaignId + " is not a campaign of the order's seller")
     }
     if ((existing.marketingCampaignId || null) === marketingCampaignId)
-        return {outcomeLinkId: existing.outcomeLinkId, changed: false}
+        return {outcomeLinkId: existing.marketingOutcomeLinkId, changed: false}
     const now = ec.user.nowTimestamp
     const outcomeLinkId = call("create#" + LINK, {
         outcomeKindEnumId: "MokOrder",
@@ -286,9 +291,13 @@ function correctOrderAttribution(p) {
         decidedDate: now,
         decidedByUserId: ec.user.userId,
         reason: reason.slice(0, 255),
-        supersedesLinkId: existing.outcomeLinkId
-    }).outcomeLinkId
-    call("update#" + LINK, {outcomeLinkId: existing.outcomeLinkId, thruDate: now, supersededByLinkId: outcomeLinkId})
+        supersedesLinkId: existing.marketingOutcomeLinkId
+    }).marketingOutcomeLinkId
+    call("update#" + LINK, {
+        marketingOutcomeLinkId: existing.marketingOutcomeLinkId,
+        thruDate: now,
+        supersededByLinkId: outcomeLinkId
+    })
     return {outcomeLinkId, changed: true}
 }
 

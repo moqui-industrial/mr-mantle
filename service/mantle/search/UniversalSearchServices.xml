@@ -261,7 +261,7 @@ along with this software (see the LICENSE.md file). If not, see
                         try { found = forum.topic(state.rootCommEventId,binding.siteId) }
                         catch (error) { if (error.moquiErrorKind === 'NotFound') continue; throw error }
                         const access = found.a
-                        if (!forum.postVisible(state,current,access) || state.visibility === 'deleted') continue
+                        if (!forum.postVisible(state,current,access) || state.statusId === 'FpsDeleted') continue
                         // unlisted topics stay out of discovery for everyone but their moderators
                         if (found.t.unlisted === 'Y' && !access.canModerate) continue
                         results.push({entityType:hit.documentId,entityTypeName:document.name,key,id:hit.id,

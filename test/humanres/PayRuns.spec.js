@@ -134,8 +134,9 @@ function structure(id, payBasisEnumId, lines) {
         )
     )
 }
-const assign = (partyRelationshipId, partyId, payrollStructureId, extra = {}) =>
-    call(
+// an elected component is a PayrollAssignmentComponent row of the assignment (D2)
+function assign(partyRelationshipId, partyId, payrollStructureId, {electedComponentIds, ...extra} = {}) {
+    const created = call(
         "create#mantle.humanres.payroll.PayrollAssignment",
         Object.assign(
             {
@@ -150,6 +151,13 @@ const assign = (partyRelationshipId, partyId, payrollStructureId, extra = {}) =>
             extra
         )
     )
+    if (electedComponentIds)
+        call("create#mantle.humanres.payroll.PayrollAssignmentComponent", {
+            payrollAssignmentId: created.payrollAssignmentId,
+            payrollComponentId: electedComponentIds
+        })
+    return created
+}
 const salary = (partyRelationshipId, amount, fromDate, thruDate = null) =>
     call("create#mantle.humanres.employment.EmploymentSalary", {
         partyRelationshipId,
@@ -214,7 +222,7 @@ spec({
             groupName: "Run spec monthly",
             currencyUomId: "USD",
             timePeriodTypeId: "PayrollMonth",
-            firstPeriodFromDate: "2026-03-01",
+            firstPeriodFromDay: "2026-03-01",
             periodsPerYear: 12,
             payDateOffsetDays: 0,
             prorationEnumId: "PprCalendarDays",
@@ -232,7 +240,7 @@ spec({
         call("create#mantle.humanres.payroll.PayrollGroupPeriod", {
             payrollGroupId: state.group,
             timePeriodId: state.march,
-            payDate: "2026-03-31"
+            payDay: "2026-03-31"
         })
         const salaryC = component("SALARY", "PckEarning", {
             formula: "round(annualSalary / periodsPerYear, 2)",
@@ -271,7 +279,7 @@ spec({
             input(emp, partyId, {
                 inputTypeEnumId: "PitWorked",
                 inputName: "workedHours",
-                inputDate: dayText,
+                inputDay: dayText,
                 quantity: hours,
                 quantityUomId: "TF_hr"
             })
@@ -281,14 +289,14 @@ spec({
         input(state.PCEEmp, state.PCE, {
             inputTypeEnumId: "PitPieces",
             inputName: "pieces",
-            inputDate: "2026-03-02",
+            inputDay: "2026-03-02",
             quantity: "100",
             quantityUomId: "OTH_ea"
         })
         state.bonusInput = input(state.SALEmp, state.SAL, {
             inputTypeEnumId: "PitAdjustment",
             payrollComponentId: state.bonus,
-            inputDate: "2026-03-10",
+            inputDay: "2026-03-10",
             amount: "200",
             currencyUomId: "USD",
             isAdjustment: "Y"
@@ -301,7 +309,7 @@ spec({
             groupName: "Run spec allowances",
             currencyUomId: "USD",
             timePeriodTypeId: "PayrollMonth",
-            firstPeriodFromDate: "2026-03-01",
+            firstPeriodFromDay: "2026-03-01",
             periodsPerYear: 12,
             payDateOffsetDays: 0,
             prorationEnumId: "PprCalendarDays",
@@ -313,7 +321,7 @@ spec({
         call("create#mantle.humanres.payroll.PayrollGroupPeriod", {
             payrollGroupId: state.group2,
             timePeriodId: state.march,
-            payDate: "2026-03-31"
+            payDay: "2026-03-31"
         })
         // a fixed allowance prorated by default (an earning), a one-off amount paid whole, a reimbursement
         const allowance = component("ALLOW", "PckEarning", {amount: "310"})
@@ -348,7 +356,7 @@ spec({
             payrollGroupId: state.group2,
             inputTypeEnumId: "PitReimbursement",
             inputName: "reimbursement",
-            inputDate: "2026-03-05",
+            inputDay: "2026-03-05",
             amount: "50",
             currencyUomId: "USD"
         })

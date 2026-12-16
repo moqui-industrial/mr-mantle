@@ -248,7 +248,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="decide" noun="WarrantyException" allow-remote="false">
         <description>Approve or refuse (a refusal needs its reason, REASON_REQUIRED) the claim's current exception, a goodwill
             decision or a coverage override covering what the lookup found ended (its Approval of kind RqkWarrantyException,
-            plans/Data-Model-Review.md M5, §12 #36), at the claim's revision (REVISION_REQUIRED; STALE_REVISION naming the current
+            plans/archive/Data-Model-Review.md M5, §12 #36), at the claim's revision (REVISION_REQUIRED; STALE_REVISION naming the current
             one): the engine's decision, which the claim reads at its repair (link#WarrantyWork, check#WarrantyRepair). Refuses the
             assessor who asked unless the organization's ServicePolicy warrantyExceptionSelfApproval is Y (SELF_APPROVAL), a claim
             whose current decision is no exception (NOT_EXCEPTION) or whose exception does not wait (NOT_PENDING), and a closed or

@@ -16,6 +16,9 @@
 # Nov 14, 2026: raised to the final suites of the Dogfood build (DG0 to DG10, Dev AIDE P11 to P13) with the Sales and
 # Marketing apps merged, with the user's agreement: 744.9 s measured, rounded up. A review of regression vs acceptance follows.
 # Dec 14, 2026: raised with the user's agreement to the final ./moq test-apps of the data model review's Steps 4 to 6 as far
-# as Mantle's policies outside accounting (mr-moqui plans/Data-Model-Review.md): 862.8 s measured on 4 workers, rounded up.
+# as Mantle's policies outside accounting (mr-moqui plans/archive/Data-Model-Review.md): 862.8 s measured on 4 workers, rounded up.
 # A review of regression vs acceptance is due.
-server = 863
+# Dec 16, 2026: server raised with the user's agreement to the final ./moq test-framework and test-apps of the data
+# model review through Step 9 (mr-moqui plans/archive/Data-Model-Review.md): 911.2 s measured, the higher of the day's two runs,
+# rounded up. A review of regression vs acceptance is due.
+server = 912

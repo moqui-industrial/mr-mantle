@@ -44,7 +44,7 @@ const code = out => (out.error ? /[A-Z][A-Z0-9_]{3,}(?=:)/.exec(out.error)?.[0] 
 const rest = () =>
     ec.entity
         .find(ATTEMPT)
-        .condition("deviceId", state.deviceId)
+        .condition("deviceCredentialId", state.deviceId)
         .disableAuthz()
         .updateAll({attemptDate: new Date(Date.now() - 11 * 60 * 1000)})
 // a punch at the device: its request, with its cookie, to the spec's screen the route group admits
@@ -177,7 +177,7 @@ spec({
             nameIsPattern: "N"
         })
         call("create#moqui.security.DeviceRouteGroup", {
-            routeGroupId: prefix,
+            deviceRouteGroupId: prefix,
             description: "Kiosk spec clocks",
             artifactGroupId: prefix,
             homePath: "/apps/AppList"
@@ -204,7 +204,7 @@ spec({
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         ec.entity.find("moqui.security.DeviceCredential").condition("displayUserId", state.display).disableAuthz().deleteAll()
-        ec.entity.find("moqui.security.DeviceRouteGroup").condition("routeGroupId", prefix).disableAuthz().deleteAll()
+        ec.entity.find("moqui.security.DeviceRouteGroup").condition("deviceRouteGroupId", prefix).disableAuthz().deleteAll()
     }
 })
 
@@ -309,12 +309,12 @@ feature("a punch outside a device's request is refused; at the device the worker
         // the device's request ran as its display account
         anaIn.userId == state.display
         const row = ec.entity.find(PUNCH).condition("attendancePunchId", anaIn.attendancePunchId).disableAuthz().one()
-        row.sourceEnumId == "AtsKiosk" && row.deviceId == state.deviceId && row.kioskBadgeId == state.ana1.kioskBadgeId
+        row.sourceEnumId == "AtsKiosk" && row.deviceCredentialId == state.deviceId && row.kioskBadgeId == state.ana1.kioskBadgeId
         row.partyRelationshipId == state.anaEmp && row.recordedByUserId == state.display && row.sourceSystem == "Kiosk spec door"
         unknown == "BADGE_UNKNOWN" && otherEmployer == "ORGANIZATION_DENIED" && clockingOff == "CLOCKING_OFF"
         anaInAgain == "ALREADY_IN"
-        attempts({deviceId: state.deviceId, reasonCode: "BADGE_UNKNOWN"}) == 1
-        attempts({deviceId: state.deviceId, reasonCode: "ORGANIZATION_DENIED"}) == 1
+        attempts({deviceCredentialId: state.deviceId, reasonCode: "BADGE_UNKNOWN"}) == 1
+        attempts({deviceCredentialId: state.deviceId, reasonCode: "ORGANIZATION_DENIED"}) == 1
     }
 })
 
@@ -532,7 +532,7 @@ feature(
     {
         when() {
             rest()
-            const before = attempts({deviceId: state.deviceId})
+            const before = attempts({deviceCredentialId: state.deviceId})
             const notices = () =>
                 Array.from(
                     ec.entity
@@ -545,18 +545,18 @@ feature(
             const refusedAt = millis => {
                 for (let i = 0; i < 20; i++)
                     call("create#" + ATTEMPT, {
-                        deviceId: state.deviceId,
+                        deviceCredentialId: state.deviceId,
                         attemptDate: new Date(millis),
                         reasonCode: "BADGE_UNKNOWN"
                     })
             }
             refusedAt(Date.now())
             const waited = punch(state.ana2.number, state.ana2.pin)
-            const counted = attempts({deviceId: state.deviceId}) - before
+            const counted = attempts({deviceCredentialId: state.deviceId}) - before
             // the pause passed (the twenty a few seconds back, still within the window): the same proof is checked and recorded
             ec.entity
                 .find(ATTEMPT)
-                .condition("deviceId", state.deviceId)
+                .condition("deviceCredentialId", state.deviceId)
                 .disableAuthz()
                 .updateAll({attemptDate: new Date(Date.now() - 6000)})
             const recorded = punch(state.ana2.number, state.ana2.pin)
@@ -565,7 +565,7 @@ feature(
             const firstNotices = notices()
             ec.entity
                 .find(ATTEMPT)
-                .condition("deviceId", state.deviceId)
+                .condition("deviceCredentialId", state.deviceId)
                 .disableAuthz()
                 .updateAll({attemptDate: new Date(Date.now() - 6000)})
             const unknownAgain = code(punch("1111 2222 3333 4444 5555", "0000"))
@@ -598,12 +598,12 @@ feature("refused attempts older than 90 days are pruned, newer ones kept", {
     when() {
         const day = 24 * 60 * 60 * 1000
         const old = call("create#" + ATTEMPT, {
-            deviceId: state.deviceId,
+            deviceCredentialId: state.deviceId,
             attemptDate: new Date(Date.now() - 91 * day),
             reasonCode: "BADGE_UNKNOWN"
         }).kioskAttemptId
         const kept = call("create#" + ATTEMPT, {
-            deviceId: state.deviceId,
+            deviceCredentialId: state.deviceId,
             attemptDate: new Date(Date.now() - 89 * day),
             reasonCode: "BADGE_UNKNOWN"
         }).kioskAttemptId

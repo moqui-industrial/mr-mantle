@@ -44,10 +44,13 @@ along with this software (see the LICENSE.md file). If not, see
                 linkedPostIds = includeListPosts || contactListId ? [] : Array.from(ec.entity.find('mantle.party.communication.CommunicationEventPartyAndEvent')
                         .condition('partyId', partyId).condition('roleTypeId', '_NA_').condition('contactListId', 'not-equals', null)
                         .selectField('communicationEventId').list()).map((row) => row.communicationEventId)
-                // the party's posts in record conversations (an issue's; ForumTopic.kind record) are left out in the query, so a
-                // page is of what is shown; past 2000 of them the query takes them and the filter below drops them
-                recordPostIds = Array.from(ec.entity.find('mantle.forum.ForumPostSearch').condition('fromPartyId', partyId).condition('kind', 'record')
-                        .selectField('communicationEventId').limit(2001).list()).map((row) => row.communicationEventId)
+                // the party's posts in record conversations (an issue's; ForumTopic.kindCode record) are left out in the query, so a
+                // page is of what is shown; past 2000 of them the query takes them and the filter below drops them. A customer
+                // sees no forum post at all: a post's event is RecPublic, read as the forum's access allows (Data-Model-Review
+                // #32), which this list does not apply.
+                let forumFind = ec.entity.find('mantle.forum.ForumPostSearch').condition('fromPartyId', partyId)
+                if (audience !== 'customer') forumFind = forumFind.condition('kindCode', 'record')
+                recordPostIds = Array.from(forumFind.selectField('communicationEventId').limit(2001).list()).map((row) => row.communicationEventId)
                 if (recordPostIds.length > 2000) recordPostIds = []
             ]]></script>
             <!-- a row per party row of the event, so distinct; the select fields are the event's; the type is the in
@@ -91,9 +94,11 @@ along with this software (see the LICENSE.md file). If not, see
                 const listedIds = Array.from(commEventList).map((row) => row.communicationEventId)
                 const onCase = listedIds.length ? ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').caseEvents(listedIds) : {}
                 if (Object.keys(onCase).length) commEventList = Array.from(commEventList).filter((row) => !onCase[row.communicationEventId])
-                // a post of a record conversation (an issue's; ForumTopic.kind record) is read on its record's page under that
-                // record's rule, never as a party's message (mr-pass design-smithy §12.1)
-                const recordPosts = listedIds.length ? ec.resource.script('component://mr-mantle/service/mantle/forum/RecordPosts.js').recordPostIds(listedIds) : {}
+                // a post of a record conversation (an issue's; ForumTopic.kindCode record) is read on its record's page under that
+                // record's rule, never as a party's message (mr-pass design-smithy §12.1); a customer reads no forum post here at all,
+                // of whomever it is (#32)
+                const forumPosts = ec.resource.script('component://mr-mantle/service/mantle/forum/RecordPosts.js')
+                const recordPosts = !listedIds.length ? {} : audience === 'customer' ? forumPosts.forumPostIds(listedIds) : forumPosts.recordPostIds(listedIds)
                 if (Object.keys(recordPosts).length) commEventList = Array.from(commEventList).filter((row) => !recordPosts[row.communicationEventId])
             ]]></script>
         </actions>
@@ -231,7 +236,7 @@ along with this software (see the LICENSE.md file). If not, see
                     const threadOf = (id) => { const e = id ? ec.entity.find('mantle.party.communication.CommunicationEvent').condition('communicationEventId', id).one() : null; return e ? (e.rootCommEventId || e.communicationEventId) : null }
                     const threadRoot = rootCommEventId || threadOf(parentCommEventId)
                     const privateTopic = threadRoot ? ec.entity.find('mantle.forum.ForumTopic').condition('rootCommEventId', threadRoot).one() : null
-                    if (privateTopic?.kind === 'private') {
+                    if (privateTopic?.kindCode === 'private') {
                         if (fromPartyId !== ec.user.userAccount?.partyId) { ec.message.addError('A private conversation post must use the current author'); return }
                         const out = ec.service.sync().name('mantle.forum.ForumServices.publish#Post').parameters({input:{
                             siteId:privateTopic.siteId,rootCommEventId:threadRoot,parentCommEventId:parentCommEventId || null,
@@ -562,8 +567,8 @@ along with this software (see the LICENSE.md file). If not, see
                 const forumTopic = ec.entity.find('mantle.forum.ForumTopic').condition('rootCommEventId',threadId).one()
                 // The conversation of a record (an issue) is read on its record's page under that record's rule, never as
                 // an internal thread (mr-pass design-smithy §12.1).
-                if (forumTopic?.kind === 'record') continue
-                if (forumTopic?.kind === 'private') {
+                if (forumTopic?.kindCode === 'record') continue
+                if (forumTopic?.kindCode === 'private') {
                     try { ec.resource.script('component://mr-mantle/service/mantle/forum/Forum.js').topic(threadId,forumTopic.siteId) }
                     catch(error) { if(error.moquiErrorKind==='NotFound') continue; throw error }
                 }
@@ -575,7 +580,7 @@ along with this software (see the LICENSE.md file). If not, see
                     isClosed: isMailbox && root?.statusId === 'CeResolved', takesPart: takesPart,
                     canReadAll: isMailbox ? access.canReadAll : null, canPost: isMailbox ? access.canPost : null,
                     canModerate: isMailbox ? access.canModerate : false,
-                    forum: forumTopic ? {siteId: forumTopic.siteId, kind: forumTopic.kind,
+                    forum: forumTopic ? {siteId: forumTopic.siteId, kind: forumTopic.kindCode,
                         acceptedAnswerId: forumTopic.acceptedAnswerId || null, pinned: forumTopic.pinned === 'Y',
                         unlisted: forumTopic.unlisted === 'Y', closed: root?.statusId === 'CeResolved'} : null,
                     messageList: visible.map((event) => {
@@ -899,7 +904,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const deliveryRows = messages.flatMap((message) => message.myRowList.filter((row) => DELIVERY.includes(row.roleTypeId)))
                 const unreadCount = messages.filter((message) => message.publicState ? message.publicState.isUnread : message.myRowList.some((row) => DELIVERY.includes(row.roleTypeId) && row.readDate == null)).length
                 const isArchived = messages.some((message) => message.publicState)
-                    ? messages.filter((message) => message.publicState).every((message) => !!message.publicState.archivedAt)
+                    ? messages.filter((message) => message.publicState).every((message) => !!message.publicState.archivedDate)
                     : deliveryRows.length > 0 && deliveryRows.every((row) => row.archivedDate != null)
                 if (view === 'archived' && !isArchived) return null
                 if (unreadOnly && unreadCount === 0) return null
@@ -2090,8 +2095,13 @@ along with this software (see the LICENSE.md file). If not, see
                     return workEffortVisible(workIds).length > 0 || requestVisible(requestIdList).length > 0
                 }
                 const cases = ec.resource.script('component://mr-mantle/service/mantle/request/CaseAudience.js')
+                // a forum post is read in the forum under its rules, never as a client's message: its event is RecPublic, read as
+                // the forum's access allows (Data-Model-Review #32)
+                const forumPosts = new Set(Array.from(ec.entity.find('mantle.forum.ForumPostState').condition('communicationEventId', 'in', eventIds)
+                        .selectField('communicationEventId').list()).map((row) => row.communicationEventId))
                 for (const event of events) {
                     const id = event.communicationEventId
+                    if (forumPosts.has(id)) continue
                     if (event.statusId === 'CeCancelled' || !['RecExternal', 'RecPublic'].includes(event.audienceEnumId) || !cases.allows(event, me)) continue
                     if (event.communicationEventTypeId === 'StatusUpdate') { if (updates.has(id)) visibleCommunicationEventIds.push(id); continue }
                     if (!event.communicationEventTypeId || event.communicationEventTypeId === 'Comment') continue
@@ -2799,7 +2809,7 @@ along with this software (see the LICENSE.md file). If not, see
                 // authorization; a call with no user sees none
                 if (entityName === 'mantle.work.registration.EventRegistration')
                     return !!ec.service.sync().name('mantle.work.EventRegistrationServices.check#RegistrationAccess')
-                            .parameter('registrationId', value.registrationId).disableAuthz().call()?.recordVisible
+                            .parameter('registrationId', value.eventRegistrationId).disableAuthz().call()?.recordVisible
                 // IronStone Sales' quote not yet placed and its files (impl-sales P7 review): a Sales reader of its seller to whom it is
                 // assigned (or to a team of theirs), or a reader of the organization's quotes (SALES_TEAM_VIEW)
                 // (mantle.order.SalesQuoteServices.check#QuoteAccess), not every party of its organizations or its customer, whatever

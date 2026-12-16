@@ -73,12 +73,12 @@ function buy(productId, {authorizeOnly = false} = {}) {
     if (authorizeOnly)
         system(() =>
             call("update#mantle.order.StoreCheckout", {
-                checkoutId: list("mantle.order.StoreCheckout", {cartAccessId: access.cartAccessId})[0].checkoutId,
+                storeCheckoutId: list("mantle.order.StoreCheckout", {storeCartAccessId: access.storeCartAccessId})[0].storeCheckoutId,
                 paymentGatewayConfigId: ids.authOnly
             })
         )
     const submitted = checkout("submit#Checkout", {token, expectedRevision: view.checkout.revision})
-    const row = list("mantle.order.StoreCheckout", {cartAccessId: access.cartAccessId})[0]
+    const row = list("mantle.order.StoreCheckout", {storeCartAccessId: access.storeCartAccessId})[0]
     if (authorizeOnly)
         // the provider approved an authorization (the test page's lookup answers nothing here)
         system(() => {
@@ -104,7 +104,7 @@ function buy(productId, {authorizeOnly = false} = {}) {
     checkout("get#CheckoutPaymentResult", {reference: submitted.result.checkout.reference, key: submitted.result.returnKey})
     const confirmation = checkout("get#OrderConfirmation", {token})
     assert(ec.factory.waitWorkerPoolEmpty(50), "Worker pool did not drain")
-    return {token, orderId: row.orderId, row: one("mantle.order.StoreCheckout", {checkoutId: row.checkoutId}), confirmation}
+    return {token, orderId: row.orderId, row: one("mantle.order.StoreCheckout", {storeCheckoutId: row.storeCheckoutId}), confirmation}
 }
 const linkOf = message => (/token=([A-Za-z0-9_%-]+)/.exec(String(message?.bodyText || message?.body || "")) || [])[1]
 
@@ -169,7 +169,7 @@ spec({
             make("mantle.public.PublicSite", {
                 siteId: ids.site,
                 name: "Fulfillment site",
-                state: "published",
+                statusId: "PsiPublished",
                 locale: "en",
                 generation: 1
             })
@@ -177,7 +177,7 @@ spec({
             make("mantle.public.PublicSiteApp", {
                 siteId: ids.site,
                 appMountId: "shop",
-                app: "shop",
+                appCode: "shop",
                 pathPrefix: "/shop",
                 enabled: "Y",
                 targetId: ids.store
@@ -312,7 +312,7 @@ feature("a guest's digital line is captured, invoiced, receipted and granted onc
         const shortAsLink = op(D + "get#Downloads", {orderToken: issued.result?.downloadToken})
         const renewed = op(D + "issue#Download", {orderToken: issued.result?.downloadToken, downloadGrantId: grantId})
         // another order's grant through this order's link, and this file through the confirmation's OrderView-only link
-        const otherByLink = op(D + "issue#Download", {orderToken: link, downloadGrantId: otherGrant?.downloadGrantId})
+        const otherByLink = op(D + "issue#Download", {orderToken: link, downloadGrantId: otherGrant?.storeDownloadGrantId})
         const sessionLink = op(D + "get#Downloads", {orderToken: bought.confirmation.result?.orderToken})
         const viewToken = system(
             () =>
@@ -415,7 +415,7 @@ feature("a declined capture grants nothing; a run stopped between the invoice an
         system(() => {
             for (const row of list(S + "StoreItemFulfillment", {orderId: paid.orderId}))
                 call("update#" + S + "StoreItemFulfillment", {
-                    fulfillmentId: row.fulfillmentId,
+                    storeItemFulfillmentId: row.storeItemFulfillmentId,
                     stepEnumId: "SifInvoiced",
                     paidDate: null,
                     completedDate: null
@@ -423,7 +423,7 @@ feature("a declined capture grants nothing; a run stopped between the invoice an
             for (const grant of list(S + "StoreDownloadGrant", {orderId: paid.orderId}))
                 ec.entity
                     .find(S + "StoreDownloadGrant")
-                    .condition("downloadGrantId", grant.downloadGrantId)
+                    .condition("storeDownloadGrantId", grant.storeDownloadGrantId)
                     .disableAuthz()
                     .deleteAll()
         })
@@ -483,7 +483,7 @@ feature("a refund or a return ends the grant and its download; another order's g
             })
             return call(D + "reconcile#RefundedItem", {paymentId: refunded.row.paymentId, reasonEnumId: "SdrRefunded"})
         })
-        const afterRefund = op(D + "get#DownloadFile", {downloadGrantId: grant.downloadGrantId, downloadToken: before.token})
+        const afterRefund = op(D + "get#DownloadFile", {downloadGrantId: grant.storeDownloadGrantId, downloadToken: before.token})
         // a settled return of the other order's digital line
         const line = list(S + "StoreItemFulfillment", {orderId: returned.orderId})[0]
         const ret = system(() => {
@@ -508,7 +508,7 @@ feature("a refund or a return ends the grant and its download; another order's g
             refund,
             afterRefund,
             ret,
-            refundedGrant: one(S + "StoreDownloadGrant", {downloadGrantId: grant.downloadGrantId}),
+            refundedGrant: one(S + "StoreDownloadGrant", {storeDownloadGrantId: grant.storeDownloadGrantId}),
             returnedGrants: list(S + "StoreDownloadGrant", {orderId: returned.orderId}),
             keptGrants: list(S + "StoreDownloadGrant", {orderId: kept.orderId}),
             refundedRow: list(S + "StoreItemFulfillment", {orderId: refunded.orderId})[0]

@@ -1,5 +1,5 @@
 // One effective classification of each type per party. Lock the party even for the first
-// assignment, when no period exists to lock. See plans/data-model-review/Party.md §2.
+// assignment, when no period exists to lock. See plans/archive/data-model-review/Party.md §2.
 const {denied, ms} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const guards = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
 const entity = "mantle.party.PartyClassificationAppl"

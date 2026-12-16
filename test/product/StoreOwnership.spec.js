@@ -35,9 +35,9 @@ spec({
                 make(store, {productStoreId: partyId, organizationPartyId: partyId})
             }
             make("mantle.order.OrderHeader", {orderId: ownerA, productStoreId: ownerA, statusId: "OrderOpen"})
-            make(cart, {cartAccessId: ownerA, productStoreId: ownerA})
-            make(fulfillment, {fulfillmentId: ownerA, productStoreId: ownerA})
-            make(contract, {contractId: ownerA, productStoreId: ownerA})
+            make(cart, {storeCartAccessId: ownerA, productStoreId: ownerA})
+            make(fulfillment, {storeItemFulfillmentId: ownerA, productStoreId: ownerA})
+            make(contract, {storeRecurringContractId: ownerA, productStoreId: ownerA})
         } finally {
             if (!was) ec.artifactExecution.enableAuthz()
         }
@@ -53,14 +53,14 @@ spec({
 
 feature("The store owns carts, checkout, reviews, delivery and recurring access through their source records", {
     when() {
-        make(checkout, {checkoutId: ownerA, productStoreId: ownerA, cartAccessId: ownerA})
-        make(grant, {downloadGrantId: ownerA, productStoreId: ownerA, fulfillmentId: ownerA})
-        make(occurrence, {occurrenceId: ownerA, contractId: ownerA})
+        make(checkout, {storeCheckoutId: ownerA, productStoreId: ownerA, storeCartAccessId: ownerA})
+        make(grant, {storeDownloadGrantId: ownerA, productStoreId: ownerA, storeItemFulfillmentId: ownerA})
+        make(occurrence, {storeRenewalOccurrenceId: ownerA, storeRecurringContractId: ownerA})
         make(subscription, {subscriptionId: ownerA, resourceInstanceId: ownerA})
         make(review, {productReviewId: ownerA, productStoreId: ownerA})
         const owners = [
-            [cart, "cartAccessId"], [checkout, "checkoutId"], [fulfillment, "fulfillmentId"], [grant, "downloadGrantId"],
-            [contract, "contractId"], [occurrence, "occurrenceId"], [subscription, "subscriptionId"], [review, "productReviewId"]
+            [cart, "storeCartAccessId"], [checkout, "storeCheckoutId"], [fulfillment, "storeItemFulfillmentId"], [grant, "storeDownloadGrantId"],
+            [contract, "storeRecurringContractId"], [occurrence, "storeRenewalOccurrenceId"], [subscription, "subscriptionId"], [review, "productReviewId"]
         ].map(([name, id]) => one(name, {[id]: ownerA}).organizationPartyId)
         return {owners}
     },
@@ -74,10 +74,10 @@ feature("Cross-store sources, forged owners and store transfers cannot change tr
         return {
             order: refused("create#" + cart, {productStoreId: ownerB, orderId: ownerA}),
             cart: refused("create#" + cart, {productStoreId: ownerA, organizationPartyId: ownerB}),
-            checkout: refused("create#" + checkout, {productStoreId: ownerB, cartAccessId: ownerA}),
-            grant: refused("create#" + grant, {productStoreId: ownerB, fulfillmentId: ownerA}),
-            renewal: refused("create#" + occurrence, {contractId: ownerA, organizationPartyId: ownerB}),
-            edit: refused("update#" + contract, {contractId: ownerA, organizationPartyId: ownerB}),
+            checkout: refused("create#" + checkout, {productStoreId: ownerB, storeCartAccessId: ownerA}),
+            grant: refused("create#" + grant, {productStoreId: ownerB, storeItemFulfillmentId: ownerA}),
+            renewal: refused("create#" + occurrence, {storeRecurringContractId: ownerA, organizationPartyId: ownerB}),
+            edit: refused("update#" + contract, {storeRecurringContractId: ownerA, organizationPartyId: ownerB}),
             transfer: refused("update#" + store, {productStoreId: ownerA, organizationPartyId: ownerB})
         }
     },
@@ -90,7 +90,7 @@ feature("Cross-store sources, forged owners and store transfers cannot change tr
         errors.edit.includes("create-only")
         errors.transfer.includes("STORE_HAS_ORDERS")
         one(store, {productStoreId: ownerA}).organizationPartyId == ownerA
-        one(contract, {contractId: ownerA}).organizationPartyId == ownerA
+        one(contract, {storeRecurringContractId: ownerA}).organizationPartyId == ownerA
     }
 })
 

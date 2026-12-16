@@ -258,7 +258,7 @@ kit => {
         const latest = latestReleases(repositories, 1)[0] || null
         return {
             ...out,
-            pinnedList: methods.findRepositories({siteId: p.siteId, groupId: group.groupId, pinned: true, limit: 12})
+            pinnedList: methods.findRepositories({siteId: p.siteId, groupId: group.smithyGroupId, pinned: true, limit: 12})
                 .repositoryList,
             latestRelease: latest
                 ? {repositoryPath: latest.r.repo.repositoryPath, release: releaseView(latest.r, latest.release)}
@@ -347,7 +347,7 @@ kit => {
         const g = core.group(p.groupId, p.siteId)
         writer(p.siteId)
         core.requireRole(g, "SmrOwner")
-        const group = one(M + "SmithyGroup", {groupId: g.group.groupId}, true)
+        const group = one(M + "SmithyGroup", {smithyGroupId: g.group.smithyGroupId}, true)
         if (Number(p.expectedRevision) !== Number(group.revision || 1)) stale()
         const fields = {}
         if (p.landingRepositoryPath !== undefined || p.landingPath !== undefined) {
@@ -380,8 +380,9 @@ kit => {
                 // read by who views the group: a public group's news is a published public category
                 const open =
                     g.visibility === 3 ||
-                    (category.publicationState === "published" &&
-                        (category.visibility === "public" || (g.visibility === 2 && category.visibility === "members")))
+                    (category.statusId === "FcsPublished" &&
+                        (category.visibilityEnumId === "FcvPublic" ||
+                            (g.visibility === 2 && category.visibilityEnumId === "FcvMembers")))
                 if (!open) invalid("newsContactListId: The category is not readable by everyone who views the group")
                 fields.newsContactListId = category.contactListId
             }
@@ -591,15 +592,15 @@ kit => {
     }
     function assetView(asset, repo) {
         return {
-            assetId: asset.assetId,
+            assetId: asset.smithyReleaseAssetId,
             name: asset.name,
             assetKind: asset.assetKindEnumId === "SakImage" ? "image" : "file",
             imageName: asset.imageName || null,
             sizeBytes: asset.sizeBytes == null ? null : Number(asset.sizeBytes),
             sha256: asset.sha256 || null,
             path:
-                asset.contentLocation || asset.artifactId
-                ? repoPath(repo, "/-/release-assets/" + encodeURIComponent(asset.assetId) + "/" + encodeURIComponent(asset.name))
+                asset.contentLocation || asset.gitRunArtifactId
+                ? repoPath(repo, "/-/release-assets/" + encodeURIComponent(asset.smithyReleaseAssetId) + "/" + encodeURIComponent(asset.name))
                 : null
         }
     }
@@ -612,8 +613,8 @@ kit => {
         )
     const announcementOf = (siteId, workEffortId) =>
         Array.from(
-            find(S + "PublicDiscussionLink", {siteId, sourceType: "release", sourceId: workEffortId, detachedAt: null})
-                .orderBy("createdAt")
+            find(S + "PublicDiscussionLink", {siteId, sourceType: "release", sourceId: workEffortId, detachedDate: null})
+                .orderBy("createdDate")
                 .limit(1)
                 .list()
         )[0]?.rootCommEventId || null
@@ -754,7 +755,7 @@ kit => {
         const locked = one(M + "SmithyRepository", {repositoryId: r.repo.repositoryId}, true)
         // a release is of the repository's project: with issues off, only one the repository or its group has already;
         // no Projects project is made for it
-        const groupProject = locked.groupId ? one(M + "SmithyGroup", {groupId: locked.groupId})?.workEffortId : null
+        const groupProject = locked.smithyGroupId ? one(M + "SmithyGroup", {smithyGroupId: locked.smithyGroupId})?.workEffortId : null
         if (locked.issuesEnabled !== "Y" && !locked.workEffortId && !groupProject)
             invalid("notAvailable: A release belongs to the repository's project; turn its issues on first")
         const projectId = kit.issues.issueProject(locked)
@@ -850,10 +851,10 @@ kit => {
         // the topic is read by the category's readers: none of them may learn of a repository they may not view
         const category = one(F + "ForumCategory", {contactListId})
         const audience =
-            category?.publicationState === "published"
-                ? category.visibility === "public"
+            category?.statusId === "FcsPublished"
+                ? category.visibilityEnumId === "FcvPublic"
                     ? 1
-                    : category.visibility === "members"
+                    : category.visibilityEnumId === "FcvMembers"
                       ? 2
                       : 3
                 : 3
@@ -869,14 +870,14 @@ kit => {
             operationId: "release-" + ec.user.randomString(24).replace(/[^A-Za-z0-9_-]/g, "x")
         })
         create(S + "PublicDiscussionLink", {
-            linkId: forum.id(),
+            publicDiscussionLinkId: forum.id(),
             siteId: r.repo.siteId,
             sourceType: "release",
             sourceId: release.workEffortId,
             rootCommEventId: posted.rootCommEventId,
-            gate: "none",
+            gateCode: "none",
             createdByPartyId: partyId,
-            createdAt: now(),
+            createdDate: now(),
             revision: 1
         })
         return posted.rootCommEventId
@@ -933,15 +934,15 @@ kit => {
     function makeAsset(r, release, ref, fields) {
         const assetId = ec.entity.sequencedIdPrimary(M + "SmithyReleaseAsset", 0, 50)
         create(M + "SmithyReleaseAsset", {
-            assetId,
+            smithyReleaseAssetId: assetId,
             siteId: r.repo.siteId,
             repositoryId: r.repo.repositoryId,
             workEffortId: release.workEffortId,
             tagName: ref.shortName,
-            createdAt: now(),
+            createdDate: now(),
             ...fields
         })
-        return one(M + "SmithyReleaseAsset", {assetId})
+        return one(M + "SmithyReleaseAsset", {smithyReleaseAssetId: assetId})
     }
     /* The commit a tag names now. */
     const tagCommit = ref => ref.commitId || ref.objectId || null
@@ -958,11 +959,11 @@ kit => {
     /* An artifact of a run of the release's tag (releasable), with the run; null for one of another run, commit or
        repository. */
     function tagArtifact(r, ref, artifactId) {
-        const artifact = one("moqui.resource.GitRunArtifact", {artifactId})
+        const artifact = one("moqui.resource.GitRunArtifact", {gitRunArtifactId: artifactId})
         if (!artifact || artifact.artifactKind !== "artifact" || artifact.repositoryId !== r.repo.repositoryId) return null
         const run = artifact.pipelineRunId ? one("moqui.resource.GitPipelineRun", {pipelineRunId: artifact.pipelineRunId}) : null
         if (!releasable(r, ref, run)) return null
-        return {artifact: {...artifact, fileName: text(artifact.name) + ".tar.gz"}, run}
+        return {artifact: {...artifact, artifactId: artifact.gitRunArtifactId, fileName: text(artifact.name) + ".tar.gz"}, run}
     }
     /* A run's artifact as a release's file. The file is not copied: the asset names the artifact, which is kept past its
        expiry while an asset names it (GitRunArtifact.keep), and is sent from the engine's content when downloaded
@@ -972,17 +973,17 @@ kit => {
         if (size > ASSET_LIMIT) invalid("notAvailable: A file over " + ASSET_LIMIT + " bytes is not a release's")
         nameFree(r.repo.repositoryId, release.workEffortId, name)
         roomFor(r.repo, size)
-        const row = one("moqui.resource.GitRunArtifact", {artifactId: artifact.artifactId}, true)
+        const row = one("moqui.resource.GitRunArtifact", {gitRunArtifactId: artifact.artifactId}, true)
         if (!row || !row.blobId) invalid("notAvailable: The run's file is no longer there")
         if (row.keep !== "Y") update(row, {keep: "Y"})
         return makeAsset(r, release, ref, {
             name,
             assetKindEnumId: "SakFile",
             pipelineRunId: run.pipelineRunId,
-            artifactId: artifact.artifactId,
+            gitRunArtifactId: artifact.artifactId,
             uploadedByPartyId: partyId,
             sizeBytes: size,
-            sha256: row.sha256 || null
+            sha256: row.contentHash || null
         })
     }
     /* The artifacts of the tag's latest successful run that the release lacks by name, each on its own: one that cannot
@@ -1056,33 +1057,33 @@ kit => {
                 asset = addArtifact(r, release, ref, found.artifact, found.run, name, partyId)
             } else {
                 // a staged upload of the caller's that passed scanning (the forum's stageAttachment, purpose repositoryFile)
-                const attachment = one(F + "ForumAttachment", {attachmentId: text(p.attachmentId)}, true)
+                const attachment = one(F + "ForumAttachment", {forumAttachmentId: text(p.attachmentId)}, true)
                 const usable =
                     attachment &&
                     attachment.siteId === p.siteId &&
                     attachment.ownerPartyId === partyId &&
-                    attachment.purpose === "repositoryFile" &&
+                    attachment.purposeCode === "repositoryFile" &&
                     !attachment.communicationEventId &&
-                    attachment.scanState === "clean" &&
-                    !(attachment.expiresAt && millis(attachment.expiresAt) <= millis(now()))
+                    attachment.statusId === "FasClean" &&
+                    !(attachment.expireDate && millis(attachment.expireDate) <= millis(now()))
                 if (!usable) invalid("Attachment is unavailable or has not passed scanning")
                 const size = Number(attachment.byteSize || 0)
                 const name = given(p.name) ? text(p.name).trim() : text(attachment.filename)
                 nameFree(r.repo.repositoryId, release.workEffortId, name)
                 roomFor(r.repo, size)
                 asset = makeAsset(r, release, ref, {name, assetKindEnumId: "SakFile", uploadedByPartyId: partyId})
-                const location = assetRoot(p.siteId) + "/" + asset.assetId + "/" + fileNameOf(name)
+                const location = assetRoot(p.siteId) + "/" + asset.smithyReleaseAssetId + "/" + fileNameOf(name)
                 ec.resource.getLocationReference(location).copyFrom(attachment.location)
                 update(asset, {contentLocation: location, sizeBytes: size, sha256: ec.resource.digest(location, "sha256")})
                 try {
                     ec.resource.getLocationReference(attachment.location).delete()
                 } catch (error) {
-                    ec.logger.warn("The staged upload " + attachment.attachmentId + " was not removed: " + error)
+                    ec.logger.warn("The staged upload " + attachment.forumAttachmentId + " was not removed: " + error)
                 }
                 attachment.delete()
             }
             return {
-                assetId: asset.assetId,
+                assetId: asset.smithyReleaseAssetId,
                 sha256: asset.sha256 || null,
                 sizeBytes: asset.sizeBytes == null ? null : Number(asset.sizeBytes)
             }
@@ -1090,11 +1091,11 @@ kit => {
     }
     function dropAsset(asset) {
         // an artifact no other asset names is left to the engine's retention again
-        if (asset.artifactId && !asset.contentLocation) {
-            const others = find(M + "SmithyReleaseAsset", {artifactId: asset.artifactId})
-                .condition("assetId", "not-equals", asset.assetId)
+        if (asset.gitRunArtifactId && !asset.contentLocation) {
+            const others = find(M + "SmithyReleaseAsset", {gitRunArtifactId: asset.gitRunArtifactId})
+                .condition("smithyReleaseAssetId", "not-equals", asset.smithyReleaseAssetId)
                 .count()
-            const artifact = others ? null : one("moqui.resource.GitRunArtifact", {artifactId: asset.artifactId})
+            const artifact = others ? null : one("moqui.resource.GitRunArtifact", {gitRunArtifactId: asset.gitRunArtifactId})
             if (artifact && artifact.keep === "Y") update(artifact, {keep: "N"})
         }
         // only a file this site keeps under the content root is removed, never another stored location (SEC-PFS-82)
@@ -1102,13 +1103,13 @@ kit => {
             try {
                 ec.resource.getLocationReference(asset.contentLocation).delete()
             } catch (error) {
-                ec.logger.warn("The file of release asset " + asset.assetId + " was not removed: " + error)
+                ec.logger.warn("The file of release asset " + asset.smithyReleaseAssetId + " was not removed: " + error)
             }
         asset.delete()
     }
     /* An asset of a repository whose release the caller reads, or Not Found. */
     function assetOf(r, assetId) {
-        const asset = given(assetId) ? one(M + "SmithyReleaseAsset", {assetId: text(assetId)}) : null
+        const asset = given(assetId) ? one(M + "SmithyReleaseAsset", {smithyReleaseAssetId: text(assetId)}) : null
         if (!asset || asset.repositoryId !== r.repo.repositoryId) missing()
         const release = one(WORK + "WorkEffort", {workEffortId: asset.workEffortId})
         if (!release || release.statusId === "WeCancelled" || (!isPublished(release) && r.rank < RANK.SmrMaintainer)) missing()
@@ -1131,13 +1132,13 @@ kit => {
         // a run's artifact: sent from the engine's content as this request's response (send#RunArtifact) under the REST
         // servlet; over the PASS gRPC path (no response here) its read-only ci-artifact:// location, which the transport
         // opens as the authority. Never inline.
-        if (!asset.contentLocation && asset.artifactId) {
+        if (!asset.contentLocation && asset.gitRunArtifactId) {
             if (ec.web?.response) {
-                const sent = engine("send#RunArtifact", {artifactId: asset.artifactId, inline: false, includeHidden: true})
+                const sent = engine("send#RunArtifact", {artifactId: asset.gitRunArtifactId, inline: false, includeHidden: true})
                 if (!sent) missing()
                 return {sent: true, file, sha256: asset.sha256 || null}
             }
-            const location = kit.artifactLocation(asset.artifactId, engine)
+            const location = kit.artifactLocation(asset.gitRunArtifactId, engine)
             if (!location) missing()
             return {file, sha256: asset.sha256 || null, location}
         }
@@ -1377,7 +1378,7 @@ kit => {
             const out = methods.findRepositories({
                 siteId: place.siteId,
                 query: place.query,
-                ...(place.group ? {groupId: place.group.group.groupId, includeSubgroups: true} : {}),
+                ...(place.group ? {groupId: place.group.group.smithyGroupId, includeSubgroups: true} : {}),
                 limit: Math.min(place.offset + place.limit, 100)
             }).repositoryList
             return out.slice(place.offset).map(repo => ({
@@ -1410,7 +1411,7 @@ kit => {
             const out = methods.findComponents({
                 siteId: place.siteId,
                 query: place.query,
-                ...(place.group ? {groupId: place.group.group.groupId} : {}),
+                ...(place.group ? {groupId: place.group.group.smithyGroupId} : {}),
                 limit: Math.min(place.offset + place.limit, 100)
             }).componentList
             return out.slice(place.offset).map(c => ({
@@ -1429,10 +1430,10 @@ kit => {
             const out = []
             let seen = 0
             const rows = Array.from(
-                find(M + "SmithyIssueTask", {siteId: place.siteId, rootVisibility: "approved"})
+                find(M + "SmithyIssueTask", {siteId: place.siteId, rootStatusId: "FpsApproved"})
                     .condition("repositoryId", "in", [...byId.keys()])
                     .condition(cf().makeCondition("workEffortName", "like", kit.likeOf(place.query)).ignoreCase())
-                    .orderBy("-createdAt,-issueNumber")
+                    .orderBy("-createdDate,-issueNumber")
                     .limit(500)
                     .list()
             )
@@ -1448,7 +1449,7 @@ kit => {
                     snippet: "",
                     path: repoPath(r.repo, "/-/issues/" + Number(row.issueNumber)),
                     repositoryPath: r.repo.repositoryPath,
-                    date: row.createdAt || null
+                    date: row.createdDate || null
                 })
             }
             return out
@@ -1584,7 +1585,7 @@ kit => {
     }
     function redirectView(row) {
         return {
-            redirectId: row.redirectId,
+            redirectId: row.smithyRedirectId,
             oldHost: row.oldHost || null,
             oldPath: row.oldPath,
             targetPath: row.targetPath,
@@ -1687,7 +1688,7 @@ kit => {
                     .list()
             ).find(
                 row =>
-                    row.redirectId !== exceptId &&
+                    row.smithyRedirectId !== exceptId &&
                     key(row.oldPath) === current &&
                     (!row.oldHost || own.has(key(row.oldHost)))
             )
@@ -1705,10 +1706,10 @@ kit => {
         // a target on the site's own hosts is kept as its path; from a host the site replaces it keeps its host
         const checked = siteTarget(siteId, fields.targetPath)
         const targetPath = ownOld ? normalTarget(siteId, checked) : checked
-        if (ownOld && loops(siteId, oldPath, targetPath, existing?.redirectId || null))
+        if (ownOld && loops(siteId, oldPath, targetPath, existing?.smithyRedirectId || null))
             invalid("targetInvalid[targetPath]: A redirect does not lead back to its own old path")
         const holder = redirectAt(siteId, oldHost, oldPath)
-        if (holder && holder.redirectId !== existing?.redirectId) {
+        if (holder && holder.smithyRedirectId !== existing?.smithyRedirectId) {
             if (!replace) invalid("nameTaken[oldPath]: The table has that old path")
             existing = holder
         }
@@ -1721,16 +1722,16 @@ kit => {
         if (fields.sourceEnumId) values.sourceEnumId = fields.sourceEnumId
         if (existing) {
             update(existing, values)
-            return {redirectId: existing.redirectId, created: false}
+            return {redirectId: existing.smithyRedirectId, created: false}
         }
         const redirectId = ec.entity.sequencedIdPrimary(M + "SmithyRedirect", 0, 50)
         create(M + "SmithyRedirect", {
             sourceEnumId: "SrsManual",
             ...values,
-            redirectId,
+            smithyRedirectId: redirectId,
             siteId,
             createdByPartyId: partyId,
-            createdAt: now()
+            createdDate: now()
         })
         return {redirectId, created: true}
     }
@@ -1742,7 +1743,7 @@ kit => {
         // one writer of the table at a time, so an old path is not taken twice
         one(S + "PublicSite", {siteId: p.siteId}, true)
         if (given(p.redirectId)) {
-            const existing = one(M + "SmithyRedirect", {redirectId: text(p.redirectId)})
+            const existing = one(M + "SmithyRedirect", {smithyRedirectId: text(p.redirectId)})
             if (!existing || existing.siteId !== p.siteId) missing()
             return {
                 redirectId: putRedirect(p.siteId, partyId, {...redirectView(existing), ...definedOf(p)}, existing, false)
@@ -1757,7 +1758,7 @@ kit => {
         )
     methods.deleteRedirect = p => {
         siteOwner(p.siteId, true)
-        const existing = given(p.redirectId) ? one(M + "SmithyRedirect", {redirectId: text(p.redirectId)}) : null
+        const existing = given(p.redirectId) ? one(M + "SmithyRedirect", {smithyRedirectId: text(p.redirectId)}) : null
         if (!existing || existing.siteId !== p.siteId) missing()
         existing.delete()
         return {deleted: true}

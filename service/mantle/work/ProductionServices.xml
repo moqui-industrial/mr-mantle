@@ -504,7 +504,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
-    <!-- ===== production's approvals on the one approval model (ProductionApprovals.js; plans/Data-Model-Review.md M5) ===== -->
+    <!-- ===== production's approvals on the one approval model (ProductionApprovals.js; plans/archive/Data-Model-Review.md M5) ===== -->
     <service verb="answer" noun="ApprovalKind" allow-remote="false">
         <description>The hook of production's kinds of approval (ApprovalKind WakProductionLoss, WakOverproduction,
             WakDowntime, WakScheduleChange, WakSubstitution, WakAmendment, WakStagedRelease, WakStartOverride and WakCostReview;
@@ -804,7 +804,7 @@ along with this software (see the LICENSE.md file). If not, see
             decides the request waiting, or with none is one action naming who asked (requestedByUserId: an active planner of
             the run's organization, the askers of get#ProductionLifecycle's approveStaged row; the supervisor when none is named:
             R40; REQUESTER_INVALID for anyone else), and who asked never approves it unless the production policy's allowSelfApproval is Y
-            (SELF_APPROVAL_DENIED; plans/Data-Model-Review.md S3); it holds while the run stays at that revision and every
+            (SELF_APPROVAL_DENIED; plans/archive/Data-Model-Review.md S3); it holds while the run stays at that revision and every
             requirement in force is met, which the release checks again.
             Refuses a run outside the user's organizations (RECORD_UNAVAILABLE), a legacy run (no BOM and no run lines, made
             by ManufacturingServices.create#ProductionRun: LEGACY_RUN, MR-Upgrade D6), no revision (REVISION_REQUIRED) or a changed
@@ -1130,7 +1130,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Put a production run's costs up for Accounting's cost close (design-manufacturing ProductionCosts
             CloseReview; Accounting's ProductionCostClose posts it, P15): the run's cost-review status PcrRequested with the
             proposed accounting date (today when empty) and a note, audit-logged run fields, and the review's approval of the
-            run at its revision (the one approval model, kind WakCostReview; plans/Data-Model-Review.md M5), the caller its
+            run at its revision (the one approval model, kind WakCostReview; plans/archive/Data-Model-Review.md M5), the caller its
             requester, whose ProductionCostReview notice the engine sends to the organization's users holding
             PRODUCTION_COST_POST. A closed fiscal period of the accounting date is a warning (PERIOD_CLOSED). A retry with the
             same operation key answers the first. Requires PRODUCTION_COST_REVIEW (PERMISSION_DENIED); refuses a run outside
@@ -1179,7 +1179,7 @@ along with this software (see the LICENSE.md file). If not, see
             (ResourceBookingServices.record#ResourceUnavailability). close: the end of an open stop (now when empty); its
             request, maintenance and outage stay open and no timer starts; an ended stop longer than its reason's approval
             threshold (minutes, of the reason row at its start) needs approval (approvalRequired), which is asked of the one
-            approval model when it ends (kind WakDowntime, its reporter the requester; plans/Data-Model-Review.md M5). approve:
+            approval model when it ends (kind WakDowntime, its reporter the requester; plans/archive/Data-Model-Review.md M5). approve:
             a supervisor's decision of that approval (with changeReason as its reason), not the reporter's unless the
             production policy allows self-approval (SELF_APPROVAL_DENIED; S3); APPROVED once it is complete, WAITING while a
             rule asks for more approvers; the stop's revision does not move. correct: a new row with the corrected interval,
@@ -1307,7 +1307,7 @@ along with this software (see the LICENSE.md file). If not, see
             EquipmentDetail, D24), for a stop (its equipment) or for equipment alone: an AssetMaintenance of the asset with
             status AsMntCreated and type MntTpCorrective through mantle.product.EquipmentServices.create#AssetMaintenance,
             and with createRequest an intake Request of type RqtMaintenance, submitted, at the stop's work center (else the
-            equipment's facility), with the problem as its description, the priority, and the organization as OrgInternal,
+            equipment's facility), with the problem as its description, the priority, and the organization as its organizationPartyId,
             linked through mantle.request.RequestServices.link#RequestRecord to the stop, the equipment, the maintenance and
             the stop's operation or run. The stop keeps the maintenance and the request. Nothing closes the stop or starts a
             timer. A retry with the same operation key answers the first. Requires PRODUCTION_OPERATE or
@@ -1549,7 +1549,7 @@ along with this software (see the LICENSE.md file). If not, see
             (productionQuantityEventId) approved for the quantity it asks, which the output line may then take beyond its target
             and tolerance once every step approved it, or refused; a quantity given must be the request's (QUANTITY_CHANGED: a
             smaller one is refused and asked again). The decision is one of its approval (the one approval model, kind
-            WakProductionLoss or WakOverproduction; plans/Data-Model-Review.md M5): the effect is applied only once the approval
+            WakProductionLoss or WakOverproduction; plans/archive/Data-Model-Review.md M5): the effect is applied only once the approval
             is complete (APPROVED), a rule asking more approvers leaving it waiting (WAITING), and the engine's notices follow. A
             retry with the same operation key answers the first. Requires PRODUCTION_SUPERVISE; refuses a record outside the
             user's organizations or missing (RECORD_UNAVAILABLE, RECORD_REQUIRED), one already decided (NOT_PENDING), another
@@ -1825,7 +1825,7 @@ along with this software (see the LICENSE.md file). If not, see
             SubcontractOperations New outside processing, R-MFG-05): a ProductionSubcontract with the supplier, the service
             product, its quantity and unit, the required date, the lead time, the vendor-custody facility and the price basis
             (a buyer's or price reader's note); an RqTpProduct Requirement of the service at the run's facility, proposed,
-            of the run's organization (OrgInternal) and supplier (Supplier), dated from the required date less the lead
+            of the run's organization (organizationPartyId) and supplier (Supplier), dated from the required date less the lead
             time; and its RequirementSupply demand link (RstOperationDemand) to the operation, which covers nothing. The
             request goes into the organization's current supply plans whose facility set covers the run's facility, as an
             outside-processing suggestion a buyer converts to a draft service purchase order line (convert#PlanningSuggestions;
@@ -2166,7 +2166,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A supervisor's override of an operation's start checks (impl-manufacturing §4, design §13): the reason,
             recorded and audit-logged on the operation, lets it start without the required skills and, with acknowledgment,
             without the instruction acknowledgment; every other check still holds. The override is one action by the
-            supervisor (plans/Data-Model-Review.md R40): an approval of the operation (the one approval model, kind
+            supervisor (plans/archive/Data-Model-Review.md R40): an approval of the operation (the one approval model, kind
             WakStartOverride) asked by the person who asked for the override, whom the supervisor names (requestedByUserId: an
             active user of the operation's or the run's assignees; the supervisor when none is named), about the operation's
             assignee (subjectPartyId: the asker's party, else the first assignee), and approved by the supervisor at once; no
@@ -2410,7 +2410,7 @@ along with this software (see the LICENSE.md file). If not, see
             operation and BOM line, substituteOfLineId), lowers the original by what moved, rewrites the WeptConsume rows so
             planning does not count the demand twice, and counts the revision up; on a released run this is an amendment of
             its lines, audit-logged. A request is an approval of the change (the one approval model, kind WakSubstitution,
-            the requester never its approver unless allowSelfApproval is Y: plans/Data-Model-Review.md S3). A supervisor's own
+            the requester never its approver unless allowSelfApproval is Y: plans/archive/Data-Model-Review.md S3). A supervisor's own
             request where the policy's allowSelfApproval is Y is approved, as self-approved, and applies at once, as one under a
             policy with substituteApproval N does without an approval; a supervisor's approval of their own request is refused
             (SELF_APPROVAL_DENIED) unless allowSelfApproval is Y; otherwise the engine tells the organization's supervisors

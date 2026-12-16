@@ -138,15 +138,15 @@ along with this software (see the LICENSE.md file). If not, see
     </extend-entity>
 
     <extend-entity entity-name="SystemMessageRemote" package="moqui.service.message">
-        <field name="storeConnectorId" type="id" enable-audit-log="update"><description>The registered connector a store's
+        <field name="storeChannelConnectorId" type="id" enable-audit-log="update"><description>The registered connector a store's
             binding uses (StoreChannelConnector); with productStoreId it makes the remote a store integration</description></field>
         <field name="storeMappingVersion" type="number-integer" enable-audit-log="update"/>
-        <field name="storeMappingJson" type="text-long" enable-audit-log="update"><description>The binding's typed mapping
+        <field name="storeMappingJson" type="text-very-long" enable-audit-log="update"><description>The binding's typed mapping
             parameters (StoreChannels.js connectors' parameters), checked by store#StoreIntegration; never credentials</description></field>
         <field name="storeDisabled" type="text-indicator" enable-audit-log="update"><description>Y: the store's intake over
             this binding is stopped (a new binding starts so until the operator has set its credentials)</description></field>
         <relationship type="one" related="mantle.product.store.StoreChannelConnector" short-alias="storeConnector">
-            <key-map field-name="storeConnectorId" related="connectorId"/></relationship>
+            <key-map field-name="storeChannelConnectorId"/></relationship>
     </extend-entity>
 
     <extend-entity entity-name="SystemMessage" package="moqui.service.message">

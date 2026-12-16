@@ -8,7 +8,7 @@
 // and the stopped work. Closing a stop changes only the stop: the request, the maintenance and the outage stay open, and no
 // person timer starts. A correction keeps the row it corrects, with its interval and its reporter, and makes a new row.
 // A stop over its reason's threshold, once ended, is asked for approval on the one model (kind WakDowntime on the stop,
-// ProductionApprovals.js; plans/Data-Model-Review.md M5) with its reporter as the requester, who never decides it unless the
+// ProductionApprovals.js; plans/archive/Data-Model-Review.md M5) with its reporter as the requester, who never decides it unless the
 // production policy allows self-approval (S3); a supervisor's correction asks again for the new row and closes the old one's.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
@@ -327,7 +327,7 @@ function correct(userScope, p) {
     return answerOf(created.productionDowntimeId, "CORRECTED", outage, {correctedDowntimeId: row.productionDowntimeId})
 }
 // A supervisor's approval of an ended stop longer than its reason's threshold, the decision of its approval (WakDowntime);
-// nothing on the stop changes. Not the reporter's, unless the policy allows it (plans/Data-Model-Review.md, fault S3);
+// nothing on the stop changes. Not the reporter's, unless the policy allows it (plans/archive/Data-Model-Review.md, fault S3);
 // APPROVED once the approval is complete, WAITING while a rule asks for more approvers.
 function approve(userScope, p) {
     const row = downtimeOf(userScope, p.productionDowntimeId, true)

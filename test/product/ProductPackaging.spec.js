@@ -383,7 +383,7 @@ feature("plain retail scans use the same canonical GTIN as GS1", {
         scan.found == true
     }
 })
-// K2 (plans/Data-Model-Review.md 12 #1): one entity for a product's identifiers; its own identifier of a type is one row
+// K2 (plans/archive/Data-Model-Review.md 12 #1): one entity for a product's identifiers; its own identifier of a type is one row
 // (isOther empty), a renumbering keeps the former value as an other row, a second code of the type is an other row, and an
 // identifier keeps its type and its product
 feature("a product has one own identifier of a type, and other codes of the type beside it", {

@@ -65,7 +65,7 @@ function reader() {
 }
 const covers = (scope, partyId) => !!partyId && scope.organizationPartyIds.includes(partyId)
 function profileOf(scope, sendingProfileId, lock = false) {
-    let query = find(P, {sendingProfileId: text(sendingProfileId)})
+    let query = find(P, {messageSendingProfileId: text(sendingProfileId)})
     if (lock) query = query.forUpdate(true)
     const row = blank(sendingProfileId) ? null : query.one()
     if (!row || !covers(scope, row.organizationPartyId))
@@ -124,11 +124,11 @@ function domainOfOthers(domain, organizationPartyId, sendingProfileId) {
     for (const row of Array.from(
         find("mantle.party.MessageSendingProfile")
             .condition(factory.makeCondition("fromAddress", "like", "%@" + domain).ignoreCase())
-            .selectField("sendingProfileId")
+            .selectField("messageSendingProfileId")
             .selectField("organizationPartyId")
             .list()
     ))
-        if (row.sendingProfileId !== sendingProfileId && row.organizationPartyId) owners.add(row.organizationPartyId)
+        if (row.messageSendingProfileId !== sendingProfileId && row.organizationPartyId) owners.add(row.organizationPartyId)
     for (const row of Array.from(
         find("moqui.basic.email.EmailAccount")
             .condition(factory.makeCondition("emailAddress", "like", "%@" + domain).ignoreCase())
@@ -229,7 +229,7 @@ function readinessOf(profile) {
     else {
         const domain = from.split("@")[1]
         // a domain another organization sends from or receives at is not this one's (SEC-BAP-100), whatever signs it
-        if (domainOfOthers(domain, profile.organizationPartyId, profile.sendingProfileId).length)
+        if (domainOfOthers(domain, profile.organizationPartyId, profile.messageSendingProfileId).length)
             add("sender", "Sender", "blocked", "Its domain " + domain + " is another organization's", fixRoutes.profile)
         else if (signedDomains().includes(domain))
             add("sender", "Sender", "ready", "Its domain " + domain + " is signed by this server")
@@ -294,8 +294,8 @@ function readinessOf(profile) {
 function profileDisplay(row, scope, withReadiness = true) {
     const readiness = withReadiness ? readinessOf(row) : null
     return {
-        sendingProfileId: row.sendingProfileId,
-        profileName: row.profileName || row.sendingProfileId,
+        sendingProfileId: row.messageSendingProfileId,
+        profileName: row.profileName || row.messageSendingProfileId,
         organizationPartyId: row.organizationPartyId,
         organizationName: organizationName(row.organizationPartyId),
         channelEnumId: row.channelEnumId,
@@ -348,7 +348,7 @@ function findProfiles(p) {
     }
     if (!ids.length) return Object.assign(lib.pageList([], p, "profileList"), {canCreate: false, relayOptions: []})
     const factory = ec.entity.conditionFactory
-    let query = find(P).condition("organizationPartyId", "in", ids).orderBy("^profileName").orderBy("sendingProfileId")
+    let query = find(P).condition("organizationPartyId", "in", ids).orderBy("^profileName").orderBy("messageSendingProfileId")
     if (text(p.channelEnumId)) query = query.condition("channelEnumId", text(p.channelEnumId))
     const state = text(p.state) || "active"
     if (state === "active")
@@ -401,12 +401,12 @@ function checkProfile(p) {
     const readiness = readinessOf(row)
     if ((p.refresh === true || p.refresh === "true") && scope.configure)
         call("update#" + P, {
-            sendingProfileId: row.sendingProfileId,
+            messageSendingProfileId: row.messageSendingProfileId,
             lastCheckDate: ec.user.nowTimestamp,
             lastCheckReady: readiness.ready ? "Y" : "N"
         })
     return {
-        sendingProfileId: row.sendingProfileId,
+        sendingProfileId: row.messageSendingProfileId,
         ready: readiness.ready,
         checkList: readiness.checks,
         reasons: readiness.reasons
@@ -435,7 +435,7 @@ function organizationReadiness(organizationPartyId) {
     for (const row of profiles) {
         const found = readinessOf(row)
         if (found.ready) ready++
-        else notReady.push((row.profileName || row.sendingProfileId) + ": " + found.reasons.join("; "))
+        else notReady.push((row.profileName || row.messageSendingProfileId) + ": " + found.reasons.join("; "))
     }
     return {count: profiles.length, ready, notReady}
 }
@@ -471,7 +471,7 @@ function storeProfile(p) {
         denied("RELAY_INVALID", "Choose a relay Admin approved")
     const fromAddress = text(value("fromAddress")).toLowerCase()
     if (!emailPattern.test(fromAddress)) denied("ADDRESS_INVALID", "Give the sender's address")
-    if (domainOfOthers(fromAddress.split("@")[1], organizationPartyId, existing?.sendingProfileId).length)
+    if (domainOfOthers(fromAddress.split("@")[1], organizationPartyId, existing?.messageSendingProfileId).length)
         denied("DOMAIN_OF_ANOTHER", "The sender's domain " + fromAddress.split("@")[1] + " is another organization's")
     const replyToAddress = text(value("replyToAddress")).toLowerCase() || null
     if (replyToAddress && !emailPattern.test(replyToAddress)) denied("ADDRESS_INVALID", "The reply-to is one address")
@@ -522,11 +522,12 @@ function storeProfile(p) {
         thruDate
     }
     if (existing) {
-        call("update#" + P, Object.assign({sendingProfileId: existing.sendingProfileId}, values))
-        return {sendingProfileId: existing.sendingProfileId}
+        call("update#" + P, Object.assign({messageSendingProfileId: existing.messageSendingProfileId}, values))
+        return {sendingProfileId: existing.messageSendingProfileId}
     }
     return {
-        sendingProfileId: call("create#" + P, Object.assign(values, {createdByUserId: ec.user.userId || null})).sendingProfileId
+        sendingProfileId: call("create#" + P, Object.assign(values, {createdByUserId: ec.user.userId || null}))
+            .messageSendingProfileId
     }
 }
 
@@ -578,11 +579,12 @@ function storeSmsProfile(p, existing, value, organizationPartyId, profileName) {
         thruDate
     }
     if (existing) {
-        call("update#" + P, Object.assign({sendingProfileId: existing.sendingProfileId}, values))
-        return {sendingProfileId: existing.sendingProfileId}
+        call("update#" + P, Object.assign({messageSendingProfileId: existing.messageSendingProfileId}, values))
+        return {sendingProfileId: existing.messageSendingProfileId}
     }
     return {
-        sendingProfileId: call("create#" + P, Object.assign(values, {createdByUserId: ec.user.userId || null})).sendingProfileId
+        sendingProfileId: call("create#" + P, Object.assign(values, {createdByUserId: ec.user.userId || null}))
+            .messageSendingProfileId
     }
 }
 
@@ -617,7 +619,7 @@ function quietMinutes(profile, atMs) {
 // when it cannot go (the profile gone, ended or not ready), else {send: the send#EmailTemplate parameters}, its bounce address
 // bounces+(deliveryId).(bounceKey)@ the profile's bounce domain.
 function forDelivery(sendingProfileId, deliveryId, bounceKey) {
-    const profile = one(P, {sendingProfileId})
+    const profile = one(P, {messageSendingProfileId: sendingProfileId})
     if (!profile) return {refuse: "The sending profile is gone"}
     const readiness = readinessOf(profile)
     if (!readiness.ready) return {refuse: "The sending profile is not ready: " + readiness.reasons.join("; ")}
@@ -625,7 +627,7 @@ function forDelivery(sendingProfileId, deliveryId, bounceKey) {
     const quiet = quietMinutes(profile, at)
     if (quiet) return {wait: {minutes: quiet, reason: "Quiet hours of the sending profile"}}
     if (profile.throttlePerHour) {
-        const sentLastHour = find("mantle.party.MessageDelivery", {sendingProfileId})
+        const sentLastHour = find("mantle.party.MessageDelivery", {messageSendingProfileId: sendingProfileId})
             .condition("sentDate", "greater-equals", new Date(at - 3600000))
             .count()
         if (sentLastHour >= Number(profile.throttlePerHour)) return {wait: {minutes: 5, reason: "The sending profile's throttle"}}

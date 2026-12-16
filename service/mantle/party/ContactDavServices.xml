@@ -21,7 +21,7 @@ along with this software (see the LICENSE.md file). If not, see
         the book (and is deleted when it is in no other book of the user). A shared book is read only over CardDAV: its
         contacts are directory parties, changed on the Contacts screens. The card's own UID and the name the client stored
         it under are kept on its ContactBookParty row (davUid, davName). Projected address books (impl-sales P5, F29; CX-SYNC): each
-        ContactProjection row (seeded by its owner's component) is a read-only collection projected-{projectionId}, listed for a user
+        ContactProjection row (seeded by its owner's component) is a read-only collection projected-{contactProjectionId}, listed for a user
         its owner service admits and holding the cards of the parties it answers (define#ProjectionOwner), computed per request:
         the kind reads no record of the owner and copies no ContactBook row, and a device's write to one is refused (403). Sales'
         My accounts is the first. -->
@@ -113,7 +113,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
     </service>
     <service verb="get" noun="ProjectionObjects">
-        <description>A projected address book's cards (collectionId projected-{projectionId}, its ContactProjection not disabled)
+        <description>A projected address book's cards (collectionId projected-{contactProjectionId}, its ContactProjection not disabled)
             for the user: the cards of the parties its owner service answers (none when it does not admit the user), as
             get#ContactObjectTags names and tags them, and the collection's ctag; admitted false for a user the owner does not
             admit or an unknown projection. A failure of the owner is logged and answers nothing.</description>
@@ -130,9 +130,9 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             admitted = false; projection = null; objectList = []; ctag = null
             const projectionId = String(collectionId).startsWith('projected-') ? String(collectionId).substring(10) : ''
-            const row = projectionId ? ec.entity.find('mantle.party.contact.ContactProjection').condition('projectionId', projectionId).disableAuthz().one() : null
+            const row = projectionId ? ec.entity.find('mantle.party.contact.ContactProjection').condition('contactProjectionId', projectionId).disableAuthz().one() : null
             if (row == null || row.disabled === 'Y' || !row.ownerServiceName) return
-            projection = {projectionId: row.projectionId, title: row.title, description: row.description ?? null, sequenceNum: row.sequenceNum ?? null}
+            projection = {projectionId: row.contactProjectionId, title: row.title, description: row.description ?? null, sequenceNum: row.sequenceNum ?? null}
             let out = null
             ec.message.pushErrors()
             try {
@@ -154,7 +154,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="DavCollections">
         <description>The CardDAV address books of the user: each contact book the user may view, read only when it is shared
             (a personal book is the user's own to change); and each projected address book whose owner admits the user
-            (projected-{projectionId}, read only; impl-sales P5). With collectionId only that one.</description>
+            (projected-{contactProjectionId}, read only; impl-sales P5). With collectionId only that one.</description>
         <in-parameters><parameter name="collectionId"/></in-parameters>
         <out-parameters><parameter name="collectionList" type="List"/></out-parameters>
         <actions><script><![CDATA[
@@ -171,12 +171,12 @@ along with this software (see the LICENSE.md file). If not, see
             }
             // the projected address books (impl-sales P5): each whose owner admits the user, read only
             if (!collectionId || String(collectionId).startsWith('projected-')) {
-                const projections = Array.from(ec.entity.find('mantle.party.contact.ContactProjection').orderBy(['sequenceNum', 'projectionId']).disableAuthz().list())
-                        .filter((row) => row.disabled !== 'Y' && (!collectionId || collectionId === `projected-${row.projectionId}`))
+                const projections = Array.from(ec.entity.find('mantle.party.contact.ContactProjection').orderBy(['sequenceNum', 'contactProjectionId']).disableAuthz().list())
+                        .filter((row) => row.disabled !== 'Y' && (!collectionId || collectionId === `projected-${row.contactProjectionId}`))
                 for (const row of projections) {
-                    const found = ec.service.sync().name('mantle.party.ContactDavServices.get#ProjectionObjects').parameters({collectionId: `projected-${row.projectionId}`}).call()
+                    const found = ec.service.sync().name('mantle.party.ContactDavServices.get#ProjectionObjects').parameters({collectionId: `projected-${row.contactProjectionId}`}).call()
                     if (!found?.admitted) continue
-                    collectionList.push({collectionId: `projected-${row.projectionId}`, name: ec.l10n.localize(row.title || row.projectionId),
+                    collectionList.push({collectionId: `projected-${row.contactProjectionId}`, name: ec.l10n.localize(row.title || row.contactProjectionId),
                         description: row.description ? ec.l10n.localize(row.description) : null, color: null, ctag: found.ctag, readOnly: true})
                 }
             }

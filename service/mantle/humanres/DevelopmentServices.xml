@@ -433,7 +433,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="canRequest" type="Boolean"/>
             <parameter name="canAssess" type="Boolean"/>
             <parameter name="enrollments" type="List"><description>personTrainingId, partyId, personName, statusEnumId, statusText,
-                requestedDateText, reason, decisionReason, waitingText, approvalId, recordRevision, canDecide, attendedFlag,
+                requestedDateText, reason, decisionReason, waitingText, approvalId, recordRevision, canDecide, attended,
                 attendanceText, attendedHours, attemptCount, resultText, completedDateText, qualificationText, hasCertificate,
                 canWithdraw, canMarkAttendance, canAssess, revision</description></parameter>
             <parameter name="results" type="List"><description>personTrainingResultId, personTrainingId, personName, resultEnumId,
@@ -626,7 +626,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="personTrainingId"/>
-            <parameter name="attendedFlag"/>
+            <parameter name="attended"/>
             <parameter name="revision"/>
         </out-parameters>
         <actions>

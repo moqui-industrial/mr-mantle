@@ -183,7 +183,7 @@ spec({
                     systemMessageRemoteId,
                     description: "Remote " + productStoreId,
                     productStoreId,
-                    storeConnectorId: "ChannelOrders",
+                    storeChannelConnectorId: "ChannelOrders",
                     systemMessageTypeId: "StoreChannelOrders",
                     storeMappingVersion: 1,
                     storeMappingJson: JSON.stringify({customerPartyId: ids.customer}),

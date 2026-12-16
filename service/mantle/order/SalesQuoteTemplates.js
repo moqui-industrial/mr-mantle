@@ -596,8 +596,8 @@ function priceCopy(quote) {
             calculatedUnitAmount: price.priceAvailable ? price.price : null,
             unitListPrice: price.listPriceAvailable ? price.listPrice : null,
             productPriceId: price.productPriceId || null,
-            priceListId: price.priceListId || null,
-            priceRuleId: price.priceRuleId || null,
+            productPriceListId: price.priceListId || null,
+            productPriceRuleId: price.priceRuleId || null,
             salesOpportunityId: salesOpportunityId || null
         }
         if (fixedSources.includes(item.priceSource)) {

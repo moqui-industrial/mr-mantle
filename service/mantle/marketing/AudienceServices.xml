@@ -402,7 +402,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="audienceImportId"/>
-            <parameter name="stateEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="revision" type="Long"/>
             <parameter name="pendingCount" type="Integer"/>
             <parameter name="acceptedCount" type="Integer"/>

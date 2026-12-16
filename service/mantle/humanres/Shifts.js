@@ -338,7 +338,7 @@ function shiftRow(row, names, canRoster) {
         organizationName: names.organizations?.[row.organizationPartyId] || row.organizationPartyId,
         statusEnumId: row.statusEnumId,
         statusText: statusTexts[row.statusEnumId] || row.statusEnumId,
-        shiftDate: lib.calendarDateText(row.shiftDate),
+        shiftDate: lib.calendarDateText(row.shiftDay),
         startText: dayTimeIn(startMs, null),
         endText: dayTimeIn(endMs, null),
         whenText: whenText(startMs, endMs, null),
@@ -635,8 +635,8 @@ function tellWorker(partyId, values) {
 }
 const tellOne = (row, outcomeText) =>
     tellWorker(row.partyId, {
-        datesText: lib.calendarDateText(row.shiftDate),
-        firstDay: lib.calendarDateText(row.shiftDate),
+        datesText: lib.calendarDateText(row.shiftDay),
+        firstDay: lib.calendarDateText(row.shiftDay),
         outcomeText,
         shiftCount: 1
     })
@@ -704,7 +704,7 @@ function storeShift(p) {
         partyRelationshipId: employment.partyRelationshipId,
         partyId: employment.fromPartyId,
         organizationPartyId: employment.toPartyId,
-        shiftDate: found.shiftDate,
+        shiftDay: found.shiftDate,
         startDate: stamp(found.startMs),
         endDate: stamp(found.endMs),
         timeZone: found.zone || null,
@@ -791,7 +791,7 @@ function publishShifts(p) {
     for (const row of published) (byParty[row.partyId] || (byParty[row.partyId] = [])).push(row)
     let notifiedCount = 0
     for (const [partyId, rowList] of Object.entries(byParty)) {
-        const dayTexts = rowList.map(row => lib.calendarDateText(row.shiftDate)).sort()
+        const dayTexts = rowList.map(row => lib.calendarDateText(row.shiftDay)).sort()
         const first = dayTexts[0]
         const last = dayTexts[dayTexts.length - 1]
         notifiedCount += tellWorker(partyId, {
@@ -942,11 +942,11 @@ function shiftDays(partyIds, days) {
         find(SHIFT)
             .condition("partyId", "in", parties)
             .condition("statusEnumId", "ShsPublished")
-            .condition("shiftDate", "in", days)
+            .condition("shiftDay", "in", days)
             .list()
     )
     for (const row of rowList) {
-        const day = lib.calendarDateText(row.shiftDate)
+        const day = lib.calendarDateText(row.shiftDay)
         const byDay = out[row.partyId] || (out[row.partyId] = {})
         byDay[day] = round((byDay[day] || 0) + lengthHours(ms(row.startDate), ms(row.endDate), row.breakMinutes))
     }

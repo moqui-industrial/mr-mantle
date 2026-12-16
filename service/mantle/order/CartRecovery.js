@@ -192,7 +192,7 @@ function eligibility(store, facts, pol, at = nowMs(), forDelivery = null, forAut
     if (idle < pol.delayMinutes * 60000)
         return no("ACTIVE", "Active: abandoned " + minutesText(pol.delayMinutes) + " after the last activity", base)
     if (idle > pol.retentionDays * DAY_MS) return no("PAST_WINDOW", "Idle longer than the store's recovery window", base)
-    const sends = sendsOf(order.orderId).filter(row => row.recipientPartyId === partyId && row.deliveryId !== forDelivery)
+    const sends = sendsOf(order.orderId).filter(row => row.recipientPartyId === partyId && row.messageDeliveryId !== forDelivery)
     if (!forDelivery && sends.some(row => row.eventKey === keyOf(order.orderId, windowMs)))
         return no("ALREADY_SENT", "Already handled for this visit to the cart", base)
     if (sends.filter(row => !unsentStates.includes(row.stateEnumId)).length >= pol.maxSends)
@@ -277,9 +277,9 @@ const handledCodes = ["QUEUED", "ALREADY_SENT", "SEND_LIMIT"]
 function markHandled(row) {
     try {
         // only while the shopper has not come back since the cart was read: a mark on a newer visit would hide it from the job
-        const access = find(A, {cartAccessId: row.cartAccessId}).useCache(false).one()
+        const access = find(A, {storeCartAccessId: row.storeCartAccessId}).useCache(false).one()
         if (!access || ms(access.lastActivityDate) !== ms(row.lastActivityDate)) return
-        lib.probe("update#" + A, {cartAccessId: row.cartAccessId, recoveryHandledDate: row.lastActivityDate})
+        lib.probe("update#" + A, {storeCartAccessId: row.storeCartAccessId, recoveryHandledDate: row.lastActivityDate})
     } catch (error) {
         ec.logger.warn("Cart recovery of cart " + row.orderId + " not marked handled: " + String(error.message).split("\n")[0])
     }
@@ -370,7 +370,7 @@ function automationCarts(productStoreId, limit = limits.carts) {
                     orderId: order.orderId,
                     partyId: result.partyId,
                     windowMs: result.windowMs,
-                    cartAccessId: row.cartAccessId,
+                    cartAccessId: row.storeCartAccessId,
                     lastActivityDate: row.lastActivityDate
                 })
             else if (handledCodes.includes(result.code)) markHandled(row)
@@ -415,7 +415,7 @@ function buildRecovery(p) {
     const token = ec.user.randomString(48)
     const message = messageOf(store, facts, found.email, shopLink(facts.access.siteId, token))
     call("update#" + A, {
-        cartAccessId: facts.access.cartAccessId,
+        storeCartAccessId: facts.access.storeCartAccessId,
         recoveryTokenDigest: externalAccess().tokenDigest(token),
         recoveryUsedDate: null,
         recoveryExpireDate: new Date(key.windowMs + pol.retentionDays * DAY_MS)
@@ -446,9 +446,9 @@ function recoverCart(p) {
         notAvailable()
     // spent first, under the order's lock, so a second use of the same link finds it spent
     find(ORDER, {orderId: row.orderId}).forUpdate(true).one()
-    const fresh = one(A, {cartAccessId: row.cartAccessId})
+    const fresh = one(A, {storeCartAccessId: row.storeCartAccessId})
     if (fresh.recoveryUsedDate || fresh.recoveryTokenDigest !== row.recoveryTokenDigest) notAvailable()
-    call("update#" + A, {cartAccessId: row.cartAccessId, recoveryTokenDigest: null, recoveryUsedDate: ec.user.nowTimestamp})
+    call("update#" + A, {storeCartAccessId: row.storeCartAccessId, recoveryTokenDigest: null, recoveryUsedDate: ec.user.nowTimestamp})
     const cart = shopCart.loaded(row)
     const pending = shopCart.pendingCheckout(cart)
     const missing = pending ? [] : shopCart.reprice(shop, cart)
@@ -577,7 +577,7 @@ function sendRecovery(p) {
     if (!found.eligible) denied(found.code, found.text)
     const out = lib.probe(SERVICES + "queue#CartRecovery", {orderId: order.orderId, sentBy: ec.user.userId, reason: why})
     if (!out.deliveryId) denied(out.code || "NOT_SENT", out.text || "The recovery was not sent")
-    const delivery = one(DELIVERY, {deliveryId: out.deliveryId})
+    const delivery = one(DELIVERY, {messageDeliveryId: out.deliveryId})
     const answer = {
         orderId: order.orderId,
         deliveryId: out.deliveryId,

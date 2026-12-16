@@ -1,5 +1,5 @@
 // Marketing's approvals (mantle.marketing.CampaignServices; IronStone Marketing design §3 Approvals, §12 CampaignDefaults;
-// impl-marketing P2, F42, §4 Nov 11) on the one approval model (mantle.approval; plans/Data-Model-Review.md M5): each target is
+// impl-marketing P2, F42, §4 Nov 11) on the one approval model (mantle.approval; plans/archive/Data-Model-Review.md M5): each target is
 // an ApprovalKind on its own record (MakCampaign, MakSend, MakAutomation, MakPage), its request an Approval bound to the target's
 // revision, its decisions ApprovalDecisions; this module is the domain's adapter and the kinds' hook (answerKind).
 //

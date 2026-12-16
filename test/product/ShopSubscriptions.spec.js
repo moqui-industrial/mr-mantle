@@ -78,15 +78,15 @@ function account(partyId, verified) {
         timeZone: "UTC"
     })
     if (verified)
-        make("moqui.security.public.VerifiedAddress", {userId: partyId, emailAddress: email, verifiedAt: ec.user.nowTimestamp})
+        make("moqui.security.public.VerifiedAddress", {userId: partyId, emailAddress: email, verifiedDate: ec.user.nowTimestamp})
 }
 const contractOf = () => list(SUB + "StoreRecurringContract", {customerPartyId: ids.buyer})[0]
-const occurrences = contractId => list(SUB + "StoreRenewalOccurrence", {contractId})
+const occurrences = contractId => list(SUB + "StoreRenewalOccurrence", {storeRecurringContractId: contractId})
 // the contract's next renewal due now (as if its paid term had reached its end)
 const dueNow = contractId =>
     system(() =>
         call("update#" + SUB + "StoreRecurringContract", {
-            contractId,
+            storeRecurringContractId: contractId,
             nextRenewalDate: new Date(Number(ec.user.nowTimestamp) - 60000)
         })
     )
@@ -142,7 +142,7 @@ function asStaff(username, service, parameters = {}) {
     }
 }
 // contract 2 (the review feature's second subscription) is the one the P12 features renew
-const second = () => one(SUB + "StoreRecurringContract", {contractId: state.second})
+const second = () => one(SUB + "StoreRecurringContract", {storeRecurringContractId: state.second})
 
 // The cart-making specs of one run share the requester's cart-creation throttle (30 in ten minutes, Shop P4): this window's
 // bucket goes before this spec's carts, as ShopOperations and mr-pass ShopCheckout do; the throttle is unchanged.
@@ -195,7 +195,7 @@ spec({
             make("mantle.public.PublicSite", {
                 siteId: ids.site,
                 name: "Subscriptions site",
-                state: "published",
+                statusId: "PsiPublished",
                 locale: "en",
                 generation: 1
             })
@@ -203,7 +203,7 @@ spec({
             make("mantle.public.PublicSiteApp", {
                 siteId: ids.site,
                 appMountId: "shop",
-                app: "shop",
+                appCode: "shop",
                 pathPrefix: "/shop",
                 enabled: "Y",
                 targetId: ids.store
@@ -250,7 +250,7 @@ spec({
                 siteId: ids.site,
                 targetType: "site",
                 targetId: ids.site,
-                createdAt: ec.user.nowTimestamp,
+                createdDate: ec.user.nowTimestamp,
                 revision: 1
             })
             make("mantle.product.Product", {
@@ -426,7 +426,7 @@ feature(
             })
             assert(ec.factory.waitWorkerPoolEmpty(50), "Worker pool did not drain")
             const contract = contractOf()
-            state.contractId = contract?.contractId
+            state.contractId = contract?.storeRecurringContractId
             const base = one("mantle.order.OrderHeaderAndRecurrence", {orderId: contract?.baseOrderId})
             // the base's own rules: no reservation, store email or invoice; not open exposure, not a store order
             const guards = system(() => {
@@ -463,13 +463,13 @@ feature(
                     .count()
                 return {invoiceRefusal, openOrders: exposure.openOrders, listed}
             })
-            const subs = list(SUB + "Subscription", {resourceInstanceId: contract?.contractId})
+            const subs = list(SUB + "Subscription", {resourceInstanceId: contract?.storeRecurringContractId})
             return {
                 unverified,
                 begun,
                 view,
                 noConsent,
-                row: one("mantle.order.StoreCheckout", {checkoutId: row.checkoutId}),
+                row: one("mantle.order.StoreCheckout", {storeCheckoutId: row.storeCheckoutId}),
                 contract,
                 base,
                 guards,
@@ -523,7 +523,7 @@ feature(
 feature("a site's subscription address on another site's host is outside its Shop", {
     when() {
         return system(() => {
-            make("mantle.public.PublicSite", {siteId: ids.site + "_2", name: "Another site", state: "published", locale: "en", generation: 1})
+            make("mantle.public.PublicSite", {siteId: ids.site + "_2", name: "Another site", statusId: "PsiPublished", locale: "en", generation: 1})
             make("mantle.public.PublicSiteHost", {hostname: "other-" + ids.host, siteId: ids.site + "_2", canonical: "Y"})
             const subscriptions = ec.resource.script("component://mr-mantle/service/mantle/product/ShopSubscriptions.js")
             const store = ec.entity.find("mantle.product.store.ProductStore").condition("productStoreId", ids.store).one()
@@ -544,7 +544,7 @@ feature("a site's subscription address on another site's host is outside its Sho
 feature("two concurrent renewal jobs make one occurrence, one order and one charge; access goes on from the paid boundary", {
     when() {
         const contractId = state.contractId
-        const before = one(SUB + "StoreRecurringContract", {contractId})
+        const before = one(SUB + "StoreRecurringContract", {storeRecurringContractId: contractId})
         dueNow(contractId)
         // the nightly job's hand-off and a second job at once
         system(() => {
@@ -576,9 +576,9 @@ feature("two concurrent renewal jobs make one occurrence, one order and one char
                 paymentOperationEnumId: "PgoAuthorize"
             }),
             subs,
-            after: one(SUB + "StoreRecurringContract", {contractId}),
+            after: one(SUB + "StoreRecurringContract", {storeRecurringContractId: contractId}),
             renewalOrders: list("mantle.order.OrderHeader", {parentOrderId: before.baseOrderId}),
-            notices: list("mantle.party.MessageDelivery", {eventKey: "shopRenewal:renewed:" + found[0]?.occurrenceId})
+            notices: list("mantle.party.MessageDelivery", {eventKey: "shopRenewal:renewed:" + found[0]?.storeRenewalOccurrenceId})
         }
     },
     then(r) {
@@ -590,7 +590,7 @@ feature("two concurrent renewal jobs make one occurrence, one order and one char
         r.payments.length == 1
         r.payments[0].statusId == "PmntDelivered"
         r.payments[0].paymentMethodId == r.before.paymentMethodId
-        r.attempt.purposeEnumId == "PapShopRenewal" && r.attempt.occurrenceId == r.found[0].occurrenceId
+        r.attempt.purposeEnumId == "PapShopRenewal" && r.attempt.storeRenewalOccurrenceId == r.found[0].storeRenewalOccurrenceId
         r.authorizations.length == 1 && r.authorizations[0].operationKey == "shop-renew-" + r.payments[0].paymentId
         // the second term starts where the first ends, on the same resource instance
         r.subs.length == 2
@@ -604,7 +604,7 @@ feature("two concurrent renewal jobs make one occurrence, one order and one char
 feature("a declined renewal is retried after a day with one notice and no extension; without consent nothing is charged", {
     when() {
         const contractId = state.contractId
-        const contract = one(SUB + "StoreRecurringContract", {contractId})
+        const contract = one(SUB + "StoreRecurringContract", {storeRecurringContractId: contractId})
         // the kept card's provider now declines
         system(() =>
             call("update#mantle.account.method.PaymentMethod", {
@@ -621,18 +621,18 @@ feature("a declined renewal is retried after a day with one notice and no extens
         const retryNotices = list("mantle.party.MessageDelivery", {
             eventKey: "shopRenewal:retry:" + paymentsAfterDecline[0]?.paymentId
         })
-        const pastDue = one(SUB + "StoreRecurringContract", {contractId})
+        const pastDue = one(SUB + "StoreRecurringContract", {storeRecurringContractId: contractId})
         // the consent cleared (as a merge or an ended card would), and the retry due: no charge, the customer is asked
         system(() => {
-            call("update#" + SUB + "StoreRecurringContract", {contractId, consentDate: null})
+            call("update#" + SUB + "StoreRecurringContract", {storeRecurringContractId: contractId, consentDate: null})
             call("update#" + SUB + "StoreRenewalOccurrence", {
-                occurrenceId: declined.occurrenceId,
+                storeRenewalOccurrenceId: declined.storeRenewalOccurrenceId,
                 nextRetryDate: new Date(Number(ec.user.nowTimestamp) - 1000)
             })
             call(R + "run#Renewals", {})
         })
-        const waiting = one(SUB + "StoreRenewalOccurrence", {occurrenceId: declined.occurrenceId})
-        state.waitingId = declined.occurrenceId
+        const waiting = one(SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: declined.storeRenewalOccurrenceId})
+        state.waitingId = declined.storeRenewalOccurrenceId
         return {
             contract,
             declined,
@@ -641,7 +641,7 @@ feature("a declined renewal is retried after a day with one notice and no extens
             pastDue,
             waiting,
             paymentsAfterWait: list("mantle.account.payment.Payment", {orderId: declined.orderId}),
-            actionNotices: list("mantle.party.MessageDelivery", {eventKey: "shopRenewal:action:" + declined.occurrenceId})
+            actionNotices: list("mantle.party.MessageDelivery", {eventKey: "shopRenewal:action:" + declined.storeRenewalOccurrenceId})
         }
     },
     then(r) {
@@ -666,15 +666,15 @@ feature("a declined renewal is retried after a day with one notice and no extens
 feature("cancelling keeps the paid term and stops renewals; a renewal in flight must settle first", {
     when() {
         const contractId = state.contractId
-        const contract = one(SUB + "StoreRecurringContract", {contractId})
+        const contract = one(SUB + "StoreRecurringContract", {storeRecurringContractId: contractId})
         // a renewal payment in flight refuses the cancellation
-        const waitingRow = one(SUB + "StoreRenewalOccurrence", {occurrenceId: state.waitingId})
+        const waitingRow = one(SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: state.waitingId})
         system(() =>
-            call("update#" + SUB + "StoreRenewalOccurrence", {occurrenceId: state.waitingId, stateEnumId: "SrsCharging"})
+            call("update#" + SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: state.waitingId, stateEnumId: "SrsCharging"})
         )
         const inFlight = op(ids.buyer, R + "cancel#Subscription", {contractId, expectedRevision: contract.revision})
         system(() =>
-            call("update#" + SUB + "StoreRenewalOccurrence", {occurrenceId: state.waitingId, stateEnumId: waitingRow.stateEnumId})
+            call("update#" + SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: state.waitingId, stateEnumId: waitingRow.stateEnumId})
         )
         const stale = op(ids.buyer, R + "cancel#Subscription", {contractId, expectedRevision: "0"})
         const subsBefore = list(SUB + "Subscription", {resourceInstanceId: contractId})
@@ -692,8 +692,8 @@ feature("cancelling keeps the paid term and stops renewals; a renewal in flight 
             cancelled,
             subsBefore,
             subsAfter: list(SUB + "Subscription", {resourceInstanceId: contractId}),
-            after: one(SUB + "StoreRecurringContract", {contractId}),
-            waiting: one(SUB + "StoreRenewalOccurrence", {occurrenceId: state.waitingId}),
+            after: one(SUB + "StoreRecurringContract", {storeRecurringContractId: contractId}),
+            waiting: one(SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: state.waitingId}),
             base: one("mantle.order.OrderHeaderAndRecurrence", {orderId: contract.baseOrderId}),
             count: occurrences(contractId).length
         }
@@ -723,7 +723,7 @@ feature("a refund revokes only the term it paid for; a manual grant and the othe
         const line = list("mantle.order.OrderItem", {orderId: renewal.orderId}).find(item => item.productId === ids.product)
         system(() =>
             make("mantle.public.PublicAccessGrant", {
-                grantId: prefix + "_MANUAL",
+                publicAccessGrantId: prefix + "_MANUAL",
                 partyId: ids.buyer,
                 siteId: ids.site,
                 targetType: "site",
@@ -731,7 +731,7 @@ feature("a refund revokes only the term it paid for; a manual grant and the othe
                 sourceType: "manual",
                 sourceId: prefix + "_STAFF",
                 fromDate: ec.user.nowTimestamp,
-                createdAt: ec.user.nowTimestamp,
+                createdDate: ec.user.nowTimestamp,
                 revision: 1
             })
         )
@@ -751,7 +751,7 @@ feature("a refund revokes only the term it paid for; a manual grant and the othe
             renewal,
             subs,
             grants: list("mantle.public.PublicAccessGrant", {partyId: ids.buyer, siteId: ids.site}),
-            contract: one(SUB + "StoreRecurringContract", {contractId})
+            contract: one(SUB + "StoreRecurringContract", {storeRecurringContractId: contractId})
         }
     },
     then(r) {
@@ -759,9 +759,9 @@ feature("a refund revokes only the term it paid for; a manual grant and the othe
         r.subs[1].subscriptionId == r.renewal.subscriptionId
         r.subs[1].accessRevokedDate != null
         r.subs[0].accessRevokedDate == null
-        r.grants.find(grant => grant.sourceId == r.subs[1].subscriptionId).revokedAt != null
-        r.grants.find(grant => grant.sourceId == r.subs[0].subscriptionId).revokedAt == null
-        r.grants.find(grant => grant.grantId == prefix + "_MANUAL").revokedAt == null
+        r.grants.find(grant => grant.sourceId == r.subs[1].subscriptionId).revokedDate != null
+        r.grants.find(grant => grant.sourceId == r.subs[0].subscriptionId).revokedDate == null
+        r.grants.find(grant => grant.publicAccessGrantId == prefix + "_MANUAL").revokedDate == null
         Number(r.contract.paidThroughDate) == Number(r.subs[0].thruDate)
     }
 })
@@ -811,7 +811,7 @@ feature("another recurring order keeps today's behaviour; a merge carries a cont
                 fromDate: ec.user.nowTimestamp
             })
             make(SUB + "StoreRecurringContract", {
-                contractId: prefix + "_MERGED",
+                storeRecurringContractId: prefix + "_MERGED",
                 productStoreId: ids.store,
                 customerPartyId: ids.guest,
                 productId: ids.product,
@@ -823,7 +823,7 @@ feature("another recurring order keeps today's behaviour; a merge carries a cont
                 revision: 1
             })
             call("mantle.party.DuplicateServices.merge#Parties", {fromPartyId: ids.guest, toPartyId: ids.other})
-            return one(SUB + "StoreRecurringContract", {contractId: prefix + "_MERGED"})
+            return one(SUB + "StoreRecurringContract", {storeRecurringContractId: prefix + "_MERGED"})
         })
         return {native: one("mantle.order.OrderHeaderAndRecurrence", {orderId: prefix + "_NATIVE"}), clones, merged}
     },
@@ -850,7 +850,7 @@ feature("review: retries run out, then a changed card's consent charges the rene
         op(ids.buyer, CHECKOUT + "get#CheckoutPaymentResult", {reference: submitted.checkout.reference, key: submitted.returnKey})
         assert(ec.factory.waitWorkerPoolEmpty(50), "Worker pool did not drain")
         const contract = one(SUB + "StoreRecurringContract", {originOrderId: row.orderId})
-        const contractId = contract.contractId
+        const contractId = contract.storeRecurringContractId
         // its card declines: the renewal fails, and its last retry fails too (retries run out)
         system(() =>
             call("update#mantle.account.method.PaymentMethod", {
@@ -863,13 +863,13 @@ feature("review: retries run out, then a changed card's consent charges the rene
         const failing = occurrences(contractId)[0]
         system(() => {
             call("update#" + SUB + "StoreRenewalOccurrence", {
-                occurrenceId: failing.occurrenceId,
+                storeRenewalOccurrenceId: failing.storeRenewalOccurrenceId,
                 attemptCount: 3,
                 nextRetryDate: new Date(Number(ec.user.nowTimestamp) - 1000)
             })
             call(R + "run#Renewals", {})
         })
-        const exhausted = one(SUB + "StoreRenewalOccurrence", {occurrenceId: failing.occurrenceId})
+        const exhausted = one(SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: failing.storeRenewalOccurrenceId})
         const listed = op(ids.buyer, R + "get#Subscription", {contractId}).result
         const paymentsExhausted = list("mantle.account.payment.Payment", {orderId: failing.orderId})
         // the customer's recovery: the card working again, chosen with consent; the renewal is charged once at once
@@ -879,7 +879,7 @@ feature("review: retries run out, then a changed card's consent charges the rene
                 paymentGatewayConfigId: ids.hosted
             })
         )
-        const current = one(SUB + "StoreRecurringContract", {contractId})
+        const current = one(SUB + "StoreRecurringContract", {storeRecurringContractId: contractId})
         const stale = op(ids.buyer, R + "change#SubscriptionMethod", {
             contractId,
             paymentMethodId: contract.paymentMethodId,
@@ -904,8 +904,8 @@ feature("review: retries run out, then a changed card's consent charges the rene
             stale,
             changed,
             resumed,
-            after: one(SUB + "StoreRecurringContract", {contractId}),
-            occurrence: one(SUB + "StoreRenewalOccurrence", {occurrenceId: failing.occurrenceId}),
+            after: one(SUB + "StoreRecurringContract", {storeRecurringContractId: contractId}),
+            occurrence: one(SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: failing.storeRenewalOccurrenceId}),
             payments: list("mantle.account.payment.Payment", {orderId: failing.orderId}),
             subs: list(SUB + "Subscription", {resourceInstanceId: contractId}),
             // the merged party's contract (the previous feature's) is another customer's
@@ -942,7 +942,7 @@ feature("SEC-PSS-86: a customer has a renewal charged again a bounded number of 
         op(ids.buyer, CHECKOUT + "get#CheckoutPaymentResult", {reference: submitted.checkout.reference, key: submitted.returnKey})
         assert(ec.factory.waitWorkerPoolEmpty(50), "Worker pool did not drain")
         const contract = one(SUB + "StoreRecurringContract", {originOrderId: row.orderId})
-        const contractId = contract.contractId
+        const contractId = contract.storeRecurringContractId
         system(() =>
             call("update#mantle.account.method.PaymentMethod", {
                 paymentMethodId: contract.paymentMethodId,
@@ -954,7 +954,7 @@ feature("SEC-PSS-86: a customer has a renewal charged again a bounded number of 
         const failing = occurrences(contractId)[0]
         system(() => {
             call("update#" + SUB + "StoreRenewalOccurrence", {
-                occurrenceId: failing.occurrenceId,
+                storeRenewalOccurrenceId: failing.storeRenewalOccurrenceId,
                 attemptCount: 3,
                 nextRetryDate: new Date(Number(ec.user.nowTimestamp) - 1000)
             })
@@ -978,7 +978,7 @@ feature("SEC-PSS-86: a customer has a renewal charged again a bounded number of 
                     paymentGatewayConfigId: ids.hosted
                 })
             )
-            const current = one(SUB + "StoreRecurringContract", {contractId})
+            const current = one(SUB + "StoreRecurringContract", {storeRecurringContractId: contractId})
             const changed = op(ids.buyer, R + "change#SubscriptionMethod", {
                 contractId,
                 paymentMethodId: current.paymentMethodId,
@@ -987,10 +987,10 @@ feature("SEC-PSS-86: a customer has a renewal charged again a bounded number of 
             })
             assert(ec.factory.waitWorkerPoolEmpty(50), "Worker pool did not drain")
             const afterChange = charges()
-            const waiting = one(SUB + "StoreRenewalOccurrence", {occurrenceId: failing.occurrenceId})
+            const waiting = one(SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: failing.storeRenewalOccurrenceId})
             system(() => {
                 call("update#" + SUB + "StoreRenewalOccurrence", {
-                    occurrenceId: failing.occurrenceId,
+                    storeRenewalOccurrenceId: failing.storeRenewalOccurrenceId,
                     nextRetryDate: new Date(Number(ec.user.nowTimestamp) - 1000)
                 })
                 call(R + "run#Renewals", {})
@@ -1019,7 +1019,7 @@ feature(
         when() {
             state.second = list(SUB + "StoreRecurringContract", {customerPartyId: ids.buyer, stateEnumId: "ScsActive"}).find(
                 row => !!row.baseOrderId
-            )?.contractId
+            )?.storeRecurringContractId
             const contract = second()
             const occurrencesBefore = occurrences(state.second).length
             system(() =>
@@ -1046,7 +1046,7 @@ feature(
             const declinedPayments = list("mantle.account.payment.Payment", {orderId: failing.orderId}).length
             // a payment in flight: the retry is refused, nothing is charged again
             system(() =>
-                call("update#" + SUB + "StoreRenewalOccurrence", {occurrenceId: failing.occurrenceId, stateEnumId: "SrsCharging"})
+                call("update#" + SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: failing.storeRenewalOccurrenceId, stateEnumId: "SrsCharging"})
             )
             const unresolved = asStaff(staffIds.operator, R + "retry#Renewal", {
                 contractId: state.second,
@@ -1054,7 +1054,7 @@ feature(
             })
             system(() =>
                 call("update#" + SUB + "StoreRenewalOccurrence", {
-                    occurrenceId: failing.occurrenceId,
+                    storeRenewalOccurrenceId: failing.storeRenewalOccurrenceId,
                     stateEnumId: failing.stateEnumId
                 })
             )
@@ -1092,21 +1092,21 @@ feature(
                 retried,
                 again,
                 nothing,
-                occurrence: one(SUB + "StoreRenewalOccurrence", {occurrenceId: failing.occurrenceId}),
+                occurrence: one(SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: failing.storeRenewalOccurrenceId}),
                 payments: list("mantle.account.payment.Payment", {orderId: failing.orderId})
             }
         },
         then(r) {
-            r.claimed != null && r.claimed.occurrenceId == r.failing.occurrenceId
+            r.claimed != null && r.claimed.storeRenewalOccurrenceId == r.failing.storeRenewalOccurrenceId
             r.claimedCount == r.occurrencesBefore + 1
             r.declinedPayments == 1
             r.failing.stateEnumId == "SrsRetry"
             code(r.unresolved) == "PAYMENT_UNRESOLVED"
             code(r.reader) == "PERMISSION_DENIED"
             r.detail.subscription.canRetry == true
-            r.detail.renewals.find(row => row.occurrenceId == r.failing.occurrenceId).retryable == true
-            r.retried.error == null && r.retried.occurrenceId == r.failing.occurrenceId
-            r.again.alreadyApplied == true && r.again.occurrenceId == r.failing.occurrenceId
+            r.detail.renewals.find(row => row.occurrenceId == r.failing.storeRenewalOccurrenceId).retryable == true
+            r.retried.error == null && r.retried.occurrenceId == r.failing.storeRenewalOccurrenceId
+            r.again.alreadyApplied == true && r.again.occurrenceId == r.failing.storeRenewalOccurrenceId
             code(r.nothing) == "NOTHING_TO_RETRY"
             r.occurrence.stateEnumId == "SrsActivated"
             // the declined attempt and one approved charge, nothing more
@@ -1135,7 +1135,7 @@ feature("P12 (F112): refunding an automatic contract's latest term ends its rene
         // as if the old renewal date had come: neither job claims anything
         system(() => {
             call("update#" + SUB + "StoreRecurringContract", {
-                contractId: state.second,
+                storeRecurringContractId: state.second,
                 nextRenewalDate: new Date(Number(ec.user.nowTimestamp) - 60000)
             })
             call(R + "dispatch#Renewal", {baseOrderId: before.baseOrderId})
@@ -1193,7 +1193,7 @@ feature(
                 // its cadence is its recurrence (OrderRecurrence, K5)
                 make("mantle.order.OrderRecurrence", {orderId: prefix + "_DBASE", recurCronExpression: "0 0 2 * * ?"})
                 make(SUB + "StoreRecurringContract", {
-                    contractId,
+                    storeRecurringContractId: contractId,
                     productStoreId: ids.store,
                     siteId: ids.site,
                     customerPartyId: ids.buyer,
@@ -1234,7 +1234,7 @@ feature(
                 paymentMethodId: prefix + "_CARD2",
                 confirm: true
             })
-            const afterEnd = one(SUB + "StoreRecurringContract", {contractId})
+            const afterEnd = one(SUB + "StoreRecurringContract", {storeRecurringContractId: contractId})
             const stale = asStaff(staffIds.operator, R + "cancel#RecurringContract", {contractId, expectedRevision: "1"})
             const reader = asStaff(staffIds.reader, R + "cancel#RecurringContract", {
                 contractId,
@@ -1259,7 +1259,7 @@ feature(
                 stale,
                 reader,
                 cancelled,
-                after: one(SUB + "StoreRecurringContract", {contractId}),
+                after: one(SUB + "StoreRecurringContract", {storeRecurringContractId: contractId}),
                 base: one("mantle.order.OrderHeaderAndRecurrence", {orderId: prefix + "_DBASE"}),
                 sub: one(SUB + "Subscription", {subscriptionId: prefix + "_DSUB"}),
                 paidThrough
@@ -1407,7 +1407,7 @@ feature("P12 review: refunding a past-due contract's only term ends its renewal;
                 unitAmount: 12
             })
             make(SUB + "StoreRecurringContract", {
-                contractId,
+                storeRecurringContractId: contractId,
                 productStoreId: ids.store,
                 customerPartyId: ids.buyer,
                 productId: ids.product,
@@ -1433,8 +1433,8 @@ feature("P12 review: refunding a past-due contract's only term ends its renewal;
                 thruDate: ended
             })
             make(SUB + "StoreRenewalOccurrence", {
-                occurrenceId: prefix + "_POCC",
-                contractId,
+                storeRenewalOccurrenceId: prefix + "_POCC",
+                storeRecurringContractId: contractId,
                 periodStartDate: ended,
                 stateEnumId: "SrsRetry",
                 attemptCount: 1,
@@ -1442,7 +1442,7 @@ feature("P12 review: refunding a past-due contract's only term ends its renewal;
                 createdDate: ec.user.nowTimestamp
             })
             make("mantle.product.store.StoreItemFulfillment", {
-                fulfillmentId: prefix + "_PFUL",
+                storeItemFulfillmentId: prefix + "_PFUL",
                 orderId: prefix + "_PORD",
                 orderItemSeqId: "01",
                 orderPartSeqId: "01",
@@ -1460,7 +1460,7 @@ feature("P12 review: refunding a past-due contract's only term ends its renewal;
         system(() => call(R + "dispatch#Renewal", {baseOrderId: prefix + "_PBASE"}))
         return {
             sub: one(SUB + "Subscription", {subscriptionId: prefix + "_PSUB"}),
-            contract: one(SUB + "StoreRecurringContract", {contractId}),
+            contract: one(SUB + "StoreRecurringContract", {storeRecurringContractId: contractId}),
             occurrences: occurrences(contractId)
         }
     },
@@ -1540,8 +1540,8 @@ feature("Shop P9 (F126): the fulfillment job finds a renewal order whose approva
                 toPartyId: ids.org
             })
             make(SUB + "StoreRenewalOccurrence", {
-                occurrenceId: prefix + "_BOCC",
-                contractId: prefix + "_PASTDUE",
+                storeRenewalOccurrenceId: prefix + "_BOCC",
+                storeRecurringContractId: prefix + "_PASTDUE",
                 periodStartDate: new Date(Number(ec.user.nowTimestamp) + 100 * 86400000),
                 stateEnumId: "SrsCharging",
                 orderId,
@@ -1556,8 +1556,8 @@ feature("Shop P9 (F126): the fulfillment job finds a renewal order whose approva
         const after = list(F, {orderId})
         // left inert: the row and the occurrence removed so no later run retries them
         system(() => {
-            for (const row of after) call("delete#" + F, {fulfillmentId: row.fulfillmentId})
-            call("delete#" + SUB + "StoreRenewalOccurrence", {occurrenceId: prefix + "_BOCC"})
+            for (const row of after) call("delete#" + F, {storeItemFulfillmentId: row.storeItemFulfillmentId})
+            call("delete#" + SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: prefix + "_BOCC"})
         })
         return {before, job, after}
     },
@@ -1582,7 +1582,7 @@ feature("P15 (F148): an in-flight renewal does not hold a newly due contract out
         const contract = (suffix, dueMs) =>
             system(() =>
                 call("create#" + SUB + "StoreRecurringContract", {
-                    contractId: prefix + "_DUE_" + suffix,
+                    storeRecurringContractId: prefix + "_DUE_" + suffix,
                     productStoreId: ids.store,
                     autoRenew: "Y",
                     stateEnumId: "ScsActive",
@@ -1595,7 +1595,7 @@ feature("P15 (F148): an in-flight renewal does not hold a newly due contract out
         contract("NEW", at + 86400000)
         system(() =>
             call("create#" + SUB + "StoreRenewalOccurrence", {
-                contractId: prefix + "_DUE_FLIGHT",
+                storeRecurringContractId: prefix + "_DUE_FLIGHT",
                 periodStartDate: new Date(at),
                 stateEnumId: "SrsCharging",
                 attemptCount: 1,
@@ -1606,11 +1606,11 @@ feature("P15 (F148): an in-flight renewal does not hold a newly due contract out
             ec.resource
                 .script("component://mr-mantle/service/mantle/product/ShopSubscriptions.js")
                 .dueContracts(1)
-                .map(row => row.contractId)
+                .map(row => row.storeRecurringContractId)
         )
         system(() => {
             for (const suffix of ["FLIGHT", "NEW"])
-                call("update#" + SUB + "StoreRecurringContract", {contractId: prefix + "_DUE_" + suffix, autoRenew: "N"})
+                call("update#" + SUB + "StoreRecurringContract", {storeRecurringContractId: prefix + "_DUE_" + suffix, autoRenew: "N"})
         })
         return {due}
     },

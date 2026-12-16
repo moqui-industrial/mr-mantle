@@ -166,7 +166,7 @@ spec({
                 statusId: "CLPT_ACCEPTED"
             })
             make("mantle.party.MessageSuppression", {
-                suppressionId: prefix + "_SUP",
+                messageSuppressionId: prefix + "_SUP",
                 channelEnumId: "MdcEmail",
                 destinationKey: "eve@eligibility.example",
                 organizationPartyId: orgA,

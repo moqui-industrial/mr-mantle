@@ -72,9 +72,9 @@ function siteMember(siteId) {
     if (!siteId || !ec.user.userId) return false
     const core = ec.resource.script("component://mr-mantle/service/mantle/forum/ForumCore.js")
     const membership = core.member(siteId)
-    return !!membership && membership.state === "active" && core.active(membership)
+    return !!membership && membership.statusId === "PspActive" && core.active(membership)
         && !core.sanctioned(siteId, membership.partyId, null, "suspend")
-        && core.one("mantle.public.PublicSite", {siteId})?.state === "published"
+        && core.one("mantle.public.PublicSite", {siteId})?.statusId === "PsiPublished"
 }
 // Whether a registration's codeRule stands: Y on a type of the fixed list only.
 const codeRuleHolds = row => row.codeRule === "Y" && codeRuled.has(String(row.recordEntityName))

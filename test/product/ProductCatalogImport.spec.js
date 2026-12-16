@@ -214,10 +214,10 @@ feature("a changed product becomes stale while an independent row applies, and a
 })
 feature("a failed dependent write rolls back its new product and the same run resumes after repair", {
     when() {
-        const original = one(P + "ProductCatalogImportKind", {kindId: "products"}).afterStoreService
+        const original = one(P + "ProductCatalogImportKind", {catalogImportKindId: "products"}).afterStoreService
         as("john.doe", () =>
             call("update#" + P + "ProductCatalogImportKind", {
-                kindId: "products",
+                catalogImportKindId: "products",
                 afterStoreService: "mantle.product.CostServices.approve#ProductStandardCost"
             })
         )
@@ -237,7 +237,7 @@ feature("a failed dependent write rolls back its new product and the same run re
             })
         } finally {
             as("john.doe", () =>
-                call("update#" + P + "ProductCatalogImportKind", {kindId: "products", afterStoreService: original})
+                call("update#" + P + "ProductCatalogImportKind", {catalogImportKindId: "products", afterStoreService: original})
             )
         }
         return as("imp_editor", () => {

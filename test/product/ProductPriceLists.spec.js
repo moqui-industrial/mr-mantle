@@ -199,6 +199,27 @@ feature("rules change by dated identities and duplicate effective sequence or ba
         after.priceRuleId == second.priceRuleId
     }
 })
+
+// K3: a rule stays on its list under either name of the list (the priceListId parameter, or the productPriceListId field the
+// service's entity parameters also take)
+feature("a rule's change naming another list is refused, by the parameter or by the field name", {
+    when() {
+        const id = list("Rule home"),
+            other = list("Other list", {priority: 101}),
+            ruleId = rule(id, {productId: "P5B_DATES", baseType: "fixed", fixedPrice: 10, percentChange: 0, amountChange: 0}),
+            change = values =>
+                invoke(S + "store#ProductPriceRule", Object.assign({priceRuleId: ruleId, fixedPrice: 11, changeReason: "Move"}, values)),
+            byParameter = change({priceListId: other}),
+            byField = change({productPriceListId: other})
+        const rules = ec.entity.find("mantle.product.ProductPriceRule").condition("productPriceListId", other).disableAuthz().count()
+        return {byParameter, byField, rules}
+    },
+    then({byParameter, byField, rules}) {
+        byParameter.error.includes("Rule belongs to another list")
+        byField.error.includes("Rule belongs to another list")
+        rules == 0
+    }
+})
 feature("publication pins reviewed scope and a missing typed base is a named failure", {
     when() {
         const id = list("Missing base"),
@@ -321,13 +342,15 @@ feature("direct create add and re-price retain the exact dated rule including a 
         return {id, first, next, before, after, other}
     },
     then({id, first, next, before, after, other}) {
-        before.priceListId == id
-        before.priceRuleId == first
+        // the lines keep the price list and rule the price services answer as priceListId and priceRuleId, in fields named
+        // for their entities (K3)
+        before.productPriceListId == id
+        before.productPriceRuleId == first
         before.unitAmount == 10
-        other.priceRuleId == first
-        after.priceRuleId == next.priceRuleId
+        other.productPriceRuleId == first
+        after.productPriceRuleId == next.priceRuleId
         after.unitAmount == 0
-        after.priceListId == id
+        after.productPriceListId == id
     }
 })
 feature("list scope combines dated counterparty roles classifications and a geography group", {

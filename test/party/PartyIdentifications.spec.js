@@ -1,4 +1,4 @@
-// A party's identifications each have an id of their own (plans/Data-Model-Review.md K2, 12 #1): a renewed document is a
+// A party's identifications each have an id of their own (plans/archive/Data-Model-Review.md K2, 12 #1): a renewed document is a
 // second row of its type, a reader of "the" identifier of a type takes the open or latest expiring one, a change by id
 // reads the stored row's party, and a party merge moves every row with its id.
 const entity = "mantle.party.PartyIdentification"

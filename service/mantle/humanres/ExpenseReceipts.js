@@ -109,7 +109,11 @@ function snapshot(invoiceId) {
                 "STALE_RECEIPT",
                 "The receipt changed since it was attached. Review the file and attach it again before submitting."
             )
-        const kept = ec.resource.protectContent(bytes, use(invoiceId))
+        // retained as the claim's employer keeps receipts (R38)
+        const organizationPartyId = one(CLAIM, {invoiceId})?.organizationPartyId || null
+        const kept = ec.resource
+            .script("component://mr-mantle/service/mantle/record/Evidence.js")
+            .protect(bytes, use(invoiceId), organizationPartyId)
         call("create#" + EVIDENCE, {
             invoiceId,
             receiptRevisionId,

@@ -26,10 +26,6 @@ along with this software (see the LICENSE.md file). If not, see
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceScope.js').copy(entityValue, originalValue)</script></actions>
     </eeca>
-    <eeca id="InvoiceTermAudience" entity="mantle.account.invoice.InvoiceTerm" on-create="true" on-update="true"
-            run-before="true" get-entire-entity="true" get-original-value="true">
-        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceScope.js').copy(entityValue, originalValue)</script></actions>
-    </eeca>
     <eeca id="InvoiceContactMechAudience" entity="mantle.account.invoice.InvoiceContactMech" on-create="true" on-update="true"
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceScope.js').copy(entityValue, originalValue)</script></actions>
@@ -47,10 +43,6 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceScope.js').book(entityValue, originalValue, 'payable')</script></actions>
     </eeca>
     <eeca id="InvoiceEmailMessageBook" entity="mantle.account.invoice.InvoiceEmailMessage" on-create="true" on-update="true"
-            run-before="true" get-entire-entity="true" get-original-value="true">
-        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceScope.js').book(entityValue, originalValue, 'receivable')</script></actions>
-    </eeca>
-    <eeca id="InvoiceSystemMessageBook" entity="mantle.account.invoice.InvoiceSystemMessage" on-create="true" on-update="true"
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceScope.js').book(entityValue, originalValue, 'receivable')</script></actions>
     </eeca>

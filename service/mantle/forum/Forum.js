@@ -72,7 +72,44 @@ const {
     gateCommit,
     gateRefuse,
     notForRecord,
+    idOf,
+    wordOf,
+    postVisibility,
+    isStaffPost,
 } = core
+/* A site and a membership in the API's words (Data-Model-Review #31): the rows keep the ids. */
+const siteView = (s) => ({
+    ...pick(s, 'siteId name locale timeZone policyRevision generation'),
+    state: wordOf('siteStatus', s?.statusId),
+})
+const memberView = (m) => ({
+    state: wordOf('memberStatus', m?.statusId),
+    role: wordOf('siteRole', m?.roleEnumId),
+    ...pick(m, 'joinedDate fromDate thruDate revision'),
+})
+/* The conditions on a ForumPostSearch of a post that is no staff post (#32): its event's audience is not internal, or
+   it is not shown. */
+const publicAudience = (cf) =>
+    cf.makeCondition(
+        [
+            cf.makeCondition('audienceEnumId', 'not-equals', 'RecInternal'),
+            cf.makeCondition('audienceEnumId', 'equals', null),
+        ],
+        'or',
+    )
+const notStaff = (cf) =>
+    cf.makeCondition(
+        [
+            cf.makeCondition('statusId', 'not-equals', 'FpsApproved'),
+            publicAudience(cf),
+        ],
+        'or',
+    )
+/* An attachment in the API's words: scanState pending, clean or quarantined. */
+const attachmentView = (v) => ({
+    ...pick(v, 'attachmentId=forumAttachmentId filename mimeType byteSize altText'),
+    scanState: wordOf('attachmentScan', v?.statusId),
+})
 const capabilities = (a) =>
     pick(
         a,
@@ -87,7 +124,7 @@ const slugify = (title) =>
 /* Authors edit for a day; a wiki post is open to basic-or-higher members who may write in the category. */
 function canEditPost(state, event, a) {
     if (a.canModerate) return true
-    if (!a.canEdit || state.visibility === 'deleted') return false
+    if (!a.canEdit || state.statusId === 'FpsDeleted') return false
     if (
         event.fromPartyId === me() &&
         millis(now()) - millis(event.entryDate) <=
@@ -96,15 +133,15 @@ function canEditPost(state, event, a) {
         return true
     return (
         state.wiki === 'Y' &&
-        state.visibility === 'approved' &&
+        state.statusId === 'FpsApproved' &&
         trustLevel(a.category.siteId) !== 'new'
     )
 }
 /* A message of a private conversation held as spam (the only hold a private message has) that the caller, a participant,
    may release. */
 const heldPrivate = (state, a) =>
-    state.visibility === 'pending' &&
-    a.category?.visibility === 'private' &&
+    state.statusId === 'FpsPending' &&
+    a.category?.private === true &&
     !!a.canRead
 function postProjection(state, event, a, t, shownHeld = null) {
     if (!postVisible(state, event, a)) return null
@@ -118,7 +155,7 @@ function postProjection(state, event, a, t, shownHeld = null) {
         siteId: a.category.siteId,
         partyId: event.fromPartyId,
     })
-    const deleted = state.visibility === 'deleted'
+    const deleted = state.statusId === 'FpsDeleted'
     return {
         postId: event.communicationEventId,
         rootCommEventId: state.rootCommEventId,
@@ -136,8 +173,8 @@ function postProjection(state, event, a, t, shownHeld = null) {
                     state.rootCommEventId,
                 )
               : core.memberHtml(event.body || '', a.category.siteId),
-        postKind: state.postKind || null,
-        visibility: state.visibility,
+        postKind: state.postKindCode || null,
+        visibility: postVisibility(state, event),
         collapsed,
         parentCommEventId: event.parentCommEventId || null,
         wiki: state.wiki === 'Y',
@@ -159,14 +196,14 @@ function postProjection(state, event, a, t, shownHeld = null) {
             ? null
             : one(F + 'ForumPoll', {
                   communicationEventId: event.communicationEventId,
-              })?.pollId || null,
+              })?.forumPollId || null,
         capabilities: {
             ...capabilities(a),
             canEdit: canEditPost(state, event, a),
             canReact:
                 a.canReact &&
                 !deleted &&
-                state.visibility === 'approved' &&
+                state.statusId === 'FpsApproved' &&
                 event.fromPartyId !== me(),
             // a message of a conversation held as spam is released by its sender or another participant
             canRelease: heldPrivate(state, a) && !!a.canReply,
@@ -184,11 +221,11 @@ function postProjection(state, event, a, t, shownHeld = null) {
                   F + 'ForumAttachment',
                   {
                       communicationEventId: event.communicationEventId,
-                      scanState: 'clean',
+                      statusId: 'FasClean',
                   },
                   100,
               ).map((v) =>
-                  pick(v, 'attachmentId filename mimeType byteSize altText'),
+                  pick(v, 'attachmentId=forumAttachmentId filename mimeType byteSize altText'),
               ),
     }
 }
@@ -226,12 +263,12 @@ function readingBoundary(root, siteId, contactListId) {
         )
     const joined =
         listMember(contactListId, partyId)?.fromDate ||
-        member(siteId, partyId)?.joinedAt
+        member(siteId, partyId)?.joinedDate
     const boundary = joined
         ? Array.from(
               find(F + 'ForumPostSearch', {
                   rootCommEventId: root,
-                  visibility: 'approved',
+                  statusId: 'FpsApproved',
               })
                   .condition('entryDate', 'less-equals', joined)
                   .orderBy('-ordinal')
@@ -301,7 +338,11 @@ methods.findSites = (p) => {
             const m = member(s.siteId)
             if (
                 !isOperator() &&
-                !(active(m) && m.state === 'active' && m.role === 'owner')
+                !(
+                    active(m) &&
+                    m.statusId === 'PspActive' &&
+                    m.roleEnumId === 'PsroOwner'
+                )
             )
                 continue
             if (list.length === pg.limit) {
@@ -309,12 +350,7 @@ methods.findSites = (p) => {
                 offset--
                 break
             }
-            list.push(
-                pick(
-                    s,
-                    'siteId name state locale timeZone policyRevision generation',
-                ),
-            )
+            list.push(siteView(s))
         }
         if (more || rows.length < 100) break
         if (batch === 9) more = true
@@ -333,10 +369,10 @@ methods.createSite = (p) => {
     create(S + 'PublicSite', {
         siteId,
         name: p.name,
-        state: 'disabled',
+        statusId: 'PsiDisabled',
         locale: p.locale || ec.user.defaultLocale,
         timeZone: p.timeZone || ec.user.defaultTimeZone,
-        registrationMode: 'closed',
+        registrationModeEnumId: 'PrmClosed',
         approvalRequired: 'N',
         policyRevision: 1,
         generation: 1,
@@ -344,9 +380,9 @@ methods.createSite = (p) => {
     create(S + 'PublicSiteParty', {
         siteId,
         partyId: p.ownerPartyId,
-        state: 'active',
-        role: 'owner',
-        joinedAt: now(),
+        statusId: 'PspActive',
+        roleEnumId: 'PsroOwner',
+        joinedDate: now(),
         revision: 1,
     })
     return { siteId, state: 'disabled', revision: 1 }
@@ -383,20 +419,24 @@ methods.updateSite = (p) => {
                 .filter((k) => p[k] != null)
                 .map((k) => [k, p[k]]),
         ),
-        ...(p.state ? { state: p.state } : {}),
+        ...(p.state ? { statusId: idOf('siteStatus', p.state) } : {}),
         policyRevision: Number(s.policyRevision) + 1,
         generation: Number(s.generation) + 1,
     })
-    return pick(s, 'siteId name state policyRevision generation')
+    const v = siteView(s)
+    return {
+        siteId: v.siteId,
+        name: v.name,
+        state: v.state,
+        policyRevision: v.policyRevision,
+        generation: v.generation,
+    }
 }
 methods.getMembership = (p) => {
     site(p.siteId)
     if (!ec.user.userId) fail('AuthenticationRequired', 'Sign in to continue')
     return {
-        membership: pick(
-            member(p.siteId),
-            'state role joinedAt fromDate thruDate revision',
-        ),
+        membership: memberView(member(p.siteId)),
         entitlements: integration.memberEntitlements(p.siteId, me()),
         subscriptionUrl:
             one(S + 'PublicSite', { siteId: p.siteId })?.subscriptionUrl ||
@@ -409,7 +449,7 @@ methods.joinSite = (p) => {
     const partyId = requireUser()
     // A current access grant, such as a paid subscription, qualifies the party to join a site with closed registration.
     if (
-        s.registrationMode !== 'open' &&
+        s.registrationModeEnumId !== 'PrmOpen' &&
         !integration.hasSiteGrant(p.siteId, partyId)
     )
         fail('Unauthorized', 'An invitation is required')
@@ -417,13 +457,13 @@ methods.joinSite = (p) => {
     if (!verifiedAddress(ua.userId))
         fail('Unauthorized', 'Verify your email before joining')
     const old = member(p.siteId)
-    if (old && old.state === 'active')
-        return { state: old.state, revision: Number(old.revision) }
+    if (old && old.statusId === 'PspActive')
+        return { state: 'active', revision: Number(old.revision) }
     // Staff suspensions and removals stand until staff change them.
     if (
         old &&
-        (old.state === 'suspended' ||
-            (old.state === 'ended' &&
+        (old.statusId === 'PspSuspended' ||
+            (old.statusId === 'PspEnded' &&
                 old.stateSetByPartyId &&
                 old.stateSetByPartyId !== partyId))
     )
@@ -431,26 +471,29 @@ methods.joinSite = (p) => {
     const fields = {
         siteId: p.siteId,
         partyId,
-        state: s.approvalRequired === 'Y' ? 'pending' : 'active',
-        role: 'member',
-        joinedAt: now(),
+        statusId: s.approvalRequired === 'Y' ? 'PspPending' : 'PspActive',
+        roleEnumId: 'PsroMember',
+        joinedDate: now(),
         stateSetByPartyId: partyId,
         revision: Number(old?.revision || 0) + 1,
     }
     old ? update(old, fields) : create(S + 'PublicSiteParty', fields)
-    if (fields.state === 'pending')
+    if (fields.statusId === 'PspPending')
         review(p.siteId, null, 'account', partyId, fields.revision, 'account')
-    return { state: fields.state, revision: fields.revision }
+    return {
+        state: wordOf('memberStatus', fields.statusId),
+        revision: fields.revision,
+    }
 }
 methods.leaveSite = (p) => {
     one(S + 'PublicSite', { siteId: p.siteId }, true)
     site(p.siteId)
     const m = member(p.siteId, requireUser())
     if (!m) missing()
-    if (m.role === 'owner') protectOwner(p.siteId, m.partyId)
+    if (m.roleEnumId === 'PsroOwner') protectOwner(p.siteId, m.partyId)
     revision(m, p.expectedRevision)
     update(m, {
-        state: 'ended',
+        statusId: 'PspEnded',
         thruDate: now(),
         stateSetByPartyId: m.partyId,
         revision: Number(m.revision) + 1,
@@ -473,7 +516,7 @@ function protectListOwner(contactListId, partyId) {
             owner.partyId !== partyId &&
             active(owner) &&
             active(member(binding.siteId, owner.partyId)) &&
-            member(binding.siteId, owner.partyId).state === 'active' &&
+            member(binding.siteId, owner.partyId).statusId === 'PspActive' &&
             !sanctioned(
                 binding.siteId,
                 owner.partyId,
@@ -519,15 +562,15 @@ methods.setMembership = (p) => {
     // the messages and the mail of the old watch preferences would start again without consent. Staff change no state of
     // such a membership (a suspension would be one step from active); a sanction keeps a person out
     if (
-        m.state === 'ended' &&
+        m.statusId === 'PspEnded' &&
         m.stateSetByPartyId === m.partyId &&
         p.state !== 'ended'
     )
         fail('Conflict', 'This member left the site; only they can join again')
-    if (m.role === 'owner' && p.state !== 'active')
+    if (m.roleEnumId === 'PsroOwner' && p.state !== 'active')
         protectOwner(p.siteId, m.partyId)
     // an owner's membership takes away or gives back an owner's rights, as a role change does
-    if (m.role === 'owner')
+    if (m.roleEnumId === 'PsroOwner')
         reauthenticate()
     audit(
         p.siteId,
@@ -540,7 +583,7 @@ methods.setMembership = (p) => {
         Number(m.revision) + 1,
     )
     update(m, {
-        state: p.state,
+        statusId: idOf('memberStatus', p.state),
         stateSetByPartyId: me(),
         revision: Number(m.revision) + 1,
     })
@@ -556,7 +599,7 @@ methods.setSiteRole = (p) => {
     if (!m) missing()
     revision(m, p.expectedRevision)
     if (!p.reason?.trim()) invalid('A membership decision reason is required')
-    if (m.role === 'owner' && p.role !== 'owner')
+    if (m.roleEnumId === 'PsroOwner' && p.role !== 'owner')
         protectOwner(p.siteId, m.partyId)
     audit(
         p.siteId,
@@ -568,7 +611,10 @@ methods.setSiteRole = (p) => {
         m.revision,
         Number(m.revision) + 1,
     )
-    update(m, { role: p.role, revision: Number(m.revision) + 1 })
+    update(m, {
+        roleEnumId: idOf('siteRole', p.role),
+        revision: Number(m.revision) + 1,
+    })
     bump(p.siteId)
     return { revision: Number(m.revision) }
 }
@@ -584,7 +630,10 @@ methods.findMembers = (p) => {
     )
     return {
         memberList: list.slice(0, pg.limit).map((m) => ({
-            ...pick(m, 'partyId state role revision'),
+            partyId: m.partyId,
+            state: wordOf('memberStatus', m.statusId),
+            role: wordOf('siteRole', m.roleEnumId),
+            revision: m.revision,
             profile: pick(
                 one(S + 'PublicSiteProfile', {
                     siteId: p.siteId,
@@ -602,7 +651,10 @@ methods.storeProfile = (p) => {
     site(p.siteId)
     const partyId = requireUser()
     const membership = member(p.siteId, partyId)
-    if (!membership || !['active', 'pending'].includes(membership.state))
+    if (
+        !membership ||
+        !['PspActive', 'PspPending'].includes(membership.statusId)
+    )
         fail('Unauthorized', 'Join this site before setting a profile')
     if (!/^[a-z0-9][a-z0-9_-]{2,31}$/.test(p.handle || ''))
         invalid(
@@ -641,31 +693,31 @@ methods.storeProfile = (p) => {
     if (avatarId && avatarId !== old?.avatarId) {
         const attachment = one(
             F + 'ForumAttachment',
-            { attachmentId: avatarId },
+            { forumAttachmentId: avatarId },
             true,
         )
         if (
             !attachment ||
             attachment.siteId !== p.siteId ||
             attachment.ownerPartyId !== partyId ||
-            attachment.purpose !== 'avatar' ||
+            attachment.purposeCode !== 'avatar' ||
             attachment.communicationEventId ||
-            attachment.scanState !== 'clean' ||
+            attachment.statusId !== 'FasClean' ||
             !String(attachment.mimeType).startsWith('image/') ||
-            !attachment.expiresAt ||
-            millis(attachment.expiresAt) <= millis(now())
+            !attachment.expireDate ||
+            millis(attachment.expireDate) <= millis(now())
         )
             invalid('Avatar is unavailable or has not passed scanning')
-        update(attachment, { expiresAt: null, draftId: null })
+        update(attachment, { expireDate: null, forumDraftId: null })
     }
     if (old?.avatarId && old.avatarId !== avatarId) {
         const abandoned = one(
             F + 'ForumAttachment',
-            { attachmentId: old.avatarId },
+            { forumAttachmentId: old.avatarId },
             true,
         )
         if (abandoned)
-            update(abandoned, { expiresAt: millis(now()) + 7 * 86400000 })
+            update(abandoned, { expireDate: millis(now()) + 7 * 86400000 })
     }
     const fields = {
         siteId: p.siteId,
@@ -674,7 +726,10 @@ methods.storeProfile = (p) => {
         handle: p.handle,
         displayName: String(p.displayName || p.handle).slice(0, 100),
         bio: core.memberHtml(p.bio || '', p.siteId),
-        discoverability: p.discoverability || 'members',
+        discoverabilityEnumId: idOf(
+            'discoverability',
+            p.discoverability || 'members',
+        ),
         locale: p.locale,
         timeZone: p.timeZone,
         revision: Number(old?.revision || 0) + 1,
@@ -692,10 +747,13 @@ methods.storeProfile = (p) => {
         else smithyCore.releasePath(p.siteId, p.handle)
     }
     return {
-        profile: pick(
-            fields,
-            'handle displayName avatarId bio discoverability locale timeZone revision',
-        ),
+        profile: {
+            ...pick(
+                fields,
+                'handle displayName avatarId bio locale timeZone revision',
+            ),
+            discoverability: p.discoverability || 'members',
+        },
     }
 }
 methods.getProfile = (p) => {
@@ -706,15 +764,16 @@ methods.getProfile = (p) => {
     })
     if (
         !v ||
-        (v.partyId !== me() && member(p.siteId, v.partyId)?.state !== 'active')
+        (v.partyId !== me() &&
+            member(p.siteId, v.partyId)?.statusId !== 'PspActive')
     )
         missing()
     if (
         v.partyId !== me() &&
-        v.discoverability !== 'public' &&
+        v.discoverabilityEnumId !== 'PpdPublic' &&
         !(
-            v.discoverability === 'members' &&
-            member(p.siteId)?.state === 'active'
+            v.discoverabilityEnumId === 'PpdMembers' &&
+            member(p.siteId)?.statusId === 'PspActive'
         )
     )
         missing()
@@ -726,16 +785,24 @@ methods.getProfile = (p) => {
             ),
             bio: core.memberHtml(v.bio || '', p.siteId),
             ...(v.partyId === me()
-                ? { discoverability: v.discoverability }
+                ? {
+                      discoverability: wordOf(
+                          'discoverability',
+                          v.discoverabilityEnumId,
+                      ),
+                  }
                 : {}),
         },
         viewerPreference:
             me() && v.partyId !== me()
-                ? one(F + 'ForumMemberPreference', {
-                      siteId: p.siteId,
-                      partyId: me(),
-                      targetPartyId: v.partyId,
-                  })?.preference || 'none'
+                ? wordOf(
+                      'memberPreference',
+                      one(F + 'ForumMemberPreference', {
+                          siteId: p.siteId,
+                          partyId: me(),
+                          targetPartyId: v.partyId,
+                      })?.preferenceEnumId,
+                  ) || 'none'
                 : null,
     }
 }
@@ -783,8 +850,9 @@ function categoryProjection(a) {
     return {
         ...pick(
             a.category,
-            'contactListId parentContactListId sequenceNum slug rules visibility publicationState policyRevision mode qualifyingSources',
+            'contactListId parentContactListId sequenceNum slug rules policyRevision qualifyingSources',
         ),
+        ...core.categoryWords(a.category),
         name: l?.contactListName || '',
         description: l?.description || '',
         capabilities: capabilities(a),
@@ -808,7 +876,7 @@ function storeCategory(p) {
     if (p.mode !== undefined && !['discussion', 'qa', 'list'].includes(p.mode))
         invalid('Category mode must be discussion, qa or list')
     if (
-        c?.publicationState === 'published' &&
+        c?.statusId === 'FcsPublished' &&
         p.parentContactListId !== undefined &&
         (c.parentContactListId || null) !== (p.parentContactListId || null) &&
         p.confirmAudience !== true
@@ -845,9 +913,9 @@ function storeCategory(p) {
         c = create(F + 'ForumCategory', {
             contactListId,
             siteId: p.siteId,
-            publicationState: 'disabled',
-            visibility: 'members',
-            mode: 'discussion',
+            statusId: 'FcsDisabled',
+            visibilityEnumId: 'FcvMembers',
+            modeEnumId: 'FcmDiscussion',
             policyRevision: 0,
         })
     }
@@ -866,7 +934,9 @@ function storeCategory(p) {
         rules: given('rules')
             ? StringUtilities.cleanHtml(p.rules || '')
             : (c.rules ?? ''),
-        mode: given('mode') ? p.mode : c.mode || 'discussion',
+        modeEnumId: given('mode')
+            ? idOf('categoryMode', p.mode)
+            : c.modeEnumId || 'FcmDiscussion',
         policyRevision: Number(c.policyRevision) + 1,
     })
     bump(p.siteId)
@@ -912,8 +982,8 @@ methods.setCategoryAccess = (p) => {
     revision(c, p.expectedRevision)
     if (
         p.publicationState === 'published' &&
-        find(F + 'ForumJobRun', { siteId: p.siteId, jobType: 'bootstrap' })
-            .condition('state', 'not-equals', 'complete')
+        find(F + 'ForumJobRun', { siteId: p.siteId, jobTypeCode: 'bootstrap' })
+            .condition('statusId', 'not-equals', 'FjrComplete')
             .count() > 0
     )
         fail(
@@ -935,8 +1005,8 @@ methods.setCategoryAccess = (p) => {
         invalid('Qualifying sources are manual and subscription')
     if (p.confirm !== true) invalid('Confirm the audience preview')
     update(c, {
-        visibility: p.visibility,
-        publicationState: p.publicationState,
+        visibilityEnumId: idOf('categoryVisibility', p.visibility),
+        statusId: idOf('categoryStatus', p.publicationState),
         ...(p.qualifyingSources != null
             ? { qualifyingSources: [...new Set(p.qualifyingSources)].join(',') }
             : {}),
@@ -980,7 +1050,7 @@ methods.findTopics = (p) =>
                     ':' +
                     (p.authorHandle || '') +
                     ':' +
-                    (tag?.tagId || '') +
+                    (tag?.forumTagId || '') +
                     ':' +
                     (p.solved || '') +
                     ':' +
@@ -995,9 +1065,9 @@ methods.findTopics = (p) =>
         for (let batch = 0; batch < 10 && list.length <= pg.limit; batch++) {
             let q = find(tag ? F + 'ForumTaggedTopic' : F + 'ForumTopic', {
                 siteId: p.siteId,
-                kind: 'category',
+                kindCode: 'category',
                 ...(p.contactListId ? { contactListId: p.contactListId } : {}),
-                ...(tag ? { tagId: tag.tagId } : {}),
+                ...(tag ? { forumTagId: tag.forumTagId } : {}),
             })
             if (scope && !p.contactListId)
                 q = q.condition('contactListId', 'in', [...scope])
@@ -1055,7 +1125,7 @@ methods.findTopics = (p) =>
                 const unreadCount = marker
                     ? find(F + 'ForumPostSearch', {
                           rootCommEventId: t.rootCommEventId,
-                          visibility: 'approved',
+                          statusId: 'FpsApproved',
                       })
                           .condition(
                               'ordinal',
@@ -1073,7 +1143,7 @@ methods.findTopics = (p) =>
                             partyId: me(),
                         }) ||
                             millis(event.entryDate) <=
-                                millis(member(p.siteId)?.joinedAt)))
+                                millis(member(p.siteId)?.joinedDate)))
                 )
                     continue
                 if (list.length === pg.limit) {
@@ -1120,7 +1190,7 @@ methods.getTopic = (p) => {
     const { t, event, a } = topic(p.rootCommEventId, p.siteId, false, true)
     // a topic of another category asked for inside a scope is not there
     const scope = scopeOf(p)
-    if (scope && !(t.kind === 'category' && scope.has(event.contactListId)))
+    if (scope && !(t.kindCode === 'category' && scope.has(event.contactListId)))
         missing()
     return {
         topic: {
@@ -1131,9 +1201,14 @@ methods.getTopic = (p) => {
             timers: a.canModerate
                 ? rows(
                       F + 'ForumTopicTimer',
-                      { rootCommEventId: t.rootCommEventId, state: 'pending' },
+                      { rootCommEventId: t.rootCommEventId, statusId: 'FttPending' },
                       10,
-                  ).map((v) => pick(v, 'timerId action dueAt reason'))
+                  ).map((v) => ({
+                      timerId: v.forumTopicTimerId,
+                      action: v.actionCode,
+                      dueDate: v.dueDate,
+                      reason: v.reason,
+                  }))
                 : [],
             marker: readingBoundary(
                 t.rootCommEventId,
@@ -1145,22 +1220,22 @@ methods.getTopic = (p) => {
             closed: event.statusId === 'CeResolved',
             acceptedAnswerId: visibleAnswer(t, a),
             tags: topicTags(t.rootCommEventId),
-            kind: t.kind,
+            kind: t.kindCode,
             participants:
-                t.kind === 'private'
+                t.kindCode === 'private'
                     ? participantProjection(p.siteId, t.rootCommEventId)
                     : null,
             category:
-                t.kind === 'private' || t.kind === 'record'
+                t.kindCode === 'private' || t.kindCode === 'record'
                     ? null
                     : categoryProjection(a),
             capabilities: {
                 ...capabilities(a),
                 canReply: a.canReply && event.statusId !== 'CeResolved',
-                canManageParticipants: t.kind === 'private' && a.isOwner,
+                canManageParticipants: t.kindCode === 'private' && a.isOwner,
                 canAccept:
-                    t.kind !== 'record' &&
-                    a.category.mode === 'qa' &&
+                    t.kindCode !== 'record' &&
+                    a.category.modeEnumId === 'FcmQa' &&
                     (a.canModerate ||
                         (event.fromPartyId === me() && a.canReply)),
             },
@@ -1185,24 +1260,28 @@ methods.getPosts = (p) => {
         const q = find(F + 'ForumPostSearch', {
             rootCommEventId: t.rootCommEventId,
         })
+        const cf = ec.entity.conditionFactory
         // A staff post of a record is read by its Owners, not by every moderator of the scope.
         if (a.canModerate)
-            return a.record && !a.canReadStaff
-                ? q.condition('visibility', 'not-equals', 'staff')
-                : q
-        const cf = ec.entity.conditionFactory
+            return a.record && !a.canReadStaff ? q.condition(notStaff(cf)) : q
         return q.condition(
             cf.makeCondition(
                 [
-                    cf.makeCondition('visibility', 'equals', 'approved'),
+                    cf.makeCondition(
+                        [
+                            cf.makeCondition('statusId', 'equals', 'FpsApproved'),
+                            publicAudience(cf),
+                        ],
+                        'and',
+                    ),
                     cf.makeCondition(
                         'fromPartyId',
                         'equals',
                         me() || '_ANONYMOUS_',
                     ),
                     // a conversation's participants see a message held in it, to release it
-                    ...(t.kind === 'private'
-                        ? [cf.makeCondition('visibility', 'equals', 'pending')]
+                    ...(t.kindCode === 'private'
+                        ? [cf.makeCondition('statusId', 'equals', 'FpsPending')]
                         : []),
                 ],
                 'or',
@@ -1283,7 +1362,7 @@ methods.getPosts = (p) => {
    mantle@forum-draft-days is removed (cleanup#Drafts). */
 function draftLimits(p) {
     const m = member(p.siteId)
-    if (!(active(m) && m.state === 'active') && !internalParty(me()) && !isOperator())
+    if (!(active(m) && m.statusId === 'PspActive') && !internalParty(me()) && !isOperator())
         fail('Unauthorized', 'Join the site to keep drafts')
     draftLength(p)
     if (p.title != null && String(p.title).length > 250)
@@ -1297,7 +1376,7 @@ function draftLength(p) {
 methods.storeDraft = (p) => {
     site(p.siteId)
     const partyId = requireUser(),
-        old = p.draftId ? one(F + 'ForumDraft', { draftId: p.draftId }) : null
+        old = p.draftId ? one(F + 'ForumDraft', { forumDraftId: p.draftId }) : null
     if (old && (old.siteId !== p.siteId || old.partyId !== partyId)) missing()
     if (p.draftId && !/^[A-Za-z0-9_-]{8,40}$/.test(p.draftId))
         invalid('Invalid draft ID')
@@ -1329,10 +1408,10 @@ methods.storeDraft = (p) => {
             ['reply', 'edit'].includes(p.mode),
         )
     const fields = {
-        draftId: old?.draftId || p.draftId || id(),
+        forumDraftId: old?.forumDraftId || p.draftId || id(),
         siteId: p.siteId,
         partyId,
-        mode: p.mode || 'new',
+        draftModeCode: p.mode || 'new',
         contactListId: p.contactListId,
         rootCommEventId: p.rootCommEventId,
         parentCommEventId: p.parentCommEventId,
@@ -1340,22 +1419,22 @@ methods.storeDraft = (p) => {
         postRevision: p.postRevision || null,
         title: p.title || '',
         sourceText: p.body || '',
-        sourceFormat: sourceFormatOf(p.sourceFormat),
+        sourceFormatCode: sourceFormatOf(p.sourceFormat),
         tagsJson: p.tags ? JSON.stringify(p.tags) : null,
         // A draft keeps an unfinished poll as typed; publishing validates it.
         pollJson: p.poll ? JSON.stringify(p.poll) : null,
         revision: Number(old?.revision || 0) + 1,
-        updatedAt: now(),
+        updatedDate: now(),
     }
     old ? update(old, fields) : create(F + 'ForumDraft', fields)
-    return { draftId: fields.draftId, revision: fields.revision }
+    return { draftId: fields.forumDraftId, revision: fields.revision }
 }
 methods.findDrafts = (p) => {
     site(p.siteId)
     const pg = page(p, 'drafts:' + p.siteId)
     const list = Array.from(
         find(F + 'ForumDraft', { siteId: p.siteId, partyId: requireUser() })
-            .orderBy('-updatedAt,draftId')
+            .orderBy('-updatedDate,forumDraftId')
             .offset(pg.offset)
             .limit(pg.limit + 1)
             .list(),
@@ -1364,8 +1443,9 @@ methods.findDrafts = (p) => {
         draftList: list.slice(0, pg.limit).map((d) => ({
             ...pick(
                 d,
-                'draftId mode contactListId rootCommEventId parentCommEventId postId postRevision title revision updatedAt',
+                'draftId=forumDraftId contactListId rootCommEventId parentCommEventId postId postRevision title revision updatedDate',
             ),
+            mode: d.draftModeCode,
         })),
         nextCursor:
             list.length > pg.limit ? pg.next(pg.offset + pg.limit) : null,
@@ -1374,7 +1454,7 @@ methods.findDrafts = (p) => {
 methods.discardDraft = (p) => {
     site(p.siteId)
     const d = one(F + 'ForumDraft', {
-        draftId: p.draftId,
+        forumDraftId: p.draftId,
         siteId: p.siteId,
         partyId: requireUser(),
     })
@@ -1396,8 +1476,8 @@ methods.publishPost = (p) => {
     site(p.siteId)
     return receipt(p, 'publishPost', () => {
         if (
-            find(F + 'ForumJobRun', { siteId: p.siteId, jobType: 'bootstrap' })
-                .condition('state', 'not-equals', 'complete')
+            find(F + 'ForumJobRun', { siteId: p.siteId, jobTypeCode: 'bootstrap' })
+                .condition('statusId', 'not-equals', 'FjrComplete')
                 .count() > 0
         )
             fail(
@@ -1405,7 +1485,7 @@ methods.publishPost = (p) => {
                 'Mailbox conversion must reconcile before new posts',
             )
         const savedDraft = p.draftId
-            ? one(F + 'ForumDraft', { draftId: p.draftId }, true)
+            ? one(F + 'ForumDraft', { forumDraftId: p.draftId }, true)
             : null
         if (
             savedDraft &&
@@ -1425,9 +1505,9 @@ methods.publishPost = (p) => {
                 (conversation
                     ? startAccess(p.siteId)
                     : category(p.contactListId, p.siteId)),
-            isPrivate = existing ? existing.t.kind === 'private' : conversation,
+            isPrivate = existing ? existing.t.kindCode === 'private' : conversation,
             // A post in the conversation of a record (an issue) is a comment: no category, tags or poll of its own.
-            isRecord = existing?.t.kind === 'record'
+            isRecord = existing?.t.kindCode === 'record'
         if (isRecord && (p.tags != null || p.poll != null || savedDraft?.pollJson))
             notForRecord()
         // "Owners only": a post of a record that its Owners alone read.
@@ -1497,7 +1577,9 @@ methods.publishPost = (p) => {
         create(E + 'CommunicationEvent', {
             communicationEventId: postId,
             communicationEventTypeId: 'Message',
-            audienceEnumId: 'RecInternal',
+            // a staff post is its record's Owners' (internal); any other is read as its category or conversation
+            // allows (#32)
+            audienceEnumId: staffOnly ? 'RecInternal' : 'RecPublic',
             // A record's post has no category of its own: its topic names the scope.
             contactListId: isRecord ? null : a.category.contactListId,
             fromPartyId: me(),
@@ -1525,7 +1607,7 @@ methods.publishPost = (p) => {
                 rootCommEventId: root,
                 siteId: p.siteId,
                 contactListId: a.category.contactListId,
-                kind: isPrivate ? 'private' : 'category',
+                kindCode: isPrivate ? 'private' : 'category',
                 revision: 1,
                 nextOrdinal: 2,
                 visiblePostCount: pending ? 0 : 1,
@@ -1539,7 +1621,7 @@ methods.publishPost = (p) => {
             rootCommEventId: root,
             ordinal,
             revision: 1,
-            visibility: staffOnly ? 'staff' : pending ? 'pending' : 'approved',
+            statusId: pending ? 'FpsPending' : 'FpsApproved',
             approvedRevision: pending ? null : 1,
             wiki: 'N',
             reactionCount: 0,
@@ -1547,11 +1629,11 @@ methods.publishPost = (p) => {
         create(F + 'ForumPostRevision', {
             communicationEventId: postId,
             revision: 1,
-            sourceFormat: format,
+            sourceFormatCode: format,
             sourceText: p.body,
             sanitizedBody: body,
             editorPartyId: me(),
-            editedAt: now(),
+            editedDate: now(),
             publicHistoryAllowed: 'Y',
         })
 
@@ -1599,12 +1681,12 @@ methods.publishPost = (p) => {
             else if (!isRecord)
                 allocateInternal(postId, a.category.contactListId, me())
             create(F + 'ForumOutbox', {
-                outboxId: id(),
+                forumOutboxId: id(),
                 siteId: p.siteId,
                 communicationEventId: postId,
-                eventType: 'post',
-                state: 'pending',
-                createdAt: now(),
+                eventTypeCode: 'post',
+                statusId: 'FobPending',
+                createdDate: now(),
             })
         }
         queueClassification(p.siteId, postId)
@@ -1612,33 +1694,33 @@ methods.publishPost = (p) => {
         const trackKey = {
             siteId: p.siteId,
             partyId: me(),
-            scopeType: 'topic',
+            scopeTypeCode: 'topic',
             scopeId: root,
         }
         const inherited = [
             ['category', a.category.contactListId],
             ['site', '_SITE_'],
         ].map(
-            ([scopeType, scopeId]) =>
+            ([scopeTypeCode, scopeId]) =>
                 scopeId &&
                 one(F + 'ForumPreference', {
                     ...trackKey,
-                    scopeType,
+                    scopeTypeCode,
                     scopeId,
-                })?.watchLevel,
+                })?.watchLevelEnumId,
         )
         // a topic row with only the member's email settings keeps them and gains the level
         const tracked = one(F + 'ForumPreference', trackKey)
-        if (!tracked?.watchLevel && !inherited.includes('Watching')) {
+        if (!tracked?.watchLevelEnumId && !inherited.includes('FwlWatching')) {
             if (tracked)
                 update(tracked, {
-                    watchLevel: 'Tracking',
+                    watchLevelEnumId: 'FwlTracking',
                     revision: Number(tracked.revision || 0) + 1,
                 })
             else
                 create(F + 'ForumPreference', {
                     ...trackKey,
-                    watchLevel: 'Tracking',
+                    watchLevelEnumId: 'FwlTracking',
                     revision: 1,
                 })
         }
@@ -1661,21 +1743,21 @@ function attachToPost(siteId, postId, attachmentIds) {
                 ' attachments',
         )
     for (const attachmentId of attachmentIds || []) {
-        const att = one(F + 'ForumAttachment', { attachmentId }, true)
+        const att = one(F + 'ForumAttachment', { forumAttachmentId: attachmentId }, true)
         const usable =
             att &&
             att.siteId === siteId &&
             ((att.ownerPartyId === me() && !att.communicationEventId) ||
                 att.communicationEventId === postId) &&
-            !['avatar', 'repositoryFile'].includes(att.purpose) &&
-            att.scanState === 'clean' &&
-            !(att.expiresAt && millis(att.expiresAt) <= millis(now()))
+            !['avatar', 'repositoryFile'].includes(att.purposeCode) &&
+            att.statusId === 'FasClean' &&
+            !(att.expireDate && millis(att.expireDate) <= millis(now()))
         if (!usable)
             invalid('Attachment is unavailable or has not passed scanning')
         update(att, {
             communicationEventId: postId,
-            draftId: null,
-            expiresAt: null,
+            forumDraftId: null,
+            expireDate: null,
         })
     }
 }
@@ -1693,9 +1775,9 @@ methods.updatePost = (p) => {
         event = one(E + 'CommunicationEvent', {
             communicationEventId: p.postId,
         })
-    if (st.visibility === 'staff' && !postVisible(st, event, a)) missing()
+    if (isStaffPost(st, event) && !postVisible(st, event, a)) missing()
     revision(st, p.expectedRevision)
-    if (st.postKind === 'event') invalid('A state change has no text')
+    if (st.postKindCode === 'event') invalid('A state change has no text')
     if (!canEditPost(st, event, a))
         fail('Unauthorized', a.writeRefusal || 'Editing is not permitted')
     // A wiki editor changes the text; the author's attachments stay the author's.
@@ -1715,7 +1797,7 @@ methods.updatePost = (p) => {
             ? one(F + 'ForumPostRevision', {
                   communicationEventId: p.postId,
                   revision: st.revision,
-              })?.sourceFormat === 'markdown'
+              })?.sourceFormatCode === 'markdown'
                 ? 'markdown'
                 : 'html'
             : sourceFormatOf(p.sourceFormat)
@@ -1725,7 +1807,7 @@ methods.updatePost = (p) => {
             siteId: p.siteId,
             contactListId: a.category.contactListId,
             kind:
-                t.kind === 'record'
+                t.kindCode === 'record'
                     ? 'comment'
                     : p.postId === st.rootCommEventId
                       ? 'topic'
@@ -1734,7 +1816,7 @@ methods.updatePost = (p) => {
             source: p.body ?? '',
             sourceFormat: format,
             canModerate: a.canModerate,
-            isPrivate: t.kind === 'private',
+            isPrivate: t.kindCode === 'private',
             edit: true,
         }),
     )
@@ -1743,11 +1825,11 @@ methods.updatePost = (p) => {
     create(F + 'ForumPostRevision', {
         communicationEventId: p.postId,
         revision: r,
-        sourceFormat: format,
+        sourceFormatCode: format,
         sourceText: p.body,
         sanitizedBody: body,
         editorPartyId: me(),
-        editedAt: now(),
+        editedDate: now(),
         reason: p.reason,
         publicHistoryAllowed: 'Y',
     })
@@ -1762,7 +1844,7 @@ methods.updatePost = (p) => {
     update(event, { body, editedDate: now() })
     update(st, {
         revision: r,
-        approvedRevision: st.visibility === 'approved' ? r : null,
+        approvedRevision: st.statusId === 'FpsApproved' ? r : null,
     })
     update(t, { revision: Number(t.revision) + 1 })
     // An explicit attachment list is the desired set. Omission preserves legacy edits.
@@ -1772,10 +1854,10 @@ methods.updatePost = (p) => {
             { siteId: p.siteId, communicationEventId: p.postId },
             100,
         )) {
-            if (!p.attachmentIds.includes(existing.attachmentId))
+            if (!p.attachmentIds.includes(existing.forumAttachmentId))
                 update(existing, {
                     communicationEventId: null,
-                    expiresAt: millis(now()) + 7 * 86400000,
+                    expireDate: millis(now()) + 7 * 86400000,
                 })
         }
     attachToPost(p.siteId, p.postId, p.attachmentIds)
@@ -1790,7 +1872,7 @@ methods.updatePost = (p) => {
             r - 1,
             r,
         )
-    if (st.visibility === 'pending')
+    if (st.statusId === 'FpsPending')
         review(
             p.siteId,
             a.category.contactListId,
@@ -1805,12 +1887,12 @@ methods.updatePost = (p) => {
         review(p.siteId, a.category.contactListId, 'post', p.postId, r, 'rule')
     queueClassification(p.siteId, p.postId)
     // The first post of a record is its text: the record keeps what it copies of it.
-    if (t.kind === 'record' && p.postId === st.rootCommEventId)
+    if (t.kindCode === 'record' && p.postId === st.rootCommEventId)
         core.recordChanged(st.rootCommEventId)
     bump(p.siteId)
     if (p.draftId) {
         const draft = one(F + 'ForumDraft', {
-            draftId: p.draftId,
+            forumDraftId: p.draftId,
             siteId: p.siteId,
             partyId: me(),
         })
@@ -1858,11 +1940,15 @@ methods.markRead = (p) => {
         ),
         rendered = new Set(p.renderedPostIds || [])
     if (rendered.size > 100) invalid('Read window is too large')
+    let shown = find(F + 'ForumPostSearch', {
+        rootCommEventId: t.rootCommEventId,
+        statusId: 'FpsApproved',
+    })
+    // a staff post is in the reader's window only for the Owners who read it (#32)
+    if (!a.canReadStaff)
+        shown = shown.condition(publicAudience(ec.entity.conditionFactory))
     const between = Array.from(
-        find(F + 'ForumPostSearch', {
-            rootCommEventId: t.rootCommEventId,
-            visibility: 'approved',
-        })
+        shown
             .condition('ordinal', 'greater', consumed)
             .condition('ordinal', 'less-equals', ordinal)
             .limit(101)
@@ -1956,13 +2042,13 @@ const mailFind = (siteId) =>
         worker().FORUM_SOURCES,
     )
 const mailRow = (v) => ({
-    deliveryId: v.deliveryId,
+    deliveryId: v.messageDeliveryId,
     outboxId: v.recordId,
     channel: v.sourceEnumId === worker().SOURCES.digest ? 'digest' : 'email',
     state: MAIL_STATES[v.stateEnumId] || v.stateEnumId,
     attempts: Number(v.attemptCount || 0),
     revision: millis(v.lastUpdatedStamp),
-    dueAt: v.nextAttemptDate,
+    dueDate: v.nextAttemptDate,
     lastError: v.lastError,
 })
 methods.findDeliveries = (p) => {
@@ -1970,7 +2056,7 @@ methods.findDeliveries = (p) => {
     const pg = page(p, 'deliveries:' + p.siteId),
         list = Array.from(
             mailFind(p.siteId)
-                .orderBy('-createdDate,deliveryId')
+                .orderBy('-createdDate,messageDeliveryId')
                 .offset(pg.offset)
                 .limit(pg.limit + 1)
                 .list(),
@@ -2035,15 +2121,20 @@ methods.getPreferences = (p) => {
     const key = {
         siteId: p.siteId,
         partyId,
-        scopeType: p.scopeType || 'site',
+        scopeTypeCode: p.scopeType || 'site',
         scopeId: p.scopeId || '_SITE_',
     }
     const preference = one(F + 'ForumPreference', key)
     return {
-        preferences: pick(preference, 'watchLevel revision'),
+        preferences: {
+            watchLevel: wordOf('watchLevel', preference?.watchLevelEnumId),
+            revision: preference?.revision ?? null,
+        },
         // suppressed: the member stopped the site's forum mail (their PartyConsent of the site, or a global withdrawal)
         delivery: {
-            ...pick(preference, 'emailMode digestPeriod includeOwn revision'),
+            emailMode: wordOf('emailMode', preference?.emailModeEnumId),
+            digestPeriod: wordOf('digestPeriod', preference?.digestPeriodEnumId),
+            ...pick(preference, 'includeOwn revision'),
             suppressed: worker().forumStopped(p.siteId, partyId) ? 'Y' : 'N',
         },
         revision: Number(preference?.revision || 0),
@@ -2059,19 +2150,19 @@ methods.setPreferences = (p) => {
     const key = {
         siteId: p.siteId,
         partyId,
-        scopeType: p.scopeType || 'site',
+        scopeTypeCode: p.scopeType || 'site',
         scopeId: p.scopeId || '_SITE_',
     }
-    if (!['site', 'category', 'topic'].includes(key.scopeType))
+    if (!['site', 'category', 'topic'].includes(key.scopeTypeCode))
         invalid('Invalid preference scope')
-    if (key.scopeType === 'category') category(key.scopeId, p.siteId)
-    if (key.scopeType === 'topic') topic(key.scopeId, p.siteId, false, true)
+    if (key.scopeTypeCode === 'category') category(key.scopeId, p.siteId)
+    if (key.scopeTypeCode === 'topic') topic(key.scopeId, p.siteId, false, true)
     const old = one(F + 'ForumPreference', key, true),
         current = Number(old?.revision || 0)
     if (Number(p.expectedRevision || 0) !== current)
         fail('Conflict', 'Preferences changed; reload and compare')
     const values = { ...key, revision: current + 1 }
-    if (p.clearWatch === true) values.watchLevel = null
+    if (p.clearWatch === true) values.watchLevelEnumId = null
     else if (p.watchLevel != null) {
         if (
             ![
@@ -2083,19 +2174,22 @@ methods.setPreferences = (p) => {
             ].includes(p.watchLevel)
         )
             invalid('Invalid watch level')
-        values.watchLevel = p.watchLevel
+        values.watchLevelEnumId = idOf('watchLevel', p.watchLevel)
     }
     let emailMode = null
     if (p.clearEmail === true) {
-        values.emailMode = null
-        values.digestPeriod = null
+        values.emailModeEnumId = null
+        values.digestPeriodEnumId = null
         values.includeOwn = null
     } else if (
         p.emailMode != null ||
         p.digestPeriod != null ||
         p.includeOwn != null
     ) {
-        emailMode = p.emailMode ?? old?.emailMode ?? 'Notifications'
+        emailMode =
+            p.emailMode ??
+            wordOf('emailMode', old?.emailModeEnumId) ??
+            'Notifications'
         if (
             !['None', 'Notifications', 'Digest', 'EveryPost'].includes(
                 emailMode,
@@ -2104,15 +2198,20 @@ methods.setPreferences = (p) => {
             invalid(
                 'Email mode must be None, Notifications, Digest or EveryPost',
             )
-        if (emailMode === 'EveryPost' && key.scopeType === 'topic')
+        if (emailMode === 'EveryPost' && key.scopeTypeCode === 'topic')
             invalid('Every post is a category or site mailing-list mode')
         if (
             p.digestPeriod != null &&
             !['daily', 'weekly'].includes(p.digestPeriod)
         )
             invalid('Digest period must be daily or weekly')
-        values.emailMode = emailMode
-        values.digestPeriod = p.digestPeriod ?? old?.digestPeriod ?? 'daily'
+        values.emailModeEnumId = idOf('emailMode', emailMode)
+        values.digestPeriodEnumId = idOf(
+            'digestPeriod',
+            p.digestPeriod ??
+                wordOf('digestPeriod', old?.digestPeriodEnumId) ??
+                'daily',
+        )
         values.includeOwn =
             p.includeOwn != null
                 ? p.includeOwn === true
@@ -2123,7 +2222,7 @@ methods.setPreferences = (p) => {
     old ? update(old, values) : create(F + 'ForumPreference', values)
     // the site's email mode is the member's choice of the site's forum mail (R11)
     if (
-        key.scopeType === 'site' &&
+        key.scopeTypeCode === 'site' &&
         p.emailMode != null &&
         p.clearEmail !== true
     )
@@ -2137,12 +2236,14 @@ methods.setPreferences = (p) => {
     return methods.getPreferences(p)
 }
 
+// The Forum's two site pages by their role: the API's word and PublicSitePage.pageRoleEnumId (PublicSitePageRole).
+const FORUM_PAGE_ROLES = { guidelines: 'PsprGuidelines', about: 'PsprAbout' }
 methods.getSitePage = (p) => {
     site(p.siteId)
-    if (!['guidelines', 'about'].includes(p.pageRole)) missing()
+    if (!Object.hasOwn(FORUM_PAGE_ROLES, p.pageRole || '')) missing()
     const binding = one(S + 'PublicSitePage', {
         siteId: p.siteId,
-        pageRole: p.pageRole,
+        pageRoleEnumId: FORUM_PAGE_ROLES[p.pageRole],
     })
     if (!binding) missing()
     const page = one('moqui.resource.wiki.WikiPage', {
@@ -2162,7 +2263,8 @@ methods.getSitePage = (p) => {
     if (out.versionName && out.versionName !== binding.versionName) missing()
     return {
         page: {
-            ...pick(binding, 'pageRole publicationRevision'),
+            pageRole: p.pageRole,
+            publicationRevision: binding.publicationRevision ?? null,
             body: StringUtilities.cleanHtml(out.text || out.pageText || ''),
         },
     }
@@ -2220,9 +2322,9 @@ methods.checkReadiness = (p) => {
             ready:
                 find(F + 'ForumJobRun', {
                     siteId: p.siteId,
-                    jobType: 'bootstrap',
+                    jobTypeCode: 'bootstrap',
                 })
-                    .condition('state', 'not-equals', 'complete')
+                    .condition('statusId', 'not-equals', 'FjrComplete')
                     .count() === 0,
         },
     ]
@@ -2234,7 +2336,7 @@ methods.checkReadiness = (p) => {
         siteId: p.siteId,
         enabled: 'Y',
     })) {
-        const service = registry.apps[m.app]?.readiness
+        const service = registry.apps[m.appCode]?.readiness
         if (!service) continue
         try {
             const out = ec.service
@@ -2242,18 +2344,18 @@ methods.checkReadiness = (p) => {
                 .throwOnError(true)
                 .name(service)
                 .parameters({
-                    input: { siteId: p.siteId, app: m.app, targetId: m.targetId },
+                    input: { siteId: p.siteId, app: m.appCode, targetId: m.targetId },
                 })
                 .call().result
             for (const c of out.checks || [])
-                checks.push({ name: m.app + ' ' + c.name, ready: !!c.ready })
+                checks.push({ name: m.appCode + ' ' + c.name, ready: !!c.ready })
         } catch (error) {
             ec.message.clearErrors()
             ec.logger.error(
-                'Readiness of the ' + m.app + ' app on site ' + p.siteId + ' failed: ' +
+                'Readiness of the ' + m.appCode + ' app on site ' + p.siteId + ' failed: ' +
                     String(error.message).split('\n')[0],
             )
-            checks.push({ name: m.app + ' app', ready: false })
+            checks.push({ name: m.appCode + ' app', ready: false })
         }
     }
     return { ready: checks.every((c) => c.ready), checks }
@@ -2314,9 +2416,9 @@ methods.storeMounts = (p) => {
         'component://mr-mantle/service/mantle/smithy/SmithyCore.js',
     )
     const smithyHere =
-        named.has('smithy') || existing.some((old) => old.app === 'smithy')
+        named.has('smithy') || existing.some((old) => old.appCode === 'smithy')
     const kept = existing.filter(
-        (old) => registry.apps[old.app]?.target && !named.has(old.app),
+        (old) => registry.apps[old.appCode]?.target && !named.has(old.appCode),
     )
     for (let i = 0; i < mounts.length; i++) {
         const m = mounts[i],
@@ -2369,16 +2471,16 @@ methods.storeMounts = (p) => {
     for (const [i, m] of mounts.entries()) {
         const free = (old) => !kept.includes(old) && ![...matched.values()].includes(old)
         const found =
-            (m.appMountId && existing.find((old) => old.appMountId === m.appMountId && old.app === m.app && free(old))) ||
-            existing.find((old) => old.app === m.app && old.pathPrefix === m.pathPrefix && free(old)) ||
-            (!m.appMountId && existing.find((old) => old.app === m.app && free(old)))
+            (m.appMountId && existing.find((old) => old.appMountId === m.appMountId && old.appCode === m.app && free(old))) ||
+            existing.find((old) => old.appCode === m.app && old.pathPrefix === m.pathPrefix && free(old)) ||
+            (!m.appMountId && existing.find((old) => old.appCode === m.app && free(old)))
         if (found) matched.set(i, found)
     }
     const reused = [...matched.values()]
     for (const old of existing) if (!kept.includes(old) && !reused.includes(old)) old.delete()
     for (const [i, m] of mounts.entries()) {
         const values = {
-            app: m.app,
+            appCode: m.app,
             pathPrefix: m.pathPrefix,
             enabled: m.enabled === false ? 'N' : 'Y',
             targetId: m.targetId || null,
@@ -2431,7 +2533,7 @@ methods.updateMembershipPolicy = (p) => {
     if (!['closed', 'invitation', 'open'].includes(p.registrationMode))
         invalid('Invalid registration mode')
     update(s, {
-        registrationMode: p.registrationMode,
+        registrationModeEnumId: idOf('registrationMode', p.registrationMode),
         approvalRequired: p.approvalRequired === true ? 'Y' : 'N',
         policyRevision: Number(s.policyRevision) + 1,
     })
@@ -2444,19 +2546,19 @@ methods.createInvitation = (p) => {
             invalid('Email address required')
         const token = id() + id(),
             invitationId = id(),
-            expiresAt = p.expiresAt || millis(now()) + 7 * 86400000
-        if (millis(expiresAt) <= millis(now()))
+            expireDate = p.expireDate || millis(now()) + 7 * 86400000
+        if (millis(expireDate) <= millis(now()))
             invalid('Expiry must be in the future')
         create(S + 'PublicSiteInvitation', {
-            invitationId,
+            publicSiteInvitationId: invitationId,
             siteId: p.siteId,
             tokenHash: hash(token),
             emailHash: hash(p.emailAddress.trim().toLowerCase()),
             scopes: '[]',
             inviterPartyId: requireUser(),
-            expiresAt,
+            expireDate,
         })
-        return { invitationId, token, expiresAt }
+        return { invitationId, token, expireDate }
     })
 }
 function invitation(p, lock = false) {
@@ -2467,9 +2569,9 @@ function invitation(p, lock = false) {
     )
     if (
         !v ||
-        v.revokedAt ||
-        v.redeemedAt ||
-        millis(v.expiresAt) <= millis(now())
+        v.revokedDate ||
+        v.redeemedDate ||
+        millis(v.expireDate) <= millis(now())
     )
         missing()
     return v
@@ -2482,7 +2584,7 @@ methods.inspectInvitation = (p) => {
         hash(String(p.emailAddress).trim().toLowerCase()) !== v.emailHash
     )
         missing()
-    return { invitation: pick(v, 'siteId expiresAt') }
+    return { invitation: pick(v, 'siteId expireDate') }
 }
 methods.redeemInvitation = (p) => {
     site(p.siteId)
@@ -2496,7 +2598,7 @@ methods.redeemInvitation = (p) => {
     )
         fail('Unauthorized', 'Sign in with the verified intended address')
     const old = member(p.siteId)
-    if (old && old.role !== 'member')
+    if (old && old.roleEnumId !== 'PsroMember')
         fail(
             'Conflict',
             'Existing staff membership must be managed by its owner',
@@ -2505,8 +2607,8 @@ methods.redeemInvitation = (p) => {
     // another actor may send (an internal user inviting a contact to Billing, Supplier, Support or Sales), does not end it.
     if (
         old &&
-        (old.state === 'suspended' ||
-            (old.state === 'ended' &&
+        (old.statusId === 'PspSuspended' ||
+            (old.statusId === 'PspEnded' &&
                 old.stateSetByPartyId &&
                 old.stateSetByPartyId !== partyId))
     )
@@ -2514,13 +2616,13 @@ methods.redeemInvitation = (p) => {
     const values = {
         siteId: p.siteId,
         partyId,
-        state: 'active',
-        role: 'member',
-        joinedAt: now(),
+        statusId: 'PspActive',
+        roleEnumId: 'PsroMember',
+        joinedDate: now(),
         revision: Number(old?.revision || 0) + 1,
     }
     old ? update(old, values) : create(S + 'PublicSiteParty', values)
-    update(v, { redeemedAt: now() })
+    update(v, { redeemedDate: now() })
     // An invitation bound to an app and an outside party (invite#Contact) makes this account's party its contact.
     ec.resource
         .script('component://mr-mantle/service/mantle/party/ExternalAccess.js')
@@ -2532,11 +2634,11 @@ methods.redeemInvitation = (p) => {
 methods.revokeInvitation = (p) => {
     site(p.siteId, true)
     const v = one(S + 'PublicSiteInvitation', {
-        invitationId: p.invitationId,
+        publicSiteInvitationId: p.invitationId,
         siteId: p.siteId,
     })
     if (!v) missing()
-    update(v, { revokedAt: now() })
+    update(v, { revokedDate: now() })
     return { revoked: true }
 }
 /* A site's staff on its forum mail: a failed delivery queued again (retry), an uncertain one settled by what the provider shows
@@ -2546,7 +2648,7 @@ methods.resolveDelivery = (p) => {
     site(p.siteId, true)
     const delivery = one(
         'mantle.party.MessageDelivery',
-        { deliveryId: p.deliveryId },
+        { messageDeliveryId: p.deliveryId },
         true,
     )
     if (
@@ -2564,7 +2666,7 @@ methods.resolveDelivery = (p) => {
             .sync()
             .throwOnError(true)
             .name('mantle.party.MessageServices.requeue#DeliveryStep')
-            .parameters({ deliveryId: delivery.deliveryId })
+            .parameters({ deliveryId: delivery.messageDeliveryId })
             .disableAuthz()
             .call()
     else if (
@@ -2577,14 +2679,14 @@ methods.resolveDelivery = (p) => {
                 'component://mr-mantle/service/mantle/party/MessageDeliveries.js',
             )
             .execute('resolveDelivery', {
-                deliveryId: delivery.deliveryId,
+                deliveryId: delivery.messageDeliveryId,
                 outcome: p.decision === 'confirmed-sent' ? 'sent' : 'retry',
                 note: p.reason,
                 checkReach: false,
             })
     else fail('Conflict', 'Reconcile only a failed or uncertain delivery')
     const after = one('mantle.party.MessageDelivery', {
-        deliveryId: delivery.deliveryId,
+        messageDeliveryId: delivery.messageDeliveryId,
     })
     const next = millis(after.lastUpdatedStamp)
     audit(
@@ -2624,14 +2726,14 @@ function optOut(p) {
         tokenHash: hash(p.token || ''),
         siteId: p.siteId,
     })
-    if (!v || millis(v.expiresAt) <= millis(now())) missing()
+    if (!v || millis(v.expireDate) <= millis(now())) missing()
     return v
 }
 methods.inspectOptOut = (p) => {
     const v = optOut(p)
     // Name only what the recipient can still see; a scope they lost access to stays generic.
     let scope = 'this site'
-    if (v.scopeType === 'category') {
+    if (v.scopeTypeCode === 'category') {
         const a = categoryAccess(v.scopeId, v.partyId)
         scope = a?.canRead
             ? 'the ' +
@@ -2640,10 +2742,10 @@ methods.inspectOptOut = (p) => {
               })?.contactListName || 'selected') +
               ' category'
             : 'a category'
-    } else if (v.scopeType === 'topic') scope = 'one discussion'
+    } else if (v.scopeTypeCode === 'topic') scope = 'one discussion'
     return {
         valid: true,
-        scopeType: v.scopeType,
+        scopeType: v.scopeTypeCode,
         optOut: {
             'Stops email for': scope,
             'Or choose': 'all forum email from this site',
@@ -2653,7 +2755,7 @@ methods.inspectOptOut = (p) => {
 }
 methods.applyOptOut = (p) => {
     const v = optOut(p)
-    if (p.scopeType != null && !['site', v.scopeType].includes(p.scopeType))
+    if (p.scopeType != null && !['site', v.scopeTypeCode].includes(p.scopeType))
         invalid('Choose this scope or the whole site')
     // The recipient may widen the stop to the whole site; the token never reaches another person's preferences.
     const key =
@@ -2661,20 +2763,20 @@ methods.applyOptOut = (p) => {
                 ? {
                       siteId: v.siteId,
                       partyId: v.partyId,
-                      scopeType: 'site',
+                      scopeTypeCode: 'site',
                       scopeId: '_SITE_',
                   }
-                : pick(v, 'siteId partyId scopeType scopeId'),
+                : pick(v, 'siteId partyId scopeTypeCode scopeId'),
         old = one(F + 'ForumPreference', key, true),
         values = {
             ...key,
-            emailMode: 'None',
+            emailModeEnumId: 'FemNone',
             revision: Number(old?.revision || 0) + 1,
         }
     // the scope's email group says None (its watch group is left); a stop of the whole site is also the member's withdrawal
     // of the site's forum mail (R11), which only the member's own choice of a mode for the site lifts
     old ? update(old, values) : create(F + 'ForumPreference', values)
-    if (key.scopeType === 'site')
+    if (key.scopeTypeCode === 'site')
         recordSiteConsent(
             v.siteId,
             v.partyId,
@@ -2695,7 +2797,7 @@ methods.stageAttachment = (p) => {
         const membership = member(p.siteId, requireUser())
         if (
             !active(membership) ||
-            membership.state !== 'active' ||
+            membership.statusId !== 'PspActive' ||
             sanctioned(p.siteId, me(), null, 'suspend')
         )
             fail(
@@ -2732,7 +2834,7 @@ methods.stageAttachment = (p) => {
     const partyId = requireUser(),
         file = p.file
     if (p.draftId) {
-        const draft = one(F + 'ForumDraft', { draftId: p.draftId })
+        const draft = one(F + 'ForumDraft', { forumDraftId: p.draftId })
         if (draft && (draft.partyId !== partyId || draft.siteId !== p.siteId))
             missing()
     }
@@ -2755,7 +2857,7 @@ methods.stageAttachment = (p) => {
             .find(F + 'ForumAttachment')
             .condition({ siteId: p.siteId, ownerPartyId: partyId })
             .condition('communicationEventId', 'is-null', null)
-            .condition('expiresAt', 'greater', now())
+            .condition('expireDate', 'greater', now())
             .list(),
     )
     const stagedBytes = staged.reduce((sum, a) => sum + Number(a.byteSize || 0), 0)
@@ -2778,17 +2880,17 @@ methods.stageAttachment = (p) => {
         location = String(root).replace(/\/$/, '') + '/' + attachmentId
     file.write(location)
     create(F + 'ForumAttachment', {
-        attachmentId,
+        forumAttachmentId: attachmentId,
         siteId: p.siteId,
-        purpose: p.purpose || 'post',
+        purposeCode: p.purpose || 'post',
         ownerPartyId: partyId,
-        draftId: p.draftId,
+        forumDraftId: p.draftId,
         location,
         filename: core.attachmentName(file.name),
         mimeType: type,
         byteSize: Number(file.size),
-        scanState: 'pending',
-        expiresAt: millis(now()) + 7 * 86400000,
+        statusId: 'FasPending',
+        expireDate: millis(now()) + 7 * 86400000,
         altText: p.altText || '',
     })
     let result = { clean: false }
@@ -2807,19 +2909,14 @@ methods.stageAttachment = (p) => {
                 ' could not be scanned; held in quarantine',
         )
     }
-    const att = one(F + 'ForumAttachment', { attachmentId })
-    update(att, { scanState: result.clean === true ? 'clean' : 'quarantined' })
-    return {
-        attachment: pick(
-            att,
-            'attachmentId filename mimeType byteSize scanState altText',
-        ),
-    }
+    const att = one(F + 'ForumAttachment', { forumAttachmentId: attachmentId })
+    update(att, { statusId: result.clean === true ? 'FasClean' : 'FasQuarantined' })
+    return { attachment: attachmentView(att) }
 }
 methods.removeStagedAttachment = (p) => {
     site(p.siteId)
     const v = one(F + 'ForumAttachment', {
-        attachmentId: p.attachmentId,
+        forumAttachmentId: p.attachmentId,
         siteId: p.siteId,
         ownerPartyId: requireUser(),
     })
@@ -2839,11 +2936,11 @@ methods.removeStagedAttachment = (p) => {
 methods.getAttachment = (p) => {
     site(p.siteId)
     const v = one(F + 'ForumAttachment', {
-        attachmentId: p.attachmentId,
+        forumAttachmentId: p.attachmentId,
         siteId: p.siteId,
     })
-    if (!v || v.scanState !== 'clean') missing()
-    if (v.purpose === 'avatar') {
+    if (!v || v.statusId !== 'FasClean') missing()
+    if (v.purposeCode === 'avatar') {
         const profile = one(S + 'PublicSiteProfile', {
             siteId: p.siteId,
             avatarId: p.attachmentId,
@@ -2864,7 +2961,7 @@ methods.getAttachment = (p) => {
         if (!st) missing()
         const { a } = topic(st.rootCommEventId, p.siteId, false, true)
         if (
-            st.visibility === 'deleted' ||
+            st.statusId === 'FpsDeleted' ||
             !postVisible(
                 st,
                 one(E + 'CommunicationEvent', {
@@ -2891,7 +2988,7 @@ methods.getAttachment = (p) => {
         }
         return {
             attachment: {
-                attachmentId: v.attachmentId,
+                attachmentId: v.forumAttachmentId,
                 filename: 'thumbnail.png',
                 mimeType: 'image/png',
                 variant: 'thumbnail',
@@ -2900,7 +2997,7 @@ methods.getAttachment = (p) => {
         }
     }
     return {
-        attachment: pick(v, 'attachmentId filename mimeType byteSize'),
+        attachment: pick(v, 'attachmentId=forumAttachmentId filename mimeType byteSize'),
         location: v.location,
     }
 }
@@ -2914,39 +3011,49 @@ methods.findNotifications = (p) => {
             find(F + 'ForumDelivery', {
                 siteId: p.siteId,
                 partyId,
-                channel: 'in-app',
+                channelCode: 'in-app',
             })
                 .condition(
-                    'state',
+                    'statusId',
                     'in',
-                    p.view === 'unread' ? ['sent'] : ['sent', 'read'],
+                    p.view === 'unread' ? ['FdlSent'] : ['FdlSent', 'FdlRead'],
                 )
-                .orderBy('-dueAt,deliveryId')
+                .orderBy('-dueDate,forumDeliveryId')
                 .offset(pg.offset)
                 .limit(pg.limit + 1)
                 .list(),
         ),
         visible = []
     for (const item of list.slice(0, pg.limit)) {
-        const box = one(F + 'ForumOutbox', { outboxId: item.outboxId }),
+        const box = one(F + 'ForumOutbox', { forumOutboxId: item.forumOutboxId }),
             st = box
                 ? one(F + 'ForumPostState', {
                       communicationEventId: box.communicationEventId,
                   })
                 : null
-        if (!st || !['approved', 'staff'].includes(st.visibility)) continue
+        if (!st || st.statusId !== 'FpsApproved') continue
         try {
             const { event, a } = topic(st.rootCommEventId, p.siteId, false, true)
             // A notice of a record's post is shown while its reader may read that post (a staff post: its Owners).
-            if (st.visibility === 'staff' && !a.canReadStaff) continue
+            if (
+                isStaffPost(
+                    st,
+                    one(E + 'CommunicationEvent', {
+                        communicationEventId: st.communicationEventId,
+                    }),
+                ) &&
+                !a.canReadStaff
+            )
+                continue
             visible.push({
-                deliveryId: item.deliveryId,
-                reason: box.eventType === 'reminder' ? 'reminder' : item.reason,
+                deliveryId: item.forumDeliveryId,
+                reason:
+                    box.eventTypeCode === 'reminder' ? 'reminder' : item.reasonCode,
                 postId: st.communicationEventId,
                 rootCommEventId: st.rootCommEventId,
                 title: event.subject,
-                createdAt: item.dueAt,
-                read: item.state === 'read',
+                createdDate: item.dueDate,
+                read: item.statusId === 'FdlRead',
             })
         } catch (e) {
             if (e.moquiErrorKind !== 'NotFound') throw e
@@ -2965,10 +3072,10 @@ methods.markNotifications = (p) => {
         const v = one(F + 'ForumDelivery', {
             siteId: p.siteId,
             partyId,
-            deliveryId,
-            channel: 'in-app',
+            forumDeliveryId: deliveryId,
+            channelCode: 'in-app',
         })
-        if (v?.state === 'sent') update(v, { state: 'read' })
+        if (v?.statusId === 'FdlSent') update(v, { statusId: 'FdlRead' })
     }
     // Read all: the actor's own unread notices on this site, in bounded pages.
     if (p.all === true)
@@ -2977,13 +3084,13 @@ methods.markNotifications = (p) => {
                 find(F + 'ForumDelivery', {
                     siteId: p.siteId,
                     partyId,
-                    channel: 'in-app',
-                    state: 'sent',
+                    channelCode: 'in-app',
+                    statusId: 'FdlSent',
                 })
                     .limit(500)
                     .list(),
             )
-            for (const v of unread) update(v, { state: 'read' })
+            for (const v of unread) update(v, { statusId: 'FdlRead' })
             if (unread.length < 500) break
         }
     return { marked: true }
@@ -3019,15 +3126,19 @@ methods.getSiteInfo = (p) => {
     const membership = member(p.siteId),
         joined =
             active(membership) &&
-            membership.state === 'active' &&
+            membership.statusId === 'PspActive' &&
             !sanctioned(p.siteId, me(), null, 'suspend')
     return {
         capabilities: {
             canManageSite:
-                isOperator() || (joined && membership.role === 'owner'),
+                isOperator() ||
+                (joined && membership.roleEnumId === 'PsroOwner'),
             canModerateSite:
                 isOperator() ||
-                (joined && ['owner', 'moderator'].includes(membership.role)),
+                (joined &&
+                    ['PsroOwner', 'PsroModerator'].includes(
+                        membership.roleEnumId,
+                    )),
         },
         ssoFlows: String(
             ec.service.ssoAvailable
@@ -3048,16 +3159,16 @@ methods.getSiteInfo = (p) => {
                 )
             })
             .map((flowId) => ({ flowId })),
-        site: pick(
-            s,
-            'siteId name state locale timeZone registrationMode generation policyRevision',
-        ),
+        site: {
+            ...siteView(s),
+            registrationMode: wordOf('registrationMode', s.registrationModeEnumId),
+        },
         mounts: rows(S + 'PublicSiteApp', {
             siteId: p.siteId,
             enabled: 'Y',
-        }).map((v) => pick(v, 'app pathPrefix')),
+        }).map((v) => ({ app: v.appCode, pathPrefix: v.pathPrefix })),
         authenticated: !!ec.user.userId,
-        membershipState: member(p.siteId)?.state || null,
+        membershipState: wordOf('memberStatus', member(p.siteId)?.statusId),
         recoveryKey: ec.user.userId
             ? hash(p.siteId + ':' + ec.user.userId)
             : null,
@@ -3091,7 +3202,7 @@ function recordMailboxPost(postId) {
             rootCommEventId: root,
             siteId: null,
             contactListId: event.contactListId,
-            kind: 'category',
+            kindCode: 'category',
             revision: 1,
             nextOrdinal: 1,
             visiblePostCount: 0,
@@ -3105,7 +3216,7 @@ function recordMailboxPost(postId) {
             rootCommEventId: root,
             ordinal,
             revision: 1,
-            visibility: 'approved',
+            statusId: 'FpsApproved',
             approvedRevision: 1,
         })
         update(t, {
@@ -3132,13 +3243,13 @@ function legacyReading(event, partyId) {
         boundary = readingBoundary(root, t?.siteId, event.contactListId)
     return {
         isUnread: state
-            ? state.visibility === 'approved' &&
+            ? state.statusId === 'FpsApproved' &&
               Number(state.ordinal) > Number(boundary?.consumedOrdinal || 0)
             : true,
         markerRevision: Number(marker?.markerRevision || 0),
         consumedOrdinal: Number(boundary?.consumedOrdinal || 0),
         highestSeenOrdinal: Number(marker?.highestSeenOrdinal || 0),
-        archivedAt: marker?.archivedAt || null,
+        archivedDate: marker?.archivedDate || null,
     }
 }
 /* A public member's inbox summary of one mailbox. Only the most recently active topics are counted, so one
@@ -3151,7 +3262,7 @@ function legacyMailboxSummary(contactListId) {
         let unreadCount = 0,
             lastPostDate = null
         const topics = Array.from(
-            find(F + 'ForumTopic', { contactListId, kind: 'category' })
+            find(F + 'ForumTopic', { contactListId, kindCode: 'category' })
                 .orderBy('-lastActivity,rootCommEventId')
                 .limit(SUMMARY_TOPIC_LIMIT + 1)
                 .list(),
@@ -3175,10 +3286,10 @@ function legacyMailboxSummary(contactListId) {
                     t.siteId,
                     contactListId,
                 )
-            if (!marker?.archivedAt)
+            if (!marker?.archivedDate)
                 unreadCount += find(F + 'ForumPostState', {
                     rootCommEventId: t.rootCommEventId,
-                    visibility: 'approved',
+                    statusId: 'FpsApproved',
                 })
                     .condition(
                         'ordinal',
@@ -3218,7 +3329,7 @@ function legacyMarker(event, partyId, change, expected) {
     const noGap =
         find(F + 'ForumPostState', {
             rootCommEventId: root,
-            visibility: 'approved',
+            statusId: 'FpsApproved',
         })
             .condition('ordinal', 'greater', consumed)
             .condition('ordinal', 'less', Number(state.ordinal))
@@ -3226,7 +3337,7 @@ function legacyMarker(event, partyId, change, expected) {
             .list().length === 0
     const canConsume =
         change.read === true &&
-        state.visibility === 'approved' &&
+        state.statusId === 'FpsApproved' &&
         noGap &&
         (expected != null || !old?.unreadBoundary)
     const values = {
@@ -3252,12 +3363,12 @@ function legacyMarker(event, partyId, change, expected) {
                   : old?.unreadBoundary,
         markerRevision: Number(old?.markerRevision || 0) + 1,
         lastVisit: now(),
-        archivedAt:
+        archivedDate:
             change.archived === true
                 ? now()
                 : change.archived === false
                   ? null
-                  : old?.archivedAt,
+                  : old?.archivedDate,
     }
     old ? update(old, values) : create(F + 'ForumTopicUser', values)
     return values
@@ -3266,7 +3377,7 @@ methods.getDraft = (p) => {
     site(p.siteId)
     const d = one(F + 'ForumDraft', {
         siteId: p.siteId,
-        draftId: p.draftId,
+        forumDraftId: p.draftId,
         partyId: requireUser(),
     })
     if (!d) missing()
@@ -3276,35 +3387,32 @@ methods.getDraft = (p) => {
         draft: {
             ...pick(
                 d,
-                'draftId mode rootCommEventId parentCommEventId contactListId postId postRevision title revision',
+                'draftId=forumDraftId rootCommEventId parentCommEventId contactListId postId postRevision title revision',
             ),
+            mode: d.draftModeCode,
             tags: json(d.tagsJson, []),
             poll: json(d.pollJson, null),
             // a Markdown draft is its source as typed; rich text is cleaned as it always was
             body:
-                d.sourceFormat === 'markdown'
+                d.sourceFormatCode === 'markdown'
                     ? d.sourceText || ''
                     : core.memberHtml(d.sourceText || '', p.siteId),
-            sourceFormat: d.sourceFormat === 'markdown' ? 'markdown' : 'html',
+            sourceFormat:
+                d.sourceFormatCode === 'markdown' ? 'markdown' : 'html',
             attachments: rows(
                 F + 'ForumAttachment',
                 {
                     siteId: p.siteId,
                     ownerPartyId: me(),
-                    draftId: d.draftId,
+                    forumDraftId: d.forumDraftId,
                     communicationEventId: null,
                 },
                 100,
             )
                 .filter(
-                    (v) => !v.expiresAt || millis(v.expiresAt) > millis(now()),
+                    (v) => !v.expireDate || millis(v.expireDate) > millis(now()),
                 )
-                .map((v) =>
-                    pick(
-                        v,
-                        'attachmentId filename mimeType byteSize scanState altText',
-                    ),
-                ),
+                .map(attachmentView),
         },
     }
 }
@@ -3317,10 +3425,10 @@ methods.joinCategory = (p) => {
     // Joining a help category would open every other member's thread; staff add help members.
     if (
         !active(m) ||
-        m.state !== 'active' ||
+        m.statusId !== 'PspActive' ||
         sanctioned(p.siteId, partyId, p.contactListId, 'suspend') ||
         !a.canRead ||
-        a.category.visibility === 'help'
+        a.category.visibilityEnumId === 'FcvHelp'
     )
         fail('Unauthorized', 'Joining is not permitted')
     // Serialize the first request and a return with staff decisions on this category.
@@ -3390,7 +3498,7 @@ methods.setCategoryMember = (p) => {
     if (!a.canModerate)
         fail('Unauthorized', 'Category moderator access required')
     const target = member(p.siteId, p.targetPartyId)
-    if (!active(target) || target.state !== 'active') missing()
+    if (!active(target) || target.statusId !== 'PspActive') missing()
     if (!p.reason?.trim()) invalid('A membership decision reason is required')
     if (!['active', 'ended'].includes(p.state))
         invalid('Membership must be active or ended')
@@ -3475,20 +3583,20 @@ methods.bindMailbox = (p) => {
         const category = create(F + 'ForumCategory', {
             contactListId: p.contactListId,
             siteId: p.siteId,
-            publicationState: 'disabled',
-            visibility: 'category',
-            mode: 'discussion',
+            statusId: 'FcsDisabled',
+            visibilityEnumId: 'FcvCategory',
+            modeEnumId: 'FcmDiscussion',
             slug: p.contactListId,
             policyRevision: 1,
         })
         const runId = id()
         create(F + 'ForumJobRun', {
-            runId,
+            forumJobRunId: runId,
             siteId: p.siteId,
-            jobType: 'bootstrap',
-            state: 'pending',
+            jobTypeCode: 'bootstrap',
+            statusId: 'FjrPending',
             checkpoint: JSON.stringify({ contactListId: p.contactListId }),
-            createdAt: now(),
+            createdDate: now(),
             successCount: 0,
             failedCount: 0,
         })
@@ -3509,7 +3617,7 @@ const wikiAccess = (parameters) =>
         .call()
 methods.publishSitePage = (p) => {
     const s = site(p.siteId, true)
-    if (!['guidelines', 'about'].includes(p.pageRole))
+    if (!Object.hasOwn(FORUM_PAGE_ROLES, p.pageRole || ''))
         invalid('Invalid page role')
     // the page is in the site's publishing space, or in a space the caller administers (an operator); the wiki's own update
     // rule is open to any account in an unrestricted space, so it alone does not bind a page to the site (SEC-PSS-42). One
@@ -3530,7 +3638,7 @@ methods.publishSitePage = (p) => {
         )
     const old = one(
         S + 'PublicSitePage',
-        { siteId: p.siteId, pageRole: p.pageRole },
+        { siteId: p.siteId, pageRoleEnumId: FORUM_PAGE_ROLES[p.pageRole] },
         true,
     )
     if (
@@ -3540,17 +3648,17 @@ methods.publishSitePage = (p) => {
         fail('Conflict', 'Published site page changed')
     const values = {
         siteId: p.siteId,
-        pageRole: p.pageRole,
+        pageRoleEnumId: FORUM_PAGE_ROLES[p.pageRole],
         wikiPageId: p.wikiPageId,
         versionName: p.versionName,
         publicationRevision: Number(old?.publicationRevision || 0) + 1,
     }
-    // a new binding takes its sequenced key (PublicSitePage is keyed by sitePageId since Commerce P4)
+    // a new binding takes its sequenced key (PublicSitePage is keyed by publicSitePageId since Commerce P4)
     old
         ? update(old, values)
         : create(S + 'PublicSitePage', {
               ...values,
-              sitePageId: ec.entity.sequencedIdPrimary(
+              publicSitePageId: ec.entity.sequencedIdPrimary(
                   S + 'PublicSitePage',
                   null,
                   null,
@@ -3578,7 +3686,7 @@ methods.searchForum = (p) =>
             p.scope === 'private'
                 ? rows(
                       F + 'ForumParticipant',
-                      { partyId: requireUser(), endedAt: null },
+                      { partyId: requireUser(), endedDate: null },
                       500,
                   ).map((v) => v.rootCommEventId)
                 : null
@@ -3614,8 +3722,10 @@ methods.searchForum = (p) =>
         const candidates = Array.from(
             find(F + 'ForumPostSearch', {
                 siteId: p.siteId,
-                visibility: 'approved',
+                statusId: 'FpsApproved',
             })
+                // a staff post is in no search (#32)
+                .condition(publicAudience(cf))
                 .condition(
                     ownConversations ? 'rootCommEventId' : 'contactListId',
                     'in',
@@ -3698,7 +3808,7 @@ methods.searchForum = (p) =>
     })
 methods.getFeed = (p) => {
     const s = one(S + 'PublicSite', { siteId: p.siteId })
-    if (!s || s.state !== 'published') missing()
+    if (!s || s.statusId !== 'PsiPublished') missing()
     // a feed of a scope: the public topics of a category and what is below it, and Not Found for a scope that is not
     // public; its links are the scope's own (a group's or a repository's forum pages) when an app gives them
     let scope = null,
@@ -3718,7 +3828,7 @@ methods.getFeed = (p) => {
     }
     const publicCategories = rows(
         F + 'ForumCategory',
-        { siteId: p.siteId, publicationState: 'published' },
+        { siteId: p.siteId, statusId: 'FcsPublished' },
         1000,
     )
         .filter(
@@ -3730,7 +3840,7 @@ methods.getFeed = (p) => {
     const topics = []
     let feedQuery = find(F + 'ForumTopic', {
         siteId: p.siteId,
-        kind: 'category',
+        kindCode: 'category',
         ...(p.contactListId ? { contactListId: p.contactListId } : {}),
     })
     if (scope) feedQuery = feedQuery.condition('contactListId', 'in', [...scope])
@@ -3745,7 +3855,7 @@ methods.getFeed = (p) => {
             })
         if (
             event &&
-            state?.visibility === 'approved' &&
+            state?.statusId === 'FpsApproved' &&
             t.unlisted !== 'Y' &&
             publicCategories.includes(event.contactListId) &&
             sourceGate(t.rootCommEventId, null)
@@ -3760,7 +3870,7 @@ methods.getFeed = (p) => {
     if (!host) missing()
     const mount = one(S + 'PublicSiteApp', {
         siteId: p.siteId,
-        app: 'forum',
+        appCode: 'forum',
         enabled: 'Y',
     })
     if (!mount && scopeBase == null) missing()
@@ -3858,14 +3968,14 @@ methods.getPostLocation = (p) => {
     const post = one(E + 'CommunicationEvent', {
         communicationEventId: p.postId,
     })
-    if (!postVisible(state, post, a) || state.visibility === 'deleted')
+    if (!postVisible(state, post, a) || state.statusId === 'FpsDeleted')
         missing()
     return {
         rootCommEventId: state.rootCommEventId,
         slug: slugify(event.subject),
         postId: p.postId,
         kind: one(F + 'ForumTopic', { rootCommEventId: state.rootCommEventId })
-            ?.kind,
+            ?.kindCode,
     }
 }
 methods.getEditablePost = (p) => {
@@ -3881,9 +3991,9 @@ methods.getEditablePost = (p) => {
         event = one(E + 'CommunicationEvent', {
             communicationEventId: p.postId,
         })
-    if (state.visibility === 'staff' && !postVisible(state, event, a))
+    if (isStaffPost(state, event) && !postVisible(state, event, a))
         missing()
-    if (state.postKind === 'event') invalid('A state change has no text')
+    if (state.postKindCode === 'event') invalid('A state change has no text')
     if (!canEditPost(state, event, a))
         fail('Unauthorized', a.writeRefusal || 'Editing is not permitted')
     // A Markdown post is edited as its Markdown source.
@@ -3891,7 +4001,7 @@ methods.getEditablePost = (p) => {
         communicationEventId: p.postId,
         revision: state.revision,
     })
-    const markdown = source?.sourceFormat === 'markdown'
+    const markdown = source?.sourceFormatCode === 'markdown'
     return {
         draft: {
             postId: p.postId,
@@ -3913,10 +4023,7 @@ methods.getEditablePost = (p) => {
                 { siteId: p.siteId, communicationEventId: p.postId },
                 100,
             ).map((value) => ({
-                ...pick(
-                    value,
-                    'attachmentId filename mimeType byteSize scanState altText',
-                ),
+                ...attachmentView(value),
                 finalized: true,
             })),
         },
@@ -3945,7 +4052,7 @@ function resolveTag(siteId, name) {
                 siteId,
                 normalizedName: key,
             })
-            return alias ? one(F + 'ForumTag', { tagId: alias.tagId }) : null
+            return alias ? one(F + 'ForumTag', { forumTagId: alias.forumTagId }) : null
         })()
     if (!tag || !tagDiscoverable(tag)) missing()
     return tag
@@ -3963,7 +4070,7 @@ function tagDiscoverable(tag) {
 }
 const topicTags = (root) =>
     rows(F + 'ForumTopicTag', { rootCommEventId: root }, 10)
-        .map((v) => one(F + 'ForumTag', { tagId: v.tagId })?.name)
+        .map((v) => one(F + 'ForumTag', { forumTagId: v.forumTagId })?.name)
         .filter(Boolean)
         .sort()
 function setTopicTags(siteId, root, a, names) {
@@ -3978,11 +4085,11 @@ function setTopicTags(siteId, root, a, names) {
         const allowed = json(tag.allowedCategories, [])
         if (allowed.length && !allowed.includes(a.category.contactListId))
             invalid('Tag ' + tag.name + ' is not used in this category')
-        if (seen.has(tag.tagId)) continue
-        seen.add(tag.tagId)
+        if (seen.has(tag.forumTagId)) continue
+        seen.add(tag.forumTagId)
         create(F + 'ForumTopicTag', {
             rootCommEventId: root,
-            tagId: tag.tagId,
+            forumTagId: tag.forumTagId,
             siteId,
         })
     }
@@ -3993,7 +4100,7 @@ function visibleAnswer(t, a) {
     const st = one(F + 'ForumPostState', {
         communicationEventId: t.acceptedAnswerId,
     })
-    return st?.visibility === 'approved' ? t.acceptedAnswerId : null
+    return st?.statusId === 'FpsApproved' ? t.acceptedAnswerId : null
 }
 methods.findTags = (p) =>
     withAccessMemo(() => {
@@ -4017,7 +4124,7 @@ methods.findTags = (p) =>
             )
         const candidates = Array.from(
             q
-                .orderBy('normalizedName,tagId')
+                .orderBy('normalizedName,forumTagId')
                 .offset(pg.offset)
                 .limit(pg.limit + 1)
                 .list(),
@@ -4040,7 +4147,7 @@ methods.findTags = (p) =>
             // Count only topics this reader may see; the inspected window is bounded.
             let count = 0
             const window = Math.max(0, Math.min(50, budget))
-            const tagged = window ? rows(F + 'ForumTopicTag', { tagId: tag.tagId }, window + 1) : []
+            const tagged = window ? rows(F + 'ForumTopicTag', { forumTagId: tag.forumTagId }, window + 1) : []
             const more = tagged.length > window
             budget -= Math.min(tagged.length, window)
             for (const tt of tagged.slice(0, window))
@@ -4052,7 +4159,7 @@ methods.findTags = (p) =>
                     if (e.moquiErrorKind !== 'NotFound') throw e
                 }
             list.push({
-                ...pick(tag, 'tagId name description revision'),
+                ...pick(tag, 'tagId=forumTagId name description revision'),
                 allowedCategories: json(tag.allowedCategories, []),
                 topicCount: count,
                 topicCountMore: more || !window,
@@ -4077,13 +4184,13 @@ methods.storeTag = (p) =>
         if (!Array.isArray(allowed) || allowed.length > 50)
             invalid('Invalid category list')
         for (const id of allowed) category(id, p.siteId)
-        let tag = p.tagId ? one(F + 'ForumTag', { tagId: p.tagId }, true) : null
+        let tag = p.tagId ? one(F + 'ForumTag', { forumTagId: p.tagId }, true) : null
         if (p.tagId && (!tag || tag.siteId !== p.siteId)) missing()
         if (tag) revision(tag, p.expectedRevision)
         const clash =
             one(F + 'ForumTag', { siteId: p.siteId, normalizedName: key }) ||
             one(F + 'ForumTagAlias', { siteId: p.siteId, normalizedName: key })
-        if (clash && clash.tagId !== tag?.tagId)
+        if (clash && clash.forumTagId !== tag?.forumTagId)
             fail('Conflict', 'That tag name is already used')
         const fields = {
             name: String(p.name).trim(),
@@ -4095,37 +4202,37 @@ methods.storeTag = (p) =>
         tag = tag
             ? update(tag, fields)
             : create(F + 'ForumTag', {
-                  tagId: id(),
+                  forumTagId: id(),
                   siteId: p.siteId,
-                  createdAt: now(),
+                  createdDate: now(),
                   ...fields,
               })
         audit(
             p.siteId,
             null,
             'tag',
-            tag.tagId,
+            tag.forumTagId,
             'store',
             p.reason || '',
             fields.revision - 1,
             fields.revision,
         )
         bump(p.siteId)
-        return { tagId: tag.tagId, revision: fields.revision }
+        return { tagId: tag.forumTagId, revision: fields.revision }
     })
 /* Merging moves every topic to the target and keeps the old name as an alias, so old tag links still resolve. */
 methods.mergeTag = (p) =>
     receipt(p, 'mergeTag', () => {
         site(p.siteId)
         staff(p.siteId)
-        const source = one(F + 'ForumTag', { tagId: p.tagId }, true),
-            target = one(F + 'ForumTag', { tagId: p.targetTagId }, true)
+        const source = one(F + 'ForumTag', { forumTagId: p.tagId }, true),
+            target = one(F + 'ForumTag', { forumTagId: p.targetTagId }, true)
         if (
             !source ||
             !target ||
             source.siteId !== p.siteId ||
             target.siteId !== p.siteId ||
-            source.tagId === target.tagId
+            source.forumTagId === target.forumTagId
         )
             missing()
         revision(source, p.expectedRevision)
@@ -4134,19 +4241,19 @@ methods.mergeTag = (p) =>
         for (;;) {
             const batch = rows(
                 F + 'ForumTopicTag',
-                { tagId: source.tagId },
+                { forumTagId: source.forumTagId },
                 200,
             )
             for (const tt of batch) {
                 if (
                     !one(F + 'ForumTopicTag', {
                         rootCommEventId: tt.rootCommEventId,
-                        tagId: target.tagId,
+                        forumTagId: target.forumTagId,
                     })
                 )
                     create(F + 'ForumTopicTag', {
                         rootCommEventId: tt.rootCommEventId,
-                        tagId: target.tagId,
+                        forumTagId: target.forumTagId,
                         siteId: p.siteId,
                     })
                 tt.delete()
@@ -4156,15 +4263,15 @@ methods.mergeTag = (p) =>
         }
         for (const alias of rows(
             F + 'ForumTagAlias',
-            { tagId: source.tagId },
+            { forumTagId: source.forumTagId },
             1000,
         ))
-            update(alias, { tagId: target.tagId })
+            update(alias, { forumTagId: target.forumTagId })
         create(F + 'ForumTagAlias', {
             siteId: p.siteId,
             normalizedName: source.normalizedName,
-            tagId: target.tagId,
-            createdAt: now(),
+            forumTagId: target.forumTagId,
+            createdDate: now(),
         })
         source.delete()
         update(target, { revision: Number(target.revision) + 1 })
@@ -4172,14 +4279,14 @@ methods.mergeTag = (p) =>
             p.siteId,
             null,
             'tag',
-            target.tagId,
+            target.forumTagId,
             'merge',
             p.reason,
             null,
             Number(target.revision),
         )
         bump(p.siteId)
-        return { tagId: target.tagId, movedTopics: moved }
+        return { tagId: target.forumTagId, movedTopics: moved }
     })
 /* The desired state for one reaction: repeating it changes nothing. Counts are kept on the post under its lock. */
 methods.setReaction = (p) => {
@@ -4198,7 +4305,7 @@ methods.setReaction = (p) => {
             communicationEventId: p.postId,
         })
     if (!postVisible(st, event, a)) missing()
-    if (!a.canReact || st.visibility !== 'approved' || st.postKind === 'event')
+    if (!a.canReact || st.statusId !== 'FpsApproved' || st.postKindCode === 'event')
         fail('Unauthorized', a.writeRefusal || 'Reacting is not permitted')
     if (event.fromPartyId === partyId)
         fail('Unauthorized', 'You cannot react to your own post')
@@ -4216,7 +4323,7 @@ methods.setReaction = (p) => {
         create(F + 'ForumReaction', {
             ...key,
             rootCommEventId: st.rootCommEventId,
-            createdAt: now(),
+            createdDate: now(),
         })
     else old.delete()
     counts[p.reactionKey] = Math.max(
@@ -4239,7 +4346,7 @@ methods.acceptAnswer = (p) => {
     site(p.siteId)
     const { t, event: root, a } = topic(p.rootCommEventId, p.siteId, true)
     revision(t, p.expectedRevision)
-    if (a.category.mode !== 'qa')
+    if (a.category.modeEnumId !== 'FcmQa')
         invalid('Accepted answers are used in Q&A categories')
     if (!a.canModerate && !(root.fromPartyId === me() && a.canReply))
         fail(
@@ -4252,7 +4359,7 @@ methods.acceptAnswer = (p) => {
             !st ||
             st.rootCommEventId !== t.rootCommEventId ||
             st.communicationEventId === t.rootCommEventId ||
-            st.visibility !== 'approved'
+            st.statusId !== 'FpsApproved'
         )
             invalid('The answer must be a visible reply in this topic')
     }
@@ -4297,13 +4404,15 @@ function validPoll(poll) {
         invalid('Invalid number of choices')
     if (!['always', 'voted', 'closed'].includes(poll.resultsPolicy || 'voted'))
         invalid('Invalid results policy')
-    if (poll.closesAt != null && !(millis(poll.closesAt) > millis(now())))
+    // a draft's poll (ForumDraft.pollJson, kept as typed) names its close closeDate; one saved before the rename, closesAt
+    const closeDate = poll.closeDate ?? poll.closesAt ?? null
+    if (closeDate != null && !(millis(closeDate) > millis(now())))
         invalid('A poll closes in the future')
     return {
         question: String(poll.question),
         options: options.map((o) => o.trim()),
         maxChoices,
-        closesAt: poll.closesAt ?? null,
+        closeDate,
         resultsPolicy: poll.resultsPolicy || 'voted',
         revealVoters: poll.revealVoters === true,
         allowChange: poll.allowChange !== false,
@@ -4313,14 +4422,14 @@ function createPoll(siteId, root, postId, input) {
     const poll = validPoll(input),
         pollId = id()
     create(F + 'ForumPoll', {
-        pollId,
+        forumPollId: pollId,
         siteId,
         communicationEventId: postId,
         rootCommEventId: root,
         question: poll.question,
         maxChoices: poll.maxChoices,
-        closesAt: poll.closesAt,
-        resultsPolicy: poll.resultsPolicy,
+        closeDate: poll.closeDate,
+        resultsPolicyEnumId: idOf('pollResults', poll.resultsPolicy),
         revealVoters: poll.revealVoters ? 'Y' : 'N',
         allowChange: poll.allowChange ? 'Y' : 'N',
         voterCount: 0,
@@ -4328,8 +4437,8 @@ function createPoll(siteId, root, postId, input) {
     })
     poll.options.forEach((label, index) =>
         create(F + 'ForumPollOption', {
-            pollId,
-            optionId: String(index + 1),
+            forumPollId: pollId,
+            forumPollOptionId: String(index + 1),
             sequenceNum: index + 1,
             label,
             voteCount: 0,
@@ -4338,7 +4447,7 @@ function createPoll(siteId, root, postId, input) {
     return pollId
 }
 function pollAccess(p, lock) {
-    const poll = one(F + 'ForumPoll', { pollId: p.pollId }, lock)
+    const poll = one(F + 'ForumPoll', { forumPollId: p.pollId }, lock)
     if (!poll || poll.siteId !== p.siteId) missing()
     const st = one(F + 'ForumPostState', {
             communicationEventId: poll.communicationEventId,
@@ -4347,9 +4456,9 @@ function pollAccess(p, lock) {
         event = one(E + 'CommunicationEvent', {
             communicationEventId: poll.communicationEventId,
         })
-    if (!st || !postVisible(st, event, a) || st.visibility === 'deleted')
+    if (!st || !postVisible(st, event, a) || st.statusId === 'FpsDeleted')
         missing()
-    return { poll, a, approved: st.visibility === 'approved' }
+    return { poll, a, approved: st.statusId === 'FpsApproved' }
 }
 methods.getPoll = (p) => {
     const { poll, a, approved } = pollAccess(p)
@@ -4357,29 +4466,29 @@ methods.getPoll = (p) => {
         mine = partyId
             ? rows(
                   F + 'ForumPollVote',
-                  { pollId: poll.pollId, partyId },
+                  { forumPollId: poll.forumPollId, partyId },
                   20,
-              ).map((v) => v.optionId)
+              ).map((v) => v.forumPollOptionId)
             : [],
-        closed = !!poll.closesAt && millis(poll.closesAt) <= millis(now())
+        closed = !!poll.closeDate && millis(poll.closeDate) <= millis(now())
     const showResults =
-        poll.resultsPolicy === 'always' ||
+        poll.resultsPolicyEnumId === 'FpolAlways' ||
         closed ||
-        (poll.resultsPolicy === 'voted' && mine.length > 0) ||
+        (poll.resultsPolicyEnumId === 'FpolVoted' && mine.length > 0) ||
         a.canModerate
     const options = Array.from(
-        find(F + 'ForumPollOption', { pollId: poll.pollId })
+        find(F + 'ForumPollOption', { forumPollId: poll.forumPollId })
             .orderBy('sequenceNum')
             .list(),
     ).map((o) => ({
-        optionId: o.optionId,
+        optionId: o.forumPollOptionId,
         label: o.label,
         voteCount: showResults ? Number(o.voteCount || 0) : null,
         voters:
             showResults && poll.revealVoters === 'Y'
                 ? rows(
                       F + 'ForumPollVote',
-                      { pollId: poll.pollId, optionId: o.optionId },
+                      { forumPollId: poll.forumPollId, forumPollOptionId: o.forumPollOptionId },
                       100,
                   )
                       .map(
@@ -4396,8 +4505,9 @@ methods.getPoll = (p) => {
         poll: {
             ...pick(
                 poll,
-                'pollId question maxChoices closesAt resultsPolicy revealVoters allowChange revision',
+                'pollId=forumPollId question maxChoices closeDate revealVoters allowChange revision',
             ),
+            resultsPolicy: wordOf('pollResults', poll.resultsPolicyEnumId),
             postId: poll.communicationEventId,
             voterCount: showResults ? Number(poll.voterCount || 0) : null,
             closed,
@@ -4417,23 +4527,23 @@ methods.votePoll = (p) => {
     site(p.siteId)
     const { poll, a, approved } = pollAccess(p, true)
     if (!approved || !a.canVote) fail('Unauthorized', 'Voting is not permitted')
-    if (poll.closesAt && millis(poll.closesAt) <= millis(now()))
+    if (poll.closeDate && millis(poll.closeDate) <= millis(now()))
         fail('Conflict', 'This poll is closed')
     const choices = [...new Set(p.optionIds || [])]
     if (!choices.length || choices.length > Number(poll.maxChoices))
         invalid('Choose from 1 to ' + poll.maxChoices + ' options')
     const options = new Map(
-        rows(F + 'ForumPollOption', { pollId: poll.pollId }, 20).map((o) => [
-            o.optionId,
+        rows(F + 'ForumPollOption', { forumPollId: poll.forumPollId }, 20).map((o) => [
+            o.forumPollOptionId,
             o,
         ]),
     )
     if (choices.some((c) => !options.has(c))) invalid('Unknown choice')
-    const old = rows(F + 'ForumPollVote', { pollId: poll.pollId, partyId }, 20)
+    const old = rows(F + 'ForumPollVote', { forumPollId: poll.forumPollId, partyId }, 20)
     if (old.length && poll.allowChange !== 'Y')
         fail('Conflict', 'Votes in this poll cannot be changed')
     for (const v of old) {
-        const o = options.get(v.optionId)
+        const o = options.get(v.forumPollOptionId)
         update(o, { voteCount: Math.max(0, Number(o.voteCount || 0) - 1) })
         v.delete()
     }
@@ -4441,17 +4551,17 @@ methods.votePoll = (p) => {
         const o = options.get(optionId)
         update(o, { voteCount: Number(o.voteCount || 0) + 1 })
         create(F + 'ForumPollVote', {
-            pollId: poll.pollId,
+            forumPollId: poll.forumPollId,
             partyId,
-            optionId,
-            votedAt: now(),
+            forumPollOptionId: optionId,
+            votedDate: now(),
         })
     }
     update(poll, {
         voterCount: Number(poll.voterCount || 0) + (old.length ? 0 : 1),
         revision: Number(poll.revision) + 1,
     })
-    return methods.getPoll({ siteId: p.siteId, pollId: poll.pollId })
+    return methods.getPoll({ siteId: p.siteId, pollId: poll.forumPollId })
 }
 /* Bookmarks are personal and never reveal a target the owner can no longer read. */
 function bookmarkTarget(siteId, postId) {
@@ -4459,7 +4569,7 @@ function bookmarkTarget(siteId, postId) {
     if (!st) missing()
     const { event: root, a } = topic(st.rootCommEventId, siteId, false, true),
         event = one(E + 'CommunicationEvent', { communicationEventId: postId })
-    if (!postVisible(st, event, a) || st.visibility === 'deleted') missing()
+    if (!postVisible(st, event, a) || st.statusId === 'FpsDeleted') missing()
     return { st, root }
 }
 methods.storeBookmark = (p) => {
@@ -4467,10 +4577,10 @@ methods.storeBookmark = (p) => {
     site(p.siteId)
     if (p.note != null && p.note.length > 1000)
         invalid('A note has at most 1000 characters')
-    if (p.remindAt != null && !(millis(p.remindAt) > millis(now())))
+    if (p.remindDate != null && !(millis(p.remindDate) > millis(now())))
         invalid('A reminder is in the future')
     let b = p.bookmarkId
-        ? one(F + 'ForumBookmark', { bookmarkId: p.bookmarkId }, true)
+        ? one(F + 'ForumBookmark', { forumBookmarkId: p.bookmarkId }, true)
         : one(
               F + 'ForumBookmark',
               { partyId, communicationEventId: p.postId },
@@ -4485,27 +4595,27 @@ methods.storeBookmark = (p) => {
         fail('Conflict', 'Bookmark changed; reload')
     const fields = {
         note: p.note ?? b?.note ?? '',
-        remindAt: p.remindAt ?? null,
-        remindedAt: null,
+        remindDate: p.remindDate ?? null,
+        remindedDate: null,
         revision: Number(b?.revision || 0) + 1,
     }
     b = b
         ? update(b, fields)
         : create(F + 'ForumBookmark', {
-              bookmarkId: id(),
+              forumBookmarkId: id(),
               siteId: p.siteId,
               partyId,
               rootCommEventId: st.rootCommEventId,
               communicationEventId: postId,
-              createdAt: now(),
+              createdDate: now(),
               ...fields,
           })
-    return { bookmarkId: b.bookmarkId, revision: fields.revision }
+    return { bookmarkId: b.forumBookmarkId, revision: fields.revision }
 }
 methods.removeBookmark = (p) => {
     const partyId = requireUser()
     site(p.siteId)
-    const b = one(F + 'ForumBookmark', { bookmarkId: p.bookmarkId })
+    const b = one(F + 'ForumBookmark', { forumBookmarkId: p.bookmarkId })
     if (!b || b.partyId !== partyId || b.siteId !== p.siteId) missing()
     b.delete()
     return { removed: true }
@@ -4517,7 +4627,7 @@ methods.findBookmarks = (p) =>
             pg = page(p, 'bookmarks:' + p.siteId)
         const list = Array.from(
             find(F + 'ForumBookmark', { siteId: p.siteId, partyId })
-                .orderBy('-createdAt,bookmarkId')
+                .orderBy('-createdDate,forumBookmarkId')
                 .offset(pg.offset)
                 .limit(pg.limit + 1)
                 .list(),
@@ -4526,7 +4636,7 @@ methods.findBookmarks = (p) =>
             bookmarkList: list.slice(0, pg.limit).map((b) => {
                 const base = pick(
                     b,
-                    'bookmarkId note remindAt createdAt revision',
+                    'bookmarkId=forumBookmarkId note remindDate createdDate revision',
                 )
                 try {
                     const { root } = bookmarkTarget(
@@ -4557,9 +4667,9 @@ function remindBookmarks() {
     let sent = 0,
         failed = 0
     for (const b of Array.from(
-        find(F + 'ForumBookmark', { remindedAt: null })
-            .condition('remindAt', 'less-equals', now())
-            .orderBy('remindAt')
+        find(F + 'ForumBookmark', { remindedDate: null })
+            .condition('remindDate', 'less-equals', now())
+            .orderBy('remindDate')
             .limit(200)
             .list(),
     ))
@@ -4569,14 +4679,14 @@ function remindBookmarks() {
                 .requireNewTransaction(true)
                 .throwOnError(true)
                 .name('mantle.forum.ForumServices.remind#Bookmark')
-                .parameters({ bookmarkId: b.bookmarkId })
+                .parameters({ bookmarkId: b.forumBookmarkId })
                 .call()
             sent++
         } catch (e) {
             failed++
             ec.logger.error(
                 'Bookmark reminder ' +
-                    b.bookmarkId +
+                    b.forumBookmarkId +
                     ' failed: ' +
                     String(e?.message || e).split('\n')[0],
             )
@@ -4584,29 +4694,29 @@ function remindBookmarks() {
     return { sent, failed }
 }
 function remindBookmark(bookmarkId) {
-    const b = one(F + 'ForumBookmark', { bookmarkId }, true)
-    if (!b || b.remindedAt || !b.remindAt) return { sent: false }
-    update(b, { remindedAt: now() })
+    const b = one(F + 'ForumBookmark', { forumBookmarkId: bookmarkId }, true)
+    if (!b || b.remindedDate || !b.remindDate) return { sent: false }
+    update(b, { remindedDate: now() })
     // The reminder notice resolves its post again when listed, so a lost permission hides it.
     const outboxId = id()
     create(F + 'ForumOutbox', {
-        outboxId,
+        forumOutboxId: outboxId,
         siteId: b.siteId,
         communicationEventId: b.communicationEventId,
-        eventType: 'reminder',
-        state: 'complete',
-        createdAt: now(),
+        eventTypeCode: 'reminder',
+        statusId: 'FobComplete',
+        createdDate: now(),
     })
     create(F + 'ForumDelivery', {
-        deliveryId: id(),
+        forumDeliveryId: id(),
         revision: 1,
-        outboxId,
+        forumOutboxId: outboxId,
         siteId: b.siteId,
         partyId: b.partyId,
-        channel: 'in-app',
-        state: 'sent',
+        channelCode: 'in-app',
+        statusId: 'FdlSent',
         attempts: 1,
-        dueAt: now(),
+        dueDate: now(),
     })
     return { sent: true }
 }
@@ -4618,7 +4728,7 @@ function historyAccess(p) {
         event = one(E + 'CommunicationEvent', {
             communicationEventId: p.postId,
         })
-    if (!postVisible(st, event, a) || st.visibility === 'deleted') missing()
+    if (!postVisible(st, event, a) || st.statusId === 'FpsDeleted') missing()
     const all = a.canModerate || event.fromPartyId === me()
     const permitted = (r) => all || r.publicHistoryAllowed === 'Y'
     return { st, event, a, permitted }
@@ -4645,7 +4755,7 @@ methods.getPostHistory = (p) => {
                 partyId: r.editorPartyId,
             })
             return {
-                ...pick(r, 'revision editedAt reason'),
+                ...pick(r, 'revision editedDate reason'),
                 editor: pick(editor, 'handle displayName'),
                 current: Number(r.revision) === Number(st.revision),
             }
@@ -4752,7 +4862,7 @@ methods.releaseHeldMessage = (p) => {
     )
     if (!st) missing()
     const t = one(F + 'ForumTopic', { rootCommEventId: st.rootCommEventId }, true)
-    if (!t || t.siteId !== p.siteId || t.kind !== 'private') missing()
+    if (!t || t.siteId !== p.siteId || t.kindCode !== 'private') missing()
     const a = conversationAccess(t)
     if (!a.canRead) missing()
     revision(st, p.expectedRevision)
@@ -4762,7 +4872,7 @@ methods.releaseHeldMessage = (p) => {
     const event = one(E + 'CommunicationEvent', {
         communicationEventId: p.postId,
     })
-    update(st, { visibility: 'approved', approvedRevision: st.revision })
+    update(st, { statusId: 'FpsApproved', approvedRevision: st.revision })
     update(t, {
         visiblePostCount: Number(t.visiblePostCount || 0) + 1,
         lastActivity: now(),
@@ -4770,12 +4880,12 @@ methods.releaseHeldMessage = (p) => {
     })
     allocatePrivate(p.postId, t.rootCommEventId, event.fromPartyId)
     create(F + 'ForumOutbox', {
-        outboxId: id(),
+        forumOutboxId: id(),
         siteId: p.siteId,
         communicationEventId: p.postId,
-        eventType: 'post',
-        state: 'pending',
-        createdAt: now(),
+        eventTypeCode: 'post',
+        statusId: 'FobPending',
+        createdDate: now(),
     })
     return { visibility: 'approved', revision: Number(st.revision) }
 }
@@ -4792,8 +4902,8 @@ methods.deletePost = (p) => {
         event = one(E + 'CommunicationEvent', {
             communicationEventId: p.postId,
         })
-    if (!postVisible(st, event, a) || st.visibility === 'deleted') missing()
-    if (st.postKind === 'event') invalid('A state change is not deleted')
+    if (!postVisible(st, event, a) || st.statusId === 'FpsDeleted') missing()
+    if (st.postKindCode === 'event') invalid('A state change is not deleted')
     revision(st, p.expectedRevision)
     const author =
         event.fromPartyId === me() &&
@@ -4808,7 +4918,7 @@ methods.deletePost = (p) => {
             rootCommEventId: st.rootCommEventId,
             parentCommEventId: p.postId,
         })
-            .condition('visibility', 'in', ['approved', 'pending'])
+            .condition('statusId', 'in', ['FpsApproved', 'FpsPending'])
             .count() > 0
     )
         fail(
@@ -4836,7 +4946,7 @@ const editWindowMs = (siteId) => policy(siteId).editWindowHours * 3600000
 function recordReading(siteId, partyId, newlyRead, firstVisit) {
     const m = memberStateFor(siteId, partyId),
         day = core.dayKey(),
-        gap = m.lastReadAt ? millis(now()) - millis(m.lastReadAt) : 0
+        gap = m.lastReadDate ? millis(now()) - millis(m.lastReadDate) : 0
     update(m, {
         postsRead: Number(m.postsRead || 0) + Math.min(100, newlyRead),
         topicsEntered: Number(m.topicsEntered || 0) + (firstVisit ? 1 : 0),
@@ -4847,7 +4957,7 @@ function recordReading(siteId, partyId, newlyRead, firstVisit) {
                 : 0),
         visitDays: Number(m.visitDays || 0) + (m.lastVisitDay === day ? 0 : 1),
         lastVisitDay: day,
-        lastReadAt: now(),
+        lastReadDate: now(),
     })
 }
 /* Starting a conversation is a separate permission: site policy, minimum trust and current sanctions. */
@@ -4856,7 +4966,7 @@ function startAccess(siteId) {
         pol = policy(siteId)
     if (
         !active(m) ||
-        m.state !== 'active' ||
+        m.statusId !== 'PspActive' ||
         sanctioned(siteId, me(), null, 'suspend') ||
         sanctioned(siteId, me(), null, 'silence')
     )
@@ -4889,7 +4999,7 @@ function recipients(siteId, handles, exclude) {
         if (
             !v ||
             !active(m) ||
-            m.state !== 'active' ||
+            m.statusId !== 'PspActive' ||
             sanctioned(siteId, v.partyId, null, 'suspend') ||
             memberBlocks(siteId, v.partyId, me()) ||
             memberBlocks(siteId, me(), v.partyId)
@@ -4906,25 +5016,25 @@ function addParticipant(root, partyId, role) {
         true,
     )
     if (old) {
-        if (old.endedAt)
+        if (old.endedDate)
             update(old, {
-                endedAt: null,
-                role,
+                endedDate: null,
+                roleEnumId: idOf('participantRole', role),
                 addedByPartyId: me(),
-                addedAt: now(),
+                addedDate: now(),
             })
         return
     }
     create(F + 'ForumParticipant', {
         rootCommEventId: root,
         partyId,
-        role,
+        roleEnumId: idOf('participantRole', role),
         addedByPartyId: me(),
-        addedAt: now(),
+        addedDate: now(),
     })
 }
 const activeParticipants = (root) =>
-    rows(F + 'ForumParticipant', { rootCommEventId: root, endedAt: null }, 100)
+    rows(F + 'ForumParticipant', { rootCommEventId: root, endedDate: null }, 100)
 /* Internal participants keep per-message receipts in Comms; public participants use topic markers only. */
 function allocatePrivate(postId, root, author) {
     for (const v of activeParticipants(root)) {
@@ -4943,8 +5053,8 @@ function participantProjection(siteId, root) {
             one(S + 'PublicSiteProfile', { siteId, partyId: v.partyId }),
             'handle displayName',
         ),
-        role: v.role,
-        addedAt: v.addedAt,
+        role: wordOf('participantRole', v.roleEnumId),
+        addedDate: v.addedDate,
     }))
 }
 methods.createConversation = (p) =>
@@ -4965,7 +5075,7 @@ methods.findConversations = (p) => {
     const m = member(p.siteId)
     if (
         !active(m) ||
-        m.state !== 'active' ||
+        m.statusId !== 'PspActive' ||
         sanctioned(p.siteId, partyId, null, 'suspend')
     )
         return { conversationList: [], nextCursor: null }
@@ -4973,11 +5083,11 @@ methods.findConversations = (p) => {
     let q = find(F + 'ForumConversationMember', {
         siteId: p.siteId,
         partyId,
-        kind: 'private',
-        endedAt: null,
+        kindCode: 'private',
+        endedDate: null,
     })
     q = q.condition(
-        'archivedAt',
+        'archivedDate',
         view === 'inbox' ? 'equals' : 'not-equals',
         null,
     )
@@ -5005,7 +5115,7 @@ methods.findConversations = (p) => {
                     .slice(0, 10),
                 unreadCount: find(F + 'ForumPostSearch', {
                     rootCommEventId: v.rootCommEventId,
-                    visibility: 'approved',
+                    statusId: 'FpsApproved',
                 })
                     .condition(
                         'ordinal',
@@ -5025,7 +5135,7 @@ methods.updateParticipants = (p) => {
     requireUser()
     site(p.siteId)
     const { t, a } = topic(p.rootCommEventId, p.siteId, true)
-    if (t.kind !== 'private') missing()
+    if (t.kindCode !== 'private') missing()
     if (!a.isOwner)
         fail('Unauthorized', 'Only a conversation owner changes participants')
     revision(t, p.expectedRevision)
@@ -5060,14 +5170,18 @@ methods.updateParticipants = (p) => {
                   true,
               )
             : null
-        if (!row || row.endedAt) invalid('Not a current participant: ' + handle)
+        if (!row || row.endedDate) invalid('Not a current participant: ' + handle)
         return row
     }
     for (const handle of p.ownerHandles || [])
-        update(byHandle(handle), { role: 'owner' })
+        update(byHandle(handle), { roleEnumId: 'FptrOwner' })
     for (const handle of p.targetHandles || [])
-        update(byHandle(handle), { endedAt: now() })
-    if (!activeParticipants(t.rootCommEventId).some((v) => v.role === 'owner'))
+        update(byHandle(handle), { endedDate: now() })
+    if (
+        !activeParticipants(t.rootCommEventId).some(
+            (v) => v.roleEnumId === 'FptrOwner',
+        )
+    )
         fail('Conflict', 'A conversation keeps at least one owner')
     update(t, { revision: Number(t.revision) + 1 })
     bump(p.siteId)
@@ -5081,25 +5195,25 @@ methods.setConversationState = (p) => {
     requireUser()
     site(p.siteId)
     const { t } = topic(p.rootCommEventId, p.siteId, true)
-    if (t.kind !== 'private') missing()
+    if (t.kindCode !== 'private') missing()
     const row = one(
         F + 'ForumParticipant',
         { rootCommEventId: t.rootCommEventId, partyId: me() },
         true,
     )
     if (p.action === 'archive' || p.action === 'unarchive')
-        update(row, { archivedAt: p.action === 'archive' ? now() : null })
+        update(row, { archivedDate: p.action === 'archive' ? now() : null })
     else if (p.action === 'leave') {
         const others = activeParticipants(t.rootCommEventId).filter(
             (v) => v.partyId !== me(),
         )
         if (
-            row.role === 'owner' &&
+            row.roleEnumId === 'FptrOwner' &&
             others.length &&
-            !others.some((v) => v.role === 'owner')
+            !others.some((v) => v.roleEnumId === 'FptrOwner')
         )
             fail('Conflict', 'Make another participant an owner before leaving')
-        update(row, { endedAt: now() })
+        update(row, { endedDate: now() })
         bump(p.siteId)
     } else invalid('Invalid conversation action')
     return { state: p.action }
@@ -5108,7 +5222,7 @@ methods.setConversationState = (p) => {
 methods.setMemberPreference = (p) => {
     site(p.siteId)
     const partyId = requireUser()
-    if (!active(member(p.siteId)) || member(p.siteId).state !== 'active')
+    if (!active(member(p.siteId)) || member(p.siteId).statusId !== 'PspActive')
         fail('Unauthorized', 'Active membership is required')
     const v = one(S + 'PublicSiteProfile', {
         siteId: p.siteId,
@@ -5117,7 +5231,7 @@ methods.setMemberPreference = (p) => {
     if (!v || v.partyId === partyId) missing()
     if (!['mute', 'block', 'none'].includes(p.preference))
         invalid('Preference must be mute, block or none')
-    if (p.expiresAt != null && !(millis(p.expiresAt) > millis(now())))
+    if (p.expireDate != null && !(millis(p.expireDate) > millis(now())))
         invalid('An expiry is in the future')
     const key = { siteId: p.siteId, partyId, targetPartyId: v.partyId },
         old = one(F + 'ForumMemberPreference', key, true)
@@ -5125,15 +5239,15 @@ methods.setMemberPreference = (p) => {
         if (old) old.delete()
     } else if (old)
         update(old, {
-            preference: p.preference,
-            expiresAt: p.expiresAt ?? null,
+            preferenceEnumId: idOf('memberPreference', p.preference),
+            expireDate: p.expireDate ?? null,
             revision: Number(old.revision || 0) + 1,
         })
     else
         create(F + 'ForumMemberPreference', {
             ...key,
-            preference: p.preference,
-            expiresAt: p.expiresAt ?? null,
+            preferenceEnumId: idOf('memberPreference', p.preference),
+            expireDate: p.expireDate ?? null,
             revision: 1,
         })
     return { preference: p.preference }
@@ -5149,8 +5263,8 @@ const memberMutes = (siteId, partyId, targetPartyId) => {
             : null
     return (
         !!v &&
-        ['mute', 'block'].includes(v.preference) &&
-        (!v.expiresAt || millis(v.expiresAt) > millis(now()))
+        ['FmpMute', 'FmpBlock'].includes(v.preferenceEnumId) &&
+        (!v.expireDate || millis(v.expireDate) > millis(now()))
     )
 }
 const routeAddress = core.routeAddress
@@ -5175,15 +5289,15 @@ methods.storeRoute = (p) =>
             if (!c || c.siteId !== p.siteId) missing()
         }
         let r = p.routeId
-            ? one(F + 'ForumMailRoute', { routeId: p.routeId }, true)
+            ? one(F + 'ForumMailRoute', { forumMailRouteId: p.routeId }, true)
             : null
         if (p.routeId && (!r || r.siteId !== p.siteId)) missing()
         // a report address is its app's to change (Smithy's storeIssueMailRoute)
-        if (r && r.targetType && r.targetType !== 'category')
+        if (r && r.targetTypeCode && r.targetTypeCode !== 'category')
             invalid('This address is a report address; change it where it was made')
         if (r) revision(r, p.expectedRevision)
         const clash = one(F + 'ForumMailRoute', { address })
-        if (clash && clash.routeId !== r?.routeId)
+        if (clash && clash.forumMailRouteId !== r?.forumMailRouteId)
             fail('Conflict', 'That address is already routed')
         const fields = {
             address,
@@ -5194,32 +5308,34 @@ methods.storeRoute = (p) =>
         r = r
             ? update(r, fields)
             : create(F + 'ForumMailRoute', {
-                  routeId: id(),
+                  forumMailRouteId: id(),
                   siteId: p.siteId,
-                  createdAt: now(),
+                  createdDate: now(),
                   ...fields,
               })
         audit(
             p.siteId,
             fields.contactListId,
             'route',
-            r.routeId,
+            r.forumMailRouteId,
             'store',
             address,
             fields.revision - 1,
             fields.revision,
         )
-        return { routeId: r.routeId, revision: fields.revision }
+        return { routeId: r.forumMailRouteId, revision: fields.revision }
     })
 methods.findRoutes = (p) => {
     site(p.siteId, true)
     return {
         routeList: rows(F + 'ForumMailRoute', { siteId: p.siteId }, 200).map(
-            (r) =>
-                pick(
+            (r) => ({
+                ...pick(
                     r,
-                    'routeId address contactListId enabled revision targetType targetId',
+                    'routeId=forumMailRouteId address contactListId enabled revision targetId',
                 ),
+                targetType: r.targetTypeCode ?? null,
+            }),
         ),
     }
 }
@@ -5229,7 +5345,7 @@ methods.findInboundReceipts = (p) => {
     const pg = page(p, 'inbound:' + p.siteId)
     const list = Array.from(
         find(F + 'ForumInboundReceipt', { siteId: p.siteId })
-            .orderBy('-createdAt,receiptId')
+            .orderBy('-createdDate,receiptId')
             .offset(pg.offset)
             .limit(pg.limit + 1)
             .list(),
@@ -5238,8 +5354,9 @@ methods.findInboundReceipts = (p) => {
         receiptList: list.slice(0, pg.limit).map((r) => ({
             ...pick(
                 r,
-                'receiptId routeId result reason postId attempts createdAt revision',
+                'receiptId routeId=forumMailRouteId reason postId attempts createdDate revision',
             ),
+            result: r.resultCode ?? null,
             sender: String(r.senderAddress || '').replace(
                 /^(.).*(@.*)$/,
                 '$1…$2',
@@ -5252,7 +5369,7 @@ methods.findInboundReceipts = (p) => {
 /* A bounded test: one notice to the actor's own verified address, replying to the route. */
 methods.testRoute = (p) => {
     site(p.siteId, true)
-    const r = one(F + 'ForumMailRoute', { routeId: p.routeId })
+    const r = one(F + 'ForumMailRoute', { forumMailRouteId: p.routeId })
     if (!r || r.siteId !== p.siteId) missing()
     const settings = core.mailSettings(p.siteId),
         ua = ec.user.userAccount
@@ -5291,7 +5408,7 @@ function replyAddress(
     const first = (fields) =>
         Array.from(
             find(F + 'ForumMailRoute', { siteId, enabled: 'Y', ...fields })
-                .orderBy('createdAt,routeId')
+                .orderBy('createdDate,forumMailRouteId')
                 .limit(1)
                 .list(),
         )[0]
@@ -5303,11 +5420,11 @@ function replyAddress(
     create(F + 'ForumReplyToken', {
         tokenHash: hash(token),
         siteId,
-        routeId: route.routeId,
+        forumMailRouteId: route.forumMailRouteId,
         rootCommEventId,
         communicationEventId,
         partyId,
-        expiresAt: millis(now()) + 90 * 86400000,
+        expireDate: millis(now()) + 90 * 86400000,
     })
     const [local, domain] = route.address.split('@')
     return local + '+' + token + '@' + domain
@@ -5526,7 +5643,7 @@ function processInbound(ctx) {
               : null
     const spam = !!mailVerdict?.spam
     const old = one(F + 'ForumInboundReceipt', { receiptId }, true)
-    if (old && !['failed'].includes(old.result)) {
+    if (old && !['failed'].includes(old.resultCode)) {
         if (old.fingerprint !== fingerprint)
             ec.logger.warn(
                 'Forum inbound ' +
@@ -5538,12 +5655,12 @@ function processInbound(ctx) {
     const record = (result, reason, postId) => {
         const values = {
             siteId,
-            routeId: route.routeId,
+            forumMailRouteId: route.forumMailRouteId,
             messageId: String(messageId).slice(0, 250),
             senderAddress: sender.slice(0, 250),
             fingerprint,
             emailMessageId: ctx.emailMessageId || null,
-            result,
+            resultCode: result,
             reason: reason || null,
             postId: postId || null,
             attempts: Number(old?.attempts || 0) + 1,
@@ -5553,7 +5670,7 @@ function processInbound(ctx) {
         else
             create(F + 'ForumInboundReceipt', {
                 receiptId,
-                createdAt: now(),
+                createdDate: now(),
                 revision: 1,
                 ...values,
             })
@@ -5593,7 +5710,8 @@ function processInbound(ctx) {
     if (problem) return record('held', problem)
     // A report address (a security address) files through its app whatever the message names: a reply address's tag
     // and the threads it answers are not read, so a report never becomes a reply in a public conversation.
-    const reportRoute = !!route.targetType && route.targetType !== 'category'
+    const reportRoute =
+        !!route.targetTypeCode && route.targetTypeCode !== 'category'
     if (reportRoute) tag = null
     // The sender must be a verified account address, and the trusted gateway must have authenticated the domain.
     const account = Array.from(
@@ -5642,8 +5760,8 @@ function processInbound(ctx) {
         if (
             !t ||
             t.siteId !== siteId ||
-            t.revokedAt ||
-            millis(t.expiresAt) <= millis(now())
+            t.revokedDate ||
+            millis(t.expireDate) <= millis(now())
         )
             return record('rejected', 'The reply address has expired')
         if (t.partyId !== ua.partyId)
@@ -5672,7 +5790,7 @@ function processInbound(ctx) {
                     .list(),
             )[0]
             const box = d?.recordId
-                ? one(F + 'ForumOutbox', { outboxId: d.recordId })
+                ? one(F + 'ForumOutbox', { forumOutboxId: d.recordId })
                 : null
             const st = box
                 ? one(F + 'ForumPostState', {
@@ -5688,7 +5806,7 @@ function processInbound(ctx) {
         if (
             !root &&
             !route.contactListId &&
-            (!route.targetType || route.targetType === 'category')
+            (!route.targetTypeCode || route.targetTypeCode === 'category')
         )
             return record(
                 'rejected',
@@ -5713,7 +5831,7 @@ function processInbound(ctx) {
                 .throwOnError(true)
                 .name(serviceName)
                 .parameters({
-                    routeId: route.routeId,
+                    routeId: route.forumMailRouteId,
                     username: ua.username,
                     title,
                     body: textHtml(body),
@@ -5758,8 +5876,10 @@ function processInbound(ctx) {
     // now), never as a comment its other readers see.
     const ownersOnly =
         !!answered &&
-        one(F + 'ForumPostState', { communicationEventId: answered })
-            ?.visibility === 'staff'
+        isStaffPost(
+            one(F + 'ForumPostState', { communicationEventId: answered }),
+            one(E + 'CommunicationEvent', { communicationEventId: answered }),
+        )
     const files = parts.filter((b) => b.filename && b.contentBytes).slice(0, 10)
     try {
         // Its own transaction: a refusal rolls back every write of the attempt, and this receipt still records it.
@@ -5918,15 +6038,15 @@ function bounce(siteId, parts) {
                 .list(),
         )[0]
         if (!d) continue
-        if (!permanent) return 'Temporary delivery report for ' + d.deliveryId
+        if (!permanent) return 'Temporary delivery report for ' + d.messageDeliveryId
         if (
             !one('mantle.party.MessageDeliveryReceipt', {
-                deliveryId: d.deliveryId,
+                messageDeliveryId: d.messageDeliveryId,
                 receiptEnumId: 'MdrHardBounce',
             })
         ) {
             create('mantle.party.MessageDeliveryReceipt', {
-                deliveryId: d.deliveryId,
+                messageDeliveryId: d.messageDeliveryId,
                 receiptEnumId: 'MdrHardBounce',
                 receiptDate: now(),
                 detail: 'Hard bounce reported to the forum',
@@ -5936,7 +6056,7 @@ function bounce(siteId, parts) {
                 !d.receiptEnumId ||
                 ['MdrDelivered', 'MdrSoftBounce'].includes(d.receiptEnumId)
             )
-                update(one(D, { deliveryId: d.deliveryId }, true), {
+                update(one(D, { messageDeliveryId: d.messageDeliveryId }, true), {
                     receiptEnumId: 'MdrHardBounce',
                     receiptDate: now(),
                 })
@@ -5954,7 +6074,7 @@ function bounce(siteId, parts) {
         if (reported < BOUNCES_TO_SUPPRESS)
             return (
                 'Hard bounce for delivery ' +
-                d.deliveryId +
+                d.messageDeliveryId +
                 ' (' +
                 reported +
                 ' of ' +
@@ -5980,13 +6100,13 @@ function bounce(siteId, parts) {
                 .addFromIntake({
                     destination: address,
                     reasonEnumId: 'MsrHardBounce',
-                    sourceRef: 'forum delivery ' + d.deliveryId,
+                    sourceRef: 'forum delivery ' + d.messageDeliveryId,
                     evidenceText:
                         'Forum delivery reports: ' +
                         BOUNCES_TO_SUPPRESS +
                         " hard bounces of the member's mail",
                 })
-        return 'Hard bounce for delivery ' + d.deliveryId
+        return 'Hard bounce for delivery ' + d.messageDeliveryId
     }
     return null
 }
@@ -5995,7 +6115,7 @@ methods.retryInbound = (p) => {
     site(p.siteId, true)
     const r = one(F + 'ForumInboundReceipt', { receiptId: p.receiptId })
     if (!r || r.siteId !== p.siteId) missing()
-    if (r.result !== 'failed')
+    if (r.resultCode !== 'failed')
         fail('Conflict', 'Only a failed message is retried')
     const email = one('moqui.basic.email.EmailMessage', {
         emailMessageId: r.emailMessageId,
@@ -6190,7 +6310,7 @@ function execute(operation, p) {
                 invalid('Invalid Boolean field: ' + key)
         } else if (listFields.has(key)) continue
         else if (
-            ['expiresAt', 'fromDate', 'thruDate', 'remindAt', 'dueAt'].includes(
+            ['expireDate', 'fromDate', 'thruDate', 'remindDate', 'dueDate'].includes(
                 key,
             )
         ) {

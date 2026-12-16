@@ -98,7 +98,7 @@ function controlAccounts(run) {
 // reversals or reversed.
 function openItemNet(run) {
     const invoiceIds = Array.from(
-        find(INVOICE, {openingSetupRunId: run.setupRunId}).selectField("invoiceId").orderBy("invoiceId").list()
+        find(INVOICE, {openingSetupRunId: run.accountingSetupRunId}).selectField("invoiceId").orderBy("invoiceId").list()
     ).map(row => row.invoiceId)
     const net = {}
     if (!invoiceIds.length) return net
@@ -122,7 +122,10 @@ function openItemNet(run) {
 // The opening trial balance against the open items: the lines, their totals, each control account's tie-out, and the
 // entries activation posts (a control account's balance goes to the migration account, which then nets to zero).
 function tieOut(run) {
-    const lines = Array.from(find(BALANCE, {setupRunId: run.setupRunId}).orderBy("glAccountId").list()).map(map)
+    // a line answers its run as setupRunId
+    const lines = Array.from(find(BALANCE, {accountingSetupRunId: run.accountingSetupRunId}).orderBy("glAccountId").list()).map(
+        row => Object.assign(map(row), {setupRunId: row.accountingSetupRunId})
+    )
     const controls = controlAccounts(run),
         items = openItemNet(run)
     let debitTotal = zero(),
@@ -206,7 +209,9 @@ function preview(p) {
     const shown = display(run)
     delete shown.lastImportJson
     delete shown.lastCheckJson
+    // the answer keeps setupRunId
     out.setupRun = Object.assign(shown, {
+        setupRunId: run.accountingSetupRunId,
         statusDescription: status?.description || run.statusId,
         migrationAccountName: names[run.migrationGlAccountId] || run.migrationGlAccountId,
         sourceName: run.sourcePartyId ? entityLib.partyNames([run.sourcePartyId])[run.sourcePartyId] || run.sourcePartyId : "",
@@ -227,7 +232,7 @@ function preview(p) {
     out.ties = tie.ties
     out.migrationNet = tie.migrationNet
     // the open items: a page, and each side's count and total
-    const query = () => find(INVOICE, {openingSetupRunId: run.setupRunId})
+    const query = () => find(INVOICE, {openingSetupRunId: run.accountingSetupRunId})
     const paged = entityLib.page(query().orderBy("dueDate,invoiceId"), p, "openItemRows", query().count())
     const parties = entityLib.partyNames(paged.rows.flatMap(row => [row.fromPartyId, row.toPartyId]))
     Object.assign(out, policy.pick(paged, Object.keys(paged).filter(key => key.startsWith("openItemRows"))))
@@ -538,7 +543,7 @@ function readiness(p) {
             () => {
                 // entries posted other than the open items' and the opening entry: the opening balances add to them
                 const opening = run
-                    ? Array.from(find(INVOICE, {openingSetupRunId: run.setupRunId}).selectField("invoiceId").list()).map(
+                    ? Array.from(find(INVOICE, {openingSetupRunId: run.accountingSetupRunId}).selectField("invoiceId").list()).map(
                           row => row.invoiceId
                       )
                     : []
@@ -701,7 +706,7 @@ function importItems(p) {
     if (run) {
         const failedRows = rowResults.filter(row => row.result === "failed")
         call("update#" + RUN, {
-            setupRunId: run.setupRunId,
+            accountingSetupRunId: run.accountingSetupRunId,
             [p.verifyOnly === true ? "lastCheckJson" : "lastImportJson"]: JSON.stringify(
                 Object.assign(policy.pick(result, ["createdCount", "existingCount", "validCount", "failedCount"]), {
                     verifyOnly: p.verifyOnly === true,
@@ -717,7 +722,7 @@ function importItems(p) {
 // The opening entry activation posts, after the run's tie-out: refused when the lines do not balance or the open items do
 // not tie, so the migration account nets to zero.
 function activationEntries(p) {
-    const run = one(RUN, {setupRunId: p.setupRunId})
+    const run = one(RUN, {accountingSetupRunId: p.setupRunId})
     const tie = tieOut(run)
     if (!tie.balanced) denied("OPENING_UNBALANCED", "The opening balances' debits and credits differ")
     if (!tie.ties || !tie.migrationNet.isZero())
@@ -745,7 +750,7 @@ function openItemImportRuns(p) {
             const started = Date.parse(String(last.importedDate || ""))
             const failed = Number(last.failedCount) || 0
             runList.push({
-                runId: run.setupRunId,
+                runId: run.accountingSetupRunId,
                 fileLabel: "Opening open items",
                 scopeKey: organizationPartyId,
                 scopeTitle: one("mantle.party.Organization", {partyId: organizationPartyId})?.organizationName || organizationPartyId,

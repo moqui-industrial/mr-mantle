@@ -855,7 +855,7 @@ function createQuoteFromRequest(p) {
 function mailboxAnswers(account) {
     if (!account || account.statusId === "EasRemoved") return false
     const intakeRule = rows("moqui.basic.email.EmailRule", {emailAccountId: account.emailAccountId}).some(rule => {
-        if (rule.enabled === "N") return false
+        if (rule.disabled === "Y") return false
         // its actions are its EmailRuleAction rows
         return (
             rows("moqui.basic.email.EmailRuleAction", {emailRuleId: rule.emailRuleId, actionCode: "createQuoteRequest"}).length >

@@ -15,7 +15,7 @@ along with this software (see the LICENSE.md file). If not, see
 <entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
 <!-- People's kinds of approval over the one approval model (mantle.approval, entity/approval/ApprovalEntities.xml;
-    plans/Data-Model-Review.md M5; IronStone People design §12 ApprovalPolicies, §13 Approvals, PE-15): each kind an Enumeration
+    plans/archive/Data-Model-Review.md M5; IronStone People design §12 ApprovalPolicies, §13 Approvals, PE-15): each kind an Enumeration
     of type ApprovalKind and an ApprovalKind row naming its record's entity, People's hook
     (mantle.humanres.PeopleApprovalServices.answer#ApprovalKind, PeopleApprovalKinds.js), its notice topic, the permission its
     deciders hold and its step when no rule is in effect (the manager, or the head of the department for a request about no one;
@@ -143,7 +143,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="isProtected" type="text-indicator" default="'N'"/>
         <field name="assigneePartyId" type="id"><description>A template step's: the person a role People does not name is
             assigned to</description></field>
-        <field name="operationId" type="id"><description>A task's: the Admin lifecycle operation (UserLifecycleOperation) of
+        <field name="userLifecycleOperationId" type="id"><description>A task's: the Admin lifecycle operation (UserLifecycleOperation) of
             its IT access request</description></field>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" title="ChecklistSourceLink" related="moqui.basic.Enumeration" short-alias="sourceLink">
@@ -153,7 +153,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" title="Assignee" related="mantle.party.Party" short-alias="assignee">
             <key-map field-name="assigneePartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" related="mantle.party.UserLifecycleOperation" short-alias="operation"/>
-        <index name="CHKL_STEP_OP"><index-field name="operationId"/></index>
+        <index name="CHKL_STEP_OP"><index-field name="userLifecycleOperationId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Checklist Source Link" enumTypeId="ChecklistSourceLink"/>
             <moqui.basic.Enumeration enumId="ClsItAccess" description="IT access" sequenceNum="1" enumTypeId="ChecklistSourceLink"/>
@@ -239,7 +239,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="reservedRouteEnumId" related="enumId"/></relationship>
         <index name="EXP_CLAIM_PARTY"><index-field name="partyId"/><index-field name="statusEnumId"/></index>
         <index name="EXP_CLAIM_ORG"><index-field name="organizationPartyId"/><index-field name="statusEnumId"/></index>
-        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/Data-Model-Review.md, fault T1) -->
+        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/archive/Data-Model-Review.md, fault T1) -->
         <index name="EXP_CLAIM_OPKEY_UQ" unique="true"><index-field name="operationKey"/><index-field name="createdByUserId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Expense Claim Status" enumTypeId="ExpenseClaimStatus"/>
@@ -320,8 +320,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="purpose" type="text-medium"/>
         <field name="currencyUomId" type="id"/>
         <field name="amount" type="currency-amount" enable-audit-log="update"/>
-        <field name="requiredDate" type="date"/>
-        <field name="expectedSettlementDate" type="date"/>
+        <field name="requiredDay" type="date"/>
+        <field name="expectedSettlementDay" type="date"/>
         <field name="statusEnumId" type="id" enable-audit-log="true"><description>EmployeeAdvanceStatus</description></field>
         <field name="invoiceId" type="id"><description>Its bill: from the employee to the employer, made when it is approved</description></field>
         <field name="decisionReason" type="text-medium"/>
@@ -335,7 +335,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="EMP_ADV_PARTY"><index-field name="partyId"/><index-field name="statusEnumId"/></index>
         <index name="EMP_ADV_ORG"><index-field name="organizationPartyId"/><index-field name="statusEnumId"/></index>
         <index name="EMP_ADV_INVOICE"><index-field name="invoiceId"/></index>
-        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/Data-Model-Review.md, fault T6) -->
+        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/archive/Data-Model-Review.md, fault T6) -->
         <index name="EMP_ADV_OPKEY_UQ" unique="true"><index-field name="operationKey"/><index-field name="requestedByUserId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Employee Advance Status" enumTypeId="EmployeeAdvanceStatus"/>

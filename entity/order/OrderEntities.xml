@@ -105,7 +105,6 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="processingStatusId"/></relationship>
         <relationship type="one" title="Currency" related="moqui.basic.Uom" short-alias="currencyUom">
             <key-map field-name="currencyUomId"/></relationship>
-        <relationship type="one" related="mantle.account.billing.BillingAccount" short-alias="billingAccount"/>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="productStore"/>
         <relationship type="one" title="SalesChannel" related="moqui.basic.Enumeration" short-alias="salesChannel">
             <key-map field-name="salesChannelEnumId"/></relationship>
@@ -288,12 +287,14 @@ along with this software (see the LICENSE.md file). If not, see
         </master>
     </entity>
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group A): nothing writes or reads it. Keep the Java table in the source snapshot.
     <entity entity-name="OrderServiceJobRun" package="mantle.order" cache="never">
         <field name="orderId" type="id" is-pk="true"/>
         <field name="jobRunId" type="id" is-pk="true"/>
         <relationship type="one" related="mantle.order.OrderHeader" short-alias="orderHeader"/>
         <relationship type="one" related="moqui.service.job.ServiceJobRun" short-alias="systemMessage"/>
     </entity>
+    -->
 
     <entity entity-name="OrderSystemMessage" package="mantle.order" cache="never">
         <field name="orderId" type="id" is-pk="true"/>
@@ -344,8 +345,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="externalItemSeqId" type="id"/>
         <field name="fromAssetId" type="id"><description>Order for a particular Asset, not just any associated with the Product.</description></field>
         <field name="productPriceId" type="id" enable-audit-log="true"/>
-        <field name="priceListId" type="id" enable-audit-log="true"/>
-        <field name="priceRuleId" type="id" enable-audit-log="true"/>
+        <field name="productPriceListId" type="id" enable-audit-log="true"/>
+        <field name="productPriceRuleId" type="id" enable-audit-log="true"/>
         <field name="productCategoryId" type="id"/>
         <field name="isPromo" type="text-indicator"/>
         <field name="promoQuantity" type="number-decimal"><description>For promo items. The quantity of the parent order item
@@ -385,7 +386,6 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
         <!-- <relationship type="one" related="mantle.product.config.ProductConfigSaved"/> -->
         <relationship type="one" related="mantle.product.feature.ProductFeature" short-alias="feature"/>
-        <relationship type="one" related="mantle.product.ProductParameterSet" short-alias="productParameterSet"/>
         <relationship type="one" title="Quantity" related="moqui.basic.Uom" short-alias="quantityUom">
             <key-map field-name="quantityUomId"/></relationship>
 
@@ -699,7 +699,7 @@ along with this software (see the LICENSE.md file). If not, see
       last shopper activity and the expiry it extends, and retirement (revokedDate with its reason, and the cart a merge
       moved it into). merge#Parties moves customerPartyId and guestPartyId with the party; nothing moves a cart on an email
       address.</description>
-    <field name="cartAccessId" type="id" is-pk="true"/>
+    <field name="storeCartAccessId" type="id" is-pk="true"/>
     <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
     <field name="orderId" type="id" create-only="true"/>
     <field name="siteId" type="id"/>
@@ -721,7 +721,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="rotatedDate" type="date-time"/>
     <field name="revokedDate" type="date-time"/>
     <field name="revokeReasonEnumId" type="id"/>
-    <field name="mergedToCartAccessId" type="id"/>
+    <field name="mergedToStoreCartAccessId" type="id"/>
     <field name="createdDate" type="date-time"/>
     <relationship type="one" title="Organization" related="mantle.party.Party">
         <key-map field-name="organizationPartyId" related="partyId"/></relationship>
@@ -737,7 +737,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="StoreCartRevokeReason" related="moqui.basic.Enumeration">
       <key-map field-name="revokeReasonEnumId" related="enumId"/>
     </relationship>
-    <index name="ST_CART_ACCESS_ORG"><index-field name="organizationPartyId"/><index-field name="cartAccessId"/></index>
+    <index name="ST_CART_ACCESS_ORG"><index-field name="organizationPartyId"/><index-field name="storeCartAccessId"/></index>
     <index name="STORE_CART_DIGEST" unique="true">
       <index-field name="capabilityDigest"/>
     </index>
@@ -774,9 +774,9 @@ along with this software (see the LICENSE.md file). If not, see
       attempt, the return reference's key digest (the narrow capability a provider's return and a refreshed frontend use),
       the placement's intent and outcome, and the guest's order capability. One unresolved submission per frozen
       revision.</description>
-    <field name="checkoutId" type="id" is-pk="true"/>
+    <field name="storeCheckoutId" type="id" is-pk="true"/>
     <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
-    <field name="cartAccessId" type="id" create-only="true"/>
+    <field name="storeCartAccessId" type="id" create-only="true"/>
     <field name="orderId" type="id" create-only="true"/>
     <field name="siteId" type="id"/>
     <field name="appMountId" type="id"/>
@@ -786,7 +786,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="customerPartyId" type="id"><description>The order part's customer: the signed-in account's party, else
       the cart's guest party.</description></field>
     <field name="accountCheckout" type="text-indicator"><description>Y when a signed-in account began it.</description></field>
-    <field name="policyJson" type="text-long"><description>The store's checkout policy (StoreCheckout.js checkoutPolicy)
+    <field name="policyJson" type="text-very-long"><description>The store's checkout policy (StoreCheckout.js checkoutPolicy)
       when the checkout began.</description></field>
     <field name="contactEmail" type="text-medium"/>
     <field name="contactName" type="text-medium"/>
@@ -809,7 +809,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="termsVersion" type="id"/>
     <field name="termsAcceptedDate" type="date-time"/>
     <field name="frozenRevision" type="number-integer"/>
-    <field name="snapshotJson" type="text-long"><description>What is charged, frozen under the order's lock before any
+    <field name="snapshotJson" type="text-very-long"><description>What is charged, frozen under the order's lock before any
       provider call: lines, adjustments, delivery, tax and total.</description></field>
     <field name="snapshotHash" type="text-medium"/>
     <field name="frozenDate" type="date-time"/>
@@ -822,7 +822,7 @@ along with this software (see the LICENSE.md file). If not, see
       called; recovery reads the order's status.</description></field>
     <field name="placementTries" type="number-integer"/>
     <field name="placedDate" type="date-time"/>
-    <field name="reviewJson" type="text-long"><description>What changed at the last freeze (a price, a quote, the tax,
+    <field name="reviewJson" type="text-very-long"><description>What changed at the last freeze (a price, a quote, the tax,
       an item no longer offered, a promotion past its limit, the terms), which the shopper reviews before submitting
       again.</description></field>
     <field name="failureCode" type="id"/>
@@ -842,9 +842,9 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="StoreCheckout" related="moqui.basic.StatusItem">
       <key-map field-name="statusId"/>
     </relationship>
-    <index name="ST_CHECKOUT_ORG"><index-field name="organizationPartyId"/><index-field name="checkoutId"/></index>
+    <index name="ST_CHECKOUT_ORG"><index-field name="organizationPartyId"/><index-field name="storeCheckoutId"/></index>
     <index name="STORE_CHECKOUT_CART">
-      <index-field name="cartAccessId"/>
+      <index-field name="storeCartAccessId"/>
       <index-field name="statusId"/>
     </index>
     <index name="STORE_CHECKOUT_ORDER">
@@ -905,14 +905,14 @@ along with this software (see the LICENSE.md file). If not, see
             quote response's private draft (state draft) and the receipt of what was submitted (state submitted), an
             acknowledgement's or a drop-ship delivery report's receipt. A repeat of the operation, or a second submission
             of the same revision, answers its receipt.</description>
-        <field name="responseId" type="id" is-pk="true"/>
+        <field name="supplierPortalResponseId" type="id" is-pk="true"/>
         <field name="orderId" type="id"/>
         <field name="responseKind" type="id"><description>QuoteResponse, OrderAcknowledgement or DeliveryReport</description></field>
         <field name="recordRevision" type="number-integer"><description>The quote's RFQ revision (its time in
             milliseconds), or the purchase order's orderRevision, the response answers</description></field>
         <field name="state" type="id"><description>draft or submitted</description></field>
         <field name="operationId" type="id"/>
-        <field name="capabilityId" type="id"/>
+        <field name="externalAccessCapabilityId" type="id"/>
         <field name="contactPartyId" type="id"><description>The signed-in contact's party, for a response with no
             token</description></field>
         <field name="supplierPartyId" type="id"/>

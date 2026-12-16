@@ -1,5 +1,6 @@
 // Dated Manufacturing BOMs. A released line is immutable except for its end; replacements retain lineage.
 const policy = () => ec.resource.script("component://mr-mantle/service/mantle/product/MethodPolicy.js")
+const entityLib = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const B = "mantle.product.bom.ProductBom",
     L = "mantle.product.bom.ProductBomItem",
     D = "mantle.work.method.MethodReleaseDecision",
@@ -37,7 +38,7 @@ const headerFields = [
         "allocationShare"
     ]
 // Who wrote a BOM's draft (its header and lines): an ApprovalContributor of the BOM, who does not release what they wrote since
-// its last release (WakBomRelease; plans/Data-Model-Review.md M5).
+// its last release (WakBomRelease; plans/archive/Data-Model-Review.md M5).
 const author = id =>
     ec.resource.script("component://mr-mantle/service/mantle/work/WorkApprovals.js").contribute("mantle.product.bom.ProductBom", id)
 function getBom(id, need = "read") {
@@ -68,19 +69,22 @@ function headerAt(bom, date) {
         release: map(release)
     }
 }
+// A line as the services answer it: bomItemId beside its key, productBomItemId (K3).
+const lineOf = r => Object.assign(map(r), {bomItemId: r.productBomItemId})
 function items(id, date) {
     return rows(L, {productBomId: id, state: "released"})
         .filter(r => active(r, date))
         .sort(
             (a, b) =>
-                Number(a.sequenceNum || 0) - Number(b.sequenceNum || 0) || String(a.bomItemId).localeCompare(String(b.bomItemId))
+                Number(a.sequenceNum || 0) - Number(b.sequenceNum || 0) ||
+                String(a.productBomItemId).localeCompare(String(b.productBomItemId))
         )
-        .map(map)
+        .map(lineOf)
 }
 function drafts(id) {
     return rows(L, {productBomId: id, state: "draft"})
-        .sort((a, b) => String(a.bomItemId).localeCompare(String(b.bomItemId)))
-        .map(map)
+        .sort((a, b) => String(a.productBomItemId).localeCompare(String(b.productBomItemId)))
+        .map(lineOf)
 }
 function revision(bom) {
     return policy().fingerprint({
@@ -215,13 +219,13 @@ function rootLine(row) {
     const seen = new Set()
     let current = row
     while (current?.replacesBomItemId) {
-        if (seen.has(current.bomItemId)) throw new Error("BOM replacement lineage contains a cycle")
-        seen.add(current.bomItemId)
-        const parent = one(L, {bomItemId: current.replacesBomItemId})
+        if (seen.has(current.productBomItemId)) throw new Error("BOM replacement lineage contains a cycle")
+        seen.add(current.productBomItemId)
+        const parent = one(L, {productBomItemId: current.replacesBomItemId})
         if (!parent || parent.productBomId !== row.productBomId) throw new Error("BOM replacement lineage is unavailable")
         current = parent
     }
-    return current.bomItemId
+    return current.productBomItemId
 }
 function validateLine(data, g, date = ec.user.nowTimestamp) {
     const product = policy().product(data.productId, g.scope)
@@ -264,7 +268,7 @@ function validateLine(data, g, date = ec.user.nowTimestamp) {
     }
 }
 function storeItem(p) {
-    const old = p.bomItemId ? one(L, {bomItemId: p.bomItemId}) : null,
+    const old = p.bomItemId ? one(L, {productBomItemId: p.bomItemId}) : null,
         productBomId = old?.productBomId || p.productBomId,
         g = getBom(productBomId, "edit"),
         why = policy().reason(p)
@@ -272,11 +276,11 @@ function storeItem(p) {
     g.bom = map(find(B, {productBomId}).forUpdate(true).one())
     checkRevision(g.bom, p.expectedRevision)
     let target = old?.state === "draft" ? old : null,
-        source = old?.state === "released" ? old : old?.replacesBomItemId ? one(L, {bomItemId: old.replacesBomItemId}) : null
+        source = old?.state === "released" ? old : old?.replacesBomItemId ? one(L, {productBomItemId: old.replacesBomItemId}) : null
     if (old && old.state !== "draft" && old.state !== "released") throw new Error("This proposal is no longer editable")
     if (source && source.thruDate) throw new Error("Stage the latest released line in this lineage")
     if (source && !target)
-        target = rows(L, {productBomId, state: "draft"}).find(r => r.replacesBomItemId === source.bomItemId) || null
+        target = rows(L, {productBomId, state: "draft"}).find(r => r.replacesBomItemId === source.productBomItemId) || null
     const data = Object.assign(
         {roleEnumId: "BmirConsume", quantity: 1, scrapFactor: 0, sequenceNum: 10, substitutionRuleEnumId: "BsrNone"},
         source ? pick(map(source), lineFields) : {},
@@ -285,12 +289,12 @@ function storeItem(p) {
     )
     if (!data.quantityUomId && data.productId) data.quantityUomId = policy().product(data.productId, g.scope).amountUomId
     validateLine(data, g)
-    const bomItemId = target?.bomItemId || "bmi-" + ec.user.randomString(24),
+    const bomItemId = target?.productBomItemId || "bmi-" + ec.user.randomString(24),
         remove = p.removeOnRelease === "Y" || p.removeOnRelease === true
     const save = Object.assign(data, {
-        bomItemId,
+        productBomItemId: bomItemId,
         productBomId,
-        replacesBomItemId: source?.bomItemId || null,
+        replacesBomItemId: source?.productBomItemId || null,
         state: remove && !source ? "withdrawn" : "draft",
         removeOnRelease: remove ? "Y" : "N",
         changeReason: why
@@ -311,9 +315,11 @@ function projected(bom, date) {
     }
     return result
 }
-function choose(productId, organizationPartyId, date, explicit) {
+// planningScope: the scope of a plan's own read (planningExplosion), which looks an explicit component BOM up itself, with its
+// organization and product checked, and never through getBom's method permissions
+function choose(productId, organizationPartyId, date, explicit, planningScope = null) {
     if (explicit) {
-        const g = getBom(explicit)
+        const g = planningScope ? planningBom(explicit, organizationPartyId, planningScope) : getBom(explicit)
         if (g.bom.organizationPartyId !== organizationPartyId || g.bom.productId !== productId)
             throw new Error("Component BOM does not match its product and organization")
         return headerAt(g.bom, date)
@@ -376,7 +382,7 @@ function validate(p) {
                 throw new Error("Consuming operation is not released in the selected routing at this date")
             if (row.allocationShare != null) allocated = allocated.add(row.allocationShare)
         } catch (e) {
-            add(row.bomItemId, e)
+            add(row.productBomItemId, e)
         }
     if (allocated.compare(1) > 0) add(g.bom.productBomId, "By-product allocation shares exceed one")
     // Test every known future boundary too: a scheduled component change must not introduce a cycle later.
@@ -455,19 +461,19 @@ function release(p) {
     policy().audit(["state", "fromDate", "thruDate", "changeReason"], why)
     for (const row of pending) {
         if (row.replacesBomItemId) {
-            const source = one(L, {bomItemId: row.replacesBomItemId})
+            const source = one(L, {productBomItemId: row.replacesBomItemId})
             if (!source || source.thruDate || ms(source.fromDate) >= ms(date))
                 throw new Error("Replacement source changed; review the latest released line")
-            call("update#" + L, {bomItemId: source.bomItemId, thruDate: iso(date), changeReason: why})
-            stamped.push({lineId: source.bomItemId, action: "end", previousFromDate: source.fromDate})
+            entityLib().endRow(L, {productBomItemId: source.productBomItemId}, iso(date), why)
+            stamped.push({lineId: source.productBomItemId, action: "end", previousFromDate: source.fromDate})
         }
         call("update#" + L, {
-            bomItemId: row.bomItemId,
+            productBomItemId: row.productBomItemId,
             state: row.removeOnRelease === "Y" ? "withdrawn" : "released",
             fromDate: row.removeOnRelease === "Y" ? null : iso(date),
             changeReason: why
         })
-        stamped.push({lineId: row.bomItemId, action: row.removeOnRelease === "Y" ? "withdraw" : "start"})
+        stamped.push({lineId: row.productBomItemId, action: row.removeOnRelease === "Y" ? "withdraw" : "start"})
     }
     call("create#" + D, {
         methodReleaseDecisionId: decisionId,
@@ -506,8 +512,8 @@ function applicable(row, features) {
             .every(f => features.has(f))
     )
 }
-function explode(p) {
-    const g = getBom(p.productBomId),
+function explode(p, bom = null) {
+    const g = bom || getBom(p.productBomId),
         date = p.asOfDate || ec.user.nowTimestamp,
         quantity = toDecimal(p.quantity ?? 1),
         out = [],
@@ -531,9 +537,9 @@ function explode(p) {
         if (base.compare(0) <= 0) throw new Error("BOM base quantity is invalid")
         for (const row of items(header.productBomId, date)) {
             if (out.length >= 10000) throw new Error("Explosion exceeds 10000 lines")
-            const occurrence = [...path, row.bomItemId],
+            const occurrence = [...path, row.productBomItemId],
                 node = Object.assign(pick(row, lineFields), {
-                    bomItemId: row.bomItemId,
+                    bomItemId: row.productBomItemId,
                     productBomId: header.productBomId,
                     path: occurrence.join("/"),
                     parentPath: path.join("/"),
@@ -560,7 +566,13 @@ function explode(p) {
                     complete: true
                 })
                 if (row.roleEnumId === "BmirByproduct") continue
-                const child = choose(row.productId, g.bom.organizationPartyId, date, row.componentProductBomId)
+                const child = choose(
+                    row.productId,
+                    g.bom.organizationPartyId,
+                    date,
+                    row.componentProductBomId,
+                    g.planning ? g.scope : null
+                )
                 const boundary = planning && (!child || (child.header.isPhantom !== "Y" && !p.fullBlowThrough))
                 node.requiredForProduction = boundary
                 node.planningBoundary = !!child && boundary
@@ -586,8 +598,8 @@ function explode(p) {
                 } else node.leaf = true
             } catch (e) {
                 node.complete = false
-                findings.push({recordId: row.bomItemId, path: node.path, message: String(e.message || e)})
-                ec.logger.error("BOM explosion line " + row.bomItemId + ": " + e)
+                findings.push({recordId: row.productBomItemId, path: node.path, message: String(e.message || e)})
+                ec.logger.error("BOM explosion line " + row.productBomItemId + ": " + e)
             }
         }
     }
@@ -627,6 +639,23 @@ function explode(p) {
         complete: findings.length === 0,
         buildableQuantity: findings.length ? null : buildableQuantity == null ? null : String(buildableQuantity)
     }
+}
+// The explosion a supply plan nets with (SupplyPlanning.js): the run is authorized for the organization (SUPPLY_PLAN_RUN in one
+// of the user's organizations) and reads the released methods it nets as the plan's own, whatever the runner's method
+// permissions, so a run by a user without METHOD_VIEW plans what is made as anyone's run does. A BOM of another
+// organization is refused, and the products are those the organization may use (its own and the shared masters).
+function planningExplosion(p, organizationPartyId) {
+    const scope = {systemAdmin: false, ownerPartyIds: ["_NA_", organizationPartyId], organizationPartyId}
+    return explode(Object.assign({}, p, {facilityId: null}), planningBom(p.productBomId, organizationPartyId, scope))
+}
+// A BOM as a plan reads it: of the organization, for a product the organization may use, never a pick kit.
+function planningBom(productBomId, organizationPartyId, scope) {
+    const row = productBomId && one(B, {productBomId})
+    if (!row || !organizationPartyId || row.organizationPartyId !== organizationPartyId) throw new Error("BOM is not available")
+    const product = policy().product(row.productId, scope)
+    if (product.productTypeEnumId === "PtPickAssembly")
+        throw new Error("Pick kits use Kit components and are never manufacturing BOMs")
+    return {bom: map(row), scope, product: map(product), planning: true}
 }
 function compareDates(p) {
     const g = getBom(p.productBomId),
@@ -689,7 +718,7 @@ function whereUsed(p) {
                 getBom(bom.productBomId)
                 if (!latest(bom.productBomId, date)) continue
                 for (const line of items(bom.productBomId, date).filter(r => r.productId === id)) {
-                    const full = [...path, line.bomItemId]
+                    const full = [...path, line.productBomItemId]
                     out.push({
                         path: full.join("/"),
                         parentPath: path.join("/"),
@@ -697,7 +726,7 @@ function whereUsed(p) {
                         productBomId: bom.productBomId,
                         productId: bom.productId,
                         componentProductId: id,
-                        bomItemId: line.bomItemId,
+                        bomItemId: line.productBomItemId,
                         quantity: line.quantity,
                         quantityUomId: line.quantityUomId,
                         kind: "Manufacturing method",
@@ -852,6 +881,7 @@ function execute(op, p) {
 ;({
     execute,
     getBom,
+    planningExplosion,
     detail,
     list,
     storeBom,

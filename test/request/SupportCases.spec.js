@@ -4,7 +4,7 @@
 // every path (made submitted, a draft submitted, a Customer party added, a move into a queue, a project's request, a shared
 // customer, a customer contact's own request) and the requests it leaves alone (an employee's, a non-queue category); create#Case with its refusals;
 // update#Case's assignee and queue rules, another agent's case and a stale revision; transition#Case's workflow (resolution,
-// reason, reopen); tags; update#Request refusing a case's close and due date (CASE_MANAGED) and not a plain request's; a case's
+// reason, reopen) and its StatusFlow (M9); tags; update#Request refusing a case's close and due date (CASE_MANAGED) and not a plain request's; a case's
 // work leaving it open (complete#RequestFromWork); Today leaving cases out; a client never seeing a case; a restricted queue's
 // case seen only by its team. Standalone: spec-local organizations, customers, groups and users, artifact authorization
 // disabled (the rules are the services' own checks). Run: ./moq test mr-mantle --spec SupportCases
@@ -184,7 +184,7 @@ feature("with no service policy a customer's submitted request is no case (Mantl
 })
 
 // a request whose client is its customer has one Customer row, where it once wrote one key twice and failed; mail filed
-// on a request names its reporter in effect, not one that has ended (plans/Data-Model-Review.md, faults B5 and S7)
+// on a request names its reporter in effect, not one that has ended (plans/archive/Data-Model-Review.md, faults B5 and S7)
 feature("a client who is the customer is one Customer row; filed mail names the reporter in effect", {
     when() {
         const created = run(state.agent, R + "create#Request", {
@@ -722,6 +722,99 @@ feature("transition#Case by its workflow: a pause, a resolution required, a reop
     }
 })
 
+// M9 (plans/archive/Data-Model-Review.md): a case workflow is a StatusFlow, the case names it (Request.statusFlowId, the entity's
+// status-flow-field) and the engine lets its status make only that flow's moves
+feature("a case's status follows its workflow's StatusFlow: its own moves allowed, another flow's move refused", {
+    when() {
+        const A = state.admin
+        const defaultCase = one(REQUEST, {requestId: state.case})
+        const plain = one(REQUEST, {requestId: request(state.agent, {requestTypeEnumId: "RqtSupport"})})
+        const made = run(A, S + "save#CaseWorkflow", {
+            description: "Spec workflow",
+            statusId: "ReqSubmitted",
+            toStatusId: "ReqInProgress"
+        })
+        const flowId = made.caseWorkflowId
+        run(A, S + "save#CaseWorkflow", {caseWorkflowId: flowId, statusId: "ReqInProgress", toStatusId: "ReqOnHold"})
+        const moves = () =>
+            rows("moqui.basic.StatusFlowTransition", {statusFlowId: flowId})
+                .map(row => row.statusId + ">" + row.toStatusId)
+                .sort()
+        const flowMoves = moves()
+        // a case of the type while the type names the workflow: made on its flow (create#Request; the flow is create-only)
+        const type = current("mantle.request.support.ServiceRequestType", {
+            organizationPartyId: org,
+            requestTypeEnumId: "RqtSupport"
+        })[0]
+        const typeWorkflowId = type.caseWorkflowId
+        type.caseWorkflowId = flowId
+        type.update()
+        const requestId = request(state.agent, {customerPartyId: customer})
+        type.caseWorkflowId = typeWorkflowId
+        type.update()
+        const made2 = one(REQUEST, {requestId})
+        const profile = profileOf(requestId)
+        // Submitted to Completed is a move of the default workflow and of the Default flow, not of this one, which has a move
+        // of its own from Submitted; Cancelled is the system's from any open status (a merge), but a person's only by a move
+        const engineRefused = run(A, "update#mantle.request.Request", {requestId, statusId: "ReqCompleted"})
+        const caseRefused = run(A, S + "transition#Case", {
+            requestId,
+            toStatusId: "ReqCancelled",
+            resolutionEnumId: "RrRejected"
+        })
+        const started = run(A, S + "transition#Case", {requestId, toStatusId: "ReqInProgress"})
+        const held = run(A, S + "transition#Case", {requestId, toStatusId: "ReqOnHold"})
+        run(A, S + "save#CaseWorkflow", {
+            caseWorkflowId: flowId,
+            statusId: "ReqSubmitted",
+            toStatusId: "ReqInProgress",
+            end: true
+        })
+        // a workflow whose first move starts tomorrow strands no case: until then its flow is the Default flow's moves
+        const later = run(A, S + "save#CaseWorkflow", {
+            description: "Spec workflow from tomorrow",
+            statusId: "ReqSubmitted",
+            toStatusId: "ReqReviewed",
+            fromDate: Number(ec.user.timestampMillis(ec.user.nowTimestamp)) + 86400000
+        }).caseWorkflowId
+        const laterMoves = rows("moqui.basic.StatusFlowTransition", {statusFlowId: later}).map(
+            row => row.statusId + ">" + row.toStatusId
+        )
+        return {
+            laterMoves,
+            defaultCase,
+            plain,
+            made,
+            flowMoves,
+            engineRefused,
+            caseRefused,
+            started,
+            held,
+            made2,
+            profile,
+            after: one(REQUEST, {requestId}),
+            endedMoves: moves(),
+            flow: one("moqui.basic.StatusFlow", {statusFlowId: flowId})
+        }
+    },
+    then(r) {
+        r.defaultCase.statusFlowId == "CwfDefault"
+        r.plain.statusFlowId == null
+        r.made.error == "" && r.flow.statusTypeId == "Request"
+        r.flowMoves.includes("ReqSubmitted>ReqInProgress") && r.flowMoves.includes("ReqInProgress>ReqOnHold")
+        !r.flowMoves.includes("ReqSubmitted>ReqCompleted") && !r.flowMoves.includes("ReqInProgress>ReqCompleted")
+        r.flowMoves.includes("ReqSubmitted>ReqCancelled") && r.flowMoves.includes("ReqCompleted>ReqInProgress")
+        r.made2.statusFlowId == r.made.caseWorkflowId && r.profile.caseWorkflowId == r.made.caseWorkflowId
+        /Status change not allowed/.test(r.engineRefused.error)
+        code(r.caseRefused) == "TRANSITION_NOT_ALLOWED"
+        r.started.error == "" && r.held.error == ""
+        r.after.statusId == "ReqOnHold"
+        r.endedMoves.includes("ReqInProgress>ReqOnHold") && !r.endedMoves.includes("ReqInProgress>ReqCompleted")
+        r.endedMoves.includes("ReqSubmitted>ReqCompleted")
+        r.laterMoves.includes("ReqSubmitted>ReqInProgress") && r.laterMoves.includes("ReqSubmitted>ReqCompleted")
+    }
+})
+
 feature("tags on a case: added, replaced (the old one ended), an unknown tag refused", {
     when() {
         const create = {organizationPartyId: org, tagCode: "Customer", description: "Customer follow-up"}
@@ -742,6 +835,22 @@ feature("tags on a case: added, replaced (the old one ended), an unknown tag ref
             recordId: state.case,
             organizationPartyId: org,
             userId: state.agent,
+            recordTagDefinitionId: state.tags.RtgProduct,
+            fromDate: ec.user.nowTimestamp
+        })
+        // a request that is no case has no edit rule for a tag (TAG_EDIT_DENIED), whoever owns its organization
+        const plainId = prefix + "_PLAIN_TAG"
+        run("john.doe", "create#" + REQUEST, {requestId: plainId, organizationPartyId: org, requestName: "Plain", statusId: "ReqDraft"})
+        const plain = run(state.admin, "create#mantle.record.RecordTag", {
+            recordEntityName: REQUEST,
+            recordId: plainId,
+            recordTagDefinitionId: state.tags.RtgProduct,
+            fromDate: ec.user.nowTimestamp
+        })
+        // a registered type whose registration names no edit rule (a party) is not tagged either
+        const partyTag = run(state.admin, "create#mantle.record.RecordTag", {
+            recordEntityName: "mantle.party.Party",
+            recordId: customer,
             recordTagDefinitionId: state.tags.RtgProduct,
             fromDate: ec.user.nowTimestamp
         })
@@ -784,6 +893,9 @@ feature("tags on a case: added, replaced (the old one ended), an unknown tag ref
             unknown,
             foreign,
             again,
+            plain,
+            partyTag,
+            plainIsCase: !!one("mantle.request.support.CaseProfile", {requestId: plainId}),
             rows: rows("mantle.record.RecordTag", {recordEntityName: "mantle.request.Request", recordId: state.case})
         }
     },
@@ -793,6 +905,8 @@ feature("tags on a case: added, replaced (the old one ended), an unknown tag ref
         code(r.agent) == "PERMISSION_DENIED"
         code(r.blocked) == "PERMISSION_DENIED"
         code(r.manual) == "TAG_UNKNOWN"
+        !r.plainIsCase && code(r.plain) == "TAG_EDIT_DENIED"
+        code(r.partyTag) == "TAG_EDIT_DENIED"
         code(r.deletion) == "TAG_HISTORY"
         code(r.forged) == "TAG_AUTHOR"
         code(r.foreign) == "TAG_UNKNOWN"

@@ -5,7 +5,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const {find, one, rows, call, denied, has} = lib
 const POLICY = "mantle.account.billing.CustomerCreditPolicy"
-// a credit hold's release is the one approval model's (plans/Data-Model-Review.md M5, R43): kind AakCreditHold on the hold,
+// a credit hold's release is the one approval model's (plans/archive/Data-Model-Review.md M5, R43): kind AakCreditHold on the hold,
 // with the facts it was decided on in CreditHoldRelease, keyed by its decision
 const KIND = "AakCreditHold"
 const RELEASE = "mantle.account.billing.CreditHoldRelease"

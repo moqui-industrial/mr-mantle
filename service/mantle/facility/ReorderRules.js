@@ -234,7 +234,7 @@ function validateImportRow(p) {
         warnings: [],
         normalizedParameters,
         sourceFingerprint: catalog().fingerprint({
-            registry: lib.map(one("mantle.product.ProductCatalogImportKind", {kindId: p.kindId})),
+            registry: lib.map(one("mantle.product.ProductCatalogImportKind", {catalogImportKindId: p.kindId})),
             rule: before
                 ? Object.fromEntries(levelFields.concat(["snoozeThruDate", "snoozeReason"]).map(k => [k, text(before[k])]))
                 : null

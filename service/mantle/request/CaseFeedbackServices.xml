@@ -213,7 +213,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="send" noun="Invitation" authenticate="anonymous-all" allow-remote="false">
         <description>Internal, for send#Invitations, in its new transaction: one invitation, locked, sent when it is scheduled and
             due, or reminded when a reminder is due: its mail one delivery of the outbound ledger, queued in this transaction and
-            attempted once it commits (plans/Data-Model-Review.md M7, 12 #41: its link a new ExternalAccessCapability on the Support
+            attempted once it commits (plans/archive/Data-Model-Review.md M7, 12 #41: its link a new ExternalAccessCapability on the Support
             app's Feedback page of the organization's site, made by each attempt and ending at the invitation's expiry; the ledger
             tries it again and keeps its outcome). A case reopened since is not sent, FinSuppressed; with no site with the Support
             app it is tried again on the next runs, FinFailed after three tries. Anything else is left alone. done: sent, reminded,

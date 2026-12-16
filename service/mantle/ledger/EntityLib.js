@@ -34,6 +34,12 @@ const active = (row, date = ec.user.nowTimestamp) =>
 const startOf = row => ms(row.fromDate) ?? 0
 const rowInEffect = (candidates, date = ec.user.nowTimestamp, rank = () => 0) =>
     candidates.filter(row => active(row, date)).sort((a, b) => rank(b) - rank(a) || startOf(b) - startOf(a))[0] || null
+// The end of a dated row (M4, plans/archive/Data-Model-Review.md): its thruDate, with the end's reason on that field's audit row
+// (thruDate_changeReason). The row keeps the changeReason it started with; key is its primary key.
+function endRow(entity, key, thruDate, reason) {
+    const why = reason == null || String(reason).trim() === "" ? null : String(reason)
+    return call("update#" + entity, {...key, thruDate, thruDate_changeReason: why})
+}
 // The parameters of a save that replaces or changes a row, those the caller did not send taken from the row: a setting a form
 // does not show stays as it is, and only one sent empty is cleared. A create (no row) takes them as they are.
 function keepUnsent(p, row, fields) {
@@ -294,14 +300,15 @@ function postingRequest(op) {
     }
 }
 // Authorization and the historical posting lookup precede this call. Keep each preview, its domain
-// locks, its first-use checks and its result shape. A committed projection still serves older readers.
+// locks, its first-use checks and its result shape. A committed projection still serves older readers. The preview's id
+// is op.previewId: each preview entity names its key for itself (K3).
 function confirmPosting(op, preview, recalculate, post, errors) {
     const outcome = receipts.confirm(
-        {...postingRequest(op), previewId: preview.previewId, fingerprint: op.fingerprint},
+        {...postingRequest(op), previewId: op.previewId, fingerprint: op.fingerprint},
         {
             authorized: () => preview.userId === ec.user.userId && preview.organizationPartyId === op.organizationPartyId,
             lockPreview: () => ({
-                expireDate: preview.expiresDate,
+                expireDate: preview.expireDate,
                 fingerprint: preview.inputFingerprint,
                 inclusiveEnd: errors.inclusiveEnd
             }),
@@ -386,6 +393,24 @@ function complete(op, resultEntityName, resultId, result) {
     })
     if (receipt) receipts.complete(receipt, resultJson, resultEntityName, resultId)
 }
+// A catalog batch (ProductCatalogOperation and its items) extends the OperationReceipt that made it (M6, #45): the
+// batch's operationKey is the receipt's scoped key (kind catalog, the batch's operationType, the caller's key and an
+// optional scope), the handle every later step names. The receipt is completed with the batch's creation, so a retry of
+// the same request answers the same batch (duplicate) and another request under the caller's key is refused.
+function claimBatch(operationType, callerKey, scopeKey, request) {
+    const asked = {receiptKind: "catalog", operationType, callerKey, scopeKey: scopeKey || null, requestHash: hash(request)}
+    try {
+        const {row, duplicate} = receipts.claim(asked)
+        if (duplicate && !row.completedDate) denied("OPERATION_KEY_CONFLICT", "The operation was already claimed")
+        if (!duplicate) receipts.complete(row, JSON.stringify({operationKey: row.operationKey}))
+        return {operationKey: row.operationKey, duplicate}
+    } catch (error) {
+        if (!error.receiptConflict) throw error
+        denied("OPERATION_KEY_CONFLICT", "Operation key was used for another request")
+    }
+}
+// A batch's handle as a path segment (a stored file's location): the receipt key without its namespace.
+const batchPath = operationKey => String(operationKey).replace(/^@scoped:/, "")
 // A link a customer's page writes to an href (a tracking link, an event's join link): an https address with no quote, space
 // or angle bracket, else null (SEC-PSF-84).
 const httpsUrl = value => (/^https:\/\/[^\s"'<>]+$/i.test(String(value || "")) ? String(value) : null)
@@ -402,6 +427,7 @@ function previous(op) {
     ms,
     active,
     rowInEffect,
+    endRow,
     keepUnsent,
     pick,
     selectedOption,
@@ -432,5 +458,7 @@ function previous(op) {
     operation,
     complete,
     previous,
+    claimBatch,
+    batchPath,
     httpsUrl
 })

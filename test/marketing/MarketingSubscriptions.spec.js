@@ -86,8 +86,8 @@ spec({
                 make("mantle.public.PublicSite", {
                     siteId,
                     name: "Subscriptions " + siteId,
-                    state: "published",
-                    registrationMode: "closed",
+                    statusId: "PsiPublished",
+                    registrationModeEnumId: "PrmClosed",
                     locale: "en",
                     timeZone: "UTC",
                     policyRevision: 1,
@@ -98,7 +98,7 @@ spec({
                     make("mantle.public.PublicSiteApp", {
                         siteId,
                         appMountId: "marketing",
-                        app: "marketing",
+                        appCode: "marketing",
                         pathPrefix: "/marketing",
                         enabled: "Y",
                         targetId: target
@@ -144,7 +144,7 @@ spec({
                 statusId: "EasActive"
             })
             make("mantle.party.MessageSendingProfile", {
-                sendingProfileId: prefix + "_PROFILE",
+                messageSendingProfileId: prefix + "_PROFILE",
                 organizationPartyId: orgA,
                 profileName: "A notices",
                 channelEnumId: "MdcEmail",
@@ -157,10 +157,10 @@ spec({
             })
             // two offered lists, one public by the legacy flag only, one whose offer closed
             const lists = [
-                [list.garden, "Garden news", {publicOffer: "Y", publicSiteId: site}],
-                [list.kitchen, "Kitchen news", {publicOffer: "Y", publicSiteId: site}],
+                [list.garden, "Garden news", {publicOffer: "Y", siteId: site}],
+                [list.kitchen, "Kitchen news", {publicOffer: "Y", siteId: site}],
                 [list.hidden, "Hidden news", {publicOffer: "N"}],
-                [list.closed, "Closed news", {publicOffer: "Y", publicSiteId: site, offerThruDate: new Date(Date.now() - dayMs)}]
+                [list.closed, "Closed news", {publicOffer: "Y", siteId: site, offerThruDate: new Date(Date.now() - dayMs)}]
             ]
             for (const [contactListId, contactListName, offer] of lists) {
                 make("mantle.marketing.contact.ContactList", {
@@ -359,7 +359,7 @@ feature("a forged, expired or another site's token, a site without the mount and
                 const profile = purposeEnumId =>
                     system(() =>
                         lib.run("update#mantle.party.MessageSendingProfile", {
-                            sendingProfileId: prefix + "_PROFILE",
+                            messageSendingProfileId: prefix + "_PROFILE",
                             purposeEnumId
                         })
                     )
@@ -402,7 +402,7 @@ feature("a forged, expired or another site's token, a site without the mount and
         r.promotional.receipt.receipt.message.length > 20
         r.promotional.mails === 0
         r.promotional.requests.length === 1
-        r.promotional.requests[0].statusEnumId === "SrsPending" && r.promotional.requests[0].verificationDeliveryId == null
+        r.promotional.requests[0].statusId === "SrsPending" && r.promotional.requests[0].verificationDeliveryId == null
         r.promotional.profileReady === false
     }
 })
@@ -470,7 +470,7 @@ feature("a checkout's store-news choice is a request of the audience: pending at
         r.requests.length === 2
         r.requests.every(q => q.requestKindEnumId === "SrkCheckout" && q.sourceEnumId === "PcsCheckout")
         r.requests
-            .map(q => q.statusEnumId)
+            .map(q => q.statusId)
             .sort()
             .join() === "SrsAccepted,SrsPending"
         r.grant0.sourceEnumId === "PcsCheckout"
@@ -580,7 +580,7 @@ feature("P22 review: a text message topic offered on the site is on the preferen
                 confirmationRequired: "Y",
                 purposeEnumId: "PcpSms",
                 publicOffer: "Y",
-                publicSiteId: site
+                siteId: site
             })
         })
         const token = system(

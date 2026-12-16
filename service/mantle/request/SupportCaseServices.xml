@@ -58,7 +58,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Makes a request a support case when the case rule says it is one (SupportCases.js route): submitted, a
             Customer party of an organization with a current ServicePolicy that serves it, and in one of its service queues
             or of a type it service-enables (moved into the type's default queue). Makes the CaseProfile (the policy and
-            workflow, the queue, the intake time and the message it came from) and fixes the request's organization. Idempotent: a case
+            workflow, the queue, the intake time and the message it came from) and fixes the request's organization. The
+            workflow is the request's statusFlowId when it has one (M9). Idempotent: a case
             stays one. Internal: run by queue#CaseProfile and create#Case; no permission, so every entry point makes its
             case.</description>
         <in-parameters>
@@ -358,10 +359,12 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="save" noun="CaseWorkflow">
-        <description>A case workflow (a new one by its description) and, with statusId and toStatusId, one of its moves
-            (design StatusCategories CaseTransitionPolicy) from its date: whether it needs a resolution, a reason or
-            SUPPORT_CASE_MANAGE, and whether the customer is told; with end, ends the move. A move must be one of the
-            Default request flow (STATUS_FLOW_MISSING). Needs SUPPORT_POLICY_EDIT.</description>
+        <description>A case workflow (a new one by its description: a StatusFlow of the Request statuses, Data-Model-Review M9)
+            and, with statusId and toStatusId, one of its moves (design StatusCategories CaseTransitionPolicy) from its date:
+            whether it needs a resolution, a reason or SUPPORT_CASE_MANAGE, and whether the customer is told; with end, ends
+            the move. A move must be one of the Default request flow (STATUS_FLOW_MISSING). The workflow's StatusFlowTransition
+            rows are kept equal to its moves not ended (or the default workflow's, while it has none of its own), so the
+            engine lets a case of it (Request.statusFlowId) make only those moves. Needs SUPPORT_POLICY_EDIT.</description>
         <implements service="mantle.request.SupportCaseServices.define#DatedSave"/>
         <in-parameters>
             <parameter name="caseWorkflowId"/>
@@ -1369,5 +1372,14 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="status" from="found.status"/>
             <set field="alreadyApplied" from="!!found.alreadyApplied"/>
         </actions>
+    </service>
+    <service verb="check" noun="CaseEditable" allow-remote="false">
+        <description>The edit rule of a request for the record registry (RecordLinkType editService, a tag): a support case
+            its user may change (SupportCases checkChange: SUPPORT_CASE_EDIT and their own or an unassigned case, a manager's
+            any; refused with its reason otherwise); a request that is no case has no such rule, canChange false.</description>
+        <implements service="mantle.record.RecordServices.check#RecordEditable"/>
+        <out-parameters><parameter name="canChange" type="Boolean"/></out-parameters>
+        <actions><set field="canChange" from="!!ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js')
+            .execute('checkChange', {requestId: recordId}).isCase"/></actions>
     </service>
 </services>

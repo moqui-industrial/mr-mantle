@@ -10,12 +10,30 @@ const one = (name, where) => find(name, where).one()
 const rows = (name, where) => Array.from(find(name, where).list())
 const map = r => (r?.getMap ? r.getMap() : Object.assign({}, r))
 const ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v)))
-const {active: at, rowInEffect, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {active: at, rowInEffect, denied, endRow} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const iso = v => new Date(ms(v)).toISOString()
 const call = (name, params = {}) => {
     const out = ec.service.sync().name(name).parameters(params).disableAuthz().call() || {}
     if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
     return out
+}
+// The services keep the former parameter and answer names (priceListId, priceRuleId, defaultPriceListId); the rows are named
+// for their entities (K3): input gives a request the rows' names, answer gives a row the former ones beside its own.
+const renamed = {priceListId: "productPriceListId", priceRuleId: "productPriceRuleId", defaultPriceListId: "defaultProductPriceListId"}
+const input = p =>
+    Object.assign(
+        {},
+        p,
+        Object.fromEntries(
+            Object.entries(renamed)
+                .filter(([old]) => Object.keys(p).includes(old) && p[old] != null)
+                .map(([old, field]) => [field, p[old]])
+        )
+    )
+const answer = r => {
+    const m = map(r)
+    for (const [old, field] of Object.entries(renamed)) if (field in m) m[old] = m[field]
+    return m
 }
 const pick = (p, fields) =>
     Object.fromEntries(fields.filter(k => Object.keys(p).includes(k)).map(k => [k, p[k] === "" ? null : p[k]]))
@@ -24,11 +42,11 @@ const listFields =
         ","
     )
 const ruleFields =
-    "priceListId,sequenceNum,selector,productId,productCategoryId,productFeatureId,partyClassificationId,geoId,minQuantity,maxQuantity,quantityUomId,fromDate,thruDate,baseType,basePriceTypeEnumId,basePriceListId,fixedPrice,percentChange,amountChange,roundingIncrement,minimumPrice,maximumPrice,changeReason".split(
+    "productPriceListId,sequenceNum,selector,productId,productCategoryId,productFeatureId,partyClassificationId,geoId,minQuantity,maxQuantity,quantityUomId,fromDate,thruDate,baseType,basePriceTypeEnumId,basePriceListId,fixedPrice,percentChange,amountChange,roundingIncrement,minimumPrice,maximumPrice,changeReason".split(
         ","
     )
 const settingFields =
-    "defaultPriceListId,defaultCurrencyUomId,defaultPurposeEnumId,roundingIncrement,allowedPurposeIds,changeReason".split(",")
+    "defaultProductPriceListId,defaultCurrencyUomId,defaultPurposeEnumId,roundingIncrement,allowedPurposeIds,changeReason".split(",")
 const has = permission => ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js").has(permission)
 function scope() {
     return call(P + "ProductServices.get#CatalogOwnerScope")
@@ -56,10 +74,10 @@ function party(id, s) {
     return p
 }
 function getList(id, write = false) {
-    const r = one(L, {priceListId: id})
+    const r = one(L, {productPriceListId: id})
     if (!r) throw new Error("Price list is not available")
     const s = guard(r, write)
-    for (const role of rows(A, {priceListId: id})) party(role.partyId, s)
+    for (const role of rows(A, {productPriceListId: id})) party(role.partyId, s)
     return r
 }
 function audit(fields, reason) {
@@ -126,11 +144,11 @@ function validateList(r) {
     return s
 }
 function parties(id) {
-    return rows(A, {priceListId: id})
+    return rows(A, {productPriceListId: id})
 }
 function listInfo(r, date) {
-    const result = map(r)
-    result.parties = parties(r.priceListId).map(map)
+    const result = answer(r)
+    result.parties = parties(r.productPriceListId).map(answer)
     result.effective = at(r, date) && r.state === "published"
     return result
 }
@@ -139,7 +157,7 @@ function findLists(p) {
         out = []
     for (const r of rows(L)) {
         try {
-            getList(r.priceListId)
+            getList(r.productPriceListId)
             if (
                 (p.organizationPartyId && r.organizationPartyId !== p.organizationPartyId) ||
                 (p.direction && r.direction !== p.direction) ||
@@ -164,21 +182,22 @@ function findRules(p) {
         date = p.asOfDate || ec.user.nowTimestamp
     return {
         priceList: listInfo(list, date),
-        priceRuleRows: rows(R, {priceListId: p.priceListId})
+        priceRuleRows: rows(R, {productPriceListId: p.priceListId})
             .filter(r => p.includeHistory || at(r, date))
             .sort(
                 (a, b) =>
-                    Number(a.sequenceNum) - Number(b.sequenceNum) || String(a.priceRuleId).localeCompare(String(b.priceRuleId))
+                    Number(a.sequenceNum) - Number(b.sequenceNum) ||
+                    String(a.productPriceRuleId).localeCompare(String(b.productPriceRuleId))
             )
-            .map(map)
+            .map(answer)
     }
 }
 // The parties are part of a list's version: once it is published, change them by a successor list. Only a party merge moves
 // them in place, to the surviving party (PartyPeriodMerge.js). A write with no user is the system's (a data load).
-function guardParty({priceListId, partyId}, creating) {
+function guardParty({productPriceListId, partyId}, creating) {
     if (creating && one("mantle.party.Party", {partyId})?.mergedToPartyId) denied("PARTY_UNAVAILABLE", "Choose an available party")
     if (!ec.user.userId || ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").merging()) return
-    const state = one(L, {priceListId})?.state
+    const state = one(L, {productPriceListId})?.state
     if (state === "published")
         denied("PRICE_LIST_PUBLISHED", "Make a successor of this price list to change its parties")
 }
@@ -202,7 +221,7 @@ function storeRoles(id, p, list, s) {
             )
                 throw new Error("Choose a supplier")
             call("create#" + A, {
-                priceListId: id,
+                productPriceListId: id,
                 partyId: p[field],
                 roleTypeId: role,
                 changeReason: p.changeReason
@@ -232,23 +251,23 @@ function storeList(p) {
         if (date <= ms(old.fromDate) || (ms(old.thruDate) != null && date >= ms(old.thruDate)))
             throw new Error("Successor must start within and after the prior interval start")
         data.fromDate = iso(date)
-        call("update#" + L, {priceListId: old.priceListId, thruDate: data.fromDate, changeReason: p.changeReason})
+        endRow(L, {productPriceListId: old.productPriceListId}, data.fromDate, p.changeReason)
     }
     const saved = call("create#" + L, pick(data, listFields)),
-        id = saved.priceListId
+        id = saved.productPriceListId
     if (source) {
-        for (const r of rows(R, {priceListId: source.priceListId}).filter(r => at(r, data.fromDate)))
+        for (const r of rows(R, {productPriceListId: source.productPriceListId}).filter(r => at(r, data.fromDate)))
             call(
                 "create#" + R,
                 Object.assign(pick(map(r), ruleFields), {
-                    priceListId: id,
+                    productPriceListId: id,
                     fromDate: data.fromDate,
                     thruDate: data.thruDate,
                     changeReason: p.changeReason
                 })
             )
         const prior = Object.fromEntries(
-            parties(source.priceListId).map(r => [
+            parties(source.productPriceListId).map(r => [
                 r.roleTypeId === "Vendor" ? "vendorPartyId" : "customerPartyId",
                 r.partyId
             ])
@@ -263,7 +282,7 @@ function cycle(listId, baseId, from, thru, path = []) {
     const base = getList(baseId),
         start = Math.max(from, ms(base.fromDate) ?? -Infinity),
         end = Math.min(thru, ms(base.thruDate) ?? Infinity)
-    for (const rule of rows(R, {priceListId: baseId}).filter(r => r.baseType === "list"))
+    for (const rule of rows(R, {productPriceListId: baseId}).filter(r => r.baseType === "list"))
         cycle(
             listId,
             rule.basePriceListId,
@@ -273,7 +292,7 @@ function cycle(listId, baseId, from, thru, path = []) {
         )
 }
 function validateRule(r, ignoreId) {
-    const list = getList(r.priceListId, true)
+    const list = getList(r.productPriceListId, true)
     interval(r)
     if (!Number.isInteger(Number(r.sequenceNum)) || Number(r.sequenceNum) < 0)
         throw new Error("Choose a nonnegative integer sequence")
@@ -324,7 +343,7 @@ function validateRule(r, ignoreId) {
         const base = getList(r.basePriceListId)
         if (base.direction !== list.direction || base.organizationPartyId !== list.organizationPartyId)
             throw new Error("Base list belongs to another direction or organization")
-        cycle(r.priceListId, r.basePriceListId, ms(r.fromDate), ms(r.thruDate) ?? Infinity)
+        cycle(r.productPriceListId, r.basePriceListId, ms(r.fromDate), ms(r.thruDate) ?? Infinity)
     }
     if (r.roundingIncrement != null && toDecimal(r.roundingIncrement).compare(0) <= 0)
         throw new Error("Rounding increment must be positive")
@@ -335,9 +354,9 @@ function validateRule(r, ignoreId) {
     if (r.geoId && !one("moqui.basic.Geo", {geoId: r.geoId})) throw new Error("Choose a geography")
     if (r.partyClassificationId && !one("mantle.party.PartyClassification", {partyClassificationId: r.partyClassificationId}))
         throw new Error("Choose a party classification")
-    for (const other of rows(R, {priceListId: r.priceListId, sequenceNum: r.sequenceNum}))
+    for (const other of rows(R, {productPriceListId: r.productPriceListId, sequenceNum: r.sequenceNum}))
         if (
-            other.priceRuleId !== ignoreId &&
+            other.productPriceRuleId !== ignoreId &&
             Math.max(ms(other.fromDate) ?? -Infinity, ms(r.fromDate)) <
                 Math.min(ms(other.thruDate) ?? Infinity, ms(r.thruDate) ?? Infinity)
         )
@@ -346,12 +365,14 @@ function validateRule(r, ignoreId) {
 function storeRule(p) {
     lock()
     reason(p)
-    const old = p.priceRuleId ? one(R, {priceRuleId: p.priceRuleId}) : null
+    const old = p.priceRuleId ? one(R, {productPriceRuleId: p.priceRuleId}) : null
     if (p.priceRuleId && !old) throw new Error("Rule is not available")
     if (old) {
-        getList(old.priceListId, true)
+        getList(old.productPriceListId, true)
         assertStamp(old, p)
-        if (p.priceListId && p.priceListId !== old.priceListId) throw new Error("Rule belongs to another list")
+        // the list as either name gives it (the parameter, or the field the entity's parameters also take)
+        const listId = input(p).productPriceListId
+        if (listId && listId !== old.productPriceListId) throw new Error("Rule belongs to another list")
     }
     const data = Object.assign(
         {
@@ -363,13 +384,13 @@ function storeRule(p) {
             fromDate: ec.user.nowTimestamp
         },
         old ? map(old) : {},
-        pick(p, ruleFields)
+        pick(input(p), ruleFields)
     )
     if (old) {
         const date = ms(p.fromDate || new Date(Math.max(ms(ec.user.nowTimestamp), ms(old.fromDate) + 1)))
         if (
             date < ms(old.fromDate) ||
-            (date === ms(old.fromDate) && getList(old.priceListId).state !== "draft") ||
+            (date === ms(old.fromDate) && getList(old.productPriceListId).state !== "draft") ||
             (ms(old.thruDate) != null && date >= ms(old.thruDate))
         )
             throw new Error("New rule must start after and within the old rule interval")
@@ -377,21 +398,21 @@ function storeRule(p) {
     }
     if (!data.fromDate) data.fromDate = ec.user.nowTimestamp
     if (data.roundingIncrement == null) {
-        const list = getList(data.priceListId, true),
+        const list = getList(data.productPriceListId, true),
             setting = rowInEffect(rows(S, {organizationPartyId: list.organizationPartyId}), data.fromDate)
         if (setting?.roundingIncrement != null) data.roundingIncrement = setting.roundingIncrement
     }
-    validateRule(data, old?.priceRuleId)
+    validateRule(data, old?.productPriceRuleId)
     audit(ruleFields, p.changeReason)
-    if (old) call("update#" + R, {priceRuleId: old.priceRuleId, thruDate: data.fromDate, changeReason: p.changeReason})
-    return call("create#" + R, pick(data, ruleFields))
+    if (old) endRow(R, {productPriceRuleId: old.productPriceRuleId}, data.fromDate, p.changeReason)
+    return answer(call("create#" + R, pick(data, ruleFields)))
 }
 function publication(p) {
     const list = getList(p.priceListId),
-        rules = rows(R, {priceListId: p.priceListId})
-            .sort((a, b) => String(a.priceRuleId).localeCompare(String(b.priceRuleId)))
-            .map(map),
-        roles = rows(A, {priceListId: p.priceListId})
+        rules = rows(R, {productPriceListId: p.priceListId})
+            .sort((a, b) => String(a.productPriceRuleId).localeCompare(String(b.productPriceRuleId)))
+            .map(answer),
+        roles = rows(A, {productPriceListId: p.priceListId})
             .sort(
                 (a, b) =>
                     String(a.partyId).localeCompare(String(b.partyId)) ||
@@ -413,9 +434,9 @@ function publish(p) {
         throw new Error("Review the exact current list scope and rules before publishing")
     if (!state.priceRuleRows.length) throw new Error("Add at least one rule")
     for (const r of state.priceRuleRows.filter(r => !r.thruDate || ms(r.thruDate) > ms(r.fromDate)))
-        validateRule(r, r.priceRuleId)
+        validateRule(r, r.productPriceRuleId)
     audit(["state", "changeReason"], p.changeReason)
-    call("update#" + L, {priceListId: p.priceListId, state: "published", changeReason: p.changeReason})
+    call("update#" + L, {productPriceListId: p.priceListId, state: "published", changeReason: p.changeReason})
     // the publication as a marker on the organization's time series, after the commit (BusinessEvents.js)
     ec.resource
         .script("component://mr-mantle/service/mantle/party/BusinessEvents.js")
@@ -430,7 +451,7 @@ function retire(p) {
     if (date <= ms(list.fromDate) || date < ms(ec.user.nowTimestamp))
         throw new Error("Choose an end now or later after the list starts")
     audit(["state", "thruDate", "changeReason"], p.changeReason)
-    call("update#" + L, {priceListId: p.priceListId, thruDate: iso(date), changeReason: p.changeReason})
+    endRow(L, {productPriceListId: p.priceListId}, iso(date), p.changeReason)
     return {priceListId: p.priceListId}
 }
 function settings(p) {
@@ -449,7 +470,7 @@ function settings(p) {
         ...periods.tokens(schedule, "productPricingSettingId", r),
         fromDate: r?.fromDate,
         settings: r
-            ? map(r)
+            ? answer(r)
             : {
                   defaultCurrencyUomId: "USD",
                   defaultPurposeEnumId: "PppPurchase",
@@ -470,7 +491,7 @@ function storeSettings(p) {
         schedule = rows(S, {organizationPartyId: org}),
         old = rowInEffect(schedule, now)
     periods.check(periods.tokens(schedule, "productPricingSettingId", old), p, "productPricingSettingId", "Pricing settings")
-    const data = Object.assign({}, old ? map(old) : {}, pick(p, settingFields)),
+    const data = Object.assign({}, old ? map(old) : {}, pick(input(p), settingFields)),
         date = p.fromDate || now
     if (!one("mantle.party.PartyRole", {partyId: org, roleTypeId: "OrgInternal"}) || !Number.isFinite(ms(date)) || ms(date) < now)
         throw new Error("Choose an internal organization and an effective date now or later")
@@ -492,11 +513,11 @@ function storeSettings(p) {
     data.allowedPurposeIds = allowed.join(",")
     if (data.roundingIncrement != null && toDecimal(data.roundingIncrement).compare(0) <= 0)
         throw new Error("Rounding increment must be positive")
-    if (data.defaultPriceListId) {
-        const list = one(L, {priceListId: data.defaultPriceListId})
+    if (data.defaultProductPriceListId) {
+        const list = one(L, {productPriceListId: data.defaultProductPriceListId})
         if (!list || list.organizationPartyId !== org || list.direction !== "sales")
             throw new Error("Default list must be a sales list in this organization")
-        for (const role of rows(A, {priceListId: list.priceListId})) party(role.partyId, s)
+        for (const role of rows(A, {productPriceListId: list.productPriceListId})) party(role.partyId, s)
     }
     audit([...settingFields, "fromDate", "thruDate"], p.changeReason)
     if (old && (!old.thruDate || ms(old.thruDate) > ms(date)))

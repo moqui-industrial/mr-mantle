@@ -46,9 +46,9 @@ function places(eventRegistrationOfferId, ticketTypeId, states) {
     system(() =>
         states.forEach((statusId, index) =>
             make("mantle.work.registration.EventRegistration", {
-                registrationId: eventRegistrationOfferId + "_R" + index + "_" + statusId,
+                eventRegistrationId: eventRegistrationOfferId + "_R" + index + "_" + statusId,
                 eventRegistrationOfferId,
-                ticketTypeId,
+                eventTicketTypeId: ticketTypeId,
                 statusId,
                 holdExpireDate: statusId === "EvrHeld" ? new Date(Date.now() + 3600000) : null,
                 createdDate: new Date()
@@ -81,8 +81,8 @@ spec({
             make("mantle.public.PublicSite", {
                 siteId: site,
                 name: "Events site",
-                state: "published",
-                registrationMode: "closed",
+                statusId: "PsiPublished",
+                registrationModeEnumId: "PrmClosed",
                 locale: "en",
                 timeZone: "UTC",
                 policyRevision: 1,
@@ -92,7 +92,7 @@ spec({
             make("mantle.public.PublicSiteApp", {
                 siteId: site,
                 appMountId: "marketing",
-                app: "marketing",
+                appCode: "marketing",
                 pathPrefix: "/marketing",
                 enabled: "Y",
                 targetId: orgA
@@ -110,7 +110,7 @@ spec({
                 statusId: "EasActive"
             })
             make("mantle.party.MessageSendingProfile", {
-                sendingProfileId: prefix + "_PROFILE",
+                messageSendingProfileId: prefix + "_PROFILE",
                 organizationPartyId: orgA,
                 profileName: "A notices",
                 channelEnumId: "MdcEmail",
@@ -282,9 +282,9 @@ feature("capacity is never set below the places held or confirmed, and one occur
         places(first.eventRegistrationOfferId, ticket.ticketTypeId, ["EvrConfirmed", "EvrConfirmed", "EvrHeld"])
         system(() =>
             make("mantle.work.registration.EventRegistration", {
-                registrationId: first.eventRegistrationOfferId + "_ENDED",
+                eventRegistrationId: first.eventRegistrationOfferId + "_ENDED",
                 eventRegistrationOfferId: first.eventRegistrationOfferId,
-                ticketTypeId: ticket.ticketTypeId,
+                eventTicketTypeId: ticket.ticketTypeId,
                 statusId: "EvrHeld",
                 holdExpireDate: new Date(Date.now() - 3600000),
                 createdDate: new Date()
@@ -303,7 +303,7 @@ feature("capacity is never set below the places held or confirmed, and one occur
         const ticketBelow = as(users.manager, E + "store#TicketType", {
             ticketTypeId: ticket.ticketTypeId,
             expectedRevision: entityLib.ms(
-                row("mantle.work.registration.EventTicketType", {ticketTypeId: ticket.ticketTypeId}).lastUpdatedStamp
+                row("mantle.work.registration.EventTicketType", {eventTicketTypeId: ticket.ticketTypeId}).lastUpdatedStamp
             ),
             capacity: 2
         })
@@ -402,7 +402,7 @@ feature(
             })
             const view = visitor({siteId: site, eventRegistrationOfferId: id})
             // the offer's question publication: the offer's own, of its organization, open with it, and never answered on SubmitForm
-            const publication = row("mantle.party.FormPublication", {publicationId: questions.formPublicationId})
+            const publication = row("mantle.party.FormPublication", {formPublicationId: questions.formPublicationId})
             const formPage = visitor(
                 {siteId: site, publicationId: questions.formPublicationId},
                 "mantle.marketing.MarketingPortalServices.get#Form"

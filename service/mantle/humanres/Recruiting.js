@@ -790,7 +790,7 @@ function scorecardRows(invitationRows, access, partyId) {
             answers = response ? forms().answersOf(row.formId, response.responseDate, responseMap) : []
         }
         return {
-            invitationId: row.invitationId,
+            invitationId: row.formInvitationId,
             formId: row.formId,
             workEffortId: row.contextRecordId,
             reviewerPartyId: row.partyId,
@@ -1086,7 +1086,7 @@ function scheduleInterview(p) {
                 statusEnumId: "FinSent",
                 sentDate: now,
                 createdDate: now
-            }).invitationId
+            }).formInvitationId
     )
     if (room) rooms().place(workEffortId, room.facilityId, false)
     if (["EaReceived", "EaScreening"].includes(application.statusId))
@@ -1205,8 +1205,8 @@ function changeInterview(p) {
     if (interview.callLinkId) {
         const link = one("moqui.call.CallLink", {callLinkId: interview.callLinkId})
         const wantMs = Math.min(nowMs() + 90 * 24 * hourMs, endMs + 24 * hourMs)
-        if (link && (ms(link.expiryDate) ?? Infinity) < wantMs)
-            call("update#moqui.call.CallLink", {callLinkId: interview.callLinkId, expiryDate: stamp(wantMs)})
+        if (link && (ms(link.expireDate) ?? Infinity) < wantMs)
+            call("update#moqui.call.CallLink", {callLinkId: interview.callLinkId, expireDate: stamp(wantMs)})
     }
     return {workEffortId}
 }
@@ -1247,8 +1247,8 @@ function closeCallLink(callLinkId) {
         for (const guest of Array.from(
             ec.entity.find("moqui.call.CallGuest").condition("callLinkId", callLinkId).condition("revokedDate", null).list()
         )) {
-            if ((ms(guest.credentialExpiry) ?? Infinity) <= nowMs()) continue
-            guest.set("credentialExpiry", now)
+            if ((ms(guest.credentialExpireDate) ?? Infinity) <= nowMs()) continue
+            guest.set("credentialExpireDate", now)
             guest.update()
         }
     })
@@ -1257,7 +1257,7 @@ function closeCallLink(callLinkId) {
 // not available), once (ALREADY_ANSWERED), the values checked against the form as of now (FORM_VALUES_INVALID).
 function submitScorecard(p) {
     const userScope = people.scopeOf()
-    const invitation = blank(p.invitationId) ? null : one(INVITATION, {invitationId: text(p.invitationId)})
+    const invitation = blank(p.invitationId) ? null : one(INVITATION, {formInvitationId: text(p.invitationId)})
     if (
         !invitation ||
         invitation.recordEntityName !== APPLICATION ||
@@ -1269,12 +1269,12 @@ function submitScorecard(p) {
     const values = typeof p.values === "string" ? lib.json(p.values, {}) : Object.assign({}, p.values || {})
     const formResponseId = forms().recordAnswer(invitation.formId, values)
     call("update#" + INVITATION, {
-        invitationId: invitation.invitationId,
+        formInvitationId: invitation.formInvitationId,
         formResponseId,
         responseDate: ec.user.nowTimestamp,
         statusEnumId: "FinResponded"
     })
-    return {invitationId: invitation.invitationId, formResponseId}
+    return {invitationId: invitation.formInvitationId, formResponseId}
 }
 // The interviews a user sees between two instants: those they are on the panel of, and for a recruiter those of the employers
 // in scope; each with its application's opening and, for a recruiter or the panel, the applicant's name.

@@ -220,7 +220,7 @@ along with this software (see the LICENSE.md file). If not, see
             Pass facilityContactMechId to replace one current period, or contactMechPurposeId for one purpose.
             Without either selector the change applies to all current purposes of the contact.
 
-            NOTE: if you want to update the ContactMech.paymentFraudEvidenceId or .trustLevelEnumId fields, do so
+            NOTE: if you want to update the ContactMech.trustLevelEnumId field, do so
             directly on the ContactMech entity (do not use this service).
         </description>
         <in-parameters>
@@ -307,7 +307,7 @@ along with this software (see the LICENSE.md file). If not, see
             Pass facilityContactMechId to replace one current period, or contactMechPurposeId for one purpose.
             Without either selector the change applies to all current purposes of the contact.
 
-            NOTE: if you want to update the ContactMech.paymentFraudEvidenceId or .trustLevelEnumId fields, do so
+            NOTE: if you want to update the ContactMech.trustLevelEnumId field, do so
             directly on the ContactMech entity (do not use this service).
         </description>
         <in-parameters>
@@ -371,7 +371,7 @@ along with this software (see the LICENSE.md file). If not, see
             Pass facilityContactMechId to replace one current period, or contactMechPurposeId for one purpose.
             Without either selector the change applies to all current purposes of the contact.
 
-            NOTE: if you want to update the ContactMech.paymentFraudEvidenceId or .trustLevelEnumId fields, do so
+            NOTE: if you want to update the ContactMech.trustLevelEnumId field, do so
             directly on the ContactMech entity (do not use this service).
         </description>
         <in-parameters>

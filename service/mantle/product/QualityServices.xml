@@ -229,20 +229,20 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="inspectionTemplateItemId" required="true"/>
             <parameter name="sampleNumber"/>
             <parameter name="numericValue"/>
-            <parameter name="passIndicator"/>
+            <parameter name="passed"/>
             <parameter name="textValue"/>
             <parameter name="comments"/>
             <parameter name="facilityIds" type="List"/>
         </in-parameters>
         <out-parameters>
             <parameter name="inspectionReadingId"/>
-            <parameter name="passIndicator"/>
+            <parameter name="passed"/>
         </out-parameters>
         <actions>
             <set field="quality" from="ec.resource.script('component://mr-mantle/service/mantle/product/Quality.js')"/>
             <set field="answer" from="quality.execute('saveReading', context)"/>
             <set field="inspectionReadingId" from="answer.inspectionReadingId"/>
-            <set field="passIndicator" from="answer.passIndicator"/>
+            <set field="passed" from="answer.passed"/>
         </actions>
     </service>
     <service verb="submit" noun="Inspection" allow-remote="false">

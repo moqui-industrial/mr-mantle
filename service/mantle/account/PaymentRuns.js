@@ -89,7 +89,7 @@ function currentBank(item) {
 }
 const items = (paymentRunId, conditions = {}) =>
     Array.from(find(RI, Object.assign({paymentRunId}, conditions)).orderBy("paymentRunItemSeqId").list())
-const selectedItems = paymentRunId => items(paymentRunId, {selectedIndicator: "Y"})
+const selectedItems = paymentRunId => items(paymentRunId, {isSelected: "Y"})
 // What approval freezes: the bank, pay date and instrument, and each selected bill's amounts and supplier account.
 function version(run) {
     return lib.hash({
@@ -262,7 +262,7 @@ function select(p) {
             unpaidAmount: unpaid,
             discountAmount: discount,
             paymentAmount,
-            selectedIndicator: excludeReasonEnumId ? "N" : "Y",
+            isSelected: excludeReasonEnumId ? "N" : "Y",
             excludeReasonEnumId,
             excludeComment
         })
@@ -277,7 +277,7 @@ function otherRunHolds(paymentRunId, ids, paymentsOnly = false) {
     if (!ids.length) return holds
     if (!paymentsOnly)
         for (const row of Array.from(
-            find(RI, {selectedIndicator: "Y"})
+            find(RI, {isSelected: "Y"})
                 .condition("invoiceId", "in", ids)
                 .condition("paymentRunId", "not-equals", paymentRunId)
                 .condition("paymentId", "is-null", null)
@@ -304,7 +304,7 @@ function storeItem(p) {
     editable(run)
     const item = one(RI, {paymentRunId: run.paymentRunId, paymentRunItemSeqId: p.paymentRunItemSeqId})
     if (!item) denied("RUN_ITEM_UNAVAILABLE", "The bill is not in this run")
-    const include = p.selectedIndicator === "Y"
+    const include = p.isSelected === "Y"
     if (include) {
         if (["PrxHeld", "PrxInOtherRun", "PrxNoBankAccount"].includes(item.excludeReasonEnumId))
             denied("RUN_ITEM_EXCLUDED", "This bill cannot be paid in the run: refresh the selection")
@@ -313,16 +313,16 @@ function storeItem(p) {
         const held = otherRunHolds(run.paymentRunId, [item.invoiceId])[item.invoiceId]
         if (held) denied("RUN_ITEM_IN_OTHER_RUN", "Bill " + item.invoiceId + " is held by another run: " + held)
     }
-    if ((item.selectedIndicator === "Y") === include) return {changed: false}
+    if ((item.isSelected === "Y") === include) return {changed: false}
     voidApproval(run, "The selection changed")
     recordChange(one(R, {paymentRunId: run.paymentRunId}))
     call("update#" + RI, {
         paymentRunId: item.paymentRunId,
         paymentRunItemSeqId: item.paymentRunItemSeqId,
-        selectedIndicator: include ? "Y" : "N",
+        isSelected: include ? "Y" : "N",
         excludeReasonEnumId: include ? null : "PrxUser",
         excludeComment: include ? null : p.excludeComment || null,
-        selectedIndicator_changeReason: p.excludeComment || null
+        isSelected_changeReason: p.excludeComment || null
     })
     return {changed: true}
 }
@@ -519,7 +519,7 @@ function claim(p) {
     return {}
 }
 function result(run) {
-    const list = items(run.paymentRunId, {selectedIndicator: "Y"})
+    const list = items(run.paymentRunId, {isSelected: "Y"})
     const count = enumId => list.filter(row => row.resultEnumId === enumId).length
     return {
         statusId: run.statusId,
@@ -906,8 +906,8 @@ function getRun(p) {
         ).map(row => [row.enumId, row.description])
     )
     const statusText = id => (id ? one("moqui.basic.StatusItem", {statusId: id})?.description || id : "")
-    const selected = all.filter(row => row.selectedIndicator === "Y")
-    const maskedSelected = folded.masked.filter(row => row.selectedIndicator === "Y")
+    const selected = all.filter(row => row.isSelected === "Y")
+    const maskedSelected = folded.masked.filter(row => row.isSelected === "Y")
     const fileRow =
         run.paymentMethodFileId && one("mantle.account.method.PaymentMethodFile", {paymentMethodFileId: run.paymentMethodFileId})
     const executing = !!run.executeOperationKey

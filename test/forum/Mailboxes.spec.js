@@ -497,7 +497,7 @@ feature('tracking mode conversions preserve unread boundaries without historic r
         const first=post('Olga',{contactListId:listId,subject:'Before internal',body:'Public history'})
         const user=ec.entity.find('moqui.security.UserAccount').condition('partyId',party.Public).one()
         const group=call('create#moqui.security.UserGroupMember',{userId:user.userId,userGroupId:'MBX_INTERNAL',fromDate:ec.user.nowTimestamp})
-        const internal=ec.entity.find('mantle.forum.ForumTrackingMode').condition('partyId',party.Public).one().mode
+        const internal=ec.entity.find('mantle.forum.ForumTrackingMode').condition('partyId',party.Public).one().modeCode
         const reply=post('Olga',{contactListId:listId,rootCommEventId:first,parentCommEventId:first,body:'Unread internal reply'})
         const future=rowCount(reply,party.Public),historic=rowCount(first,party.Public)
         call('delete#moqui.security.UserGroupMember',{userGroupMemberId:group.userGroupMemberId})
@@ -506,7 +506,7 @@ feature('tracking mode conversions preserve unread boundaries without historic r
         call('mantle.forum.TrackingServices.dispatch#Conversions',{})
         call('mantle.forum.TrackingServices.dispatch#Conversions',{})
         const marker=ec.entity.find('mantle.forum.ForumTopicUser').condition({rootCommEventId:first,partyId:party.Public}).one()
-        const mode=ec.entity.find('mantle.forum.ForumTrackingMode').condition('partyId',party.Public).one().mode
+        const mode=ec.entity.find('mantle.forum.ForumTrackingMode').condition('partyId',party.Public).one().modeCode
         const replyOrdinal=ec.entity.find('mantle.forum.ForumPostState').condition('communicationEventId',reply).one().ordinal
         return {internal,mode,historic,future,boundary:Number(marker?.consumedOrdinal),replyOrdinal:Number(replyOrdinal)}
     },
@@ -551,6 +551,20 @@ feature('public legacy mailbox summaries read markers and never expose internal 
         receipts===0
     }
 })
+feature('a public member archives a mailbox thread by its marker, and its thread reads archived (archivedDate)',{
+    when(){
+        at(65)
+        const listId=asCall('Olga',`${LISTS}.create#ContactList`,{contactListTypeEnumId:'MAILBOX',contactListName:'Public archive marker',isPublic:'Y',memberPartyIdList:[party.Public]}).contactListId
+        at(66)
+        const root=post('Olga',{contactListId:listId,subject:'Marker archive',body:'Put away'})
+        const archived=()=>threads('Public',{contactListId:listId}).threadList.find(thread=>thread.threadId===root)?.isArchived
+        const before=archived()
+        asCall('Public',`${COMM}.set#InternalMessageState`,{communicationEventId:root,archived:true})
+        const marker=ec.entity.find('mantle.forum.ForumTopicUser').condition({rootCommEventId:root,partyId:party.Public}).one()
+        return {before,after:archived(),archivedDate:marker?.archivedDate}
+    },
+    then({before,after,archivedDate}){before===false;after===true;archivedDate!=null}
+})
 feature('a bound mailbox keeps internal members, named recipients and mentions before publication',{
     when(){
         at(70)
@@ -561,10 +575,10 @@ feature('a bound mailbox keeps internal members, named recipients and mentions b
         at(71)
         const postId=post('Olga',{contactListId:listId,subject:'Bound internal post',body:'Still an internal mailbox',toPartyIdList:[party.Paul]})
         const thread=asCall('Mia',`${COMM}.get#InternalThread`,{rootCommEventId:postId})
-        return {roles:rolesOf(postId),messages:thread.messageList.length,site:ec.entity.find('mantle.public.PublicSite').condition('siteId',siteId).one().state}
+        return {roles:rolesOf(postId),messages:thread.messageList.length,site:ec.entity.find('mantle.public.PublicSite').condition('siteId',siteId).one().statusId}
     },
     then({roles,messages,site}){
-        site==='disabled'
+        site==='PsiDisabled'
         roles.Paul==='MessageTo'
         roles.Mia==='MessageMailbox'
         messages===1

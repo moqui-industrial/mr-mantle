@@ -82,7 +82,7 @@ spec({
 
 feature("numbers are kept; the rate limit holds a run until it resets, and the run goes on from there", {
     when() {
-        const groupId = lib.row("mantle.smithy.SmithyGroup", {siteId: SITE, groupPath: "acmeco"}).groupId
+        const groupId = lib.row("mantle.smithy.SmithyGroup", {siteId: SITE, groupPath: "acmeco"}).smithyGroupId
         setConf("mantle@smithy-github-api", RECORDED + "limited")
         record("limited", "0000000000000000000000000000000000000000")
         const start = (username, key) =>
@@ -142,12 +142,12 @@ feature("numbers are kept; the rate limit holds a run until it resets, and the r
         })
         record("open", head)
         const waited = steps(started.importId)
-        const held = lib.row("mantle.smithy.SmithyImportRun", {importId: started.importId})
+        const held = lib.row("mantle.smithy.SmithyImportRun", {smithyImportRunId: started.importId})
         const before = {stage: held.statusId, issue1: !!issueRow(1), issue3: !!issueRow(3)}
         const again = step(started.importId)
         // the limit resets
         setConf("mantle@smithy-github-api", RECORDED + "open")
-        lib.set("mantle.smithy.SmithyImportRun", {importId: started.importId}, {waitingUntil: null})
+        lib.set("mantle.smithy.SmithyImportRun", {smithyImportRunId: started.importId}, {waitingUntil: null})
         const ended = steps(started.importId)
         const repo = lib.row("mantle.smithy.SmithyRepository", {repositoryId: started.repositoryId})
         const issue = op(null, "getIssue", {repositoryId: started.repositoryId, issueNumber: 1}).issue
@@ -158,7 +158,7 @@ feature("numbers are kept; the rate limit holds a run until it resets, and the r
             bob,
             oldBob: lib.row("mantle.smithy.SmithyAccount", {siteId: SITE, partyId: "SGI_OLDBOB"}).githubLogin || null,
             member: !!lib.row("mantle.public.PublicSiteParty", {siteId: SITE, partyId: bob.partyId}),
-            discoverability: lib.row("mantle.public.PublicSiteProfile", {siteId: SITE, partyId: bob.partyId}).discoverability
+            discoverability: lib.row("mantle.public.PublicSiteProfile", {siteId: SITE, partyId: bob.partyId}).discoverabilityEnumId
         }
         return {byMaintainer, elsewhere, dots, privateRefused, limitedStart, started, retried, waited, before, again, ended, repo, issue, closed, run, people}
     },
@@ -176,7 +176,7 @@ feature("numbers are kept; the rate limit holds a run until it resets, and the r
         people.bob.githubHost == "github.com"
         people.oldBob == null
         people.member == false
-        people.discoverability == "hidden"
+        people.discoverability == "PpdHidden"
         started.importId != null
         waited.waitingUntil != null
         before.stage == "SmiIssues"
@@ -218,14 +218,14 @@ feature("numbers are kept; the rate limit holds a run until it resets, and the r
         run.counts.comment.imported == 2
         run.repositoryPath == "acmeco/widgets"
         // the token was dropped with the run's end
-        lib.row("mantle.smithy.SmithyImportRun", {importId: started.importId}).tokenRemoteId == null
+        lib.row("mantle.smithy.SmithyImportRun", {smithyImportRunId: started.importId}).tokenRemoteId == null
     }
 })
 
 feature("a second run adds nothing", {
     when() {
         const id = repositoryId()
-        const groupId = lib.row("mantle.smithy.SmithyGroup", {siteId: SITE, groupPath: "acmeco"}).groupId
+        const groupId = lib.row("mantle.smithy.SmithyGroup", {siteId: SITE, groupPath: "acmeco"}).smithyGroupId
         const counted = () => ({
             issues: rows("mantle.smithy.SmithyIssue", {repositoryId: id}).length,
             requests: rows("moqui.resource.GitMergeRequest", {repositoryId: id}).length,
@@ -267,7 +267,7 @@ feature("a pull request is a merged merge request with its review and anchored l
         const issue1 = issueRow(1)
         const comment = posts(issue1.rootCommEventId).find(post => post.body.includes("I see it too"))
         const run = rows("mantle.smithy.SmithyImportRun", {repositoryId: id}).sort((left, right) =>
-            String(left.importId).localeCompare(String(right.importId))
+            String(left.smithyImportRunId).localeCompare(String(right.smithyImportRunId))
         )[0]
         return {
             merged,
@@ -282,7 +282,7 @@ feature("a pull request is a merged merge request with its review and anchored l
             thanks: rows("mantle.forum.ForumReaction", {communicationEventId: comment.communicationEventId}).map(
                 row => row.reactionKey
             ),
-            report: op("SGI_OWNER", "getGitHubImport", {importId: run.importId}).importRun,
+            report: op("SGI_OWNER", "getGitHubImport", {importId: run.smithyImportRunId}).importRun,
             // its GitHub addresses, whose owner/name is not its path here: an issue's, and a pull request's by the number
             // GitHub gave both
             oldIssue: op(null, "resolveRedirect", {path: "/acme/widgets/issues/1"}).targetPath,
@@ -374,7 +374,7 @@ feature("an account that signs in through GitHub with a placeholder's id takes i
 
 feature("the head fetch asks only for this run's held merge requests with no head, and takes a written ref only at the pull request's head", {
     when() {
-        const groupId = lib.row("mantle.smithy.SmithyGroup", {siteId: SITE, groupPath: "acmeco"}).groupId
+        const groupId = lib.row("mantle.smithy.SmithyGroup", {siteId: SITE, groupPath: "acmeco"}).smithyGroupId
         const id = lib.createRepository(lib.OPERATOR, {siteId: SITE, groupId, slug: "heads", visibility: "public"}).repositoryId
         const onMain = lib.commit(id, "Start", {"README.md": "# Heads\n"})
         const branchCommit = (branch, file) =>
@@ -403,7 +403,7 @@ feature("the head fetch asks only for this run's held merge requests with no hea
                 repositoryId: id,
                 sourceType: "pullNumber",
                 sourceId: String(number),
-                importId,
+                smithyImportRunId: importId,
                 targetType: "mergeRequest",
                 targetId: mergeRequestId
             })
@@ -502,9 +502,9 @@ feature("a claim needs a GitHub sign-in of the placeholder's host, in a site the
         lib.make("mantle.public.PublicSiteParty", {
             siteId: SITE,
             partyId: "SGI_ALICE",
-            state: "active",
-            role: "member",
-            joinedAt: ec.user.nowTimestamp,
+            statusId: "PspActive",
+            roleEnumId: "PsroMember",
+            joinedDate: ec.user.nowTimestamp,
             fromDate: ec.user.nowTimestamp,
             revision: 1
         })
@@ -598,7 +598,7 @@ feature("work as an account ends its borrowed login without touching the account
 
 feature("a run into an archived repository fails at once; a private repository's GitHub addresses are not there; the forum's cancel route stays", {
     when() {
-        const groupId = lib.row("mantle.smithy.SmithyGroup", {siteId: SITE, groupPath: "acmeco"}).groupId
+        const groupId = lib.row("mantle.smithy.SmithyGroup", {siteId: SITE, groupPath: "acmeco"}).smithyGroupId
         setConf("mantle@smithy-github-api", RECORDED + "open")
         const started = op("SGI_OWNER", "startGitHubImport", {
             groupId,
@@ -624,7 +624,7 @@ feature("a run into an archived repository fails at once; a private repository's
             repositoryId: started.repositoryId,
             sourceType: "pullNumber",
             sourceId: "7",
-            importId: started.importId,
+            smithyImportRunId: started.importId,
             targetType: "mergeRequest",
             targetId: leftover,
             statusId: "SmmFailed"
@@ -647,17 +647,17 @@ feature("a run into an archived repository fails at once; a private repository's
         const shownPage = op("SGI_OWNER", "resolveRedirect", {path: "/acme/widgets"}).targetPath
         // a group's old name (renamed, then made private) leads nowhere for who may not view the group
         lib.make("mantle.smithy.SmithyRedirect", {
-            redirectId: "SGI_OLD_GROUP",
+            smithyRedirectId: "SGI_OLD_GROUP",
             siteId: SITE,
             oldPath: "/old-acmeco",
             targetPath: "/code/acmeco",
             sourceEnumId: "SrsManual",
-            createdAt: ec.user.nowTimestamp
+            createdDate: ec.user.nowTimestamp
         })
-        lib.set("mantle.smithy.SmithyGroup", {groupId}, {visibilityEnumId: "SmvPrivate"})
+        lib.set("mantle.smithy.SmithyGroup", {smithyGroupId: groupId}, {visibilityEnumId: "SmvPrivate"})
         const hiddenGroup = op(null, "resolveRedirect", {path: "/old-acmeco"}).targetPath
         const shownGroup = op("SGI_OWNER", "resolveRedirect", {path: "/old-acmeco"}).targetPath
-        lib.set("mantle.smithy.SmithyGroup", {groupId}, {visibilityEnumId: "SmvPublic"})
+        lib.set("mantle.smithy.SmithyGroup", {smithyGroupId: groupId}, {visibilityEnumId: "SmvPublic"})
         lib.set("mantle.smithy.SmithyRepository", {repositoryId: repositoryId()}, {visibilityEnumId: "SmvPublic"})
         const route = ec.resource
             .script("component://mr-mantle/script/PassRoutes.js")
@@ -689,9 +689,9 @@ feature("an account that signed in with GitHub before it joined claims the site'
             lib.make("mantle.public.PublicSiteParty", {
                 siteId: SITE,
                 partyId,
-                state: "active",
-                role: "member",
-                joinedAt: ec.user.nowTimestamp,
+                statusId: "PspActive",
+                roleEnumId: "PsroMember",
+                joinedDate: ec.user.nowTimestamp,
                 fromDate: ec.user.nowTimestamp,
                 revision: 1
             })

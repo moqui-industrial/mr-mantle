@@ -42,7 +42,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="numSent" type="number-integer"/>
         <field name="startDate" type="date-time"/>
         <!-- the owning organization (impl-marketing P1, X12; design-marketing §1.1): the field alone, audit-logged (no
-            MarketingOrganization MarketingCampaignParty row, plans/Data-Model-Review.md 12 #48), written by
+            MarketingOrganization MarketingCampaignParty row, plans/archive/Data-Model-Review.md 12 #48), written by
             mantle.marketing.CampaignServices (its adoption, P1; the campaign services, P2), so the organization filters
             (MANTLE_USER_ORG_MCMP, MANTLE_ACTIVE_ORG_MCMP) can bound what an app root's user reads. Empty on a legacy campaign
             until an administrator adopts it. -->
@@ -140,7 +140,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="description" type="text-medium"/>
         <field name="reversalOfCostId" type="id"><description>The row this one reverses; a reversed row has reversedByCostId</description></field>
         <field name="reversedByCostId" type="id"/>
-        <field name="operationKey" type="text-short"/>
+        <field name="operationKey" type="text-medium"/>
         <field name="createdByUserId" type="id"/>
         <field name="createdDate" type="date-time"/>
         <relationship type="one" related="mantle.marketing.campaign.MarketingCampaign"/>
@@ -181,7 +181,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Organization" related="mantle.party.Party"><key-map field-name="organizationPartyId"/></relationship>
         <relationship type="one" title="Currency" related="moqui.basic.Uom"><key-map field-name="currencyUomId"/></relationship>
         <seed-data>
-            <!-- Marketing's approvals on the one approval model (mantle.approval, plans/Data-Model-Review.md M5; the MarketingDecision
+            <!-- Marketing's approvals on the one approval model (mantle.approval, plans/archive/Data-Model-Review.md M5; the MarketingDecision
                 rows they replace leave the model): one kind per target, its hook MarketingApprovals.js (CampaignServices
                 answer#ApprovalKind). With no rule one holder of MARKETING_APPROVE who works for the target's organization decides it,
                 not its authors (its creator, the maker of its current revision, the requester) unless this policy's
@@ -261,17 +261,17 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="contactListId" type="id" enable-audit-log="update"><description>The topic: the Marketing list whose accepted
             members, with its purpose's consent, may receive the send</description></field>
         <field name="purposeEnumId" type="id"><description>The consent purpose checked (PartyConsentPurpose; the topic's)</description></field>
-        <field name="audienceJson" type="text-long" enable-audit-log="update"><description>The audience: {listIds, segmentIds,
+        <field name="audienceJson" type="text-very-long" enable-audit-log="update"><description>The audience: {listIds, segmentIds,
             excludeListIds, excludeSegmentIds}, ids of the organization's Marketing lists and segments (none: the topic's members)</description></field>
         <field name="messageTemplateId" type="id"><description>The template its content was copied from, if any</description></field>
-        <field name="sendingProfileId" type="id" enable-audit-log="update"/>
+        <field name="messageSendingProfileId" type="id" enable-audit-log="update"/>
         <field name="replyToAddress" type="text-medium" enable-audit-log="update"/>
         <field name="subject" type="text-medium" enable-audit-log="update"/>
         <field name="preheader" type="text-medium" enable-audit-log="update"/>
         <field name="bodyLocation" type="text-medium" enable-audit-log="update"><description>The draft body, a .html.fancy-locked
             file of its own per change</description></field>
         <field name="bodyTextLocation" type="text-medium" enable-audit-log="update"/>
-        <field name="variablesJson" type="text-long" enable-audit-log="update"><description>The declared variables: [{name, label,
+        <field name="variablesJson" type="text-very-long" enable-audit-log="update"><description>The declared variables: [{name, label,
             fallback, required}]</description></field>
         <field name="localeId" type="id"/>
         <field name="scheduledDate" type="date-time" enable-audit-log="update"><description>When the send may go out once released
@@ -296,12 +296,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="preparedBodyLocation" type="text-medium"><description>The prepared body, a resource of its own that no later
             change touches</description></field>
         <field name="preparedTextLocation" type="text-medium"/>
-        <field name="preparedVariablesJson" type="text-long"/>
+        <field name="preparedVariablesJson" type="text-very-long"/>
         <field name="previewKey" type="text-medium"/>
         <field name="resultDigest" type="text-medium"/>
         <field name="eligibleCount" type="number-integer"/>
         <field name="untrackedCount" type="number-integer"/>
-        <field name="bucketCountsJson" type="text-long"/>
+        <field name="bucketCountsJson" type="text-very-long"/>
         <relationship type="one" related="mantle.marketing.campaign.MarketingCampaign"/>
         <relationship type="one" title="Organization" related="mantle.party.Party"><key-map field-name="organizationPartyId"/></relationship>
         <relationship type="one" title="Topic" related="mantle.marketing.contact.ContactList"><key-map field-name="contactListId"/></relationship>
@@ -367,7 +367,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.contact.ContactMech"/>
         <relationship type="one" title="CampaignRecipient" related="moqui.basic.StatusItem"/>
         <relationship type="one" title="Delivery" related="mantle.party.MessageDelivery">
-            <key-map field-name="messageDeliveryId" related="deliveryId"/></relationship>
+            <key-map field-name="messageDeliveryId" related="messageDeliveryId"/></relationship>
         <index name="CMP_RCPT_SEND"><index-field name="campaignSendId"/><index-field name="statusId"/></index>
         <index name="CMP_RCPT_EXEC" unique="true"><index-field name="executionKey"/></index>
         <seed-data>
@@ -481,7 +481,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id"><description>The campaign's organization</description></field>
         <field name="contentKindEnumId" type="id"/>
         <field name="wikiBlogId" type="id"/>
-        <field name="sitePageId" type="id"/>
+        <field name="publicSitePageId" type="id"/>
         <field name="wikiPageId" type="id"><description>A wiki page (CckWikiPage); for a blog post its page when linked</description></field>
         <field name="recordContentId" type="id"/>
         <field name="useText" type="text-medium" enable-audit-log="update"><description>What the campaign uses it for (a landing page,
@@ -500,7 +500,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.record.RecordContent"/>
         <index name="CMP_CONTENT_CAMPAIGN"><index-field name="marketingCampaignId"/></index>
         <index name="CMP_CONTENT_BLOG"><index-field name="wikiBlogId"/></index>
-        <index name="CMP_CONTENT_PAGE"><index-field name="sitePageId"/></index>
+        <index name="CMP_CONTENT_PAGE"><index-field name="publicSitePageId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Campaign Content Kind" enumTypeId="CampaignContentKind"/>
             <moqui.basic.Enumeration description="Blog post" enumId="CckBlogPost" enumTypeId="CampaignContentKind" sequenceNum="1"/>

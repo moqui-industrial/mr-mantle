@@ -282,7 +282,7 @@ feature("a revaluation is refused with the flag off; on, it sets the forward cos
         const off = asUser(f.users.gl, () => rejected(BOOK + "preview#Revaluation", args))
         call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: f.org, settings: {inventoryRevaluationEnabled: "Y"}, changeReason: "Spec switch"})
         // a key longer than the operationKey column (40) is refused before anything is written, not failed on the write
-        // (plans/Data-Model-Review.md, fault B6)
+        // (plans/archive/Data-Model-Review.md, fault B6)
         const longKey = asUser(f.users.gl, () => {
             const p = call(BOOK + "preview#Revaluation", args)
             return rejected(BOOK + "post#Revaluation", {

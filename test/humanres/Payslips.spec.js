@@ -183,7 +183,7 @@ spec({
             groupName: "Payslip spec monthly",
             currencyUomId: "USD",
             timePeriodTypeId: "PayrollMonth",
-            firstPeriodFromDate: "2026-03-01",
+            firstPeriodFromDay: "2026-03-01",
             periodsPerYear: 12,
             payDateOffsetDays: 0,
             prorationEnumId: "PprCalendarDays",
@@ -201,7 +201,7 @@ spec({
         call("create#mantle.humanres.payroll.PayrollGroupPeriod", {
             payrollGroupId: state.group,
             timePeriodId: state.march,
-            payDate: "2026-03-31"
+            payDay: "2026-03-31"
         })
         const salaryC = component("SALARY", "PckEarning", {
             formula: "round(annualSalary / periodsPerYear, 2)",
@@ -368,7 +368,7 @@ feature("an off-cycle slip on the same pay date keeps its own identity", {
             statusId: "PinApproved",
             inputTypeEnumId: "PitAdjustment",
             payrollComponentId: state.bonus,
-            inputDate: "2026-03-20",
+            inputDay: "2026-03-20",
             amount: "300",
             currencyUomId: "USD",
             isAdjustment: "Y",
@@ -393,7 +393,7 @@ feature("an off-cycle slip on the same pay date keeps its own identity", {
         offCycle.approved.statusId == "PrnApproved"
         slip.payslipId != state.slipA
         slip.partyRelationshipId == state.SALEmp
-        slip.payDate == one(SLIP, {payslipId: state.slipA}).payDate
+        slip.payDay == one(SLIP, {payslipId: state.slipA}).payDay
         slip.runKindEnumId == "PrkOffCycle"
         // the bonus alone, no salary line; the levy 2% of it
         money(lineOf(state.slipB, "BONUS").amount) == "300.00"

@@ -126,7 +126,7 @@ function adoptOne(userScope, assignment) {
             [kind.ownerField]: organizationPartyId,
             [kind.ownerField + "_changeReason"]: "Adopted by " + (ec.user.username || ec.user.userId)
         })
-        // a campaign's organization is the field alone, its history in the audit log (plans/Data-Model-Review.md 12 #48)
+        // a campaign's organization is the field alone, its history in the audit log (plans/archive/Data-Model-Review.md 12 #48)
     })
 }
 // apply#Adoption: each assignment on its own, one result each.

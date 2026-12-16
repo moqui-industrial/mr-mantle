@@ -23,7 +23,13 @@ const write = (n, p) => {
     return v
 }
 const set = (v, p) => {
-    if (v.deliveryId) p = { ...p, revision: Number(v.revision || 0) + 1 }
+    if (v.forumDeliveryId) p = { ...p, revision: Number(v.revision || 0) + 1 }
+    // a lifecycle moves only along its flow (Data-Model-Review #31)
+    if (p.statusId && v.statusId && p.statusId !== v.statusId && !one('moqui.basic.StatusFlowTransition', { statusFlowId: 'Default', statusId: v.statusId, toStatusId: p.statusId })) {
+        const e = new Error('Status change not allowed from ' + v.statusId + ' to ' + p.statusId)
+        e.moquiErrorKind = 'Conflict'
+        throw e
+    }
     for (const [k, x] of Object.entries(p)) v.set(k, x)
     v.update()
 }
@@ -33,6 +39,8 @@ const firstLine = (error) =>
     String(error?.message || error || '')
         .split('\n')[0]
         .slice(0, 200)
+// the forum's shared core, loaded once for the run (ForumCore.js loads no worker at its top level)
+const core = ec.resource.script('component://mr-mantle/service/mantle/forum/ForumCore.js')
 const policy = () =>
     ec.resource.script('component://mr-mantle/service/mantle/forum/Forum.js')
 /* Whether the member stopped this site's forum mail (R11): the latest PartyConsent of PcpForumNotice of the site, or the latest
@@ -70,19 +78,19 @@ function effective(siteId, partyId, scopes) {
         const pref = one(F + 'ForumPreference', {
             siteId,
             partyId,
-            scopeType,
+            scopeTypeCode: scopeType,
             scopeId,
         })
         if (!pref) continue
-        if (!watch && pref.watchLevel) {
-            watch = pref.watchLevel
+        if (!watch && pref.watchLevelEnumId) {
+            watch = core.wordOf('watchLevel', pref.watchLevelEnumId)
             watchScope = { scopeType, scopeId }
         }
-        if (!email && pref.emailMode) {
-            email = pref.emailMode
+        if (!email && pref.emailModeEnumId) {
+            email = core.wordOf('emailMode', pref.emailModeEnumId)
             emailScope = { scopeType, scopeId }
             includeOwn = pref.includeOwn === 'Y'
-            digestPeriod = pref.digestPeriod || null
+            digestPeriod = core.wordOf('digestPeriod', pref.digestPeriodEnumId)
         }
     }
     if (forumStopped(siteId, partyId)) {
@@ -114,8 +122,6 @@ const mentioned = (box, event) => {
     }
     return out
 }
-const core = () =>
-    ec.resource.script('component://mr-mantle/service/mantle/forum/ForumCore.js')
 /* The record topic (an issue's conversation) of an outbox item's post, or null. */
 function recordOf(box) {
     const st = one(F + 'ForumPostState', {
@@ -124,7 +130,7 @@ function recordOf(box) {
     const t = st
         ? one(F + 'ForumTopic', { rootCommEventId: st.rootCommEventId })
         : null
-    return t?.kind === 'record' ? t : null
+    return t?.kindCode === 'record' ? t : null
 }
 /* A record's post: the topic's and the scope category's watchers, the mentioned and the parent post's author, each
    kept only while that party may read the record (recordAccess) and that post (postAccess: a staff post is its
@@ -136,16 +142,15 @@ function recordAudience(box, partyId, t) {
         st = one(F + 'ForumPostState', {
             communicationEventId: box.communicationEventId,
         })
-    if (!event || !st || !['approved', 'staff'].includes(st.visibility))
-        return null
+    if (!event || !st || st.statusId !== 'FpsApproved') return null
     const own = event.fromPartyId === partyId
     if (own) return null
     if (policy().memberMutes(box.siteId, partyId, event.fromPartyId))
         return null
     // postAccess also refuses while the record's first post is held or removed, but for its author and moderators:
     // nobody is told of an issue that is not reviewed yet, by a mention or a watch.
-    const a = core().recordAccess(t.rootCommEventId, partyId)
-    if (!a?.canRead || !core().postAccess(box.communicationEventId, partyId))
+    const a = core.recordAccess(t.rootCommEventId, partyId)
+    if (!a?.canRead || !core.postAccess(box.communicationEventId, partyId))
         return null
     const pref = effective(box.siteId, partyId, [
         ['topic', st.rootCommEventId],
@@ -176,7 +181,7 @@ function recordAudience(box, partyId, t) {
         event,
         st,
         private: false,
-        record: core().recordPage(t.rootCommEventId, partyId),
+        record: core.recordPage(t.rootCommEventId, partyId),
         listId: t.contactListId,
         reason,
         inApp: true,
@@ -201,7 +206,7 @@ function audience(box, partyId) {
     })
     if (
         !membership ||
-        membership.state !== 'active' ||
+        membership.statusId !== 'PspActive' ||
         (membership.thruDate &&
             ec.user.timestampMillis(membership.thruDate) <= time())
     )
@@ -212,7 +217,7 @@ function audience(box, partyId) {
         st = one(F + 'ForumPostState', {
             communicationEventId: box.communicationEventId,
         })
-    if (!event || !st || st.visibility !== 'approved') return null
+    if (!event || !st || st.statusId !== 'FpsApproved') return null
     const own = event.fromPartyId === partyId
     // A member who muted or blocked the author hears nothing of that author's posts.
     if (!own && policy().memberMutes(box.siteId, partyId, event.fromPartyId))
@@ -220,7 +225,7 @@ function audience(box, partyId) {
     const topicRow = one(F + 'ForumTopic', {
         rootCommEventId: st.rootCommEventId,
     })
-    const isPrivate = topicRow?.kind === 'private'
+    const isPrivate = topicRow?.kindCode === 'private'
     if (isPrivate) {
         if (!policy().conversationAccess(topicRow, partyId).canRead) return null
     } else {
@@ -247,7 +252,7 @@ function audience(box, partyId) {
                 communicationEventId: st.rootCommEventId,
             })
         if (
-            rootState?.visibility !== 'approved' &&
+            rootState?.statusId !== 'FpsApproved' &&
             rootEvent?.fromPartyId !== partyId &&
             !a.canModerate
         )
@@ -331,15 +336,15 @@ function candidateSources(box) {
         })
     if (!event || !st) return []
     if (
-        one(F + 'ForumTopic', { rootCommEventId: st.rootCommEventId })?.kind ===
-        'private'
+        one(F + 'ForumTopic', { rootCommEventId: st.rootCommEventId })
+            ?.kindCode === 'private'
     )
         return [
             (after, limit) =>
                 Array.from(
                     find(F + 'ForumParticipant', {
                         rootCommEventId: st.rootCommEventId,
-                        endedAt: null,
+                        endedDate: null,
                     })
                         .condition('partyId', 'greater', after || '')
                         .orderBy('partyId')
@@ -362,7 +367,11 @@ function candidateSources(box) {
                 .list(),
         ).map((row) => row.partyId)
     const watchers = (scopeType, scopeId, watchLevel) =>
-        paged('ForumPreference', { scopeType, scopeId, watchLevel })
+        paged('ForumPreference', {
+            scopeTypeCode: scopeType,
+            scopeId,
+            watchLevelEnumId: core.idOf('watchLevel', watchLevel),
+        })
     // A record: the parent post's author, the mentioned, and the watchers of the topic and of its scope category.
     const record = recordOf(box)
     if (record)
@@ -379,7 +388,7 @@ function candidateSources(box) {
                           ]),
                       ].sort(),
             (after) =>
-                after ? [] : core().recordOwners(record.rootCommEventId),
+                after ? [] : core.recordOwners(record.rootCommEventId),
             watchers('topic', st.rootCommEventId, 'Watching'),
             watchers('category', record.contactListId, 'Watching'),
             ...(isRoot
@@ -394,9 +403,9 @@ function candidateSources(box) {
         ]
     const subscribers = (scopeType, scopeId) =>
         paged('ForumPreference', {
-            scopeType,
+            scopeTypeCode: scopeType,
             scopeId,
-            emailMode: 'EveryPost',
+            emailModeEnumId: 'FemEveryPost',
         })
     return [
         (after) =>
@@ -428,10 +437,10 @@ function candidateSources(box) {
     ]
 }
 function prepare(p) {
-    const box = find(F + 'ForumOutbox', { outboxId: p.outboxId })
+    const box = find(F + 'ForumOutbox', { forumOutboxId: p.outboxId })
         .forUpdate(true)
         .one()
-    if (!box || box.state !== 'pending') return { done: true }
+    if (!box || box.statusId !== 'FobPending') return { done: true }
     const sources = candidateSources(box)
     let position = { source: 0, after: null }
     try {
@@ -451,22 +460,22 @@ function prepare(p) {
             if (
                 allowed.inApp &&
                 !one(F + 'ForumDelivery', {
-                    outboxId: box.outboxId,
+                    forumOutboxId: box.forumOutboxId,
                     partyId,
-                    channel: 'in-app',
+                    channelCode: 'in-app',
                 })
             )
                 write(F + 'ForumDelivery', {
-                    deliveryId: ec.user.randomString(32),
+                    forumDeliveryId: ec.user.randomString(32),
                     siteId: box.siteId,
-                    outboxId: box.outboxId,
+                    forumOutboxId: box.forumOutboxId,
                     partyId,
-                    channel: 'in-app',
-                    reason: allowed.reason,
-                    state: 'pending',
+                    channelCode: 'in-app',
+                    reasonCode: allowed.reason,
+                    statusId: 'FdlPending',
                     attempts: 0,
                     revision: 1,
-                    dueAt: now(),
+                    dueDate: now(),
                 })
             // the email is the ledger's, queued with this page (one per outbox and member)
             if (allowed.email)
@@ -479,7 +488,7 @@ function prepare(p) {
     const done = position.source >= sources.length
     set(box, {
         cursor: JSON.stringify(position),
-        state: done ? 'prepared' : 'pending',
+        statusId: done ? 'FobPrepared' : 'FobPending',
     })
     return { prepared: examined, done }
 }
@@ -487,7 +496,7 @@ function prepare(p) {
    site's notice template now (a site with no mail settings queues none), promotional with the member's site stop as its
    consent (sent unless withdrawn), no organization (so every organization's blocks apply). */
 function queueMail(box, partyId, sourceEnumId, reason) {
-    const settings = core().mailSettings(box.siteId)
+    const settings = core.mailSettings(box.siteId)
     if (!settings?.templateId) return null
     return ec.service
         .sync()
@@ -496,7 +505,7 @@ function queueMail(box, partyId, sourceEnumId, reason) {
         .parameters({
             eventKey:
                 (sourceEnumId === SOURCES.digest ? 'forumDigest:' : 'forum:') +
-                box.outboxId,
+                box.forumOutboxId,
             sourceEnumId,
             recipientPartyId: partyId,
             templateKey: settings.templateId,
@@ -505,7 +514,7 @@ function queueMail(box, partyId, sourceEnumId, reason) {
             marketingPurposeEnumId: 'PcpForumNotice',
             consentOptOut: true,
             recordEntityName: OUTBOX,
-            recordId: box.outboxId,
+            recordId: box.forumOutboxId,
             bodyParameters: { reason },
             inTransaction: true,
         })
@@ -513,43 +522,43 @@ function queueMail(box, partyId, sourceEnumId, reason) {
         .call()
 }
 function claim(p) {
-    const v = find(F + 'ForumDelivery', { deliveryId: p.deliveryId })
+    const v = find(F + 'ForumDelivery', { forumDeliveryId: p.deliveryId })
         .forUpdate(true)
         .one()
     if (
         !v ||
-        !['pending', 'retry'].includes(v.state) ||
-        ec.user.timestampMillis(v.dueAt) > time()
+        !['FdlPending', 'FdlRetry'].includes(v.statusId) ||
+        ec.user.timestampMillis(v.dueDate) > time()
     )
         return { claimed: false }
     set(v, {
-        state: 'sending',
-        startedAt: now(),
+        statusId: 'FdlSending',
+        startedDate: now(),
         attempts: Number(v.attempts) + 1,
     })
     return { claimed: true }
 }
 /* An in-app notice, decided again at send time: sent, or suppressed when the member no longer hears of it. */
 function deliver(p) {
-    const v = find(F + 'ForumDelivery', { deliveryId: p.deliveryId })
+    const v = find(F + 'ForumDelivery', { forumDeliveryId: p.deliveryId })
         .forUpdate(true)
         .one()
-    if (!v || v.state !== 'sending') return {}
-    const box = one(OUTBOX, { outboxId: v.outboxId })
+    if (!v || v.statusId !== 'FdlSending') return {}
+    const box = one(OUTBOX, { forumOutboxId: v.forumOutboxId })
     const allowed = box ? audience(box, v.partyId) : null
-    if (v.channel !== 'in-app' || !allowed || !allowed.inApp) {
-        set(v, { state: 'suppressed' })
+    if (v.channelCode !== 'in-app' || !allowed || !allowed.inApp) {
+        set(v, { statusId: 'FdlSuppressed' })
         return { state: 'suppressed' }
     }
-    set(v, { state: 'sent' })
+    set(v, { statusId: 'FdlSent' })
     return { state: 'sent' }
 }
 /* The ledger's delivery of a forum source and its outbox, for a build. */
 function ledgerDelivery(p) {
-    const delivery = one(D, { deliveryId: p.deliveryId })
+    const delivery = one(D, { messageDeliveryId: p.deliveryId })
     const box =
         delivery?.recordEntityName === OUTBOX && delivery.recordId
-            ? one(OUTBOX, { outboxId: delivery.recordId })
+            ? one(OUTBOX, { forumOutboxId: delivery.recordId })
             : null
     return { delivery, box }
 }
@@ -570,7 +579,7 @@ function buildNotice(p) {
             for (const ob of Array.from(
                 find(OUTBOX, {
                     communicationEventId: postId,
-                    eventType: 'post',
+                    eventTypeCode: 'post',
                 })
                     .limit(5)
                     .list(),
@@ -578,7 +587,7 @@ function buildNotice(p) {
                 const d = Array.from(
                     find(D, {
                         recordEntityName: OUTBOX,
-                        recordId: ob.outboxId,
+                        recordId: ob.forumOutboxId,
                         recipientPartyId: partyId,
                         sourceEnumId: SOURCES.notice,
                     })
@@ -603,7 +612,7 @@ function buildNotice(p) {
     const categoryBase =
         allowed.record || allowed.private || !event.contactListId
             ? null
-            : core().forumPath(box.siteId, event.contactListId)
+            : core.forumPath(box.siteId, event.contactListId)
     return mailBuild(
         box.siteId,
         partyId,
@@ -648,7 +657,7 @@ function buildNotice(p) {
                       : event.subject,
                 // Mailing-list mode carries the sanitized post; other notices link to it.
                 body: allowed.everyPost
-                    ? core().memberHtml(event.body || '', box.siteId, true)
+                    ? core.memberHtml(event.body || '', box.siteId, true)
                     : null,
                 reason: allowed.reason,
                 siteId: box.siteId,
@@ -666,7 +675,7 @@ function buildNotice(p) {
    member's site stop are the ledger's checks. */
 function mailBuild(siteId, partyId, scope, build, needsForum = true) {
     // checked again against the operator's registration at send time (SEC-PFS-99)
-    const settings = core().mailSettings(siteId),
+    const settings = core.mailSettings(siteId),
         ua = Array.from(
             find('moqui.security.UserAccount', { partyId })
                 .orderBy('userId')
@@ -688,7 +697,7 @@ function mailBuild(siteId, partyId, scope, build, needsForum = true) {
         mountBase = (app) => {
             const m = one(S + 'PublicSiteApp', {
                 siteId,
-                app,
+                appCode: app,
                 enabled: 'Y',
             })
             return m ? (m.pathPrefix === '/' ? '' : m.pathPrefix) : null
@@ -703,9 +712,9 @@ function mailBuild(siteId, partyId, scope, build, needsForum = true) {
         tokenHash: ec.user.singleUseCodeHash(token),
         siteId,
         partyId,
-        scopeType: scope.scopeType,
+        scopeTypeCode: scope.scopeType,
         scopeId: scope.scopeId,
-        expiresAt: time() + 365 * 86400000,
+        expireDate: time() + 365 * 86400000,
     })
     const origin = 'https://' + host.hostname,
         unsubscribeUrl =
@@ -746,7 +755,7 @@ function digestTopics(siteId, partyId, rootIds) {
     const out = []
     for (const rootCommEventId of rootIds) {
         const t = one(F + 'ForumTopic', { rootCommEventId })
-        if (!t || t.siteId !== siteId || t.kind !== 'category') continue
+        if (!t || t.siteId !== siteId || t.kindCode !== 'category') continue
         if (t.unlisted === 'Y') continue
         const a = policy().categoryAccess(t.contactListId, partyId)
         if (!a?.canRead) continue
@@ -754,7 +763,7 @@ function digestTopics(siteId, partyId, rootIds) {
         const rootState = one(F + 'ForumPostState', {
             communicationEventId: rootCommEventId,
         })
-        if (rootState?.visibility !== 'approved') continue
+        if (rootState?.statusId !== 'FpsApproved') continue
         const pref = effective(siteId, partyId, [
             ['topic', rootCommEventId],
             ['category', t.contactListId],
@@ -775,55 +784,55 @@ function prepareDigest(p) {
         find(F + 'ForumDigestState', key)
             .forUpdate(true)
             .one() ||
-        write(F + 'ForumDigestState', { ...key, lastSentAt: null })
+        write(F + 'ForumDigestState', { ...key, lastSentDate: null })
     const membership = one(S + 'PublicSiteParty', key)
-    if (!membership || membership.state !== 'active') return { prepared: false }
+    if (!membership || membership.statusId !== 'PspActive') return { prepared: false }
     // the period of the site's email group, else of a scope that chose Digest
     const sitePref = one(F + 'ForumPreference', {
         ...key,
-        scopeType: 'site',
+        scopeTypeCode: 'site',
         scopeId: '_SITE_',
     })
     const period =
-        ((sitePref?.emailMode && sitePref.digestPeriod) ||
+        ((sitePref?.emailModeEnumId && sitePref.digestPeriodEnumId) ||
             Array.from(
                 find(F + 'ForumPreference', {
                     ...key,
-                    emailMode: 'Digest',
+                    emailModeEnumId: 'FemDigest',
                 })
                     .limit(1)
                     .list(),
-            )[0]?.digestPeriod) === 'weekly'
+            )[0]?.digestPeriodEnumId) === 'FdpWeekly'
             ? 7 * 86400000
             : 86400000
-    const last = state.lastSentAt
-        ? ec.user.timestampMillis(state.lastSentAt)
+    const last = state.lastSentDate
+        ? ec.user.timestampMillis(state.lastSentDate)
         : 0
     if (last && time() - last < period) return { prepared: false }
     const since = last || time() - period
     const recent = Array.from(
-        find(F + 'ForumTopic', { siteId: p.siteId, kind: 'category' })
+        find(F + 'ForumTopic', { siteId: p.siteId, kindCode: 'category' })
             .condition('lastActivity', 'greater', new Date(since))
             .orderBy('-lastActivity,rootCommEventId')
             .limit(200)
             .list(),
     ).map((t) => t.rootCommEventId)
     const topics = digestTopics(p.siteId, p.partyId, recent).slice(0, 20)
-    set(state, { lastSentAt: now() })
+    set(state, { lastSentDate: now() })
     if (!topics.length) return { prepared: false }
     const outboxId = ec.user.randomString(32)
     write(F + 'ForumOutbox', {
-        outboxId,
+        forumOutboxId: outboxId,
         siteId: p.siteId,
         communicationEventId: topics[0].rootCommEventId,
-        eventType: 'digest',
-        state: 'complete',
+        eventTypeCode: 'digest',
+        statusId: 'FobComplete',
         cursor: JSON.stringify(topics.map((t) => t.rootCommEventId)),
-        createdAt: now(),
+        createdDate: now(),
     })
     // the digest's email, on the ledger with this transaction
     queueMail(
-        { outboxId, siteId: p.siteId },
+        { forumOutboxId: outboxId, siteId: p.siteId },
         p.partyId,
         SOURCES.digest,
         'digest',
@@ -883,7 +892,7 @@ function digests() {
     for (;;) {
         const cf = ec.entity.conditionFactory
         const batch = Array.from(
-            find(F + 'ForumPreference', { emailMode: 'Digest' })
+            find(F + 'ForumPreference', { emailModeEnumId: 'FemDigest' })
                 .condition(
                     cf.makeCondition(
                         [
@@ -907,7 +916,7 @@ function digests() {
                         'or',
                     ),
                 )
-                .orderBy('siteId,partyId,scopeType,scopeId')
+                .orderBy('siteId,partyId,scopeTypeCode,scopeId')
                 .limit(200)
                 .list(),
         )
@@ -947,16 +956,16 @@ function digests() {
     return { prepared, failed }
 }
 function reconcile(p) {
-    const v = find(F + 'ForumDelivery', { deliveryId: p.deliveryId })
+    const v = find(F + 'ForumDelivery', { forumDeliveryId: p.deliveryId })
         .forUpdate(true)
         .one()
     if (
-        v?.state === 'sending' &&
-        ec.user.timestampMillis(v.startedAt || v.dueAt) < time() - 300000
+        v?.statusId === 'FdlSending' &&
+        ec.user.timestampMillis(v.startedDate || v.dueDate) < time() - 300000
     )
         // An in-app notice has no outside effect, so it simply retries (the mail is the ledger's, which reconciles its own).
-        set(v, { state: 'retry', dueAt: now() })
-    return { state: v?.state }
+        set(v, { statusId: 'FdlRetry', dueDate: now() })
+    return { state: v ? core.wordOf('deliveryStatus', v.statusId) : undefined }
 }
 /* At most max of rows (oldest first within a site) taken a site at a time in turn (SEC-PFS-107): a site with thousands
    of every-post subscribers does not put every other site's notices behind its own. */
@@ -995,8 +1004,8 @@ function dispatch() {
     const failures = []
     let processed = 0
     for (const item of Array.from(
-        find(F + 'ForumDelivery', { state: 'sending' })
-            .orderBy('dueAt,deliveryId')
+        find(F + 'ForumDelivery', { statusId: 'FdlSending' })
+            .orderBy('dueDate,forumDeliveryId')
             .limit(100)
             .list(),
     )) {
@@ -1005,21 +1014,21 @@ function dispatch() {
                 .sync()
                 .throwOnError(true)
                 .name('mantle.forum.DeliveryWorkerServices.reconcile#Delivery')
-                .parameters({ deliveryId: item.deliveryId })
+                .parameters({ deliveryId: item.forumDeliveryId })
                 .requireNewTransaction(true)
                 .call()
         } catch (error) {
             ec.message.clearErrors()
             ec.logger.error(
                 'Forum delivery reconciliation failed for ' +
-                    item.deliveryId +
+                    item.forumDeliveryId +
                     ': ' +
                     firstLine(error),
             )
-            failures.push(item.deliveryId)
+            failures.push(item.forumDeliveryId)
         }
     }
-    let open = oldestBySite(() => find(F + 'ForumOutbox', { state: 'pending' }), 'createdAt,outboxId', 'createdAt', 100)
+    let open = oldestBySite(() => find(F + 'ForumOutbox', { statusId: 'FobPending' }), 'createdDate,forumOutboxId', 'createdDate', 100)
     // Each page is its own transaction; one page of each outbox in turn, sites taking turns, until done or the run's time
     // budget is spent (SEC-PFS-107: a large list's outbox no longer takes the whole run)
     const deadline = time() + 20000
@@ -1031,7 +1040,7 @@ function dispatch() {
                     .sync()
                     .throwOnError(true)
                     .name('mantle.forum.DeliveryWorkerServices.prepare#Outbox')
-                    .parameters({ outboxId: item.outboxId })
+                    .parameters({ outboxId: item.forumOutboxId })
                     .requireNewTransaction(true)
                     .call().result
                 processed++
@@ -1039,18 +1048,18 @@ function dispatch() {
             } catch (e) {
                 ec.message.clearErrors()
                 ec.logger.error(
-                    'Forum outbox ' + item.outboxId + ' failed: ' + firstLine(e),
+                    'Forum outbox ' + item.forumOutboxId + ' failed: ' + firstLine(e),
                 )
-                failures.push(item.outboxId)
+                failures.push(item.forumOutboxId)
             }
             if (time() > deadline) break
         }
         open = more
     }
     for (const item of oldestBySite(
-        () => find(F + 'ForumDelivery', {}).condition('state', 'in', ['pending', 'retry']),
-        'dueAt,deliveryId',
-        'dueAt',
+        () => find(F + 'ForumDelivery', {}).condition('statusId', 'in', ['FdlPending', 'FdlRetry']),
+        'dueDate,forumDeliveryId',
+        'dueDate',
         100,
     )) {
         try {
@@ -1058,7 +1067,7 @@ function dispatch() {
                 .sync()
                 .throwOnError(true)
                 .name('mantle.forum.DeliveryWorkerServices.claim#Delivery')
-                .parameters({ deliveryId: item.deliveryId })
+                .parameters({ deliveryId: item.forumDeliveryId })
                 .requireNewTransaction(true)
                 .call().result
             if (c.claimed)
@@ -1066,7 +1075,7 @@ function dispatch() {
                     .sync()
                     .throwOnError(true)
                     .name('mantle.forum.DeliveryWorkerServices.send#Delivery')
-                    .parameters({ deliveryId: item.deliveryId })
+                    .parameters({ deliveryId: item.forumDeliveryId })
                     .requireNewTransaction(true)
                     .call()
             processed++
@@ -1074,11 +1083,11 @@ function dispatch() {
             ec.message.clearErrors()
             ec.logger.error(
                 'Forum delivery ' +
-                    item.deliveryId +
+                    item.forumDeliveryId +
                     ' failed; inspect uncertain attempt: ' +
                     firstLine(e),
             )
-            failures.push(item.deliveryId)
+            failures.push(item.forumDeliveryId)
         }
     }
     // the forum's mail on the ledger: the due deliveries a site at a time in turn, each attempt its own (claim, hand-off,
@@ -1089,7 +1098,7 @@ function dispatch() {
                 .condition('sourceEnumId', 'in', FORUM_SOURCES)
                 .condition('stateEnumId', 'in', ['MdsQueued', 'MdsRetry'])
                 .condition('nextAttemptDate', 'less-equals', now()),
-        'nextAttemptDate,deliveryId',
+        'nextAttemptDate,messageDeliveryId',
         'nextAttemptDate',
         100,
     )) {
@@ -1098,7 +1107,7 @@ function dispatch() {
                 .sync()
                 .throwOnError(true)
                 .name('mantle.party.MessageServices.attempt#Delivery')
-                .parameters({ deliveryId: item.deliveryId })
+                .parameters({ deliveryId: item.messageDeliveryId })
                 .disableAuthz()
                 .call()
             processed++
@@ -1106,11 +1115,11 @@ function dispatch() {
             ec.message.clearErrors()
             ec.logger.error(
                 'Forum mail ' +
-                    item.deliveryId +
+                    item.messageDeliveryId +
                     ' was not attempted: ' +
                     firstLine(e),
             )
-            failures.push(item.deliveryId)
+            failures.push(item.messageDeliveryId)
         }
     }
     return { processed, failedItemIds: failures }

@@ -14,7 +14,7 @@
                 in-map="{emailMessageId:emailMessageId, emailFolderId:emailFolderId}"/></actions>
     </eeca>
     <eeca id="ForumVerifiedAddress" entity="moqui.security.public.VerifiedAddress" on-create="true" on-update="true" run-on-error="false">
-        <condition><expression>verifiedAt != null &amp;&amp; userId</expression></condition>
+        <condition><expression>verifiedDate != null &amp;&amp; userId</expression></condition>
         <actions><service-call name="mantle.forum.ImportServices.handle#VerifiedAddress" in-map="{userId:userId}"/></actions>
     </eeca>
 </eecas>

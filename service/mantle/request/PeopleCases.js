@@ -438,7 +438,7 @@ function createCase(p) {
     if (earlier) return {requestId: earlier.requestId, created: false}
     if (operationKey) {
         // the filer's party locked, then the key read again: of two first calls at once under one key, the second waits
-        // and answers the first's case (plans/Data-Model-Review.md, fault T2)
+        // and answers the first's case (plans/archive/Data-Model-Review.md, fault T2)
         find("mantle.party.Party", {partyId}).forUpdate(true).one()
         earlier = earlierOf()
         if (earlier) return {requestId: earlier.requestId, created: false}

@@ -28,7 +28,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="settlementTermId" type="id" enable-audit-log="true"/>
-        <field name="selfBillingIndicator" type="text-indicator" enable-audit-log="true"/>
+        <field name="isSelfBilling" type="text-indicator" enable-audit-log="true"/>
         <!-- the buying fields (impl-purchasing P2, under SUPPLIER_PROFILE_EDIT) -->
         <field name="currencyUomId" type="id" enable-audit-log="true"><description>The currency the organization buys from
             the supplier in by default</description></field>
@@ -160,7 +160,7 @@ along with this software (see the LICENSE.md file). If not, see
             purchase orders, a warning with review, or a block of them. An evaluation with Insufficient data gets no response.
             No row: nothing responds. Written by mantle.party.SupplierServices.store#ScorecardAction; read by the buying
             policy's supplier check.</description>
-        <field name="scorecardActionId" type="id" is-pk="true"/>
+        <field name="supplierScorecardActionId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
@@ -200,10 +200,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="score" type="number-decimal"><description>The weighted score of the measures with evidence, 0 to 100;
             kept with Insufficient data too, which no response reads</description></field>
         <field name="missingDataText" type="text-long"/>
-        <field name="scorecardActionId" type="id"/>
+        <field name="supplierScorecardActionId" type="id"/>
         <field name="effectEnumId" type="id"/>
         <field name="previousScorecardId" type="id"/>
-        <field name="operationKey" type="id"/>
+        <field name="operationKey" type="text-medium"/>
         <field name="evaluatedDate" type="date-time"/>
         <field name="evaluatedByUserId" type="id"/>
         <relationship type="one" related="mantle.party.supplier.SupplierScorecardPolicy"/>

@@ -292,8 +292,7 @@ const categoryUses = [
     ["mantle.order.return.ReturnPolicy", "productCategoryId"],
     ["mantle.product.quality.InspectionTemplate", "productCategoryId"],
     ["mantle.request.support.ServiceKnowledgeSource", "productCategoryId"],
-    ["mantle.sales.forecast.SalesForecastDetail", "productCategoryId"],
-    ["mantle.sales.need.PartyNeed", "productCategoryId"]
+    ["mantle.sales.forecast.SalesForecastDetail", "productCategoryId"]
 ]
 // The first use of a category, as [entity, field], or null.
 function firstUse(productCategoryId) {

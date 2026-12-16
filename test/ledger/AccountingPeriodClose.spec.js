@@ -205,7 +205,7 @@ feature("once the invoice is posted and the statement finished, the period close
         )
         const run = ec.entity
             .find("mantle.ledger.transaction.AccountingCloseRun")
-            .condition("closeRunId", closed.closeRunId)
+            .condition("accountingCloseRunId", closed.closeRunId)
             .disableAuthz()
             .one()
         return {
@@ -310,9 +310,9 @@ feature("a reopen needs FISCAL_REOPEN and a reason, keeps the close run marked r
         noReason.includes("CHANGE_REASON_REQUIRED")
         openState == "N"
         runs.length == 2
-        runs.find(r => r.closeRunId == reopened.closeRunId).statusId == "CrnReopened"
-        runs.find(r => r.closeRunId == reopened.closeRunId).reopenReason == "Late supplier bill"
-        runs.find(r => r.closeRunId == closedAgain.closeRunId).statusId == "CrnClosed"
+        runs.find(r => r.accountingCloseRunId == reopened.closeRunId).statusId == "CrnReopened"
+        runs.find(r => r.accountingCloseRunId == reopened.closeRunId).reopenReason == "Late supplier bill"
+        runs.find(r => r.accountingCloseRunId == closedAgain.closeRunId).statusId == "CrnClosed"
     }
 })
 feature("a fiscal year's close posts its closing entries to the organization's own net income account", {

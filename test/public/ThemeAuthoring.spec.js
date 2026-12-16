@@ -81,12 +81,12 @@ function run(username, service, parameters = {}) {
     }
 }
 const code = out => (/([A-Z][A-Z0-9_]+):/.exec(out.error || "") || [])[1] || (out.error ? "ERROR" : "")
-const revision = themeId => Number(one("mantle.public.PublicTheme", {themeId}).draftRevision)
+const revision = themeId => Number(one("mantle.public.PublicTheme", {publicThemeId: themeId}).draftRevision)
 const draftText = (themeId, path) =>
     system(
         () =>
             themes()
-                .draftFiles(one("mantle.public.PublicTheme", {themeId}))
+                .draftFiles(one("mantle.public.PublicTheme", {publicThemeId: themeId}))
                 .find(file => file.path === path)?.text ?? null
     )
 // A small package with a template for every page kind; the main section places each page kind's component, and the
@@ -152,14 +152,14 @@ spec({
             make("mantle.public.PublicSite", {
                 siteId: site,
                 name: "Authoring site",
-                state: "disabled",
+                statusId: "PsiDisabled",
                 locale: "en",
                 generation: 1
             })
             make("mantle.public.PublicSiteApp", {
                 siteId: site,
                 appMountId: "shop",
-                app: "shop",
+                appCode: "shop",
                 pathPrefix: "/",
                 enabled: "Y",
                 targetId: storeA
@@ -375,7 +375,7 @@ feature("an image must be its type and is scanned; an export of a release with a
         })
         // the image as an operator's package would carry it (the release keeps its bytes)
         system(() =>
-            themes().putDraftFiles(one("mantle.public.PublicTheme", {themeId: state.themeId}), {"assets/hero.png": png}, "spec")
+            themes().putDraftFiles(one("mantle.public.PublicTheme", {publicThemeId: state.themeId}), {"assets/hero.png": png}, "spec")
         )
         const assets = run(state.designer, T + "get#ThemeAssets", {themeId: state.themeId})
         const validated = run(state.publisher, T + "validate#Theme", {themeId: state.themeId})
@@ -388,7 +388,7 @@ feature("an image must be its type and is scanned; an export of a release with a
         })
         const exported = run(state.publisher, T + "export#ThemeRelease", {releaseId: published.releaseId, includeFiles: true})
         // Shop F55: the release pins the image by its bytes; the export still carries the base64 an import takes
-        const pinned = one("mantle.public.PublicThemeReleaseFile", {releaseId: published.releaseId, filePath: "assets/hero.png"})
+        const pinned = one("mantle.public.PublicThemeReleaseFile", {publicThemeReleaseId: published.releaseId, filePath: "assets/hero.png"})
         Object.assign(state, {mismatch, noScanner, svg, assets, validated, published, exported, pinned})
     },
     then() {
@@ -455,7 +455,7 @@ feature("a page's template key must be a page template of the site's themes (F77
         known.error === ""
         code(notPage) === "TEMPLATE_UNKNOWN"
         cleared.error === ""
-        one("mantle.public.PublicSitePage", {sitePageId: known.sitePageId}).templateKey == null
+        one("mantle.public.PublicSitePage", {publicSitePageId: known.sitePageId}).templateKey == null
     }
 })
 
@@ -494,7 +494,7 @@ feature("a preview needs the site's preview host and answers only its token on t
         const ended = run(null, T + "get#ThemePreviewPage", {siteId: site, hostname: previewHost, token})
         terminate(null)
         const hostKind = run(null, T + "get#PreviewHost", {siteId: site, hostname: previewHost})
-        const row = one("mantle.public.PublicThemePreview", {previewId: made.previewId})
+        const row = one("mantle.public.PublicThemePreview", {publicThemePreviewId: made.previewId})
         const tokenShaped = /^[A-Za-z0-9]{20,80}$/.test(token)
         Object.assign(state, {noHost, outsiderPreview, made, token, tokenShaped, page, asset, otherHost, forged, ended, hostKind, row})
     },
@@ -570,10 +570,10 @@ feature("a theme's package is its own root by its id, whatever its stored packag
         const files = () =>
             (run(state.designer, T + "get#ThemeDraft", {themeId: state.themeId}).files || []).map(file => file.path).sort()
         const before = files()
-        const stored = one("mantle.public.PublicTheme", {themeId: state.themeId}).packageRoot
-        system(() => call("update#mantle.public.PublicTheme", {themeId: state.themeId, packageRoot: "dbresource://pss91-elsewhere"}))
+        const stored = one("mantle.public.PublicTheme", {publicThemeId: state.themeId}).packageRoot
+        system(() => call("update#mantle.public.PublicTheme", {publicThemeId: state.themeId, packageRoot: "dbresource://pss91-elsewhere"}))
         const moved = files()
-        system(() => call("update#mantle.public.PublicTheme", {themeId: state.themeId, packageRoot: stored}))
+        system(() => call("update#mantle.public.PublicTheme", {publicThemeId: state.themeId, packageRoot: stored}))
         return {before, moved}
     },
     then({before, moved}) {

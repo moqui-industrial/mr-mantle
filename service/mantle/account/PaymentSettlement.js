@@ -491,12 +491,12 @@ function preview(p) {
     })
     // The key that confirms this preview once; a retry with it answers the first result.
     const operationKey = "settle-" + stored.previewId
-    call("update#mantle.account.payment.PaymentReview", {previewId: stored.previewId, operationKey})
+    call("update#mantle.account.payment.PaymentReview", {paymentReviewId: stored.previewId, operationKey})
     return Object.assign({}, n.payload, {
         previewId: stored.previewId,
         inputFingerprint,
         operationKey,
-        expiresDate: stored.expiresDate,
+        expireDate: stored.expireDate,
         status: "review"
     })
 }

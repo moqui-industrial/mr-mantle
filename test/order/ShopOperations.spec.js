@@ -105,7 +105,7 @@ function cart() {
 // a guest's cart with its checkout begun, which gives it its guest party (SEC-PSS-05): {token, access}
 function begun(c) {
     op(CHECKOUT + "begin#Checkout", {token: c.token})
-    return Object.assign(c, {access: one("mantle.order.StoreCartAccess", {cartAccessId: c.access.cartAccessId})})
+    return Object.assign(c, {access: one("mantle.order.StoreCartAccess", {storeCartAccessId: c.access.storeCartAccessId})})
 }
 // a guest's cart submitted to the hosted page (its payment pending there): {token, access, submitted, checkout}
 function submitted() {
@@ -117,7 +117,7 @@ function submitted() {
     const out = op(CHECKOUT + "submit#Checkout", {token: c.token, expectedRevision: view.checkout.revision})
     return Object.assign(c, {
         submitted: out.result,
-        checkout: list("mantle.order.StoreCheckout", {cartAccessId: c.access.cartAccessId})[0]
+        checkout: list("mantle.order.StoreCheckout", {storeCartAccessId: c.access.storeCartAccessId})[0]
     })
 }
 // the provider's return (the test page approves on the first lookup)
@@ -127,7 +127,7 @@ function returned(s) {
     )
     return op(CHECKOUT + "get#CheckoutPaymentResult", {reference: s.submitted.checkout.reference, key: s.submitted.returnKey})
 }
-const checkoutOf = s => one("mantle.order.StoreCheckout", {checkoutId: s.checkout.checkoutId})
+const checkoutOf = s => one("mantle.order.StoreCheckout", {storeCheckoutId: s.checkout.storeCheckoutId})
 const key = () => prefix + "-" + Math.random().toString(36).slice(2, 12)
 
 // The cart-making specs of one run share the requester's cart-creation throttle (30 in ten minutes, Shop P4): this window's
@@ -175,7 +175,7 @@ spec({
             make("mantle.public.PublicSite", {
                 siteId: ids.site,
                 name: "Operations site",
-                state: "published",
+                statusId: "PsiPublished",
                 locale: "en",
                 generation: 1
             })
@@ -183,7 +183,7 @@ spec({
             make("mantle.public.PublicSiteApp", {
                 siteId: ids.site,
                 appMountId: "shop",
-                app: "shop",
+                appCode: "shop",
                 pathPrefix: "/shop",
                 enabled: "Y",
                 targetId: ids.store
@@ -253,21 +253,21 @@ feature("an expired cart is cancelled through the order path and its guest retir
         system(() => {
             for (const c of [plain, bare, waiting, kept])
                 call("update#mantle.order.StoreCartAccess", {
-                    cartAccessId: c.access.cartAccessId,
+                    storeCartAccessId: c.access.storeCartAccessId,
                     expireDate: new Date(Date.now() - 60000)
                 })
         })
         const job = system(() => call(O + "retire#ExpiredCarts", {limit: 500}))
         return {
             job,
-            plainAccess: one("mantle.order.StoreCartAccess", {cartAccessId: plain.access.cartAccessId}),
+            plainAccess: one("mantle.order.StoreCartAccess", {storeCartAccessId: plain.access.storeCartAccessId}),
             plainOrder: one("mantle.order.OrderHeader", {orderId: plain.access.orderId}),
             guest: one("mantle.party.Party", {partyId: plain.access.guestPartyId}),
-            bareAccess: one("mantle.order.StoreCartAccess", {cartAccessId: bare.access.cartAccessId}),
+            bareAccess: one("mantle.order.StoreCartAccess", {storeCartAccessId: bare.access.storeCartAccessId}),
             bareOrder: one("mantle.order.OrderHeader", {orderId: bare.access.orderId}),
             keptOrder: one("mantle.order.OrderHeader", {orderId: kept.access.orderId}),
             keptParty: one("mantle.party.Party", {partyId: kept.access.guestPartyId}),
-            waitingAccess: one("mantle.order.StoreCartAccess", {cartAccessId: waiting.access.cartAccessId}),
+            waitingAccess: one("mantle.order.StoreCartAccess", {storeCartAccessId: waiting.access.storeCartAccessId}),
             waitingOrder: one("mantle.order.OrderHeader", {orderId: waiting.access.orderId}),
             waitingCheckout: checkoutOf(waiting),
             // the job itself: nothing left to retire, and no hosted reference of this store to search
@@ -311,7 +311,7 @@ feature("a stuck placement is retried and placed, or refunded and its cart cance
     when() {
         // one past its tries (its five failures stood in for), one whose order changed after its submit
         const tried = submitted()
-        system(() => call("update#mantle.order.StoreCheckout", {checkoutId: tried.checkout.checkoutId, placementTries: 5}))
+        system(() => call("update#mantle.order.StoreCheckout", {storeCheckoutId: tried.checkout.storeCheckoutId, placementTries: 5}))
         returned(tried)
         const changed = submitted()
         const line = list("mantle.order.OrderItem", {orderId: changed.checkout.orderId, productId: ids.book})[0]
@@ -343,7 +343,7 @@ feature("a stuck placement is retried and placed, or refunded and its cart cance
         // review R1: while a refund of it is in progress no placement lands (the job) and a retry is refused
         system(() =>
             call("update#mantle.order.StoreCheckout", {
-                checkoutId: tried.checkout.checkoutId,
+                storeCheckoutId: tried.checkout.storeCheckoutId,
                 placementTries: 0,
                 failureCode: "REFUND_PENDING"
             })
@@ -353,7 +353,7 @@ feature("a stuck placement is retried and placed, or refunded and its cart cance
         const pendingState = checkoutOf(tried).statusId
         system(() =>
             call("update#mantle.order.StoreCheckout", {
-                checkoutId: tried.checkout.checkoutId,
+                storeCheckoutId: tried.checkout.storeCheckoutId,
                 placementTries: 5,
                 failureCode: null
             })
@@ -374,7 +374,7 @@ feature("a stuck placement is retried and placed, or refunded and its cart cance
             triedCheckout: checkoutOf(tried),
             changedCheckout: checkoutOf(changed),
             changedOrder: one("mantle.order.OrderHeader", {orderId: changed.checkout.orderId}),
-            changedAccess: one("mantle.order.StoreCartAccess", {cartAccessId: changed.access.cartAccessId}),
+            changedAccess: one("mantle.order.StoreCartAccess", {storeCartAccessId: changed.access.storeCartAccessId}),
             changedPayment: one("mantle.account.payment.Payment", {paymentId: changed.checkout.paymentId}),
             refundPayments: list("mantle.account.method.PaymentGatewayResponse", {paymentId: changed.checkout.paymentId}).filter(
                 row => ["PgoRelease", "PgoRefund"].includes(row.paymentOperationEnumId) && row.resultSuccess == "Y"

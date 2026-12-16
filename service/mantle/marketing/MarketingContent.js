@@ -179,7 +179,7 @@ function sitePagePublication(page) {
         publishedVersionName: live ? page.versionName : null,
         reviewText: "",
         restricted: false,
-        publicUrl: live && mount ? publicApps().pageUrl(page.siteId, mount.app, "/pages/" + page.routePath) : null,
+        publicUrl: live && mount ? publicApps().pageUrl(page.siteId, mount.appCode, "/pages/" + page.routePath) : null,
         publicText: live ? "Public on the site" : "Not public"
     }
 }
@@ -216,9 +216,12 @@ function sourceView(row) {
             return Object.assign({title: blog.title || blog.wikiBlogId, sourceId: blog.wikiBlogId}, postPublication(blog, page))
         }
         if (row.contentKindEnumId === "CckSitePage") {
-            const page = one(SITE_PAGE, {sitePageId: row.sitePageId})
+            const page = one(SITE_PAGE, {publicSitePageId: row.publicSitePageId})
             if (!page) throw new Error("missing")
-            return Object.assign({title: page.title || page.routePath, sourceId: page.sitePageId}, sitePagePublication(page))
+            return Object.assign(
+                {title: page.title || page.routePath, sourceId: page.publicSitePageId},
+                sitePagePublication(page)
+            )
         }
         if (row.contentKindEnumId === "CckWikiPage") {
             const page = one(WIKI_PAGE, {wikiPageId: row.wikiPageId})
@@ -259,15 +262,15 @@ function sourceFields(userScope, campaign, kind, sourceId) {
         return {wikiPageId: id}
     }
     if (kind === "CckSitePage") {
-        const page = one(SITE_PAGE, {sitePageId: id})
+        const page = one(SITE_PAGE, {publicSitePageId: id})
         const mount = page?.appMountId ? one(SITE_APP, {siteId: page.siteId, appMountId: page.appMountId}) : null
         let owner = null
-        if (mount?.app === "marketing") owner = mount.targetId
-        else if (mount?.app === "shop")
+        if (mount?.appCode === "marketing") owner = mount.targetId
+        else if (mount?.appCode === "shop")
             owner = one("mantle.product.store.ProductStore", {productStoreId: mount.targetId})?.organizationPartyId || null
         // another organization's page answers as a missing one
         if (!owner || owner !== campaign.organizationPartyId) unavailable("Page")
-        return {sitePageId: id}
+        return {publicSitePageId: id}
     }
     if (kind === "CckFile") {
         const asset = recordFiles.one(CAMPAIGN, campaign.marketingCampaignId, id)
@@ -292,7 +295,7 @@ function contentRow(row, campaigns = {}) {
         title: source.title,
         sourceId: source.sourceId,
         wikiBlogId: row.wikiBlogId || null,
-        sitePageId: row.sitePageId || null,
+        sitePageId: row.publicSitePageId || null,
         wikiPageId: row.wikiPageId || null,
         recordContentId: row.recordContentId || null,
         useText: row.useText || "",
@@ -317,7 +320,7 @@ function findContent(p) {
         if (!blank(p.marketingCampaignId)) query = query.condition("marketingCampaignId", text(p.marketingCampaignId))
         if (!blank(p.contentKindEnumId)) query = query.condition("contentKindEnumId", text(p.contentKindEnumId))
         if (!blank(p.wikiBlogId)) query = query.condition("wikiBlogId", text(p.wikiBlogId))
-        if (!blank(p.sitePageId)) query = query.condition("sitePageId", text(p.sitePageId))
+        if (!blank(p.sitePageId)) query = query.condition("publicSitePageId", text(p.sitePageId))
         if (!(p.includeEnded === true || p.includeEnded === "true"))
             query = query.condition(
                 factory.makeCondition(
@@ -697,7 +700,7 @@ function createContentSend(p) {
         subject = blog.title || "News"
         body = "<p>" + esc(plain(blog.summary) || blog.title || "") + "</p>"
     } else if (row.contentKindEnumId === "CckSitePage") {
-        const page = one(SITE_PAGE, {sitePageId: row.sitePageId})
+        const page = one(SITE_PAGE, {publicSitePageId: row.publicSitePageId})
         const publication = page ? sitePagePublication(page) : null
         if (!publication?.publicUrl) denied("PAGE_NOT_PUBLISHED", "Publish the page first: a send links its public address")
         subject = page.seoTitle || page.title || "News"
@@ -817,15 +820,15 @@ const pageHistory = row =>
         : []
 const pageKind = {
     read: (sitePageId, lock) => {
-        let query = sitePageId ? find(SITE_PAGE, {sitePageId}) : null
+        let query = sitePageId ? find(SITE_PAGE, {publicSitePageId: sitePageId}) : null
         if (query && lock) query = query.forUpdate(true)
         const page = query ? query.one() : null
         const mount = page?.appMountId ? one(SITE_APP, {siteId: page.siteId, appMountId: page.appMountId}) : null
-        if (!page || !mount || mount.app !== "marketing" || !mount.targetId) return null
+        if (!page || !mount || mount.appCode !== "marketing" || !mount.targetId) return null
         return {
-            sitePageId: page.sitePageId,
+            sitePageId: page.publicSitePageId,
             siteId: page.siteId,
-            title: page.title || page.routePath || page.sitePageId,
+            title: page.title || page.routePath || page.publicSitePageId,
             routePath: page.routePath,
             wikiPageId: page.wikiPageId,
             publishedVersionName: page.versionName || null,

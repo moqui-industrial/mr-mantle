@@ -21,9 +21,9 @@ function category(name) {
         siteId: SITE,
         slug: name.toLowerCase(),
         sequenceNum: 0,
-        publicationState: "published",
-        visibility: "public",
-        mode: "discussion",
+        statusId: "FcsPublished",
+        visibilityEnumId: "FcvPublic",
+        modeEnumId: "FcmDiscussion",
         policyRevision: 1
     })
     return contactListId
@@ -38,23 +38,23 @@ function topic(contactListId, subject, body) {
         contentType: "text/html",
         entryDate: ec.user.nowTimestamp
     }).communicationEventId
-    lib.make("mantle.forum.ForumTopic", {rootCommEventId, siteId: SITE, kind: "category", contactListId, revision: 1, nextOrdinal: 2})
+    lib.make("mantle.forum.ForumTopic", {rootCommEventId, siteId: SITE, kindCode: "category", contactListId, revision: 1, nextOrdinal: 2})
     lib.make("mantle.forum.ForumPostState", {
         communicationEventId: rootCommEventId,
         rootCommEventId,
         ordinal: 1,
         revision: 1,
-        visibility: "visible"
+        statusId: "FpsApproved"
     })
     lib.make("mantle.forum.ForumModerationAction", {
-        actionId: rootCommEventId + "_A",
+        forumModerationActionId: rootCommEventId + "_A",
         siteId: SITE,
         contactListId,
-        targetType: "topic",
+        targetTypeCode: "topic",
         targetId: rootCommEventId,
-        action: "pin",
+        actionCode: "pin",
         reason: subject + " pinned",
-        createdAt: ec.user.nowTimestamp
+        createdDate: ec.user.nowTimestamp
     })
     return rootCommEventId
 }
@@ -70,7 +70,7 @@ spec({
         ids.groupId = lib.createGroup(lib.OPERATOR, {siteId: SITE, pathSegment: "sxsprivate", visibility: "private"}).groupId
         ids.publicCategory = category("SXS public")
         ids.privateCategory = category("SXS private")
-        lib.set("mantle.smithy.SmithyGroup", {groupId: ids.groupId}, {contactListId: ids.privateCategory})
+        lib.set("mantle.smithy.SmithyGroup", {smithyGroupId: ids.groupId}, {contactListId: ids.privateCategory})
         ids.publicTopic = topic(ids.publicCategory, "SXS public topic", "<p>For everyone</p>")
         ids.privateTopic = topic(ids.privateCategory, "SXS group secret", "<p>The group's own words</p>")
     }
@@ -79,18 +79,18 @@ spec({
 feature("a site owner's export and moderation report leave out a private group's category they may not view", {
     when() {
         const started = lib.op("SXS_OWNER", SITE, "startOperation", {operation: "export-site", reason: "Portability"})
-        const run = lib.row("mantle.forum.ForumJobRun", {runId: started.runId})
+        const run = lib.row("mantle.forum.ForumJobRun", {forumJobRunId: started.runId})
         const exportId = JSON.parse(run.checkpoint).exportId
         sys(() => lib.run(O + "dispatch#Jobs", {}))
         const dir = STORAGE + "/exports/" + exportId + "/topics/"
         const exists = rootCommEventId => sys(() => ec.resource.getLocationReference(dir + rootCommEventId + ".json").exists)
         const categories = sys(() => ec.resource.getLocationText(STORAGE + "/exports/" + exportId + "/categories.json", false))
         const reported = lib.op("SXS_OWNER", SITE, "exportReport", {report: "moderation"})
-        const reportRow = lib.row("mantle.forum.ForumExport", {exportId: reported.exportId})
+        const reportRow = lib.row("mantle.forum.ForumExport", {forumExportId: reported.exportId})
         const report = reportRow ? sys(() => ec.resource.getLocationText(reportRow.location, false)) : JSON.stringify(reported)
         return {
             started,
-            finished: lib.row("mantle.forum.ForumJobRun", {runId: started.runId}),
+            finished: lib.row("mantle.forum.ForumJobRun", {forumJobRunId: started.runId}),
             publicExported: exists(ids.publicTopic),
             privateExported: exists(ids.privateTopic),
             categories: String(categories || ""),
@@ -99,7 +99,7 @@ feature("a site owner's export and moderation report leave out a private group's
     },
     then({started, finished, publicExported, privateExported, categories, report}) {
         started.runId != null
-        finished.state == "complete"
+        finished.statusId == "FjrComplete"
         publicExported == true
         privateExported == false
         categories.includes("SXS public")

@@ -243,7 +243,7 @@ function applySubstitution(run, change) {
         conversionFactor: 1,
         scrapFactor: line.scrapFactor ?? null,
         substitutionRuleEnumId: "BsrNone",
-        bomItemId: line.bomItemId || null,
+        productBomItemId: line.productBomItemId || null,
         productBomId: line.productBomId || null,
         bomPath: line.bomPath || null,
         routingOperationWorkEffortId: line.routingOperationWorkEffortId || null,
@@ -298,7 +298,7 @@ function substitute(p) {
         if (pendingOf(run, "PchtSubstitution").some(row => row.productionRunLineId === line.productionRunLineId))
             denied("CHANGE_PENDING", "A substitute of " + productName(line.productId) + " waits for a supervisor already")
         // a supervisor's own request is approved and applied at once only where the policy lets supervisors approve their own
-        // (allowSelfApproval; plans/Data-Model-Review.md, fault S3): the engine's self-approval rule, recorded as one
+        // (allowSelfApproval; plans/archive/Data-Model-Review.md, fault S3): the engine's self-approval rule, recorded as one
         const supervisor = access.has("PRODUCTION_SUPERVISE") && approvals().selfAllowed(run)
         // after release a substitute is an amendment of the run's lines (§4: no change after release but a reviewed one), so
         // it always waits for a supervisor; the policy's substituteApproval N lets a draft's apply at once
@@ -394,12 +394,12 @@ function operationExecuted(run, op) {
 }
 // The BOM lines a line of the method replaces, nearest first (a released correction is a new dated line linked to its
 // predecessor).
-function lineageOf(bomItemId) {
+function lineageOf(productBomItemId) {
     const ids = []
-    let item = bomItemId ? one(BOM_ITEM, {bomItemId}) : null
+    let item = productBomItemId ? one(BOM_ITEM, {productBomItemId}) : null
     while (item?.replacesBomItemId && ids.length < 20 && !ids.includes(item.replacesBomItemId)) {
         ids.push(item.replacesBomItemId)
-        item = one(BOM_ITEM, {bomItemId: item.replacesBomItemId})
+        item = one(BOM_ITEM, {productBomItemId: item.replacesBomItemId})
     }
     return ids
 }
@@ -423,7 +423,7 @@ const lineFields = [
     "conversionFactor",
     "uomConversionId",
     "scrapFactor",
-    "bomItemId",
+    "productBomItemId",
     "productBomId",
     "bomPath",
     "routingOperationWorkEffortId"
@@ -541,10 +541,10 @@ function amendmentPlan(run, methodDate) {
     const lineRows = []
     for (const next of plan.lines.filter(line => line.lineRoleEnumId === "PrlrMaterial")) {
         const free = methodLines.filter(line => !matched.has(line.productionRunLineId))
-        const lineage = lineageOf(next.bomItemId)
+        const lineage = lineageOf(next.productBomItemId)
         const current =
-            free.find(line => line.bomItemId && line.bomItemId === next.bomItemId) ||
-            free.find(line => line.bomItemId && lineage.includes(line.bomItemId)) ||
+            free.find(line => line.productBomItemId && line.productBomItemId === next.productBomItemId) ||
+            free.find(line => line.productBomItemId && lineage.includes(line.productBomItemId)) ||
             free.find(
                 line =>
                     line.productId === next.productId &&
@@ -600,7 +600,7 @@ function amendmentPlan(run, methodDate) {
             target.compare(before) !== 0 ||
             next.productId !== current.productId ||
             (next.routingOperationWorkEffortId || null) !== (current.routingOperationWorkEffortId || null) ||
-            (next.bomItemId || null) !== (current.bomItemId || null)
+            (next.productBomItemId || null) !== (current.productBomItemId || null)
         lineRows.push({
             change: changed ? "changed" : "unchanged",
             productionRunLineId: current.productionRunLineId,
@@ -1289,7 +1289,7 @@ function split(p) {
         "uomConversionId",
         "scrapFactor",
         "substitutionRuleEnumId",
-        "bomItemId",
+        "productBomItemId",
         "productBomId",
         "bomPath",
         "routingOperationWorkEffortId",

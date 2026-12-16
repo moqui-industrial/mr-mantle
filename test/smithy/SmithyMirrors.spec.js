@@ -42,7 +42,7 @@ spec({
     }
 })
 
-feature("a Maintainer stores a mirror as itself; the list and the receipt hold no secret; a Developer is refused", {
+feature("a Maintainer stores a mirror as itself; the list and the receipt hold no secret; a Developer is refused; a retry answers the first, another input under the key is a Conflict", {
     when() {
         const input = {
             repositoryId: ids.code,
@@ -58,10 +58,11 @@ feature("a Maintainer stores a mirror as itself; the list and the receipt hold n
         const stored = op("SPM_MAINT", "storeMirror", input)
         ids.mirror = stored.mirrorId
         const again = op("SPM_MAINT", "storeMirror", input)
-        const receipt = lib.row("mantle.forum.ForumOperationReceipt", {
-            siteId: SITE,
-            operationId: "spm-mirror-1",
-            action: "storeMirror"
+        const changed = op("SPM_MAINT", "storeMirror", {...input, refs: "refs/heads/main"})
+        const receipt = lib.row("moqui.service.OperationReceipt", {
+            receiptKind: "forum",
+            callerKey: "spm-mirror-1",
+            operationType: "storeMirror"
         })
         const forum = ec.resource.script("component://mr-mantle/service/mantle/forum/ForumCore.js")
         const withoutSecret = {...input, siteId: SITE}
@@ -76,18 +77,26 @@ feature("a Maintainer stores a mirror as itself; the list and the receipt hold n
             developerList: on("SPM_DEV", "findMirrors"),
             stored,
             again,
-            receiptHashed: receipt.payloadHash === expected,
+            changed,
+            receiptHashed: receipt.requestHash === expected,
             receiptText: JSON.stringify(receipt.getMap()),
+            // the forum's extension of the receipt (M6, #45): the site and the actor beside the scoped key
+            extension: lib.row("mantle.forum.ForumOperationReceipt", {operationKey: receipt.operationKey}),
+            actorPartyId: lib.row("moqui.security.UserAccount", {userId: "SPM_MAINT"}).partyId,
             list,
             listText: JSON.stringify(list),
             row: mirrorRow(stored.mirrorId)
         }
     },
-    then({developer, developerList, stored, again, receiptHashed, receiptText, list, listText, row}) {
+    then({developer, developerList, stored, again, changed, receiptHashed, receiptText, extension, actorPartyId, list, listText, row}) {
         developer.reason == "accessDenied"
         developerList.reason == "accessDenied"
         stored.mirrorId != null
         again.mirrorId == stored.mirrorId
+        changed.kind == "Conflict"
+        changed.message.includes("different input")
+        extension.siteId == SITE
+        extension.actorPartyId == actorPartyId
         receiptHashed == true
         !receiptText.includes(SECRET)
         list.length == 1
@@ -211,12 +220,12 @@ feature("a mirror whose credential's giver is no longer a Maintainer pauses at i
                 thruDate: ec.user.timestampMillis(ec.user.nowTimestamp) - 1
             }
         )
-        lib.set("moqui.resource.GitRepositoryMirror", {mirrorId: stored.mirrorId}, {enabled: "Y"})
+        lib.set("moqui.resource.GitRepositoryMirror", {mirrorId: stored.mirrorId}, {disabled: null})
         lib.run("org.moqui.git.GitServices.run#GitRepositoryMirrors", {mirrorId: stored.mirrorId})
         return {row: mirrorRow(stored.mirrorId)}
     },
     then({row}) {
-        row.enabled == "N"
+        row.disabled == "Y"
         row.lastResult == "paused"
         row.lastError != null
         !row.lastError.includes(SECRET)

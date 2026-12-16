@@ -16,7 +16,7 @@ const ids = {}
 const op = (username, operation, input) => lib.op(username, SITE, operation, input)
 const kind = out => out.kind || null
 const repository = () => lib.row("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId})
-const group = () => lib.row("mantle.smithy.SmithyGroup", {groupId: ids.groupId})
+const group = () => lib.row("mantle.smithy.SmithyGroup", {smithyGroupId: ids.groupId})
 const hide = (username, targetType, hidden, reason = "Looks like abuse") =>
     op(username, "hideSmithyTarget", {
         targetType,
@@ -39,7 +39,7 @@ const items = targetType =>
     Array.from(
         ec.entity
             .find("mantle.forum.ForumReviewItem")
-            .condition({siteId: SITE, targetType, targetId: targetType === "group" ? ids.groupId : ids.repositoryId})
+            .condition({siteId: SITE, targetTypeCode: targetType, targetId: targetType === "group" ? ids.groupId : ids.repositoryId})
             .disableAuthz()
             .list()
     )
@@ -88,21 +88,21 @@ feature("a report files one item in the queue of the scope above its target, and
             reason: "Spam",
             operationId: "smt-report-6"
         })
-        const secretItem = lib.row("mantle.forum.ForumReviewItem", {siteId: SITE, targetType: "group", targetId: ids.secretGroup})
-        const secretView = op("SMT_MOD", "getReview", {reviewId: secretItem.reviewId})
+        const secretItem = lib.row("mantle.forum.ForumReviewItem", {siteId: SITE, targetTypeCode: "group", targetId: ids.secretGroup})
+        const secretView = op("SMT_MOD", "getReview", {reviewId: secretItem.forumReviewItemId})
         const secretHide = (username, hidden) =>
             op(username, "hideSmithyTarget", {
                 targetType: "group",
                 targetId: ids.secretGroup,
                 hidden,
                 reason: "Spam",
-                expectedRevision: Number(lib.row("mantle.smithy.SmithyGroup", {groupId: ids.secretGroup}).revision || 1)
+                expectedRevision: Number(lib.row("mantle.smithy.SmithyGroup", {smithyGroupId: ids.secretGroup}).revision || 1)
             })
-        const listModView = op("SMT_LISTMOD", "getReview", {reviewId: item.reviewId})
+        const listModView = op("SMT_LISTMOD", "getReview", {reviewId: item.forumReviewItemId})
         return {
             listMod: queue("SMT_LISTMOD", {scopeContactListId: group().contactListId}),
             listModReports: (listModView.reports || []).map(row => [row.reporterPartyId, row.reason]),
-            staffReporters: (op("SMT_MOD", "getReview", {reviewId: item.reviewId}).reports || [])
+            staffReporters: (op("SMT_MOD", "getReview", {reviewId: item.forumReviewItemId}).reports || [])
                 .map(row => row.reporterPartyId)
                 .sort(),
             secret: [
@@ -124,15 +124,15 @@ feature("a report files one item in the queue of the scope above its target, and
             }),
             count: items("repository").length,
             scope: item.contactListId === group().contactListId,
-            reports: ec.entity.find("mantle.forum.ForumReviewReport").condition("reviewId", item.reviewId).disableAuthz().count(),
+            reports: ec.entity.find("mantle.forum.ForumReviewReport").condition("forumReviewItemId", item.forumReviewItemId).disableAuthz().count(),
             // the group's Owner is an Owner of the repository: neither they nor an Owner of the repository alone decide it
             owner: queue("SMT_OWNER", {scopeContactListId: group().contactListId}),
-            ownerView: kind(op("SMT_OWNER", "getReview", {reviewId: item.reviewId})),
-            repositoryOwner: kind(op("SMT_REPO_OWNER", "getReview", {reviewId: item.reviewId})),
+            ownerView: kind(op("SMT_OWNER", "getReview", {reviewId: item.forumReviewItemId})),
+            repositoryOwner: kind(op("SMT_REPO_OWNER", "getReview", {reviewId: item.forumReviewItemId})),
             // a report on a top-level group is the site's staff's: its own Owner neither reads nor decides it
             ofGroup,
             groupScope: items("group")[0].contactListId,
-            ownGroup: kind(op("SMT_OWNER", "getReview", {reviewId: items("group")[0].reviewId})),
+            ownGroup: kind(op("SMT_OWNER", "getReview", {reviewId: items("group")[0].forumReviewItemId})),
             staff: queue("SMT_MOD", {}).sort()
         }
     },
@@ -204,12 +204,12 @@ feature(
             // the site's moderator decides the report: rejected hides it
             const item = items("repository")[0]
             const decided = op("SMT_MOD", "decideReview", {
-                reviewId: item.reviewId,
-                expectedRevision: Number(lib.row("mantle.forum.ForumReviewItem", {reviewId: item.reviewId}).revision),
+                reviewId: item.forumReviewItemId,
+                expectedRevision: Number(lib.row("mantle.forum.ForumReviewItem", {forumReviewItemId: item.forumReviewItemId}).revision),
                 decision: "rejected",
                 reason: "It is spam"
             })
-            const byStaff = !!repository().hiddenAt
+            const byStaff = !!repository().hiddenDate
             const ownerShows = hide("SMT_OWNER", "repository", false, "Please")
             const staffShows = hide("SMT_MOD", "repository", false, "Cleaned up")
             return {
@@ -227,12 +227,12 @@ feature(
                 log: Array.from(
                     ec.entity
                         .find("mantle.forum.ForumModerationAction")
-                        .condition({siteId: SITE, targetType: "repository", targetId: ids.repositoryId})
-                        .condition("action", "in", ["hide", "hide-staff", "unhide"])
-                        .orderBy("createdAt")
+                        .condition({siteId: SITE, targetTypeCode: "repository", targetId: ids.repositoryId})
+                        .condition("actionCode", "in", ["hide", "hide-staff", "unhide"])
+                        .orderBy("createdDate")
                         .disableAuthz()
                         .list()
-                ).map(action => action.action + " " + (action.contactListId === group().contactListId))
+                ).map(action => action.actionCode + " " + (action.contactListId === group().contactListId))
             }
         },
         then({before, maintainer, repositoryOwner, hidden, while_, shown, after, decided, byStaff, ownerShows, staffShows, log}) {

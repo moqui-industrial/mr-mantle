@@ -17,6 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.order.return -->
     <!-- ========================================================= -->
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group B): named nowhere but here. Keep the Java table in the source snapshot.
     <entity entity-name="ReturnContactMech" package="mantle.order.return" cache="never">
         <field name="returnId" type="id" is-pk="true"/>
         <field name="returnVendorPartyId" type="id" create-only="true"/>
@@ -31,6 +32,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.contact.ContactMechPurpose"/>
         <index name="RETURN_CONTACT_MECH_ORG"><index-field name="organizationPartyId"/><index-field name="returnId"/></index>
     </entity>
+    -->
 
     <entity entity-name="ReturnHeader" package="mantle.order.return" short-alias="returns" cache="never">
         <field name="returnId" type="id" is-pk="true"/>
@@ -151,6 +153,7 @@ along with this software (see the LICENSE.md file). If not, see
         </master>
     </entity>
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group A): nothing writes or reads it. Keep the Java table in the source snapshot.
     <entity entity-name="ReturnSystemMessage" package="mantle.order.return" cache="never">
         <field name="returnId" type="id" is-pk="true"/>
         <field name="returnVendorPartyId" type="id" create-only="true"/>
@@ -166,6 +169,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.service.message.SystemMessage"/>
         <index name="RETURN_SYSTEM_MESSAGE_ORG"><index-field name="organizationPartyId"/><index-field name="returnId"/></index>
     </entity>
+    -->
 
     <entity entity-name="ReturnItem" package="mantle.order.return" short-alias="returnItems" cache="never">
         <field name="returnId" type="id" is-pk="true"/>
@@ -297,7 +301,7 @@ along with this software (see the LICENSE.md file). If not, see
     ReturnParty row (parties by role). What happens to a return (its authorization, its cancellation, its remainder closed) is a
     ReturnEvent: the return and its revision, the policy row, the actor, the time, the reason and the exception it answered.
     An exception's approval is the one approval model's (mantle.approval, kind RakReturnException on the ReturnHeader;
-    plans/Data-Model-Review.md M5, §12 #37), with what was asked in ReturnExceptionRequest. Written by
+    plans/archive/Data-Model-Review.md M5, §12 #37), with what was asked in ReturnExceptionRequest. Written by
     mantle.order.ReturnPolicyServices only (ReturnPolicies.js); with no policy a return goes to manual review. -->
     <entity entity-name="ReturnPolicy" package="mantle.order.return" cache="never">
         <description>A return policy of an organization (design ReturnPolicies ReturnPolicyEdit), effective-dated: its
@@ -308,7 +312,7 @@ along with this software (see the LICENSE.md file). If not, see
             authorization), the restocking fee rule and its cap, and the instructions the customer gets. The most specific
             policy whose conditions hold applies (category, then customer group, then store, then the default); two published
             rows with the same conditions over the same dates are refused. A row replacing another names it
-            (previousPolicyId). Saved by mantle.order.ReturnPolicyServices.save#Policy.</description>
+            (previousReturnPolicyId). Saved by mantle.order.ReturnPolicyServices.save#Policy.</description>
         <field name="returnPolicyId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="policyName" type="text-medium" enable-audit-log="true"/>
@@ -321,9 +325,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="authorizationDays" type="number-integer" enable-audit-log="true"><description>How long an RMA stays
             valid for the goods to arrive</description></field>
         <field name="selfServiceEnabled" type="text-indicator" enable-audit-log="true"/>
-        <field name="allowedReasonEnumIds" type="text-medium" enable-audit-log="true"><description>Comma-separated
+        <field name="allowedReasonEnumIds" type="text-long" enable-audit-log="true"><description>Comma-separated
             ReturnReason enumIds; empty allows every reason</description></field>
-        <field name="allowedResponseEnumIds" type="text-medium" enable-audit-log="true"><description>Comma-separated
+        <field name="allowedResponseEnumIds" type="text-long" enable-audit-log="true"><description>Comma-separated
             ReturnResponse enumIds; empty allows credit, refund and replacement</description></field>
         <field name="proofRequired" type="text-indicator" enable-audit-log="true"/>
         <field name="destinationFacilityId" type="id" enable-audit-log="true"/>
@@ -335,7 +339,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="restockFeePercent" type="number-decimal" enable-audit-log="true"/>
         <field name="restockFeeCap" type="currency-amount" enable-audit-log="true"/>
         <field name="instructions" type="text-long" enable-audit-log="true"/>
-        <field name="previousPolicyId" type="id"/>
+        <field name="previousReturnPolicyId" type="id"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>

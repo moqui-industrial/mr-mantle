@@ -93,7 +93,7 @@ kit => {
     /* What getQuotaUsage shows of runner minutes: {limit, used}. */
     function groupMinutes(chain, s) {
         const top = chain[chain.length - 1]
-        return {limit: groupMinutesLimit(top, s), used: usageOf(groupKey(top.groupId))}
+        return {limit: groupMinutesLimit(top, s), used: usageOf(groupKey(top.smithyGroupId))}
     }
     function accountMinutes(siteId, partyId, s) {
         return {limit: kit.quota.accountLimits(siteId, partyId, s).runnerMinutes, used: usageOf(accountKey(siteId, partyId))}
@@ -109,13 +109,13 @@ kit => {
                 limit: kit.quota.accountLimits(repo.siteId, repo.ownerPartyId, s).runnerMinutes,
                 chain: []
             }
-        const chain = repo.groupId ? core.groupChain(repo.groupId) : null
+        const chain = repo.smithyGroupId ? core.groupChain(repo.smithyGroupId) : null
         if (!chain || !chain.length) return null
         return groupOwner(chain, s)
     }
     function groupOwner(chain, s) {
         const top = chain[chain.length - 1]
-        return {kind: "group", ownerId: groupKey(top.groupId), label: top.groupPath, limit: groupMinutesLimit(top, s), chain}
+        return {kind: "group", ownerId: groupKey(top.smithyGroupId), label: top.groupPath, limit: groupMinutesLimit(top, s), chain}
     }
     /* The minutes a run of jobCount jobs holds back while it has not ended. */
     const runNeed = jobCount => (jobCount > 0 ? Math.min(jobCount * JOB_MINUTES, RUN_RESERVE_MINUTES) : 0)
@@ -200,8 +200,8 @@ kit => {
     }
     /* When an outside run waits for approval here: the nearest group's setting, else the site's. */
     function approvalPolicy(chain, s) {
-        const [own] = nearest(chain, "outsideRunApproval")
-        const policy = own || s.outsideRunApproval
+        const [own] = nearest(chain, "outsideRunApprovalEnumId")
+        const policy = core.words().wordOf("outsideRunApproval", own) || s.outsideRunApproval
         return OUTSIDE_APPROVALS.includes(policy) ? policy : "first"
     }
 
@@ -712,11 +712,11 @@ kit => {
         pipelinesShown(r)
         const a = core.actor()
         if (!text(p.artifactId)) missing()
-        const artifact = one("moqui.resource.GitRunArtifact", {artifactId: text(p.artifactId)})
+        const artifact = one("moqui.resource.GitRunArtifact", {gitRunArtifactId: text(p.artifactId)})
         if (!artifact || !["artifact", "report"].includes(artifact.artifactKind)) missing()
         if (artifact.repositoryId !== r.repo.repositoryId) missing()
         const owning = artifact.pipelineRunId ? one("moqui.resource.GitPipelineRun", {pipelineRunId: artifact.pipelineRunId}) : null
-        const job = artifact.jobRunId ? one("moqui.resource.GitJobRun", {jobRunId: artifact.jobRunId}) : null
+        const job = artifact.gitJobRunId ? one("moqui.resource.GitJobRun", {gitJobRunId: artifact.gitJobRunId}) : null
         if (!owning || owning.repositoryId !== r.repo.repositoryId || job?.pipelineRunId !== owning.pipelineRunId) missing()
         if (!visible(r, owning, a)) missing()
         const report = artifact.artifactKind === "report"
@@ -730,15 +730,15 @@ kit => {
         }
         // the REST servlet's request: the engine sends it as this response, with Range, ETag and If-Range
         if (ec.web?.response) {
-            const {problem} = engine("send#RunArtifact", {artifactId: artifact.artifactId, inline: false, includeHidden: true})
+            const {problem} = engine("send#RunArtifact", {artifactId: artifact.gitRunArtifactId, inline: false, includeHidden: true})
             if (problem != null) missing()
-            return {sent: true, file, sha256: artifact.sha256 || null}
+            return {sent: true, file, sha256: artifact.contentHash || null}
         }
         // over the PASS gRPC path (and any caller with no response): the artifact's read-only ci-artifact:// location,
         // which the transport opens as the authority (Pipelines.md, An artifact's location)
-        const location = artifactLocation(artifact.artifactId, engine)
+        const location = artifactLocation(artifact.gitRunArtifactId, engine)
         if (!location) missing()
-        return {file, sha256: artifact.sha256 || null, location}
+        return {file, sha256: artifact.contentHash || null, location}
     }
     /* An artifact's ci-artifact:// location, as get#RunArtifact's map has it (the engine's own check, a hidden run's with
        authorization off); null when the engine does not find it. read: the module's engine call ({out, problem}, or
@@ -980,7 +980,7 @@ kit => {
         if (r.chain.length !== 1) invalid("A group's environments are its top-level group's")
         if (write) writer(p.siteId)
         core.requireRole(r, "SmrOwner")
-        return {ownerId: groupKey(r.group.groupId), r}
+        return {ownerId: groupKey(r.group.smithyGroupId), r}
     }
     const ownerEnvironments = ownerId => Array.from(engineMove("find#CiEnvironments", {ownerId}).environmentList || [])
     /* An environment as Smithy answers it: the vault of its token to a Maintainer (maintains) only. */
@@ -1325,19 +1325,14 @@ kit => {
         const actorPartyId = forum.requireUser()
         if (!/^[A-Za-z0-9_-]{8,64}$/.test(p.operationId || ""))
             invalid("operationId must contain 8–64 letters, numbers, underscores or hyphens")
-        const key = {siteId: p.siteId, actorPartyId, operationId: p.operationId, action}
-        const payload = {...p}
-        delete payload.operationId
-        const payloadHash = forum.hash(JSON.stringify(Object.fromEntries(Object.entries(payload).sort(([a], [b]) => a.localeCompare(b)))))
-        const answer = row => {
-            if (row.payloadHash !== payloadHash) fail("Conflict", "Operation ID was used with different input")
-            return JSON.parse(row.resultJson)
-        }
-        const old = one("mantle.forum.ForumOperationReceipt", key)
-        if (old) return answer(old)
+        const request = forum.receiptRequest(p.siteId, actorPartyId, p.operationId, action, p)
+        const old = forum.receiptAnswer(request, false)
+        if (old) return old.answer
         return ec.transaction.runRequireNew(null, "A Smithy deployment request failed", () => {
+            const claimed = forum.receiptAnswer(request, true)
+            if ("answer" in claimed) return claimed.answer
             const result = work()
-            create("mantle.forum.ForumOperationReceipt", {...key, payloadHash, resultJson: JSON.stringify(result)})
+            forum.keepReceipt(claimed.row, p.siteId, actorPartyId, result)
             return result
         })
     }
@@ -1423,11 +1418,11 @@ kit => {
             : null
         if (!repo || !deployment || deployment.repositoryId !== repositoryId || deployment.statusId !== "waiting-approval")
             return {notified: 0}
-        const environment = deployment.environmentId
-            ? one("moqui.resource.GitCiEnvironment", {environmentId: deployment.environmentId})
+        const environment = deployment.gitCiEnvironmentId
+            ? one("moqui.resource.GitCiEnvironment", {gitCiEnvironmentId: deployment.gitCiEnvironmentId})
             : null
         // an environment with an approver group (not one Smithy made: it names none) has its group told by the engine
-        if (!environment || environment.approverGroupId) return {notified: 0}
+        if (!environment || environment.approverUserGroupId) return {notified: 0}
         const userIds = core.maintainerUserIds(repositoryId, [deployment.requestedByUserId])
         if (!userIds.length) return {notified: 0}
         const where = repo.repositoryPath || repositoryId
@@ -1481,11 +1476,12 @@ kit => {
         }
         const pick = field => {
             const [value, from] = nearest(owner.chain, field)
-            return {value: value || null, from: from && from.groupId !== group?.groupId ? from.groupPath : null}
+            return {value: value || null, from: from && from.smithyGroupId !== group?.smithyGroupId ? from.groupPath : null}
         }
         const trusted = pick("runnerPoolId")
         const outside = pick("outsideRunnerPoolId")
-        const approval = pick("outsideRunApproval")
+        const approvalId = pick("outsideRunApprovalEnumId")
+        const approval = {...approvalId, value: core.words().wordOf("outsideRunApproval", approvalId.value)}
         const used = usageOf(owner.ownerId)
         const ownerRank = group ? core.groupRights(group, core.actor()).rank : 0
         const top = owner.chain[owner.chain.length - 1] || null
@@ -1503,7 +1499,7 @@ kit => {
             own: {
                 runnerPoolId: ownOf("runnerPoolId"),
                 outsideRunnerPoolId: ownOf("outsideRunnerPoolId"),
-                outsideRunApproval: ownOf("outsideRunApproval")
+                outsideRunApproval: core.words().wordOf("outsideRunApproval", ownOf("outsideRunApprovalEnumId"))
             },
             inheritedFrom: {
                 runnerPoolId: trusted.from,
@@ -1518,7 +1514,7 @@ kit => {
                 periodKey: used ? used.periodKey : null
             },
             pipelineList,
-            groupId: group?.groupId || null,
+            groupId: group?.smithyGroupId || null,
             canStore: !!group && ownerRank >= RANK.SmrOwner && !!me() && core.confirmedNow(),
             revision: group ? Number(group.revision || 1) : null
         }
@@ -1527,7 +1523,7 @@ kit => {
         const r = core.group(p.groupId, p.siteId)
         writer(p.siteId)
         core.requireRole(r, "SmrOwner")
-        const group = one(M + "SmithyGroup", {groupId: r.group.groupId}, true)
+        const group = one(M + "SmithyGroup", {smithyGroupId: r.group.smithyGroupId}, true)
         const before = Number(group.revision || 1)
         if (p.expectedRevision == null || p.expectedRevision === "" || Number(p.expectedRevision) !== before)
             fail("Conflict", "staleRevision: This changed since you read it; reload and try again")
@@ -1554,10 +1550,12 @@ kit => {
             const top = r.chain[r.chain.length - 1]
             if (policy === "never" && core.groupRights(top, core.actor()).rank < RANK.SmrOwner)
                 fail("Unauthorized", "accessDenied: Only an Owner of the top-level group lets outside runs start without approval")
-            fields.outsideRunApproval = policy
+            fields.outsideRunApprovalEnumId = core.words().idOf("outsideRunApproval", policy)
         }
         update(group, {...fields, revision: before + 1})
-        audit(p.siteId, null, "group", group.groupId, "storePipelineSettings", Object.keys(fields).join(" "), before, before + 1)
+        // the audit names the settings as the operation does
+        const changed = Object.keys(fields).map(field => (field === "outsideRunApprovalEnumId" ? "outsideRunApproval" : field))
+        audit(p.siteId, null, "group", group.smithyGroupId, "storePipelineSettings", changed.join(" "), before, before + 1)
         return {revision: before + 1}
     }
 

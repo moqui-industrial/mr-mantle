@@ -146,7 +146,7 @@ along with this software (see the LICENSE.md file). If not, see
             for.</description>
         <member-entity entity-alias="AUDLOG" entity-name="moqui.entity.EntityAuditLog"/>
         <member-entity entity-alias="UINV" entity-name="mantle.party.UserInvitation" join-from-alias="AUDLOG">
-            <key-map field-name="pkPrimaryValue" related="invitationId"/></member-entity>
+            <key-map field-name="pkPrimaryValue" related="userInvitationId"/></member-entity>
         <alias name="auditHistorySeqId" entity-alias="AUDLOG"/>
         <alias name="changedEntityName" entity-alias="AUDLOG"/>
         <alias name="changedFieldName" entity-alias="AUDLOG"/>
@@ -163,7 +163,7 @@ along with this software (see the LICENSE.md file). If not, see
             steps'), with the internal organization the operation was requested for.</description>
         <member-entity entity-alias="AUDLOG" entity-name="moqui.entity.EntityAuditLog"/>
         <member-entity entity-alias="ULOP" entity-name="mantle.party.UserLifecycleOperation" join-from-alias="AUDLOG">
-            <key-map field-name="pkPrimaryValue" related="operationId"/></member-entity>
+            <key-map field-name="pkPrimaryValue" related="userLifecycleOperationId"/></member-entity>
         <alias name="auditHistorySeqId" entity-alias="AUDLOG"/>
         <alias name="changedEntityName" entity-alias="AUDLOG"/>
         <alias name="changedFieldName" entity-alias="AUDLOG"/>

@@ -67,6 +67,13 @@
             .condition('stateEnumId', 'in', states)
     /* What a decision on a held message does: ForumLists.js gives it (Forum.js, once both are made). */
     let heldDecider = null
+    /* A review item as the API answers it: the entity's fields with its target type, reason and state as words. */
+    const reviewView = (r, fields) => ({
+        ...pick(r, fields),
+        targetType: r.targetTypeCode ?? null,
+        reasonFamily: core.wordOf('reviewReason', r.reasonEnumId),
+        state: core.wordOf('reviewStatus', r.statusId),
+    })
     methods.flagPost = (p) =>
         receipt(p, 'flagPost', () => {
             const st = one(F + 'ForumPostState', {
@@ -97,16 +104,16 @@
             )
             if (
                 !one(F + 'ForumReviewReport', {
-                    reviewId: r.reviewId,
+                    forumReviewItemId: r.forumReviewItemId,
                     reporterPartyId: requireUser(),
                 })
             )
                 create(F + 'ForumReviewReport', {
-                    reviewId: r.reviewId,
+                    forumReviewItemId: r.forumReviewItemId,
                     reporterPartyId: me(),
                     reason: p.reason,
                     evidence: event.body,
-                    createdAt: now(),
+                    createdDate: now(),
                 })
             const lockedState = one(
                 F + 'ForumPostState',
@@ -117,9 +124,13 @@
                 p.siteId,
                 lockedState,
                 event,
-                r.reviewId,
+                r.forumReviewItemId,
             )
-            return { reviewId: r.reviewId, state: r.state, hidden }
+            return {
+                reviewId: r.forumReviewItemId,
+                state: core.wordOf('reviewStatus', r.statusId),
+                hidden,
+            }
         })
     /* Where the signed-in internal user moderates, for the Comms moderation mount: sites where they are an active
        owner or moderator, and bound categories where they are a list owner or moderator. A public account has no
@@ -137,8 +148,8 @@
                   .filter(
                       (m) =>
                           active(m) &&
-                          m.state === 'active' &&
-                          ['owner', 'moderator'].includes(m.role),
+                          m.statusId === 'PspActive' &&
+                          ['PsroOwner', 'PsroModerator'].includes(m.roleEnumId),
                   )
                   .map((m) => m.siteId)
         for (const siteId of siteIds) {
@@ -236,15 +247,15 @@
             )
         }
         const fields =
-            'reviewId targetType targetId targetRevision reasonFamily state revision claimedByPartyId claimExpiresAt createdAt linkedReviewId'
+            'reviewId=forumReviewItemId targetId targetRevision revision claimedByPartyId claimExpireDate createdDate linkedReviewId'
         const query = () => {
             let q = find(F + 'ForumReviewItem', {
                 siteId: p.siteId,
                 ...(p.contactListId ? { contactListId: p.contactListId } : {}),
-            }).condition('state', 'in', ['pending', 'claimed'])
+            }).condition('statusId', 'in', ['FriPending', 'FriClaimed'])
             if (own) q = q.condition('contactListId', 'in', own)
             else if (scope) q = q.condition('contactListId', 'in', [...scope])
-            return q.orderBy('createdAt,reviewId')
+            return q.orderBy('createdDate,forumReviewItemId')
         }
         if (own) {
             // each row is decided before it counts toward the page; the cursor is the place to go on from
@@ -265,7 +276,7 @@
                 from += 100
             }
             return {
-                reviewList: shown.map((r) => pick(r, fields)),
+                reviewList: shown.map((r) => reviewView(r, fields)),
                 nextCursor,
             }
         }
@@ -279,25 +290,25 @@
             reviewList: list
                 .slice(0, pg.limit)
                 .filter(shownTo)
-                .map((r) => pick(r, fields)),
+                .map((r) => reviewView(r, fields)),
             nextCursor:
                 list.length > pg.limit ? pg.next(pg.offset + pg.limit) : null,
         }
     }
     methods.getReview = (p) => {
         const r = one(F + 'ForumReviewItem', {
-            reviewId: p.reviewId,
+            forumReviewItemId: p.reviewId,
             siteId: p.siteId,
         })
         if (!r) missing()
         core.reviewStaff(p.siteId, r)
         return {
-            review: pick(
+            review: reviewView(
                 r,
-                'reviewId targetType targetId targetRevision reasonFamily state revision claimedByPartyId claimExpiresAt createdAt decisionReason linkedReviewId detail',
+                'reviewId=forumReviewItemId targetId targetRevision revision claimedByPartyId claimExpireDate createdDate decisionReason linkedReviewId detail',
             ),
             post:
-                r.targetType === 'post'
+                r.targetTypeCode === 'post'
                     ? (() => {
                           const st = one(F + 'ForumPostState', {
                                   communicationEventId: r.targetId,
@@ -318,7 +329,7 @@
                       })()
                     : null,
             context:
-                r.targetType === 'post'
+                r.targetTypeCode === 'post'
                     ? (() => {
                           const st = one(F + 'ForumPostState', {
                               communicationEventId: r.targetId,
@@ -328,30 +339,34 @@
                                     rootCommEventId: st.rootCommEventId,
                                 })
                               : null
-                          return t?.kind === 'private'
+                          return t?.kindCode === 'private'
                               ? privateContext(r, st)
                               : null
                       })()
                     : null,
             // a repository or a group (its path, name and whether it is hidden), as its app gives it
-            target: core.TARGET_TYPES.includes(r.targetType)
-                ? core.scopeAnswer('targetInfo', r.targetType, r.targetId)
+            target: core.TARGET_TYPES.includes(r.targetTypeCode)
+                ? core.scopeAnswer('targetInfo', r.targetTypeCode, r.targetId)
                 : null,
             // a held message: who sent it and what it waits for; its text is the item's detail
             held: (() => {
                 const held = core.heldMail(r)
                 return held
-                    ? pick(
-                          held,
-                          'targetType senderAddress senderName subject state createdAt expiresAt',
-                      )
+                    ? {
+                          ...pick(
+                              held,
+                              'senderAddress senderName subject createdDate expireDate',
+                          ),
+                          targetType: held.targetTypeCode ?? null,
+                          state: core.wordOf('heldMailStatus', held.statusId),
+                      }
                     : null
             })(),
             notes: rows(
                 F + 'ForumReviewNote',
-                { reviewId: r.reviewId },
+                { forumReviewItemId: r.forumReviewItemId },
                 30,
-            ).map((v) => pick(v, 'noteId staffPartyId noteText createdAt')),
+            ).map((v) => pick(v, 'noteId=forumReviewNoteId staffPartyId noteText createdDate')),
             reports: reportsShown(p.siteId, r),
         }
     }
@@ -359,7 +374,7 @@
        than the site's staff (a moderator of the scope above, who is no Owner of the target), and they are not told who
        reported it: no reporter, and the reporter's handle and name taken out of the evidence. */
     function reportsShown(siteId, r) {
-        const list = rows(F + 'ForumReviewReport', { reviewId: r.reviewId })
+        const list = rows(F + 'ForumReviewReport', { forumReviewItemId: r.forumReviewItemId })
         const siteStaff = (() => {
             try {
                 staff(siteId, null)
@@ -369,9 +384,9 @@
                 return false
             }
         })()
-        if (!core.TARGET_TYPES.includes(r.targetType) || siteStaff)
+        if (!core.TARGET_TYPES.includes(r.targetTypeCode) || siteStaff)
             return list.map((v) =>
-                pick(v, 'reporterPartyId reason evidence createdAt'),
+                pick(v, 'reporterPartyId reason evidence createdDate'),
             )
         return list.map((v) => {
             const profile = one(S + 'PublicSiteProfile', {
@@ -388,7 +403,7 @@
                 reporterPartyId: null,
                 reason: v.reason,
                 evidence,
-                createdAt: v.createdAt,
+                createdDate: v.createdDate,
             }
         })
     }
@@ -396,7 +411,7 @@
         receipt(p, 'addReviewNote', () => {
             const r = one(F + 'ForumReviewItem', {
                 siteId: p.siteId,
-                reviewId: p.reviewId,
+                forumReviewItemId: p.reviewId,
             })
             if (!r) missing()
             core.reviewStaff(p.siteId, r)
@@ -404,17 +419,17 @@
                 invalid('A note of at most 10000 characters is required')
             const noteId = id()
             create(F + 'ForumReviewNote', {
-                noteId,
-                reviewId: r.reviewId,
+                forumReviewNoteId: noteId,
+                forumReviewItemId: r.forumReviewItemId,
                 staffPartyId: requireUser(),
                 noteText: p.body,
-                createdAt: now(),
+                createdDate: now(),
             })
             audit(
                 p.siteId,
                 r.contactListId,
                 'review',
-                r.reviewId,
+                r.forumReviewItemId,
                 'note',
                 'Staff note recorded',
                 r.revision,
@@ -428,24 +443,24 @@
         one(S + 'PublicSite', { siteId: p.siteId }, true)
         const r = one(
             F + 'ForumReviewItem',
-            { reviewId: p.reviewId, siteId: p.siteId },
+            { forumReviewItemId: p.reviewId, siteId: p.siteId },
             true,
         )
         if (!r) missing()
         core.reviewStaff(p.siteId, r)
         revision(r, p.expectedRevision)
-        if (!['pending', 'claimed'].includes(r.state))
+        if (!['FriPending', 'FriClaimed'].includes(r.statusId))
             fail('Conflict', 'Review has ended')
         if (
             r.claimedByPartyId &&
             r.claimedByPartyId !== me() &&
-            millis(r.claimExpiresAt) > millis(now())
+            millis(r.claimExpireDate) > millis(now())
         )
             fail('Conflict', 'Another moderator holds this review')
         update(r, {
-            state: 'claimed',
+            statusId: 'FriClaimed',
             claimedByPartyId: requireUser(),
-            claimExpiresAt: millis(now()) + 1800000,
+            claimExpireDate: millis(now()) + 1800000,
             revision: Number(r.revision) + 1,
         })
         return { revision: Number(r.revision) }
@@ -456,13 +471,13 @@
         one(S + 'PublicSite', { siteId: p.siteId }, true)
         const r = one(
             F + 'ForumReviewItem',
-            { reviewId: p.reviewId, siteId: p.siteId },
+            { forumReviewItemId: p.reviewId, siteId: p.siteId },
             true,
         )
         if (!r) missing()
         core.reviewStaff(p.siteId, r)
         revision(r, p.expectedRevision)
-        if (!['pending', 'claimed'].includes(r.state))
+        if (!['FriPending', 'FriClaimed'].includes(r.statusId))
             fail('Conflict', 'Review has ended')
         if (
             !['approved', 'rejected', 'dismissed'].includes(p.decision) ||
@@ -472,10 +487,10 @@
         if (
             r.claimedByPartyId &&
             r.claimedByPartyId !== me() &&
-            millis(r.claimExpiresAt) > millis(now())
+            millis(r.claimExpireDate) > millis(now())
         )
             fail('Conflict', 'Another moderator holds this review')
-        if (r.targetType === 'post') {
+        if (r.targetTypeCode === 'post') {
             const st = one(
                 F + 'ForumPostState',
                 { communicationEventId: r.targetId },
@@ -491,9 +506,9 @@
                     { rootCommEventId: st.rootCommEventId },
                     true,
                 )
-            if (st.visibility === 'hidden' && p.decision !== 'rejected') {
+            if (st.statusId === 'FpsHidden' && p.decision !== 'rejected') {
                 // A post hidden by reports returns when staff dismiss the reports or approve the post.
-                update(st, { visibility: 'approved' })
+                update(st, { statusId: 'FpsApproved' })
                 if (st.communicationEventId !== t.rootCommEventId)
                     update(t, {
                         visiblePostCount: Number(t.visiblePostCount) + 1,
@@ -501,13 +516,13 @@
                     })
             } else if (
                 p.decision === 'approved' &&
-                st.visibility === 'pending'
+                st.statusId === 'FpsPending'
             ) {
                 // a private conversation's held message is its participants' to release (Forum.js releaseHeldMessage)
-                if (t.kind === 'private')
+                if (t.kindCode === 'private')
                     fail('Conflict', "A held private message is released by its conversation's participants")
                 update(st, {
-                    visibility: 'approved',
+                    statusId: 'FpsApproved',
                     approvedRevision: st.revision,
                 })
                 update(t, {
@@ -526,22 +541,22 @@
                             Number(m.approvedContributions) + 1,
                     })
                 // A record's post has no category of its own and no internal mailbox.
-                if (t.kind !== 'record')
+                if (t.kindCode !== 'record')
                     allocateInternal(
                         r.targetId,
                         event.contactListId,
                         event.fromPartyId,
                     )
                 create(F + 'ForumOutbox', {
-                    outboxId: id(),
+                    forumOutboxId: id(),
                     siteId: p.siteId,
                     communicationEventId: r.targetId,
-                    eventType: 'post',
-                    state: 'pending',
-                    createdAt: now(),
+                    eventTypeCode: 'post',
+                    statusId: 'FobPending',
+                    createdDate: now(),
                 })
             } else if (p.decision === 'rejected') {
-                if (st.visibility === 'approved')
+                if (st.statusId === 'FpsApproved')
                     update(t, {
                         visiblePostCount: Math.max(
                             0,
@@ -549,7 +564,7 @@
                         ),
                         revision: Number(t.revision) + 1,
                     })
-                update(st, { visibility: 'rejected' })
+                update(st, { statusId: 'FpsRejected' })
                 clearAnswer(
                     t,
                     { category: { contactListId: r.contactListId } },
@@ -557,34 +572,34 @@
                     p.reason,
                 )
             }
-        } else if (r.targetType === 'account') {
+        } else if (r.targetTypeCode === 'account') {
             const m = member(p.siteId, r.targetId)
             if (!m || Number(m.revision) !== Number(r.targetRevision))
                 fail('Conflict', 'Membership changed')
             // Dismissing the review item is not a decision about the membership.
             if (p.decision !== 'dismissed')
                 update(m, {
-                    state: p.decision === 'approved' ? 'active' : 'ended',
+                    statusId: p.decision === 'approved' ? 'PspActive' : 'PspEnded',
                     stateSetByPartyId: me(),
                     revision: Number(m.revision) + 1,
                 })
-        } else if (core.TARGET_TYPES.includes(r.targetType)) {
+        } else if (core.TARGET_TYPES.includes(r.targetTypeCode)) {
             // A report on a repository or a group: rejected hides it (its app's Hide, as the decider), and dismissed or
             // approved leaves it as it is.
             core.scopeAnswer(
                 'decideTarget',
-                r.targetType,
+                r.targetTypeCode,
                 r.targetId,
                 p.decision,
                 p.reason,
             )
-        } else if (r.targetType === 'mail') {
+        } else if (r.targetTypeCode === 'mail') {
             if (heldDecider) heldDecider(r, p.decision)
         }
         audit(
             p.siteId,
             r.contactListId,
-            r.targetType,
+            r.targetTypeCode,
             r.targetId,
             p.decision,
             p.reason,
@@ -592,12 +607,15 @@
             Number(r.revision) + 1,
         )
         update(r, {
-            state: p.decision,
+            statusId: core.idOf('reviewStatus', p.decision),
             decisionReason: p.reason,
             revision: Number(r.revision) + 1,
         })
         bump(p.siteId)
-        return { state: r.state, revision: Number(r.revision) }
+        return {
+            state: core.wordOf('reviewStatus', r.statusId),
+            revision: Number(r.revision),
+        }
     }
     const TOPIC_ACTIONS = [
         'close',
@@ -694,23 +712,23 @@
                     update(item, { contactListId: p.targetContactListId })
                     find(F + 'ForumReviewItem', {
                         siteId: p.siteId,
-                        targetType: 'post',
+                        targetTypeCode: 'post',
                         targetId: item.communicationEventId,
                     }).updateAll({ contactListId: p.targetContactListId })
                     for (const review of rows(
                         F + 'ForumReviewItem',
                         {
                             siteId: p.siteId,
-                            targetType: 'post',
+                            targetTypeCode: 'post',
                             targetId: item.communicationEventId,
                         },
                         100,
                     ))
-                        if (['pending', 'claimed'].includes(review.state))
+                        if (['FriPending', 'FriClaimed'].includes(review.statusId))
                             update(review, {
-                                state: 'pending',
+                                statusId: 'FriPending',
                                 claimedByPartyId: null,
-                                claimExpiresAt: null,
+                                claimExpireDate: null,
                                 revision: Number(review.revision) + 1,
                             })
                 }
@@ -736,21 +754,21 @@
             if (p.timerAction === 'cancel')
                 find(F + 'ForumTopicTimer', {
                     rootCommEventId: t.rootCommEventId,
-                    state: 'pending',
-                }).updateAll({ state: 'cancelled', lastError: p.reason })
+                    statusId: 'FttPending',
+                }).updateAll({ statusId: 'FttCancelled', lastError: p.reason })
             else {
                 if (!TIMER_ACTIONS.includes(p.timerAction))
                     invalid('Invalid timer action')
-                if (!(millis(p.dueAt) > millis(now())))
+                if (!(millis(p.dueDate) > millis(now())))
                     invalid('A timer is due in the future')
                 create(F + 'ForumTopicTimer', {
-                    timerId: id(),
+                    forumTopicTimerId: id(),
                     siteId: p.siteId,
                     rootCommEventId: t.rootCommEventId,
                     contactListId: event.contactListId,
-                    action: p.timerAction,
-                    dueAt: millis(p.dueAt),
-                    state: 'pending',
+                    actionCode: p.timerAction,
+                    dueDate: millis(p.dueDate),
+                    statusId: 'FttPending',
                     reason: p.reason,
                     createdByPartyId: me(),
                     revision: 1,
@@ -766,13 +784,13 @@
             if (!st || st.rootCommEventId !== t.rootCommEventId) missing()
             const isRoot = postId === t.rootCommEventId
             if (p.action === 'delete') {
-                if (st.visibility === 'deleted')
+                if (st.statusId === 'FpsDeleted')
                     fail('Conflict', 'Already deleted')
                 // Deleting the root hides the whole topic from readers; replies keep their state for a restore.
                 if (isRoot)
                     update(st, {
-                        visibility: 'deleted',
-                        deletedAt: now(),
+                        statusId: 'FpsDeleted',
+                        deletedDate: now(),
                         deletedByPartyId: me(),
                         deleteReason: p.reason,
                     })
@@ -787,15 +805,15 @@
                         p.reason,
                     )
             } else {
-                if (!['deleted', 'hidden', 'rejected'].includes(st.visibility))
+                if (!['FpsDeleted', 'FpsHidden', 'FpsRejected'].includes(st.statusId))
                     fail('Conflict', 'Post is not removed')
                 // Retention replaced its text with a tombstone: there is nothing left to restore.
-                if (st.textRemovedAt)
+                if (st.textRemovedDate)
                     fail('Conflict', 'Retention removed this post\'s text; it cannot be restored')
                 update(st, {
-                    visibility: 'approved',
+                    statusId: 'FpsApproved',
                     approvedRevision: st.revision,
-                    deletedAt: null,
+                    deletedDate: null,
                     deletedByPartyId: null,
                     deleteReason: null,
                 })
@@ -858,7 +876,7 @@
         if (scope) actions = actions.condition('contactListId', 'in', [...scope])
         const candidates = Array.from(
             actions
-                .orderBy('-createdAt,actionId')
+                .orderBy('-createdDate,forumModerationActionId')
                 .offset(pg.offset)
                 .limit(pg.limit + 1)
                 .list(),
@@ -871,28 +889,28 @@
             actionList: candidates
                 .slice(0, pg.limit)
                 .filter((v) => {
-                    if (!['post', 'topic', 'review'].includes(v.targetType))
+                    if (!['post', 'topic', 'review'].includes(v.targetTypeCode))
                         return true
                     try {
                         const review =
-                            v.targetType === 'review'
+                            v.targetTypeCode === 'review'
                                 ? one(F + 'ForumReviewItem', {
-                                      reviewId: v.targetId,
+                                      forumReviewItemId: v.targetId,
                                   })
                                 : null
                         const state =
-                            v.targetType === 'post'
+                            v.targetTypeCode === 'post'
                                 ? one(F + 'ForumPostState', {
                                       communicationEventId: v.targetId,
                                   })
-                                : review?.targetType === 'post'
+                                : review?.targetTypeCode === 'post'
                                   ? one(F + 'ForumPostState', {
                                         communicationEventId: review.targetId,
                                     })
                                   : null
                         const root =
                             state?.rootCommEventId ||
-                            (v.targetType === 'topic' ? v.targetId : null)
+                            (v.targetTypeCode === 'topic' ? v.targetId : null)
                         return (
                             !root ||
                             topic(root, p.siteId, false, true).a.canModerate
@@ -902,21 +920,28 @@
                         throw error
                     }
                 })
-                .map((v) =>
-                    pick(
+                .map((v) => ({
+                    ...pick(
                         v,
-                        'actionId contactListId staffPartyId targetType targetId action reason beforeRevision afterRevision createdAt',
+                        'actionId=forumModerationActionId contactListId staffPartyId targetId reason beforeRevision afterRevision createdDate',
                     ),
-                ),
+                    targetType: v.targetTypeCode ?? null,
+                    action: v.actionCode ?? null,
+                })),
         }
     }
+    /* A sanction as the API answers it: its kind as a word. */
+    const sanctionView = (s) => ({
+        ...pick(s, 'sanctionId=forumSanctionId revision contactListId fromDate thruDate reason'),
+        kind: core.wordOf('sanctionType', s.sanctionTypeEnumId),
+    })
     /* Staff act only on lower-ranked parties: operator > site owner > site moderator > list owner > list moderator > member. */
     function rank(siteId, contactListId, partyId, actor) {
         if (actor && isOperator()) return 5
         const m = member(siteId, partyId)
         const siteRole =
-            active(m) && m.state === 'active'
-                ? { owner: 4, moderator: 3 }[m.role] || 0
+            active(m) && m.statusId === 'PspActive'
+                ? { PsroOwner: 4, PsroModerator: 3 }[m.roleEnumId] || 0
                 : 0
         const lm = contactListId ? listMember(contactListId, partyId) : null
         // an Owner of the group or repository a category is bound to ranks as the list's owner there
@@ -946,7 +971,7 @@
             if (p.thruDate && millis(p.thruDate) <= millis(now()))
                 invalid('Sanction expiry must be in the future')
             if (
-                target.role === 'owner' &&
+                target.roleEnumId === 'PsroOwner' &&
                 p.kind === 'suspend' &&
                 !p.contactListId
             )
@@ -955,12 +980,12 @@
                 invalid('Sanction kind and reason required')
             const sanctionId = id()
             create(F + 'ForumSanction', {
-                sanctionId,
+                forumSanctionId: sanctionId,
                 revision: 1,
                 siteId: p.siteId,
                 contactListId: p.contactListId,
                 partyId: p.targetPartyId,
-                kind: p.kind,
+                sanctionTypeEnumId: core.idOf('sanctionType', p.kind),
                 fromDate: now(),
                 thruDate: p.thruDate,
                 reason: p.reason,
@@ -982,13 +1007,13 @@
     methods.endSanction = (p) => {
         site(p.siteId)
         // the caller's right first, then the locks, so a refused call holds none (SEC-PFS-105)
-        const seen = one(F + 'ForumSanction', { siteId: p.siteId, sanctionId: p.sanctionId })
+        const seen = one(F + 'ForumSanction', { siteId: p.siteId, forumSanctionId: p.sanctionId })
         if (!seen) missing()
         staff(p.siteId, seen.contactListId)
         one(S + 'PublicSite', { siteId: p.siteId }, true)
         const sanction = one(
             F + 'ForumSanction',
-            { siteId: p.siteId, sanctionId: p.sanctionId },
+            { siteId: p.siteId, forumSanctionId: p.sanctionId },
             true,
         )
         if (!sanction) missing()
@@ -1033,12 +1058,7 @@
                         .condition('contactListId', 'in', scope)
                         .limit(100)
                         .list(),
-                ).map((s) =>
-                    pick(
-                        s,
-                        'sanctionId revision contactListId kind fromDate thruDate reason',
-                    ),
-                ),
+                ).map(sanctionView),
                 scopeActivity: {
                     postCount: find(E + 'CommunicationEvent', {
                         fromPartyId: p.targetPartyId,
@@ -1048,41 +1068,47 @@
                     actionList: Array.from(
                         find(F + 'ForumModerationAction', {
                             siteId: p.siteId,
-                            targetType: 'member',
+                            targetTypeCode: 'member',
                             targetId: p.targetPartyId,
                         })
                             .condition('contactListId', 'in', scope)
-                            .orderBy('-createdAt')
+                            .orderBy('-createdDate')
                             .limit(20)
                             .list(),
-                    ).map((v) =>
-                        pick(v, 'actionId contactListId action reason createdAt'),
-                    ),
+                    ).map((v) => ({
+                        ...pick(v, 'actionId=forumModerationActionId contactListId reason createdDate'),
+                        action: v.actionCode ?? null,
+                    })),
                 },
             }
         }
         return {
-            membership: pick(
-                member(p.siteId, p.targetPartyId),
-                'state role joinedAt revision',
-            ),
-            memberState: pick(
-                one(F + 'ForumMemberState', {
+            membership: (() => {
+                const m = member(p.siteId, p.targetPartyId)
+                return {
+                    state: core.wordOf('memberStatus', m?.statusId),
+                    role: core.wordOf('siteRole', m?.roleEnumId),
+                    ...pick(m, 'joinedDate revision'),
+                }
+            })(),
+            memberState: (() => {
+                const ms = one(F + 'ForumMemberState', {
                     siteId: p.siteId,
                     partyId: p.targetPartyId,
-                }),
-                'trustLevel trustLocked trustReason approvedContributions lastPostedAt topicsEntered postsRead readingSeconds visitDays revision',
-            ),
+                })
+                return {
+                    trustLevel: core.wordOf('trustLevel', ms?.trustLevelEnumId),
+                    ...pick(
+                        ms,
+                        'trustLocked trustReason approvedContributions lastPostedDate topicsEntered postsRead readingSeconds visitDays revision',
+                    ),
+                }
+            })(),
             sanctionList: rows(F + 'ForumSanction', {
                 siteId: p.siteId,
                 partyId: p.targetPartyId,
                 ...(p.contactListId ? { contactListId: p.contactListId } : {}),
-            }).map((s) =>
-                pick(
-                    s,
-                    'sanctionId revision contactListId kind fromDate thruDate reason',
-                ),
-            ),
+            }).map(sanctionView),
         }
     }
     methods.getHealth = (p) => {
@@ -1097,9 +1123,9 @@
                 const first = Array.from(
                     find(F + 'ForumOutbox', {
                         siteId: p.siteId,
-                        state: 'pending',
+                        statusId: 'FobPending',
                     })
-                        .orderBy('createdAt')
+                        .orderBy('createdDate')
                         .limit(1)
                         .list(),
                 )[0]
@@ -1107,14 +1133,14 @@
                     ? Math.max(
                           0,
                           Math.floor(
-                              (millis(now()) - millis(first.createdAt)) / 1000,
+                              (millis(now()) - millis(first.createdDate)) / 1000,
                           ),
                       )
                     : 0
             })(),
             pendingOutbox: find(F + 'ForumOutbox', {
                 siteId: p.siteId,
-                state: 'pending',
+                statusId: 'FobPending',
             }).count(),
             // the forum's mail on the delivery ledger (decision R11)
             failedDeliveries: forumMail(p.siteId, ['MdsFailed']).count(),
@@ -1124,15 +1150,15 @@
             ]).count(),
             conversionFailures: find(F + 'ForumJobRun', {
                 siteId: p.siteId,
-                state: 'failed',
+                statusId: 'FjrFailed',
             }).count(),
             scanFailures: find(F + 'ForumAttachment', {
                 siteId: p.siteId,
-                scanState: 'quarantined',
+                statusId: 'FasQuarantined',
             }).count(),
             scanBacklog: find(F + 'ForumAttachment', {
                 siteId: p.siteId,
-                scanState: 'pending',
+                statusId: 'FasPending',
             }).count(),
             generation: Number(site(p.siteId).generation),
         }
@@ -1149,7 +1175,7 @@
             siteId: p.siteId,
             policyRevision: rev,
             config: JSON.stringify(config),
-            createdAt: now(),
+            createdDate: now(),
         })
         update(s, { policyRevision: rev, generation: Number(s.generation) + 1 })
         if (p.reason)
@@ -1175,7 +1201,7 @@
         const pg = page(p, 'runs:' + p.siteId),
             list = Array.from(
                 find(F + 'ForumJobRun', { siteId: p.siteId })
-                    .orderBy('-createdAt,runId')
+                    .orderBy('-createdDate,forumJobRunId')
                     .offset(pg.offset)
                     .limit(pg.limit + 1)
                     .list(),
@@ -1183,61 +1209,63 @@
         return {
             runList: list
                 .slice(0, pg.limit)
-                .map((v) =>
-                    pick(
+                .map((v) => ({
+                    ...pick(
                         v,
-                        'runId jobType state checkpoint successCount failedCount createdAt',
+                        'runId=forumJobRunId checkpoint successCount failedCount createdDate',
                     ),
-                ),
+                    jobType: v.jobTypeCode ?? null,
+                    state: core.wordOf('jobRunStatus', v.statusId),
+                })),
             nextCursor:
                 list.length > pg.limit ? pg.next(pg.offset + pg.limit) : null,
         }
     }
     methods.manageRun = (p) => {
         site(p.siteId, true)
-        const run = one(F + 'ForumJobRun', { runId: p.runId }, true)
+        const run = one(F + 'ForumJobRun', { forumJobRunId: p.runId }, true)
         if (!run || (run.siteId !== p.siteId && !(isOperator() && !run.siteId)))
             missing()
         if (!p.reason) invalid('A recovery reason is required')
-        if (p.action === 'cancel' && run.state === 'pending')
-            update(run, { state: 'cancelled' })
+        if (p.action === 'cancel' && run.statusId === 'FjrPending')
+            update(run, { statusId: 'FjrCancelled' })
         else if (
             ['retry', 'resume'].includes(p.action) &&
-            ['failed', 'cancelled'].includes(run.state)
+            ['FjrFailed', 'FjrCancelled'].includes(run.statusId)
         ) {
             find(F + 'ForumJobItem', {
-                runId: p.runId,
-                state: 'failed',
-            }).updateAll({ state: 'pending' })
+                forumJobRunId: p.runId,
+                statusId: 'FjiFailed',
+            }).updateAll({ statusId: 'FjiPending' })
             const config = JSON.parse(run.checkpoint)
-            const op = String(run.jobType || '').startsWith('op-')
+            const op = String(run.jobTypeCode || '').startsWith('op-')
             // Import runs change a staging site's data: an operator recovers them.
-            if (String(run.jobType).startsWith('op-import') && !isOperator())
+            if (String(run.jobTypeCode).startsWith('op-import') && !isOperator())
                 fail('Unauthorized', 'An operator recovers import runs')
             // A resumed operation run continues from its checkpoint; a retry, or any other job, starts its pass again.
             if (!(op && p.action === 'resume')) {
                 delete config.after
-                if (run.jobType === 'op-retention') config.classIndex = 0
+                if (run.jobTypeCode === 'op-retention') config.classIndex = 0
             }
-            if (run.jobType === 'tracking') {
+            if (run.jobTypeCode === 'tracking') {
                 config.phase = 'markers'
                 config.after = ''
             }
             update(run, {
-                state: 'pending',
+                statusId: 'FjrPending',
                 checkpoint: JSON.stringify(config),
                 failedCount: 0,
                 ...(op && p.action === 'retry' ? { successCount: 0 } : {}),
             })
         } else fail('Conflict', 'Job state changed')
         // A member's export or erasure request follows its run, so a cancelled one can be asked for again.
-        for (const r of rows(F + 'ForumDataRequest', { runId: p.runId }))
+        for (const r of rows(F + 'ForumDataRequest', { forumJobRunId: p.runId }))
             update(r, {
-                state: p.action === 'cancel' ? 'cancelled' : 'running',
+                statusId: p.action === 'cancel' ? 'FdrCancelled' : 'FdrRunning',
                 revision: Number(r.revision || 1) + 1,
             })
         audit(p.siteId, null, 'job', p.runId, p.action, p.reason, null, null)
-        return { state: run.state }
+        return { state: core.wordOf('jobRunStatus', run.statusId) }
     }
     methods.previewTopicAction = (p) => {
         const { t, event, a } = topic(p.rootCommEventId, p.siteId)
@@ -1260,12 +1288,12 @@
             return {
                 title: event.subject,
                 action: p.action,
-                sourceVisibility: a.category.visibility,
-                targetVisibility: dest.a.category.visibility,
+                sourceVisibility: core.wordOf('categoryVisibility', a.category.visibilityEnumId),
+                targetVisibility: core.wordOf('categoryVisibility', dest.a.category.visibilityEnumId),
                 targetRootCommEventId: dest.t?.rootCommEventId || null,
                 selectedPostIds: ids.slice(0, 100),
                 visiblePostCount: states.filter(
-                    (s) => s.visibility === 'approved',
+                    (s) => s.statusId === 'FpsApproved',
                 ).length,
                 replyCount: Math.max(0, ids.length - (p.postIds?.length || 0)),
                 attachmentCount: ids.reduce(
@@ -1281,9 +1309,9 @@
                     (p.action === 'merge' || ids.includes(t.acceptedAnswerId)),
                 watcherCount: find(F + 'ForumPreference', {
                     siteId: p.siteId,
-                    scopeType: 'topic',
+                    scopeTypeCode: 'topic',
                     scopeId: t.rootCommEventId,
-                    watchLevel: 'Watching',
+                    watchLevelEnumId: 'FwlWatching',
                 }).count(),
                 expectedRevision: Number(t.revision),
                 expectedGeneration: audienceRevision(p.siteId, a, dest.a),
@@ -1296,8 +1324,8 @@
             fail('Unauthorized', 'Destination moderator access required')
         return {
             title: event.subject,
-            sourceVisibility: a.category.visibility,
-            targetVisibility: target.category.visibility,
+            sourceVisibility: core.wordOf('categoryVisibility', a.category.visibilityEnumId),
+            targetVisibility: core.wordOf('categoryVisibility', target.category.visibilityEnumId),
             visiblePostCount: t.visiblePostCount,
             expectedRevision: Number(t.revision),
             expectedGeneration: audienceRevision(p.siteId, a, target),
@@ -1347,15 +1375,15 @@
                 invalid('Invalid rule action')
             if (p.contactListId) category(p.contactListId, p.siteId)
             let r = p.ruleId
-                ? one(F + 'ForumRule', { ruleId: p.ruleId }, true)
+                ? one(F + 'ForumRule', { forumRuleId: p.ruleId }, true)
                 : null
             if (p.ruleId && (!r || r.siteId !== p.siteId)) missing()
             if (r) revision(r, p.expectedRevision)
             const fields = {
                 contactListId: p.contactListId || null,
-                ruleType: p.ruleType,
+                ruleTypeEnumId: core.idOf('ruleType', p.ruleType),
                 pattern: p.pattern,
-                action: p.action,
+                actionEnumId: core.idOf('ruleAction', p.action),
                 enabled: p.active === false ? 'N' : 'Y',
                 priority: Number(p.sequenceNum || 0),
                 revision: Number(r?.revision || 0) + 1,
@@ -1363,36 +1391,37 @@
             r = r
                 ? update(r, fields)
                 : create(F + 'ForumRule', {
-                      ruleId: id(),
+                      forumRuleId: id(),
                       siteId: p.siteId,
-                      createdAt: now(),
+                      createdDate: now(),
                       ...fields,
                   })
             audit(
                 p.siteId,
                 fields.contactListId,
                 'rule',
-                r.ruleId,
+                r.forumRuleId,
                 'store',
                 p.reason || '',
                 fields.revision - 1,
                 fields.revision,
             )
-            return { ruleId: r.ruleId, revision: fields.revision }
+            return { ruleId: r.forumRuleId, revision: fields.revision }
         })
     methods.findRules = (p) => {
         site(p.siteId, true)
         return {
             ruleList: Array.from(
                 find(F + 'ForumRule', { siteId: p.siteId })
-                    .orderBy('priority,ruleId')
+                    .orderBy('priority,forumRuleId')
                     .limit(200)
                     .list(),
             ).map((r) => {
-                const row = pick(
-                    r,
-                    'ruleId contactListId ruleType pattern action enabled priority revision',
-                )
+                const row = {
+                    ...pick(r, 'ruleId=forumRuleId contactListId pattern enabled priority revision'),
+                    ruleType: core.wordOf('ruleType', r.ruleTypeEnumId),
+                    action: core.wordOf('ruleAction', r.actionEnumId),
+                }
                 // a rule the matcher does not take (look-around, from before SEC-PFS-90) is skipped on every post: said
                 try {
                     ruleRegex(r)
@@ -1414,7 +1443,11 @@
         validRule(p.ruleType, p.pattern)
         if (String(p.body || '').length > 10000)
             invalid('Sample text is limited to 10000 characters')
-        const re = ruleRegex({ ruleType: p.ruleType, pattern: p.pattern })
+        const re = ruleRegex({
+            ruleType: p.ruleType,
+            ruleTypeEnumId: core.idOf('ruleType', p.ruleType),
+            pattern: p.pattern,
+        })
         const sample = String(p.body || '')
         return {
             matched: re.test(sample),
@@ -1473,24 +1506,24 @@
         )
             return { changed: false }
         const earned = earnedTrust(m, pol)
-        if (trustRank(earned) <= trustRank(m.trustLevel))
+        if (trustRank(earned) <= trustRank(core.wordOf('trustLevel', m.trustLevelEnumId)))
             return { changed: false }
         update(m, {
-            trustLevel: earned,
-            trustSetAt: now(),
+            trustLevelEnumId: core.idOf('trustLevel', earned),
+            trustSetDate: now(),
             revision: Number(m.revision) + 1,
         })
         return { changed: true, trustLevel: earned }
     }
     function recomputeTrust() {
         const run =
-            one(F + 'ForumJobRun', { runId: 'TRUST_SCAN' }, true) ||
+            one(F + 'ForumJobRun', { forumJobRunId: 'TRUST_SCAN' }, true) ||
             create(F + 'ForumJobRun', {
-                runId: 'TRUST_SCAN',
-                jobType: 'trust',
-                state: 'running',
+                forumJobRunId: 'TRUST_SCAN',
+                jobTypeCode: 'trust',
+                statusId: 'FjrRunning',
                 checkpoint: '',
-                createdAt: now(),
+                createdDate: now(),
                 successCount: 0,
                 failedCount: 0,
             })
@@ -1564,10 +1597,10 @@
         revision(m, p.expectedRevision)
         const before = Number(m.revision)
         update(m, {
-            trustLevel: p.trustLevel,
+            trustLevelEnumId: core.idOf('trustLevel', p.trustLevel),
             trustLocked: p.locked === true ? 'Y' : 'N',
             trustReason: p.reason,
-            trustSetAt: now(),
+            trustSetDate: now(),
             revision: before + 1,
         })
         audit(
@@ -1585,11 +1618,11 @@
     /* ---- Flag hiding and automatic review ---- */
     /* Enough distinct basic-or-higher reporters hide a post until staff decide; the author's own and repeat reports do not count. */
     function hideIfFlagged(siteId, st, event, reviewId) {
-        if (st.visibility !== 'approved') return false
+        if (st.statusId !== 'FpsApproved') return false
         const pol = policy(siteId)
         const reporters = rows(
             F + 'ForumReviewReport',
-            { reviewId },
+            { forumReviewItemId: reviewId },
             100,
         ).filter(
             (r) =>
@@ -1603,7 +1636,7 @@
             { rootCommEventId: st.rootCommEventId },
             true,
         )
-        update(st, { visibility: 'hidden' })
+        update(st, { statusId: 'FpsHidden' })
         if (st.communicationEventId !== t.rootCommEventId)
             update(t, {
                 visiblePostCount: Math.max(0, Number(t.visiblePostCount) - 1),
@@ -1623,8 +1656,8 @@
         return true
     }
     function classifyPost(outboxId) {
-        const box = one(F + 'ForumOutbox', { outboxId }, true)
-        if (!box || box.state !== 'classify') return { classified: false }
+        const box = one(F + 'ForumOutbox', { forumOutboxId: outboxId }, true)
+        if (!box || box.statusId !== 'FobClassify') return { classified: false }
         const service = ec.factory.getConfValue('pass@classifier-service')
         const st = one(F + 'ForumPostState', {
                 communicationEventId: box.communicationEventId,
@@ -1637,11 +1670,11 @@
             !service ||
             !st ||
             !event ||
-            st.visibility === 'deleted' ||
-            st.visibility === 'staff' ||
+            st.statusId === 'FpsDeleted' ||
+            core.postVisibility(st, event) === 'staff' ||
             !core.classifiable(st.rootCommEventId)
         ) {
-            update(box, { state: 'complete' })
+            update(box, { statusId: 'FobComplete' })
             return { classified: false }
         }
         let result
@@ -1664,7 +1697,7 @@
             const attempts = Number(box.cursor || 0) + 1
             update(box, {
                 cursor: String(attempts),
-                state: attempts >= 3 ? 'failed' : 'classify',
+                statusId: attempts >= 3 ? 'FobFailed' : 'FobClassify',
             })
             ec.logger.error(
                 'Forum classifier for post ' +
@@ -1696,15 +1729,15 @@
                 }),
             })
         }
-        update(box, { state: 'complete' })
+        update(box, { statusId: 'FobComplete' })
         return { classified: true, decision: result?.decision || 'none' }
     }
     function classifyPosts() {
         let done = 0,
             failed = 0
         for (const box of Array.from(
-            find(F + 'ForumOutbox', { state: 'classify' })
-                .orderBy('createdAt,outboxId')
+            find(F + 'ForumOutbox', { statusId: 'FobClassify' })
+                .orderBy('createdDate,forumOutboxId')
                 .limit(100)
                 .list(),
         ))
@@ -1714,7 +1747,7 @@
                     .requireNewTransaction(true)
                     .throwOnError(true)
                     .name('mantle.forum.ModerationWorkerServices.classify#Post')
-                    .parameters({ outboxId: box.outboxId })
+                    .parameters({ outboxId: box.forumOutboxId })
                     .call()
                 done++
             } catch (e) {
@@ -1722,7 +1755,7 @@
                 failed++
                 ec.logger.error(
                     'Forum classification ' +
-                        box.outboxId +
+                        box.forumOutboxId +
                         ' failed: ' +
                         String(e?.message || e).split('\n')[0],
                 )
@@ -1740,7 +1773,7 @@
             // Each decision is its own transaction with its own checks; one refusal does not undo the others.
             try {
                 const r = one(F + 'ForumReviewItem', {
-                    reviewId,
+                    forumReviewItemId: reviewId,
                     siteId: p.siteId,
                 })
                 if (!r) missing()
@@ -1782,15 +1815,15 @@
         receipt(p, 'appealReview', () => {
             site(p.siteId)
             const r = one(F + 'ForumReviewItem', {
-                reviewId: p.reviewId,
+                forumReviewItemId: p.reviewId,
                 siteId: p.siteId,
             })
-            if (!r || r.targetType !== 'post') missing()
+            if (!r || r.targetTypeCode !== 'post') missing()
             const event = one(E + 'CommunicationEvent', {
                 communicationEventId: r.targetId,
             })
             if (!event || event.fromPartyId !== me()) missing()
-            if (r.state !== 'rejected')
+            if (r.statusId !== 'FriRejected')
                 fail('Conflict', 'Only a rejected decision can be appealed')
             if (!p.reason || p.reason.length > 2000)
                 invalid(
@@ -1804,8 +1837,11 @@
                 r.targetRevision,
                 'appeal',
             )
-            update(appeal, { linkedReviewId: r.reviewId, detail: p.reason })
-            return { reviewId: appeal.reviewId, state: appeal.state }
+            update(appeal, { linkedReviewId: r.forumReviewItemId, detail: p.reason })
+            return {
+                reviewId: appeal.forumReviewItemId,
+                state: core.wordOf('reviewStatus', appeal.statusId),
+            }
         })
     /* The actor's own removed posts with the safe staff reason, so an author can understand and appeal a decision. */
     methods.findMyReviews = (p) => {
@@ -1816,7 +1852,7 @@
             find(F + 'ForumPostSearch', {
                 siteId: p.siteId,
                 fromPartyId: partyId,
-                visibility: 'rejected',
+                statusId: 'FpsRejected',
             })
                 .orderBy('-entryDate')
                 .limit(50)
@@ -1825,26 +1861,26 @@
             const decided = Array.from(
                 find(F + 'ForumReviewItem', {
                     siteId: p.siteId,
-                    targetType: 'post',
+                    targetTypeCode: 'post',
                     targetId: st.communicationEventId,
                 })
-                    .orderBy('-createdAt')
+                    .orderBy('-createdDate')
                     .limit(5)
                     .list(),
             )
-            const rejected = decided.find((r) => r.state === 'rejected')
+            const rejected = decided.find((r) => r.statusId === 'FriRejected')
             if (!rejected) continue
             const appeal = decided.find(
                 (r) =>
-                    r.reasonFamily === 'appeal' &&
-                    r.linkedReviewId === rejected.reviewId,
+                    r.reasonEnumId === 'FrrAppeal' &&
+                    r.linkedReviewId === rejected.forumReviewItemId,
             )
             list.push({
-                reviewId: rejected.reviewId,
+                reviewId: rejected.forumReviewItemId,
                 postId: st.communicationEventId,
                 title: st.subject,
                 decisionReason: rejected.decisionReason,
-                appealState: appeal?.state || null,
+                appealState: appeal ? core.wordOf('reviewStatus', appeal.statusId) : null,
             })
         }
         return { reviewList: list }
@@ -1932,17 +1968,17 @@
             // Open reviews now sit in the destination audience; a claim made under the old one is released.
             for (const r of rows(
                 F + 'ForumReviewItem',
-                { siteId: dest.siteId, targetType: 'post', targetId: postId },
+                { siteId: dest.siteId, targetTypeCode: 'post', targetId: postId },
                 100,
             ))
                 update(
                     r,
-                    ['pending', 'claimed'].includes(r.state)
+                    ['FriPending', 'FriClaimed'].includes(r.statusId)
                         ? {
                               contactListId: destListId,
-                              state: 'pending',
+                              statusId: 'FriPending',
                               claimedByPartyId: null,
-                              claimExpiresAt: null,
+                              claimExpireDate: null,
                               revision: Number(r.revision) + 1,
                           }
                         : { contactListId: destListId },
@@ -1958,11 +1994,13 @@
         for (const st of Array.from(
             find(F + 'ForumPostSearch', {
                 rootCommEventId: t.rootCommEventId,
-                visibility: 'approved',
+                statusId: 'FpsApproved',
             })
                 .limit(20000)
                 .list(),
         )) {
+            // a staff post (an approved post whose event is internal) is not counted, as before the split (#32)
+            if (core.postVisibility(st, st) !== 'approved') continue
             visible++
             reactions += Number(st.reactionCount || 0)
             if (!last || millis(st.entryDate) > millis(last))
@@ -2001,7 +2039,7 @@
             oldRootCommEventId: t.rootCommEventId,
             siteId: t.siteId,
             targetRootCommEventId: targetRoot,
-            createdAt: now(),
+            createdDate: now(),
         })
         t.delete()
     }
@@ -2079,7 +2117,7 @@
                 rootCommEventId: newRoot,
                 siteId: p.siteId,
                 contactListId: destListId,
-                kind: 'category',
+                kindCode: 'category',
                 revision: 0,
                 nextOrdinal: 1,
                 visiblePostCount: 0,
@@ -2096,21 +2134,24 @@
         return { rootCommEventId: target.rootCommEventId, moved: states.length }
     }
     function fireTimer(timerId) {
-        const timer = one(F + 'ForumTopicTimer', { timerId }, true)
-        if (!timer || timer.state !== 'pending') return { fired: false }
+        const timer = one(F + 'ForumTopicTimer', { forumTopicTimerId: timerId }, true)
+        if (!timer || timer.statusId !== 'FttPending') return { fired: false }
         const t = one(
             F + 'ForumTopic',
             { rootCommEventId: timer.rootCommEventId },
             true,
         )
         const end = (state, error) => {
-            update(timer, { state, lastError: error || null })
+            update(timer, {
+                statusId: core.idOf('timerStatus', state),
+                lastError: error || null,
+            })
             return { fired: state === 'done', state }
         }
         // The scope is checked when the timer fires: a moved topic or a creator who lost moderation cancels it.
         if (!t || t.contactListId !== timer.contactListId)
             return end('cancelled', 'Topic moved or removed')
-        if (t.kind === 'record')
+        if (t.kindCode === 'record')
             return end('cancelled', 'A record conversation has no timers')
         if (
             !categoryAccess(t.contactListId, timer.createdByPartyId)
@@ -2125,20 +2166,20 @@
             { communicationEventId: t.rootCommEventId },
             true,
         )
-        if (timer.action === 'close' || timer.action === 'reopen')
+        if (timer.actionCode === 'close' || timer.actionCode === 'reopen')
             update(event, {
                 statusId:
-                    timer.action === 'close' ? 'CeResolved' : 'CeReceived',
+                    timer.actionCode === 'close' ? 'CeResolved' : 'CeReceived',
             })
-        else if (timer.action === 'unpin') update(t, { pinned: 'N' })
-        else update(t, { unlisted: timer.action === 'unlist' ? 'Y' : 'N' })
+        else if (timer.actionCode === 'unpin') update(t, { pinned: 'N' })
+        else update(t, { unlisted: timer.actionCode === 'unlist' ? 'Y' : 'N' })
         update(t, { revision: Number(t.revision) + 1 })
         systemAudit(
             t.siteId,
             t.contactListId,
             'topic',
             t.rootCommEventId,
-            'timer-' + timer.action,
+            'timer-' + timer.actionCode,
             timer.reason,
             timer.createdByPartyId,
         )
@@ -2149,9 +2190,9 @@
         let fired = 0,
             failed = 0
         for (const timer of Array.from(
-            find(F + 'ForumTopicTimer', { state: 'pending' })
-                .condition('dueAt', 'less-equals', now())
-                .orderBy('dueAt,timerId')
+            find(F + 'ForumTopicTimer', { statusId: 'FttPending' })
+                .condition('dueDate', 'less-equals', now())
+                .orderBy('dueDate,forumTopicTimerId')
                 .limit(100)
                 .list(),
         ))
@@ -2163,7 +2204,7 @@
                     .name(
                         'mantle.forum.ModerationWorkerServices.fire#TopicTimer',
                     )
-                    .parameters({ timerId: timer.timerId })
+                    .parameters({ timerId: timer.forumTopicTimerId })
                     .call()
                 fired++
             } catch (e) {
@@ -2171,7 +2212,7 @@
                 failed++
                 ec.logger.error(
                     'Forum topic timer ' +
-                        timer.timerId +
+                        timer.forumTopicTimerId +
                         ' failed: ' +
                         String(e?.message || e).split('\n')[0],
                 )
@@ -2187,7 +2228,7 @@
             Array.from(
                 find(F + 'ForumPostSearch', {
                     rootCommEventId: st.rootCommEventId,
-                    visibility: 'approved',
+                    statusId: 'FpsApproved',
                 })
                     .condition('ordinal', op, Number(st.ordinal))
                     .orderBy(order)
@@ -2202,7 +2243,7 @@
             r.siteId,
             null,
             'review',
-            r.reviewId,
+            r.forumReviewItemId,
             'private-evidence-view',
             span > 1
                 ? 'Escalated context'
@@ -2220,10 +2261,10 @@
         site(p.siteId)
         const r = one(
             F + 'ForumReviewItem',
-            { reviewId: p.reviewId, siteId: p.siteId },
+            { forumReviewItemId: p.reviewId, siteId: p.siteId },
             true,
         )
-        if (!r || r.targetType !== 'post') missing()
+        if (!r || r.targetTypeCode !== 'post') missing()
         core.reviewStaff(p.siteId, r)
         // Escalation shows a private conversation's context to the site's owner: a record has none to show.
         if (core.reviewRecord(r)) core.notForRecord()
@@ -2257,7 +2298,7 @@
             p.siteId,
             r.contactListId,
             'review',
-            r.reviewId,
+            r.forumReviewItemId,
             p.active === true ? 'escalation-approved' : 'escalation-requested',
             p.reason,
             Number(r.revision) - 1,

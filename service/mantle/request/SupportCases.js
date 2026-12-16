@@ -205,6 +205,20 @@ function ensure(p) {
     if (found.move) fields.requestCategoryId = found.requestCategoryId
     const type = found.type || typeOf(found.organizationPartyId, request.requestTypeEnumId)
     if (request.priority == null && type?.defaultPriority != null) fields.priority = type.defaultPriority
+    // its workflow: the StatusFlow the request was made with when it was a case from its start (create#Request, M9), else the
+    // organization's dated request type's or its policy's (a request that became a case later keeps the Default flow)
+    const ruleWorkflowId = workflowOf(found, type)
+    const caseWorkflowId = request.statusFlowId || ruleWorkflowId
+    if (request.statusFlowId && request.statusFlowId !== ruleWorkflowId)
+        ec.logger.warn(
+            "Case " +
+                p.requestId +
+                " keeps the workflow it was made with, " +
+                request.statusFlowId +
+                ", not " +
+                ruleWorkflowId +
+                ", which its type or policy names now"
+        )
     if (Object.keys(fields).length) call("update#" + REQUEST, Object.assign({requestId: p.requestId}, fields))
     if (found.inferred)
         call("create#" + PARTY, {requestId: p.requestId, partyId: found.customerPartyId, roleTypeId: "Customer", fromDate: now()})
@@ -217,7 +231,7 @@ function ensure(p) {
     call("create#" + PROFILE, {
         requestId: p.requestId,
         servicePolicyId: found.policy.servicePolicyId,
-        caseWorkflowId: type?.caseWorkflowId || found.policy.caseWorkflowId || defaultWorkflow,
+        caseWorkflowId,
         intakeCategoryId: found.requestCategoryId,
         intakeDate: received || request.requestDate || now(),
         communicationEventId: p.communicationEventId || event?.communicationEventId || null,
@@ -273,6 +287,18 @@ function state(p) {
                 : null
         }
     }
+    const found = wouldBe(p)
+    return {
+        isCase: false,
+        wouldBeCase: !!found.organizationPartyId,
+        organizationPartyId: found.organizationPartyId || null,
+        requestCategoryId: found.requestCategoryId || null,
+        statusCategoryEnumId: null
+    }
+}
+
+// The rule's answer for a request with these fields, not yet made.
+function wouldBe(p) {
     const request = {
         requestId: null,
         statusId: p.statusId || "ReqSubmitted",
@@ -283,15 +309,20 @@ function state(p) {
     }
     const parties = []
     if (p.customerPartyId) parties.push({roleTypeId: "Customer", partyId: p.customerPartyId})
+    if (p.clientPartyId && p.clientPartyId !== p.customerPartyId) parties.push({roleTypeId: "Customer", partyId: p.clientPartyId})
     request.organizationPartyId = p.organizationPartyId || null
-    const found = route(request, parties)
-    return {
-        isCase: false,
-        wouldBeCase: !!found.organizationPartyId,
-        organizationPartyId: found.organizationPartyId || null,
-        requestCategoryId: found.requestCategoryId || null,
-        statusCategoryEnumId: null
-    }
+    return route(request, parties)
+}
+// A case's workflow: its organization's dated request type's, else its service policy's, else the default (M9).
+const workflowOf = (found, type) => type?.caseWorkflowId || found.policy?.caseWorkflowId || defaultWorkflow
+// The StatusFlow create#Request gives a request (Request.statusFlowId is create-only, M9): its workflow's when it is a case
+// from its start (submitted, and the rule finds its organization), else none (the Default flow). A request that becomes a case
+// later keeps the Default flow, and transition#Case holds it to its workflow's moves.
+function caseFlowOf(p) {
+    if (p.statusId !== "ReqSubmitted" || p.requestTypeEnumId === "RqtHrCase") return null
+    const found = wouldBe(p)
+    if (!found.organizationPartyId) return null
+    return workflowOf(found, found.type || typeOf(found.organizationPartyId, p.requestTypeEnumId || "RqtSupport"))
 }
 
 // ===== status mappings =====
@@ -586,8 +617,15 @@ function requireMine(theCase) {
 }
 function update(p) {
     requirePermission("SUPPORT_CASE_EDIT")
-    // the assignee before the case, as a party merge locks them
-    ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(text(p.assigneePartyId))
+    // the parties before the case, as a party merge locks them: the assignee given, else the one a move's new queue would pick,
+    // and the current assignee, whose period the change ends (Assignment.js partiesToLock)
+    const moving = p.assigneePartyId == null ? text(p.requestCategoryId) : null
+    ec.resource
+        .script("component://mr-mantle/service/mantle/PeriodGuard.js")
+        .lockParties(
+            text(p.assigneePartyId),
+            ...assignment().execute("partiesToLock", {requestId: text(p.requestId), requestCategoryId: moving})
+        )
     const theCase = caseOf(p.requestId, true)
     refuseMerged(theCase)
     checkRevision(theCase, p.caseRevision)
@@ -858,9 +896,47 @@ function saveType(p) {
     )
     return {serviceRequestTypeId}
 }
+// A case workflow is a StatusFlow of the Request statuses other than the system's Default flow (M9).
 function requireWorkflow(caseWorkflowId) {
-    if (one("moqui.basic.Enumeration", {enumId: caseWorkflowId})?.enumTypeId !== "CaseWorkflow")
-        denied("WORKFLOW_UNKNOWN", (caseWorkflowId || "") + " is not a case workflow")
+    const flow =
+        caseWorkflowId && caseWorkflowId !== "Default" ? one("moqui.basic.StatusFlow", {statusFlowId: caseWorkflowId}) : null
+    if (flow?.statusTypeId !== "Request") denied("WORKFLOW_UNKNOWN", (caseWorkflowId || "") + " is not a case workflow")
+}
+// The moves a workflow's StatusFlow allows the engine (M9): its current CaseTransition rows (the rows transitionFor reads,
+// so a move dated later does not count yet); from every status with no current move of its own, the Default flow's moves,
+// as the system's own writers fall back per status (a customer's reply reopening a resolved case, CaseRelations.js reopen;
+// the end of a customer wait, Sla.js endCustomerWait); and from every open status to Cancelled (a merge cancels the case it
+// merges, CaseRelations.js). transition#Case still allows a person only the workflow's own moves. Every save of a move
+// keeps the flow's StatusFlowTransition rows equal to these.
+function flowMoves(workflowId) {
+    const own = currentRows(TRANSITION, {caseWorkflowId: workflowId})
+    const moves = new Set(own.map(row => row.statusId + ">" + row.toStatusId))
+    const from = new Set(own.map(row => row.statusId))
+    for (const row of rows("moqui.basic.StatusFlowTransition", {statusFlowId: "Default"}))
+        if (one("moqui.basic.StatusItem", {statusId: row.statusId})?.statusTypeId === "Request" && !from.has(row.statusId))
+            moves.add(row.statusId + ">" + row.toStatusId)
+    for (const statusId of openStatuses) moves.add(statusId + ">ReqCancelled")
+    return moves
+}
+function syncFlow(workflowId) {
+    const wanted = flowMoves(workflowId)
+    for (const row of rows("moqui.basic.StatusFlowTransition", {statusFlowId: workflowId}))
+        if (!wanted.delete(row.statusId + ">" + row.toStatusId))
+            call("delete#moqui.basic.StatusFlowTransition", {
+                statusFlowId: workflowId,
+                statusId: row.statusId,
+                toStatusId: row.toStatusId
+            })
+    for (const key of wanted) {
+        const [statusId, toStatusId] = key.split(">")
+        const base = one("moqui.basic.StatusFlowTransition", {statusFlowId: "Default", statusId, toStatusId})
+        call("create#moqui.basic.StatusFlowTransition", {
+            statusFlowId: workflowId,
+            statusId,
+            toStatusId,
+            transitionName: base?.transitionName || null
+        })
+    }
 }
 function saveMapping(p) {
     requirePermission("SUPPORT_POLICY_EDIT")
@@ -892,12 +968,14 @@ function saveWorkflow(p) {
     let caseWorkflowId = text(p.caseWorkflowId)
     if (!caseWorkflowId) {
         if (!text(p.description)) denied("NAME_REQUIRED", "A workflow needs a name")
-        caseWorkflowId = "Cwf" + ec.entity.sequencedIdPrimary("moqui.basic.Enumeration", null, null)
-        call("create#moqui.basic.Enumeration", {
-            enumId: caseWorkflowId,
-            enumTypeId: "CaseWorkflow",
+        caseWorkflowId = "Cwf" + ec.entity.sequencedIdPrimary("moqui.basic.StatusFlow", null, null)
+        call("create#moqui.basic.StatusFlow", {
+            statusFlowId: caseWorkflowId,
+            statusTypeId: "Request",
             description: text(p.description)
         })
+        // a new workflow moves as the default one until it has moves of its own
+        syncFlow(caseWorkflowId)
     }
     requireWorkflow(caseWorkflowId)
     if (!p.statusId || !p.toStatusId) return {caseWorkflowId, caseTransitionId: null}
@@ -909,6 +987,7 @@ function saveWorkflow(p) {
             row.set("thruDate", p.fromDate || now())
             row.update()
         }
+        syncFlow(caseWorkflowId)
         return {caseWorkflowId, caseTransitionId: null}
     }
     const caseTransitionId = startRow(
@@ -923,6 +1002,7 @@ function saveWorkflow(p) {
         },
         p
     )
+    syncFlow(caseWorkflowId)
     return {caseWorkflowId, caseTransitionId}
 }
 function saveDefaults(p) {
@@ -1194,6 +1274,8 @@ const operations = {
     // P6: Channels.js's intake (the rule's route, the profile, the parties and the checks)
     route,
     ensureCase: p => ensure(p),
+    // M9: create#Request's statusFlowId
+    caseFlowOf,
     caseOf,
     policyOf,
     servedCustomer,

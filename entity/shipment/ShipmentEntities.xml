@@ -213,6 +213,7 @@ along with this software (see the LICENSE.md file). If not, see
         </master>
     </entity>
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group A): nothing writes or reads it. Keep the Java table in the source snapshot.
     <entity entity-name="ShipmentSystemMessage" package="mantle.shipment" cache="never">
         <field name="shipmentId" type="id" is-pk="true"/>
         <field name="systemMessageId" type="id" is-pk="true"/>
@@ -221,6 +222,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.shipment.Shipment"/>
         <relationship type="one" related="moqui.service.message.SystemMessage"/>
     </entity>
+    -->
 
     <entity entity-name="ShipmentBoxType" package="mantle.shipment" cache="true">
         <field name="shipmentBoxTypeId" type="id" is-pk="true"/>
@@ -723,7 +725,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="ShipmentPickException" package="mantle.shipment" cache="never">
         <description>A short pick: the quantity a picker did not find for a shipment source line, where and why, how it is to
             be resolved and the recount it opened (a PhysicalInventory of source CntSrcShortPick).</description>
-        <field name="exceptionId" type="id" is-pk="true"/>
+        <field name="shipmentPickExceptionId" type="id" is-pk="true"/>
         <field name="shipmentItemSourceId" type="id" not-null="true"/>
         <field name="shipmentId" type="id" not-null="true"/>
         <field name="productId" type="id"/>
@@ -735,7 +737,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="reasonEnumId" type="id"/>
         <field name="resolutionEnumId" type="id" enable-audit-log="update"/>
         <field name="physicalInventoryId" type="id"/>
-        <field name="operationKey" type="id"><description>The posting operation (PostingOperation.operationKey) that wrote
+        <field name="operationKey" type="id-long"><description>The posting operation (PostingOperation.operationKey) that wrote
             it.</description></field>
         <field name="comments" type="text-medium"/>
         <field name="reportedByUserId" type="id"/>

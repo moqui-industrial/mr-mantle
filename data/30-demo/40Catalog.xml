@@ -107,7 +107,7 @@
         <prices productPriceId="DEMO_1_1_CS100" vendorPartyId="ZiddlemanInc"
                 pricePurposeEnumId="PppPurchase" priceTypeEnumId="PptCurrent"
                 fromDate="1265184000000" minQuantity="100" price="8.00" priceUomId="USD"/>
-        <dimensions dimensionTypeId="ShippingWeight" value="5" valueUomId="WT_lb"/>
+        <uomDimensions productUomDimensionId="DEMO_1_1_SHIP_WT" uomDimensionTypeId="ShippingWeight" value="5" uomId="WT_lb"/>
         <contents productContentId="DEMO_1_1_DL" productContentTypeEnumId="PcntDescriptionLong" locale="en_US"
                 contentLocation="dbresource://mantle/content/product/DEMO_1_1/PcntDescriptionLong.html"/>
         <!-- these are for resource based product images -->
@@ -164,7 +164,7 @@
             fromDate="1265184000000" sequenceNum="2"/>
     <mantle.product.category.ProductCategoryMember productCategoryMemberId="DEMO_PCM_014" productCategoryId="DEMO_TWO" productId="DEMO_2_1"
             fromDate="1265184000000" sequenceNum="1"/>
-    <mantle.product.ProductDimension productId="DEMO_2_1" dimensionTypeId="ShippingWeight" value="2" valueUomId="WT_lb"/>
+    <mantle.product.ProductUomDimension productUomDimensionId="DEMO_2_1_SHIP_WT" productId="DEMO_2_1" uomDimensionTypeId="ShippingWeight" value="2" uomId="WT_lb"/>
     <!-- NOTE: no Asset for this product record so we can test auto-create of Asset, etc -->
 
     <!-- Demo Three-One Product (Finished Good with Manufacturing Bill of Materials) -->
@@ -180,7 +180,7 @@
             fromDate="1265184000000" minQuantity="1" price="4.50" priceUomId="USD"/>
     <mantle.product.category.ProductCategoryMember productCategoryMemberId="DEMO_PCM_015" productCategoryId="PopcAllProducts" productId="DEMO_3_1" fromDate="1265184000000"/>
     <mantle.product.category.ProductCategoryMember productCategoryMemberId="DEMO_PCM_016" productCategoryId="DEMO_THREE" productId="DEMO_3_1" fromDate="1265184000000" sequenceNum="1"/>
-    <mantle.product.ProductDimension productId="DEMO_3_1" dimensionTypeId="ShippingWeight" value="0.5" valueUomId="WT_lb"/>
+    <mantle.product.ProductUomDimension productUomDimensionId="DEMO_3_1_SHIP_WT" productId="DEMO_3_1" uomDimensionTypeId="ShippingWeight" value="0.5" uomId="WT_lb"/>
     <mantle.product.asset.Asset assetId="DEMO_3_1A" assetTypeEnumId="AstTpInventory" classEnumId="AsClsInventoryFin"
             statusId="AstAvailable" productId="DEMO_3_1" facilityId="ZIRET_WH" locationSeqId="01010301" ownerPartyId="ORG_ZIZI_RETAIL"
             hasQuantity="Y" quantityOnHandTotal="0" availableToPromiseTotal="0"

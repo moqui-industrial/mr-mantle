@@ -231,7 +231,7 @@ spec({
             })
             // a guest-free cart idle for three hours (abandoned) and a paid placement refused ORDER_CHANGED (stuck)
             make("mantle.order.StoreCartAccess", {
-                cartAccessId: prefix + "_CA1",
+                storeCartAccessId: prefix + "_CA1",
                 orderId: ids.cart,
                 productStoreId: ids.storeA,
                 customerPartyId: ids.customer,
@@ -239,7 +239,7 @@ spec({
                 createdDate: ec.user.nowTimestamp
             })
             make("mantle.order.StoreCheckout", {
-                checkoutId: prefix + "_CO2",
+                storeCheckoutId: prefix + "_CO2",
                 orderId: ids.stuck,
                 productStoreId: ids.storeA,
                 statusId: "ScoPlacementPending",

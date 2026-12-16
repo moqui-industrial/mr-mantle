@@ -52,7 +52,7 @@ along with this software (see the LICENSE.md file). If not, see
     </extend-entity>
 
     <extend-entity entity-name="PaymentGatewayResponse" package="mantle.account.method">
-        <field name="operationKey" type="id"><description>The key of the authorize#, capture#, release# or
+        <field name="operationKey" type="text-medium"><description>The key of the authorize#, capture#, release# or
             refund#SinglePayment call that got this response; a retry with the key answers this response.</description></field>
         <field name="refundPaymentId" type="id"><description>The refund Payment a refund response created or
             completed.</description></field>

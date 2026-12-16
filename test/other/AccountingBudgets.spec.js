@@ -147,7 +147,7 @@ feature("a budget editor drafts a budget that another user approves as revision 
         const ownId = budgets("create#Budget", {timePeriodId: yearId, description: "Own draft"}).budgetId
         budgets("store#BudgetItem", {budgetId: ownId, glAccountId: controlAccount, amount: 10})
         const selfApproval = refused("mantle.other.BudgetServices.change#BudgetState", {budgetId: ownId, action: "approve"})
-        // nor another's draft whose amounts they wrote (plans/Data-Model-Review.md, fault S3)
+        // nor another's draft whose amounts they wrote (plans/archive/Data-Model-Review.md, fault S3)
         login(users.gl)
         const editedId = budgets("create#Budget", {timePeriodId: yearId, description: "Draft the approver edits"}).budgetId
         budgets("store#BudgetItem", {budgetId: editedId, glAccountId: controlAccount, amount: 20})

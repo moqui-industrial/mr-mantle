@@ -76,14 +76,15 @@ function invoicesOf(entity, ownerField, ownerIds, conditions = {}) {
 }
 // A notice's invoices, sorted.
 function noticeInvoiceIds(dunningRunId, noticeSeqId) {
-    return rows(NOTICE_INVOICE, {dunningRunId, noticeSeqId})
+    return rows(NOTICE_INVOICE, {dunningRunId, dunningNoticeSeqId: noticeSeqId})
         .map(row => row.invoiceId)
         .sort()
 }
-// A notice names exactly these invoices: the others' rows go, the missing ones are added.
+// A notice (its key {dunningRunId, dunningNoticeSeqId}) names exactly these invoices: the others' rows go, the missing ones
+// are added.
 function setNoticeInvoices(key, invoiceIds) {
     const wanted = new Set(invoiceIds)
-    const have = noticeInvoiceIds(key.dunningRunId, key.noticeSeqId)
+    const have = noticeInvoiceIds(key.dunningRunId, key.dunningNoticeSeqId)
     for (const invoiceId of have) if (!wanted.has(invoiceId)) call("delete#" + NOTICE_INVOICE, {...key, invoiceId})
     for (const invoiceId of wanted) if (!have.includes(invoiceId)) call("create#" + NOTICE_INVOICE, {...key, invoiceId})
 }
@@ -504,7 +505,7 @@ function previewDunning(p) {
     })
     let seq = 0
     const add = ({invoiceIds, ...values}) => {
-        const key = {dunningRunId: run.dunningRunId, noticeSeqId: String(++seq).padStart(4, "0")}
+        const key = {dunningRunId: run.dunningRunId, dunningNoticeSeqId: String(++seq).padStart(4, "0")}
         call("create#" + NOTICE, Object.assign({}, key, values))
         for (const invoiceId of new Set(invoiceIds)) call("create#" + NOTICE_INVOICE, {...key, invoiceId})
     }
@@ -630,19 +631,23 @@ function sendDunning(p) {
     )
     const results = []
     for (const notice of waiting) {
-        const key = {dunningRunId: notice.dunningRunId, noticeSeqId: notice.noticeSeqId}
+        const key = {dunningRunId: notice.dunningRunId, dunningNoticeSeqId: notice.dunningNoticeSeqId}
         const record = values => lib.probe("update#" + NOTICE, Object.assign({}, key, values))
         const result = (statusId, reasonCode) =>
-            results.push({noticeSeqId: notice.noticeSeqId, customerPartyId: notice.customerPartyId, statusId, reasonCode})
+            results.push({noticeSeqId: notice.dunningNoticeSeqId, customerPartyId: notice.customerPartyId, statusId, reasonCode})
         try {
             record({statusId: "DntSending", errorMessage: null})
         } catch (error) {
-            ec.logger.error("Dunning notice " + notice.noticeSeqId + " not marked sending: " + error.message)
+            ec.logger.error("Dunning notice " + notice.dunningNoticeSeqId + " not marked sending: " + error.message)
             continue
         }
         let prepared
         try {
-            prepared = lib.probe("mantle.account.CollectionServices.prepare#DunningNotice", key).prepared || {}
+            prepared =
+                lib.probe("mantle.account.CollectionServices.prepare#DunningNotice", {
+                    dunningRunId: key.dunningRunId,
+                    noticeSeqId: key.dunningNoticeSeqId
+                }).prepared || {}
         } catch (error) {
             record({statusId: "DntFailed", errorMessage: ("SEND_FAILED: " + error.message).slice(0, 255)})
             result("DntFailed", "SEND_FAILED")
@@ -689,11 +694,11 @@ function sendDunning(p) {
             result("DntSent", null)
         } catch (error) {
             // its email may have gone: it stays sending, with the error, and is not sent again on its own
-            ec.logger.error("Dunning run " + notice.dunningRunId + " notice " + notice.noticeSeqId + ": " + error.message)
+            ec.logger.error("Dunning run " + notice.dunningRunId + " notice " + notice.dunningNoticeSeqId + ": " + error.message)
             try {
                 record({errorMessage: ("SEND_UNKNOWN: " + error.message).slice(0, 255)})
             } catch (recordError) {
-                ec.logger.error("Dunning notice " + notice.noticeSeqId + " error not recorded: " + recordError.message)
+                ec.logger.error("Dunning notice " + notice.dunningNoticeSeqId + " error not recorded: " + recordError.message)
             }
             result("DntSending", "SEND_UNKNOWN")
         }
@@ -723,11 +728,11 @@ function resolveNotice(p) {
     const note = String(p.note || "").trim()
     if (!note) denied("NOTE_REQUIRED", "Say how the outcome was found")
     if (!["DntSent", "DntFailed"].includes(p.statusId)) denied("STATUS_INVALID", "Choose sent or failed")
-    const notice = find(NOTICE, {dunningRunId: run.dunningRunId, noticeSeqId: p.noticeSeqId}).forUpdate(true).one()
+    const notice = find(NOTICE, {dunningRunId: run.dunningRunId, dunningNoticeSeqId: p.noticeSeqId}).forUpdate(true).one()
     if (!notice || notice.statusId !== "DntSending") denied("NOTICE_NOT_SENDING", "Only a notice left sending is settled")
     call("update#" + NOTICE, {
         dunningRunId: run.dunningRunId,
-        noticeSeqId: p.noticeSeqId,
+        dunningNoticeSeqId: p.noticeSeqId,
         statusId: p.statusId,
         sentDate: p.statusId === "DntSent" ? ec.user.nowTimestamp : null,
         errorMessage: ("Settled: " + note).slice(0, 255)
@@ -739,13 +744,13 @@ function resolveNotice(p) {
 // includes disputed invoices is left out; nothing left leaves the notice out), its recipients checked, and its email
 // rendered. Sends nothing.
 function prepareNotice(p) {
-    const notice = find(NOTICE, {dunningRunId: p.dunningRunId, noticeSeqId: p.noticeSeqId}).forUpdate(true).one()
+    const notice = find(NOTICE, {dunningRunId: p.dunningRunId, dunningNoticeSeqId: p.noticeSeqId}).forUpdate(true).one()
     if (!notice || notice.statusId !== "DntSending") return {statusId: notice?.statusId || null, ready: false}
     const run = one(RUN, {dunningRunId: p.dunningRunId})
     const asOf = dayText(run.asOfDate)
     const update = values =>
-        call("update#" + NOTICE, Object.assign({dunningRunId: p.dunningRunId, noticeSeqId: p.noticeSeqId}, values))
-    const ids = noticeInvoiceIds(notice.dunningRunId, notice.noticeSeqId)
+        call("update#" + NOTICE, Object.assign({dunningRunId: p.dunningRunId, dunningNoticeSeqId: p.noticeSeqId}, values))
+    const ids = noticeInvoiceIds(notice.dunningRunId, notice.dunningNoticeSeqId)
     const level = one(LEVEL, {dunningLevelId: notice.dunningLevelId})
     const open = Array.from(find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: run.organizationPartyId, direction: "receivable"}).condition("invoiceId", "in", ids).orderBy("invoiceDate,invoiceId").list()).filter(
         row => OPEN_STATUSES.includes(row.statusId) && toDecimal(row.unpaidTotal ?? 0).compare(0) > 0
@@ -789,7 +794,7 @@ function prepareNotice(p) {
     if (!issuer?.emailAddress) return fail("SENDER_REQUIRED", "The organization has no billing email address to send from")
     // once it can be sent, the notice names the invoices it is prepared, and then sent, for; a failed notice keeps its own
     setNoticeInvoices(
-        {dunningRunId: p.dunningRunId, noticeSeqId: p.noticeSeqId},
+        {dunningRunId: p.dunningRunId, dunningNoticeSeqId: p.noticeSeqId},
         lines.map(line => line.invoiceId)
     )
     return {
@@ -814,11 +819,12 @@ function getRun(p) {
     const run = runScope(p, null)
     if (!has("RECEIVABLE_VIEW") && !has("ACCOUNTING_VIEW") && !has("ACCOUNTING_ADMIN"))
         denied("PERMISSION_DENIED", "RECEIVABLE_VIEW authority is required")
-    const notices = Array.from(find(NOTICE, {dunningRunId: run.dunningRunId}).orderBy("noticeSeqId").list()).map(row =>
-        lib.display(row)
+    // a notice answers its key as noticeSeqId
+    const notices = Array.from(find(NOTICE, {dunningRunId: run.dunningRunId}).orderBy("dunningNoticeSeqId").list()).map(row =>
+        Object.assign(lib.display(row), {noticeSeqId: row.dunningNoticeSeqId})
     )
     const names = lib.partyNames(notices.map(row => row.customerPartyId))
-    const noticeInvoices = invoicesOf(NOTICE_INVOICE, "noticeSeqId", notices.map(row => row.noticeSeqId), {
+    const noticeInvoices = invoicesOf(NOTICE_INVOICE, "dunningNoticeSeqId", notices.map(row => row.noticeSeqId), {
         dunningRunId: run.dunningRunId
     })
     for (const notice of notices) notice.invoiceIds = (noticeInvoices[notice.noticeSeqId] || []).join(",")

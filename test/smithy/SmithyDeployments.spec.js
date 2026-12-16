@@ -179,10 +179,10 @@ feature("an environment is a Maintainer's: its token is an item of a vault the M
         const withGroup = lib.service("SDP_MAINT", "mantle.smithy.SmithyPipelineServices.store#Environment", {
             input: {siteId: SITE, repositoryId: ids.repositoryId, environmentId: stored.environmentId, approverGroupId: "ADMIN"}
         })
-        const receipt = lib.row("mantle.forum.ForumOperationReceipt", {
-            siteId: SITE,
-            operationId: "sdp-env-1",
-            action: "smithy.storeCiEnvironment"
+        const receipt = lib.row("moqui.service.OperationReceipt", {
+            receiptKind: "forum",
+            callerKey: "sdp-env-1",
+            operationType: "smithy.storeCiEnvironment"
         })
         const listed = op("SDP_DEV", "findCiEnvironments")
         // a token is never a parameter; a vault the Maintainer is not a member of, or none of that id, is refused alike;
@@ -497,13 +497,13 @@ feature(
                 owner: notices("SDP_OWNER").length - beforeOwned.owner
             }
             op("SDP_OWNER", "cancelDeploy", {deploymentId: owned})
-            lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {hiddenAt: ec.user.nowTimestamp})
+            lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {hiddenDate: ec.user.nowTimestamp})
             const hidden = {
                 list: op("SDP_DEV", "findDeployments"),
                 one: op("SDP_DEV", "getDeployment", {deploymentId: ids.deploymentId}),
                 ask: op("SDP_DEV", "requestDeploy", {environment: "demo", operationId: "sdp-deploy-hidden"})
             }
-            lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {hiddenAt: null})
+            lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {hiddenDate: null})
             return {told, toldOwned, hidden}
         },
         then({told, toldOwned, hidden}) {

@@ -322,7 +322,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="journalEntry" from="policy.record({kind:'journals', recordId:acctgTransId,
                     organizationPartyId:organizationPartyId}, 'glPost', false)"/>
             <entity-find-one entity-name="mantle.ledger.transaction.JournalPreview" value-field="reviewed" disable-authz="true">
-                <field-map field-name="previewId"/>
+                <field-map field-name="journalPreviewId" from="previewId"/>
             </entity-find-one>
             <if condition="reviewed?.acctgTransId !== journalEntry.acctgTransId || reviewed.userId !== ec.user.userId">
                 <return error="true" message="Posting preview is not available"/>
@@ -331,7 +331,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="current" from="policy.pick(guard.validate({acctgTransId:journalEntry.acctgTransId}),
                     ['valid', 'inputFingerprint', 'findings', 'debitTotal', 'creditTotal'])"/>
             <set field="inputFingerprint" from="reviewed.inputFingerprint"/>
-            <set field="expired" from="policy.ms(reviewed.expiresDate) &lt;= policy.ms(ec.user.nowTimestamp)"/>
+            <set field="expired" from="policy.ms(reviewed.expireDate) &lt;= policy.ms(ec.user.nowTimestamp)"/>
             <set field="changed" from="current.inputFingerprint !== reviewed.inputFingerprint"/>
             <set field="valid" from="current.valid &amp;&amp; !changed &amp;&amp; !expired"/>
             <set field="findings" from="Array.from(current.findings || [])"/>
@@ -360,7 +360,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="scope" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js')
                     .organization(context, 'glPost')"/>
             <entity-find-one entity-name="mantle.ledger.transaction.JournalPreview" value-field="reviewed" disable-authz="true">
-                <field-map field-name="previewId"/>
+                <field-map field-name="journalPreviewId" from="previewId"/>
             </entity-find-one>
             <if condition="reviewed?.organizationPartyId !== scope.organizationPartyId || reviewed.userId !== ec.user.userId">
                 <return error="true" message="Batch preview is not available"/>
@@ -472,14 +472,14 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTransTemplateEntry" value-field="templateLine"
                     disable-authz="true">
                 <field-map field-name="acctgTransTemplateId" from="templateHeader.acctgTransTemplateId"/>
-                <field-map field-name="entrySeqId"/>
+                <field-map field-name="templateEntrySeqId" from="entrySeqId"/>
             </entity-find-one>
             <if condition="templateLine == null">
                 <return error="true" message="Template line is not available"/>
             </if>
             <script>policy.revision(templateLine, lastUpdatedStamp)</script>
             <service-call name="delete#mantle.ledger.transaction.AcctgTransTemplateEntry" disable-authz="true"
-                    in-map="{acctgTransTemplateId:templateHeader.acctgTransTemplateId, entrySeqId:templateLine.entrySeqId}"/>
+                    in-map="{acctgTransTemplateId:templateHeader.acctgTransTemplateId, templateEntrySeqId:templateLine.templateEntrySeqId}"/>
             <set field="acctgTransTemplateId" from="templateHeader.acctgTransTemplateId"/>
         </actions>
     </service>

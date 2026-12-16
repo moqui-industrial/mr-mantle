@@ -5,7 +5,7 @@
 // audit-logged key fields (the kind, the consent, the order revision it binds, the commercial fields, and each line's action,
 // product, quantity, unit, ship date, proposed price and status), so a decision made before a change no longer counts. Its
 // approval is the one approval model's (mantle.approval, kind OakOrderChange on the Request: asked when it is saved, decided
-// here, held at apply; plans/Data-Model-Review.md M5), with what a decision saw in OrderChangeApprovalFact, and who filed or
+// here, held at apply; plans/archive/Data-Model-Review.md M5), with what a decision saw in OrderChangeApprovalFact, and who filed or
 // re-saved it are its ApprovalContributor rows. Cancel and substitute are applied here under ORDER_CHANGE_APPROVE and ORDER_CHANGE_APPLY;
 // the commercial kinds are filed and decided under SALES_APPROVE and applied by the order's owner under SALES_ORDER_CHANGE
 // (impl-sales P14: SalesOrderChanges.js, called here for those kinds, with Sales' filers and readers beside these). Apply
@@ -477,7 +477,7 @@ function checkLines(ch, lineRows, strict) {
             if (need > 0)
                 conflict("STOCK_CHANGED", "Line " + orderItemSeqId + " has " + quantityText(need) + " issued outside a package")
         } else if (item.changeActionEnumId === "OclSubstitute") {
-            const exception = item.pickExceptionId ? one(EXCEPTION, {exceptionId: item.pickExceptionId}) : null
+            const exception = item.pickExceptionId ? one(EXCEPTION, {shipmentPickExceptionId: item.pickExceptionId}) : null
             const source = exception ? one(SOURCE, {shipmentItemSourceId: exception.shipmentItemSourceId}) : null
             if (!exception || !source || source.orderId !== so.orderId || source.orderItemSeqId !== orderItemSeqId) {
                 conflict("SUBSTITUTE_INVALID", "Line " + orderItemSeqId + " has no short pick " + (item.pickExceptionId || ""))
@@ -496,7 +496,7 @@ function checkLines(ch, lineRows, strict) {
             if (!usable.usable)
                 conflict("PRODUCT_NOT_USABLE", productText(item.productId) + " cannot be sold now: " + (usable.reason || ""))
             if (exception.resolutionEnumId === "SpresSubstitute" && ch.request.statusId === "ReqCompleted")
-                conflict("CHANGE_CLOSED", "Short pick " + exception.exceptionId + " is already substituted")
+                conflict("CHANGE_CLOSED", "Short pick " + exception.shipmentPickExceptionId + " is already substituted")
             entry.cancelQuantity = Math.min(number(exception.quantityShort), facts.open)
             entry.substitute = {exception, shipment, productId: item.productId, quantity}
         }
@@ -1015,7 +1015,7 @@ function applyChange(ch, p, options) {
                 productId: line.substitute.productId,
                 quantity: line.substitute.quantity
             })
-            call("update#" + EXCEPTION, {exceptionId: line.substitute.exception.exceptionId, resolutionEnumId: "SpresSubstitute"})
+            call("update#" + EXCEPTION, {shipmentPickExceptionId: line.substitute.exception.shipmentPickExceptionId, resolutionEnumId: "SpresSubstitute"})
         }
         if (line.cancelQuantity > 0) {
             call("mantle.order.OrderServices.cancel#OrderItem", {

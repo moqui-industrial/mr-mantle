@@ -568,8 +568,8 @@ function checklistRows(c) {
 }
 function closeRuns(timePeriodId) {
     return Array.from(
-        find("mantle.ledger.transaction.AccountingCloseRun", {timePeriodId}).orderBy("-closedDate,-closeRunId").list()
-    ).map(run => display(run))
+        find("mantle.ledger.transaction.AccountingCloseRun", {timePeriodId}).orderBy("-closedDate,-accountingCloseRunId").list()
+    ).map(run => Object.assign(display(run), {closeRunId: run.accountingCloseRunId}))
 }
 function checklist(p) {
     const c = periodScope(p)
@@ -758,7 +758,7 @@ function close(p) {
         }
     const own = summaries[s.organizationPartyId]
     call("update#mantle.ledger.transaction.AccountingCloseRun", {
-        closeRunId: run.closeRunId,
+        accountingCloseRunId: run.accountingCloseRunId,
         statusId: "CrnClosed",
         checklistJson: JSON.stringify(checkRows),
         netIncomeGlAccountId,
@@ -766,10 +766,10 @@ function close(p) {
         summaryDebitTotal: own.debitTotal,
         summaryCreditTotal: own.creditTotal
     })
-    const answer = {closeRunId: run.closeRunId, closingAcctgTransIdList: closingIds, summaryAccountCount: own.accountCount}
-    if (op) lib.lib.complete(op, "mantle.ledger.transaction.AccountingCloseRun", run.closeRunId, answer)
+    const answer = {closeRunId: run.accountingCloseRunId, closingAcctgTransIdList: closingIds, summaryAccountCount: own.accountCount}
+    if (op) lib.lib.complete(op, "mantle.ledger.transaction.AccountingCloseRun", run.accountingCloseRunId, answer)
     // the close as a marker on the organization's time series, after the commit (BusinessEvents.js)
-    ec.resource.script("component://mr-mantle/service/mantle/party/BusinessEvents.js").register("PeriodClosed", run.closeRunId)
+    ec.resource.script("component://mr-mantle/service/mantle/party/BusinessEvents.js").register("PeriodClosed", run.accountingCloseRunId)
     return answer
 }
 
@@ -791,20 +791,20 @@ function reopen(p) {
     lib.audit(Object.keys(reopened), reason)
     const latest = Array.from(
         find("mantle.ledger.transaction.AccountingCloseRun", {timePeriodId: c.period.timePeriodId, statusId: "CrnClosed"})
-            .orderBy("-closedDate,-closeRunId")
+            .orderBy("-closedDate,-accountingCloseRunId")
             .forUpdate(true)
             .list()
     )[0]
     if (latest) {
-        call("update#mantle.ledger.transaction.AccountingCloseRun", Object.assign({closeRunId: latest.closeRunId}, reopened))
-        return {closeRunId: latest.closeRunId}
+        call("update#mantle.ledger.transaction.AccountingCloseRun", Object.assign({accountingCloseRunId: latest.accountingCloseRunId}, reopened))
+        return {closeRunId: latest.accountingCloseRunId}
     }
     // a period Mantle's own close closed has no run: the reopen is recorded on one
     const run = call(
         "create#mantle.ledger.transaction.AccountingCloseRun",
         Object.assign({organizationPartyId: s.organizationPartyId, timePeriodId: c.period.timePeriodId}, reopened)
     )
-    return {closeRunId: run.closeRunId}
+    return {closeRunId: run.accountingCloseRunId}
 }
 
 // A fiscal year closed in one action: its open periods within (by parent period) in order, each month before the quarter it

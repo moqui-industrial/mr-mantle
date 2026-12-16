@@ -17,6 +17,8 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const stores = ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const settings = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreCheckout.js")
 const catalog = () => ec.resource.script("component://mr-mantle/service/mantle/product/ShopCatalog.js")
+// a site's state as its word (PublicSite.statusId)
+const words = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicWords.js")
 const {find, one, rows, active} = lib
 const S = "mantle.product.store."
 
@@ -307,7 +309,7 @@ function emailsOf(store, findings) {
     return out
 }
 function sitesOf(store, findings) {
-    const mounts = rows("mantle.public.PublicSiteApp", {app: "shop", targetId: store.productStoreId})
+    const mounts = rows("mantle.public.PublicSiteApp", {appCode: "shop", targetId: store.productStoreId})
     if (!mounts.length)
         findings.push(
             finding(
@@ -324,7 +326,7 @@ function sitesOf(store, findings) {
             siteName: site?.name || row.siteId,
             pathPrefix: row.pathPrefix,
             enabled: row.enabled === "Y",
-            state: site?.state || null
+            state: words().wordOf("siteStatus", site?.statusId)
         }
     })
 }

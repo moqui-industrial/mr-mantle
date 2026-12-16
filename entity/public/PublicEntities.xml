@@ -17,16 +17,31 @@ along with this software (see the LICENSE.md file). If not, see
   <entity entity-name="PublicSite" package="mantle.public">
     <field name="siteId" type="id" is-pk="true"/>
     <field name="name" type="text-medium"/>
-    <field name="state" type="id"/>
-    <field name="locale" type="id"/>
-    <field name="timeZone" type="id"/>
+    <field name="statusId" type="id"><description>PublicSite: disabled or published (the API's state)</description></field>
+    <field name="locale" type="text-short"/>
+    <field name="timeZone" type="text-short"/>
     <field name="theme" type="text-long"/>
     <field name="policyRevision" type="number-integer"/>
-    <field name="registrationMode" type="id"/>
+    <field name="registrationModeEnumId" type="id"><description>PublicRegistrationMode: closed, invitation or open (the API's registrationMode)</description></field>
     <field name="approvalRequired" type="text-indicator"/>
     <field name="generation" type="number-integer"/>
     <field name="publishingWikiSpaceId" type="id"><description>Wiki space that receives editorial article drafts made from forum topics; empty disables article handoff.</description></field>
     <field name="subscriptionUrl" type="text-medium"><description>Registered page where members manage a paid subscription; Forum links to it and implements no checkout.</description></field>
+    <relationship type="one" title="PublicSite" related="moqui.basic.StatusItem"/>
+    <relationship type="one" title="PublicRegistrationMode" related="moqui.basic.Enumeration">
+      <key-map field-name="registrationModeEnumId"/></relationship>
+    <seed-data>
+      <!-- The site's lifecycle and its registration (Data-Model-Review #31): the API keeps the words, these are what is stored. -->
+      <moqui.basic.StatusType description="Public Site" statusTypeId="PublicSite"/>
+      <moqui.basic.StatusItem description="Disabled" sequenceNum="1" statusId="PsiDisabled" statusCode="disabled" statusTypeId="PublicSite"/>
+      <moqui.basic.StatusItem description="Published" sequenceNum="2" statusId="PsiPublished" statusCode="published" statusTypeId="PublicSite"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PsiDisabled" toStatusId="PsiPublished" transitionName="Publish"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PsiPublished" toStatusId="PsiDisabled" transitionName="Disable"/>
+      <moqui.basic.EnumerationType description="Public Site Registration Mode" enumTypeId="PublicRegistrationMode"/>
+      <moqui.basic.Enumeration description="Closed" enumId="PrmClosed" enumCode="closed" enumTypeId="PublicRegistrationMode" sequenceNum="1"/>
+      <moqui.basic.Enumeration description="By invitation" enumId="PrmInvitation" enumCode="invitation" enumTypeId="PublicRegistrationMode" sequenceNum="2"/>
+      <moqui.basic.Enumeration description="Open" enumId="PrmOpen" enumCode="open" enumTypeId="PublicRegistrationMode" sequenceNum="3"/>
+    </seed-data>
   </entity>
 
   <entity entity-name="PublicSiteHost" package="mantle.public">
@@ -39,7 +54,7 @@ along with this software (see the LICENSE.md file). If not, see
   <entity entity-name="PublicSiteApp" package="mantle.public">
     <field name="siteId" type="id" is-pk="true"/>
     <field name="appMountId" type="id" is-pk="true"/>
-    <field name="app" type="id"/>
+    <field name="appCode" type="id"><description>The registered app mounted (public/PublicApps.js): forum, shop, smithy, account and the others</description></field>
     <field name="pathPrefix" type="text-medium"/>
     <field name="enabled" type="text-indicator"/>
     <field name="targetId" type="id"/>
@@ -49,21 +64,49 @@ along with this software (see the LICENSE.md file). If not, see
   <entity entity-name="PublicSiteParty" package="mantle.public">
     <field name="siteId" type="id" is-pk="true"/>
     <field name="partyId" type="id" is-pk="true"/>
-    <field name="state" type="id"/>
-    <field name="role" type="id"/>
-    <field name="joinedAt" type="date-time"/>
+    <field name="statusId" type="id"><description>PublicSiteParty: active, pending, suspended or ended (the API's state)</description></field>
+    <field name="roleEnumId" type="id"><description>PublicSiteRole: member, moderator or owner (the API's role)</description></field>
+    <field name="joinedDate" type="date-time"/>
     <field name="fromDate" type="date-time"/>
     <field name="thruDate" type="date-time"/>
     <field name="revision" type="number-integer"/>
     <field name="guidelinesRevision" type="number-integer"/>
-    <field name="stateSetByPartyId" type="id"><description>Who last set state: the member (leave/join) or staff; staff suspensions and removals cannot be undone by rejoining.</description></field>
+    <field name="stateSetByPartyId" type="id"><description>Who last set the status: the member (leave/join) or staff; staff suspensions and removals cannot be undone by rejoining.</description></field>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.party.Party"/>
+    <relationship type="one" title="PublicSiteParty" related="moqui.basic.StatusItem"/>
+    <relationship type="one" title="PublicSiteRole" related="moqui.basic.Enumeration">
+      <key-map field-name="roleEnumId"/></relationship>
     <index name="PASS_SITE_MEMBER_PAGE">
       <index-field name="siteId"/>
-      <index-field name="state"/>
+      <index-field name="statusId"/>
       <index-field name="partyId"/>
     </index>
+    <seed-data>
+      <!-- A membership's lifecycle and role (Data-Model-Review #31). Staff may set any of the four states (set#MemberState), so
+        every move between them is in the flow. -->
+      <moqui.basic.StatusType description="Public Site Membership" statusTypeId="PublicSiteParty"/>
+      <moqui.basic.StatusItem description="Pending" sequenceNum="1" statusId="PspPending" statusCode="pending" statusTypeId="PublicSiteParty"/>
+      <moqui.basic.StatusItem description="Active" sequenceNum="2" statusId="PspActive" statusCode="active" statusTypeId="PublicSiteParty"/>
+      <moqui.basic.StatusItem description="Suspended" sequenceNum="3" statusId="PspSuspended" statusCode="suspended" statusTypeId="PublicSiteParty"/>
+      <moqui.basic.StatusItem description="Ended" sequenceNum="4" statusId="PspEnded" statusCode="ended" statusTypeId="PublicSiteParty"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PspPending" toStatusId="PspActive" transitionName="Approve"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PspPending" toStatusId="PspSuspended" transitionName="Suspend"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PspPending" toStatusId="PspEnded" transitionName="End"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PspActive" toStatusId="PspPending" transitionName="Hold for approval"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PspActive" toStatusId="PspSuspended" transitionName="Suspend"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PspActive" toStatusId="PspEnded" transitionName="End"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PspSuspended" toStatusId="PspPending" transitionName="Hold for approval"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PspSuspended" toStatusId="PspActive" transitionName="Reinstate"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PspSuspended" toStatusId="PspEnded" transitionName="End"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PspEnded" toStatusId="PspPending" transitionName="Rejoin for approval"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PspEnded" toStatusId="PspActive" transitionName="Rejoin"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PspEnded" toStatusId="PspSuspended" transitionName="Suspend"/>
+      <moqui.basic.EnumerationType description="Public Site Role" enumTypeId="PublicSiteRole"/>
+      <moqui.basic.Enumeration description="Member" enumId="PsroMember" enumCode="member" enumTypeId="PublicSiteRole" sequenceNum="1"/>
+      <moqui.basic.Enumeration description="Moderator" enumId="PsroModerator" enumCode="moderator" enumTypeId="PublicSiteRole" sequenceNum="2"/>
+      <moqui.basic.Enumeration description="Owner" enumId="PsroOwner" enumCode="owner" enumTypeId="PublicSiteRole" sequenceNum="3"/>
+    </seed-data>
   </entity>
 
   <entity entity-name="PublicSiteProfile" package="mantle.public">
@@ -73,9 +116,9 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="displayName" type="text-medium"/>
     <field name="avatarId" type="id"/>
     <field name="bio" type="text-long"/>
-    <field name="discoverability" type="id"/>
-    <field name="locale" type="id"/>
-    <field name="timeZone" type="id"/>
+    <field name="discoverabilityEnumId" type="id"><description>PublicDiscoverability: hidden, members or public (the API's discoverability)</description></field>
+    <field name="locale" type="text-short"/>
+    <field name="timeZone" type="text-short"/>
     <field name="revision" type="number-integer"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.party.Party"/>
@@ -87,18 +130,26 @@ along with this software (see the LICENSE.md file). If not, see
       <index-field name="siteId"/>
       <index-field name="avatarId"/>
     </index>
+    <relationship type="one" title="PublicDiscoverability" related="moqui.basic.Enumeration">
+      <key-map field-name="discoverabilityEnumId"/></relationship>
+    <seed-data>
+      <moqui.basic.EnumerationType description="Public Profile Discoverability" enumTypeId="PublicDiscoverability"/>
+      <moqui.basic.Enumeration description="Hidden" enumId="PpdHidden" enumCode="hidden" enumTypeId="PublicDiscoverability" sequenceNum="1"/>
+      <moqui.basic.Enumeration description="Members" enumId="PpdMembers" enumCode="members" enumTypeId="PublicDiscoverability" sequenceNum="2"/>
+      <moqui.basic.Enumeration description="Public" enumId="PpdPublic" enumCode="public" enumTypeId="PublicDiscoverability" sequenceNum="3"/>
+    </seed-data>
   </entity>
 
   <entity entity-name="PublicSiteInvitation" package="mantle.public">
-    <field name="invitationId" type="id" is-pk="true"/>
+    <field name="publicSiteInvitationId" type="id" is-pk="true"/>
     <field name="tokenHash" type="text-medium"/>
     <field name="siteId" type="id"/>
     <field name="emailHash" type="text-medium"/>
     <field name="scopes" type="text-long"/>
     <field name="inviterPartyId" type="id"/>
-    <field name="expiresAt" type="date-time"/>
-    <field name="redeemedAt" type="date-time"/>
-    <field name="revokedAt" type="date-time"/>
+    <field name="expireDate" type="date-time"/>
+    <field name="redeemedDate" type="date-time"/>
+    <field name="revokedDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <index name="PASS_INVITE_HASH" unique="true">
       <index-field name="tokenHash"/>
@@ -111,13 +162,14 @@ along with this software (see the LICENSE.md file). If not, see
       public within its publication window. A role is unique within a site when set. A scheduled publication waits in the
       scheduled fields until the publication job revalidates it at its from date; a failure leaves the live version as it
       was and is kept in the failure fields (the store's readiness lists it). The key changed from (site, role) to
-      sitePageId in November 2026: docs/Upgrading.md has the rebuild of an older database.</description>
-    <field name="sitePageId" type="id" is-pk="true"/>
+      publicSitePageId in November 2026: docs/Upgrading.md has the rebuild of an older database.</description>
+    <field name="publicSitePageId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
-    <field name="pageRole" type="id" enable-audit-log="true"><description>guidelines and about (the Forum's), or a policy
-      role (delivery, returns, privacy, terms); empty for any other page.</description></field>
+    <field name="pageRoleEnumId" type="id" enable-audit-log="true"><description>PublicSitePageRole: guidelines and about (the
+      Forum's), or a policy role (delivery, returns, privacy, terms); empty for any other page. The API's pageRole is the
+      word (PublicWords.js).</description></field>
     <field name="wikiPageId" type="id" enable-audit-log="true"/>
-    <field name="versionName" type="id" enable-audit-log="true"><description>The exact published version; the page's
+    <field name="versionName" type="text-short" enable-audit-log="true"><description>The exact published version; the page's
       published wiki version must be this one for the page to show.</description></field>
     <field name="publicationRevision" type="number-integer"/>
     <field name="appMountId" type="id" enable-audit-log="true"/>
@@ -134,21 +186,23 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="thruDate" type="date-time" enable-audit-log="true"/>
     <field name="publishedByUserId" type="id-long"/>
     <field name="publishedDate" type="date-time"/>
-    <field name="scheduledVersionName" type="id" enable-audit-log="true"/>
+    <field name="scheduledVersionName" type="text-short" enable-audit-log="true"/>
     <field name="scheduledFromDate" type="date-time" enable-audit-log="true"/>
     <field name="scheduledThruDate" type="date-time"/>
     <field name="scheduledByUserId" type="id-long"/>
-    <field name="failureCode" type="id"/>
+    <field name="failureCode" type="text-short"/>
     <field name="failureMessage" type="text-medium"/>
     <field name="failureDate" type="date-time"/>
     <field name="changeReason" type="text-medium" enable-audit-log="true"/>
-    <field name="createdByUserId" type="id-long"/>
+    <field name="createdByUserId" type="id"/>
     <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="moqui.resource.wiki.WikiPage"/>
+    <relationship type="one" title="PublicSitePageRole" related="moqui.basic.Enumeration">
+      <key-map field-name="pageRoleEnumId"/></relationship>
     <index name="PASS_PAGE_ROLE" unique="true">
       <index-field name="siteId"/>
-      <index-field name="pageRole"/>
+      <index-field name="pageRoleEnumId"/>
     </index>
     <index name="PASS_PAGE_ROUTE">
       <index-field name="siteId"/>
@@ -158,10 +212,20 @@ along with this software (see the LICENSE.md file). If not, see
     <index name="PASS_PAGE_SCHEDULE">
       <index-field name="scheduledFromDate"/>
     </index>
+    <seed-data>
+      <!-- A site page's role (Data-Model-Review #31): the Forum's two and Commerce's policy pages; the enumCode is the API's word -->
+      <moqui.basic.EnumerationType description="Public Site Page Role" enumTypeId="PublicSitePageRole"/>
+      <moqui.basic.Enumeration description="Guidelines" enumId="PsprGuidelines" enumCode="guidelines" enumTypeId="PublicSitePageRole" sequenceNum="1"/>
+      <moqui.basic.Enumeration description="About" enumId="PsprAbout" enumCode="about" enumTypeId="PublicSitePageRole" sequenceNum="2"/>
+      <moqui.basic.Enumeration description="Delivery" enumId="PsprDelivery" enumCode="delivery" enumTypeId="PublicSitePageRole" sequenceNum="3"/>
+      <moqui.basic.Enumeration description="Returns" enumId="PsprReturns" enumCode="returns" enumTypeId="PublicSitePageRole" sequenceNum="4"/>
+      <moqui.basic.Enumeration description="Privacy" enumId="PsprPrivacy" enumCode="privacy" enumTypeId="PublicSitePageRole" sequenceNum="5"/>
+      <moqui.basic.Enumeration description="Terms" enumId="PsprTerms" enumCode="terms" enumTypeId="PublicSitePageRole" sequenceNum="6"/>
+    </seed-data>
   </entity>
 
   <entity entity-name="PublicAccessGrant" package="mantle.public">
-    <field name="grantId" type="id" is-pk="true"/>
+    <field name="publicAccessGrantId" type="id" is-pk="true"/>
     <field name="partyId" type="id"/>
     <field name="siteId" type="id"/>
     <field name="targetType" type="id"/>
@@ -170,10 +234,10 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="sourceId" type="id"/>
     <field name="fromDate" type="date-time"/>
     <field name="thruDate" type="date-time"/>
-    <field name="revokedAt" type="date-time"/>
+    <field name="revokedDate" type="date-time"/>
     <field name="reason" type="text-medium"/>
     <field name="grantedByPartyId" type="id"><description>Staff member for a manual grant; empty for a grant a subscription lifecycle made.</description></field>
-    <field name="createdAt" type="date-time"/>
+    <field name="createdDate" type="date-time"/>
     <field name="revision" type="number-integer"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.party.Party"/>
@@ -198,15 +262,15 @@ along with this software (see the LICENSE.md file). If not, see
       issue, sourceId the issue's task: the discussion an issue names; mr-pass design-smithy §8.2), a merge request
       (mergeRequest) or a release (release, sourceId the release's work effort: its announcement). A narrowing gate makes
       the topic readable only while its source is. Product and article sources have at most one active discussion.</description>
-    <field name="linkId" type="id" is-pk="true"/>
+    <field name="publicDiscussionLinkId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="sourceType" type="id"/>
     <field name="sourceId" type="id"/>
     <field name="rootCommEventId" type="id"/>
-    <field name="gate" type="id"/>
+    <field name="gateCode" type="id"><description>none or narrow</description></field>
     <field name="createdByPartyId" type="id"/>
-    <field name="createdAt" type="date-time"/>
-    <field name="detachedAt" type="date-time"/>
+    <field name="createdDate" type="date-time"/>
+    <field name="detachedDate" type="date-time"/>
     <field name="revision" type="number-integer"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <index name="PASS_LINK_SOURCE">
@@ -216,7 +280,7 @@ along with this software (see the LICENSE.md file). If not, see
     </index>
     <index name="PASS_LINK_TOPIC">
       <index-field name="rootCommEventId"/>
-      <index-field name="gate"/>
+      <index-field name="gateCode"/>
     </index>
   </entity>
 
@@ -226,7 +290,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="siteId" type="id"/>
     <field name="targetType" type="id"/>
     <field name="targetId" type="id"/>
-    <field name="createdAt" type="date-time"/>
+    <field name="createdDate" type="date-time"/>
     <field name="revision" type="number-integer"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.product.subscription.SubscriptionResource"/>
@@ -241,7 +305,7 @@ along with this software (see the LICENSE.md file). If not, see
     <description>A menu of a site's app mount, by its key (main, footer, ...) and locale. draftText holds the draft's items
       as JSON ({itemId, parentItemId, label, destinationTypeEnumId, destinationValue, visible}, in order); draftRevision
       counts its saves, each checked. What visitors see is its active PublicSiteNavigationVersion.</description>
-    <field name="navigationId" type="id" is-pk="true"/>
+    <field name="publicSiteNavigationId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="appMountId" type="id"/>
     <field name="menuKey" type="id"/>
@@ -263,7 +327,7 @@ along with this software (see the LICENSE.md file). If not, see
       its fromDate while active. A scheduled version waits until the publication job revalidates it at its from date; it
       then becomes active and ends the version before it, or fails with its reason and leaves that version live.</description>
     <field name="publicSiteNavigationVersionId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.public.PublicSiteNavigationVersion')"/>
-    <field name="navigationId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+    <field name="publicSiteNavigationId" type="id" not-null="true" create-only="true" audit-identity="true"/>
     <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
     <field name="thruDate" type="date-time" enable-audit-log="true"/>
     <field name="draftRevision" type="number-integer"><description>The draft revision this version is of.</description></field>
@@ -272,7 +336,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="publishedByUserId" type="id-long"/>
     <field name="publishedDate" type="date-time"/>
     <field name="changeReason" type="text-medium"/>
-    <field name="failureCode" type="id"/>
+    <field name="failureCode" type="text-short"/>
     <field name="failureMessage" type="text-medium"/>
     <relationship type="one" related="mantle.public.PublicSiteNavigation"/>
     <relationship type="one" title="SitePublicationState" related="moqui.basic.Enumeration">
@@ -281,7 +345,7 @@ along with this software (see the LICENSE.md file). If not, see
       <index-field name="publicationStateEnumId"/>
       <index-field name="fromDate"/>
     </index>
-    <index name="PUBLIC_NAV_DATE"><index-field name="navigationId"/><index-field name="fromDate"/></index>
+    <index name="PUBLIC_NAV_DATE"><index-field name="publicSiteNavigationId"/><index-field name="fromDate"/></index>
     <seed-data>
       <moqui.basic.EnumerationType description="Site Publication State" enumTypeId="SitePublicationState"/>
       <moqui.basic.Enumeration description="Draft" enumId="SpsDraft" enumTypeId="SitePublicationState" sequenceNum="1"/>
@@ -297,7 +361,7 @@ along with this software (see the LICENSE.md file). If not, see
     <description>An old path of a site (absolute, under one of its app mounts) sent to a typed destination, permanently
       (301) or for a time (302), from its fromDate until its thruDate once published. A draft is not live; a scheduled one
       waits for the publication job, which revalidates it.</description>
-    <field name="redirectId" type="id" is-pk="true"/>
+    <field name="publicSiteRedirectId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="appMountId" type="id"/>
     <field name="oldPath" type="text-medium" enable-audit-log="true"/>
@@ -310,7 +374,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="revision" type="number-integer"/>
     <field name="publishedByUserId" type="id-long"/>
     <field name="changeReason" type="text-medium" enable-audit-log="true"/>
-    <field name="failureCode" type="id"/>
+    <field name="failureCode" type="text-short"/>
     <field name="failureMessage" type="text-medium"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" title="SiteDestinationType" related="moqui.basic.Enumeration">
@@ -335,14 +399,14 @@ along with this software (see the LICENSE.md file). If not, see
   <entity entity-name="PublicThemePreview" package="mantle.public">
     <description>A preview of a theme's draft on a site's Shop mount for one actor (create#ThemePreview), until expireDate:
       the page kind and representative record it shows. tokenDigest is the SHA-256 of the token the preview URL carries.</description>
-    <field name="previewId" type="id" is-pk="true"/>
-    <field name="themeId" type="id"/>
+    <field name="publicThemePreviewId" type="id" is-pk="true"/>
+    <field name="publicThemeId" type="id"/>
     <field name="siteId" type="id"/>
     <field name="appMountId" type="id"/>
     <field name="userId" type="id-long"/>
     <field name="tokenDigest" type="text-medium"/>
-    <field name="pageKind" type="text-short"/>
-    <field name="targetId" type="id"><description>The product, category or page (sitePageId) the page shows, when it shows one.</description></field>
+    <field name="pageKindCode" type="text-short"/>
+    <field name="targetId" type="id"><description>The product, category or page (publicSitePageId) the page shows, when it shows one.</description></field>
     <field name="locale" type="text-short"/>
     <field name="draftRevision" type="number-integer"><description>The draft's revision when the preview was made.</description></field>
     <field name="expireDate" type="date-time"/>
@@ -366,11 +430,11 @@ along with this software (see the LICENSE.md file). If not, see
   <entity entity-name="PublicTheme" package="mantle.public">
     <description>A store's theme: its draft is the current text of the files under packageRoot. draftRevision counts the
       draft's saves (each save checks it); the last validation's digest and outcome are kept for publish.</description>
-    <field name="themeId" type="id" is-pk="true"/>
+    <field name="publicThemeId" type="id" is-pk="true"/>
     <field name="productStoreId" type="id"><description>The store whose staff may edit and publish it.</description></field>
     <field name="name" type="text-medium"/>
-    <field name="engine" type="id"/>
-    <field name="packageRoot" type="text-medium"><description>dbresource://mantle/public/theme/{themeId}, never from a request.</description></field>
+    <field name="engineCode" type="id"/>
+    <field name="packageRoot" type="text-medium"><description>dbresource://mantle/public/theme/{publicThemeId}, never from a request.</description></field>
     <field name="starterKey" type="text-medium"><description>The starter package it was copied from (component/name).</description></field>
     <field name="sourceReleaseId" type="id"><description>The release it was copied from, when it started from one.</description></field>
     <field name="draftRevision" type="number-integer"/>
@@ -378,7 +442,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="validatedRevision" type="number-integer"/>
     <field name="validationOk" type="text-indicator"/>
     <field name="validatedDate" type="date-time"/>
-    <field name="createdByUserId" type="id-long"/>
+    <field name="createdByUserId" type="id"/>
     <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.product.store.ProductStore"/>
     <index name="PASS_THEME_STORE">
@@ -390,31 +454,31 @@ along with this software (see the LICENSE.md file). If not, see
     <description>An immutable release of a theme: manifestText (JSON: the files with versions and digests, the section and
       block schemas, the global settings, the templates' composition, the engine, renderer and view API versions and the
       validation digest) and its SHA-256, manifestDigest. Written once by publish#Theme; never updated.</description>
-    <field name="releaseId" type="id" is-pk="true"/>
-    <field name="themeId" type="id"/>
+    <field name="publicThemeReleaseId" type="id" is-pk="true"/>
+    <field name="publicThemeId" type="id"/>
     <field name="releaseSeq" type="number-integer"/>
     <field name="name" type="text-medium"/>
-    <field name="engine" type="id"/>
+    <field name="engineCode" type="id"/>
     <field name="rendererVersion" type="number-integer"/>
     <field name="viewApiVersion" type="number-integer"/>
     <field name="validationDigest" type="text-medium"/>
     <field name="manifestDigest" type="text-medium"/>
     <field name="manifestText" type="text-very-long"/>
     <field name="draftRevision" type="number-integer"><description>The draft's revision the release was made from.</description></field>
-    <field name="createdByUserId" type="id-long"/>
+    <field name="createdByUserId" type="id"/>
     <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicTheme"/>
     <index name="PASS_THEME_RELEASE_SEQ" unique="true">
-      <index-field name="themeId"/>
+      <index-field name="publicThemeId"/>
       <index-field name="releaseSeq"/>
     </index>
   </entity>
 
   <entity entity-name="PublicThemeReleaseFile" package="mantle.public">
     <description>A file a release pins: its path in the package, the dbresource version and the SHA-256 of its text.</description>
-    <field name="releaseId" type="id" is-pk="true"/>
+    <field name="publicThemeReleaseId" type="id" is-pk="true"/>
     <field name="filePath" type="text-medium" is-pk="true"/>
-    <field name="versionName" type="id"/>
+    <field name="versionName" type="text-short"/>
     <field name="digest" type="text-medium"/>
     <field name="fileSize" type="number-integer"/>
     <field name="contentType" type="text-medium"/>
@@ -422,14 +486,14 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="PublicThemeBinding" package="mantle.public">
-    <description>The active release of a site's app mount (design-shop §12.5): each publish or restore replaces releaseId
-      in one transaction with the site's generation, checked by revision. releaseId and activation are audit-logged, so
+    <description>The active release of a site's app mount (design-shop §12.5): each publish or restore replaces publicThemeReleaseId
+      in one transaction with the site's generation, checked by revision. publicThemeReleaseId and activationCode are audit-logged, so
       the binding's history is the activation record.</description>
     <field name="siteId" type="id" is-pk="true"/>
     <field name="appMountId" type="id" is-pk="true"/>
-    <field name="themeId" type="id"/>
-    <field name="releaseId" type="id" enable-audit-log="true"/>
-    <field name="activation" type="id" enable-audit-log="true"><description>publish or restore</description></field>
+    <field name="publicThemeId" type="id"/>
+    <field name="publicThemeReleaseId" type="id" enable-audit-log="true"/>
+    <field name="activationCode" type="id" enable-audit-log="true"><description>publish or restore</description></field>
     <field name="revision" type="number-integer"/>
     <field name="siteGeneration" type="number-integer"><description>The site's generation the switch advanced to.</description></field>
     <field name="activatedDate" type="date-time"/>

@@ -437,8 +437,8 @@ function run(p) {
         )
         // when this visitor signed in (the delegation's issue), for a check of a recent sign-in (SmithyGit.js
         // reauthenticate, SEC-PFS-63): the account's login history is anyone's sign-in, not this session's
-        if (delegation.issuedAt)
-            ec.user.context.passSignedInAt = ec.user.timestampMillis(delegation.issuedAt)
+        if (delegation.createdDate)
+            ec.user.context.passSignedInAt = ec.user.timestampMillis(delegation.createdDate)
     }
     const action = operation.startsWith('account.') ? operation.slice(8) : null
     const route =
@@ -533,10 +533,10 @@ function accountAction(action, p, raw, siteId, registered, delegation) {
                 .find('mantle.public.PublicSite')
                 .condition('siteId', siteId)
                 .one()
-            if (!s || s.state !== 'published')
+            if (!s || s.statusId !== 'PsiPublished')
                 fail('Unauthorized', 'Registration is closed')
-            if (s.registrationMode !== 'open') {
-                if (s.registrationMode !== 'invitation' || !raw.invitationToken)
+            if (s.registrationModeEnumId !== 'PrmOpen') {
+                if (s.registrationModeEnumId !== 'PrmInvitation' || !raw.invitationToken)
                     fail('Unauthorized', 'Registration is closed')
                 callService('mantle.public.SiteServices.inspect#Invitation', {
                     siteId,
@@ -546,7 +546,7 @@ function accountAction(action, p, raw, siteId, registered, delegation) {
             }
         }
         if (action === 'logout' && delegation) {
-            delegation.set('revokedAt', ec.user.nowTimestamp)
+            delegation.set('revokedDate', ec.user.nowTimestamp)
             delegation.update()
         }
         const noun = ['registration', 'verification'].includes(action)

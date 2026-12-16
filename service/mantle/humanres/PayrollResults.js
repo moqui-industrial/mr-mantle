@@ -178,7 +178,7 @@ function writeSlip(run, unit, slip, final, found) {
         partyId: unit.partyId,
         payrollGroupId: run.payrollGroupId,
         timePeriodId: run.timePeriodId,
-        payDate: run.payDate,
+        payDay: run.payDay,
         currencyUomId: run.currencyUomId,
         runKindEnumId: run.runKindEnumId,
         correctsPayslipId: run.correctsPayslipId || null,
@@ -293,8 +293,8 @@ function slipRow(slip, names, orgNames, groupNames, corrections, scope) {
         payrollRunId: scope === "payroll" ? slip.payrollRunId : null,
         groupName: groupNames[slip.payrollGroupId] || slip.payrollGroupId || "",
         periodText: periodTextOf(slip.timePeriodId),
-        payDate: calendarDateText(slip.payDate),
-        payDateText: calendarDateText(slip.payDate),
+        payDate: calendarDateText(slip.payDay),
+        payDateText: calendarDateText(slip.payDay),
         kindText: kindTexts[slip.runKindEnumId] || slip.runKindEnumId || "",
         statusId: slip.statusId,
         state: states[slip.statusId] || "preview",
@@ -315,7 +315,7 @@ function findPayslips(p) {
         if (!scope.self) denied("PERMISSION_DENIED", "Your payslips need PEOPLE_SELF_SERVICE and a person")
         const query = find(SLIP).condition({partyId: scope.partyId, statusId: "PssIssued"})
         if (text(p.organizationPartyId)) query.condition("organizationPartyId", text(p.organizationPartyId))
-        found = Array.from(query.orderBy(["-payDate", "-payslipId"]).limit(listCap).list())
+        found = Array.from(query.orderBy(["-payDay", "-payslipId"]).limit(listCap).list())
     } else {
         if (!scope.userScope.organizationPartyIds.length || text(p.show) === "historical") found = []
         else {
@@ -333,7 +333,7 @@ function findPayslips(p) {
             if (text(p.statusId)) query.condition("statusId", text(p.statusId))
             else query.condition("statusId", "not-equals", "PssWithdrawn")
             if (text(p.show) === "corrections") query.condition("correctsPayslipId", "is-not-null", null)
-            found = Array.from(query.orderBy(["-payDate", "-payslipId"]).limit(listCap).list())
+            found = Array.from(query.orderBy(["-payDay", "-payslipId"]).limit(listCap).list())
         }
     }
     const names = people.personNames(unique(found.map(row => row.partyId)))
@@ -433,7 +433,7 @@ function legacyRows(scope, p, self = false) {
 // ===== get#Payslip and get#MyPayslip =====
 // The year a slip's pay date is in for its year-to-date: the employer's fiscal year holding it, else the calendar year.
 function yearOf(slip) {
-    const payDay = calendarDateText(slip.payDate)
+    const payDay = calendarDateText(slip.payDay)
     const fiscal = rows(PERIOD, {partyId: slip.organizationPartyId, timePeriodTypeId: "FiscalYear"}).find(
         row => calendarDateText(row.fromDate) <= payDay && calendarDateText(row.thruDate) >= payDay
     )
@@ -449,7 +449,7 @@ function yearOf(slip) {
 // shown with what it would add). keep: the lines the reader is shown.
 function accumulatorsOf(slip, items, keep, self = false) {
     const year = yearOf(slip)
-    const payDay = calendarDateText(slip.payDate)
+    const payDay = calendarDateText(slip.payDay)
     const counted = Array.from(
         find(SLIP)
             .condition({partyId: slip.partyId, organizationPartyId: slip.organizationPartyId, currencyUomId: slip.currencyUomId})
@@ -458,7 +458,7 @@ function accumulatorsOf(slip, items, keep, self = false) {
             .limit(listCap)
             .list()
     ).filter(row => {
-        const day = calendarDateText(row.payDate)
+        const day = calendarDateText(row.payDay)
         return day >= year.fromDay && day <= payDay
     })
     const byKey = {}
@@ -522,10 +522,10 @@ function inputsOf(slip) {
         "mantle.humanres.expense.EmployeeAdvance": "advance"
     }
     return taken
-        .sort((a, b) => calendarDateText(a.inputDate).localeCompare(calendarDateText(b.inputDate)))
+        .sort((a, b) => calendarDateText(a.inputDay).localeCompare(calendarDateText(b.inputDay)))
         .map(input => ({
             payrollInputId: input.payrollInputId,
-            inputDateText: calendarDateText(input.inputDate),
+            inputDateText: calendarDateText(input.inputDay),
             typeText: typeNames[input.inputTypeEnumId] || input.inputTypeEnumId || "",
             quantityText:
                 input.amount != null
@@ -613,7 +613,7 @@ function slipView(scope, slip, how) {
         payslipId: row.payslipId,
         original: row.payslipId === original.payslipId,
         current: row.payslipId === slip.payslipId,
-        payDateText: calendarDateText(row.payDate),
+        payDateText: calendarDateText(row.payDay),
         kindText: row.payslipId === original.payslipId ? kindTexts[row.runKindEnumId] || "" : "Correction",
         stateText: stateTexts[row.statusId] || row.statusId,
         netText: moneyText(row.netAmount, row.currencyUomId),
@@ -653,7 +653,7 @@ function slipView(scope, slip, how) {
             payrollRunId: self ? null : slip.payrollRunId,
             groupName: group?.groupName || slip.payrollGroupId || "",
             periodText: periodTextOf(slip.timePeriodId),
-            payDateText: calendarDateText(slip.payDate),
+            payDateText: calendarDateText(slip.payDay),
             currencyUomId,
             runKindEnumId: slip.runKindEnumId,
             kindText: kindTexts[slip.runKindEnumId] || slip.runKindEnumId || "",
@@ -733,7 +733,7 @@ function getMyPayslip(p) {
 function ownIssued(scope, id) {
     const slip = id
         ? one(SLIP, {payslipId: id})
-        : find(SLIP).condition({partyId: scope.partyId, statusId: "PssIssued"}).orderBy(["-payDate", "-issuedDate"]).one()
+        : find(SLIP).condition({partyId: scope.partyId, statusId: "PssIssued"}).orderBy(["-payDay", "-issuedDate"]).one()
     if (!slip || slip.partyId !== scope.partyId || slip.statusId !== "PssIssued")
         denied("RECORD_UNAVAILABLE", id ? "Payslip " + id + " is not available" : "You have no issued payslip yet")
     return slip

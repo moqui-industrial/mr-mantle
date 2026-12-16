@@ -137,7 +137,7 @@ function siteHostsOf(organizationPartyId) {
 }
 // The sites whose enabled Marketing mount serves the organization: where a link's public URL may be.
 const linkSiteIds = organizationPartyId =>
-    Array.from(find(SITE_APP, {app: "marketing", enabled: "Y", targetId: organizationPartyId}).list()).map(row => row.siteId)
+    Array.from(find(SITE_APP, {appCode: "marketing", enabled: "Y", targetId: organizationPartyId}).list()).map(row => row.siteId)
 const canonicalHostOf = siteId => {
     const host = siteId ? one(SITE_HOST, {siteId, canonical: "Y"}) : null
     return host && host.hostKindEnumId !== "PshkPreview" ? String(host.hostname) : null
@@ -167,9 +167,9 @@ function checkedUrl(value, organizationPartyId, label = "The destination") {
 }
 // A landing page of the organization's Marketing mount, or DESTINATION_INVALID.
 function landingPageOf(sitePageId, organizationPartyId) {
-    const page = blank(sitePageId) ? null : one(SITE_PAGE, {sitePageId: text(sitePageId)})
+    const page = blank(sitePageId) ? null : one(SITE_PAGE, {publicSitePageId: text(sitePageId)})
     const mount = page?.appMountId ? one(SITE_APP, {siteId: page.siteId, appMountId: page.appMountId}) : null
-    if (!page || !mount || mount.app !== "marketing" || mount.targetId !== organizationPartyId)
+    if (!page || !mount || mount.appCode !== "marketing" || mount.targetId !== organizationPartyId)
         denied("DESTINATION_INVALID", "Choose a landing page of the organization's Marketing mount")
     return page
 }
@@ -177,7 +177,7 @@ const pageLive = (page, at = nowMs()) => !!page?.versionName && lib.active(page,
 // A link's own destination now (no UTM): a published landing page's address or the registered URL; null when it has none.
 function baseDestination(link) {
     if (link.destinationKindEnumId === "TdkSitePage") {
-        const page = link.sitePageId ? one(SITE_PAGE, {sitePageId: link.sitePageId}) : null
+        const page = link.publicSitePageId ? one(SITE_PAGE, {publicSitePageId: link.publicSitePageId}) : null
         if (!pageLive(page) || !page.routePath) return null
         return publicApps().pageUrl(page.siteId, "marketing", "/pages/" + page.routePath)
     }
@@ -296,7 +296,9 @@ function findTrackingLinks(p) {
 function linkSummary(row, campaign) {
     const current = linkCurrent(row)
     const page =
-        row.destinationKindEnumId === "TdkSitePage" && row.sitePageId ? one(SITE_PAGE, {sitePageId: row.sitePageId}) : null
+        row.destinationKindEnumId === "TdkSitePage" && row.publicSitePageId
+            ? one(SITE_PAGE, {publicSitePageId: row.publicSitePageId})
+            : null
     return {
         trackingCodeId: row.trackingCodeId,
         label: row.description || row.trackingCodeId,
@@ -309,7 +311,7 @@ function linkSummary(row, campaign) {
         organizationPartyId: row.organizationPartyId || campaign?.organizationPartyId || null,
         destinationKindEnumId: row.destinationKindEnumId || (row.redirectUrl ? "TdkUrl" : null),
         destinationText: page
-            ? destinationTexts.TdkSitePage + ": " + (page.routePath ? "pages/" + page.routePath : page.sitePageId)
+            ? destinationTexts.TdkSitePage + ": " + (page.routePath ? "pages/" + page.routePath : page.publicSitePageId)
             : text(row.redirectUrl),
         publicUrl: publicUrlOf(row) || "",
         utmText: [row.utmSource, row.utmMedium, row.utmContent].filter(Boolean).join(" / "),
@@ -345,15 +347,15 @@ function getTrackingLink(p) {
         } catch (error) {
             ec.logger.warn("The QR code of tracking link " + row.trackingCodeId + " was not made: " + error.message)
         }
-    const page = row.sitePageId ? one(SITE_PAGE, {sitePageId: row.sitePageId}) : null
+    const page = row.publicSitePageId ? one(SITE_PAGE, {publicSitePageId: row.publicSitePageId}) : null
     return {
         trackingLink: Object.assign(summary, {
             description: row.description || "",
             comments: row.comments || "",
             siteId: row.siteId || null,
             siteName: row.siteId ? one(SITE, {siteId: row.siteId})?.name || row.siteId : "",
-            sitePageId: row.sitePageId || null,
-            pageText: page ? page.title || page.routePath || page.sitePageId : "",
+            sitePageId: row.publicSitePageId || null,
+            pageText: page ? page.title || page.routePath || page.publicSitePageId : "",
             redirectUrl: row.redirectUrl || "",
             safeUrl: row.safeUrl || "",
             destinationNow: destinationOf(row) || "",
@@ -446,6 +448,8 @@ function storeTrackingLink(p) {
     }
     const given = name => p[name] !== undefined && p[name] !== null
     const value = name => (given(name) ? p[name] : existing ? existing[name] : null)
+    // the landing page: the parameter sitePageId, else the stored link's
+    const pageValue = given("sitePageId") ? p.sitePageId : existing ? existing.publicSitePageId : null
     const description = text(value("description"))
     if (!description) denied("VALUE_REQUIRED", "Describe the link")
     if (description.length > limits.description) denied("VALUE_INVALID", "The description is too long")
@@ -453,11 +457,11 @@ function storeTrackingLink(p) {
     if (!siteId || !linkSiteIds(organizationPartyId).includes(siteId))
         denied("SITE_INVALID", "Choose a site whose Marketing mount serves the organization")
     if (!canonicalHostOf(siteId)) denied("SITE_INVALID", "Site " + siteId + " has no canonical host for the link's address")
-    const kind = text(value("destinationKindEnumId")) || (!blank(value("sitePageId")) ? "TdkSitePage" : "TdkUrl")
+    const kind = text(value("destinationKindEnumId")) || (!blank(pageValue) ? "TdkSitePage" : "TdkUrl")
     if (!Object.hasOwn(destinationTexts, kind)) denied("VALUE_INVALID", "A destination is a landing page or a web address")
     let sitePageId = null,
         redirectUrl = null
-    if (kind === "TdkSitePage") sitePageId = landingPageOf(value("sitePageId"), organizationPartyId).sitePageId
+    if (kind === "TdkSitePage") sitePageId = landingPageOf(pageValue, organizationPartyId).publicSitePageId
     else {
         redirectUrl = checkedUrl(value("redirectUrl"), organizationPartyId)
         if (!redirectUrl) denied("VALUE_REQUIRED", "Give the destination's address")
@@ -477,7 +481,7 @@ function storeTrackingLink(p) {
         comments: text(value("comments")).slice(0, 255) || null,
         siteId,
         destinationKindEnumId: kind,
-        sitePageId,
+        publicSitePageId: sitePageId,
         redirectUrl,
         safeUrl,
         trackingCodeTypeEnumId: offered(organizationPartyId, "MvkTrackingCodeType", value("trackingCodeTypeEnumId"), "Type"),
@@ -600,7 +604,7 @@ function allowed(key, limit, windowMillis) {
 // A published site, or NotFound.
 function publishedSite(siteId) {
     const site = blank(siteId) ? null : one(SITE, {siteId: text(siteId)})
-    if (!site || site.state !== "published") unavailable()
+    if (!site || site.statusId !== "PsiPublished") unavailable()
     return site
 }
 const codePattern = /^[A-Za-z0-9]{8,24}$/
@@ -854,7 +858,7 @@ function countStoreVisits(p) {
     const siteIds = storeIds.length
         ? Array.from(
               new Set(
-                  Array.from(find(SITE_APP, {app: "shop", enabled: "Y"}).condition("targetId", "in", storeIds).list()).map(
+                  Array.from(find(SITE_APP, {appCode: "shop", enabled: "Y"}).condition("targetId", "in", storeIds).list()).map(
                       row => row.siteId
                   )
               )

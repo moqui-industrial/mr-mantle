@@ -282,7 +282,7 @@ feature("an internal customer's order is settled in its seller's book by the ser
         for (const [entity, key] of [["OrderHeader", {orderId: ticket.orderId}],
             ["OrderPart", {orderId: ticket.orderId, orderPartSeqId: ticket.orderPartSeqId}]])
             one("mantle.order." + entity, key).set("statusId", "OrderApproved").update()
-        ec.entity.makeValue("mantle.work.registration.EventRegistration").setAll({registrationId: "BILL_PLACE", orderId: ticket.orderId,
+        ec.entity.makeValue("mantle.work.registration.EventRegistration").setAll({eventRegistrationId: "BILL_PLACE", orderId: ticket.orderId,
             orderItemSeqId: "01", paymentId: ticket.paymentId, statusId: "EvrConfirmed", organizationPartyId: seller.org}).create()
         const {invoiceIds} = call("mantle.work.EventRegistrationServices.invoice#RegistrationOrder", {orderId: ticket.orderId})
         return {subscribed, subscriptions: rows("mantle.product.subscription.Subscription", {orderId: access.orderId}).length,
@@ -350,26 +350,39 @@ feature("an approver of the buyer alone approves a bill its gateway was paid for
     }
 })
 
-feature("a second bill captured in the transaction of the first is refused before its gateway, without waiting for it", {
+feature("a second bill captured in the transaction of the first is not sent, without waiting for it, and the first charge is kept", {
     when() {
         const first = payment(bill(), "OK"), second = payment(bill(), "NONE"), started = Date.now()
-        let refused = ""
+        // a sale of a third bill (authorize and capture at once) in the same transaction
+        const third = payment(bill(), "SALE", {statusId: "PmntPromised", paymentRefNum: null})
+        let refused = "", busy = null, sale = null, warnings = []
         try {
             ec.transaction.runRequireNew(null, "Pay two bills", () => {
                 call(service + "capture#SinglePayment", {paymentId: first})
-                call(service + "capture#SinglePayment", {paymentId: second})
+                busy = call(service + "capture#SinglePayment", {paymentId: second})
+                sale = call(service + "authorize#SinglePayment", {paymentId: third})
+                warnings = Array.from(ec.message.messageInfos || [])
+                    .filter(info => String(info.message).includes("BILL_BUSY"))
+                    .map(info => info.typeString)
             })
         } catch (error) {
             refused = String(error.message)
         }
         ec.message.clearErrors()
-        return {refused, seconds: (Date.now() - started) / 1000, first: one(P, {paymentId: first}).statusId}
+        const status = paymentId => one(P, {paymentId}).statusId
+        return {refused, busy, sale, warnings, third: status(third), seconds: (Date.now() - started) / 1000, first: status(first),
+            second: status(second),
+            captures: rows("mantle.account.method.PaymentGatewayResponse", {paymentId: second}).filter(row =>
+                row.paymentOperationEnumId === "PgoCapture").length}
     },
-    then({refused, seconds, first}) {
-        refused.includes("BILL_BUSY")
+    then({refused, busy, sale, warnings, third, seconds, first, second, captures}) {
+        refused == "" && busy.reasonCode == "BILL_BUSY" && !busy.paymentGatewayResponseId
+        sale.reasonCode == "BILL_BUSY" && third == "PmntPromised"
+        warnings.length == 2 && warnings.every(type => type == "warning")
         seconds < 10
-        // the refusal ends the transaction, with the record of the first charge
-        first == "PmntAuthorized"
+        // the transaction goes on with the record of the first charge; the second is left authorized, its gateway not asked
+        first == "PmntDelivered"
+        second == "PmntAuthorized" && captures == 0
     }
 })
 
@@ -622,10 +635,11 @@ feature("two payments of one bill captured at once both settle and approve it on
                 login("john.doe")
                 ec.artifactExecution.disableAuthz()
                 try {
-                    ec.service.sync().name("mantle.account.PaymentServices.capture#SinglePayment")
+                    const out = ec.service.sync().name("mantle.account.PaymentServices.capture#SinglePayment")
                         .parameters({paymentId: args.paymentIds[threadNum]}).disableAuthz().requireNewTransaction(true).call()
                     const failed = ec.message.getErrorsString()
-                    return failed ? failed : "ok"
+                    // a busy bill is not sent, with no error (reasonCode BILL_BUSY)
+                    return failed ? failed : out?.reasonCode === "BILL_BUSY" ? "BILL_BUSY: not sent" : "ok"
                 } catch (error) {
                     return String(error.message)
                 } finally {

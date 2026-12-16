@@ -47,7 +47,7 @@ function deliveryOf(addresses, originalMessageId) {
     for (const address of addresses) {
         const key = verpKey(address)
         if (!key) continue
-        const delivery = one(D, {deliveryId: key.deliveryId})
+        const delivery = one(D, {messageDeliveryId: key.deliveryId})
         if (delivery && text(delivery.bounceKey) && delivery.bounceKey === key.bounceKey) return delivery
     }
     if (text(originalMessageId)) return find(D, {providerMessageId: text(originalMessageId)}).one() || null
@@ -102,17 +102,17 @@ function organizationOf(delivery) {
 }
 // A receipt fact of a delivery, once per kind; the delivery's strongest fact moves only forward. {recorded}.
 function recordReceipt(delivery, receiptEnumId, reportId, detail) {
-    if (one(RECEIPT, {deliveryId: delivery.deliveryId, receiptEnumId})) return {recorded: false}
+    if (one(RECEIPT, {messageDeliveryId: delivery.messageDeliveryId, receiptEnumId})) return {recorded: false}
     call("create#" + RECEIPT, {
-        deliveryId: delivery.deliveryId,
+        messageDeliveryId: delivery.messageDeliveryId,
         receiptEnumId,
         receiptDate: ec.user.nowTimestamp,
-        reportId,
+        messageDeliveryReportId: reportId,
         detail: detail || null
     })
-    const locked = find(D, {deliveryId: delivery.deliveryId}).forUpdate(true).one()
+    const locked = find(D, {messageDeliveryId: delivery.messageDeliveryId}).forUpdate(true).one()
     if (!locked.receiptEnumId || ranks[receiptEnumId] > (ranks[locked.receiptEnumId] || 0))
-        call("update#" + D, {deliveryId: delivery.deliveryId, receiptEnumId, receiptDate: ec.user.nowTimestamp})
+        call("update#" + D, {messageDeliveryId: delivery.messageDeliveryId, receiptEnumId, receiptDate: ec.user.nowTimestamp})
     return {recorded: true}
 }
 // The suppression a hard bounce or a complaint makes: one block of the delivery's address (store#Suppression's rule, as the
@@ -126,8 +126,9 @@ function suppress(delivery, receiptEnumId, reportId, detail) {
         destination,
         organizationPartyId: hard ? null : organizationOf(delivery),
         reasonEnumId: hard ? "MsrHardBounce" : "MsrComplaint",
-        sourceRef: "delivery " + delivery.deliveryId + " report " + reportId,
-        evidenceText: (hard ? "Hard bounce" : "Complaint") + " of delivery " + delivery.deliveryId + (detail ? ": " + detail : "")
+        sourceRef: "delivery " + delivery.messageDeliveryId + " report " + reportId,
+        evidenceText:
+            (hard ? "Hard bounce" : "Complaint") + " of delivery " + delivery.messageDeliveryId + (detail ? ": " + detail : "")
     })
 }
 // The report row of a message, made or taken for this read.
@@ -141,21 +142,25 @@ function reportRow(emailMessageId, kind, received) {
         attemptCount: 0,
         receivedDate: received || ec.user.nowTimestamp
     })
-    return one(REPORT, {reportId: made.reportId})
+    return one(REPORT, {messageDeliveryReportId: made.messageDeliveryReportId})
 }
 function finish(row, values) {
     call(
         "update#" + REPORT,
         Object.assign(
-            {reportId: row.reportId, attemptCount: Number(row.attemptCount || 0) + 1, processedDate: ec.user.nowTimestamp},
+            {
+                messageDeliveryReportId: row.messageDeliveryReportId,
+                attemptCount: Number(row.attemptCount || 0) + 1,
+                processedDate: ec.user.nowTimestamp
+            },
             values,
             {reasonText: values.reasonText ? String(values.reasonText).slice(0, 255) : null}
         )
     )
     return {
-        reportId: row.reportId,
+        reportId: row.messageDeliveryReportId,
         statusEnumId: values.statusEnumId,
-        deliveryId: values.deliveryId || null,
+        deliveryId: values.messageDeliveryId || null,
         receiptEnumId: values.receiptEnumId || null
     }
 }
@@ -170,9 +175,9 @@ function process(p) {
     const known = one(REPORT, {emailMessageId})
     if (known && known.statusEnumId !== "MrsFailed")
         return {
-            reportId: known.reportId,
+            reportId: known.messageDeliveryReportId,
             statusEnumId: known.statusEnumId,
-            deliveryId: known.deliveryId,
+            deliveryId: known.messageDeliveryId,
             receiptEnumId: known.receiptEnumId,
             duplicate: true
         }
@@ -187,7 +192,7 @@ function process(p) {
     if (edge) {
         const attempt = find(ATTEMPT, {emailMessageId}).orderBy("-attemptSeqId").one()
         const delivery =
-            (attempt && one(D, {deliveryId: attempt.deliveryId})) ||
+            (attempt && one(D, {messageDeliveryId: attempt.messageDeliveryId})) ||
             (text(message.messageId) ? find(D, {providerMessageId: text(message.messageId)}).one() : null)
         if (!delivery) {
             ec.logger.info("Delivery report intake: bounced message " + emailMessageId + " is no delivery's; left")
@@ -222,7 +227,7 @@ function process(p) {
         if (feedbackType === "not-spam")
             return finish(row, {
                 reportKindEnumId: kindEnumId,
-                deliveryId: delivery.deliveryId,
+                messageDeliveryId: delivery.messageDeliveryId,
                 statusEnumId: "MrsIgnored",
                 reasonText: "A not-spam report"
             })
@@ -233,7 +238,7 @@ function process(p) {
     if (recipients.length && !own.length)
         return finish(row, {
             reportKindEnumId: kindEnumId,
-            deliveryId: delivery.deliveryId,
+            messageDeliveryId: delivery.messageDeliveryId,
             statusEnumId: "MrsIgnored",
             reasonText: "The report is about another recipient"
         })
@@ -241,21 +246,21 @@ function process(p) {
     if (!fact)
         return finish(row, {
             reportKindEnumId: kindEnumId,
-            deliveryId: delivery.deliveryId,
+            messageDeliveryId: delivery.messageDeliveryId,
             statusEnumId: "MrsIgnored",
             reasonText: "The report names no outcome"
         })
     return apply(row, delivery, kindEnumId, fact, detail)
 }
 function apply(row, delivery, kindEnumId, receiptEnumId, detail) {
-    const {recorded} = recordReceipt(delivery, receiptEnumId, row.reportId, detail)
+    const {recorded} = recordReceipt(delivery, receiptEnumId, row.messageDeliveryReportId, detail)
     let suppressed = null
     if (receiptEnumId === "MdrHardBounce" || receiptEnumId === "MdrComplaint")
-        suppressed = suppress(delivery, receiptEnumId, row.reportId, detail)
+        suppressed = suppress(delivery, receiptEnumId, row.messageDeliveryReportId, detail)
     const changed = recorded || !!suppressed?.created
     return finish(row, {
         reportKindEnumId: kindEnumId,
-        deliveryId: delivery.deliveryId,
+        messageDeliveryId: delivery.messageDeliveryId,
         receiptEnumId,
         statusEnumId: changed ? "MrsApplied" : "MrsNoChange",
         reasonText: detail
@@ -282,7 +287,7 @@ function processApart(emailMessageId) {
             ec.message.clearErrors()
             if (row)
                 call("update#" + REPORT, {
-                    reportId: row.reportId,
+                    messageDeliveryReportId: row.messageDeliveryReportId,
                     attemptCount: Number(row.attemptCount || 0) + 1,
                     reasonText: String(error.message).slice(0, 255)
                 })
@@ -379,7 +384,7 @@ function receipts(p) {
         !access.systemAdmin()
     )
         lib.denied("PERMISSION_DENIED", "Reading delivery receipts needs MESSAGE_DELIVERY_REVIEW")
-    const delivery = one(D, {deliveryId: text(p.deliveryId)})
+    const delivery = one(D, {messageDeliveryId: text(p.deliveryId)})
     // a reader reads the deliveries of the organizations they work for (every internal one with MARKETING_ALL_ORGANIZATIONS); another's
     // answers as missing (P6 review). Marketing P9: MESSAGE_DELIVERY_REVIEW, now a dispatcher's too, reads every organization's for a
     // system administrator only
@@ -397,22 +402,26 @@ function receipts(p) {
     const noAddress = value => String(value || "").replace(/[^\s<>()\[\];:,"']+@[^\s<>()\[\];:,"']+/g, "[address]")
     const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
     return {
-        deliveryId: delivery.deliveryId,
+        deliveryId: delivery.messageDeliveryId,
         stateEnumId: delivery.stateEnumId,
         receiptEnumId: delivery.receiptEnumId || null,
         receiptText: enumText(delivery.receiptEnumId),
-        receiptList: Array.from(find(RECEIPT, {deliveryId: delivery.deliveryId}).orderBy("receiptDate").list()).map(row => ({
-            receiptEnumId: row.receiptEnumId,
-            receiptText: enumText(row.receiptEnumId),
-            receiptDate: row.receiptDate,
-            detail: noAddress(row.detail)
-        })),
-        reportList: Array.from(find(REPORT, {deliveryId: delivery.deliveryId}).orderBy("receivedDate").list()).map(row => ({
-            reportId: row.reportId,
-            kindText: enumText(row.reportKindEnumId),
-            statusText: enumText(row.statusEnumId),
-            receivedDate: row.receivedDate
-        }))
+        receiptList: Array.from(find(RECEIPT, {messageDeliveryId: delivery.messageDeliveryId}).orderBy("receiptDate").list()).map(
+            row => ({
+                receiptEnumId: row.receiptEnumId,
+                receiptText: enumText(row.receiptEnumId),
+                receiptDate: row.receiptDate,
+                detail: noAddress(row.detail)
+            })
+        ),
+        reportList: Array.from(find(REPORT, {messageDeliveryId: delivery.messageDeliveryId}).orderBy("receivedDate").list()).map(
+            row => ({
+                reportId: row.messageDeliveryReportId,
+                kindText: enumText(row.reportKindEnumId),
+                statusText: enumText(row.statusEnumId),
+                receivedDate: row.receivedDate
+            })
+        )
     }
 }
 

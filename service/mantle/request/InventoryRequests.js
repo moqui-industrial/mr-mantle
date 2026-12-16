@@ -156,12 +156,12 @@ function progress(p) {
             received = toDecimal(0),
             inTransit = toDecimal(0)
         const links = rows(ALLOCATION, {requestId: item.requestId, requestItemSeqId: item.requestItemSeqId})
-            .sort((a, b) => String(a.allocationId).localeCompare(String(b.allocationId)))
+            .sort((a, b) => String(a.inventoryRequestAllocationId).localeCompare(String(b.inventoryRequestAllocationId)))
             .map(allocation => {
                 if (allocation.allocationTypeEnumId === "IratMove") {
                     transferred = transferred.add(dec(allocation.quantity))
                     received = received.add(dec(allocation.quantity))
-                    return {allocationId: allocation.allocationId, kind: "move", assetId: allocation.assetId,
+                    return {allocationId: allocation.inventoryRequestAllocationId, kind: "move", assetId: allocation.assetId,
                         quantity: text(allocation.quantity), sent: text(allocation.quantity), received: text(allocation.quantity),
                         statusId: "moved"}
                 }
@@ -173,7 +173,7 @@ function progress(p) {
                 transferred = transferred.add(sent)
                 received = received.add(got)
                 inTransit = inTransit.add(line ? line.inTransit : toDecimal(0))
-                return {allocationId: allocation.allocationId, kind: "transfer", shipmentId: allocation.shipmentId,
+                return {allocationId: allocation.inventoryRequestAllocationId, kind: "transfer", shipmentId: allocation.shipmentId,
                     shipmentItemSourceId: allocation.shipmentItemSourceId, quantity: text(allocation.quantity),
                     sent: text(sent), received: text(got), statusId: shipment?.statusId || null,
                     cancelled: source?.statusId === "SisCancelled" || shipment?.statusId === "ShipCancelled"}

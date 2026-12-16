@@ -543,7 +543,7 @@ function classRequirements(emplPositionClassIds, at) {
             skillTypeEnumId: row.skillTypeEnumId,
             minimumLevel: row.minimumLevel ?? null,
             qualificationTypeEnumId: row.qualificationTypeEnumId || null,
-            required: row.requiredFlag !== "N"
+            required: row.isRequired !== "N"
         })
     }
     return found
@@ -1024,9 +1024,9 @@ function personDevelopment(p) {
             typeText: nameOf(names, row.resumeLineTypeEnumId),
             organizationName: row.organizationName || "",
             title: row.title || "",
-            fromDate: row.fromDate ? lib.calendarDateText(row.fromDate) : "",
-            thruDate: row.thruDate ? lib.calendarDateText(row.thruDate) : "",
-            periodText: [row.fromDate, row.thruDate].map(value => (value ? lib.calendarDateText(value) : "")).join(" – "),
+            fromDate: row.fromDay ? lib.calendarDateText(row.fromDay) : "",
+            thruDate: row.thruDay ? lib.calendarDateText(row.thruDay) : "",
+            periodText: [row.fromDay, row.thruDay].map(value => (value ? lib.calendarDateText(value) : "")).join(" – "),
             description: row.description || ""
         }))
         .sort((a, b) => String(b.fromDate).localeCompare(String(a.fromDate)))
@@ -1071,12 +1071,12 @@ function storeResumeLine(p) {
         resumeLineTypeEnumId: typeId,
         organizationName: value("organizationName", existing?.organizationName),
         title: value("title", existing?.title),
-        fromDate: value("fromDate", existing?.fromDate),
-        thruDate: value("thruDate", existing?.thruDate),
+        fromDay: value("fromDate", existing?.fromDay),
+        thruDay: value("thruDate", existing?.thruDay),
         description: value("description", existing?.description)
     }
     if (!values.organizationName && !values.title) denied("DESCRIPTION_REQUIRED", "Name the organization or the role")
-    if (values.fromDate && values.thruDate && String(values.thruDate) < String(values.fromDate))
+    if (values.fromDay && values.thruDay && String(values.thruDay) < String(values.fromDay))
         denied("DATES_INVALID", "The end is after the start")
     if (existing) {
         call("update#" + RESUME, Object.assign({partyResumeId: id}, values))

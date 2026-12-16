@@ -26,7 +26,7 @@ function validate(p) {
         cfg = importer().kind(p.kindId, s, true),
         allowed = new Set([...cfg.columns.map(c => c.name), ...Object.keys(cfg.fixedParameters)]),
         data = Object.fromEntries(Object.entries(p.rowParameters || {}).filter(([k]) => allowed.has(k))),
-        sources = {registry: map(one("mantle.product.ProductCatalogImportKind", {kindId: p.kindId}))},
+        sources = {registry: map(one("mantle.product.ProductCatalogImportKind", {catalogImportKindId: p.kindId}))},
         warnings = []
     let prepared,
         before = null,

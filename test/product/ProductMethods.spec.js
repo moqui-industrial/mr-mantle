@@ -254,7 +254,7 @@ feature("dated replacements preserve old requirements, reject stale approvals an
             approved,
             compared,
             after,
-            old: one("mantle.product.bom.ProductBomItem", {bomItemId: firstLine})?.getMap()
+            old: one("mantle.product.bom.ProductBomItem", {productBomItemId: firstLine})?.getMap()
         }
     },
     then({before, staged, stale, approved, compared, after, old}) {

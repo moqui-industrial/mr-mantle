@@ -126,8 +126,8 @@
         <fields fieldSeqId="64" fieldPath="product:assetTypeEnumId"/>
         <fields fieldSeqId="65" fieldPath="product:assetClassEnumId"/>
 
-        <fields fieldSeqId="71" fieldPath="product:dimensions:dimensionTypeId"/>
-        <fields fieldSeqId="72" fieldPath="product:dimensions:value" fieldNameAlias="dimensionValue"/>
+        <fields fieldSeqId="71" fieldPath="product:uomDimensions:uomDimensionTypeId" fieldNameAlias="dimensionTypeId"/>
+        <fields fieldSeqId="72" fieldPath="product:uomDimensions:value" fieldNameAlias="dimensionValue"/>
 
         <fields fieldSeqId="81" fieldPath="product:features:productFeatureId"/>
         <fields fieldSeqId="82" fieldPath="product:features:applTypeEnumId"/>
@@ -200,8 +200,8 @@
         <fields fieldSeqId="64" fieldPath="product:assetTypeEnumId"/>
         <fields fieldSeqId="65" fieldPath="product:assetClassEnumId"/>
 
-        <fields fieldSeqId="71" fieldPath="product:dimensions:dimensionTypeId"/>
-        <fields fieldSeqId="72" fieldPath="product:dimensions:value" fieldNameAlias="dimensionValue"/>
+        <fields fieldSeqId="71" fieldPath="product:uomDimensions:uomDimensionTypeId" fieldNameAlias="dimensionTypeId"/>
+        <fields fieldSeqId="72" fieldPath="product:uomDimensions:value" fieldNameAlias="dimensionValue"/>
 
         <fields fieldSeqId="81" fieldPath="product:features:productFeatureId"/>
         <fields fieldSeqId="82" fieldPath="product:features:applTypeEnumId"/>
@@ -300,8 +300,8 @@
         <fields fieldSeqId="64" fieldPath="product:assetTypeEnumId"/>
         <fields fieldSeqId="65" fieldPath="product:assetClassEnumId"/>
 
-        <fields fieldSeqId="71" fieldPath="product:dimensions:dimensionTypeId"/>
-        <fields fieldSeqId="72" fieldPath="product:dimensions:value" fieldNameAlias="dimensionValue"/>
+        <fields fieldSeqId="71" fieldPath="product:uomDimensions:uomDimensionTypeId" fieldNameAlias="dimensionTypeId"/>
+        <fields fieldSeqId="72" fieldPath="product:uomDimensions:value" fieldNameAlias="dimensionValue"/>
 
         <fields fieldSeqId="81" fieldPath="product:features:productFeatureId"/>
         <fields fieldSeqId="82" fieldPath="product:features:applTypeEnumId"/>

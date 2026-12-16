@@ -143,7 +143,7 @@ function group(id, organizationPartyId, currencyUomId) {
         groupName: id,
         currencyUomId,
         timePeriodTypeId: "PayrollMonth",
-        firstPeriodFromDate: "2026-01-01",
+        firstPeriodFromDay: "2026-01-01",
         periodsPerYear: 12,
         payDateOffsetDays: 0,
         prorationEnumId: "PprCalendarDays",
@@ -301,7 +301,10 @@ feature(
                     pkPrimaryValue: history[0].payrollAssignmentId
                 }).map(row => row.changeReason),
                 inputs: JSON.parse(history[0].inputValues || "{}").pensionRate,
-                elected: history[0].electedComponentIds,
+                // the election is a PayrollAssignmentComponent row of the assignment
+                elected: rows("mantle.humanres.payroll.PayrollAssignmentComponent", {payrollAssignmentId: history[0].payrollAssignmentId})
+                    .map(row => row.payrollComponentId)
+                    .join(","),
                 count: run(state.reader, G + "find#Structures", {organizationPartyId: orgA}).structures?.find(
                     row => row.payrollStructureId === state.structure
                 )?.assignmentCount,

@@ -654,8 +654,8 @@ function projectPreview(review, payload, scope, result = null) {
         previewKind: review.previewKind,
         inputFingerprint: review.inputFingerprint,
         operationKey: review.operationKey || null,
-        expiresAt: review.expiresDate,
-        expiresDate: review.expiresDate,
+        expiresAt: review.expireDate,
+        expireDate: review.expireDate,
         status: review.status,
         canApply: review.canConfirm && scope.broad && lib.has("PAYMENT_EDIT")
     })

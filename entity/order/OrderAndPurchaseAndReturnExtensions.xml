@@ -134,7 +134,7 @@ along with this software (see the LICENSE.md file). If not, see
     a quote is the native OrderHeader, OrderPart and OrderItem, marked by its order purpose. Sales seeds the purpose values beside
     Shop's RecurringTemplate (entity/product/MaintenanceAndSubscriptionEntities.xml): SalesQuote for an order that starts as an offer, SalesOrder for one
     entered directly; status, not purpose, says whether it was placed. A quote line keeps the price the one resolver selected
-    (productPriceId, priceListId, priceRuleId, unitListPrice and calculatedUnitAmount with its priceSource) and, when the rep
+    (productPriceId, productPriceListId, productPriceRuleId, unitListPrice and calculatedUnitAmount with its priceSource) and, when the rep
     enters another price or a free line, the entered value (unitAmount), the reason and the actor (mantle.order.SalesQuoteServices
     over service/mantle/order/SalesQuotes.js). -->
     <extend-entity entity-name="OrderHeader" package="mantle.order">
@@ -188,7 +188,7 @@ along with this software (see the LICENSE.md file). If not, see
     header the occurrence it was made for. The worker (OrderServices.create#RecurringOrders, create#RecurringOrder) reads them; a base
     without Sales' fields runs as before. clone#Order never copies the recurrence. Written by update#OrderRecur and
     mantle.order.SalesRecurrenceServices (SalesRecurrence.js). The recurrence was on OrderHeader until the data model review moved it to
-    an extension (plans/Data-Model-Review.md K5, 12 #2), so the worker's stamps no longer change the audited order row (D4). -->
+    an extension (plans/archive/Data-Model-Review.md K5, 12 #2), so the worker's stamps no longer change the audited order row (D4). -->
     <entity entity-name="OrderRecurrence" package="mantle.order" cache="never">
         <description>A recurring base's recurrence, an extension of its order (K5). It has no organization of its own (an order
             is filtered by its seller or buyer): outside Mantle's order services it is read only through
@@ -269,9 +269,9 @@ along with this software (see the LICENSE.md file). If not, see
   <!-- the checkout of a subscription purchase: the offer it buys (or the prepaid contract it renews) and the buyer's
     recorded off-session consent -->
   <extend-entity entity-name="StoreCheckout" package="mantle.order">
-    <field name="recurringOfferId" type="id"><description>The StoreRecurringOffer this checkout buys (begin#SubscriptionPurchase); its
+    <field name="storeRecurringOfferId" type="id"><description>The StoreRecurringOffer this checkout buys (begin#SubscriptionPurchase); its
       product's line is the subscription line, and a signed-in verified account is required.</description></field>
-    <field name="renewContractId" type="id"><description>For another prepaid term of a contract (RenewPrepaid): the contract it extends.</description></field>
+    <field name="renewStoreRecurringContractId" type="id"><description>For another prepaid term of a contract (RenewPrepaid): the contract it extends.</description></field>
     <field name="recurringConsentDate" type="date-time"><description>When the buyer accepted the offer's renewal terms
       and off-session charges of the method kept at this checkout (submit's recurringConsent).</description></field>
     <field name="recurringConsentTerms" type="text-short"><description>The offer's terms version the consent is for.</description></field>
@@ -300,7 +300,7 @@ along with this software (see the LICENSE.md file). If not, see
     it, and the confirmation its pending choices wait for. The consent itself is Mantle's: PartyConsent for a granted
     topic, ContactListParty CLPT_PENDING for a choice not yet confirmed. -->
   <extend-entity entity-name="StoreCheckout" package="mantle.order">
-    <field name="optInsJson" type="text-long"><description>The opt-ins the buyer checked ({chosen}), and once the order
+    <field name="optInsJson" type="text-very-long"><description>The opt-ins the buyer checked ({chosen}), and once the order
       is placed what each became ({outcome}: granted, pending, already or failed).</description></field>
     <field name="optInPending" type="text-indicator"><description>Y while a chosen opt-in waits for its confirmation (the
       receipt's link, or a sign-in with the checkout's email verified).</description></field>
@@ -371,7 +371,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="approvedByUserId" type="id"/>
         <field name="settledByUserId" type="id"/>
         <field name="settledDate" type="date-time"/>
-        <field name="operationKey" type="id"><description>The settle#Return operation that made the link.</description>
+        <field name="operationKey" type="text-medium"><description>The settle#Return operation that made the link.</description>
         </field>
         <relationship type="one" title="Original" related="mantle.account.invoice.InvoiceItem">
             <key-map field-name="originalInvoiceId" related="invoiceId"/>
@@ -393,7 +393,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="assetId" type="id" enable-audit-log="update"><description>The stock this item sends back: the receipt's
             asset, or the asset an inspection's disposition left the stock in; WarehouseTaskServices.issue#SupplierReturnStock
             issues this asset.</description></field>
-        <relationship type="one-nofk" related="mantle.product.receipt.AssetReceipt"/>
+        <!-- titled: untitled it had the name of the item's receipts (ReturnEntities.xml, short-alias receipts), which it
+            replaced, and the return's master read failed on its detail items/receipts -->
+        <relationship type="one-nofk" title="Source" related="mantle.product.receipt.AssetReceipt" short-alias="sourceReceipt">
+            <key-map field-name="assetReceiptId"/></relationship>
         <relationship type="one-nofk" related="mantle.product.asset.Asset"/>
         <index name="RETURN_ITEM_RECEIPT"><index-field name="assetReceiptId"/></index>
     </extend-entity>

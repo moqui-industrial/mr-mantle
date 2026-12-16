@@ -7,7 +7,8 @@ const find = (n, p = {}) => policy().find(n, p),
     rows = (n, p = {}) => policy().rows(n, p),
     call = (n, p = {}) => policy().call(n, p),
     map = r => policy().map(r),
-    hash = v => policy().fingerprint(v)
+    hash = v => policy().fingerprint(v),
+    lib = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const templates = [
     {value: "product-50x30", label: "Product · 50 × 30 mm", width: 50, height: 30, moduleWidth: 0.33, barcodeHeight: 19},
     {value: "shipping-100x60", label: "Shipping · 100 × 60 mm", width: 100, height: 60, moduleWidth: 0.5, barcodeHeight: 40}
@@ -198,7 +199,8 @@ function job(p) {
 function prepare(p) {
     const request = normalize(p),
         result = calculate(request),
-        operationKey = "labels-" + ec.user.randomString(24)
+        // a new selection each time: the batch extends its own receipt (M6, #45), whose key is the handle
+        {operationKey} = lib().claimBatch("labels", "labels-" + ec.user.randomString(24), request.organizationPartyId, request)
     call("create#" + J, {
         operationKey,
         operationType: "labels",
@@ -293,7 +295,7 @@ function render(p) {
     try {
         const printHtml = html(g.request, result),
             pdf = ec.resource.xslFoTransform(printHtml, null, null, "application/pdf"),
-            location = "dbresource://mantle/labels/" + p.operationKey + "/labels.pdf"
+            location = "dbresource://mantle/labels/" + lib().batchPath(p.operationKey) + "/labels.pdf"
         ec.resource.getLocationReference(location).putBytes(pdf)
         call("update#" + J, {operationKey: p.operationKey, state: "rendered", outputContentLocation: location, lastError: null})
         return {operationKey: p.operationKey, rendered: true, artifactAvailable: true, printHtml}

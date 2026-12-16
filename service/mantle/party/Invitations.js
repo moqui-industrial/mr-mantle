@@ -43,6 +43,8 @@ const MANAGE = "ADMIN_IDENTITY_MANAGE"
 const GLOBAL = "ADMIN_IDENTITY_GLOBAL"
 const TEMPLATE = "MANTLE_STAFF_INVITATION"
 const staffRelationships = ["PrtEmployee", "PrtAgent", "PrtMember"]
+// the most bundles one invitation proposes
+const maxBundles = 50
 const MINUTE = 60000
 const DAY = 86400000
 // how long the issuer may see the link of a token made for a link (no mail server), the factor step stays open after
@@ -108,7 +110,7 @@ function accountOfAddress(emailAddress) {
 }
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 // the invitation row read again with a lock, so two requests on one invitation (two accepts, two reveals) run one at a time
-const locked = row => (row ? find(INVITATION, {invitationId: row.invitationId}).forUpdate(true).one() : null)
+const locked = row => (row ? find(INVITATION, {userInvitationId: row.userInvitationId}).forUpdate(true).one() : null)
 const internalOrgIds = partyId =>
     partyId ? Array.from(callService("mantle.party.PartyServices.get#PartyInternalOrgIds", {partyId}).userOrgIds || []) : []
 // Bringing an existing person into an organization through an invitation: one with an account and no internal organization
@@ -131,7 +133,12 @@ function identityRefusal(partyId, organizationIds, hasGlobal, reason) {
 }
 // The existing person an invitation goes to: the one chosen, else the owner of the account with the address.
 const invitedParty = (partyId, emailAddress) => partyId || accountOfAddress(emailAddress)?.partyId || null
-const bundleIds = row => text(row.bundleGroupIds).split(",").map(text).filter(Boolean)
+const GROUP = "mantle.party.UserInvitationGroup"
+// the bundles an invitation proposes (UserInvitationGroup rows, D2), in the order the app gave them
+const bundleIds = row =>
+    Array.from(find(GROUP, {userInvitationId: row.userInvitationId}).orderBy("sequenceNum").list()).map(
+        group => group.userGroupId
+    )
 function bundleSummary(ids) {
     return ids.map(groupId => {
         const bundle = one("moqui.security.CapabilityBundle", {userGroupId: groupId})
@@ -143,13 +150,13 @@ function bundleSummary(ids) {
 function stateOf(row, at = nowMs()) {
     if (row.statusId === "UinvAccepted") return "accepted"
     if (row.statusId === "UinvRevoked") return "revoked"
-    return (ms(row.expiresDate) ?? 0) <= at ? "expired" : "pending"
+    return (ms(row.expireDate) ?? 0) <= at ? "expired" : "pending"
 }
 const stateNames = {pending: "Pending", accepted: "Accepted", revoked: "Revoked", expired: "Expired"}
 
 // ===== the caller's organizations (Identity.js scope(), by name) =====
 function scopedInvitation(invitationId) {
-    const row = text(invitationId) ? one(INVITATION, {invitationId: text(invitationId)}) : null
+    const row = text(invitationId) ? one(INVITATION, {userInvitationId: text(invitationId)}) : null
     if (!row || !identityLib.scope().organizationIds.includes(row.organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Invitation " + text(invitationId) + " is not available")
     return row
@@ -275,14 +282,14 @@ function acceptUrl(token, baseUrl) {
     }
     return root.replace(/\/+$/, "") + "/i/" + token
 }
-// The invitation's mail through the outbound ledger (plans/Data-Model-Review.md M7, 12 #41): one delivery a send (its event key the
+// The invitation's mail through the outbound ledger (plans/archive/Data-Model-Review.md M7, 12 #41): one delivery a send (its event key the
 // invitation and its send number), queued in the issuing transaction and attempted once it commits; the ledger tries it again and
 // keeps its outcome. The link's token is made by the build at each attempt and only its hash kept, and no stored message keeps it.
 const SOURCE = "MdsrcUserInvitation"
 const eventOf = (invitationId, sendCount) => "UserInvitation:" + invitationId + ":" + sendCount
 function queueMail(row, baseUrl) {
     const queued = lib.call("mantle.party.MessageServices.queue#Delivery", {
-        eventKey: eventOf(row.invitationId, row.sendCount),
+        eventKey: eventOf(row.userInvitationId, row.sendCount),
         sourceEnumId: SOURCE,
         recipientPartyId: row.partyId || "_NA_",
         toAddress: row.emailAddress,
@@ -290,9 +297,9 @@ function queueMail(row, baseUrl) {
         organizationPartyId: row.organizationPartyId,
         transactional: true,
         recordEntityName: INVITATION,
-        recordId: row.invitationId,
+        recordId: row.userInvitationId,
         inTransaction: true,
-        bodyParameters: {invitationId: row.invitationId, sendCount: Number(row.sendCount), baseUrl: text(baseUrl) || null}
+        bodyParameters: {invitationId: row.userInvitationId, sendCount: Number(row.sendCount), baseUrl: text(baseUrl) || null}
     })
     ec.service
         .special()
@@ -305,15 +312,15 @@ function queueMail(row, baseUrl) {
 // or a later send replaced this one; else a new token, its hash kept on the invitation (the link of an earlier attempt that did
 // not go out no longer works), and the message with the link, kept out of the stored messages.
 function buildMessage(p) {
-    const delivery = one("mantle.party.MessageDelivery", {deliveryId: p.deliveryId})
+    const delivery = one("mantle.party.MessageDelivery", {messageDeliveryId: p.deliveryId})
     const queued = lib.json(delivery?.parametersJson, {}) || {}
-    const row = queued.invitationId ? locked(one(INVITATION, {invitationId: queued.invitationId})) : null
+    const row = queued.invitationId ? locked(one(INVITATION, {userInvitationId: queued.invitationId})) : null
     if (!row) return {suppress: "The invitation is gone"}
     if (stateOf(row) !== "pending") return {suppress: "The invitation is " + stateNames[stateOf(row)].toLowerCase()}
     if (Number(row.sendCount || 0) !== Number(queued.sendCount))
         return {suppress: "A later send of the invitation replaced this one"}
     const token = newToken()
-    update(INVITATION, {invitationId: row.invitationId, tokenHash: ec.user.singleUseCodeHash(token)})
+    update(INVITATION, {userInvitationId: row.userInvitationId, tokenHash: ec.user.singleUseCodeHash(token)})
     return {
         toAddress: row.emailAddress,
         storeMessage: false,
@@ -324,7 +331,7 @@ function buildMessage(p) {
                 .map(bundle => bundle.description)
                 .join(", "),
             message: row.message || null,
-            expiresText: new Date(ms(row.expiresDate)).toISOString().slice(0, 10),
+            expiresText: new Date(ms(row.expireDate)).toISOString().slice(0, 10),
             acceptUrl: acceptUrl(token, queued.baseUrl)
         }
     }
@@ -332,7 +339,7 @@ function buildMessage(p) {
 // The ledger's state of the invitation's current send: queued, sent, waiting, failed or uncertain.
 function mailStateOf(row) {
     const delivery = Array.from(
-        find("mantle.party.MessageDelivery", {eventKey: eventOf(row.invitationId, row.sendCount), sourceEnumId: SOURCE})
+        find("mantle.party.MessageDelivery", {eventKey: eventOf(row.userInvitationId, row.sendCount), sourceEnumId: SOURCE})
             .limit(1)
             .list()
     )[0]
@@ -347,9 +354,9 @@ function issue(row, p) {
     const token = newToken()
     const mail = canSendMail()
     const fields = {
-        invitationId: row.invitationId,
+        userInvitationId: row.userInvitationId,
         tokenHash: ec.user.singleUseCodeHash(token),
-        expiresDate: iso(now + days * DAY),
+        expireDate: iso(now + days * DAY),
         sentDate: iso(now),
         sendCount: Number(row.sendCount || 0) + 1,
         mailSent: mail ? "Y" : "N",
@@ -359,7 +366,7 @@ function issue(row, p) {
     update(INVITATION, fields)
     const current = Object.assign({}, row, fields)
     const deliveryId = mail ? queueMail(current, p.baseUrl) : null
-    return {mailSent: mail, deliveryId, linkPending: !mail, expiresDate: ms(fields.expiresDate)}
+    return {mailSent: mail, deliveryId, linkPending: !mail, expireDate: ms(fields.expireDate)}
 }
 
 // ===== invite#User =====
@@ -381,11 +388,11 @@ function inviteUser(p) {
             return {
                 applied: true,
                 retried: true,
-                invitationId: earlier.invitationId,
+                invitationId: earlier.userInvitationId,
                 state: stateOf(earlier),
                 mailSent: earlier.mailSent === "Y",
                 linkPending: false,
-                expiresDate: ms(earlier.expiresDate)
+                expireDate: ms(earlier.expireDate)
             }
         }
     }
@@ -402,7 +409,6 @@ function inviteUser(p) {
             partyId,
             organizationPartyId,
             relationshipTypeEnumId,
-            bundleGroupIds: ids.join(","),
             message: text(p.message).slice(0, 2000) || null,
             statusId: "UinvPending",
             // a placeholder, replaced at once by issue()
@@ -416,8 +422,13 @@ function inviteUser(p) {
         null
     )
     value.create()
-    const invitationId = value.get("invitationId")
-    const sent = issue(one(INVITATION, {invitationId}), p)
+    const invitationId = value.get("userInvitationId")
+    ids.forEach((userGroupId, index) => {
+        const group = ec.entity.makeValue(GROUP)
+        group.setFields({userInvitationId: invitationId, userGroupId, sequenceNum: index + 1}, true, null, null)
+        group.create()
+    })
+    const sent = issue(one(INVITATION, {userInvitationId: invitationId}), p)
     ec.logger.info(
         "Invitation " +
             invitationId +
@@ -453,6 +464,8 @@ function invitationProposal(p) {
         )
     )
     if (!ids.length) throw new Error("Choose the access the invitation proposes")
+    // the proposal's rows (UserInvitationGroup) are bounded as the comma list once was
+    if (ids.length > maxBundles) denied("BUNDLES_TOO_MANY", "An invitation proposes at most " + maxBundles + " access bundles")
     let partyId = text(p.partyId) || null
     if (partyId) {
         if (!one("mantle.party.Person", {partyId})) throw new Error("Party " + partyId + " is not a person")
@@ -653,7 +666,7 @@ function findInvitations(p) {
     const invitationList = all.slice(offset, offset + limit).map(({row, state}) => {
         const person = row.partyId ? partyName(row.partyId) : [row.firstName, row.lastName].filter(Boolean).join(" ")
         return {
-            invitationId: row.invitationId,
+            invitationId: row.userInvitationId,
             emailAddress: row.emailAddress,
             personName: person || row.emailAddress,
             partyId: row.partyId || null,
@@ -665,7 +678,7 @@ function findInvitations(p) {
                 .join(", "),
             state,
             stateText: stateNames[state],
-            expiresDate: ms(row.expiresDate),
+            expireDate: ms(row.expireDate),
             sentDate: ms(row.sentDate),
             sendCount: Number(row.sendCount || 0),
             mailSent: row.mailSent === "Y",
@@ -706,14 +719,14 @@ function resendInvitation(p) {
     const proposal = callService("org.moqui.admin.AccessServices.check#GrantProposal", {bundleGroupIdList: ids})
     if (!proposal.allowed) return refused(proposal.reasonCode, proposal.reason)
     const sent = issue(row, p)
-    ec.logger.info("Invitation " + row.invitationId + " resent by " + ec.user.username)
+    ec.logger.info("Invitation " + row.userInvitationId + " resent by " + ec.user.username)
     return Object.assign(
         {
             applied: true,
             reasonCode: null,
             reason: null,
-            invitationId: row.invitationId,
-            revision: stamp(one(INVITATION, {invitationId: row.invitationId}))
+            invitationId: row.userInvitationId,
+            revision: stamp(one(INVITATION, {userInvitationId: row.userInvitationId}))
         },
         sent
     )
@@ -729,13 +742,18 @@ function revokeInvitation(p) {
     const reason = text(p.reason).slice(0, 255)
     if (reason) ec.context.putAll({statusId_changeReason: reason, revokedDate_changeReason: reason})
     update(INVITATION, {
-        invitationId: row.invitationId,
+        userInvitationId: row.userInvitationId,
         statusId: "UinvRevoked",
         revokedDate: ec.user.nowTimestamp,
         revokedByUserId: ec.user.userId
     })
-    ec.logger.info("Invitation " + row.invitationId + " revoked by " + ec.user.username)
-    return {applied: true, reasonCode: null, reason: null, revision: stamp(one(INVITATION, {invitationId: row.invitationId}))}
+    ec.logger.info("Invitation " + row.userInvitationId + " revoked by " + ec.user.username)
+    return {
+        applied: true,
+        reasonCode: null,
+        reason: null,
+        revision: stamp(one(INVITATION, {userInvitationId: row.userInvitationId}))
+    }
 }
 // The acceptance link of an invitation whose token could not be mailed (no mail server), once, to whoever issued it, within
 // fifteen minutes: a new token is made now and only its hash kept, and linkShownDate (audited) records the showing.
@@ -753,11 +771,11 @@ function revealInvitationLink(p) {
         return refused("LINK_SHOWN", "The link is shown only once, when the invitation is sent: resend it for a new link")
     const token = newToken()
     update(INVITATION, {
-        invitationId: row.invitationId,
+        userInvitationId: row.userInvitationId,
         tokenHash: ec.user.singleUseCodeHash(token),
         linkShownDate: ec.user.nowTimestamp
     })
-    ec.logger.info("Invitation " + row.invitationId + " link shown to " + ec.user.username)
+    ec.logger.info("Invitation " + row.userInvitationId + " link shown to " + ec.user.username)
     return {applied: true, reasonCode: null, reason: null, acceptUrl: acceptUrl(token, p.baseUrl), emailAddress: row.emailAddress}
 }
 
@@ -844,7 +862,7 @@ function getInvitationSummary(p) {
         emailAddress: row.emailAddress,
         personName: row.partyId ? partyName(row.partyId) : [row.firstName, row.lastName].filter(Boolean).join(" "),
         bundleList: bundleSummary(ids),
-        expiresDate: ms(row.expiresDate),
+        expireDate: ms(row.expireDate),
         accountMode,
         signedInName: current ? current.userFullName || current.username : null,
         factorRequired: factorRequired(ids, accountMode === "signedIn" ? current.userId : null)
@@ -916,7 +934,7 @@ function acceptInvitation(p) {
         created = true
     }
     if (!account.partyId) return refused("NO_PERSON", "This account has no person record: ask the person who invited you")
-    const reason = ("Invitation " + row.invitationId).slice(0, 255)
+    const reason = ("Invitation " + row.userInvitationId).slice(0, 255)
     // the organization relationship, unless one of that kind is open
     const relationshipTypeEnumId = row.relationshipTypeEnumId || "PrtEmployee"
     const openRelationship = rows(RELATIONSHIP, {
@@ -977,7 +995,7 @@ function acceptInvitation(p) {
         }).factorId
     ec.context.putAll({statusId_changeReason: created ? "Accepted with a new account" : "Accepted by " + account.username})
     update(INVITATION, {
-        invitationId: row.invitationId,
+        userInvitationId: row.userInvitationId,
         statusId: "UinvAccepted",
         acceptedDate: iso(now),
         userId: account.userId,
@@ -985,7 +1003,7 @@ function acceptInvitation(p) {
         factorId,
         acceptVisitId: factorId ? currentVisitId() : null
     })
-    ec.logger.info("Invitation " + row.invitationId + " accepted by " + account.username + (created ? " (new account)" : ""))
+    ec.logger.info("Invitation " + row.userInvitationId + " accepted by " + account.username + (created ? " (new account)" : ""))
     return {
         applied: true,
         reasonCode: null,

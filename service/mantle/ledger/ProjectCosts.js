@@ -318,9 +318,9 @@ function calculateRun(p) {
 // Post a previewed project cost run: each ready result's entry brought to its cost on the run's book day, in its own
 // transaction (define#RunPosting), so one that fails leaves the others posted.
 function postRun(p) {
-    const run = one("mantle.ledger.transaction.AccountingPeriodRun", {periodRunId: p.periodRunId})
+    const run = one("mantle.ledger.transaction.AccountingPeriodRun", {accountingPeriodRunId: p.periodRunId})
     const results = rows("mantle.ledger.transaction.AccountingPeriodRunResult", {
-        periodRunId: p.periodRunId,
+        accountingPeriodRunId: p.periodRunId,
         statusId: "PrrReady"
     })
     let postedCount = 0,
@@ -341,7 +341,7 @@ function postRun(p) {
             if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
             acctgTransId = out.acctgTransId || null
         } catch (error) {
-            ec.logger.error("Project cost run " + run.periodRunId + " time entry " + result.recordId + ": " + error.message)
+            ec.logger.error("Project cost run " + run.accountingPeriodRunId + " time entry " + result.recordId + ": " + error.message)
             failure = String(error.message)
         } finally {
             ec.message.clearErrors()
@@ -352,8 +352,8 @@ function postRun(p) {
         if (ok) postedCount++
         else failedCount++
         call("update#mantle.ledger.transaction.AccountingPeriodRunResult", {
-            periodRunId: result.periodRunId,
-            resultSeqId: result.resultSeqId,
+            accountingPeriodRunId: result.accountingPeriodRunId,
+            periodRunResultSeqId: result.periodRunResultSeqId,
             statusId: ok ? "PrrPosted" : "PrrFailed",
             acctgTransId: acctgTransId || null,
             failureCode: ok ? null : tx?.postingFailureCode || (failure ? "POSTING_FAILED" : "NOTHING_TO_POST"),

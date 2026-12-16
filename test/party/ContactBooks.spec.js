@@ -320,7 +320,7 @@ feature("a change to a book's contact pushes contactsChanged to the sync devices
             const loginKey = `CBK_SPEC_KEY_${name}`
             ec.entity.makeValue("moqui.security.UserLoginKey").setAll({ loginKey, userId, fromDate: new Date(Date.now() - 2 * dayMillis),
                 thruDate: thruDate == null ? null : new Date(thruDate) }).create()
-            ec.entity.makeValue("moqui.security.user.WebPushSubscription").setAll({ subscriptionId: `CBK_SPEC_${name}`, userId,
+            ec.entity.makeValue("moqui.security.user.WebPushSubscription").setAll({ webPushSubscriptionId: `CBK_SPEC_${name}`, userId,
                 pushProviderEnumId: "PushUnified", endpoint: `https://push.cbk-spec.invalid/${name}`, endpointHash: `cbk-spec-${name}`,
                 loginKey, p256dhKey: PUSH_P256DH, authSecret: PUSH_AUTH }).create()
             if (syncs) ec.entity.makeValue("moqui.security.UserAppPassword").setAll({ appPasswordId: `CBK_SPEC_${name}`, userId, name,
@@ -332,10 +332,10 @@ feature("a change to a book's contact pushes contactsChanged to the sync devices
             change()
             drain()
             const tried = {}
-            for (const row of Array.from(ec.entity.find("moqui.security.user.WebPushSubscription").condition(cf.makeCondition("subscriptionId", "like", "CBK_SPEC_%")).list())) {
+            for (const row of Array.from(ec.entity.find("moqui.security.user.WebPushSubscription").condition(cf.makeCondition("webPushSubscriptionId", "like", "CBK_SPEC_%")).list())) {
                 const count = Number(row.failedCount || 0) + Number(row.sentCount || 0)
-                if (count !== (counts[row.subscriptionId] || 0)) tried[row.subscriptionId.substring(9)] = count - (counts[row.subscriptionId] || 0)
-                counts[row.subscriptionId] = count
+                if (count !== (counts[row.webPushSubscriptionId] || 0)) tried[row.webPushSubscriptionId.substring(9)] = count - (counts[row.webPushSubscriptionId] || 0)
+                counts[row.webPushSubscriptionId] = count
             }
             return tried
         }
@@ -374,7 +374,7 @@ feature("a change to a book's contact pushes contactsChanged to the sync devices
             return out
         } finally {
             ec.entity.find("moqui.security.UserAppPassword").condition(cf.makeCondition("appPasswordId", "like", "CBK_SPEC_%")).deleteAll()
-            ec.entity.find("moqui.security.user.WebPushSubscription").condition(cf.makeCondition("subscriptionId", "like", "CBK_SPEC_%")).deleteAll()
+            ec.entity.find("moqui.security.user.WebPushSubscription").condition(cf.makeCondition("webPushSubscriptionId", "like", "CBK_SPEC_%")).deleteAll()
             ec.entity.find("moqui.security.UserLoginKey").condition(cf.makeCondition("loginKey", "like", "CBK_SPEC_KEY_%")).deleteAll()
         }
     },
@@ -969,7 +969,7 @@ feature("the export target of a book: the caller's own books, the field groups a
         }))
         out.blakeScopes = as("cbk.blake", () => call(X + "find#ContactExportScopes", { targetId: "contactBookVCard" }).scopeList)
         out.blake = as("cbk.blake", () => errorOf(X + "export#ContactBookTransfer", { targetId: "contactBookVCard", scopeKey: defaultBookId, fieldList: ["name"] }))
-        out.registered = ec.entity.find("moqui.server.TransferTarget").condition("targetId", "contactBookVCard").one()?.exportService
+        out.registered = ec.entity.find("moqui.server.TransferTarget").condition("transferTargetId", "contactBookVCard").one()?.exportService
         return out
     },
     then({ scopes, count, names, all, favorites, past, blakeScopes, blake, registered }) {
@@ -1176,7 +1176,7 @@ feature("merge#Parties keeps either party's withdrawals and refuses an active en
                 partyId: fromId, sourceKey: "staff:1", statusId: "AenActive" })
         call("create#mantle.work.registration.EventRegistrationOffer", { eventRegistrationOfferId: "CBK_MKT_OFFER",
                 occurrenceStart: new Date(effectiveTime + dayMillis), occurrenceEnd: new Date(effectiveTime + dayMillis + 3600000) })
-        call("create#mantle.work.registration.EventRegistration", { registrationId: "CBK_MKT_REG", eventRegistrationOfferId: "CBK_MKT_OFFER",
+        call("create#mantle.work.registration.EventRegistration", { eventRegistrationId: "CBK_MKT_REG", eventRegistrationOfferId: "CBK_MKT_OFFER",
                 attendeePartyId: fromId, statusId: "EvrConfirmed" })
         at(43)
         const merge = () => errorOf("mantle.party.DuplicateServices.merge#Parties", { toPartyId: toId, fromPartyId: fromId })
@@ -1210,7 +1210,7 @@ feature("merge#Parties keeps either party's withdrawals and refuses an active en
                     .condition("partyId", toId).orderBy("fromDate").list()).map(row => [row.memberKindEnumId, row.marketSegmentPartyId,
                         (Number(row.fromDate) - effectiveTime) / minute, row.thruDate ? (Number(row.thruDate) - effectiveTime) / minute : null]),
             enrollment: ec.entity.find("mantle.marketing.automation.AutomationEnrollment").condition("automationEnrollmentId", "CBK_MKT_ENR").one().partyId == toId,
-            registration: ec.entity.find("mantle.work.registration.EventRegistration").condition("registrationId", "CBK_MKT_REG").one().attendeePartyId == toId,
+            registration: ec.entity.find("mantle.work.registration.EventRegistration").condition("eventRegistrationId", "CBK_MKT_REG").one().attendeePartyId == toId,
         }
     },
     then({ enrolled, registered, waiting, merged, memberships, atBoundary, left, kept, emailWithdrawn, trackingWithdrawn, smsWithdrawn, segment, enrollment,

@@ -41,13 +41,13 @@ spec({
                     contactListId: prefix + "_LIST",
                     partyId: prefix + "_" + name,
                     requestKindEnumId: "SrkPublic",
-                    statusEnumId: status,
+                    statusId: status,
                     requestedDate: ago(expiredDays + 2),
                     expireDate: ago(expiredDays),
                     verifiedDate: verified
                 })
             make("mantle.marketing.contact.SubscriptionRequestToken", {
-                tokenId: prefix + "_TOK1",
+                subscriptionRequestTokenId: prefix + "_TOK1",
                 tokenDigest: prefix + "digest1",
                 requestGroupId: prefix + "_SR_P1",
                 createdDate: ago(12)
@@ -57,7 +57,7 @@ spec({
                 audienceImportId: prefix + "_IMP",
                 contactListId: prefix + "_LIST",
                 organizationPartyId: orgA,
-                stateEnumId: "AisComplete",
+                statusId: "AisComplete",
                 purgedDate: ago(1),
                 expireDate: ago(1)
             })
@@ -66,7 +66,7 @@ spec({
                 rowNumber: 1,
                 contactName: "Pat Example",
                 addressMasked: "p***@example.test",
-                outcome: "pending",
+                outcomeCode: "pending",
                 subscriptionRequestId: prefix + "_SR_P3"
             })
             // events: the policy keeps 30 days; an old one, an old one an order's decision names, a recent one
@@ -81,7 +81,7 @@ spec({
                 ["NEW", 5]
             ])
                 make("mantle.marketing.tracking.MarketingTrackingEvent", {
-                    trackingEventId: prefix + "_EV_" + name,
+                    marketingTrackingEventId: prefix + "_EV_" + name,
                     organizationPartyId: orgA,
                     eventKindEnumId: "MteClick",
                     eventDate: ago(days)
@@ -91,7 +91,7 @@ spec({
                 orderId: prefix + "_ORD",
                 organizationPartyId: orgA,
                 basisEnumId: "MobTrackingEvent",
-                trackingEventId: prefix + "_EV_NAMED",
+                marketingTrackingEventId: prefix + "_EV_NAMED",
                 placedDate: ago(39)
             })
             // follow-up 4 review: orders keeping a checkout's visitor-key digest: A's placed 40 days ago, A's 5 days ago, and another
@@ -138,14 +138,14 @@ feature(
             const request = name =>
                 row("mantle.marketing.contact.SubscriptionRequest", {subscriptionRequestId: prefix + "_SR_" + name})
             const event = name =>
-                row("mantle.marketing.tracking.MarketingTrackingEvent", {trackingEventId: prefix + "_EV_" + name})
+                row("mantle.marketing.tracking.MarketingTrackingEvent", {marketingTrackingEventId: prefix + "_EV_" + name})
             return {
                 first,
                 second,
                 p1: request("P1"),
                 p2: request("P2"),
                 p3: request("P3"),
-                token: row("mantle.marketing.contact.SubscriptionRequestToken", {tokenId: prefix + "_TOK1"}),
+                token: row("mantle.marketing.contact.SubscriptionRequestToken", {subscriptionRequestTokenId: prefix + "_TOK1"}),
                 item: row("mantle.marketing.contact.AudienceImportItem", {audienceImportId: prefix + "_IMP", rowNumber: 1}),
                 old: event("OLD"),
                 named: event("NAMED"),
@@ -166,7 +166,7 @@ feature(
             r.p3 != null
             r.first.failedItems.includes("subscription request " + prefix + "_SR_P3")
             // the import row keeps its outcome and loses the person
-            r.item.contactName == null && r.item.addressMasked == null && r.item.outcome == "pending"
+            r.item.contactName == null && r.item.addressMasked == null && r.item.outcomeCode == "pending"
             // the old event removed, the one a decision names and the recent one kept
             r.old == null && r.named != null && r.recent != null
             r.expired == null && r.current != null

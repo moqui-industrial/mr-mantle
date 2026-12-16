@@ -45,7 +45,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="SERVACCEPT_ITEM"><index-field name="orderId"/><index-field name="orderItemSeqId"/></index>
     </entity>
 
-<!-- Purchase approvals over the one approval model (mantle.approval, entity/approval/ApprovalEntities.xml; plans/Data-Model-Review.md
+<!-- Purchase approvals over the one approval model (mantle.approval, entity/approval/ApprovalEntities.xml; plans/archive/Data-Model-Review.md
     M5; design-purchasing ApprovalPolicies, Approvals; impl-purchasing P4, §2): five kinds, each an Enumeration of type ApprovalKind
     and an ApprovalKind row: a purchase order (PasOrder), a purchase agreement (PasAgreement), a purchase request (PasRequest), an
     award of an RFQ's quotes (PasAward, on the RFQ) and a supplier (PasSupplier, on its SupplierProfile row in effect). Each kind's
@@ -137,7 +137,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- buying defaults -->
         <field name="currencyUomId" type="id" enable-audit-log="true"><description>The currency of a new purchase order
             when the supplier's profile sets none</description></field>
-        <field name="priceListId" type="id" enable-audit-log="true"><description>The purchase price list a new order
+        <field name="productPriceListId" type="id" enable-audit-log="true"><description>The purchase price list a new order
             prices from first</description></field>
         <field name="facilityId" type="id" enable-audit-log="true"><description>The receiving facility of a new purchase
             order</description></field>

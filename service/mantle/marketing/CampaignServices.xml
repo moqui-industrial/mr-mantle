@@ -14,7 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <!-- mantle.marketing.CampaignServices (C, IronStone Marketing design §14.2): the campaign lifecycle, parties, budgets, approvals,
     policies and vocabularies. P1 (design §15.4): the adoption of the campaigns, lists and segments that belong to no organization
-    (MarketingAdoption.js); a campaign's organization is MarketingCampaign.organizationPartyId alone (plans/Data-Model-Review.md
+    (MarketingAdoption.js); a campaign's organization is MarketingCampaign.organizationPartyId alone (plans/archive/Data-Model-Review.md
     12 #48, no MarketingOrganization party row). P2 (design §3, §12, §14.3): the campaigns (MarketingCampaigns.js), their costs (MarketingCosts.js), the
     approvals on the one approval model (MarketingApprovals.js, kinds MakCampaign, MakSend, MakAutomation, MakPage: a request bound
     to the revision it was asked at, a material change ending it, no self-approval but under the one-person team's flag), the policy and vocabulary (MarketingPolicies.js), the campaign as a

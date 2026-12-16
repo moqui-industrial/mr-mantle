@@ -205,7 +205,7 @@ along with this software (see the LICENSE.md file). If not, see
             the framework's check#GrantProposal; a privileged group or a group granting a sealed permission is refused), with an
             optional message and expiry (expireDays, 7, at most 30). When the instance can send mail its mail is queued on the
             outbound ledger with the invitation (mailSent; deliveryId) and sent once it commits, the ledger trying it again and
-            keeping its outcome (plans/Data-Model-Review.md M7, 12 #41); otherwise linkPending says the caller shows the link
+            keeping its outcome (plans/archive/Data-Model-Review.md M7, 12 #41); otherwise linkPending says the caller shows the link
             once through reveal#InvitationLink. A pending
             invitation of the address to the organization is refused (resend it); a retry with the same operationKey answers
             the invitation it made (retried). An existing person (the one chosen, or the owner of the address's account) who works for
@@ -235,7 +235,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="mailSent" type="Boolean"/>
             <parameter name="deliveryId"/>
             <parameter name="linkPending" type="Boolean"/>
-            <parameter name="expiresDate" type="Long"/>
+            <parameter name="expireDate" type="Long"/>
             <parameter name="retried" type="Boolean"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Invitations.js').execute('inviteUser', context))</script></actions>
@@ -280,7 +280,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="mailSent" type="Boolean"/>
             <parameter name="deliveryId"/>
             <parameter name="linkPending" type="Boolean"/>
-            <parameter name="expiresDate" type="Long"/>
+            <parameter name="expireDate" type="Long"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Invitations.js').execute('resendInvitation', context))</script></actions>
     </service>
@@ -301,7 +301,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Invitations.js').execute('revokeInvitation', context))</script></actions>
     </service>
     <service verb="build" noun="InvitationMessage" allow-remote="false">
-        <description>The outbound ledger's MdsrcUserInvitation build (plans/Data-Model-Review.md M7, 12 #41), at each attempt of an
+        <description>The outbound ledger's MdsrcUserInvitation build (plans/archive/Data-Model-Review.md M7, 12 #41), at each attempt of an
             invitation's mail: suppressed once the invitation is no longer pending or a later send replaced this one; else a new
             token, its hash kept on the invitation, and the message with its link, which no stored message keeps.</description>
         <in-parameters>
@@ -364,7 +364,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="emailAddress"/>
             <parameter name="personName"/>
             <parameter name="bundleList" type="List"/>
-            <parameter name="expiresDate" type="Long"/>
+            <parameter name="expireDate" type="Long"/>
             <parameter name="accountMode"/>
             <parameter name="signedInName"/>
             <parameter name="signedInAsInvited" type="Boolean"/>

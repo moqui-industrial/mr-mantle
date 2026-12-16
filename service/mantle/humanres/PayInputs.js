@@ -204,7 +204,7 @@ function periodOf(group, timePeriodId) {
     if (!period) denied("PERIOD_UNAVAILABLE", "Choose a prepared period of the pay group")
     const fromDay = lib.calendarDateText(period.fromDate)
     const thruDay = lib.calendarDateText(period.thruDate)
-    return {timePeriodId: id, fromDay, thruDay, payDate: lib.calendarDateText(link.payDate), text: fromDay + " to " + thruDay}
+    return {timePeriodId: id, fromDay, thruDay, payDay: lib.calendarDateText(link.payDay), text: fromDay + " to " + thruDay}
 }
 // An employment (PrtEmployee with its Employment row) of an employer in a payroll scope; refused alike when missing or outside.
 function employmentIn(userScope, partyRelationshipId) {
@@ -375,16 +375,16 @@ function attendanceEvidence(member, zone) {
     const days = Array.from(
         find(ATTENDANCE_DAY)
             .condition("partyRelationshipId", member.partyRelationshipId)
-            .condition("attendanceDate", "greater-equals", member.days[0])
-            .condition("attendanceDate", "less-equals", member.days[member.days.length - 1])
-            .orderBy("attendanceDate")
+            .condition("attendanceDay", "greater-equals", member.days[0])
+            .condition("attendanceDay", "less-equals", member.days[member.days.length - 1])
+            .orderBy("attendanceDay")
             .list()
     )
     const daySet = new Set(member.days)
     const today = dayOf(nowMs(), zone)
     const out = {present: zero(), approved: zero(), byDay: {}, unresolved: [], notYet: []}
     for (const row of days) {
-        const dayText = lib.calendarDateText(row.attendanceDate)
+        const dayText = lib.calendarDateText(row.attendanceDay)
         if (!daySet.has(dayText)) continue
         const hours = decimalOf(row.workedMinutes).divide(60, 4, "HALF_UP")
         out.present = out.present.add(hours)
@@ -485,7 +485,7 @@ function resolvedDays(member) {
     return new Set(
         rowsIn(INPUT, "activeEntitlementKey", keys)
             .filter(row => row.isAdjustment === "Y")
-            .map(row => lib.calendarDateText(row.inputDate))
+            .map(row => lib.calendarDateText(row.inputDay))
     )
 }
 
@@ -745,7 +745,7 @@ function createInput(member, group, period, values, operationKey) {
         inputTypeEnumId: values.inputTypeEnumId,
         inputName: inputNames[values.inputTypeEnumId] || null,
         payrollComponentId: values.payrollComponentId || null,
-        inputDate: values.inputDate,
+        inputDay: values.inputDate,
         quantity: values.quantity ?? null,
         quantityUomId: values.quantity != null ? values.quantityUomId || null : null,
         amount: values.amount ?? null,
@@ -967,7 +967,7 @@ function employmentDetail(group, period, member, personName, changes, payroll) {
     const plan = changes.plan
     const live = liveInputs(member, group, period).filter(row => payroll || resolutionTypes.includes(row.input.inputTypeEnumId))
     const inputsByDay = {}
-    for (const row of live) (inputsByDay[lib.calendarDateText(row.input.inputDate)] ||= []).push(row.input)
+    for (const row of live) (inputsByDay[lib.calendarDateText(row.input.inputDay)] ||= []).push(row.input)
     const days = member.days
         .map(dayText => {
             const entries = plan.sheets.byDay[dayText] || []
@@ -1189,7 +1189,7 @@ function amountParam(value, label, allowNegative = false) {
 // An adjustment's series (the inputs of one recurrence, or the one input), each read again.
 const seriesOf = input =>
     input.seriesInputId
-        ? Array.from(find(INPUT).condition("seriesInputId", input.seriesInputId).orderBy("inputDate").list())
+        ? Array.from(find(INPUT).condition("seriesInputId", input.seriesInputId).orderBy("inputDay").list())
         : [input]
 const leadOf = input => (input.seriesInputId ? one(INPUT, {payrollInputId: input.seriesInputId}) : input)
 const seriesRevision = lead => String(Math.max(0, ...seriesOf(lead).map(stampOf)))
@@ -1384,7 +1384,7 @@ function askApproval(lead, reason) {
         recordId: lead.payrollInputId,
         organizationPartyId: lead.organizationPartyId,
         subjectPartyId: lead.partyId,
-        effectiveDate: lead.inputDate ? new Date(dayStart(lib.calendarDateText(lead.inputDate), ec.user.timeZone)) : null,
+        effectiveDate: lead.inputDay ? new Date(dayStart(lib.calendarDateText(lead.inputDay), ec.user.timeZone)) : null,
         justification: reason
     })
 }
@@ -1443,7 +1443,7 @@ function changeAdjustment(userScope, p) {
         adjustableComponent(
             lead.organizationPartyId,
             text(p.payrollComponentId),
-            lib.calendarDateText(lead.inputDate),
+            lib.calendarDateText(lead.inputDay),
             zoneOf(group),
             group,
             lead.inputTypeEnumId === "PitAdvanceRecovery"
@@ -1476,7 +1476,7 @@ const inputRow = (input, withAmounts, names = {}, components = {}, periods = {})
         typeText: typeTexts[input.inputTypeEnumId] || input.inputTypeEnumId,
         componentText: component ? component.componentName || component.componentCode : "",
         payrollComponentId: input.payrollComponentId || null,
-        inputDateText: lib.calendarDateText(input.inputDate),
+        inputDateText: lib.calendarDateText(input.inputDay),
         periodText: period ? lib.calendarDateText(period.fromDate) + " to " + lib.calendarDateText(period.thruDate) : "",
         timePeriodId: input.timePeriodId || null,
         quantityText: input.quantity == null ? "" : hoursText(input.quantity) + (input.quantityUomId === "TF_hr" ? " h" : ""),

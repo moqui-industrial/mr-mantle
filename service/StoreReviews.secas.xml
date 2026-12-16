@@ -11,6 +11,6 @@
     <!-- a digital line's first download (ShopFulfillment.js get#DownloadFile counts each) -->
     <seca id="DownloadFirstRequestReview" service="update#mantle.product.store.StoreDownloadGrant" when="tx-commit">
         <condition><expression>downloadCount == 1</expression></condition>
-        <actions><service-call name="mantle.product.StoreMerchandisingServices.queue#ReviewRequests" in-map="{downloadGrantId:downloadGrantId}"/></actions>
+        <actions><service-call name="mantle.product.StoreMerchandisingServices.queue#ReviewRequests" in-map="{downloadGrantId:storeDownloadGrantId}"/></actions>
     </seca>
 </secas>

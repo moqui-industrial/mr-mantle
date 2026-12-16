@@ -1,4 +1,4 @@
-// Purchase approvals over the one approval model (mantle.approval; plans/Data-Model-Review.md M5; design-purchasing
+// Purchase approvals over the one approval model (mantle.approval; plans/archive/Data-Model-Review.md M5; design-purchasing
 // ApprovalPolicies, Approvals, Supplier360; impl-purchasing P4, §2, F23): Purchasing's adapter of the engine
 // (mantle/approval/Approvals.js) and its hook (answer#ApprovalKind). Five kinds, one per source: a purchase order (PasOrder),
 // a purchase agreement (PasAgreement), a purchase request (PasRequest), an award of an RFQ's quotes (PasAward, on the RFQ) and

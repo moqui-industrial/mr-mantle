@@ -27,8 +27,8 @@ spec({
         lib.role(SITE, {groupId: ids.group}, "SMM_OWNER", "SmrOwner")
         lib.role(SITE, {groupId: ids.group}, "SMM_MAINTAINER", "SmrMaintainer")
         lib.role(SITE, {groupId: ids.group}, "SMM_DEVELOPER", "SmrDeveloper")
-        const first = lib.row("mantle.smithy.SmithyGroupParty", {groupId: ids.group, partyId: ec.user.userAccount.partyId})
-        lib.run("delete#mantle.smithy.SmithyGroupParty", {groupId: first.groupId, partyId: first.partyId})
+        const first = lib.row("mantle.smithy.SmithyGroupParty", {smithyGroupId: ids.group, partyId: ec.user.userAccount.partyId})
+        lib.run("delete#mantle.smithy.SmithyGroupParty", {smithyGroupId: first.smithyGroupId, partyId: first.partyId})
     }
 })
 

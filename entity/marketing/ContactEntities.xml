@@ -88,7 +88,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="evidenceDate" type="date-time"><description>When the evidence was given (the form, the call, the event)</description></field>
         <field name="evidenceText" type="text-long"/>
         <field name="sourceRecordId" type="id"><description>The record the request was filed from (a lead, an account)</description></field>
-        <field name="statusEnumId" type="id"><description>SubscriptionRequestStatus: pending, accepted, refused</description></field>
+        <field name="statusId" type="id"><description>SubscriptionRequest status: pending, accepted, refused</description></field>
         <field name="reasonCode" type="text-short"><description>A refusal's reason (WITHDRAWN, CONSENT_WITHDRAWN, MISSING_DESTINATION,
             RECORD_UNAVAILABLE), or the outcome of an existing membership (ALREADY_MEMBER)</description></field>
         <field name="requestedDate" type="date-time"/>
@@ -102,8 +102,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="SubscriptionRequestKind" related="moqui.basic.Enumeration" short-alias="kind">
             <key-map field-name="requestKindEnumId"/></relationship>
-        <relationship type="one" title="SubscriptionRequestStatus" related="moqui.basic.Enumeration" short-alias="status">
-            <key-map field-name="statusEnumId"/></relationship>
+        <relationship type="one" title="SubscriptionRequest" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one" title="PartyConsentSource" related="moqui.basic.Enumeration" short-alias="source">
             <key-map field-name="sourceEnumId"/></relationship>
         <relationship type="one" title="RequestedBy" related="moqui.security.UserAccount">
@@ -117,10 +116,13 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="SrkSalesAccount" description="Sales account" sequenceNum="3" enumTypeId="SubscriptionRequestKind"/>
             <moqui.basic.Enumeration enumId="SrkImport" description="Import" sequenceNum="4" enumTypeId="SubscriptionRequestKind"/>
             <moqui.basic.Enumeration enumId="SrkPublic" description="Public page" sequenceNum="5" enumTypeId="SubscriptionRequestKind"/>
-            <moqui.basic.EnumerationType description="Subscription request status" enumTypeId="SubscriptionRequestStatus"/>
-            <moqui.basic.Enumeration enumId="SrsPending" description="Pending confirmation" sequenceNum="1" enumTypeId="SubscriptionRequestStatus"/>
-            <moqui.basic.Enumeration enumId="SrsAccepted" description="Accepted" sequenceNum="2" enumTypeId="SubscriptionRequestStatus"/>
-            <moqui.basic.Enumeration enumId="SrsRefused" description="Refused" sequenceNum="3" enumTypeId="SubscriptionRequestStatus"/>
+            <!-- a request's lifecycle (Data-Model-Review #31): pending until confirmed, then accepted; refused at once or from pending -->
+            <moqui.basic.StatusType description="Subscription request" statusTypeId="SubscriptionRequest"/>
+            <moqui.basic.StatusItem statusId="SrsPending" description="Pending confirmation" sequenceNum="1" statusTypeId="SubscriptionRequest"/>
+            <moqui.basic.StatusItem statusId="SrsAccepted" description="Accepted" sequenceNum="2" statusTypeId="SubscriptionRequest"/>
+            <moqui.basic.StatusItem statusId="SrsRefused" description="Refused" sequenceNum="3" statusTypeId="SubscriptionRequest"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsPending" toStatusId="SrsAccepted" transitionName="Confirm"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsPending" toStatusId="SrsRefused" transitionName="Refuse"/>
         </seed-data>
     </entity>
 
@@ -152,7 +154,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="evidenceDateColumn" type="text-medium"><description>The file's column giving a row's evidence date</description></field>
         <field name="acceptEvidence" type="text-indicator"><description>Y: accepted with the evidence (MARKETING_CONSENT_EDIT); else
             each request waits for the person's confirmation</description></field>
-        <field name="stateEnumId" type="id"><description>AudienceImportState: staged, applying, complete, partial, expired</description></field>
+        <field name="statusId" type="id"><description>AudienceImport status: staged, applying, complete, partial, expired</description></field>
         <field name="stagedDate" type="date-time"/>
         <field name="stagedByUserId" type="id"/>
         <field name="appliedDate" type="date-time"/>
@@ -171,8 +173,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="PartyConsentSource" related="moqui.basic.Enumeration" short-alias="source">
             <key-map field-name="sourceEnumId"/></relationship>
-        <relationship type="one" title="AudienceImportState" related="moqui.basic.Enumeration" short-alias="state">
-            <key-map field-name="stateEnumId"/></relationship>
+        <relationship type="one" title="AudienceImport" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one" title="StagedBy" related="moqui.security.UserAccount">
             <key-map field-name="stagedByUserId" related="userId"/></relationship>
         <relationship type="one" title="AppliedBy" related="moqui.security.UserAccount">
@@ -180,12 +181,20 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="AUD_IMPORT_LIST"><index-field name="contactListId"/><index-field name="stagedDate"/></index>
         <index name="AUD_IMPORT_KEY"><index-field name="importKey"/></index>
         <seed-data>
-            <moqui.basic.EnumerationType description="Audience import state" enumTypeId="AudienceImportState"/>
-            <moqui.basic.Enumeration enumId="AisStaged" description="Previewed" sequenceNum="1" enumTypeId="AudienceImportState"/>
-            <moqui.basic.Enumeration enumId="AisApplying" description="Applying" sequenceNum="2" enumTypeId="AudienceImportState"/>
-            <moqui.basic.Enumeration enumId="AisComplete" description="Complete" sequenceNum="3" enumTypeId="AudienceImportState"/>
-            <moqui.basic.Enumeration enumId="AisPartial" description="Complete with failures" sequenceNum="4" enumTypeId="AudienceImportState"/>
-            <moqui.basic.Enumeration enumId="AisExpired" description="Expired" sequenceNum="5" enumTypeId="AudienceImportState"/>
+            <!-- an import's lifecycle (Data-Model-Review #31): previewed, applying, then complete or partial; a partial (or
+                complete) import is applied again by a retry; a previewed one expires -->
+            <moqui.basic.StatusType description="Audience import" statusTypeId="AudienceImport"/>
+            <moqui.basic.StatusItem statusId="AisStaged" description="Previewed" sequenceNum="1" statusTypeId="AudienceImport"/>
+            <moqui.basic.StatusItem statusId="AisApplying" description="Applying" sequenceNum="2" statusTypeId="AudienceImport"/>
+            <moqui.basic.StatusItem statusId="AisComplete" description="Complete" sequenceNum="3" statusTypeId="AudienceImport"/>
+            <moqui.basic.StatusItem statusId="AisPartial" description="Complete with failures" sequenceNum="4" statusTypeId="AudienceImport"/>
+            <moqui.basic.StatusItem statusId="AisExpired" description="Expired" sequenceNum="5" statusTypeId="AudienceImport"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AisStaged" toStatusId="AisApplying" transitionName="Apply"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AisStaged" toStatusId="AisExpired" transitionName="Expire"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AisApplying" toStatusId="AisComplete" transitionName="Complete"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AisApplying" toStatusId="AisPartial" transitionName="Complete with failures"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AisPartial" toStatusId="AisApplying" transitionName="Retry"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AisComplete" toStatusId="AisApplying" transitionName="Retry"/>
             <!-- a list merge's requests (merge#Lists): the target list's membership filed from a source list's -->
             <moqui.basic.Enumeration enumId="SrkMerge" description="List merge" sequenceNum="6" enumTypeId="SubscriptionRequestKind"/>
         </seed-data>
@@ -200,17 +209,17 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="AudienceImportItem" package="mantle.marketing.contact" cache="never">
         <field name="audienceImportId" type="id" is-pk="true"/>
         <field name="rowNumber" type="number-integer" is-pk="true"/>
-        <field name="proposedAction" type="text-short"><description>add (a new contact), match (an existing contact), skip or
+        <field name="proposedActionCode" type="text-short"><description>add (a new contact), match (an existing contact), skip or
             exclude</description></field>
         <field name="matchedPartyId" type="id"/>
-        <field name="matchReason" type="text-short"/>
+        <field name="matchReasonCode" type="text-short"/>
         <field name="addressMasked" type="text-medium"/>
         <field name="contactName" type="text-medium"/>
         <field name="exclusionCode" type="text-short"><description>Why the preview excludes it (INVALID_ADDRESS, MISSING_ADDRESS,
             EVIDENCE_REQUIRED, EVIDENCE_DATE_REQUIRED, EVIDENCE_DATE_INVALID, DUPLICATE_IN_FILE, EMPTY_ROW) or a note it is applied with (SUPPRESSED,
             ALREADY_MEMBER, WITHDRAWN)</description></field>
         <field name="problemText" type="text-long"/>
-        <field name="outcome" type="text-short"><description>staged, pending, accepted, existing, refused, skipped or failed</description></field>
+        <field name="outcomeCode" type="text-short"><description>staged, pending, accepted, existing, refused, invalid, skipped or failed</description></field>
         <field name="reasonCode" type="text-short"/>
         <field name="partyId" type="id"/>
         <field name="subscriptionRequestId" type="id"/>
@@ -226,7 +235,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- One confirmation link of a public request (P7): made by each attempt of its verification message, its token in that
         message only and its digest here; any of a request's links confirms it until the request expires. -->
     <entity entity-name="SubscriptionRequestToken" package="mantle.marketing.contact" cache="never">
-        <field name="tokenId" type="id" is-pk="true"/>
+        <field name="subscriptionRequestTokenId" type="id" is-pk="true"/>
         <field name="tokenDigest" type="text-medium"/>
         <field name="requestGroupId" type="id"/>
         <field name="createdDate" type="date-time"/>
@@ -314,7 +323,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="ContactListCommStatus" package="mantle.marketing.contact">
         <description>A list message's state for one member: the history a Java database brings. Nothing writes it
-            (plans/Data-Model-Review.md 12 #47): Marketing's delivery of the outbound ledger, and a list send's unsubscribe token
+            (plans/archive/Data-Model-Review.md 12 #47): Marketing's delivery of the outbound ledger, and a list send's unsubscribe token
             (send#ContactListEmail), hold the list, recipient, address and Message-ID, which an unsubscribe by message reads
             (create#UnsubscribeToken).</description>
         <field name="contactListId" type="id" is-pk="true"/>

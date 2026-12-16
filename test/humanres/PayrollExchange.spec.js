@@ -119,7 +119,7 @@ function group(payrollGroupId, extra) {
                 groupName: payrollGroupId,
                 currencyUomId: "USD",
                 timePeriodTypeId: "PayrollMonth",
-                firstPeriodFromDate: state.month.from,
+                firstPeriodFromDay: state.month.from,
                 periodsPerYear: 12,
                 payDateOffsetDays: 0,
                 prorationEnumId: "PprCalendarDays",
@@ -133,7 +133,7 @@ function group(payrollGroupId, extra) {
     call("create#mantle.humanres.payroll.PayrollGroupPeriod", {
         payrollGroupId,
         timePeriodId: state.period,
-        payDate: state.month.today
+        payDay: state.month.today
     })
 }
 function assign(partyRelationshipId, partyId, payrollGroupId) {
@@ -202,7 +202,7 @@ spec({
             timePeriodId: state.period,
             inputTypeEnumId: "PitWorked",
             inputName: "workedHours",
-            inputDate: state.month.from,
+            inputDay: state.month.from,
             quantity: "8",
             quantityUomId: "TF_hr",
             statusId: "PinApproved",
@@ -220,7 +220,7 @@ spec({
             timePeriodId: state.period,
             inputTypeEnumId: "PitAdjustment",
             inputName: "=1+2",
-            inputDate: state.month.from,
+            inputDay: state.month.from,
             amount: "-10.00",
             currencyUomId: "USD",
             statusId: "PinApproved",
@@ -280,7 +280,7 @@ feature("a group in external processing exports its approved inputs with a manif
         reconciled.statusId == "PxbReconciled"
         executed.statusId == "PxbExecuted"
         // the framework kept its record of the file, as for any export of the target
-        one("moqui.server.TransferBatch", {transferId: executed.transferId}).targetId == "payrollExchangeInputs"
+        one("moqui.server.TransferBatch", {transferBatchId: executed.transferId}).transferTargetId == "payrollExchangeInputs"
         read.rows[0].outcome == "exported"
         fileText.includes(prefix + ":HOURS:ANN")
         fileText.includes("Worked hours")

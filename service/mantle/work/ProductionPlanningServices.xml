@@ -152,7 +152,7 @@ along with this software (see the LICENSE.md file). If not, see
               then their own approval (kind WakScheduleChange, self-approved; APPROVAL_REQUIRED when a rule asks another);
             - unschedule (PRODUCTION_SCHEDULE): clears its dates (NOT_SCHEDULED, OPERATION_LOCKED, the revisions);
             - request (PRODUCTION_SCHEDULE): a move with conflicts, with a reason, waits for a supervisor (SchRequested): its
-              approval is asked of the one approval model (kind WakScheduleChange; plans/Data-Model-Review.md M5), which
+              approval is asked of the one approval model (kind WakScheduleChange; plans/archive/Data-Model-Review.md M5), which
               notifies the organization's PRODUCTION_SUPERVISE holders (ProductionScheduleOverride; NO_CONFLICT);
             - approve and refuse (PRODUCTION_SUPERVISE) a request by scheduleChangeId: decisions of its approval, not the
               requester's unless the production policy allows self-approval (SELF_APPROVAL_DENIED); approve applies it with the

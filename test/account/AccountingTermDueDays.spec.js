@@ -123,7 +123,7 @@ feature("a payment run due through the day daylight saving ends selects the bill
     },
     then({due, item}) {
         item != null
-        item.selectedIndicator == "Y"
+        item.isSelected == "Y"
         helper().lib.policy.calendarDateText(item.dueDate) == "2026-11-01"
     }
 })

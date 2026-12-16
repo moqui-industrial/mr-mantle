@@ -123,37 +123,37 @@
         const sourceId = String(KEYS[table](row)).slice(0, 40)
         const payload = JSON.stringify(row),
             checksum = rowHash(payload)
-        const old = one(M, { siteId, sourceType, sourceId }, true)
+        const old = one(M, { siteId, sourceTypeCode: sourceType, sourceId }, true)
         if (!old)
             create(M, {
                 siteId,
-                sourceType,
+                sourceTypeCode: sourceType,
                 sourceId,
-                importId,
+                forumImportRunId: importId,
                 payload,
                 checksum,
-                state: 'staged',
+                statusId: 'FimStaged',
             })
-        else if (['staged', 'failed'].includes(old.state))
-            update(old, { importId, payload, checksum })
+        else if (['FimStaged', 'FimFailed'].includes(old.statusId))
+            update(old, { forumImportRunId: importId, payload, checksum })
         else if (old.checksum !== checksum)
-            update(old, { importId, changedPayload: payload, state: 'changed' })
+            update(old, { forumImportRunId: importId, changedPayload: payload, statusId: 'FimChanged' })
         // A row seen again carries this import, so one no longer in the source can be found after staging.
-        else if (old.importId !== importId) update(old, { importId })
+        else if (old.forumImportRunId !== importId) update(old, { forumImportRunId: importId })
         // Indexes the importer looks up: a post by its id, an upload by its SHA-1.
         if (table === 'posts') stageIndex(siteId, 'post_ids', row.id, sourceId)
         if (table === 'uploads' && row.sha1)
             stageIndex(siteId, 'upload_sha1', row.sha1, row.id)
     }
     function stageIndex(siteId, sourceType, sourceId, targetId) {
-        const old = one(M, { siteId, sourceType, sourceId })
+        const old = one(M, { siteId, sourceTypeCode: sourceType, sourceId })
         if (!old)
             create(M, {
                 siteId,
-                sourceType,
+                sourceTypeCode: sourceType,
                 sourceId,
                 targetId,
-                state: 'index',
+                statusId: 'FimIndex',
             })
         else if (old.targetId !== targetId) update(old, { targetId })
     }
@@ -209,17 +209,17 @@
        the decisions already made. */
     function decision(siteId, mappingType, sourceId) {
         const imports = rows(F + 'ForumImportRun', { siteId }, 200).map(
-            (v) => v.importId,
+            (v) => v.forumImportRunId,
         )
         if (!imports.length) return null
         return (
             Array.from(
                 find(F + 'ForumImportMapping', {
-                    mappingType,
+                    mappingTypeCode: mappingType,
                     sourceId: String(sourceId),
                 })
-                    .condition('importId', 'in', imports)
-                    .orderBy('-decidedAt')
+                    .condition('forumImportRunId', 'in', imports)
+                    .orderBy('-decidedDate')
                     .limit(1)
                     .list(),
             )[0] || null
@@ -239,7 +239,7 @@
     /* Source system users (ids at or below zero) and deleted authors (null) become one placeholder member, so their
        posts keep their place without an account anyone could recover. */
     function placeholder(siteId) {
-        const key = { siteId, sourceType: 'placeholder', sourceId: 'former' }
+        const key = { siteId, sourceTypeCode: 'placeholder', sourceId: 'former' }
         const old = one(M, key)
         if (old?.targetId) return old.targetId
         const partyId = ec.service
@@ -251,9 +251,9 @@
         create(S + 'PublicSiteParty', {
             siteId,
             partyId,
-            state: 'active',
-            role: 'member',
-            joinedAt: now(),
+            statusId: 'PspActive',
+            roleEnumId: 'PsroMember',
+            joinedDate: now(),
             revision: 1,
         })
         create(S + 'PublicSiteProfile', {
@@ -261,12 +261,12 @@
             partyId,
             handle: uniqueHandle(siteId, 'former-member', 'x'),
             displayName: 'Former member',
-            discoverability: 'hidden',
+            discoverabilityEnumId: 'PpdHidden',
             revision: 1,
         })
         old
-            ? update(old, { targetId: partyId, state: 'index' })
-            : create(M, { ...key, targetId: partyId, state: 'index' })
+            ? update(old, { targetId: partyId, statusId: 'FimIndex' })
+            : create(M, { ...key, targetId: partyId, statusId: 'FimIndex' })
         return partyId
     }
     const authorOf = (siteId, userId) =>
@@ -282,24 +282,24 @@
         site(siteId, true)
     }
     const importRow = (siteId, importId, lock) => {
-        const v = one(F + 'ForumImportRun', { importId }, lock)
-        if (!v || v.siteId !== siteId || String(v.stage).startsWith('mbox-'))
+        const v = one(F + 'ForumImportRun', { forumImportRunId: importId }, lock)
+        if (!v || v.siteId !== siteId || String(v.statusId).startsWith('FirMbox'))
             missing()
         return v
     }
     const payloadOf = (siteId, sourceType, sourceId) => {
-        const v = one(M, { siteId, sourceType, sourceId: String(sourceId) })
+        const v = one(M, { siteId, sourceTypeCode: sourceType, sourceId: String(sourceId) })
         return v?.payload ? JSON.parse(v.payload) : null
     }
     const mapsOf = (siteId, sourceType, prefix, limit = 10000) =>
         Array.from(
             (prefix
-                ? find(M, { siteId, sourceType }).condition(
+                ? find(M, { siteId, sourceTypeCode: sourceType }).condition(
                       'sourceId',
                       'like',
                       prefix + '%',
                   )
-                : find(M, { siteId, sourceType })
+                : find(M, { siteId, sourceTypeCode: sourceType })
             )
                 .orderBy('sourceId')
                 .limit(limit)
@@ -308,12 +308,12 @@
     /* Link rows still in the source: a row a later snapshot dropped grants nothing. */
     const liveMaps = (siteId, sourceType, prefix, limit) =>
         mapsOf(siteId, sourceType, prefix, limit).filter(
-            (v) => !['removed', 'skipped'].includes(v.state),
+            (v) => !['FimRemoved', 'FimSkipped'].includes(v.statusId),
         )
     methods.registerImport = (p) => {
         operatorOnly(p.siteId)
         const s = one(S + 'PublicSite', { siteId: p.siteId })
-        if (s.state !== 'disabled')
+        if (s.statusId !== 'PsiDisabled')
             fail('Conflict', 'Import into a disabled staging site')
         const name = String(p.archiveName || '')
         if (
@@ -334,17 +334,17 @@
             )
         const importId = id()
         create(F + 'ForumImportRun', {
-            importId,
+            forumImportRunId: importId,
             siteId: p.siteId,
             sourceName: p.sourceName || name,
             archiveName: name,
             checksum: digest,
             discourseVersion: version?.[1] || null,
             schemaVersion: version?.[2] || null,
-            stage: 'registered',
+            statusId: 'FirRegistered',
             stagingLocation: operations.storageRoot() + '/imports/' + importId,
             reconciliationRevision: 0,
-            createdAt: now(),
+            createdDate: now(),
             revision: 1,
         })
         audit(
@@ -367,7 +367,7 @@
     methods.stageImport = (p) => {
         operatorOnly(p.siteId)
         const imp = importRow(p.siteId, p.importId, true)
-        if (!['registered', 'staged'].includes(imp.stage))
+        if (!['FirRegistered', 'FirStaged'].includes(imp.statusId))
             fail('Conflict', 'This import was already imported or cancelled')
         const source =
             String(ec.factory.getConfValue('pass@import-dir')).replace(/\/$/, '') +
@@ -410,7 +410,7 @@
                     )
         }
         const runId = operations.startRun(p.siteId, 'op-import-stage', {
-            importId: imp.importId,
+            importId: imp.forumImportRunId,
             dump: staging + '/dump.sql',
             offset: 0,
             table: null,
@@ -420,7 +420,7 @@
             skipped,
         })
         update(imp, {
-            stage: 'staging',
+            statusId: 'FirStaging',
             stageRunId: runId,
             revision: Number(imp.revision) + 1,
         })
@@ -436,7 +436,7 @@
         const counts = {}
         for (const t of Object.keys(KEYS))
             if (t !== 'post_uploads')
-                counts[t] = find(M, { siteId, sourceType: t }).count()
+                counts[t] = find(M, { siteId, sourceTypeCode: t }).count()
         for (const v of mapsOf(siteId, 'users', null, 100000)) {
             const u = JSON.parse(v.payload)
             if (
@@ -570,7 +570,7 @@
     methods.storeImportMappings = (p) => {
         operatorOnly(p.siteId)
         const imp = importRow(p.siteId, p.importId, true)
-        if (['active', 'cancelled'].includes(imp.stage))
+        if (['FirActive', 'FirCancelled'].includes(imp.statusId))
             fail('Conflict', 'This import is closed')
         for (const m of p.mappings || []) {
             if (!DECISIONS[m.mappingType]?.includes(m.decision) || !m.sourceId)
@@ -599,16 +599,16 @@
                     )
             }
             const key = {
-                importId: imp.importId,
-                mappingType: m.mappingType,
+                forumImportRunId: imp.forumImportRunId,
+                mappingTypeCode: m.mappingType,
                 sourceId: String(m.sourceId),
             }
             const fields = {
-                decision: m.decision,
+                decisionCode: m.decision,
                 targetId: m.targetId || null,
                 reason: m.reason || null,
                 decidedByPartyId: me(),
-                decidedAt: now(),
+                decidedDate: now(),
             }
             const old = one(F + 'ForumImportMapping', key, true)
             old
@@ -618,7 +618,7 @@
                 resolveChange(p.siteId, m.sourceId, m.decision)
         }
         const stageRun = imp.stageRunId
-            ? one(F + 'ForumJobRun', { runId: imp.stageRunId })
+            ? one(F + 'ForumJobRun', { forumJobRunId: imp.stageRunId })
             : null
         const report = preflight(
             imp,
@@ -627,9 +627,9 @@
         // A decision after reconciliation changes what was approved: reconcile and approve again.
         update(imp, {
             preflightJson: JSON.stringify(report),
-            ...(imp.stage === 'reconciled'
+            ...(imp.statusId === 'FirReconciled'
                 ? {
-                      stage: 'imported',
+                      statusId: 'FirImported',
                       operatorRevision: null,
                       ownerRevision: null,
                   }
@@ -640,7 +640,7 @@
             p.siteId,
             null,
             'import',
-            imp.importId,
+            imp.forumImportRunId,
             'import-mappings',
             p.reason || 'Mappings stored',
             null,
@@ -661,13 +661,13 @@
     function markRemoved(siteId, importId) {
         for (const sourceType of REMOVABLE)
             for (const v of Array.from(
-                find(M, { siteId, sourceType })
-                    .condition('importId', 'not-equals', importId)
-                    .condition('state', 'in', [
-                        'staged',
-                        'failed',
-                        'imported',
-                        'changed',
+                find(M, { siteId, sourceTypeCode: sourceType })
+                    .condition('forumImportRunId', 'not-equals', importId)
+                    .condition('statusId', 'in', [
+                        'FimStaged',
+                        'FimFailed',
+                        'FimImported',
+                        'FimChanged',
                     ])
                     .limit(100000)
                     .list(),
@@ -675,12 +675,12 @@
                 const link = !['categories', 'topics', 'posts'].includes(
                     sourceType,
                 )
-                if (v.state === 'imported' || v.state === 'changed' || link)
-                    update(v, { state: 'removed' })
+                if (v.statusId === 'FimImported' || v.statusId === 'FimChanged' || link)
+                    update(v, { statusId: 'FimRemoved' })
                 else
                     find(M, {
                         siteId,
-                        sourceType,
+                        sourceTypeCode: sourceType,
                         sourceId: v.sourceId,
                     }).deleteAll()
             }
@@ -692,9 +692,9 @@
             { siteId, sourceType: 'manual', sourceId: 'import', ...fields },
             10000,
         ))
-            if (g.reason === 'Imported group ' + groupId && !g.revokedAt)
+            if (g.reason === 'Imported group ' + groupId && !g.revokedDate)
                 update(g, {
-                    revokedAt: now(),
+                    revokedDate: now(),
                     revision: Number(g.revision || 1) + 1,
                 })
     }
@@ -707,31 +707,31 @@
             M,
             {
                 siteId,
-                sourceType: key.slice(0, at),
+                sourceTypeCode: key.slice(0, at),
                 sourceId: key.slice(at + 1),
             },
             true,
         )
-        if (!map || !['changed', 'removed'].includes(map.state))
+        if (!map || !['FimChanged', 'FimRemoved'].includes(map.statusId))
             invalid('Choose a source row that changed or was removed: table:id')
         if (choice === 'keep') {
-            update(map, { state: 'imported', changedPayload: null })
+            update(map, { statusId: 'FimImported', changedPayload: null })
             return
         }
-        if (map.state === 'removed') {
+        if (map.statusId === 'FimRemoved') {
             const row = map.payload ? JSON.parse(map.payload) : {}
-            if (map.sourceType === 'group_users')
+            if (map.sourceTypeCode === 'group_users')
                 revokeGroupGrants(siteId, row.group_id, {
                     partyId: imported(siteId, 'users', row.user_id) || '_NONE_',
                 })
-            else if (map.sourceType === 'category_groups')
+            else if (map.sourceTypeCode === 'category_groups')
                 revokeGroupGrants(siteId, row.group_id, {
                     targetType: 'category',
                     targetId:
                         imported(siteId, 'categories', row.category_id) ||
                         '_NONE_',
                 })
-            else if (map.sourceType === 'topic_allowed_users') {
+            else if (map.sourceTypeCode === 'topic_allowed_users') {
                 const root = imported(siteId, 'topics', row.topic_id)
                 const partyId = imported(siteId, 'users', row.user_id)
                 const pt =
@@ -742,12 +742,12 @@
                               true,
                           )
                         : null
-                if (pt && !pt.endedAt) update(pt, { endedAt: now() })
-            } else if (map.sourceType === 'topic_allowed_groups')
+                if (pt && !pt.endedDate) update(pt, { endedDate: now() })
+            } else if (map.sourceTypeCode === 'topic_allowed_groups')
                 invalid(
                     'A group removed from a private message needs a participant review: keep it, then edit the participants',
                 )
-            else if (map.sourceType === 'categories') {
+            else if (map.sourceTypeCode === 'categories') {
                 const c = map.targetId
                     ? one(
                           F + 'ForumCategory',
@@ -757,7 +757,7 @@
                     : null
                 if (c)
                     update(c, {
-                        publicationState: 'disabled',
+                        statusId: 'FcsDisabled',
                         policyRevision: Number(c.policyRevision || 0) + 1,
                     })
             } else if (map.targetId) {
@@ -766,19 +766,19 @@
                     { communicationEventId: map.targetId },
                     true,
                 )
-                if (st && st.visibility !== 'deleted')
+                if (st && st.statusId !== 'FpsDeleted')
                     update(st, {
-                        visibility: 'deleted',
-                        deletedAt: now(),
+                        statusId: 'FpsDeleted',
+                        deletedDate: now(),
                         deleteReason: 'Removed from the source before cutover',
                     })
             }
             bump(siteId)
-            update(map, { state: 'skipped' })
+            update(map, { statusId: 'FimSkipped' })
             return
         }
         const row = JSON.parse(map.changedPayload)
-        if (map.sourceType === 'posts' && map.targetId) {
+        if (map.sourceTypeCode === 'posts' && map.targetId) {
             const st = one(
                 F + 'ForumPostState',
                 { communicationEventId: map.targetId },
@@ -794,11 +794,11 @@
             create(F + 'ForumPostRevision', {
                 communicationEventId: map.targetId,
                 revision: next,
-                sourceFormat: 'markdown',
+                sourceFormatCode: 'markdown',
                 sourceText: row.raw || '',
                 sanitizedBody: body,
                 editorPartyId: event.fromPartyId,
-                editedAt: now(),
+                editedDate: now(),
                 reason: 'Changed in the source before cutover',
                 publicHistoryAllowed: 'N',
             })
@@ -806,17 +806,17 @@
             const visibility = visibilityOf(row)
             update(st, {
                 revision: next,
-                visibility,
+                statusId: core.idOf('postStatus', visibility),
                 approvedRevision:
                     visibility === 'approved' ? next : st.approvedRevision,
-                ...(visibility === 'deleted' && !st.deletedAt
+                ...(visibility === 'deleted' && !st.deletedDate
                     ? {
-                          deletedAt: now(),
+                          deletedDate: now(),
                           deleteReason: 'Deleted in the source before cutover',
                       }
                     : {}),
             })
-        } else if (map.sourceType === 'topics' && map.targetId) {
+        } else if (map.sourceTypeCode === 'topics' && map.targetId) {
             const old = JSON.parse(map.payload)
             if (old.archetype !== row.archetype)
                 invalid(
@@ -876,14 +876,14 @@
                 { communicationEventId: map.targetId },
                 true,
             )
-            if (row.deleted_at && st.visibility !== 'deleted')
+            if (row.deleted_at && st.statusId !== 'FpsDeleted')
                 update(st, {
-                    visibility: 'deleted',
-                    deletedAt: now(),
+                    statusId: 'FpsDeleted',
+                    deletedDate: now(),
                     deleteReason: 'Deleted in the source before cutover',
                 })
             bump(siteId)
-        } else if (map.sourceType === 'categories' && map.targetId) {
+        } else if (map.sourceTypeCode === 'categories' && map.targetId) {
             const c = one(
                 F + 'ForumCategory',
                 { contactListId: map.targetId },
@@ -891,7 +891,7 @@
             )
             const restricted = row.read_restricted === 't'
             update(c, {
-                visibility: restricted ? 'category' : 'public',
+                visibilityEnumId: restricted ? 'FcvCategory' : 'FcvPublic',
                 policyRevision: Number(c.policyRevision || 0) + 1,
             })
             update(
@@ -905,7 +905,7 @@
             bump(siteId)
         }
         update(map, {
-            state: 'imported',
+            statusId: 'FimImported',
             payload: map.changedPayload,
             checksum: rowHash(map.changedPayload),
             changedPayload: null,
@@ -920,37 +920,40 @@
                 { siteId: p.siteId },
                 100,
             )
-                .filter((v) => !String(v.stage).startsWith('mbox-'))
-                .map((v) =>
-                pick(
-                    v,
-                    'importId sourceName archiveName discourseVersion schemaVersion stage reconciliationRevision operatorRevision ownerRevision createdAt revision',
-                ),
-            ),
+                .filter((v) => !String(v.statusId).startsWith('FirMbox'))
+                .map((v) => ({
+                    ...pick(
+                        v,
+                        'importId=forumImportRunId sourceName archiveName discourseVersion schemaVersion reconciliationRevision operatorRevision ownerRevision createdDate revision',
+                    ),
+                    stage: core.wordOf('importRunStatus', v.statusId),
+                })),
         }
     }
     methods.getImport = (p) => {
         ownerOrOperator(p.siteId)
         const imp = importRow(p.siteId, p.importId)
         return {
-            import: pick(
-                imp,
-                'importId sourceName archiveName checksum discourseVersion schemaVersion stage stageRunId importRunId reconciliationRevision operatorRevision ownerRevision reportExportId createdAt revision',
-            ),
+            import: {
+                ...pick(
+                    imp,
+                    'importId=forumImportRunId sourceName archiveName checksum discourseVersion schemaVersion stageRunId importRunId reconciliationRevision operatorRevision ownerRevision reportExportId createdDate revision',
+                ),
+                stage: core.wordOf('importRunStatus', imp.statusId),
+            },
             preflight: imp.preflightJson ? JSON.parse(imp.preflightJson) : null,
             reconciliation: imp.reconciliationJson
                 ? JSON.parse(imp.reconciliationJson)
                 : null,
             mappingList: rows(
                 F + 'ForumImportMapping',
-                { importId: imp.importId },
+                { forumImportRunId: imp.forumImportRunId },
                 1000,
-            ).map((m) =>
-                pick(
-                    m,
-                    'mappingType sourceId decision targetId reason decidedAt',
-                ),
-            ),
+            ).map((m) => ({
+                ...pick(m, 'sourceId targetId reason decidedDate'),
+                mappingType: m.mappingTypeCode ?? null,
+                decision: m.decisionCode ?? null,
+            })),
         }
     }
 
@@ -978,15 +981,15 @@
     methods.runImport = (p) => {
         operatorOnly(p.siteId)
         const imp = importRow(p.siteId, p.importId, true)
-        if (!['staged', 'imported', 'reconciled'].includes(imp.stage))
+        if (!['FirStaged', 'FirImported', 'FirReconciled'].includes(imp.statusId))
             fail('Conflict', 'Stage the archive before importing')
         const runId = operations.startRun(p.siteId, 'op-import', {
-            importId: imp.importId,
+            importId: imp.forumImportRunId,
             phase: 0,
             after: null,
         })
         update(imp, {
-            stage: 'importing',
+            statusId: 'FirImporting',
             importRunId: runId,
             revision: Number(imp.revision) + 1,
         })
@@ -994,7 +997,7 @@
             p.siteId,
             null,
             'import',
-            imp.importId,
+            imp.forumImportRunId,
             'run-import',
             p.reason || 'Import started',
             null,
@@ -1004,17 +1007,17 @@
     }
     function importNext(run, config) {
         // A cancelled, reconciled or active import takes no more rows; run the import again to continue.
-        const imp = one(F + 'ForumImportRun', { importId: config.importId })
-        if (!imp || !['importing', 'imported'].includes(imp.stage)) return null
+        const imp = one(F + 'ForumImportRun', { forumImportRunId: config.importId })
+        if (!imp || !['FirImporting', 'FirImported'].includes(imp.statusId)) return null
         // A retry (which clears the checkpoint) starts the phases again; finished rows are skipped by their state.
         if (config.after === undefined && config.phase >= PHASES.length)
             config.phase = 0
         while (config.phase < PHASES.length) {
             const [code, sourceType, state] = PHASES[config.phase]
-            let q = find(M, { siteId: run.siteId, sourceType }).condition(
-                'state',
+            let q = find(M, { siteId: run.siteId, sourceTypeCode: sourceType }).condition(
+                'statusId',
                 'in',
-                state ? [state] : ['staged', 'failed'],
+                state ? [core.idOf('importMapStatus', state)] : ['FimStaged', 'FimFailed'],
             )
             // A first post is imported with its topic.
             if (sourceType === 'posts' && code === 'p')
@@ -1041,12 +1044,12 @@
         const phase = PHASES.find((ph) => ph[0] === code)
         const map = one(
             M,
-            { siteId: run.siteId, sourceType: phase[1], sourceId },
+            { siteId: run.siteId, sourceTypeCode: phase[1], sourceId },
             true,
         )
         const ctx = {
             siteId: run.siteId,
-            imp: one(F + 'ForumImportRun', { importId: config.importId }),
+            imp: one(F + 'ForumImportRun', { forumImportRunId: config.importId }),
             config,
         }
         const patch = { after: sourceId, phase: PHASES.indexOf(phase) }
@@ -1054,7 +1057,7 @@
         const target = IMPORTERS[code](ctx, row, map)
         if (target === undefined) return patch
         update(map, {
-            state: target === null ? 'skipped' : 'imported',
+            statusId: target === null ? 'FimSkipped' : 'FimImported',
             targetId: target || map.targetId,
             errorText: null,
         })
@@ -1064,14 +1067,14 @@
     const target = (siteId, sourceType, sourceId) =>
         sourceId == null
             ? null
-            : one(M, { siteId, sourceType, sourceId: String(sourceId) })
+            : one(M, { siteId, sourceTypeCode: sourceType, sourceId: String(sourceId) })
                   ?.targetId || null
     const imported = (siteId, sourceType, sourceId) => {
         const v =
             sourceId == null
                 ? null
-                : one(M, { siteId, sourceType, sourceId: String(sourceId) })
-        return v?.state === 'imported' ? v.targetId : null
+                : one(M, { siteId, sourceTypeCode: sourceType, sourceId: String(sourceId) })
+        return v?.statusId === 'FimImported' ? v.targetId : null
     }
     const postTarget = (siteId, postId) => {
         const key = target(siteId, 'post_ids', postId)
@@ -1161,7 +1164,8 @@
         create(E + 'CommunicationEvent', {
             communicationEventId: postId,
             communicationEventTypeId: 'Message',
-            audienceEnumId: 'RecInternal',
+            // a forum post's audience is as its list allows (RecPublic); only a staff post of a record is internal (#32)
+            audienceEnumId: 'RecPublic',
             contactListId: fields.contactListId,
             fromPartyId: fields.author,
             rootCommEventId: fields.root || null,
@@ -1178,12 +1182,12 @@
             ordinal: fields.ordinal,
             revision: 1,
             approvedRevision: fields.visibility === 'approved' ? 1 : null,
-            visibility: fields.visibility,
+            statusId: core.idOf('postStatus', fields.visibility),
             wiki: fields.wiki ? 'Y' : 'N',
             reactionCount: 0,
             ...(fields.visibility === 'deleted'
                 ? {
-                      deletedAt: fields.entryDate,
+                      deletedDate: fields.entryDate,
                       deleteReason: 'Deleted before import',
                   }
                 : {}),
@@ -1191,11 +1195,11 @@
         create(F + 'ForumPostRevision', {
             communicationEventId: postId,
             revision: 1,
-            sourceFormat: 'markdown',
+            sourceFormatCode: 'markdown',
             sourceText: fields.raw || '',
             sanitizedBody: fields.body,
             editorPartyId: fields.author,
-            editedAt: fields.entryDate,
+            editedDate: fields.entryDate,
             publicHistoryAllowed: 'N',
         })
         return postId
@@ -1210,7 +1214,7 @@
     const legacy = (ctx, path, targetType, targetId) => {
         const key = { siteId: ctx.siteId, sourcePath: path }
         const old = one(F + 'ForumLegacyUrl', key)
-        const fields = { targetType, targetId, importId: ctx.imp.importId }
+        const fields = { targetTypeCode: targetType, targetId, forumImportRunId: ctx.imp.forumImportRunId }
         old
             ? update(old, fields)
             : create(F + 'ForumLegacyUrl', { ...key, ...fields })
@@ -1221,7 +1225,7 @@
         u(ctx, u) {
             const siteId = ctx.siteId
             const email = payloadOf(siteId, 'user_emails', u.id)?.email || null
-            const decision = decisionOf(ctx, 'identity', u.id)?.decision
+            const decision = decisionOf(ctx, 'identity', u.id)?.decisionCode
             // System users and bots share the placeholder; they get no account.
             if (Number(u.id) <= 0) return placeholder(siteId)
             const existing = accountByEmail(email)
@@ -1256,17 +1260,17 @@
                         disabled: 'N',
                     })
             }
-            const role = decisionOf(ctx, 'staff', u.id)?.decision
+            const role = decisionOf(ctx, 'staff', u.id)?.decisionCode
             if (!member(siteId, partyId))
                 create(S + 'PublicSiteParty', {
                     siteId,
                     partyId,
-                    state: 'active',
-                    role:
-                        role === 'owner' || role === 'moderator'
-                            ? role
-                            : 'member',
-                    joinedAt: when(u.created_at),
+                    statusId: 'PspActive',
+                    roleEnumId: core.idOf(
+                        'siteRole',
+                        role === 'owner' || role === 'moderator' ? role : 'member',
+                    ),
+                    joinedDate: when(u.created_at),
                     revision: 1,
                 })
             if (!one(S + 'PublicSiteProfile', { siteId, partyId })) {
@@ -1279,7 +1283,7 @@
                     bio: profile?.bio_raw
                         ? render(siteId, profile.bio_raw)
                         : null,
-                    discoverability: 'members',
+                    discoverabilityEnumId: 'PpdMembers',
                     revision: 1,
                 })
             }
@@ -1287,7 +1291,7 @@
                 create(F + 'ForumMemberState', {
                     siteId,
                     partyId,
-                    trustLevel: TRUST[Number(u.trust_level || 0)] || 'new',
+                    trustLevelEnumId: core.idOf('trustLevel', TRUST[Number(u.trust_level || 0)] || 'new'),
                     approvedContributions: 10,
                     dailyTopics: 0,
                     dailyReplies: 0,
@@ -1297,21 +1301,21 @@
             const sitePref = one(F + 'ForumPreference', {
                 siteId,
                 partyId,
-                scopeType: 'site',
+                scopeTypeCode: 'site',
                 scopeId: '_SITE_',
             })
             if (!sitePref)
                 create(F + 'ForumPreference', {
                     siteId,
                     partyId,
-                    scopeType: 'site',
+                    scopeTypeCode: 'site',
                     scopeId: '_SITE_',
-                    emailMode: 'None',
+                    emailModeEnumId: 'FemNone',
                     revision: 1,
                 })
-            else if (!sitePref.emailMode)
+            else if (!sitePref.emailModeEnumId)
                 update(sitePref, {
-                    emailMode: 'None',
+                    emailModeEnumId: 'FemNone',
                     revision: Number(sitePref.revision || 0) + 1,
                 })
             if (
@@ -1319,11 +1323,11 @@
                 millis(when(u.suspended_till)) > millis(now())
             )
                 create(F + 'ForumSanction', {
-                    sanctionId: id(),
+                    forumSanctionId: id(),
                     revision: 1,
                     siteId,
                     partyId,
-                    kind: 'suspend',
+                    sanctionTypeEnumId: 'FstSuspend',
                     fromDate: now(),
                     thruDate: when(u.suspended_till),
                     reason: 'Suspension carried over from the previous community',
@@ -1344,7 +1348,7 @@
             const siteId = ctx.siteId
             const first = one(
                 M,
-                { siteId, sourceType: 'posts', sourceId: t.id + ':1' },
+                { siteId, sourceTypeCode: 'posts', sourceId: t.id + ':1' },
                 true,
             )
             if (!first)
@@ -1384,7 +1388,7 @@
                     create(F + 'ForumTopic', {
                         rootCommEventId,
                         siteId,
-                        kind: isPrivate ? 'private' : 'category',
+                        kindCode: isPrivate ? 'private' : 'category',
                         contactListId,
                         revision: 1,
                         nextOrdinal: Number(t.highest_post_number || 1) + 1,
@@ -1395,7 +1399,7 @@
                         lastActivity: when(t.bumped_at || t.created_at),
                     }),
             )
-            update(first, { state: 'imported', targetId: root })
+            update(first, { statusId: 'FimImported', targetId: root })
             if (isPrivate) {
                 const added = new Set()
                 const add = (partyId) => {
@@ -1404,9 +1408,9 @@
                     create(F + 'ForumParticipant', {
                         rootCommEventId: root,
                         partyId,
-                        role: partyId === author ? 'owner' : 'member',
+                        roleEnumId: partyId === author ? 'FptrOwner' : 'FptrMember',
                         addedByPartyId: author,
-                        addedAt: when(t.created_at),
+                        addedDate: when(t.created_at),
                     })
                 }
                 add(author)
@@ -1430,7 +1434,7 @@
                 )) {
                     const groupId = JSON.parse(v.payload).group_id
                     if (
-                        decisionOf(ctx, 'group', groupId)?.decision !==
+                        decisionOf(ctx, 'group', groupId)?.decisionCode !==
                         'snapshot'
                     )
                         continue
@@ -1573,9 +1577,9 @@
                 communicationEventId: postId,
             })
             create(F + 'ForumAttachment', {
-                attachmentId,
+                forumAttachmentId: attachmentId,
                 siteId,
-                purpose: 'post',
+                purposeCode: 'post',
                 ownerPartyId: event?.fromPartyId,
                 communicationEventId: postId,
                 location,
@@ -1584,7 +1588,7 @@
                 byteSize: Number(
                     ec.resource.getLocationReference(location).size ?? 0,
                 ),
-                scanState: 'pending',
+                statusId: 'FasPending',
             })
             let clean = false
             const scanner = ec.factory.getConfValue('pass@scanner-service')
@@ -1599,8 +1603,8 @@
                 } catch (error) {
                     ec.message.clearErrors()
                 }
-            update(one(F + 'ForumAttachment', { attachmentId }), {
-                scanState: clean ? 'clean' : 'quarantined',
+            update(one(F + 'ForumAttachment', { forumAttachmentId: attachmentId }), {
+                statusId: clean ? 'FasClean' : 'FasQuarantined',
             })
             return attachmentId
         },
@@ -1635,7 +1639,7 @@
                 partyId,
                 reactionKey: 'like',
                 rootCommEventId: st.rootCommEventId,
-                createdAt: when(action.created_at),
+                createdDate: when(action.created_at),
             })
             const counts = JSON.parse(st.reactionCounts || '{}')
             counts.like = (counts.like || 0) + 1
@@ -1657,26 +1661,26 @@
             let row = one(F + 'ForumTag', { siteId, normalizedName })
             if (!row)
                 row = create(F + 'ForumTag', {
-                    tagId: id(),
+                    forumTagId: id(),
                     siteId,
                     name: tag.name,
                     normalizedName,
                     description: tag.description || null,
                     revision: 1,
-                    createdAt: now(),
+                    createdDate: now(),
                 })
             if (
                 !one(F + 'ForumTopicTag', {
                     rootCommEventId: root,
-                    tagId: row.tagId,
+                    forumTagId: row.forumTagId,
                 })
             )
                 create(F + 'ForumTopicTag', {
                     rootCommEventId: root,
-                    tagId: row.tagId,
+                    forumTagId: row.forumTagId,
                     siteId,
                 })
-            return row.tagId
+            return row.forumTagId
         },
         a(ctx, solved) {
             return acceptAnswer(ctx, solved.topic_id, solved.answer_post_id)
@@ -1697,7 +1701,7 @@
             const options = mapsOf(siteId, 'poll_options', poll.id + ':')
             const pollId = id()
             create(F + 'ForumPoll', {
-                pollId,
+                forumPollId: pollId,
                 siteId,
                 communicationEventId: postId,
                 rootCommEventId: st.rootCommEventId,
@@ -1708,13 +1712,13 @@
                     String(poll.type) === '1'
                         ? Number(poll.max || options.length || 1)
                         : 1,
-                closesAt: poll.close_at ? when(poll.close_at) : null,
-                resultsPolicy:
+                closeDate: poll.close_at ? when(poll.close_at) : null,
+                resultsPolicyEnumId:
                     String(poll.results) === '0'
-                        ? 'always'
+                        ? 'FpolAlways'
                         : String(poll.results) === '1'
-                          ? 'voted'
-                          : 'closed',
+                          ? 'FpolVoted'
+                          : 'FpolClosed',
                 revealVoters: String(poll.visibility) === '1' ? 'Y' : 'N',
                 allowChange: 'N',
                 voterCount: 0,
@@ -1737,23 +1741,23 @@
                     )
                     if (!partyId) continue
                     create(F + 'ForumPollVote', {
-                        pollId,
+                        forumPollId: pollId,
                         partyId,
-                        optionId: option.id,
-                        votedAt: now(),
+                        forumPollOptionId: option.id,
+                        votedDate: now(),
                     })
                     voters.add(partyId)
                     count++
                 }
                 create(F + 'ForumPollOption', {
-                    pollId,
-                    optionId: option.id,
+                    forumPollId: pollId,
+                    forumPollOptionId: option.id,
                     sequenceNum: i + 1,
                     label: plainText(option.html || '').slice(0, 255),
                     voteCount: count,
                 })
             })
-            update(one(F + 'ForumPoll', { pollId }), {
+            update(one(F + 'ForumPoll', { forumPollId: pollId }), {
                 voterCount: voters.size,
             })
             return pollId
@@ -1787,26 +1791,26 @@
             const topicPref = one(F + 'ForumPreference', {
                 siteId,
                 partyId,
-                scopeType: 'topic',
+                scopeTypeCode: 'topic',
                 scopeId: root,
             })
             if (
                 level &&
                 level !== 'Normal' &&
                 topicPref &&
-                !topicPref.watchLevel
+                !topicPref.watchLevelEnumId
             )
                 update(topicPref, {
-                    watchLevel: level,
+                    watchLevelEnumId: core.idOf('watchLevel', level),
                     revision: Number(topicPref.revision || 0) + 1,
                 })
             else if (level && level !== 'Normal' && !topicPref)
                 create(F + 'ForumPreference', {
                     siteId,
                     partyId,
-                    scopeType: 'topic',
+                    scopeTypeCode: 'topic',
                     scopeId: root,
-                    watchLevel: level,
+                    watchLevelEnumId: core.idOf('watchLevel', level),
                     revision: 1,
                 })
             return root
@@ -1827,14 +1831,14 @@
             })
             const bookmarkId = id()
             create(F + 'ForumBookmark', {
-                bookmarkId,
+                forumBookmarkId: bookmarkId,
                 siteId,
                 partyId,
                 rootCommEventId: st.rootCommEventId,
                 communicationEventId: postId,
                 note: b.name || null,
-                remindAt: b.reminder_at ? when(b.reminder_at) : null,
-                createdAt: when(b.created_at),
+                remindDate: b.reminder_at ? when(b.reminder_at) : null,
+                createdDate: when(b.created_at),
                 revision: 1,
             })
             return bookmarkId
@@ -1902,10 +1906,10 @@
             parentContactListId: parent,
             sequenceNum: Number(c.position || 0),
             slug: c.slug || contactListId,
-            publicationState: 'published',
+            statusId: 'FcsPublished',
             // A restricted category admits only mapped groups; with no mapping nobody but staff reads it.
-            visibility: restricted ? 'category' : 'public',
-            mode: 'discussion',
+            visibilityEnumId: restricted ? 'FcvCategory' : 'FcvPublic',
+            modeEnumId: 'FcmDiscussion',
             rules: c.description
                 ? StringUtilities.cleanHtml(c.description)
                 : '',
@@ -1922,7 +1926,7 @@
                 const groupId = JSON.parse(cg.payload).group_id
                 if (
                     !['grant', 'snapshot'].includes(
-                        decisionOf(ctx, 'group', groupId)?.decision,
+                        decisionOf(ctx, 'group', groupId)?.decisionCode,
                     )
                 )
                     continue
@@ -1947,11 +1951,11 @@
                     }
                     if (!one(S + 'PublicAccessGrant', key))
                         create(S + 'PublicAccessGrant', {
-                            grantId: id(),
+                            publicAccessGrantId: id(),
                             ...key,
                             fromDate: now(),
                             reason: 'Imported group ' + groupId,
-                            createdAt: now(),
+                            createdDate: now(),
                             revision: 1,
                         })
                 }
@@ -1971,7 +1975,7 @@
                 'Accepted answer of topic ' + topicId + ' has no imported post',
             )
         const st = one(F + 'ForumPostState', { communicationEventId: postId })
-        if (postId === root || st?.visibility !== 'approved') return null
+        if (postId === root || st?.statusId !== 'FpsApproved') return null
         update(one(F + 'ForumTopic', { rootCommEventId: root }, true), {
             acceptedAnswerId: postId,
         })
@@ -1989,10 +1993,10 @@
                 config.offset = config.failedOffset
                 config.failedOffset = null
             }
-            const imp = one(F + 'ForumImportRun', { importId: config.importId })
+            const imp = one(F + 'ForumImportRun', { forumImportRunId: config.importId })
             if (
                 !imp ||
-                !['staging', 'registered', 'staged'].includes(imp.stage)
+                !['FirStaging', 'FirRegistered', 'FirStaged'].includes(imp.statusId)
             )
                 return null
             return config.done ? null : 'o' + (config.offset || 0)
@@ -2006,18 +2010,18 @@
         finish(run, config, failed) {
             const imp = one(
                 F + 'ForumImportRun',
-                { importId: config.importId },
+                { forumImportRunId: config.importId },
                 true,
             )
             if (
                 !imp ||
-                !['staging', 'registered', 'staged'].includes(imp.stage)
+                !['FirStaging', 'FirRegistered', 'FirStaged'].includes(imp.statusId)
             )
                 return
-            if (!failed) markRemoved(imp.siteId, imp.importId)
+            if (!failed) markRemoved(imp.siteId, imp.forumImportRunId)
             const report = preflight(imp, config)
             update(imp, {
-                stage: failed ? 'registered' : 'staged',
+                statusId: failed ? 'FirRegistered' : 'FirStaged',
                 preflightJson: JSON.stringify(report),
                 revision: Number(imp.revision) + 1,
             })
@@ -2036,24 +2040,24 @@
                       M,
                       {
                           siteId: run.siteId,
-                          sourceType: phase[1],
+                          sourceTypeCode: phase[1],
                           sourceId: itemId.slice(at + 1),
                       },
                       true,
                   )
                 : null
-            if (map) update(map, { state: 'failed', errorText: error })
+            if (map) update(map, { statusId: 'FimFailed', errorText: error })
             return { after: itemId.slice(at + 1) }
         },
         finish(run, config, failed) {
             const imp = one(
                 F + 'ForumImportRun',
-                { importId: config.importId },
+                { forumImportRunId: config.importId },
                 true,
             )
-            if (imp && ['importing', 'imported'].includes(imp.stage))
+            if (imp && ['FirImporting', 'FirImported'].includes(imp.statusId))
                 update(imp, {
-                    stage: 'imported',
+                    statusId: 'FirImported',
                     revision: Number(imp.revision) + 1,
                 })
         },
@@ -2068,7 +2072,7 @@
     methods.reconcileImport = (p) => {
         ownerOrOperator(p.siteId)
         const imp = importRow(p.siteId, p.importId, true)
-        if (!['imported', 'reconciled'].includes(imp.stage))
+        if (!['FirImported', 'FirReconciled'].includes(imp.statusId))
             fail('Conflict', 'Import before reconciling')
         const siteId = p.siteId
         const byState = (sourceType) => {
@@ -2080,7 +2084,11 @@
                 changed: 0,
             }
             for (const state of Object.keys(out))
-                out[state] = find(M, { siteId, sourceType, state }).count()
+                out[state] = find(M, {
+                    siteId,
+                    sourceTypeCode: sourceType,
+                    statusId: core.idOf('importMapStatus', state),
+                }).count()
             return out
         }
         const types = {}
@@ -2095,11 +2103,11 @@
             t.archetype === 'private_message'
                 ? sourcePrivate++
                 : sourceRegular++
-            if (v.state === 'imported') {
+            if (v.statusId === 'FimImported') {
                 const row = one(F + 'ForumTopic', {
                     rootCommEventId: v.targetId,
                 })
-                row?.kind === 'private'
+                row?.kindCode === 'private'
                     ? importedPrivate++
                     : row && importedRegular++
             }
@@ -2111,11 +2119,11 @@
         for (const v of mapsOf(siteId, 'posts', null, 200000)) {
             const post = JSON.parse(v.payload)
             if (post.deleted_at) sourceDeleted++
-            if (v.state !== 'imported') continue
+            if (v.statusId !== 'FimImported') continue
             const st = one(F + 'ForumPostState', {
                 communicationEventId: v.targetId,
             })
-            if (st?.visibility === 'deleted') importedDeleted++
+            if (st?.statusId === 'FpsDeleted') importedDeleted++
             if (sampled < 50) {
                 sampled++
                 const rev = one(F + 'ForumPostRevision', {
@@ -2137,12 +2145,12 @@
                 types.topic_custom_fields.failed
         const importedAnswers = mapsOf(siteId, 'topics', null, 100000).filter(
             (v) =>
-                v.state === 'imported' &&
+                v.statusId === 'FimImported' &&
                 one(F + 'ForumTopic', { rootCommEventId: v.targetId })
                     ?.acceptedAnswerId,
         ).length
         const participants = mapsOf(siteId, 'topics', null, 100000)
-            .filter((v) => v.state === 'imported')
+            .filter((v) => v.statusId === 'FimImported')
             .reduce(
                 (n, v) =>
                     n +
@@ -2152,7 +2160,7 @@
                 0,
             )
         const stageRun = imp.stageRunId
-            ? one(F + 'ForumJobRun', { runId: imp.stageRunId })
+            ? one(F + 'ForumJobRun', { forumJobRunId: imp.stageRunId })
             : null
         const pre = preflight(
             imp,
@@ -2167,7 +2175,7 @@
             'topic_allowed_users',
         ])
             for (const v of mapsOf(siteId, t).filter(
-                (v) => v.state === 'failed',
+                (v) => v.statusId === 'FimFailed',
             ))
                 blockers.push({
                     type: 'failed',
@@ -2176,7 +2184,7 @@
                 })
         for (const t of Object.keys(types))
             for (const v of types[t].changed
-                ? mapsOf(siteId, t).filter((v) => v.state === 'changed')
+                ? mapsOf(siteId, t).filter((v) => v.statusId === 'FimChanged')
                 : [])
                 blockers.push({
                     type: 'changed',
@@ -2185,7 +2193,7 @@
                 })
         for (const t of REMOVABLE)
             for (const v of mapsOf(siteId, t).filter(
-                (v) => v.state === 'removed',
+                (v) => v.statusId === 'FimRemoved',
             ))
                 blockers.push({
                     type: 'removed',
@@ -2231,7 +2239,7 @@
             },
             legacyUrls: find(F + 'ForumLegacyUrl', {
                 siteId,
-                importId: imp.importId,
+                forumImportRunId: imp.forumImportRunId,
             }).count(),
             features: pre.features,
             warnings: pre.warnings,
@@ -2264,22 +2272,22 @@
                 .join('\r\n') + '\r\n',
         )
         create(F + 'ForumExport', {
-            exportId,
+            forumExportId: exportId,
             siteId,
             partyId: me(),
-            kind: 'report-import',
+            kindCode: 'report-import',
             location,
-            filename: 'import-reconciliation-' + imp.importId + '.csv',
+            filename: 'import-reconciliation-' + imp.forumImportRunId + '.csv',
             mimeType: 'text/csv',
             checksum: ec.resource.digest(location, 'sha256'),
             byteSize: lines.length,
             schemaVersion: 1,
-            state: 'complete',
-            createdAt: now(),
-            expiresAt: stamp(millis(now()) + 7 * 86400000),
+            statusId: 'FexComplete',
+            createdDate: now(),
+            expireDate: stamp(millis(now()) + 7 * 86400000),
         })
         update(imp, {
-            stage: 'reconciled',
+            statusId: 'FirReconciled',
             reconciliationJson: JSON.stringify(report),
             reconciliationRevision: report.revision,
             reportExportId: exportId,
@@ -2291,7 +2299,7 @@
             siteId,
             null,
             'import',
-            imp.importId,
+            imp.forumImportRunId,
             'reconcile-import',
             'Reconciliation ' + report.revision,
             null,
@@ -2306,7 +2314,7 @@
     methods.approveImport = (p) => {
         site(p.siteId, true)
         const imp = importRow(p.siteId, p.importId, true)
-        if (imp.stage !== 'reconciled')
+        if (imp.statusId !== 'FirReconciled')
             fail('Conflict', 'Reconcile before approving')
         revision(
             { revision: Number(imp.reconciliationRevision || 0) },
@@ -2337,7 +2345,7 @@
             })
         } else if (p.role === 'owner') {
             const m = member(p.siteId)
-            if (!(active(m) && m.state === 'active' && m.role === 'owner'))
+            if (!(active(m) && m.statusId === 'PspActive' && m.roleEnumId === 'PsroOwner'))
                 fail('Unauthorized', 'A site owner approves for the community')
             update(imp, {
                 ownerPartyId: me(),
@@ -2348,14 +2356,14 @@
             p.siteId,
             null,
             'import',
-            imp.importId,
+            imp.forumImportRunId,
             'approve-import-' + p.role,
             p.reason || 'Approved',
             null,
             imp.reconciliationRevision,
         )
         return {
-            stage: imp.stage,
+            stage: core.wordOf('importRunStatus', imp.statusId),
             reconciliationRevision: Number(imp.reconciliationRevision),
         }
     }
@@ -2364,7 +2372,7 @@
     methods.activateImport = (p) => {
         operatorOnly(p.siteId)
         const imp = importRow(p.siteId, p.importId, true)
-        if (imp.stage !== 'reconciled')
+        if (imp.statusId !== 'FirReconciled')
             fail('Conflict', 'Reconcile before activating')
         const report = JSON.parse(imp.reconciliationJson || '{}')
         const rev = Number(imp.reconciliationRevision || 0)
@@ -2381,20 +2389,20 @@
         if (p.sourceFrozen !== true || !p.backupReference || p.confirm !== true)
             invalid('Confirm the source is frozen and name the target backup')
         update(imp, {
-            stage: 'active',
+            statusId: 'FirActive',
             backupReference: p.backupReference,
             revision: Number(imp.revision) + 1,
         })
         const s = one(S + 'PublicSite', { siteId: p.siteId }, true)
         update(s, {
-            state: 'published',
+            statusId: 'PsiPublished',
             generation: Number(s.generation || 0) + 1,
         })
         audit(
             p.siteId,
             null,
             'import',
-            imp.importId,
+            imp.forumImportRunId,
             'activate-import',
             'Backup ' + p.backupReference,
             null,
@@ -2405,21 +2413,21 @@
     methods.cancelImport = (p) => {
         operatorOnly(p.siteId)
         const imp = importRow(p.siteId, p.importId, true)
-        if (imp.stage === 'active')
+        if (imp.statusId === 'FirActive')
             fail(
                 'Conflict',
                 'An activated import is not cancelled; freeze writes and reconcile instead',
             )
         for (const runId of [imp.stageRunId, imp.importRunId].filter(Boolean)) {
-            const run = one(F + 'ForumJobRun', { runId }, true)
-            if (run?.state === 'pending') update(run, { state: 'cancelled' })
+            const run = one(F + 'ForumJobRun', { forumJobRunId: runId }, true)
+            if (run?.statusId === 'FjrPending') update(run, { statusId: 'FjrCancelled' })
         }
-        update(imp, { stage: 'cancelled', revision: Number(imp.revision) + 1 })
+        update(imp, { statusId: 'FirCancelled', revision: Number(imp.revision) + 1 })
         audit(
             p.siteId,
             null,
             'import',
-            imp.importId,
+            imp.forumImportRunId,
             'cancel-import',
             p.reason || 'Cancelled',
             null,
@@ -2450,12 +2458,12 @@
             ordinal = Number(post[2])
         }
         if (!found) missing()
-        if (found.targetType === 'category') {
+        if (found.targetTypeCode === 'category') {
             category(found.targetId, p.siteId)
             return { kind: 'category', contactListId: found.targetId }
         }
         const st =
-            found.targetType === 'post'
+            found.targetTypeCode === 'post'
                 ? one(F + 'ForumPostState', {
                       communicationEventId: found.targetId,
                   })
@@ -2463,13 +2471,13 @@
         const root = st ? st.rootCommEventId : found.targetId
         const { t } = topic(root, p.siteId)
         let postId =
-            st?.visibility === 'approved' ? st.communicationEventId : null
+            st?.statusId === 'FpsApproved' ? st.communicationEventId : null
         if (ordinal && ordinal > 1) {
             const target = one(F + 'ForumPostState', {
                 rootCommEventId: t.rootCommEventId,
                 ordinal,
             })
-            if (target && target.visibility === 'approved')
+            if (target && target.statusId === 'FpsApproved')
                 postId = target.communicationEventId
         }
         return {

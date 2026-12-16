@@ -498,8 +498,8 @@ function priceFields(userScope, quote, productId, price, p, current) {
         calculatedUnitAmount: price.priceAvailable ? price.price : null,
         unitListPrice: price.listPriceAvailable ? price.listPrice : null,
         productPriceId: price.productPriceId || null,
-        priceListId: price.priceListId || null,
-        priceRuleId: price.priceRuleId || null
+        productPriceListId: price.priceListId || null,
+        productPriceRuleId: price.priceRuleId || null
     }
     const free = flag(p.freeLine)
     const entered = !blank(p.unitAmount)
@@ -886,7 +886,9 @@ function explainLine(p) {
         denied("ITEM_UNAVAILABLE", "Line " + (p.orderItemSeqId || "") + " is not a product line of the quote")
     const currencyUomId = quote.order.currencyUomId
     const current = resolvedPrice(quote, item.productId, item.quantity ?? 1, item.quantityUomId)
-    const list = item.priceListId ? one("mantle.product.ProductPriceList", {priceListId: item.priceListId}) : null
+    const list = item.productPriceListId
+        ? one("mantle.product.ProductPriceList", {productPriceListId: item.productPriceListId})
+        : null
     const product = one("mantle.product.Product", {productId: item.productId})
     // P15: a price row of a customer agreement (the seller's authority applies one only while the agreement is active and dated)
     const priceRow = item.productPriceId ? one("mantle.product.ProductPrice", {productPriceId: item.productPriceId}) : null
@@ -906,7 +908,7 @@ function explainLine(p) {
             calculatedText:
                 item.calculatedUnitAmount == null ? L("No price set") : moneyText(item.calculatedUnitAmount, currencyUomId),
             listText: item.unitListPrice == null ? "" : moneyText(item.unitListPrice, currencyUomId),
-            priceListName: list ? list.priceListName || list.priceListId : "",
+            priceListName: list ? list.priceListName || list.productPriceListId : "",
             customerPrice: !!priceRow?.customerPartyId,
             agreementId: agreement?.agreementId || null,
             agreementItemSeqId: agreement ? priceRow.agreementItemSeqId || null : null,

@@ -103,7 +103,7 @@ function categoryOf(store, productCategoryId) {
 
 // ===== generation =====
 // The sites selling from a store: the sites of the `shop` mounts naming it (Shop P1), read by target and app.
-const storeSiteIds = productStoreId => unique(rows(SITE_APP, {app: "shop", targetId: productStoreId}).map(row => row.siteId))
+const storeSiteIds = productStoreId => unique(rows(SITE_APP, {appCode: "shop", targetId: productStoreId}).map(row => row.siteId))
 // Advance each site's generation, in the caller's transaction; the sites and their new generations.
 function advanceGeneration(productStoreIds) {
     const advanced = []
@@ -317,7 +317,7 @@ function getStorePublication(p) {
     // resolve's check
     if (!staff) {
         if (!p.siteId) denied("SITE_REQUIRED", "Name the site whose catalog is read")
-        if (one(SITE, {siteId: p.siteId})?.state !== "published") {
+        if (one(SITE, {siteId: p.siteId})?.statusId !== "PsiPublished") {
             const asked = unique(listOf(p.productIds).concat(p.productId ? [p.productId] : []))
             return {
                 productsCount: asked.length,
@@ -359,7 +359,7 @@ function resolve(store, productIds, at, siteId) {
     const viewAllowed = allowedBy(productStoreId, "PsctViewAllow", productIds, virtuals, at)
     const purchaseAllowed = allowedBy(productStoreId, "PsctPurchaseAllow", productIds, virtuals, at)
     const siteOk =
-        siteId == null || rows(SITE_APP, {siteId, app: "shop", targetId: productStoreId}).some(mount => mount.enabled !== "N")
+        siteId == null || rows(SITE_APP, {siteId, appCode: "shop", targetId: productStoreId}).some(mount => mount.enabled !== "N")
     const names = productNames(productIds)
     return productIds.map(productId => {
         const own = rowAt(byProduct.get(productId), at)

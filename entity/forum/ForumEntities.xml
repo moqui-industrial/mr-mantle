@@ -20,9 +20,9 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="parentContactListId" type="id"/>
     <field name="sequenceNum" type="number-integer"/>
     <field name="slug" type="text-medium"/>
-    <field name="publicationState" type="id"/>
-    <field name="visibility" type="id"/>
-    <field name="mode" type="id"><description>discussion, qa, or list: a mailing list, whose mail carries the category's
+    <field name="statusId" type="id"/>
+    <field name="visibilityEnumId" type="id"/>
+    <field name="modeEnumId" type="id"><description>discussion, qa, or list: a mailing list, whose mail carries the category's
       own List-Id, List-Post and List-Archive, by its address (a ForumMailRoute of the category)</description></field>
     <field name="rules" type="text-long"/>
     <field name="joinApprovalRequired" type="text-indicator"/>
@@ -38,12 +38,320 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" related="mantle.forum.ForumCategory" title="Parent">
       <key-map field-name="parentContactListId" related="contactListId"/>
     </relationship>
+    <relationship type="one" title="ForumCategory" related="moqui.basic.StatusItem">
+      <key-map field-name="statusId"/>
+    </relationship>
+    <relationship type="one" title="ForumCategoryVisibility" related="moqui.basic.Enumeration">
+      <key-map field-name="visibilityEnumId" related="enumId"/>
+    </relationship>
+    <relationship type="one" title="ForumCategoryMode" related="moqui.basic.Enumeration">
+      <key-map field-name="modeEnumId" related="enumId"/>
+    </relationship>
+    <!-- The forum's lifecycles and classes (Data-Model-Review #31, #32; Marketing-Public.md §6): a lifecycle is a statusId to a
+      StatusItem of its type, each move a StatusFlowTransition of the Default flow (ForumCore.js update refuses another); a class
+      a user sees is an Enumeration. The forum's API keeps its words (ForumCore.js idOf, wordOf). -->
+    <seed-data>
+      <moqui.basic.StatusType statusTypeId="ForumCategory" description="Forum category publication"/>
+      <moqui.basic.StatusItem statusId="FcsDisabled" statusTypeId="ForumCategory" statusCode="disabled" sequenceNum="1" description="Disabled"/>
+      <moqui.basic.StatusItem statusId="FcsPublished" statusTypeId="ForumCategory" statusCode="published" sequenceNum="2" description="Published"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FcsDisabled" toStatusId="FcsPublished" transitionName="Published"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FcsPublished" toStatusId="FcsDisabled" transitionName="Disabled"/>
+      <moqui.basic.StatusType statusTypeId="ForumPost" description="Forum post moderation"/>
+      <moqui.basic.StatusItem statusId="FpsPending" statusTypeId="ForumPost" statusCode="pending" sequenceNum="1" description="Pending"/>
+      <moqui.basic.StatusItem statusId="FpsApproved" statusTypeId="ForumPost" statusCode="approved" sequenceNum="2" description="Approved"/>
+      <moqui.basic.StatusItem statusId="FpsRejected" statusTypeId="ForumPost" statusCode="rejected" sequenceNum="3" description="Rejected"/>
+      <moqui.basic.StatusItem statusId="FpsHidden" statusTypeId="ForumPost" statusCode="hidden" sequenceNum="4" description="Hidden"/>
+      <moqui.basic.StatusItem statusId="FpsDeleted" statusTypeId="ForumPost" statusCode="deleted" sequenceNum="5" description="Deleted"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FpsPending" toStatusId="FpsApproved" transitionName="Approved"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FpsPending" toStatusId="FpsRejected" transitionName="Rejected"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FpsPending" toStatusId="FpsDeleted" transitionName="Deleted"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FpsApproved" toStatusId="FpsHidden" transitionName="Hidden"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FpsApproved" toStatusId="FpsDeleted" transitionName="Deleted"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FpsApproved" toStatusId="FpsRejected" transitionName="Rejected"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FpsHidden" toStatusId="FpsApproved" transitionName="Approved"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FpsHidden" toStatusId="FpsRejected" transitionName="Rejected"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FpsHidden" toStatusId="FpsDeleted" transitionName="Deleted"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FpsRejected" toStatusId="FpsDeleted" transitionName="Deleted"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FpsRejected" toStatusId="FpsApproved" transitionName="Approved"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FpsDeleted" toStatusId="FpsApproved" transitionName="Approved"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FpsDeleted" toStatusId="FpsPending" transitionName="Pending"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FpsDeleted" toStatusId="FpsRejected" transitionName="Rejected"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FpsDeleted" toStatusId="FpsHidden" transitionName="Hidden"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FpsRejected" toStatusId="FpsHidden" transitionName="Hidden"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FpsPending" toStatusId="FpsHidden" transitionName="Hidden"/>
+      <moqui.basic.StatusType statusTypeId="ForumAttachmentScan" description="Forum attachment scan"/>
+      <moqui.basic.StatusItem statusId="FasPending" statusTypeId="ForumAttachmentScan" statusCode="pending" sequenceNum="1" description="Pending"/>
+      <moqui.basic.StatusItem statusId="FasClean" statusTypeId="ForumAttachmentScan" statusCode="clean" sequenceNum="2" description="Clean"/>
+      <moqui.basic.StatusItem statusId="FasQuarantined" statusTypeId="ForumAttachmentScan" statusCode="quarantined" sequenceNum="3" description="Quarantined"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FasPending" toStatusId="FasClean" transitionName="Clean"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FasPending" toStatusId="FasQuarantined" transitionName="Quarantined"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FasQuarantined" toStatusId="FasClean" transitionName="Clean"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FasClean" toStatusId="FasQuarantined" transitionName="Quarantined"/>
+      <moqui.basic.StatusType statusTypeId="ForumReview" description="Forum review item"/>
+      <moqui.basic.StatusItem statusId="FriPending" statusTypeId="ForumReview" statusCode="pending" sequenceNum="1" description="Pending"/>
+      <moqui.basic.StatusItem statusId="FriClaimed" statusTypeId="ForumReview" statusCode="claimed" sequenceNum="2" description="Claimed"/>
+      <moqui.basic.StatusItem statusId="FriApproved" statusTypeId="ForumReview" statusCode="approved" sequenceNum="3" description="Approved"/>
+      <moqui.basic.StatusItem statusId="FriRejected" statusTypeId="ForumReview" statusCode="rejected" sequenceNum="4" description="Rejected"/>
+      <moqui.basic.StatusItem statusId="FriDismissed" statusTypeId="ForumReview" statusCode="dismissed" sequenceNum="5" description="Dismissed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FriPending" toStatusId="FriClaimed" transitionName="Claimed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FriClaimed" toStatusId="FriPending" transitionName="Pending"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FriPending" toStatusId="FriApproved" transitionName="Approved"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FriPending" toStatusId="FriRejected" transitionName="Rejected"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FriPending" toStatusId="FriDismissed" transitionName="Dismissed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FriClaimed" toStatusId="FriApproved" transitionName="Approved"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FriClaimed" toStatusId="FriRejected" transitionName="Rejected"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FriClaimed" toStatusId="FriDismissed" transitionName="Dismissed"/>
+      <moqui.basic.StatusType statusTypeId="ForumOutbox" description="Forum outbox event"/>
+      <moqui.basic.StatusItem statusId="FobPending" statusTypeId="ForumOutbox" statusCode="pending" sequenceNum="1" description="Pending"/>
+      <moqui.basic.StatusItem statusId="FobClassify" statusTypeId="ForumOutbox" statusCode="classify" sequenceNum="2" description="Classify"/>
+      <moqui.basic.StatusItem statusId="FobPrepared" statusTypeId="ForumOutbox" statusCode="prepared" sequenceNum="3" description="Prepared"/>
+      <moqui.basic.StatusItem statusId="FobComplete" statusTypeId="ForumOutbox" statusCode="complete" sequenceNum="4" description="Complete"/>
+      <moqui.basic.StatusItem statusId="FobFailed" statusTypeId="ForumOutbox" statusCode="failed" sequenceNum="5" description="Failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FobClassify" toStatusId="FobPending" transitionName="Pending"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FobClassify" toStatusId="FobComplete" transitionName="Complete"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FobClassify" toStatusId="FobFailed" transitionName="Failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FobFailed" toStatusId="FobClassify" transitionName="Classify"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FobPending" toStatusId="FobPrepared" transitionName="Prepared"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FobPending" toStatusId="FobComplete" transitionName="Complete"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FobPending" toStatusId="FobFailed" transitionName="Failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FobFailed" toStatusId="FobPending" transitionName="Pending"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FobPrepared" toStatusId="FobComplete" transitionName="Complete"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FobPrepared" toStatusId="FobPending" transitionName="Pending"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FobPrepared" toStatusId="FobFailed" transitionName="Failed"/>
+      <moqui.basic.StatusType statusTypeId="ForumDelivery" description="Forum in-app notice"/>
+      <moqui.basic.StatusItem statusId="FdlPending" statusTypeId="ForumDelivery" statusCode="pending" sequenceNum="1" description="Pending"/>
+      <moqui.basic.StatusItem statusId="FdlSending" statusTypeId="ForumDelivery" statusCode="sending" sequenceNum="2" description="Sending"/>
+      <moqui.basic.StatusItem statusId="FdlSent" statusTypeId="ForumDelivery" statusCode="sent" sequenceNum="3" description="Sent"/>
+      <moqui.basic.StatusItem statusId="FdlRetry" statusTypeId="ForumDelivery" statusCode="retry" sequenceNum="4" description="Retry"/>
+      <moqui.basic.StatusItem statusId="FdlFailed" statusTypeId="ForumDelivery" statusCode="failed" sequenceNum="5" description="Failed"/>
+      <moqui.basic.StatusItem statusId="FdlSuppressed" statusTypeId="ForumDelivery" statusCode="suppressed" sequenceNum="6" description="Suppressed"/>
+      <moqui.basic.StatusItem statusId="FdlRead" statusTypeId="ForumDelivery" statusCode="read" sequenceNum="7" description="Read"/>
+      <moqui.basic.StatusItem statusId="FdlUncertain" statusTypeId="ForumDelivery" statusCode="uncertain" sequenceNum="8" description="Uncertain"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdlPending" toStatusId="FdlSending" transitionName="Sending"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdlPending" toStatusId="FdlSent" transitionName="Sent"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdlPending" toStatusId="FdlSuppressed" transitionName="Suppressed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdlPending" toStatusId="FdlFailed" transitionName="Failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdlPending" toStatusId="FdlRead" transitionName="Read"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdlSending" toStatusId="FdlSent" transitionName="Sent"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdlSending" toStatusId="FdlRetry" transitionName="Retry"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdlSending" toStatusId="FdlFailed" transitionName="Failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdlSending" toStatusId="FdlSuppressed" transitionName="Suppressed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdlSending" toStatusId="FdlUncertain" transitionName="Uncertain"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdlRetry" toStatusId="FdlSending" transitionName="Sending"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdlRetry" toStatusId="FdlSent" transitionName="Sent"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdlRetry" toStatusId="FdlFailed" transitionName="Failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdlRetry" toStatusId="FdlSuppressed" transitionName="Suppressed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdlSent" toStatusId="FdlRead" transitionName="Read"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdlUncertain" toStatusId="FdlSent" transitionName="Sent"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdlUncertain" toStatusId="FdlFailed" transitionName="Failed"/>
+      <moqui.basic.StatusType statusTypeId="ForumJobRun" description="Forum job run"/>
+      <moqui.basic.StatusItem statusId="FjrPending" statusTypeId="ForumJobRun" statusCode="pending" sequenceNum="1" description="Pending"/>
+      <moqui.basic.StatusItem statusId="FjrRunning" statusTypeId="ForumJobRun" statusCode="running" sequenceNum="2" description="Running"/>
+      <moqui.basic.StatusItem statusId="FjrComplete" statusTypeId="ForumJobRun" statusCode="complete" sequenceNum="3" description="Complete"/>
+      <moqui.basic.StatusItem statusId="FjrFailed" statusTypeId="ForumJobRun" statusCode="failed" sequenceNum="4" description="Failed"/>
+      <moqui.basic.StatusItem statusId="FjrCancelled" statusTypeId="ForumJobRun" statusCode="cancelled" sequenceNum="5" description="Cancelled"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjrPending" toStatusId="FjrRunning" transitionName="Running"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjrPending" toStatusId="FjrComplete" transitionName="Complete"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjrPending" toStatusId="FjrFailed" transitionName="Failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjrPending" toStatusId="FjrCancelled" transitionName="Cancelled"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjrRunning" toStatusId="FjrPending" transitionName="Pending"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjrRunning" toStatusId="FjrComplete" transitionName="Complete"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjrRunning" toStatusId="FjrFailed" transitionName="Failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjrRunning" toStatusId="FjrCancelled" transitionName="Cancelled"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjrFailed" toStatusId="FjrPending" transitionName="Pending"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjrCancelled" toStatusId="FjrPending" transitionName="Pending"/>
+      <moqui.basic.StatusType statusTypeId="ForumJobItem" description="Forum job item"/>
+      <moqui.basic.StatusItem statusId="FjiPending" statusTypeId="ForumJobItem" statusCode="pending" sequenceNum="1" description="Pending"/>
+      <moqui.basic.StatusItem statusId="FjiRunning" statusTypeId="ForumJobItem" statusCode="running" sequenceNum="2" description="Running"/>
+      <moqui.basic.StatusItem statusId="FjiComplete" statusTypeId="ForumJobItem" statusCode="complete" sequenceNum="3" description="Complete"/>
+      <moqui.basic.StatusItem statusId="FjiFailed" statusTypeId="ForumJobItem" statusCode="failed" sequenceNum="4" description="Failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjiPending" toStatusId="FjiRunning" transitionName="Running"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjiPending" toStatusId="FjiComplete" transitionName="Complete"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjiPending" toStatusId="FjiFailed" transitionName="Failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjiRunning" toStatusId="FjiComplete" transitionName="Complete"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjiRunning" toStatusId="FjiFailed" transitionName="Failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjiRunning" toStatusId="FjiPending" transitionName="Pending"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjiFailed" toStatusId="FjiPending" transitionName="Pending"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjiFailed" toStatusId="FjiComplete" transitionName="Complete"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjiComplete" toStatusId="FjiFailed" transitionName="Failed"/>
+      <moqui.basic.StatusType statusTypeId="ForumHeldMail" description="Forum held mail"/>
+      <moqui.basic.StatusItem statusId="FhmHeld" statusTypeId="ForumHeldMail" statusCode="held" sequenceNum="1" description="Held"/>
+      <moqui.basic.StatusItem statusId="FhmClaimed" statusTypeId="ForumHeldMail" statusCode="claimed" sequenceNum="2" description="Claimed"/>
+      <moqui.basic.StatusItem statusId="FhmDropped" statusTypeId="ForumHeldMail" statusCode="dropped" sequenceNum="3" description="Dropped"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FhmHeld" toStatusId="FhmClaimed" transitionName="Claimed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FhmHeld" toStatusId="FhmDropped" transitionName="Dropped"/>
+      <moqui.basic.StatusType statusTypeId="ForumTopicTimer" description="Forum topic timer"/>
+      <moqui.basic.StatusItem statusId="FttPending" statusTypeId="ForumTopicTimer" statusCode="pending" sequenceNum="1" description="Pending"/>
+      <moqui.basic.StatusItem statusId="FttDone" statusTypeId="ForumTopicTimer" statusCode="done" sequenceNum="2" description="Done"/>
+      <moqui.basic.StatusItem statusId="FttCancelled" statusTypeId="ForumTopicTimer" statusCode="cancelled" sequenceNum="3" description="Cancelled"/>
+      <moqui.basic.StatusItem statusId="FttFailed" statusTypeId="ForumTopicTimer" statusCode="failed" sequenceNum="4" description="Failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FttPending" toStatusId="FttDone" transitionName="Done"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FttPending" toStatusId="FttCancelled" transitionName="Cancelled"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FttPending" toStatusId="FttFailed" transitionName="Failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FttFailed" toStatusId="FttPending" transitionName="Pending"/>
+      <moqui.basic.StatusType statusTypeId="ForumExport" description="Forum export"/>
+      <moqui.basic.StatusItem statusId="FexPending" statusTypeId="ForumExport" statusCode="pending" sequenceNum="1" description="Pending"/>
+      <moqui.basic.StatusItem statusId="FexComplete" statusTypeId="ForumExport" statusCode="complete" sequenceNum="2" description="Complete"/>
+      <moqui.basic.StatusItem statusId="FexFailed" statusTypeId="ForumExport" statusCode="failed" sequenceNum="3" description="Failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FexPending" toStatusId="FexComplete" transitionName="Complete"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FexPending" toStatusId="FexFailed" transitionName="Failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FexFailed" toStatusId="FexPending" transitionName="Pending"/>
+      <moqui.basic.StatusType statusTypeId="ForumDataRequest" description="Forum data request"/>
+      <moqui.basic.StatusItem statusId="FdrRequested" statusTypeId="ForumDataRequest" statusCode="requested" sequenceNum="1" description="Requested"/>
+      <moqui.basic.StatusItem statusId="FdrRunning" statusTypeId="ForumDataRequest" statusCode="running" sequenceNum="2" description="Running"/>
+      <moqui.basic.StatusItem statusId="FdrComplete" statusTypeId="ForumDataRequest" statusCode="complete" sequenceNum="3" description="Complete"/>
+      <moqui.basic.StatusItem statusId="FdrRejected" statusTypeId="ForumDataRequest" statusCode="rejected" sequenceNum="4" description="Rejected"/>
+      <moqui.basic.StatusItem statusId="FdrFailed" statusTypeId="ForumDataRequest" statusCode="failed" sequenceNum="5" description="Failed"/>
+      <moqui.basic.StatusItem statusId="FdrCancelled" statusTypeId="ForumDataRequest" statusCode="cancelled" sequenceNum="6" description="Cancelled"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdrRequested" toStatusId="FdrRunning" transitionName="Running"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdrRequested" toStatusId="FdrRejected" transitionName="Rejected"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdrRequested" toStatusId="FdrComplete" transitionName="Complete"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdrRequested" toStatusId="FdrCancelled" transitionName="Cancelled"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdrRunning" toStatusId="FdrComplete" transitionName="Complete"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdrRunning" toStatusId="FdrFailed" transitionName="Failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdrRunning" toStatusId="FdrCancelled" transitionName="Cancelled"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdrFailed" toStatusId="FdrRunning" transitionName="Running"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdrCancelled" toStatusId="FdrRunning" transitionName="Running"/>
+      <moqui.basic.StatusType statusTypeId="ForumImportRun" description="Forum import run"/>
+      <moqui.basic.StatusItem statusId="FirRegistered" statusTypeId="ForumImportRun" statusCode="registered" sequenceNum="1" description="Registered"/>
+      <moqui.basic.StatusItem statusId="FirStaging" statusTypeId="ForumImportRun" statusCode="staging" sequenceNum="2" description="Staging"/>
+      <moqui.basic.StatusItem statusId="FirStaged" statusTypeId="ForumImportRun" statusCode="staged" sequenceNum="3" description="Staged"/>
+      <moqui.basic.StatusItem statusId="FirImporting" statusTypeId="ForumImportRun" statusCode="importing" sequenceNum="4" description="Importing"/>
+      <moqui.basic.StatusItem statusId="FirImported" statusTypeId="ForumImportRun" statusCode="imported" sequenceNum="5" description="Imported"/>
+      <moqui.basic.StatusItem statusId="FirReconciled" statusTypeId="ForumImportRun" statusCode="reconciled" sequenceNum="6" description="Reconciled"/>
+      <moqui.basic.StatusItem statusId="FirActive" statusTypeId="ForumImportRun" statusCode="active" sequenceNum="7" description="Active"/>
+      <moqui.basic.StatusItem statusId="FirCancelled" statusTypeId="ForumImportRun" statusCode="cancelled" sequenceNum="8" description="Cancelled"/>
+      <moqui.basic.StatusItem statusId="FirMboxImporting" statusTypeId="ForumImportRun" statusCode="mbox-importing" sequenceNum="9" description="Mbox importing"/>
+      <moqui.basic.StatusItem statusId="FirMboxImported" statusTypeId="ForumImportRun" statusCode="mbox-imported" sequenceNum="10" description="Mbox imported"/>
+      <moqui.basic.StatusItem statusId="FirMboxFailed" statusTypeId="ForumImportRun" statusCode="mbox-failed" sequenceNum="11" description="Mbox failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirRegistered" toStatusId="FirStaging" transitionName="Staging"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirRegistered" toStatusId="FirStaged" transitionName="Staged"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirStaged" toStatusId="FirRegistered" transitionName="Registered"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirRegistered" toStatusId="FirCancelled" transitionName="Cancelled"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirStaging" toStatusId="FirStaged" transitionName="Staged"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirStaging" toStatusId="FirRegistered" transitionName="Registered"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirStaging" toStatusId="FirCancelled" transitionName="Cancelled"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirStaged" toStatusId="FirImporting" transitionName="Importing"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirStaged" toStatusId="FirStaging" transitionName="Staging"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirStaged" toStatusId="FirCancelled" transitionName="Cancelled"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirImporting" toStatusId="FirImported" transitionName="Imported"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirImporting" toStatusId="FirStaged" transitionName="Staged"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirImporting" toStatusId="FirCancelled" transitionName="Cancelled"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirImported" toStatusId="FirReconciled" transitionName="Reconciled"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirImported" toStatusId="FirImporting" transitionName="Importing"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirImported" toStatusId="FirCancelled" transitionName="Cancelled"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirReconciled" toStatusId="FirImported" transitionName="Imported"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirReconciled" toStatusId="FirImporting" transitionName="Importing"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirReconciled" toStatusId="FirActive" transitionName="Active"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirReconciled" toStatusId="FirCancelled" transitionName="Cancelled"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirMboxImporting" toStatusId="FirMboxImported" transitionName="Mbox imported"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirMboxImporting" toStatusId="FirMboxFailed" transitionName="Mbox failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirMboxFailed" toStatusId="FirMboxImporting" transitionName="Mbox importing"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FirMboxImported" toStatusId="FirMboxImporting" transitionName="Mbox importing"/>
+      <moqui.basic.StatusType statusTypeId="ForumImportMap" description="Forum import map row"/>
+      <moqui.basic.StatusItem statusId="FimIndex" statusTypeId="ForumImportMap" statusCode="index" sequenceNum="1" description="Index"/>
+      <moqui.basic.StatusItem statusId="FimStaged" statusTypeId="ForumImportMap" statusCode="staged" sequenceNum="2" description="Staged"/>
+      <moqui.basic.StatusItem statusId="FimChanged" statusTypeId="ForumImportMap" statusCode="changed" sequenceNum="3" description="Changed"/>
+      <moqui.basic.StatusItem statusId="FimImported" statusTypeId="ForumImportMap" statusCode="imported" sequenceNum="4" description="Imported"/>
+      <moqui.basic.StatusItem statusId="FimFailed" statusTypeId="ForumImportMap" statusCode="failed" sequenceNum="5" description="Failed"/>
+      <moqui.basic.StatusItem statusId="FimRemoved" statusTypeId="ForumImportMap" statusCode="removed" sequenceNum="6" description="Removed"/>
+      <moqui.basic.StatusItem statusId="FimSkipped" statusTypeId="ForumImportMap" statusCode="skipped" sequenceNum="7" description="Skipped"/>
+      <moqui.basic.StatusItem statusId="FimClaimed" statusTypeId="ForumImportMap" statusCode="claimed" sequenceNum="8" description="Claimed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimStaged" toStatusId="FimChanged" transitionName="Changed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimStaged" toStatusId="FimImported" transitionName="Imported"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimStaged" toStatusId="FimFailed" transitionName="Failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimStaged" toStatusId="FimRemoved" transitionName="Removed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimStaged" toStatusId="FimSkipped" transitionName="Skipped"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimChanged" toStatusId="FimImported" transitionName="Imported"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimChanged" toStatusId="FimFailed" transitionName="Failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimChanged" toStatusId="FimRemoved" transitionName="Removed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimChanged" toStatusId="FimSkipped" transitionName="Skipped"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimFailed" toStatusId="FimChanged" transitionName="Changed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimFailed" toStatusId="FimStaged" transitionName="Staged"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimFailed" toStatusId="FimImported" transitionName="Imported"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimFailed" toStatusId="FimSkipped" transitionName="Skipped"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimFailed" toStatusId="FimRemoved" transitionName="Removed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimImported" toStatusId="FimChanged" transitionName="Changed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimImported" toStatusId="FimRemoved" transitionName="Removed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimImported" toStatusId="FimFailed" transitionName="Failed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimImported" toStatusId="FimSkipped" transitionName="Skipped"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimRemoved" toStatusId="FimImported" transitionName="Imported"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimRemoved" toStatusId="FimChanged" transitionName="Changed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimRemoved" toStatusId="FimSkipped" transitionName="Skipped"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimSkipped" toStatusId="FimImported" transitionName="Imported"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimSkipped" toStatusId="FimChanged" transitionName="Changed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimSkipped" toStatusId="FimStaged" transitionName="Staged"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FimIndex" toStatusId="FimClaimed" transitionName="Claimed"/>
+      <moqui.basic.EnumerationType enumTypeId="ForumCategoryVisibility" description="Forum category visibility"/>
+      <moqui.basic.Enumeration enumId="FcvPublic" enumTypeId="ForumCategoryVisibility" enumCode="public" sequenceNum="1" description="Public"/>
+      <moqui.basic.Enumeration enumId="FcvMembers" enumTypeId="ForumCategoryVisibility" enumCode="members" sequenceNum="2" description="Members"/>
+      <moqui.basic.Enumeration enumId="FcvCategory" enumTypeId="ForumCategoryVisibility" enumCode="category" sequenceNum="3" description="Category"/>
+      <moqui.basic.Enumeration enumId="FcvHelp" enumTypeId="ForumCategoryVisibility" enumCode="help" sequenceNum="4" description="Help"/>
+      <moqui.basic.EnumerationType enumTypeId="ForumCategoryMode" description="Forum category mode"/>
+      <moqui.basic.Enumeration enumId="FcmDiscussion" enumTypeId="ForumCategoryMode" enumCode="discussion" sequenceNum="1" description="Discussion"/>
+      <moqui.basic.Enumeration enumId="FcmQa" enumTypeId="ForumCategoryMode" enumCode="qa" sequenceNum="2" description="Questions and answers"/>
+      <moqui.basic.Enumeration enumId="FcmList" enumTypeId="ForumCategoryMode" enumCode="list" sequenceNum="3" description="Mailing list"/>
+      <moqui.basic.EnumerationType enumTypeId="ForumWatchLevel" description="Forum watch level"/>
+      <moqui.basic.Enumeration enumId="FwlMuted" enumTypeId="ForumWatchLevel" enumCode="Muted" sequenceNum="1" description="Muted"/>
+      <moqui.basic.Enumeration enumId="FwlNormal" enumTypeId="ForumWatchLevel" enumCode="Normal" sequenceNum="2" description="Normal"/>
+      <moqui.basic.Enumeration enumId="FwlTracking" enumTypeId="ForumWatchLevel" enumCode="Tracking" sequenceNum="3" description="Tracking"/>
+      <moqui.basic.Enumeration enumId="FwlWatching" enumTypeId="ForumWatchLevel" enumCode="Watching" sequenceNum="4" description="Watching"/>
+      <moqui.basic.Enumeration enumId="FwlWatchingFirstPost" enumTypeId="ForumWatchLevel" enumCode="WatchingFirstPost" sequenceNum="5" description="Watching first post"/>
+      <moqui.basic.EnumerationType enumTypeId="ForumEmailMode" description="Forum email mode"/>
+      <moqui.basic.Enumeration enumId="FemNone" enumTypeId="ForumEmailMode" enumCode="None" sequenceNum="1" description="None"/>
+      <moqui.basic.Enumeration enumId="FemNotifications" enumTypeId="ForumEmailMode" enumCode="Notifications" sequenceNum="2" description="Notifications"/>
+      <moqui.basic.Enumeration enumId="FemEveryPost" enumTypeId="ForumEmailMode" enumCode="EveryPost" sequenceNum="3" description="Every post"/>
+      <moqui.basic.Enumeration enumId="FemDigest" enumTypeId="ForumEmailMode" enumCode="Digest" sequenceNum="4" description="Digest"/>
+      <moqui.basic.EnumerationType enumTypeId="ForumDigestPeriod" description="Forum digest period"/>
+      <moqui.basic.Enumeration enumId="FdpDaily" enumTypeId="ForumDigestPeriod" enumCode="daily" sequenceNum="1" description="Daily"/>
+      <moqui.basic.Enumeration enumId="FdpWeekly" enumTypeId="ForumDigestPeriod" enumCode="weekly" sequenceNum="2" description="Weekly"/>
+      <moqui.basic.EnumerationType enumTypeId="ForumReviewReason" description="Forum review reason"/>
+      <moqui.basic.Enumeration enumId="FrrFlag" enumTypeId="ForumReviewReason" enumCode="flag" sequenceNum="1" description="Flag"/>
+      <moqui.basic.Enumeration enumId="FrrRule" enumTypeId="ForumReviewReason" enumCode="rule" sequenceNum="2" description="Rule"/>
+      <moqui.basic.Enumeration enumId="FrrAppeal" enumTypeId="ForumReviewReason" enumCode="appeal" sequenceNum="3" description="Appeal"/>
+      <moqui.basic.Enumeration enumId="FrrClassifier" enumTypeId="ForumReviewReason" enumCode="classifier" sequenceNum="4" description="Classifier"/>
+      <moqui.basic.Enumeration enumId="FrrAccount" enumTypeId="ForumReviewReason" enumCode="account" sequenceNum="5" description="Account"/>
+      <moqui.basic.Enumeration enumId="FrrFirstPost" enumTypeId="ForumReviewReason" enumCode="first-post" sequenceNum="6" description="First post"/>
+      <moqui.basic.Enumeration enumId="FrrMailVerdict" enumTypeId="ForumReviewReason" enumCode="mail-verdict" sequenceNum="7" description="Marked as spam by mail"/>
+      <moqui.basic.Enumeration enumId="FrrMailHeld" enumTypeId="ForumReviewReason" enumCode="mail-held" sequenceNum="8" description="Mail from an unknown address"/>
+      <moqui.basic.EnumerationType enumTypeId="ForumTrustLevel" description="Forum trust level"/>
+      <moqui.basic.Enumeration enumId="FtlNew" enumTypeId="ForumTrustLevel" enumCode="new" sequenceNum="1" description="New"/>
+      <moqui.basic.Enumeration enumId="FtlBasic" enumTypeId="ForumTrustLevel" enumCode="basic" sequenceNum="2" description="Basic"/>
+      <moqui.basic.Enumeration enumId="FtlMember" enumTypeId="ForumTrustLevel" enumCode="member" sequenceNum="3" description="Member"/>
+      <moqui.basic.Enumeration enumId="FtlRegular" enumTypeId="ForumTrustLevel" enumCode="regular" sequenceNum="4" description="Regular"/>
+      <moqui.basic.EnumerationType enumTypeId="ForumSanctionType" description="Forum sanction type"/>
+      <moqui.basic.Enumeration enumId="FstSilence" enumTypeId="ForumSanctionType" enumCode="silence" sequenceNum="1" description="Silence"/>
+      <moqui.basic.Enumeration enumId="FstSuspend" enumTypeId="ForumSanctionType" enumCode="suspend" sequenceNum="2" description="Suspend"/>
+      <moqui.basic.EnumerationType enumTypeId="ForumParticipantRole" description="Forum conversation role"/>
+      <moqui.basic.Enumeration enumId="FptrOwner" enumTypeId="ForumParticipantRole" enumCode="owner" sequenceNum="1" description="Owner"/>
+      <moqui.basic.Enumeration enumId="FptrMember" enumTypeId="ForumParticipantRole" enumCode="member" sequenceNum="2" description="Member"/>
+      <moqui.basic.EnumerationType enumTypeId="ForumMemberPreference" description="Forum member preference"/>
+      <moqui.basic.Enumeration enumId="FmpMute" enumTypeId="ForumMemberPreference" enumCode="mute" sequenceNum="1" description="Mute"/>
+      <moqui.basic.Enumeration enumId="FmpBlock" enumTypeId="ForumMemberPreference" enumCode="block" sequenceNum="2" description="Block"/>
+      <moqui.basic.Enumeration enumId="FmpNone" enumTypeId="ForumMemberPreference" enumCode="none" sequenceNum="3" description="None"/>
+      <moqui.basic.EnumerationType enumTypeId="ForumRuleType" description="Forum rule type"/>
+      <moqui.basic.Enumeration enumId="FrtWord" enumTypeId="ForumRuleType" enumCode="word" sequenceNum="1" description="Word"/>
+      <moqui.basic.Enumeration enumId="FrtRegex" enumTypeId="ForumRuleType" enumCode="regex" sequenceNum="2" description="Regular expression"/>
+      <moqui.basic.Enumeration enumId="FrtLink" enumTypeId="ForumRuleType" enumCode="link" sequenceNum="3" description="Link"/>
+      <moqui.basic.EnumerationType enumTypeId="ForumRuleAction" description="Forum rule action"/>
+      <moqui.basic.Enumeration enumId="FraBlock" enumTypeId="ForumRuleAction" enumCode="block" sequenceNum="1" description="Block"/>
+      <moqui.basic.Enumeration enumId="FraApprove" enumTypeId="ForumRuleAction" enumCode="approve" sequenceNum="2" description="Hold for approval"/>
+      <moqui.basic.Enumeration enumId="FraFlag" enumTypeId="ForumRuleAction" enumCode="flag" sequenceNum="3" description="Flag"/>
+      <moqui.basic.Enumeration enumId="FraCensor" enumTypeId="ForumRuleAction" enumCode="censor" sequenceNum="4" description="Censor"/>
+      <moqui.basic.EnumerationType enumTypeId="ForumDataRequestType" description="Forum data request type"/>
+      <moqui.basic.Enumeration enumId="FdkExport" enumTypeId="ForumDataRequestType" enumCode="export" sequenceNum="1" description="Export"/>
+      <moqui.basic.Enumeration enumId="FdkErasure" enumTypeId="ForumDataRequestType" enumCode="erasure" sequenceNum="2" description="Erasure"/>
+      <moqui.basic.EnumerationType enumTypeId="ForumPollResults" description="Forum poll results"/>
+      <moqui.basic.Enumeration enumId="FpolAlways" enumTypeId="ForumPollResults" enumCode="always" sequenceNum="1" description="Always shown"/>
+      <moqui.basic.Enumeration enumId="FpolVoted" enumTypeId="ForumPollResults" enumCode="voted" sequenceNum="2" description="Shown to voters"/>
+      <moqui.basic.Enumeration enumId="FpolClosed" enumTypeId="ForumPollResults" enumCode="closed" sequenceNum="3" description="Shown when closed"/>
+    </seed-data>
   </entity>
 
   <entity entity-name="ForumTopic" package="mantle.forum">
     <field name="rootCommEventId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
-    <field name="kind" type="id"><description>category (a topic of a category), private (a conversation of named participants)
+    <field name="kindCode" type="id"><description>category (a topic of a category), private (a conversation of named participants)
       or record (the conversation of a record of another app: an issue). A record topic's contactListId is its scope
       category and its posts' events have none; its access is its app's (ForumCore.js recordAccess), and it is in no
       topic list, search, feed or digest.</description></field>
@@ -84,34 +392,38 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="rootCommEventId" type="id"/>
     <field name="ordinal" type="number-integer"/>
     <field name="revision" type="number-integer"/>
-    <field name="visibility" type="id"/>
+    <field name="statusId" type="id"/>
     <field name="approvedRevision" type="number-integer"/>
-    <field name="deletedAt" type="date-time"/>
+    <field name="deletedDate" type="date-time"/>
     <field name="deletedByPartyId" type="id"/>
     <field name="deleteReason" type="text-long"/>
-    <field name="textRemovedAt" type="date-time"><description>When retention replaced the text of this deleted or rejected post and its revisions with a tombstone.</description></field>
+    <field name="textRemovedDate" type="date-time"><description>When retention replaced the text of this deleted or rejected post and its revisions with a tombstone.</description></field>
     <field name="wiki" type="text-indicator"/>
     <field name="reactionCount" type="number-integer"/>
     <field name="reactionCounts" type="text-medium"/>
-    <field name="postKind" type="id"><description>Empty for a post; event for a state-change line of a record's conversation
-      (an issue closed or reopened), which has no text to edit, react to or moderate. visibility also takes staff: a post
-      of a record that only the record's Owners read, checked for each reader.</description></field>
+    <field name="postKindCode" type="id"><description>Empty for a post; event for a state-change line of a record's conversation
+      (an issue closed or reopened), which has no text to edit, react to or moderate. A staff post (a post of a record that
+      only the record's Owners read, checked for each reader) is one whose CommunicationEvent.audienceEnumId is RecInternal;
+      every other post's event is RecPublic, read as its category or conversation allows (Data-Model-Review #32).</description></field>
     <relationship type="one" related="mantle.party.communication.CommunicationEvent"/>
     <index name="FORUM_POST_ORDINAL" unique="true">
       <index-field name="rootCommEventId"/>
       <index-field name="ordinal"/>
     </index>
     <relationship type="one" related="mantle.forum.ForumTopic"/>
+    <relationship type="one" title="ForumPost" related="moqui.basic.StatusItem">
+      <key-map field-name="statusId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumPostRevision" package="mantle.forum">
     <field name="communicationEventId" type="id" is-pk="true"/>
     <field name="revision" type="number-integer" is-pk="true"/>
-    <field name="sourceFormat" type="id"/>
+    <field name="sourceFormatCode" type="id"/>
     <field name="sourceText" type="text-very-long"/>
     <field name="sanitizedBody" type="text-very-long"/>
     <field name="editorPartyId" type="id"/>
-    <field name="editedAt" type="date-time"/>
+    <field name="editedDate" type="date-time"/>
     <field name="reason" type="text-long"/>
     <field name="publicHistoryAllowed" type="text-indicator"/>
     <relationship type="one" related="mantle.party.communication.CommunicationEvent"/>
@@ -125,26 +437,29 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="markerRevision" type="number-integer"/>
     <field name="unreadBoundary" type="number-integer"/>
     <field name="lastVisit" type="date-time"/>
-    <field name="watchOverride" type="id"/>
-    <field name="archivedAt" type="date-time"/>
+    <field name="watchLevelEnumId" type="id"/>
+    <field name="archivedDate" type="date-time"/>
     <relationship type="one" related="mantle.party.Party"/>
     <index name="FORUM_MARKER_PARTY">
       <index-field name="partyId"/>
       <index-field name="rootCommEventId"/>
     </index>
     <relationship type="one" related="mantle.forum.ForumTopic"/>
+    <relationship type="one" title="ForumWatchLevel" related="moqui.basic.Enumeration">
+      <key-map field-name="watchLevelEnumId" related="enumId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumTrackingMode" package="mantle.forum">
     <field name="partyId" type="id" is-pk="true"/>
-    <field name="mode" type="id"/>
-    <field name="effectiveAt" type="date-time"/>
+    <field name="modeCode" type="id"/>
+    <field name="effectiveDate" type="date-time"/>
     <field name="checkpoint" type="text-long"/>
     <relationship type="one" related="mantle.party.Party"/>
   </entity>
 
   <!-- A member's forum settings of one scope (the site, _SITE_; a category; a topic), two groups on one row
-    (plans/data-model-review/Marketing-Public.md §2, decision R11): what the member watches (watchLevel) and how they get email
+    (plans/archive/data-model-review/Marketing-Public.md §2, decision R11): what the member watches (watchLevel) and how they get email
     (emailMode, with digestPeriod and includeOwn). Each group is empty until the member sets it and is resolved on its own, topic to
     category to site, an empty group inheriting (DeliveryWorker.js effective; defaults Normal and Notifications); saving or clearing
     one group never touches the other, and a row with both empty inherits both. A stop of the site's forum mail is the member's
@@ -152,72 +467,81 @@ along with this software (see the LICENSE.md file). If not, see
   <entity entity-name="ForumPreference" package="mantle.forum">
     <field name="siteId" type="id" is-pk="true"/>
     <field name="partyId" type="id" is-pk="true"/>
-    <field name="scopeType" type="id" is-pk="true"/>
+    <field name="scopeTypeCode" type="id" is-pk="true"/>
     <field name="scopeId" type="id" is-pk="true"/>
-    <field name="watchLevel" type="id"><description>Muted, Normal, Tracking, Watching, WatchingFirstPost; empty: inherited</description></field>
-    <field name="emailMode" type="id"><description>None, Notifications, Digest, EveryPost; empty: inherited</description></field>
-    <field name="digestPeriod" type="id"><description>daily or weekly, with emailMode</description></field>
-    <field name="includeOwn" type="text-indicator"><description>The member's own posts in mailing-list mode, with emailMode</description></field>
+    <field name="watchLevelEnumId" type="id"><description>FwlMuted, FwlNormal, FwlTracking, FwlWatching, FwlWatchingFirstPost; empty: inherited</description></field>
+    <field name="emailModeEnumId" type="id"><description>FemNone, FemNotifications, FemDigest, FemEveryPost; empty: inherited</description></field>
+    <field name="digestPeriodEnumId" type="id"><description>FdpDaily or FdpWeekly, with emailModeEnumId</description></field>
+    <field name="includeOwn" type="text-indicator"><description>The member's own posts in mailing-list mode, with emailModeEnumId</description></field>
     <field name="revision" type="number-integer"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.party.Party"/>
     <index name="FORUM_PREF_WATCHERS">
       <index-field name="siteId"/>
-      <index-field name="scopeType"/>
+      <index-field name="scopeTypeCode"/>
       <index-field name="scopeId"/>
-      <index-field name="watchLevel"/>
+      <index-field name="watchLevelEnumId"/>
       <index-field name="partyId"/>
     </index>
     <index name="FORUM_PREF_EMAIL">
       <index-field name="siteId"/>
-      <index-field name="scopeType"/>
+      <index-field name="scopeTypeCode"/>
       <index-field name="scopeId"/>
-      <index-field name="emailMode"/>
+      <index-field name="emailModeEnumId"/>
       <index-field name="partyId"/>
     </index>
+    <relationship type="one" title="ForumWatchLevel" related="moqui.basic.Enumeration">
+      <key-map field-name="watchLevelEnumId" related="enumId"/>
+    </relationship>
+    <relationship type="one" title="ForumEmailMode" related="moqui.basic.Enumeration">
+      <key-map field-name="emailModeEnumId" related="enumId"/>
+    </relationship>
+    <relationship type="one" title="ForumDigestPeriod" related="moqui.basic.Enumeration">
+      <key-map field-name="digestPeriodEnumId" related="enumId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumDraft" package="mantle.forum">
-    <field name="draftId" type="id" is-pk="true"/>
+    <field name="forumDraftId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="partyId" type="id"/>
     <field name="postId" type="id"/>
     <field name="postRevision" type="number-integer"/>
-    <field name="mode" type="id"/>
+    <field name="draftModeCode" type="id"/>
     <field name="rootCommEventId" type="id"/>
     <field name="parentCommEventId" type="id"/>
     <field name="contactListId" type="id"/>
     <field name="title" type="text-medium"/>
-    <field name="sourceFormat" type="id"/>
+    <field name="sourceFormatCode" type="id"/>
     <field name="sourceText" type="text-very-long"/>
-    <field name="tagsJson" type="text-medium"/>
-    <field name="pollJson" type="text-long"/>
+    <field name="tagsJson" type="text-very-long"/>
+    <field name="pollJson" type="text-very-long"/>
     <field name="revision" type="number-integer"/>
-    <field name="updatedAt" type="date-time"/>
+    <field name="updatedDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.party.Party"/>
     <relationship type="one" related="mantle.marketing.contact.ContactList"/>
     <index name="FORUM_DRAFT_OWNER">
       <index-field name="siteId"/>
       <index-field name="partyId"/>
-      <index-field name="updatedAt"/>
-      <index-field name="draftId"/>
+      <index-field name="updatedDate"/>
+      <index-field name="forumDraftId"/>
     </index>
   </entity>
 
   <entity entity-name="ForumAttachment" package="mantle.forum">
-    <field name="attachmentId" type="id" is-pk="true"/>
+    <field name="forumAttachmentId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
-    <field name="purpose" type="id"/>
+    <field name="purposeCode" type="id"/>
     <field name="ownerPartyId" type="id"/>
-    <field name="draftId" type="id"/>
+    <field name="forumDraftId" type="id"/>
     <field name="communicationEventId" type="id"/>
     <field name="location" type="text-long"/>
     <field name="filename" type="text-medium"/>
     <field name="mimeType" type="text-medium"/>
     <field name="byteSize" type="number-integer"/>
-    <field name="scanState" type="id"/>
-    <field name="expiresAt" type="date-time"/>
+    <field name="statusId" type="id"/>
+    <field name="expireDate" type="date-time"/>
     <field name="altText" type="text-medium"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.party.communication.CommunicationEvent"/>
@@ -225,23 +549,26 @@ along with this software (see the LICENSE.md file). If not, see
       <index-field name="communicationEventId"/>
     </index>
     <index name="FORUM_ATTACH_DRAFT">
-      <index-field name="draftId"/>
+      <index-field name="forumDraftId"/>
     </index>
+    <relationship type="one" title="ForumAttachmentScan" related="moqui.basic.StatusItem">
+      <key-map field-name="statusId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumReviewItem" package="mantle.forum">
-    <field name="reviewId" type="id" is-pk="true"/>
+    <field name="forumReviewItemId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="contactListId" type="id"/>
-    <field name="targetType" type="id"/>
+    <field name="targetTypeCode" type="id"/>
     <field name="targetId" type="id"/>
     <field name="targetRevision" type="number-integer"/>
-    <field name="reasonFamily" type="id"/>
-    <field name="state" type="id"/>
+    <field name="reasonEnumId" type="id"/>
+    <field name="statusId" type="id"/>
     <field name="revision" type="number-integer"/>
     <field name="claimedByPartyId" type="id"/>
-    <field name="claimExpiresAt" type="date-time"/>
-    <field name="createdAt" type="date-time"/>
+    <field name="claimExpireDate" type="date-time"/>
+    <field name="createdDate" type="date-time"/>
     <field name="decisionReason" type="text-long"/>
     <field name="linkedReviewId" type="id"/>
     <field name="detail" type="text-long"/>
@@ -249,66 +576,72 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" related="mantle.marketing.contact.ContactList"/>
     <index name="FORUM_REVIEW_QUEUE">
       <index-field name="siteId"/>
-      <index-field name="state"/>
-      <index-field name="createdAt"/>
+      <index-field name="statusId"/>
+      <index-field name="createdDate"/>
     </index>
     <index name="FORUM_REVIEW_TARGET">
-      <index-field name="targetType"/>
+      <index-field name="targetTypeCode"/>
       <index-field name="targetId"/>
-      <index-field name="reasonFamily"/>
-      <index-field name="state"/>
+      <index-field name="reasonEnumId"/>
+      <index-field name="statusId"/>
     </index>
+    <relationship type="one" title="ForumReview" related="moqui.basic.StatusItem">
+      <key-map field-name="statusId"/>
+    </relationship>
+    <relationship type="one" title="ForumReviewReason" related="moqui.basic.Enumeration">
+      <key-map field-name="reasonEnumId" related="enumId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumReviewReport" package="mantle.forum">
-    <field name="reviewId" type="id" is-pk="true"/>
+    <field name="forumReviewItemId" type="id" is-pk="true"/>
     <field name="reporterPartyId" type="id" is-pk="true"/>
     <field name="reason" type="text-long"/>
     <field name="evidence" type="text-very-long"/>
-    <field name="createdAt" type="date-time"/>
+    <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.forum.ForumReviewItem"/>
   </entity>
 
   <entity entity-name="ForumReviewNote" package="mantle.forum">
-    <field name="noteId" type="id" is-pk="true"/>
-    <field name="reviewId" type="id"/>
+    <field name="forumReviewNoteId" type="id" is-pk="true"/>
+    <field name="forumReviewItemId" type="id"/>
     <field name="staffPartyId" type="id"/>
     <field name="noteText" type="text-long"/>
-    <field name="createdAt" type="date-time"/>
+    <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.forum.ForumReviewItem"/>
     <index name="FORUM_NOTE_REVIEW">
-      <index-field name="reviewId"/>
-      <index-field name="createdAt"/>
-      <index-field name="noteId"/>
+      <index-field name="forumReviewItemId"/>
+      <index-field name="createdDate"/>
+      <index-field name="forumReviewNoteId"/>
     </index>
   </entity>
 
   <entity entity-name="ForumModerationAction" package="mantle.forum">
-    <field name="actionId" type="id" is-pk="true"/>
+    <field name="forumModerationActionId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="contactListId" type="id"/>
     <field name="staffPartyId" type="id"/>
-    <field name="targetType" type="id"/>
+    <field name="targetTypeCode" type="id"/>
     <field name="targetId" type="id"/>
-    <field name="action" type="id"/>
+    <field name="actionCode" type="id"/>
     <field name="reason" type="text-long"/>
     <field name="beforeRevision" type="number-integer"/>
     <field name="afterRevision" type="number-integer"/>
-    <field name="createdAt" type="date-time"/>
+    <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.marketing.contact.ContactList"/>
     <index name="FORUM_ACTION_LOG">
       <index-field name="siteId"/>
-      <index-field name="createdAt"/>
+      <index-field name="createdDate"/>
     </index>
   </entity>
 
   <entity entity-name="ForumMemberState" package="mantle.forum">
     <field name="siteId" type="id" is-pk="true"/>
     <field name="partyId" type="id" is-pk="true"/>
-    <field name="trustLevel" type="id"/>
+    <field name="trustLevelEnumId" type="id"/>
     <field name="approvedContributions" type="number-integer"/>
-    <field name="lastPostedAt" type="date-time"/>
+    <field name="lastPostedDate" type="date-time"/>
     <field name="dayKey" type="id"/>
     <field name="dailyTopics" type="number-integer"/>
     <field name="dailyReplies" type="number-integer"/>
@@ -319,22 +652,25 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="readingSeconds" type="number-integer"/>
     <field name="visitDays" type="number-integer"/>
     <field name="lastVisitDay" type="id"/>
-    <field name="lastReadAt" type="date-time"/>
+    <field name="lastReadDate" type="date-time"/>
     <field name="trustLocked" type="text-indicator"/>
     <field name="trustReason" type="text-long"/>
-    <field name="trustSetAt" type="date-time"/>
+    <field name="trustSetDate" type="date-time"/>
     <field name="revision" type="number-integer"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.party.Party"/>
+    <relationship type="one" title="ForumTrustLevel" related="moqui.basic.Enumeration">
+      <key-map field-name="trustLevelEnumId" related="enumId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumSanction" package="mantle.forum">
-    <field name="sanctionId" type="id" is-pk="true"/>
+    <field name="forumSanctionId" type="id" is-pk="true"/>
     <field name="revision" type="number-integer"/>
     <field name="siteId" type="id"/>
     <field name="contactListId" type="id"/>
     <field name="partyId" type="id"/>
-    <field name="kind" type="id"/>
+    <field name="sanctionTypeEnumId" type="id"/>
     <field name="fromDate" type="date-time"/>
     <field name="thruDate" type="date-time"/>
     <field name="reason" type="text-long"/>
@@ -345,70 +681,79 @@ along with this software (see the LICENSE.md file). If not, see
     <index name="FORUM_SANCTION_SCOPE">
       <index-field name="siteId"/>
       <index-field name="partyId"/>
-      <index-field name="kind"/>
+      <index-field name="sanctionTypeEnumId"/>
       <index-field name="contactListId"/>
       <index-field name="thruDate"/>
     </index>
+    <relationship type="one" title="ForumSanctionType" related="moqui.basic.Enumeration">
+      <key-map field-name="sanctionTypeEnumId" related="enumId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumPolicy" package="mantle.forum">
     <field name="siteId" type="id" is-pk="true"/>
     <field name="policyRevision" type="number-integer" is-pk="true"/>
     <field name="config" type="text-long"/>
-    <field name="createdAt" type="date-time"/>
+    <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
   </entity>
 
   <entity entity-name="ForumOutbox" package="mantle.forum">
-    <field name="outboxId" type="id" is-pk="true"/>
+    <field name="forumOutboxId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="communicationEventId" type="id"/>
-    <field name="eventType" type="id"/>
-    <field name="state" type="id"/>
+    <field name="eventTypeCode" type="id"/>
+    <field name="statusId" type="id"/>
     <field name="cursor" type="text-medium"/>
-    <field name="createdAt" type="date-time"/>
+    <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.party.communication.CommunicationEvent"/>
     <index name="FORUM_OUTBOX_DUE">
-      <index-field name="state"/>
-      <index-field name="createdAt"/>
+      <index-field name="statusId"/>
+      <index-field name="createdDate"/>
     </index>
+    <relationship type="one" title="ForumOutbox" related="moqui.basic.StatusItem">
+      <key-map field-name="statusId"/>
+    </relationship>
   </entity>
 
   <!-- A member's in-app notice of a forum event (channel in-app; a reminder of a bookmark too), listed by findNotifications. The
     forum's email and digests are the ledger's MessageDelivery rows (sources MdsrcForumNotice, MdsrcForumDigest; decision R11),
     queued by the same fan-out. -->
   <entity entity-name="ForumDelivery" package="mantle.forum">
-    <field name="deliveryId" type="id" is-pk="true"/>
+    <field name="forumDeliveryId" type="id" is-pk="true"/>
     <field name="revision" type="number-integer"/>
-    <field name="startedAt" type="date-time"/>
-    <field name="outboxId" type="id"/>
+    <field name="startedDate" type="date-time"/>
+    <field name="forumOutboxId" type="id"/>
     <field name="siteId" type="id"/>
     <field name="partyId" type="id"/>
-    <field name="channel" type="id"/>
-    <field name="state" type="id"/>
+    <field name="channelCode" type="id"/>
+    <field name="statusId" type="id"/>
     <field name="attempts" type="number-integer"/>
-    <field name="dueAt" type="date-time"/>
-    <field name="reason" type="id"/>
+    <field name="dueDate" type="date-time"/>
+    <field name="reasonCode" type="id"/>
     <field name="lastError" type="text-long"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.party.Party"/>
     <index name="FORUM_DELIVERY_EVENT" unique="true">
-      <index-field name="outboxId"/>
+      <index-field name="forumOutboxId"/>
       <index-field name="partyId"/>
-      <index-field name="channel"/>
+      <index-field name="channelCode"/>
     </index>
     <index name="FORUM_DELIVERY_DUE">
-      <index-field name="state"/>
-      <index-field name="dueAt"/>
+      <index-field name="statusId"/>
+      <index-field name="dueDate"/>
     </index>
     <relationship type="one" related="mantle.forum.ForumOutbox"/>
     <index name="FORUM_DELIVERY_NOTICES">
       <index-field name="siteId"/>
       <index-field name="partyId"/>
-      <index-field name="channel"/>
-      <index-field name="state"/>
+      <index-field name="channelCode"/>
+      <index-field name="statusId"/>
     </index>
+    <relationship type="one" title="ForumDelivery" related="moqui.basic.StatusItem">
+      <key-map field-name="statusId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumMailSettings" package="mantle.forum">
@@ -426,63 +771,73 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="tokenHash" type="text-medium" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="partyId" type="id"/>
-    <field name="scopeType" type="id"/>
+    <field name="scopeTypeCode" type="id"/>
     <field name="scopeId" type="id"/>
-    <field name="expiresAt" type="date-time"/>
+    <field name="expireDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.party.Party"/>
     <index name="FORUM_OPTOUT_EXPIRY">
-      <index-field name="expiresAt"/>
+      <index-field name="expireDate"/>
     </index>
   </entity>
 
   <entity entity-name="ForumOperationReceipt" package="mantle.forum">
-    <field name="siteId" type="id" is-pk="true"/>
-    <field name="actorPartyId" type="id" is-pk="true"/>
-    <field name="operationId" type="id-long" is-pk="true"/>
-    <field name="action" type="id" is-pk="true"/>
-    <field name="payloadHash" type="text-medium"/>
-    <field name="resultJson" type="text-very-long"/>
+    <description>The forum's and Smithy's extension of an OperationReceipt (M6, #45): the receipt, kind forum, holds
+      the action (operationType), the caller's operationId (callerKey), the site and actor (scopeKey), the payload's
+      hash (requestHash) and the answer (resultJson); this row keeps the site and the actor as typed columns.
+      Written only through ForumCore.receipt.</description>
+    <field name="operationKey" type="id-long" is-pk="true"><description>The OperationReceipt's scoped key.</description></field>
+    <field name="siteId" type="id"/>
+    <field name="actorPartyId" type="id"/>
+    <relationship type="one-nofk" related="moqui.service.OperationReceipt"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one-nofk" title="Actor" related="mantle.party.Party"><key-map field-name="actorPartyId" related="partyId"/></relationship>
+    <index name="FORUM_OPRCPT_SITE"><index-field name="siteId"/><index-field name="actorPartyId"/></index>
   </entity>
 
   <entity entity-name="ForumJobRun" package="mantle.forum">
-    <field name="runId" type="id" is-pk="true"/>
+    <field name="forumJobRunId" type="id" is-pk="true"/>
     <field name="partyId" type="id"/>
     <field name="siteId" type="id"/>
-    <field name="jobType" type="id"/>
-    <field name="state" type="id"/>
+    <field name="jobTypeCode" type="id"/>
+    <field name="statusId" type="id"/>
     <field name="checkpoint" type="text-long"/>
-    <field name="createdAt" type="date-time"/>
+    <field name="createdDate" type="date-time"/>
     <field name="successCount" type="number-integer"/>
     <field name="failedCount" type="number-integer"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <index name="FORUM_JOB_QUEUE">
-      <index-field name="jobType"/>
-      <index-field name="state"/>
-      <index-field name="createdAt"/>
-      <index-field name="runId"/>
+      <index-field name="jobTypeCode"/>
+      <index-field name="statusId"/>
+      <index-field name="createdDate"/>
+      <index-field name="forumJobRunId"/>
     </index>
+    <relationship type="one" title="ForumJobRun" related="moqui.basic.StatusItem">
+      <key-map field-name="statusId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumJobItem" package="mantle.forum">
-    <field name="runId" type="id" is-pk="true"/>
+    <field name="forumJobRunId" type="id" is-pk="true"/>
     <field name="itemId" type="id" is-pk="true"/>
-    <field name="state" type="id"/>
+    <field name="statusId" type="id"/>
     <field name="errorText" type="text-long"/>
     <field name="attempts" type="number-integer"/>
     <relationship type="one" related="mantle.forum.ForumJobRun"/>
+    <relationship type="one" title="ForumJobItem" related="moqui.basic.StatusItem">
+      <key-map field-name="statusId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumMailRoute" package="mantle.forum">
-    <field name="routeId" type="id" is-pk="true"/>
+    <field name="forumMailRouteId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="address" type="text-medium"/>
     <field name="contactListId" type="id"/>
     <field name="enabled" type="text-indicator"/>
     <field name="revision" type="number-integer"/>
-    <field name="createdAt" type="date-time"/>
-    <field name="targetType" type="id"><description>Empty or category: mail to the address is a topic of contactListId (a
+    <field name="createdDate" type="date-time"/>
+    <field name="targetTypeCode" type="id"><description>Empty or category: mail to the address is a topic of contactListId (a
       mailing list's address when that category's mode is list). issue: a report address, whose mail files a confidential
       issue in the repository targetId; contactListId is then the category of the group the address belongs to.</description></field>
     <field name="targetId" type="id"/>
@@ -492,7 +847,7 @@ along with this software (see the LICENSE.md file). If not, see
     </index>
     <index name="FORUM_ROUTE_TARGET">
       <index-field name="siteId"/>
-      <index-field name="targetType"/>
+      <index-field name="targetTypeCode"/>
       <index-field name="contactListId"/>
     </index>
   </entity>
@@ -503,11 +858,11 @@ along with this software (see the LICENSE.md file). If not, see
       until the sender confirms the address with an account and claims it (the token of the one reply the sender got),
       or until expiresAt, when its text is removed. The sender's address is never shown to anyone but those who read
       the review item.</description>
-    <field name="heldId" type="id" is-pk="true"/>
+    <field name="forumHeldMailId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
-    <field name="routeId" type="id"/>
+    <field name="forumMailRouteId" type="id"/>
     <field name="contactListId" type="id"><description>The scope whose moderators see it</description></field>
-    <field name="targetType" type="id"><description>category (a list's message) or issue (a report)</description></field>
+    <field name="targetTypeCode" type="id"><description>category (a list's message) or issue (a report)</description></field>
     <field name="targetId" type="id"><description>The category, or the repository of the report</description></field>
     <field name="senderAddress" type="text-medium"><description>Lower case</description></field>
     <field name="senderName" type="text-medium"/>
@@ -515,67 +870,70 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="body" type="text-very-long"><description>The message's new text as cleaned HTML; removed when dropped</description></field>
     <field name="messageId" type="text-medium"/>
     <field name="tokenHash" type="text-medium"/>
-    <field name="reviewId" type="id"/>
-    <field name="state" type="id"><description>held, claimed (posted or filed as resultId) or dropped</description></field>
-    <field name="noticeSentAt" type="date-time"><description>When the sender was answered: one reply an address a day</description></field>
+    <field name="forumReviewItemId" type="id"/>
+    <field name="statusId" type="id"><description>held, claimed (posted or filed as resultId) or dropped</description></field>
+    <field name="noticeSentDate" type="date-time"><description>When the sender was answered: one reply an address a day</description></field>
     <field name="resultId" type="id"><description>The post, or the issue's topic</description></field>
-    <field name="createdAt" type="date-time"/>
-    <field name="expiresAt" type="date-time"/>
+    <field name="createdDate" type="date-time"/>
+    <field name="expireDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <index name="FORUM_HELD_TOKEN" unique="true">
       <index-field name="tokenHash"/>
     </index>
     <index name="FORUM_HELD_SENDER">
       <index-field name="senderAddress"/>
-      <index-field name="state"/>
+      <index-field name="statusId"/>
     </index>
     <index name="FORUM_HELD_EXPIRY">
-      <index-field name="state"/>
-      <index-field name="expiresAt"/>
+      <index-field name="statusId"/>
+      <index-field name="expireDate"/>
     </index>
+    <relationship type="one" title="ForumHeldMail" related="moqui.basic.StatusItem">
+      <key-map field-name="statusId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumReplyToken" package="mantle.forum">
     <field name="tokenHash" type="text-medium" is-pk="true"/>
     <field name="siteId" type="id"/>
-    <field name="routeId" type="id"/>
+    <field name="forumMailRouteId" type="id"/>
     <field name="rootCommEventId" type="id"/>
     <field name="communicationEventId" type="id"><description>The post the mail was about, when known: a reply by mail to a
       staff post of a record is posted as a staff post, or not at all.</description></field>
     <field name="partyId" type="id"/>
-    <field name="expiresAt" type="date-time"/>
-    <field name="revokedAt" type="date-time"/>
+    <field name="expireDate" type="date-time"/>
+    <field name="revokedDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <index name="FORUM_REPLY_TOKEN_EXPIRY">
-      <index-field name="expiresAt"/>
+      <index-field name="expireDate"/>
     </index>
   </entity>
 
   <entity entity-name="ForumInboundReceipt" package="mantle.forum">
     <field name="receiptId" type="text-medium" is-pk="true"/>
     <field name="siteId" type="id"/>
-    <field name="routeId" type="id"/>
+    <field name="forumMailRouteId" type="id"/>
     <field name="messageId" type="text-medium"/>
     <field name="senderAddress" type="text-medium"/>
     <field name="fingerprint" type="text-medium"/>
     <field name="emailMessageId" type="id"/>
-    <field name="result" type="id"/>
+    <field name="resultCode" type="id"/>
     <field name="reason" type="text-long"/>
     <field name="postId" type="id"/>
     <field name="attempts" type="number-integer"/>
-    <field name="createdAt" type="date-time"/>
+    <field name="createdDate" type="date-time"/>
     <field name="revision" type="number-integer"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <index name="FORUM_INBOUND_SITE">
       <index-field name="siteId"/>
-      <index-field name="createdAt"/>
+      <index-field name="createdDate"/>
     </index>
   </entity>
 
   <entity entity-name="ForumDigestState" package="mantle.forum">
     <field name="siteId" type="id" is-pk="true"/>
     <field name="partyId" type="id" is-pk="true"/>
-    <field name="lastSentAt" type="date-time"/>
+    <field name="lastSentDate" type="date-time"/>
     <field name="lastOutboxId" type="id"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.party.Party"/>
@@ -584,126 +942,150 @@ along with this software (see the LICENSE.md file). If not, see
   <entity entity-name="ForumParticipant" package="mantle.forum">
     <field name="rootCommEventId" type="id" is-pk="true"/>
     <field name="partyId" type="id" is-pk="true"/>
-    <field name="role" type="id"/>
+    <field name="roleEnumId" type="id"/>
     <field name="addedByPartyId" type="id"/>
-    <field name="addedAt" type="date-time"/>
-    <field name="endedAt" type="date-time"/>
-    <field name="archivedAt" type="date-time"/>
+    <field name="addedDate" type="date-time"/>
+    <field name="endedDate" type="date-time"/>
+    <field name="archivedDate" type="date-time"/>
     <relationship type="one" related="mantle.forum.ForumTopic"/>
     <relationship type="one" related="mantle.party.Party"/>
     <index name="FORUM_PARTICIPANT_PARTY">
       <index-field name="partyId"/>
-      <index-field name="endedAt"/>
+      <index-field name="endedDate"/>
     </index>
+    <relationship type="one" title="ForumParticipantRole" related="moqui.basic.Enumeration">
+      <key-map field-name="roleEnumId" related="enumId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumMemberPreference" package="mantle.forum">
     <field name="siteId" type="id" is-pk="true"/>
     <field name="partyId" type="id" is-pk="true"/>
     <field name="targetPartyId" type="id" is-pk="true"/>
-    <field name="preference" type="id"/>
-    <field name="expiresAt" type="date-time"/>
+    <field name="preferenceEnumId" type="id"/>
+    <field name="expireDate" type="date-time"/>
     <field name="revision" type="number-integer"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.party.Party"/>
     <relationship type="one" related="mantle.party.Party" title="Target">
       <key-map field-name="targetPartyId" related="partyId"/>
     </relationship>
+    <relationship type="one" title="ForumMemberPreference" related="moqui.basic.Enumeration">
+      <key-map field-name="preferenceEnumId" related="enumId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumRule" package="mantle.forum">
-    <field name="ruleId" type="id" is-pk="true"/>
+    <field name="forumRuleId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="contactListId" type="id"/>
-    <field name="ruleType" type="id"/>
+    <field name="ruleTypeEnumId" type="id"/>
     <field name="pattern" type="text-medium"/>
-    <field name="action" type="id"/>
+    <field name="actionEnumId" type="id"/>
     <field name="enabled" type="text-indicator"/>
     <field name="priority" type="number-integer"/>
     <field name="revision" type="number-integer"/>
-    <field name="createdAt" type="date-time"/>
+    <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <index name="FORUM_RULE_SITE">
       <index-field name="siteId"/>
       <index-field name="enabled"/>
       <index-field name="priority"/>
     </index>
+    <relationship type="one" title="ForumRuleType" related="moqui.basic.Enumeration">
+      <key-map field-name="ruleTypeEnumId" related="enumId"/>
+    </relationship>
+    <relationship type="one" title="ForumRuleAction" related="moqui.basic.Enumeration">
+      <key-map field-name="actionEnumId" related="enumId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumTopicTimer" package="mantle.forum">
-    <field name="timerId" type="id" is-pk="true"/>
+    <field name="forumTopicTimerId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="rootCommEventId" type="id"/>
     <field name="contactListId" type="id"/>
-    <field name="action" type="id"/>
-    <field name="dueAt" type="date-time"/>
-    <field name="state" type="id"/>
+    <field name="actionCode" type="id"/>
+    <field name="dueDate" type="date-time"/>
+    <field name="statusId" type="id"/>
     <field name="reason" type="text-long"/>
     <field name="createdByPartyId" type="id"/>
     <field name="revision" type="number-integer"/>
     <field name="lastError" type="text-long"/>
     <relationship type="one" related="mantle.forum.ForumTopic"/>
     <index name="FORUM_TIMER_DUE">
-      <index-field name="state"/>
-      <index-field name="dueAt"/>
+      <index-field name="statusId"/>
+      <index-field name="dueDate"/>
     </index>
     <index name="FORUM_TIMER_TOPIC">
       <index-field name="rootCommEventId"/>
-      <index-field name="state"/>
+      <index-field name="statusId"/>
     </index>
+    <relationship type="one" title="ForumTopicTimer" related="moqui.basic.StatusItem">
+      <key-map field-name="statusId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumExport" package="mantle.forum">
     <description>A generated download: a site archive, a member's personal data archive or a staff report. The download
       rechecks the requester's current authority and the expiry; cleanup removes the file after it expires.</description>
-    <field name="exportId" type="id" is-pk="true"/>
+    <field name="forumExportId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="partyId" type="id"/>
-    <field name="kind" type="id"/>
+    <field name="kindCode" type="id"/>
     <field name="contactListId" type="id"/>
-    <field name="runId" type="id"/>
+    <field name="forumJobRunId" type="id"/>
     <field name="location" type="text-medium"/>
     <field name="filename" type="text-medium"/>
     <field name="mimeType" type="text-short"/>
     <field name="checksum" type="text-medium"/>
     <field name="byteSize" type="number-integer"/>
     <field name="schemaVersion" type="number-integer"/>
-    <field name="state" type="id"/>
-    <field name="createdAt" type="date-time"/>
-    <field name="expiresAt" type="date-time"/>
+    <field name="statusId" type="id"/>
+    <field name="createdDate" type="date-time"/>
+    <field name="expireDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <index name="FORUM_EXPORT_PARTY">
       <index-field name="siteId"/>
       <index-field name="partyId"/>
-      <index-field name="createdAt"/>
+      <index-field name="createdDate"/>
     </index>
     <index name="FORUM_EXPORT_EXPIRY">
-      <index-field name="expiresAt"/>
+      <index-field name="expireDate"/>
     </index>
+    <relationship type="one" title="ForumExport" related="moqui.basic.StatusItem">
+      <key-map field-name="statusId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumDataRequest" package="mantle.forum">
     <description>A member's request to export their data (run at once) or to erase their profile (decided by a site owner,
       then run as a job that anonymizes rather than deletes).</description>
-    <field name="requestId" type="id" is-pk="true"/>
+    <field name="forumDataRequestId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="partyId" type="id"/>
-    <field name="kind" type="id"/>
-    <field name="state" type="id"/>
+    <field name="requestTypeEnumId" type="id"/>
+    <field name="statusId" type="id"/>
     <field name="reason" type="text-medium"/>
     <field name="decisionReason" type="text-medium"/>
     <field name="decidedByPartyId" type="id"/>
-    <field name="decidedAt" type="date-time"/>
-    <field name="runId" type="id"/>
-    <field name="exportId" type="id"/>
-    <field name="createdAt" type="date-time"/>
+    <field name="decidedDate" type="date-time"/>
+    <field name="forumJobRunId" type="id"/>
+    <field name="forumExportId" type="id"/>
+    <field name="createdDate" type="date-time"/>
     <field name="revision" type="number-integer"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <index name="FORUM_DATA_REQUEST_SITE">
       <index-field name="siteId"/>
-      <index-field name="state"/>
-      <index-field name="createdAt"/>
+      <index-field name="statusId"/>
+      <index-field name="createdDate"/>
     </index>
+    <relationship type="one" title="ForumDataRequestType" related="moqui.basic.Enumeration">
+      <key-map field-name="requestTypeEnumId" related="enumId"/>
+    </relationship>
+    <relationship type="one" title="ForumDataRequest" related="moqui.basic.StatusItem">
+      <key-map field-name="statusId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumRetentionPolicy" package="mantle.forum">
@@ -716,7 +1098,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="jobDays" type="number-integer"/>
     <field name="invitationDays" type="number-integer"/>
     <field name="revision" type="number-integer"/>
-    <field name="updatedAt" type="date-time"/>
+    <field name="updatedDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
   </entity>
 
@@ -724,14 +1106,14 @@ along with this software (see the LICENSE.md file). If not, see
     <description>A Discourse import into a disabled staging site: the operator-supplied archive and its checksum, the stage
       reached (registered, staged, imported, reconciled, active or cancelled), the preflight and reconciliation reports and
       the operator and site-owner approvals of one reconciliation revision.</description>
-    <field name="importId" type="id" is-pk="true"/>
+    <field name="forumImportRunId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="sourceName" type="text-medium"/>
     <field name="archiveName" type="text-medium"/>
     <field name="checksum" type="text-medium"/>
     <field name="discourseVersion" type="text-short"/>
     <field name="schemaVersion" type="text-short"/>
-    <field name="stage" type="id"/>
+    <field name="statusId" type="id"/>
     <field name="stagingLocation" type="text-medium"/>
     <field name="stageRunId" type="id"/>
     <field name="importRunId" type="id"/>
@@ -744,43 +1126,49 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="ownerPartyId" type="id"/>
     <field name="ownerRevision" type="number-integer"/>
     <field name="backupReference" type="text-medium"/>
-    <field name="createdAt" type="date-time"/>
+    <field name="createdDate" type="date-time"/>
     <field name="revision" type="number-integer"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one" title="ForumImportRun" related="moqui.basic.StatusItem">
+      <key-map field-name="statusId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumImportMap" package="mantle.forum">
     <description>One staged source row and where it went: keyed by site, source table and source id, so a replay of the same
       snapshot finds its earlier mapping instead of duplicating, and a changed row is flagged for reconciliation.</description>
     <field name="siteId" type="id" is-pk="true"/>
-    <field name="sourceType" type="id" is-pk="true"/>
+    <field name="sourceTypeCode" type="id" is-pk="true"/>
     <field name="sourceId" type="id" is-pk="true"/>
-    <field name="importId" type="id"/>
+    <field name="forumImportRunId" type="id"/>
     <field name="payload" type="text-very-long"/>
     <field name="checksum" type="text-short"/>
     <field name="changedPayload" type="text-very-long"/>
     <field name="targetId" type="id"/>
-    <field name="state" type="id"/>
+    <field name="statusId" type="id"/>
     <field name="errorText" type="text-long"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <index name="FORUM_IMPORT_MAP_STATE">
       <index-field name="siteId"/>
-      <index-field name="sourceType"/>
-      <index-field name="state"/>
+      <index-field name="sourceTypeCode"/>
+      <index-field name="statusId"/>
     </index>
+    <relationship type="one" title="ForumImportMap" related="moqui.basic.StatusItem">
+      <key-map field-name="statusId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumImportMapping" package="mantle.forum">
     <description>An operator decision for one source identity, group, staff member or feature: map, create, inactive, grant,
       snapshot, deny, a site role, preserve or defer.</description>
-    <field name="importId" type="id" is-pk="true"/>
-    <field name="mappingType" type="id" is-pk="true"/>
+    <field name="forumImportRunId" type="id" is-pk="true"/>
+    <field name="mappingTypeCode" type="id" is-pk="true"/>
     <field name="sourceId" type="id" is-pk="true"/>
-    <field name="decision" type="id"/>
+    <field name="decisionCode" type="id"/>
     <field name="targetId" type="id"/>
     <field name="reason" type="text-medium"/>
     <field name="decidedByPartyId" type="id"/>
-    <field name="decidedAt" type="date-time"/>
+    <field name="decidedDate" type="date-time"/>
     <relationship type="one" related="mantle.forum.ForumImportRun"/>
   </entity>
 
@@ -788,9 +1176,9 @@ along with this software (see the LICENSE.md file). If not, see
     <description>An old URL path of an imported community and what it now names; resolving it checks current access.</description>
     <field name="siteId" type="id" is-pk="true"/>
     <field name="sourcePath" type="text-medium" is-pk="true"/>
-    <field name="targetType" type="id"/>
+    <field name="targetTypeCode" type="id"/>
     <field name="targetId" type="id"/>
-    <field name="importId" type="id"/>
+    <field name="forumImportRunId" type="id"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
   </entity>
 
@@ -798,19 +1186,19 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="oldRootCommEventId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="targetRootCommEventId" type="id"/>
-    <field name="createdAt" type="date-time"/>
+    <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
   </entity>
 
   <entity entity-name="ForumTag" package="mantle.forum">
-    <field name="tagId" type="id" is-pk="true"/>
+    <field name="forumTagId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="name" type="text-medium"/>
     <field name="normalizedName" type="text-medium"/>
     <field name="description" type="text-long"/>
     <field name="allowedCategories" type="text-long"/>
     <field name="revision" type="number-integer"/>
-    <field name="createdAt" type="date-time"/>
+    <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <index name="FORUM_TAG_NAME" unique="true">
       <index-field name="siteId"/>
@@ -820,12 +1208,12 @@ along with this software (see the LICENSE.md file). If not, see
 
   <entity entity-name="ForumTopicTag" package="mantle.forum">
     <field name="rootCommEventId" type="id" is-pk="true"/>
-    <field name="tagId" type="id" is-pk="true"/>
+    <field name="forumTagId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <relationship type="one" related="mantle.forum.ForumTopic"/>
     <relationship type="one" related="mantle.forum.ForumTag"/>
     <index name="FORUM_TOPIC_TAG_TAG">
-      <index-field name="tagId"/>
+      <index-field name="forumTagId"/>
       <index-field name="rootCommEventId"/>
     </index>
   </entity>
@@ -833,8 +1221,8 @@ along with this software (see the LICENSE.md file). If not, see
   <entity entity-name="ForumTagAlias" package="mantle.forum">
     <field name="siteId" type="id" is-pk="true"/>
     <field name="normalizedName" type="text-medium" is-pk="true"/>
-    <field name="tagId" type="id"/>
-    <field name="createdAt" type="date-time"/>
+    <field name="forumTagId" type="id"/>
+    <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.forum.ForumTag"/>
   </entity>
@@ -844,48 +1232,48 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="partyId" type="id" is-pk="true"/>
     <field name="reactionKey" type="id" is-pk="true"/>
     <field name="rootCommEventId" type="id"/>
-    <field name="createdAt" type="date-time"/>
+    <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.party.communication.CommunicationEvent"/>
     <relationship type="one" related="mantle.party.Party"/>
   </entity>
 
   <entity entity-name="ForumBookmark" package="mantle.forum">
-    <field name="bookmarkId" type="id" is-pk="true"/>
+    <field name="forumBookmarkId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="partyId" type="id"/>
     <field name="rootCommEventId" type="id"/>
     <field name="communicationEventId" type="id"/>
     <field name="note" type="text-long"/>
-    <field name="remindAt" type="date-time"/>
-    <field name="remindedAt" type="date-time"/>
-    <field name="createdAt" type="date-time"/>
+    <field name="remindDate" type="date-time"/>
+    <field name="remindedDate" type="date-time"/>
+    <field name="createdDate" type="date-time"/>
     <field name="revision" type="number-integer"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.party.Party"/>
     <index name="FORUM_BOOKMARK_OWNER">
       <index-field name="siteId"/>
       <index-field name="partyId"/>
-      <index-field name="createdAt"/>
+      <index-field name="createdDate"/>
     </index>
     <index name="FORUM_BOOKMARK_TARGET" unique="true">
       <index-field name="partyId"/>
       <index-field name="communicationEventId"/>
     </index>
     <index name="FORUM_BOOKMARK_DUE">
-      <index-field name="remindedAt"/>
-      <index-field name="remindAt"/>
+      <index-field name="remindedDate"/>
+      <index-field name="remindDate"/>
     </index>
   </entity>
 
   <entity entity-name="ForumPoll" package="mantle.forum">
-    <field name="pollId" type="id" is-pk="true"/>
+    <field name="forumPollId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="communicationEventId" type="id"/>
     <field name="rootCommEventId" type="id"/>
     <field name="question" type="text-medium"/>
     <field name="maxChoices" type="number-integer"/>
-    <field name="closesAt" type="date-time"/>
-    <field name="resultsPolicy" type="id"/>
+    <field name="closeDate" type="date-time"/>
+    <field name="resultsPolicyEnumId" type="id"/>
     <field name="revealVoters" type="text-indicator"/>
     <field name="allowChange" type="text-indicator"/>
     <field name="voterCount" type="number-integer"/>
@@ -894,11 +1282,14 @@ along with this software (see the LICENSE.md file). If not, see
     <index name="FORUM_POLL_POST" unique="true">
       <index-field name="communicationEventId"/>
     </index>
+    <relationship type="one" title="ForumPollResults" related="moqui.basic.Enumeration">
+      <key-map field-name="resultsPolicyEnumId" related="enumId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumPollOption" package="mantle.forum">
-    <field name="pollId" type="id" is-pk="true"/>
-    <field name="optionId" type="id" is-pk="true"/>
+    <field name="forumPollId" type="id" is-pk="true"/>
+    <field name="forumPollOptionId" type="id" is-pk="true"/>
     <field name="sequenceNum" type="number-integer"/>
     <field name="label" type="text-medium"/>
     <field name="voteCount" type="number-integer"/>
@@ -906,27 +1297,27 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="ForumPollVote" package="mantle.forum">
-    <field name="pollId" type="id" is-pk="true"/>
+    <field name="forumPollId" type="id" is-pk="true"/>
     <field name="partyId" type="id" is-pk="true"/>
-    <field name="optionId" type="id" is-pk="true"/>
-    <field name="votedAt" type="date-time"/>
+    <field name="forumPollOptionId" type="id" is-pk="true"/>
+    <field name="votedDate" type="date-time"/>
     <relationship type="one" related="mantle.forum.ForumPoll"/>
     <relationship type="one" related="mantle.party.Party"/>
   </entity>
 
   <entity entity-name="ForumCursor" package="mantle.forum">
-    <field name="cursorId" type="id" is-pk="true"/>
+    <field name="forumCursorId" type="id" is-pk="true"/>
     <field name="actorKey" type="id-long"/>
     <field name="scopeHash" type="text-medium"/>
     <field name="position" type="number-integer"/>
-    <field name="expiresAt" type="date-time"/>
+    <field name="expireDate" type="date-time"/>
     <index name="FORUM_CURSOR_SCOPE">
       <index-field name="actorKey"/>
       <index-field name="scopeHash"/>
       <index-field name="position"/>
     </index>
     <index name="FORUM_CURSOR_EXPIRY">
-      <index-field name="expiresAt"/>
+      <index-field name="expireDate"/>
     </index>
   </entity>
 </entities>

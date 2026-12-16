@@ -237,7 +237,7 @@ spec({
                 statusId: "EasActive"
             })
             make("mantle.party.MessageSendingProfile", {
-                sendingProfileId: profile,
+                messageSendingProfileId: profile,
                 organizationPartyId: orgA,
                 profileName: "Automation news",
                 channelEnumId: "MdcEmail",
@@ -729,7 +729,7 @@ feature("a confirmed registration and its attendance each file one admission eve
         const registrationId = prefix + "_REG_KIM"
         system(() => {
             make("mantle.work.registration.EventRegistration", {
-                registrationId,
+                eventRegistrationId: registrationId,
                 eventRegistrationOfferId: offers.a,
                 attendeePartyId: ids.Kim,
                 buyerPartyId: ids.Kim,
@@ -738,14 +738,14 @@ feature("a confirmed registration and its attendance each file one admission eve
                 createdDate: new Date()
             })
             make("mantle.work.registration.EventRegistration", {
-                registrationId: prefix + "_REG_LEE",
+                eventRegistrationId: prefix + "_REG_LEE",
                 eventRegistrationOfferId: offers.a,
                 attendeePartyId: ids.Lee,
                 statusId: "EvrWaitlisted",
                 createdDate: new Date()
             })
             make("mantle.work.registration.EventAttendance", {
-                registrationId,
+                eventRegistrationId: registrationId,
                 eventRegistrationOfferId: offers.a,
                 organizationPartyId: orgA,
                 attendeePartyId: ids.Kim,

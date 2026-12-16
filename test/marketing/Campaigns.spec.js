@@ -360,6 +360,8 @@ feature(
             const forbidden = cost(users.author, Object.assign({amount: "100"}, ledger))
             const linked = cost(users.finance, Object.assign({amount: "250", operationKey: prefix + "-K1"}, ledger))
             const retry = cost(users.finance, Object.assign({amount: "250", operationKey: prefix + "-K1"}, ledger))
+            // M6: the key for another request (another amount) is refused
+            const changed = cost(users.finance, Object.assign({amount: "240", operationKey: prefix + "-K1"}, ledger))
             const twice = cost(users.finance, Object.assign({amount: "10"}, ledger))
             const exceeds = cost(users.finance, Object.assign({amount: "60"}, ledger), other)
             const rest = cost(users.finance, Object.assign({amount: "50"}, ledger), other)
@@ -377,6 +379,7 @@ feature(
                 forbidden,
                 linked,
                 retry,
+                changed,
                 twice,
                 exceeds,
                 rest,
@@ -397,6 +400,7 @@ feature(
             forbidden,
             linked,
             retry,
+            changed,
             twice,
             exceeds,
             rest,
@@ -415,6 +419,7 @@ feature(
                 retry.refusal == "" &&
                 retry.alreadyApplied == true &&
                 retry.campaignCostId == linked.campaignCostId
+            changed.refusal.includes("OPERATION_KEY_CONFLICT")
             twice.refusal.includes("SOURCE_ALREADY_COUNTED")
             // 250 of the line's 300 is the first campaign's: 60 more passes it, 50 does not
             exceeds.refusal.includes("ALLOCATION_EXCEEDS")

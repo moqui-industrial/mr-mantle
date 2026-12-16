@@ -113,7 +113,9 @@ function storeIdsOf(s) {
 }
 // The site of a store's Shop: its shop mount must target the store.
 function siteOf(store, siteId) {
-    const mount = siteId ? rows("mantle.public.PublicSiteApp", {siteId, app: "shop", targetId: store.productStoreId})[0] : null
+    const mount = siteId
+        ? rows("mantle.public.PublicSiteApp", {siteId, appCode: "shop", targetId: store.productStoreId})[0]
+        : null
     const site = mount ? one("mantle.public.PublicSite", {siteId}) : null
     if (!site) refuse("SITE_INVALID[siteId]", "Choose a site whose Shop sells from this store")
     return {site, mount}
@@ -380,7 +382,7 @@ function makeBuild(feed, scheduled) {
         artifactDigest: ec.resource.digestText(artifact, "sha256"),
         artifactSize: artifact.length,
         artifactText: artifact
-    }).feedBuildId
+    }).productStoreFeedBuildId
 }
 // A failed build: its reason, no artifact; the feed's active build is left as it was.
 function recordFailure(feed, error, scheduled) {
@@ -401,7 +403,7 @@ function recordFailure(feed, error, scheduled) {
         errorCount: 0,
         failureCode: code.replace(/\[.*$/, ""),
         failureText: message.replace(/^[A-Z][A-Z0-9_]*(\[[^\]]*\])?: /, "").slice(0, 250)
-    }).feedBuildId
+    }).productStoreFeedBuildId
 }
 // The latest instant after since and at or before now at which a publication row of the store (ProductStoreProduct: published
 // or excluded) or one of its category roles (ProductStoreCategory: the view and purchase allow lists) started or ended, or
@@ -452,7 +454,7 @@ function servable(build) {
     if (!site) return {ok: false, withdrawn: [], generation}
     const effective = takenEffectSince(build.productStoreId, ms(build.startedDate) ?? 0, nowMs())
     if (generation === Number(build.generation || 0) && effective == null) return {ok: true, withdrawn: [], generation}
-    const key = build.feedBuildId + "@" + generation + (effective == null ? "" : "@" + effective)
+    const key = build.productStoreFeedBuildId + "@" + generation + (effective == null ? "" : "@" + effective)
     let cache = null
     try {
         cache = ec.cache.getCache("mantle.product.feedServing")
@@ -492,11 +494,11 @@ function activate(feed, build) {
         )
     call("update#" + FEED, {
         productStoreFeedId: feed.productStoreFeedId,
-        activeBuildId: build.feedBuildId,
+        activeBuildId: build.productStoreFeedBuildId,
         activatedDate: ec.user.nowTimestamp,
         activatedByUserId: ec.user.userId || null
     })
-    return {productStoreFeedId: feed.productStoreFeedId, feedBuildId: build.feedBuildId, generation: check.generation}
+    return {productStoreFeedId: feed.productStoreFeedId, feedBuildId: build.productStoreFeedBuildId, generation: check.generation}
 }
 // run#StoreFeedBuild: one build in the caller's (its own) transaction, published when asked and clean.
 function runStoreFeedBuild(p) {
@@ -505,7 +507,7 @@ function runStoreFeedBuild(p) {
     if (!feed) denied("RECORD_UNAVAILABLE", "Feed " + p.productStoreFeedId + " is not available")
     if (!current(feed)) refuse("FEED_ENDED", "The feed has ended")
     const feedBuildId = makeBuild(feed, p.scheduled === "Y" || p.scheduled === true)
-    const build = one(BUILD, {feedBuildId})
+    const build = one(BUILD, {productStoreFeedBuildId: feedBuildId})
     let published = false
     if ((p.publish === "Y" || p.publish === true) && Number(build.errorCount || 0) === 0) {
         activate(feed, build)
@@ -518,7 +520,7 @@ function runStoreFeedBuild(p) {
 function buildSummary(build) {
     if (!build) return null
     return {
-        feedBuildId: build.feedBuildId,
+        feedBuildId: build.productStoreFeedBuildId,
         statusText: enumText(build.buildStatusEnumId),
         complete: build.buildStatusEnumId === "PsfbComplete",
         startedDateText: dateText(build.startedDate),
@@ -537,7 +539,7 @@ function buildSummary(build) {
 }
 // The metadata of builds (never their artifacts).
 const buildFields = [
-    "feedBuildId",
+    "productStoreFeedBuildId",
     "productStoreFeedId",
     "productStoreId",
     "siteId",
@@ -559,12 +561,12 @@ const buildsOf = (productStoreFeedId, limit, conditions = {}) =>
     Array.from(
         selecting(find(BUILD, Object.assign({productStoreFeedId}, conditions)), buildFields)
             .orderBy("-startedDate")
-            .orderBy("-feedBuildId")
+            .orderBy("-productStoreFeedBuildId")
             .limit(limit)
             .list()
     )
 function feedView(feed, store) {
-    const active = feed.activeBuildId ? selecting(find(BUILD, {feedBuildId: feed.activeBuildId}), buildFields).one() : null
+    const active = feed.activeBuildId ? selecting(find(BUILD, {productStoreFeedBuildId: feed.activeBuildId}), buildFields).one() : null
     const latest = buildsOf(feed.productStoreFeedId, 1)[0] || null
     const complete =
         latest?.buildStatusEnumId === "PsfbComplete"
@@ -700,7 +702,7 @@ function storeStoreFeed(p) {
             refuse("STALE_REVISION", "The feed changed since it was shown (revision " + revisionOf(feed) + "); review it again")
         if (!current(feed)) refuse("FEED_ENDED", "The feed has ended")
         if (p.ended === "Y" || p.ended === true) {
-            call("update#" + FEED, {productStoreFeedId: feed.productStoreFeedId, thruDate: ec.user.nowTimestamp, changeReason})
+            lib.endRow(FEED, {productStoreFeedId: feed.productStoreFeedId}, ec.user.nowTimestamp, changeReason)
             return {productStoreFeedId: feed.productStoreFeedId, ended: true}
         }
         const values = checkValues(store, p, feed)
@@ -741,13 +743,13 @@ function buildStoreFeed(p) {
         feedBuildId = recordFailure(feed, error, false)
         failed = true
     }
-    return {feedBuildId, failed, build: buildSummary(one(BUILD, {feedBuildId}))}
+    return {feedBuildId, failed, build: buildSummary(one(BUILD, {productStoreFeedBuildId: feedBuildId}))}
 }
 // get#FeedBuild: a build's metadata, skips (with product names), errors, sample rows and whether it can be published now;
 // its artifact only when asked (withArtifact, the operator's download).
 function getFeedBuild(p) {
     const s = scopeOf()
-    const build = one(BUILD, {feedBuildId: text(p.feedBuildId)})
+    const build = one(BUILD, {productStoreFeedBuildId: text(p.feedBuildId)})
     if (!build) denied("RECORD_UNAVAILABLE", "Build " + text(p.feedBuildId) + " is not available")
     const {feed, store} = feedOf(s, build.productStoreFeedId)
     const skips = lib.json(build.skipsJson, [])
@@ -768,7 +770,7 @@ function getFeedBuild(p) {
     )
     const complete = build.buildStatusEnumId === "PsfbComplete"
     const check = complete ? servable(build) : {ok: false, withdrawn: []}
-    const isActive = feed.activeBuildId === build.feedBuildId
+    const isActive = feed.activeBuildId === build.productStoreFeedBuildId
     const out = {
         build: Object.assign(buildSummary(build), {
             productStoreFeedId: feed.productStoreFeedId,
@@ -809,7 +811,7 @@ function publishStoreFeed(p) {
     if (previous) return previous
     if (p.expectedRevision == null || String(p.expectedRevision) !== String(revisionOf(feed)))
         refuse("STALE_REVISION", "The feed changed since it was shown (revision " + revisionOf(feed) + "); review it again")
-    const build = one(BUILD, {feedBuildId: text(p.feedBuildId)})
+    const build = one(BUILD, {productStoreFeedBuildId: text(p.feedBuildId)})
     const result = activate(feed, build)
     lib.complete(op, FEED, feed.productStoreFeedId, result)
     return result
@@ -883,7 +885,7 @@ function getShopFeed(p) {
             row.activeBuildId
     )
     if (!feed || formats[feed.formatEnumId]?.extension !== extension) notAvailable()
-    const build = one(BUILD, {feedBuildId: feed.activeBuildId})
+    const build = one(BUILD, {productStoreFeedBuildId: feed.activeBuildId})
     if (!build || build.buildStatusEnumId !== "PsfbComplete" || build.formatEnumId !== feed.formatEnumId) notAvailable()
     if (!servable(build).ok) notAvailable()
     return {
@@ -1006,7 +1008,7 @@ function getChannelHealth(p) {
             .condition("startedDate", ">=", new Date(from))
             .condition("startedDate", "<", new Date(thru))
             .count()
-        const active = feed.activeBuildId ? one(BUILD, {feedBuildId: feed.activeBuildId}) : null
+        const active = feed.activeBuildId ? one(BUILD, {productStoreFeedBuildId: feed.activeBuildId}) : null
         const blocked = active ? !servable(active).ok : false
         return {
             productStoreFeedId: feed.productStoreFeedId,

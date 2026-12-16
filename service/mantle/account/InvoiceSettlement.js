@@ -107,8 +107,8 @@ function approve(p) {
 // transaction of its own that is always rolled back. An invoice this transaction made or changed cannot be read there, so it
 // is approved first; this transaction may hold the payment, whose writes keep a key lock of its invoice, so what an approval
 // locks of an invoice is for no key update. Any other lock this transaction holds (an earlier bill it paid keeps its
-// organization's) would hold the trial forever, so it waits a few seconds and is refused: captures of bills go one to a
-// transaction.
+// organization's) would hold the trial forever, so it waits a few seconds and is refused (BILL_BUSY; a capture answers it
+// without an error, busyOrChargeable, so its transaction keeps the earlier charge).
 const LOCK_WAIT = "2s"
 function refusal(book, invoiceId) {
     const version = () => {
@@ -251,6 +251,18 @@ function incoming({invoiceId, organizationPartyId, direction}) {
     if (ar.statusId !== "InvoiceInProcess" || doing(ISSUE, invoiceId)) return false
     return sideOf(sides, {organizationPartyId, direction}) !== ar || !worksFor(ar.organizationPartyId)
 }
+// requireChargeable for one capture of several in a transaction: a bill whose approval waits on a lock this transaction holds
+// (BILL_BUSY: a bill it captured before) answers that refusal's text in place of throwing it, so the transaction goes on with
+// the record of every earlier charge, and this payment's gateway is not asked. Any other refusal throws.
+function busyOrChargeable(p) {
+    try {
+        requireChargeable(p)
+        return null
+    } catch (error) {
+        if (error?.reason === "BILL_BUSY" || /^BILL_BUSY:/.test(String(error?.message))) return String(error.message)
+        throw error
+    }
+}
 // An action that asks gateways for several payments of one invoice, which it checks once, before the action locks it.
 function checked(p, action) {
     requireChargeable(p)
@@ -275,4 +287,4 @@ function check(invoiceId) {
     paid(invoiceId, totals.unpaidTotal)
 }
 ;({seller, issue, issuing, returning, status, payable, finalizes, approve, delivering, waits, leaves, recording, taken, charged, requireSide,
-    requireCash, requireApplicable, requireChargeable, incoming, checked, paid, reopened, check})
+    requireCash, requireApplicable, requireChargeable, busyOrChargeable, incoming, checked, paid, reopened, check})

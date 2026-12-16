@@ -58,10 +58,10 @@ spec({
         ])
             lib.role(SITE, target, partyId, roleEnumId, more)
         lib.make("mantle.forum.ForumSanction", {
-            sanctionId: "SMR_SANCTION",
+            forumSanctionId: "SMR_SANCTION",
             siteId: SITE,
             partyId: "SMR_SUSPENDED",
-            kind: "suspend",
+            sanctionTypeEnumId: "FstSuspend",
             fromDate: ec.user.timestampMillis(ec.user.nowTimestamp) - 1000,
             revision: 1
         })
@@ -208,9 +208,9 @@ feature(
             }
             const lead = allows("SMR_DEV", ids.code, "DELETE")
             // hidden: Smithy's rule refuses the project member too, whom the project roles alone would let in
-            lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.code}, {hiddenAt: ec.user.nowTimestamp})
+            lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.code}, {hiddenDate: ec.user.nowTimestamp})
             const hidden = allows("SMR_PLAIN", ids.code, "VIEW")
-            lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.code}, {hiddenAt: null})
+            lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.code}, {hiddenDate: null})
             return {
                 before,
                 member,

@@ -849,8 +849,8 @@ function getJobClass(p) {
                 minimumLevelText: row.minimumLevel == null ? "Any" : row.minimumLevel + " " + (levels[row.minimumLevel] || ""),
                 qualificationTypeEnumId: row.qualificationTypeEnumId || null,
                 qualificationTypeName: row.qualificationTypeEnumId ? names[row.qualificationTypeEnumId] || "" : "",
-                requiredFlag: row.requiredFlag === "N" ? "N" : "Y",
-                requiredText: row.requiredFlag === "N" ? "Desired" : "Required",
+                isRequired: row.isRequired === "N" ? "N" : "Y",
+                requiredText: row.isRequired === "N" ? "Desired" : "Required",
                 fromDateText: dateText(row.fromDate),
                 revision: String(stampOf(row))
             }))
@@ -949,7 +949,7 @@ function storeJobClass(p) {
 // effect and starts a new one from now (or the date given), unless the period has not started yet, which is changed in place; a
 // skill required again starts a new period, never before the last one ended. P18: a requirement's least level (a SkillLevel
 // value's number, minimumLevel), the qualification type a verified, valid qualification of which proves it, required or desired
-// (requiredFlag) and the date it is required from. Refused: a caller without PEOPLE_HR_VIEW and PEOPLE_HR_EDIT
+// (isRequired) and the date it is required from. Refused: a caller without PEOPLE_HR_VIEW and PEOPLE_HR_EDIT
 // (PERMISSION_DENIED); a missing class (RECORD_UNAVAILABLE) or an ended one (CLASS_ENDED); no skill (SKILL_REQUIRED) or one that
 // is not a skill type (SKILL_INVALID); a skill required already (ALREADY_REQUIRED) or ended (VALUE_ENDED, P5's lookups; an ended
 // one is still removed) or, to change or remove, not required (RECORD_UNAVAILABLE); a level that is not a skill level
@@ -1014,7 +1014,7 @@ function storeJobRequirement(p) {
                     thruDate: existing.thruDate ?? null,
                     minimumLevel: existing.minimumLevel ?? null,
                     qualificationTypeEnumId: existing.qualificationTypeEnumId || null,
-                    requiredFlag: existing.requiredFlag || "Y"
+                    isRequired: existing.isRequired || "Y"
                 },
                 terms
             )
@@ -1051,7 +1051,7 @@ function requirementTerms(p, existing) {
         }
         terms.qualificationTypeEnumId = typeId || null
     }
-    if (given(p.requiredFlag) || !existing) terms.requiredFlag = flag(p.requiredFlag) === "N" ? "N" : "Y"
+    if (given(p.isRequired) || !existing) terms.isRequired = flag(p.isRequired) === "N" ? "N" : "Y"
     if (given(p.fromDate) && text(p.fromDate)) terms.fromDate = new Date(effective(p.fromDate))
     return terms
 }

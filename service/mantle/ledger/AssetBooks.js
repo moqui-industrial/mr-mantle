@@ -213,14 +213,14 @@ function preview(p) {
         previewId = "reval-" + ec.user.randomString(24),
         now = ec.user.nowTimestamp
     call("create#" + P, {
-        previewId,
+        assetRevaluationPreviewId: previewId,
         organizationPartyId: out.request.organizationPartyId,
         productId: out.request.productId,
         facilityId: out.request.facilityId,
         productStandardCostId: p.productStandardCostId,
         userId: ec.user.userId,
         createdDate: now,
-        expiresDate: new Date(ms(now) + 1800000).toISOString(),
+        expireDate: new Date(ms(now) + 1800000).toISOString(),
         requestJson: JSON.stringify(out.request),
         inputFingerprint: out.inputFingerprint,
         complete: out.complete ? "Y" : "N"
@@ -228,30 +228,30 @@ function preview(p) {
     return Object.assign(out, {previewId})
 }
 function getPreview(p) {
-    const c = one(P, {previewId: p.previewId})
+    const c = one(P, {assetRevaluationPreviewId: p.previewId})
     if (!c) throw new Error("Revaluation preview is not available")
     scope(c)
     if (c.userId !== ec.user.userId) throw new Error("Review your own revaluation")
     const out = calculate(JSON.parse(c.requestJson)),
-        stale = out.inputFingerprint !== c.inputFingerprint || ms(c.expiresDate) < ms(ec.user.nowTimestamp)
+        stale = out.inputFingerprint !== c.inputFingerprint || ms(c.expireDate) < ms(ec.user.nowTimestamp)
     return Object.assign(out, {
-        previewId: c.previewId,
+        previewId: c.assetRevaluationPreviewId,
         inputFingerprint: c.inputFingerprint,
         stale,
         complete: out.complete && !stale
     })
 }
 function post(p) {
-    // at most 40 characters, the operationKey column's and the posting receipt's limit (plans/Data-Model-Review.md, fault B6)
+    // at most 40 characters, the operationKey column's and the posting receipt's limit (plans/archive/Data-Model-Review.md, fault B6)
     if (!p.previewId || !p.operationKey || String(p.operationKey).length > 40)
         throw new Error("A reviewed preview and an operation key of at most 40 characters are required")
-    let c = one(P, {previewId: p.previewId})
+    let c = one(P, {assetRevaluationPreviewId: p.previewId})
     if (!c) throw new Error("Revaluation preview is not available")
     scope(c)
     if (c.userId !== ec.user.userId) throw new Error("Review your own revaluation")
     // Organization serializes operation-key lookup with the sources, result facts and ledger commit.
     find("mantle.party.Party", {partyId: c.organizationPartyId}).forNoKeyUpdate(true).one()
-    c = find(P, {previewId: p.previewId}).forUpdate(true).one()
+    c = find(P, {assetRevaluationPreviewId: p.previewId}).forUpdate(true).one()
     const reviewedRequest = JSON.parse(c.requestJson)
     for (const field of ["productStandardCostId", "organizationPartyId", "productId", "facilityId"])
         if (p[field] && p[field] !== reviewedRequest[field]) throw new Error("Revaluation scope changed; preview again")
@@ -279,7 +279,7 @@ function post(p) {
     return operations.confirmPosting(
         {
             operationType: "inventory-revaluation", operationKey: p.operationKey,
-            organizationPartyId: c.organizationPartyId, requestHash, fingerprint: p.inputFingerprint
+            organizationPartyId: c.organizationPartyId, requestHash, fingerprint: p.inputFingerprint, previewId: p.previewId
         },
         c,
         () => {
@@ -367,7 +367,7 @@ function postReviewed(p, c, args, requestHash, out) {
         )
         eventIds.push(event.assetBookEventId)
     }
-    call("update#" + P, {previewId: c.previewId, postedAcctgTransId: acctgTransId})
+    call("update#" + P, {assetRevaluationPreviewId: c.assetRevaluationPreviewId, postedAcctgTransId: acctgTransId})
     call("update#" + O, {
         operationKey: p.operationKey,
         status: "posted",
@@ -407,7 +407,7 @@ function context(p) {
         }))
     })
     if (p.previewId) {
-        const c = one(P, {previewId: p.previewId})
+        const c = one(P, {assetRevaluationPreviewId: p.previewId})
         if (!c || c.productStandardCostId !== h.productStandardCostId)
             throw new Error("Revaluation preview does not match this estimate")
         if (c.postedAcctgTransId) {
@@ -420,7 +420,7 @@ function context(p) {
             out.posted = true
             out.complete = true
             out.stale = false
-            out.previewId = c.previewId
+            out.previewId = c.assetRevaluationPreviewId
             out.ledgerRows = rows("mantle.ledger.transaction.AcctgTransEntry", {acctgTransId: c.postedAcctgTransId}).map(map)
         } else Object.assign(out, getPreview(p))
         out.changeReason = out.request.changeReason

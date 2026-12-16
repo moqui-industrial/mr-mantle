@@ -159,7 +159,7 @@ function passCut(r) {
         qualityInspectionId: created.qualityInspectionId,
         inspectionTemplateItemId: itemOf(state.cutTemplate, "Edge").inspectionTemplateItemId,
         sampleNumber: 1,
-        passIndicator: "Y"
+        passed: "Y"
     })
     run("pqg_inspector", Q + "submit#Inspection", {qualityInspectionId: created.qualityInspectionId, quantityAccepted: 1})
     const verified = run("pqg_verifier", Q + "verify#Inspection", {qualityInspectionId: created.qualityInspectionId})
@@ -572,7 +572,7 @@ feature("an in-process failure blocks the dependent operation's start, the resum
             qualityInspectionId: id,
             inspectionTemplateItemId: itemOf(state.cutTemplate, "Edge").inspectionTemplateItemId,
             sampleNumber: 1,
-            passIndicator: "N"
+            passed: "N"
         })
         run("pqg_inspector", Q + "submit#Inspection", {
             qualityInspectionId: id,

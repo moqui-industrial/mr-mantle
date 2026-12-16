@@ -345,6 +345,7 @@ along with this software (see the LICENSE.md file). If not, see
         </master>
     </entity>
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group C): nothing writes a row; ContactMech and PaymentMethod keep paymentFraudEvidenceId as text. Keep the Java table in the source snapshot.
     <entity entity-name="PaymentFraudEvidence" package="mantle.account.payment" cache="never">
         <description>
             Evidence of payment fraud with references to the Payment and possibly OrderHeader that represents the fraud.
@@ -367,6 +368,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="moqui.server.Visit"/>
     </entity>
+    -->
 
     <entity entity-name="PaymentApplication" package="mantle.account.payment" short-alias="paymentApplications" cache="never">
         <description>
@@ -403,8 +405,6 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="invoiceId"/></relationship>
         <relationship type="one-nofk" related="mantle.account.invoice.InvoiceItem" short-alias="invoiceItem">
             <key-map field-name="invoiceId"/><key-map field-name="invoiceItemSeqId"/></relationship>
-        <relationship type="one" related="mantle.account.billing.BillingAccount" short-alias="billingAccount">
-            <key-map field-name="billingAccountId"/></relationship>
         <relationship type="one" title="To" related="mantle.account.payment.Payment" short-alias="toPayment">
             <key-map field-name="toPaymentId"/></relationship>
         <relationship type="one" title="To" related="mantle.account.invoice.Invoice" short-alias="toInvoice">
@@ -422,6 +422,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PAY_APP_SELLER"><index-field name="sellerOrganizationPartyId"/><index-field name="sellerOrderId"/></index>
     </entity>
 
+    <!-- Retired under Data-Model-Review R2 (Unwritten-Legacy group B): named nowhere but here. Keep the Java table in the source snapshot.
     <entity entity-name="PaymentBudgetAllocation" package="mantle.account.payment" cache="never">
         <field name="paymentId" type="id" is-pk="true"/>
         <field name="budgetId" type="id" is-pk="true"/>
@@ -431,6 +432,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="budgetId"/><key-map field-name="budgetItemSeqId"/></relationship>
         <relationship type="one" related="mantle.account.payment.Payment"/>
     </entity>
+    -->
 
     <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
@@ -503,7 +505,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <!-- A payment run's approval on the one approval model (plans/Data-Model-Review.md M5; plans/data-model-review/People.md 3.5):
+    <!-- A payment run's approval on the one approval model (plans/archive/Data-Model-Review.md M5; plans/archive/data-model-review/People.md 3.5):
         kind AakPaymentRun of a PaymentRun, its hook mantle.account.InvoiceApprovalServices.answer#ApprovalKind (the revision
         is the version of its selection), asked and decided through the engine (its organization's rules, else one holder of
         PAYMENT_RUN_APPROVE who works for the organization, or does accounting in every organization) by one who did not make
@@ -544,7 +546,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="unpaidAmount" type="currency-amount"/>
         <field name="discountAmount" type="currency-amount"/>
         <field name="paymentAmount" type="currency-amount"/>
-        <field name="selectedIndicator" type="text-indicator" enable-audit-log="true"/>
+        <field name="isSelected" type="text-indicator" enable-audit-log="true"/>
         <field name="excludeReasonEnumId" type="id" enable-audit-log="true"/>
         <field name="excludeComment" type="text-medium"/>
         <field name="paymentId" type="id"/>
@@ -597,7 +599,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="paymentId" type="id" is-pk="true"/>
         <field name="invoiceId" type="id"/>
         <field name="siteId" type="id"/>
-        <field name="capabilityId" type="id"/>
+        <field name="externalAccessCapabilityId" type="id"/>
         <field name="contactPartyId" type="id"/>
         <field name="returnKeyDigest" type="text-medium"/>
         <field name="createdDate" type="date-time"/>
@@ -609,8 +611,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="purposeEnumId" type="id"><description>PaymentAttemptPurpose: PapInvoice (Billing, also when empty),
             PapShopCheckout, PapShopRenewal, PapEventRegistration.</description></field>
         <field name="orderId" type="id"/>
-        <field name="checkoutId" type="id"/>
-        <field name="occurrenceId" type="id"/>
+        <field name="storeCheckoutId" type="id"/>
+        <field name="storeRenewalOccurrenceId" type="id"/>
         <field name="productStoreId" type="id"/>
         <field name="snapshotHash" type="text-medium"><description>The hash of what the attempt charges (the caller's
             frozen snapshot).</description></field>
@@ -631,7 +633,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PORTAL_PAY_OPEN"><index-field name="settledDate"/><index-field name="createdDate"/></index>
         <index name="PORTAL_PAY_PURPOSE"><index-field name="purposeEnumId"/><index-field name="settledDate"/>
             <index-field name="nextCheckDate"/></index>
-        <index name="PORTAL_PAY_CHECKOUT"><index-field name="checkoutId"/></index>
+        <index name="PORTAL_PAY_CHECKOUT"><index-field name="storeCheckoutId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Payment Attempt Purpose" enumTypeId="PaymentAttemptPurpose"/>
             <moqui.basic.Enumeration description="Invoice payment (Billing)" enumId="PapInvoice" enumTypeId="PaymentAttemptPurpose" sequenceNum="1"/>
@@ -654,8 +656,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="totalAmount" type="currency-amount"/>
         <field name="currencyUomId" type="id"/>
         <field name="paymentCount" type="number-integer"/>
-        <field name="operationKey" type="id"/>
-        <field name="requestHash" type="text-long"/>
+        <field name="operationKey" type="text-medium"/>
+        <field name="requestHash" type="text-medium"/>
         <field name="createdByUserId" type="id"/>
         <field name="createdDate" type="date-time"/>
         <relationship type="one" related="mantle.party.Party" short-alias="organization">
@@ -674,7 +676,7 @@ along with this software (see the LICENSE.md file). If not, see
             unapplication, gateway action, refund or internal transfer (previewKindEnumId), or a settlement draft. The
             request is what confirming plans again, the payload what the user reviewed, and the result what confirming
             returned; a retry with the same operation key answers the result.</description>
-        <field name="previewId" type="id" is-pk="true"/>
+        <field name="paymentReviewId" type="id" is-pk="true"/>
         <field name="previewKindEnumId" type="id"/>
         <field name="statusId" type="id"/>
         <field name="organizationPartyId" type="id"/>
@@ -685,8 +687,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="requestJson" type="text-very-long"/>
         <field name="payloadJson" type="text-very-long"/>
         <field name="createdDate" type="date-time"/>
-        <field name="expiresDate" type="date-time"/>
-        <field name="operationKey" type="id"/>
+        <field name="expireDate" type="date-time"/>
+        <field name="operationKey" type="text-medium"/>
         <field name="resultJson" type="text-very-long"/>
         <relationship type="one" title="PaymentReviewKind" related="moqui.basic.Enumeration" short-alias="kind">
             <key-map field-name="previewKindEnumId"/>
@@ -704,7 +706,7 @@ along with this software (see the LICENSE.md file). If not, see
             <index-field name="userId"/>
         </index>
         <!-- unique: one review confirms under a key; two reviews confirmed at once under one key cannot both pass
-            (plans/Data-Model-Review.md, fault T3). A new name, so a database made before has it added. -->
+            (plans/archive/Data-Model-Review.md, fault T3). A new name, so a database made before has it added. -->
         <index name="PAYMENT_REVIEW_OPKEY_UQ" unique="true">
             <index-field name="operationKey"/>
         </index>
@@ -724,7 +726,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="referenceNumber" type="text-short"/>
         <field name="reason" type="text-long"/>
         <field name="createdDate" type="date-time"/>
-        <field name="operationKey" type="id"/>
+        <field name="operationKey" type="text-medium"/>
         <field name="expectedSourceVersion" type="text-long"/>
         <field name="validationPolicyJson" type="text-very-long"/>
         <field name="sourceValidationEventId" type="id"/>

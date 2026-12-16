@@ -135,7 +135,7 @@ function jsonOf(value, fallback) {
 // The organization the Support app of a published site serves, with Customer Service set up for it.
 function served(siteId) {
     const site = siteId && one("mantle.public.PublicSite", {siteId})
-    if (!site || site.state !== "published") unavailable()
+    if (!site || site.statusId !== "PsiPublished") unavailable()
     const mount = apps().mount(siteId, "support")
     if (!mount?.targetId || !cases.isInternal(mount.targetId) || !cases.policyOf(mount.targetId)) unavailable()
     return mount.targetId
@@ -230,11 +230,22 @@ function storeQueueOf(orderId, offered) {
     return queueId ? offered.find(row => row.requestCategoryId === queueId) || null : null
 }
 const settingOf = organizationPartyId => cases.currentRow(SETTING, {organizationPartyId})
+// a setting's queues, in the mount's order, and its spaces (SupportAppQueue, SupportAppWikiSpace rows, D2)
+const APP_QUEUE = "mantle.request.support.SupportAppQueue",
+    APP_SPACE = "mantle.request.support.SupportAppWikiSpace"
+const settingQueueIds = setting =>
+    setting
+        ? Array.from(find(APP_QUEUE, {supportAppSettingId: setting.supportAppSettingId}).orderBy("sequenceNum").list()).map(
+              row => row.requestCategoryId
+          )
+        : []
+const settingSpaceIds = setting =>
+    setting ? rows(APP_SPACE, {supportAppSettingId: setting.supportAppSettingId}).map(row => row.wikiSpaceId) : []
 // The queues the mount offers a signed-in customer: the setting's, else the organization's default queue; each a service queue
 // of the organization, with the case types offered there (the setting's among the queue's own).
 function offeredQueues(organizationPartyId) {
     const setting = settingOf(organizationPartyId)
-    const ids = cases.listOf(setting?.queueIds)
+    const ids = settingQueueIds(setting)
     const queueIds = ids.length ? ids : [cases.policyOf(organizationPartyId)?.defaultCategoryId].filter(Boolean)
     const typeFilter = cases.listOf(setting?.typeEnumIds)
     return queueIds
@@ -423,7 +434,7 @@ function caseView(theCase) {
 // The sources the help reads for an asker: the mount's spaces' customer and public sources, an anonymous reader (or anyone
 // acting for no customer) only the public ones.
 function helpSources(organizationPartyId, customer) {
-    const spaces = cases.listOf(settingOf(organizationPartyId)?.wikiSpaceIds)
+    const spaces = settingSpaceIds(settingOf(organizationPartyId))
     const audiences = customer ? knowledge().customerAudiences : ["RecPublic"]
     return knowledge()
         .currentSources([organizationPartyId])
@@ -848,7 +859,7 @@ function accountVerified(address) {
     if (!ec.user.userId || !typed) return false
     return Array.from(
         ec.entity.find("moqui.security.public.VerifiedAddress").condition("userId", ec.user.userId).disableAuthz().list()
-    ).some(row => !!row.verifiedAt && String(row.emailAddress || "").trim().toLowerCase() === typed)
+    ).some(row => !!row.verifiedDate && String(row.emailAddress || "").trim().toLowerCase() === typed)
 }
 function intakeCase(p, organizationPartyId, key, stage) {
     // the site's organization goes to the token check itself (SEC-PSS-66), and to create#IntakeRequest's
@@ -1150,12 +1161,18 @@ function getCaseFile(p) {
 function saveSetting(p) {
     cases.requirePermission("SUPPORT_POLICY_EDIT")
     const organizationPartyId = cases.requireOrganization(p.organizationPartyId)
-    p = lib.keepUnsent(p, cases.currentRow(SETTING, {organizationPartyId}, p.fromDate || ec.user.nowTimestamp), [
+    const current = cases.currentRow(SETTING, {organizationPartyId}, p.fromDate || ec.user.nowTimestamp)
+    const currentLists = current && {
+        ...lib.map(current),
+        queueIds: settingQueueIds(current).join(","),
+        wikiSpaceIds: settingSpaceIds(current).join(",")
+    }
+    p = lib.keepUnsent(p, currentLists, [
         "queueIds",
         "typeEnumIds",
         "wikiSpaceIds"
     ])
-    const queueIds = cases.listOf(p.queueIds)
+    const queueIds = Array.from(new Set(cases.listOf(p.queueIds)))
     for (const requestCategoryId of queueIds) {
         const queue = cases.queueOf(requestCategoryId)
         if (!queue || queue.organizationPartyId !== organizationPartyId)
@@ -1165,7 +1182,7 @@ function saveSetting(p) {
     for (const enumId of typeEnumIds)
         if (one("moqui.basic.Enumeration", {enumId})?.enumTypeId !== "RequestType")
             lib.denied("TYPE_INVALID", enumId + " is not a request type")
-    const wikiSpaceIds = cases.listOf(p.wikiSpaceIds)
+    const wikiSpaceIds = Array.from(new Set(cases.listOf(p.wikiSpaceIds)))
     for (const wikiSpaceId of wikiSpaceIds)
         if (!one("moqui.resource.wiki.WikiSpace", {wikiSpaceId}))
             lib.denied("SPACE_UNAVAILABLE", "Space " + wikiSpaceId + " does not exist")
@@ -1174,13 +1191,15 @@ function saveSetting(p) {
         "supportAppSettingId",
         {organizationPartyId},
         {
-            queueIds: queueIds.join(",") || null,
             typeEnumIds: typeEnumIds.join(",") || null,
-            wikiSpaceIds: wikiSpaceIds.join(",") || null,
             changeReason: text(p.changeReason)
         },
         p
     )
+    queueIds.forEach((requestCategoryId, index) =>
+        call("create#" + APP_QUEUE, {supportAppSettingId, requestCategoryId, sequenceNum: index + 1})
+    )
+    for (const wikiSpaceId of wikiSpaceIds) call("create#" + APP_SPACE, {supportAppSettingId, wikiSpaceId})
     return {supportAppSettingId}
 }
 function getSetting(p) {
@@ -1188,7 +1207,10 @@ function getSetting(p) {
     const organizationPartyId = cases.requireOrganization(p.organizationPartyId)
     const row = settingOf(organizationPartyId)
     return {
-        setting: row ? lib.map(row) : null,
+        // the lists as the setting's readers take them, comma separated
+        setting: row
+            ? {...lib.map(row), queueIds: settingQueueIds(row).join(",") || null, wikiSpaceIds: settingSpaceIds(row).join(",") || null}
+            : null,
         sites: apps().sitesFor("support", organizationPartyId)
     }
 }

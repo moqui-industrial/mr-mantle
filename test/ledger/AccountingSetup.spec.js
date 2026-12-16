@@ -17,7 +17,7 @@ const noticeRows = key =>
         Object.assign(helper().lib.map(notice), {
             invoiceIds: rows("mantle.account.invoice.DunningNoticeInvoice", {
                 dunningRunId: notice.dunningRunId,
-                noticeSeqId: notice.noticeSeqId
+                dunningNoticeSeqId: notice.dunningNoticeSeqId
             })
                 .map(row => row.invoiceId)
                 .sort()
@@ -414,7 +414,7 @@ feature("aging, dunning and a payment run work on the imported items", {
         payables.detailRows.some(row => row.invoiceId == items["OLD-BILL-1"])
         notices.some(row => row.customerPartyId == customer && String(row.invoiceIds).includes(items["OLD-INV-1"]))
         !notices.some(row => String(row.invoiceIds || "").includes(items["OLD-INV-2"]))
-        runItems.some(row => row.invoiceId == items["OLD-BILL-1"] && row.selectedIndicator == "Y")
+        runItems.some(row => row.invoiceId == items["OLD-BILL-1"] && row.isSelected == "Y")
     }
 })
 

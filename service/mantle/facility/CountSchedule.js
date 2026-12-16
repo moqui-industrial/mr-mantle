@@ -23,6 +23,9 @@ const fields = [
     "blindIndicator",
     "assigneePartyId"
 ]
+// The schedule's row names its blind setting isBlind (Data-Model-Review Q9, as PhysicalInventory's); the services' parameter and
+// answer stay blindIndicator.
+const asParameters = row => Object.assign(lib.map(row), {blindIndicator: row.isBlind ?? null})
 const blank = value => value == null || String(value).trim() === ""
 const text = value => (blank(value) ? null : String(value).trim())
 const whole = value => (blank(value) ? null : Number(String(value)))
@@ -85,7 +88,7 @@ function validate(data, organizationPartyId) {
     return data
 }
 function valuesOf(p, before) {
-    const data = Object.assign({}, before ? lib.pick(lib.map(before), fields) : {})
+    const data = Object.assign({}, before ? lib.pick(asParameters(before), fields) : {})
     for (const field of fields) {
         if (p[field] == null) continue
         data[field] = ["frequencyDays", "annualMonth", "annualDay"].includes(field) ? whole(p[field]) : text(p[field])
@@ -108,7 +111,12 @@ function store(p) {
     const organizationPartyId = guarded.organizationPartyId
     find("mantle.party.Party", {partyId: organizationPartyId}).forNoKeyUpdate(true).one()
     const now = ms(ec.user.nowTimestamp)
-    const auditFields = [...fields, "fromDate", "thruDate", "changeReason"]
+    const auditFields = [
+        ...fields.map(field => (field === "blindIndicator" ? "isBlind" : field)),
+        "fromDate",
+        "thruDate",
+        "changeReason"
+    ]
     ec.context.putAll(Object.fromEntries(auditFields.map(field => [field + "_changeReason", why])))
     if (before) {
         const locked = find(SCHEDULE, {countScheduleId: before.countScheduleId}).forUpdate(true).one()
@@ -128,9 +136,11 @@ function store(p) {
     if (before && at <= ms(before.fromDate)) denied("POLICY_INVALID", "A change starts after the row it replaces")
     const data = validate(valuesOf(p, before), organizationPartyId)
     if (before) call("update#" + SCHEDULE, {countScheduleId: before.countScheduleId, thruDate: iso(at)})
+    const {blindIndicator, ...settings} = data
     const created = call(
         "create#" + SCHEDULE,
-        Object.assign({}, data, {
+        Object.assign(settings, {
+            isBlind: blindIndicator ?? null,
             organizationPartyId,
             fromDate: iso(at),
             thruDate: before?.thruDate && ms(before.thruDate) > at ? before.thruDate : null,
@@ -165,12 +175,12 @@ function view(row, enums, parties) {
         ]
             .filter(Boolean)
             .join(", ") || "Every location"
-    return Object.assign(lib.map(row), {
+    return Object.assign(asParameters(row), {
         dueText,
         scopeText,
         kindText: enumText(kind),
         countModeText: enumText(row.countModeEnumId),
-        blindText: row.blindIndicator === "Y" ? "Blind" : row.blindIndicator === "N" ? "Not blind" : "Policy default",
+        blindText: row.isBlind === "Y" ? "Blind" : row.isBlind === "N" ? "Not blind" : "Policy default",
         assigneeName: row.assigneePartyId ? parties[row.assigneePartyId] || row.assigneePartyId : null,
         fromDateText: dateText(row.fromDate),
         thruDateText: dateText(row.thruDate)

@@ -465,7 +465,7 @@ feature(
                     .map(row => row.partyId + ":" + row.roleTypeId)
                     .sort(),
                 products: list(S + "ProductStoreProduct", {productStoreId: clone}),
-                mounts: list("mantle.public.PublicSiteApp", {app: "shop", targetId: clone}),
+                mounts: list("mantle.public.PublicSiteApp", {appCode: "shop", targetId: clone}),
                 limited: run(
                     users.limited,
                     A + "clone#Store",

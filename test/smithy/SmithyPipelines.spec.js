@@ -172,7 +172,7 @@ feature(
                 statusId: "running"
             })
             lib.make("moqui.resource.GitJobRun", {
-                jobRunId: "SPL_HOLDING_JOB",
+                gitJobRunId: "SPL_HOLDING_JOB",
                 pipelineRunId: "SPL_HOLDING",
                 repositoryId: personalId,
                 jobName: "unit",
@@ -188,7 +188,7 @@ feature(
             // the group's month used up
             const periodKey = lib.run(CI + "get#RunnerUsage", {ownerId: ids.ownerId}).periodKey
             lib.make("moqui.resource.GitRunnerUsage", {
-                jobRunId: "SPL_USAGE",
+                gitJobRunId: "SPL_USAGE",
                 repositoryId: ids.repositoryId,
                 ownerId: ids.ownerId,
                 periodKey,
@@ -197,7 +197,7 @@ feature(
             })
             const usedUp = check("SPL_DEV")
             const quota = siteOp(lib.OPERATOR, "getQuotaUsage", {groupId: ids.groupId})
-            lib.set("moqui.resource.GitRunnerUsage", {jobRunId: "SPL_USAGE"}, {minutesUsed: 0, secondsUsed: 0})
+            lib.set("moqui.resource.GitRunnerUsage", {gitJobRunId: "SPL_USAGE"}, {minutesUsed: 0, secondsUsed: 0})
             return {
                 byMaintainer,
                 wrongTrust,
@@ -375,7 +375,7 @@ feature(
             })
             // its text held for review: the merge request, and so its run, is its author's and its moderators'
             const root = lib.row("mantle.smithy.SmithyMergeRequest", {mergeRequestId: mr.mergeRequestId}).rootCommEventId
-            lib.set("mantle.forum.ForumPostState", {communicationEventId: root}, {visibility: "pending"})
+            lib.set("mantle.forum.ForumPostState", {communicationEventId: root}, {statusId: "FpsPending"})
             return {
                 run,
                 check: box.checkList.find(one => one.context === "ci/check/unit"),
@@ -469,15 +469,15 @@ feature("an artifact of a held merge request's run is its author's to download (
         lib.privileged(() => ec.resource.getLocationReference("dbresource://smithy-spec/spl-artifact.tar.gz").putText(content))
         const sha256 = ec.resource.digestText(content, "sha256")
         lib.make("moqui.resource.GitRunArtifact", {
-            artifactId: "SPL_ARTIFACT",
-            jobRunId: job.jobRunId,
+            gitRunArtifactId: "SPL_ARTIFACT",
+            gitJobRunId: job.gitJobRunId,
             pipelineRunId: run.pipelineRunId,
             repositoryId: ids.repositoryId,
             artifactKind: "artifact",
             name: "dist",
             blobId: sha256,
             sizeBytes: content.length,
-            sha256,
+            contentHash: sha256,
             createdDate: ec.user.nowTimestamp
         })
         const author = op("SPL_DEV", "downloadArtifact", {artifactId: "SPL_ARTIFACT"})
@@ -493,13 +493,13 @@ feature("an artifact of a held merge request's run is its author's to download (
         const stranger = op("SPL_STRANGER", "downloadArtifact", {artifactId: "SPL_ARTIFACT"})
         // a running job's log: more while the chunk limit cut the answer
         for (const chunkSeq of [1, 2])
-            lib.make("moqui.resource.GitRunLogChunk", {jobRunId: job.jobRunId, chunkSeq, stepSeq: 1, byteOffset: (chunkSeq - 1) * 5, chunkText: "line\n"})
-        const cutLog = op("SPL_DEV", "getJobLog", {runNum: run.runNum, jobRunId: job.jobRunId, limit: 1, watch: false})
-        const wholeLog = op("SPL_DEV", "getJobLog", {runNum: run.runNum, jobRunId: job.jobRunId, limit: 5, watch: false})
+            lib.make("moqui.resource.GitRunLogChunk", {gitJobRunId: job.gitJobRunId, chunkSeq, stepSeq: 1, byteOffset: (chunkSeq - 1) * 5, chunkText: "line\n"})
+        const cutLog = op("SPL_DEV", "getJobLog", {runNum: run.runNum, jobRunId: job.gitJobRunId, limit: 1, watch: false})
+        const wholeLog = op("SPL_DEV", "getJobLog", {runNum: run.runNum, jobRunId: job.gitJobRunId, limit: 5, watch: false})
         // pipelines off: a run's uploads and logs are Not Found
         lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {pipelinesEnabled: "N"})
         const off = op("SPL_DEV", "downloadArtifact", {artifactId: "SPL_ARTIFACT"})
-        const offLog = op("SPL_DEV", "getJobLog", {runNum: run.runNum, jobRunId: job.jobRunId})
+        const offLog = op("SPL_DEV", "getJobLog", {runNum: run.runNum, jobRunId: job.gitJobRunId})
         lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {pipelinesEnabled: "Y"})
         return {author, download, stranger, off: off.kind, offLog: offLog.kind, size: content.length, cutLog, wholeLog}
     },
@@ -527,9 +527,9 @@ feature("the outbound check holds what a hidden repository sends out", {
         const ask = () =>
             lib.run("mantle.smithy.SmithyGitServices.check#Outbound", {repositoryId: ids.repositoryId, kind: "webhook", event: "push"})
         const shown = ask()
-        lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {hiddenAt: ec.user.nowTimestamp})
+        lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {hiddenDate: ec.user.nowTimestamp})
         const hidden = ask()
-        lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {hiddenAt: null})
+        lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {hiddenDate: null})
         return {shown, hidden}
     },
     then({shown, hidden}) {

@@ -192,7 +192,7 @@ function priorityOf(value) {
     if (!Number.isInteger(priority) || priority < 1 || priority > 9) denied("VALUE_INVALID", "Priority is 1 (most urgent) to 9")
     return priority
 }
-// The request itself (report and mail share it): RqtMaintenance, submitted, the organization as OrgInternal, the target.
+// The request itself (report and mail share it): RqtMaintenance, submitted, the organization as its organizationPartyId (no OrgInternal party row), the target.
 function makeRequest(fields) {
     const requestId = call("mantle.request.RequestServices.create#Request", {
         organizationPartyId: fields.organizationPartyId,

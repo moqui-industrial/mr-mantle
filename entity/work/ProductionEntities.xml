@@ -24,7 +24,7 @@ along with this software (see the LICENSE.md file). If not, see
         alternative, at a factor) or an amendment (PchtAmendment: the run's remaining lines and operations remapped to its
         method as of methodDate). It records the run's revision and the preview it was asked at, who asked and, once applied,
         the revision it made and the plan it applied. Its reviews are its approval on the one approval model
-        (plans/Data-Model-Review.md M5: kind WakSubstitution, one step by a supervisor; WakAmendment, a method approver and
+        (plans/archive/Data-Model-Review.md M5: kind WakSubstitution, one step by a supervisor; WakAmendment, a method approver and
         then a supervisor; ProductionApprovals.js), whose decisions name who approved or refused it. Its status: requested,
         applied or refused (refusalReason the refusal's reason); a correction is a new request. -->
     <entity entity-name="ProductionChange" package="mantle.work.production" cache="never">
@@ -263,7 +263,7 @@ along with this software (see the LICENSE.md file). If not, see
             and marks the row it corrects PdtCorrected with supersededByDowntimeId, so the original interval and actor stay
             readable. A stop longer than its reason's approval threshold (minutes, kept from the reason row at its start)
             needs a supervisor's approval once it has ended (approvalRequired): an Approval of kind WakDowntime on the stop
-            (plans/Data-Model-Review.md M5), asked for its reporter, who does not decide it unless the production policy allows
+            (plans/archive/Data-Model-Review.md M5), asked for its reporter, who does not decide it unless the production policy allows
             self-approval. revision counts the changes of a row (close, correction) for expectedRevision.</description>
         <field name="productionDowntimeId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
@@ -336,7 +336,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="uomConversionId" type="id"/>
         <field name="scrapFactor" type="number-decimal" enable-audit-log="true"/>
         <field name="substitutionRuleEnumId" type="id"/>
-        <field name="bomItemId" type="id" enable-audit-log="true"/>
+        <field name="productBomItemId" type="id" enable-audit-log="true"/>
         <field name="productBomId" type="id"/>
         <field name="bomPath" type="text-medium"/>
         <field name="routingOperationWorkEffortId" type="id" enable-audit-log="true"/>
@@ -408,7 +408,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="allowSelfApproval" type="text-indicator" enable-audit-log="true"><description>Y: a supervisor may
             approve what they reported or asked for themselves (a loss over its threshold, an overproduction request, a
             downtime, a schedule override, a substitution or an amendment); N with no row, when another supervisor
-            approves it (plans/Data-Model-Review.md, fault S3). Production's kinds of approval answer it as their
+            approves it (plans/archive/Data-Model-Review.md, fault S3). Production's kinds of approval answer it as their
             self-approval where no rule says otherwise (ProductionApprovals.js), and a decision it admits is
             self-approved</description></field>
         <!-- time and cost -->
@@ -499,7 +499,7 @@ along with this software (see the LICENSE.md file). If not, see
                     enumTypeId="ProductionLeadTimeBasis"/>
             <moqui.basic.Enumeration enumId="PltRouting" description="Derived from the routing standards" sequenceNum="2"
                     enumTypeId="ProductionLeadTimeBasis"/>
-            <!-- production's approvals on the one approval model (mantle.approval, plans/Data-Model-Review.md M5, R35, R40):
+            <!-- production's approvals on the one approval model (mantle.approval, plans/archive/Data-Model-Review.md M5, R35, R40):
                 the hook is ProductionApprovals.js (answer#ApprovalKind); with no rule one holder of the kind's permission
                 decides, another than who asked unless allowSelfApproval above is Y (S3) -->
             <moqui.basic.Enumeration enumId="WakProductionLoss" description="Production loss" sequenceNum="41" enumTypeId="ApprovalKind"/>
@@ -674,7 +674,7 @@ along with this software (see the LICENSE.md file). If not, see
         (PltRework: units sent to rework, reworkWorkEffortId). The reason is an active production reason of the run's owner,
         its name and category kept as recorded. A loss above its reason's approval threshold waits for a supervisor
         (PlsPending) and has no effect until approved (PlsApproved; PlsRefused): its approval is the one model's (an Approval
-        of kind WakProductionLoss on the loss, plans/Data-Model-Review.md M5), which holds who asked, who decided, when and
+        of kind WakProductionLoss on the loss, plans/archive/Data-Model-Review.md M5), which holds who asked, who decided, when and
         why. Free stock outside a run is scrapped in Warehouse (scrap#Asset). -->
     <entity entity-name="ProductionLoss" package="mantle.work.production" cache="never">
         <field name="productionLossId" type="id" is-pk="true"/>
@@ -722,9 +722,9 @@ along with this software (see the LICENSE.md file). If not, see
             (overrideApplied Y, its reason kept); a scheduler without that authority requests it (SchRequested), and a supervisor
             applies or refuses the request. The work center's capacity is never changed by an override. The row keeps where the
             operation was and where it went, the conflicts found when it was applied or asked for, and who made it; a request's
-            approval is the one model's (kind WakScheduleChange on the change, plans/Data-Model-Review.md M5): who asked, who
+            approval is the one model's (kind WakScheduleChange on the change, plans/archive/Data-Model-Review.md M5): who asked, who
             decided, when and why, the requester never deciding it unless the production policy allows self-approval.</description>
-        <field name="scheduleChangeId" type="id" is-pk="true"/>
+        <field name="productionScheduleChangeId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="workEffortId" type="id"><description>The operation</description></field>
         <field name="runWorkEffortId" type="id"/>

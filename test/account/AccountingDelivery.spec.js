@@ -117,7 +117,7 @@ feature("send#Invoice finalizes, freezes its PDF and queues each valid address p
         emails.length == 1
         emails[0].emailMessageId ==
             helper().lib.one("mantle.party.MessageDeliveryAttempt", {
-                deliveryId: first.recipientResults.find(row => row.status != "failed").deliveryId,
+                messageDeliveryId: first.recipientResults.find(row => row.status != "failed").deliveryId,
                 attemptSeqId: "001"
             }).emailMessageId
     }
@@ -235,7 +235,7 @@ feature("an address the mail server does not take stays queued and a retry keeps
         const replay = native("send#Invoice", parameters)
         drained()
         capture.enable()
-        const delivery = helper().lib.one("mantle.party.MessageDelivery", {deliveryId: queued.recipientResults[0].deliveryId})
+        const delivery = helper().lib.one("mantle.party.MessageDelivery", {messageDeliveryId: queued.recipientResults[0].deliveryId})
         return {queued, replay, delivery}
     },
     then({queued, replay, delivery}) {

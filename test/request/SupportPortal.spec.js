@@ -89,7 +89,7 @@ function account(partyId, verifiedEmail) {
         svc("create#moqui.security.public.VerifiedAddress", {
             userId: partyId,
             emailAddress: verifiedEmail,
-            verifiedAt: ec.user.nowTimestamp
+            verifiedDate: ec.user.nowTimestamp
         })
     return partyId
 }
@@ -180,7 +180,7 @@ function changeCode(link, orderId) {
         delivery,
         built,
         code: /: ([0-9]{8})/.exec(String(built.bodyText || ""))?.[1] || null,
-        capability: () => one("mantle.party.ExternalAccessCapability", {capabilityId})
+        capability: () => one("mantle.party.ExternalAccessCapability", {externalAccessCapabilityId: capabilityId})
     }
 }
 
@@ -242,8 +242,8 @@ spec({
         svc("create#mantle.public.PublicSite", {
             siteId,
             name: "Support portal spec",
-            state: "published",
-            registrationMode: "invitation",
+            statusId: "PsiPublished",
+            registrationModeEnumId: "PrmInvitation",
             locale: "en",
             timeZone: "UTC",
             policyRevision: 1,
@@ -253,7 +253,7 @@ spec({
         svc("create#mantle.public.PublicSiteApp", {
             siteId,
             appMountId: "support",
-            app: "support",
+            appCode: "support",
             pathPrefix: "/support",
             enabled: "Y",
             targetId: org
@@ -1028,7 +1028,7 @@ feature("an order link's cancel, return and case need the code emailed to the or
         // a code past its 15 minutes
         const late = changeCode(link, orderId)
         svc("update#mantle.party.ExternalAccessCapability", {
-            capabilityId: late.capability().capabilityId,
+            externalAccessCapabilityId: late.capability().externalAccessCapabilityId,
             thruDate: new Date(Date.now() - 1000)
         })
         const expired = cancel(late.code)
@@ -1116,11 +1116,31 @@ feature("a new Support app setting keeps the lists not given and clears one give
                     Object.assign({organizationPartyId: org}, parameters)
                 ).supportAppSettingId
             })
-        return {typed: save({typeEnumIds: "RqtSupport"}), cleared: save({queueIds: ""}), back: save({queueIds: state.queue})}
+        // the queues, in order, and the spaces are SupportAppQueue and SupportAppWikiSpace rows of the setting (D2)
+        const listsOf = row => ({
+            ...row.getMap(),
+            queueIds: Array.from(
+                find("mantle.request.support.SupportAppQueue", {supportAppSettingId: row.supportAppSettingId})
+                    .orderBy("sequenceNum")
+                    .list()
+            ).map(queue => queue.requestCategoryId),
+            wikiSpaceIds: rows("mantle.request.support.SupportAppWikiSpace", {supportAppSettingId: row.supportAppSettingId}).map(
+                space => space.wikiSpaceId
+            )
+        })
+        const typed = listsOf(save({typeEnumIds: "RqtSupport", wikiSpaceIds: "SPPHELP"}))
+        const cleared = listsOf(save({queueIds: ""}))
+        const both = listsOf(save({queueIds: [state.hidden, state.queue]}))
+        const read = run(state.admin, S + "get#SupportAppSetting", {organizationPartyId: org}).setting
+        const back = listsOf(save({queueIds: state.queue, wikiSpaceIds: ""}))
+        return {typed, cleared, both, read, back}
     },
-    then({typed, cleared, back}) {
-        typed.queueIds == state.queue && typed.typeEnumIds == "RqtSupport"
-        cleared.queueIds == null && cleared.typeEnumIds == "RqtSupport"
-        back.queueIds == state.queue
+    then({typed, cleared, both, read, back}) {
+        typed.queueIds == [state.queue] && typed.typeEnumIds == "RqtSupport" && typed.wikiSpaceIds == ["SPPHELP"]
+        cleared.queueIds == [] && cleared.typeEnumIds == "RqtSupport" && cleared.wikiSpaceIds == ["SPPHELP"]
+        both.queueIds == [state.hidden, state.queue]
+        // the setting's readers take the lists as before, comma separated
+        read.queueIds == state.hidden + "," + state.queue && read.wikiSpaceIds == "SPPHELP"
+        back.queueIds == [state.queue] && back.wikiSpaceIds == []
     }
 })

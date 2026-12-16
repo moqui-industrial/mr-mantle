@@ -19,11 +19,11 @@ const stamp = value => (lib.ms(value) == null ? null : new Date(lib.ms(value)).t
 // Each event: the record it reads, and the marker it makes of it (null when the record is not in the event's state).
 const events = {
     PriceListPublished(recordId) {
-        const list = one("mantle.product.ProductPriceList", {priceListId: recordId})
+        const list = one("mantle.product.ProductPriceList", {productPriceListId: recordId})
         if (!list || list.state !== "published" || !list.organizationPartyId) return null
         return {
             organizationPartyId: list.organizationPartyId,
-            text: "Price list published: " + (list.listName || list.priceListId),
+            text: "Price list published: " + (list.listName || list.productPriceListId),
             time: stamp(list.lastUpdatedStamp),
             recordType: "mantle.product.ProductPriceList"
         }
@@ -78,7 +78,7 @@ const events = {
         }
     },
     PeriodClosed(recordId) {
-        const run = one("mantle.ledger.transaction.AccountingCloseRun", {closeRunId: recordId})
+        const run = one("mantle.ledger.transaction.AccountingCloseRun", {accountingCloseRunId: recordId})
         if (!run || run.statusId !== "CrnClosed" || !run.organizationPartyId) return null
         const period = one("mantle.party.time.TimePeriod", {timePeriodId: run.timePeriodId})
         return {

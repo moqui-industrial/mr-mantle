@@ -30,18 +30,18 @@ kit => {
     // ===== the forum of a group and of a repository (§12.5) =====
     /* A category's visibility for a scope's effective visibility (its order): a private scope's readers are those with
        a role in it, whom the forum asks Smithy for. */
-    const CATEGORY_VISIBILITY = ["", "public", "members", "category"]
-    const categoryRank = visibility => (visibility === "public" ? 1 : visibility === "members" ? 2 : 3)
+    const CATEGORY_VISIBILITY = ["", "FcvPublic", "FcvMembers", "FcvCategory"]
+    const categoryRank = visibilityEnumId => (visibilityEnumId === "FcvPublic" ? 1 : visibilityEnumId === "FcvMembers" ? 2 : 3)
     const published = contactListId =>
-        !!contactListId && one(F + "ForumCategory", {contactListId})?.publicationState === "published"
+        !!contactListId && one(F + "ForumCategory", {contactListId})?.statusId === "FcsPublished"
     /* Publishes a scope's category as its forum, or takes it back: its name the scope's, its visibility the scope's (a
        linked category keeps its own where that is narrower), and posting open to the members who read it. */
     function publish(siteId, contactListId, name, visibility, enabled, linked) {
         const category = one(F + "ForumCategory", {contactListId}, true)
         if (!category || category.siteId !== siteId) missing()
         update(category, {
-            publicationState: enabled ? "published" : "disabled",
-            visibility: CATEGORY_VISIBILITY[linked ? Math.max(visibility, categoryRank(category.visibility)) : visibility],
+            statusId: enabled ? "FcsPublished" : "FcsDisabled",
+            visibilityEnumId: CATEGORY_VISIBILITY[linked ? Math.max(visibility, categoryRank(category.visibilityEnumId)) : visibility],
             policyRevision: Number(category.policyRevision || 0) + 1
         })
         const list = one(LIST, {contactListId})
@@ -53,9 +53,9 @@ kit => {
     /* A scope's category is no wider than the scope after its visibility narrows (the same transaction as the change). */
     function narrow(contactListId, visibility) {
         const category = contactListId ? one(F + "ForumCategory", {contactListId}, true) : null
-        if (category && categoryRank(category.visibility) < visibility)
+        if (category && categoryRank(category.visibilityEnumId) < visibility)
             update(category, {
-                visibility: CATEGORY_VISIBILITY[visibility],
+                visibilityEnumId: CATEGORY_VISIBILITY[visibility],
                 policyRevision: Number(category.policyRevision || 0) + 1
             })
     }
@@ -65,10 +65,10 @@ kit => {
     function follow(contactListId, visibility) {
         const category = contactListId ? one(F + "ForumCategory", {contactListId}, true) : null
         if (!category) return
-        const rank = categoryRank(category.visibility)
-        if (rank < visibility || (CATEGORY_VISIBILITY.includes(category.visibility) && rank > visibility)) {
+        const rank = categoryRank(category.visibilityEnumId)
+        if (rank < visibility || (CATEGORY_VISIBILITY.includes(category.visibilityEnumId) && rank > visibility)) {
             update(category, {
-                visibility: CATEGORY_VISIBILITY[visibility],
+                visibilityEnumId: CATEGORY_VISIBILITY[visibility],
                 policyRevision: Number(category.policyRevision || 0) + 1
             })
             forum.scopeChanged(contactListId)
@@ -83,7 +83,7 @@ kit => {
         for (let batch = 0; batch < 40; batch++) {
             const topics = Array.from(
                 find(F + "ForumTopic", {siteId, contactListId: oldContactListId})
-                    .condition("kind", "in", ["record", "category"])
+                    .condition("kindCode", "in", ["record", "category"])
                     .limit(500)
                     .list()
             )
@@ -96,7 +96,7 @@ kit => {
             for (const post of posts) update(post, {contactListId})
             if (posts.length < 500) break
         }
-        for (const timer of rows(F + "ForumTopicTimer", {siteId, contactListId: oldContactListId, state: "pending"}, 2000))
+        for (const timer of rows(F + "ForumTopicTimer", {siteId, contactListId: oldContactListId, statusId: "FttPending"}, 2000))
             update(timer, {contactListId})
         for (const route of rows(F + "ForumMailRoute", {siteId, contactListId: oldContactListId}, 200))
             update(route, {contactListId, revision: revisionOf(route) + 1})
@@ -104,15 +104,15 @@ kit => {
         for (const entity of ["ForumSanction", "ForumRule"])
             for (const row of rows(F + entity, {siteId, contactListId: oldContactListId}, 2000)) update(row, {contactListId})
         for (const item of find(F + "ForumReviewItem", {siteId, contactListId: oldContactListId})
-            .condition("state", "in", ["pending", "claimed"])
+            .condition("statusId", "in", ["FriPending", "FriClaimed"])
             .limit(2000)
             .list())
             update(item, {contactListId})
         for (const child of rows(F + "ForumCategory", {siteId, parentContactListId: oldContactListId}, 2000))
             if (child.contactListId !== contactListId) update(child, {parentContactListId: contactListId})
         const old = one(F + "ForumCategory", {contactListId: oldContactListId}, true)
-        if (old && old.publicationState !== "disabled")
-            update(old, {publicationState: "disabled", policyRevision: Number(old.policyRevision || 0) + 1})
+        if (old && old.statusId !== "FcsDisabled")
+            update(old, {statusId: "FcsDisabled", policyRevision: Number(old.policyRevision || 0) + 1})
         forum.scopeChanged(oldContactListId)
     }
     /* A category of the site that is bound to nothing: the one to link. Linking a category that is not the scope's own
@@ -140,10 +140,10 @@ kit => {
        {contactListId, enabled}. o: enabled (none: as it is), contactListId (a category to link). */
     function applyForum(siteId, r, row, isGroup, o) {
         // the category above: the parent group's, a repository's group's; none for a top-level group and a personal repository
-        const aboveGroupId = isGroup ? row.parentGroupId : row.groupId
+        const aboveGroupId = isGroup ? row.parentGroupId : row.smithyGroupId
         const above = aboveGroupId ? core.ensureGroupCategory(aboveGroupId) : null
         // the scope's own category: a group always has one; a repository gets one when its forum is first turned on
-        const own = isGroup ? core.ensureGroupCategory(row.groupId) : row.contactListId || null
+        const own = isGroup ? core.ensureGroupCategory(row.smithyGroupId) : row.contactListId || null
         let contactListId = own
         let linked = false
         const was = isGroup ? published(own) : row.forumEnabled === "Y" && published(own)
@@ -191,7 +191,7 @@ kit => {
         writer(p.siteId)
         core.requireRole(r, "SmrOwner")
         const row = isGroup
-            ? one(M + "SmithyGroup", {groupId: r.group.groupId}, true)
+            ? one(M + "SmithyGroup", {smithyGroupId: r.group.smithyGroupId}, true)
             : one(M + "SmithyRepository", {repositoryId: r.repo.repositoryId}, true)
         const before = revisionOf(row)
         fresh(before, p.expectedRevision)
@@ -201,7 +201,7 @@ kit => {
             p.siteId,
             contactListId,
             isGroup ? "group" : "repository",
-            isGroup ? row.groupId : row.repositoryId,
+            isGroup ? row.smithyGroupId : row.repositoryId,
             enabled ? "forumOn" : "forumOff",
             isGroup ? row.groupPath : row.repositoryPath,
             before,
@@ -230,13 +230,13 @@ kit => {
         if (r.rank < RANK.SmrOwner || !group.contactListId) return null
         const route = rows(
             F + "ForumMailRoute",
-            {siteId: group.siteId, targetType: "issue", contactListId: group.contactListId},
+            {siteId: group.siteId, targetTypeCode: "issue", contactListId: group.contactListId},
             1
         )[0]
         const repo = route ? one(M + "SmithyRepository", {repositoryId: route.targetId}) : null
         return route
             ? {
-                  routeId: route.routeId,
+                  routeId: route.forumMailRouteId,
                   address: route.address,
                   enabled: route.enabled === "Y",
                   repositoryPath: repo?.repositoryPath || null,
@@ -256,7 +256,7 @@ kit => {
         const held = core.targetRights(p.siteId, p.targetType, p.targetId, a)
         if (!held || !(held.r.canView || (staffToo && held.r.access.staff))) missing()
         const entity = p.targetType === "group" ? "SmithyGroup" : "SmithyRepository"
-        return {a, r: held.r, row: one(M + entity, {[p.targetType + "Id"]: p.targetId}, true)}
+        return {a, r: held.r, row: one(M + entity, {[core.keyField(p.targetType)]: p.targetId}, true)}
     }
     methods.reportSmithyTarget = p => {
         const {row} = target(p)
@@ -280,13 +280,13 @@ kit => {
             one(S + "PublicSite", {siteId: p.siteId}, true)
             // one item waits for a target, whoever reports it; each report is kept
             const item = review(p.siteId, core.scopeAbove(p.targetType, row), p.targetType, p.targetId, 1, "flag")
-            if (!one(F + "ForumReviewReport", {reviewId: item.reviewId, reporterPartyId: partyId}))
+            if (!one(F + "ForumReviewReport", {forumReviewItemId: item.forumReviewItemId, reporterPartyId: partyId}))
                 create(F + "ForumReviewReport", {
-                    reviewId: item.reviewId,
+                    forumReviewItemId: item.forumReviewItemId,
                     reporterPartyId: partyId,
                     reason,
                     evidence: (p.targetType === "group" ? row.groupPath : row.repositoryPath) + (note ? "\n\n" + note : ""),
-                    createdAt: now()
+                    createdDate: now()
                 })
             return {reported: true}
         })
@@ -299,7 +299,7 @@ kit => {
         const hidden = flag(p.hidden)
         const reason = text(p.reason).trim()
         if (!reason || reason.length > 2000) invalid("reason is 1 to 2000 characters")
-        if (hidden === !!row.hiddenAt) return {hidden, revision: revisionOf(row)}
+        if (hidden === !!row.hiddenDate) return {hidden, revision: revisionOf(row)}
         // what the site's staff hid, an Owner does not show again
         if (!hidden && !r.access.staff && core.hiddenByStaff(p.targetType, row))
             denied("The site's staff hid this; ask them to show it again")
@@ -330,7 +330,7 @@ kit => {
             if (r.git.archivedDate) fail("Conflict", "repositoryArchived: This repository is archived")
             // Not Found for a topic the caller may not read; Unprocessable for a record's conversation
             const {t, event, a} = forum.topic(p.rootCommEventId, p.siteId)
-            if (t.kind !== "category") invalid("Only a topic of a forum category becomes an issue")
+            if (t.kindCode !== "category") invalid("Only a topic of a forum category becomes an issue")
             if (!repositoryForum(r).has(event.contactListId))
                 invalid("That topic is not in the forum of this repository or of a group above it")
             const confidentialIssue = flag(p.confidential)
@@ -346,7 +346,7 @@ kit => {
                     !state ||
                     !post ||
                     state.rootCommEventId !== t.rootCommEventId ||
-                    state.visibility !== "approved" ||
+                    state.statusId !== "FpsApproved" ||
                     !forum.postVisible(state, post, a)
                 )
                     invalid("Only visible posts of this topic can be selected")
@@ -378,14 +378,14 @@ kit => {
             })
             // the topic stays, and shows its issue to who may read the issue (getTopicLinks); the issue shows its topic
             create(S + "PublicDiscussionLink", {
-                linkId: id(),
+                publicDiscussionLinkId: id(),
                 siteId: p.siteId,
                 sourceType: "issue",
                 sourceId: filed.workEffortId,
                 rootCommEventId: t.rootCommEventId,
-                gate: "none",
+                gateCode: "none",
                 createdByPartyId: partyId,
-                createdAt: now(),
+                createdDate: now(),
                 revision: 1
             })
             audit(
@@ -407,7 +407,7 @@ kit => {
         const r = core.group(p.groupId, p.siteId)
         const {access} = writer(p.siteId)
         core.requireRole(r, "SmrOwner")
-        const group = one(M + "SmithyGroup", {groupId: r.group.groupId}, true)
+        const group = one(M + "SmithyGroup", {smithyGroupId: r.group.smithyGroupId}, true)
         const repositoryId = given(p.repositoryId) ? text(p.repositoryId) : group.issueRepositoryId
         const repo = repositoryId ? one(M + "SmithyRepository", {repositoryId}) : null
         if (
@@ -418,12 +418,12 @@ kit => {
         )
             invalid("repositoryId names no repository of this group with issues on")
         const address = forum.routeAddress(p.address)
-        const contactListId = core.ensureGroupCategory(group.groupId)
-        const route = rows(F + "ForumMailRoute", {siteId: p.siteId, targetType: "issue", contactListId}, 1)[0] || null
+        const contactListId = core.ensureGroupCategory(group.smithyGroupId)
+        const route = rows(F + "ForumMailRoute", {siteId: p.siteId, targetTypeCode: "issue", contactListId}, 1)[0] || null
         const before = Number(route?.revision || 0)
         fresh(before, given(p.expectedRevision) ? p.expectedRevision : route ? null : 0)
         const taken = one(F + "ForumMailRoute", {address})
-        if (taken && taken.routeId !== route?.routeId) invalid("nameTaken[address]: That address is already routed")
+        if (taken && taken.forumMailRouteId !== route?.forumMailRouteId) invalid("nameTaken[address]: That address is already routed")
         const enable = flag(p.enabled)
         // an Owner names the address; the site's staff turn it on, and on again when what it does changes
         const same = route?.enabled === "Y" && route.address === address && route.targetId === repositoryId
@@ -431,14 +431,14 @@ kit => {
         const fields = {
             address,
             contactListId,
-            targetType: "issue",
+            targetTypeCode: "issue",
             targetId: repositoryId,
             enabled: enable ? "Y" : "N",
             revision: before + 1
         }
-        const routeId = route?.routeId || id()
-        if (route) update(one(F + "ForumMailRoute", {routeId}, true), fields)
-        else create(F + "ForumMailRoute", {routeId, siteId: p.siteId, createdAt: now(), ...fields})
+        const routeId = route?.forumMailRouteId || id()
+        if (route) update(one(F + "ForumMailRoute", {forumMailRouteId: routeId}, true), fields)
+        else create(F + "ForumMailRoute", {forumMailRouteId: routeId, siteId: p.siteId, createdDate: now(), ...fields})
         audit(p.siteId, contactListId, "route", routeId, "store", address + (enable ? "" : " (off)"), before, before + 1)
         return {routeId, revision: before + 1}
     }
@@ -468,8 +468,8 @@ kit => {
     }
     /* file#MailReport (the forum's mail in, for a report address): as the account whose confirmed address sent it. */
     function fileMailReport(p) {
-        const route = one(F + "ForumMailRoute", {routeId: p.routeId})
-        if (!route || route.targetType !== "issue" || route.enabled !== "Y") invalid("This address takes no reports now")
+        const route = one(F + "ForumMailRoute", {forumMailRouteId: p.routeId})
+        if (!route || route.targetTypeCode !== "issue" || route.enabled !== "Y") invalid("This address takes no reports now")
         // as the sender's account, and then as who was signed in again (a request's own user is never signed out)
         return forum.asUser(p.username, () =>
             receipt(
@@ -492,7 +492,7 @@ kit => {
         return receipt(p, "claimHeldReport", () => {
             const lists = forumOps().lists
             const held = lists.heldByToken(p.siteId, p.token, true)
-            if (held.targetType !== "issue") missing()
+            if (held.targetTypeCode !== "issue") missing()
             lists.requireSender(held)
             const filed = fileReport(held.targetId, {title: held.subject, body: held.body})
             lists.settle(held, "claimed", filed.rootCommEventId, "Filed by its sender")

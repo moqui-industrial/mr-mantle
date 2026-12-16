@@ -33,9 +33,9 @@ kit => {
         const ids = []
         let groups = [groupId]
         for (let depth = 0; depth < 5 && groups.length; depth++) {
-            for (const repo of Array.from(find(M + "SmithyRepository").condition("groupId", "in", groups).list()))
+            for (const repo of Array.from(find(M + "SmithyRepository").condition("smithyGroupId", "in", groups).list()))
                 ids.push(repo.repositoryId)
-            groups = Array.from(find(M + "SmithyGroup").condition("parentGroupId", "in", groups).list()).map(group => group.groupId)
+            groups = Array.from(find(M + "SmithyGroup").condition("parentGroupId", "in", groups).list()).map(group => group.smithyGroupId)
         }
         return ids
     }
@@ -109,7 +109,7 @@ kit => {
         const who = writer(p.siteId)
         core.requireRole(r, roleEnumId)
         if (names) lockNames(p.siteId)
-        return {r, group: one(M + "SmithyGroup", {groupId: r.group.groupId}, true), ...who}
+        return {r, group: one(M + "SmithyGroup", {smithyGroupId: r.group.smithyGroupId}, true), ...who}
     }
     /* A repository for a write, the same way. */
     function repositoryFor(p, roleEnumId, names) {
@@ -190,7 +190,7 @@ kit => {
                 ...accountLimits(repo.siteId, repo.ownerPartyId, s),
                 lfsRepositoryIds: () => ids(personalRepositories(repo.siteId, repo.ownerPartyId))
             }
-        const chain = repo.groupId ? core.groupChain(repo.groupId) : null
+        const chain = repo.smithyGroupId ? core.groupChain(repo.smithyGroupId) : null
         if (!chain || !chain.length) return {repositoryBytes: 0, lfsBytes: 0, lfsRepositoryIds: () => [repo.repositoryId]}
         const limits = groupLimits(chain, s)
         return {...limits, lfsRepositoryIds: () => ids(repositoriesBelow(repo.siteId, limits.lfsGroup.groupPath))}
@@ -278,10 +278,10 @@ kit => {
             }
         }
         if (!partyId || !access.owner) return shown
-        const home = s.homeGroupId ? one(M + "SmithyGroup", {groupId: s.homeGroupId}) : null
+        const home = s.homeGroupId ? one(M + "SmithyGroup", {smithyGroupId: s.homeGroupId}) : null
         return {
             ...shown,
-            homeGroupId: home?.groupId || null,
+            homeGroupId: home?.smithyGroupId || null,
             homeGroupPath: home?.groupPath || null,
             ...Object.fromEntries(SETTING_NUMBERS.map(name => [name, s[name]])),
             repositoryKind: s.repositoryKind,
@@ -302,12 +302,12 @@ kit => {
         for (const name of SETTING_NUMBERS) if (given(p[name])) fields[name] = wholeNumber(p[name], name)
         if (given(p.repositoryKind)) {
             if (p.repositoryKind && !["db", "local"].includes(p.repositoryKind)) invalid("repositoryKind must be db or local")
-            fields.repositoryKind = p.repositoryKind || null
+            fields.repositoryKindCode = p.repositoryKind || null
         }
         if (given(p.outsideRunApproval)) {
             if (p.outsideRunApproval && !kit.OUTSIDE_APPROVALS.includes(p.outsideRunApproval))
                 invalid("outsideRunApproval must be first, always or never")
-            fields.outsideRunApproval = p.outsideRunApproval || null
+            fields.outsideRunApprovalEnumId = core.words().idOf("outsideRunApproval", p.outsideRunApproval)
         }
         if (given(p.homeGroupPath)) {
             const home = p.homeGroupPath
@@ -315,7 +315,7 @@ kit => {
                 : null
             if (p.homeGroupPath && (!home || home.statusId !== "SmgActive"))
                 invalid("homeGroupPath names no active group of this site")
-            fields.homeGroupId = home?.groupId || null
+            fields.homeGroupId = home?.smithyGroupId || null
         }
         const changed = Object.keys(fields).join(" ")
         fields.revision = s.revision + 1
@@ -345,8 +345,8 @@ kit => {
             const statusId = access.owner || policy === "ScpVerified" ? "SmgActive" : "SmgRequested"
             const made = makeGroup({...p, partyId, access, parent: null, statusId})
             forum.gateCommit(gated)
-            if (statusId === "SmgActive") audit(p.siteId, null, "group", made.groupId, "createGroup", made.groupPath, null, 1)
-            return {groupId: made.groupId, groupPath: made.groupPath, status: STATUS_CODES[statusId]}
+            if (statusId === "SmgActive") audit(p.siteId, null, "group", made.smithyGroupId, "createGroup", made.groupPath, null, 1)
+            return {groupId: made.smithyGroupId, groupPath: made.groupPath, status: STATUS_CODES[statusId]}
         })
     }
     methods.findGroupRequests = p => {
@@ -359,7 +359,7 @@ kit => {
         const found = Array.from(
             find(M + "SmithyGroup", {siteId: p.siteId, statusId})
                 .condition("parentGroupId", null)
-                .orderBy("createdAt,groupId")
+                .orderBy("createdDate,smithyGroupId")
                 .offset(pg.offset)
                 .limit(pg.limit + 1)
                 .list()
@@ -369,8 +369,8 @@ kit => {
                 group: groupView(core.groupRights(row, a), a),
                 requestedBy: handleOf(p.siteId, row.requestedByPartyId),
                 requestReason: row.requestReason || "",
-                createdAt: row.createdAt || null,
-                decidedAt: row.decidedAt || null,
+                createdAt: row.createdDate || null,
+                decidedAt: row.decidedDate || null,
                 decisionReason: row.decisionReason || ""
             })),
             nextCursor: found.length > pg.limit ? pg.next(pg.offset + pg.limit) : null
@@ -378,7 +378,7 @@ kit => {
     }
     methods.decideGroupRequest = p => {
         const {partyId} = siteOwner(p.siteId, true)
-        const row = typeof p.groupId === "string" && p.groupId ? one(M + "SmithyGroup", {groupId: p.groupId}, true) : null
+        const row = typeof p.groupId === "string" && p.groupId ? one(M + "SmithyGroup", {smithyGroupId: p.groupId}, true) : null
         if (!row || row.siteId !== p.siteId || row.parentGroupId) missing()
         if (!["approve", "refuse"].includes(p.decision)) invalid("decision must be approve or refuse")
         if (row.statusId !== "SmgRequested") fail("Conflict", "That request is already decided")
@@ -389,13 +389,13 @@ kit => {
         update(row, {
             statusId: approve ? "SmgActive" : "SmgRefused",
             decidedByPartyId: partyId,
-            decidedAt: now(),
+            decidedDate: now(),
             decisionReason: text(p.reason) || null,
             revision: before + 1
         })
         // the requester is the group's first Owner
         if (approve && row.requestedByPartyId) grantOwner(row, row.requestedByPartyId, partyId)
-        audit(p.siteId, null, "group", row.groupId, approve ? "approveGroup" : "refuseGroup", text(p.reason), before, before + 1)
+        audit(p.siteId, null, "group", row.smithyGroupId, approve ? "approveGroup" : "refuseGroup", text(p.reason), before, before + 1)
         return {status: STATUS_CODES[row.statusId], revision: before + 1}
     }
     methods.createSubgroup = p => {
@@ -406,7 +406,7 @@ kit => {
         return receipt(p, "smithy.createSubgroup", () => {
             checkText(p.siteId, partyId, [p.name, p.description], parent.group.contactListId || null)
             const made = makeGroup({...p, partyId, access, parent})
-            return {groupId: made.groupId, groupPath: made.groupPath}
+            return {groupId: made.smithyGroupId, groupPath: made.groupPath}
         })
     }
     /* A group's avatar is an image its Owner uploaded as one, by the rules of a profile's (Forum's storeProfile): the
@@ -415,24 +415,24 @@ kit => {
     function avatar(siteId, partyId, avatarId, oldAvatarId) {
         const kept = avatarId || null
         if (kept && kept !== oldAvatarId) {
-            const attachment = one("mantle.forum.ForumAttachment", {attachmentId: kept}, true)
+            const attachment = one("mantle.forum.ForumAttachment", {forumAttachmentId: kept}, true)
             if (
                 !attachment ||
                 attachment.siteId !== siteId ||
                 attachment.ownerPartyId !== partyId ||
-                attachment.purpose !== "avatar" ||
+                attachment.purposeCode !== "avatar" ||
                 attachment.communicationEventId ||
-                attachment.scanState !== "clean" ||
+                attachment.statusId !== "FasClean" ||
                 !text(attachment.mimeType).startsWith("image/") ||
-                !attachment.expiresAt ||
-                forum.millis(attachment.expiresAt) <= forum.millis(now())
+                !attachment.expireDate ||
+                forum.millis(attachment.expireDate) <= forum.millis(now())
             )
                 invalid("avatarId names no image of yours that has passed scanning")
-            update(attachment, {expiresAt: null, draftId: null})
+            update(attachment, {expireDate: null, forumDraftId: null})
         }
         if (oldAvatarId && oldAvatarId !== kept) {
-            const abandoned = one("mantle.forum.ForumAttachment", {attachmentId: oldAvatarId}, true)
-            if (abandoned) update(abandoned, {expiresAt: forum.millis(now()) + 7 * 86400000})
+            const abandoned = one("mantle.forum.ForumAttachment", {forumAttachmentId: oldAvatarId}, true)
+            if (abandoned) update(abandoned, {expireDate: forum.millis(now()) + 7 * 86400000})
         }
         return kept
     }
@@ -483,7 +483,7 @@ kit => {
                 p.siteId,
                 null,
                 "group",
-                group.groupId,
+                group.smithyGroupId,
                 "setVisibility",
                 VISIBILITY_CODES[fields.visibilityEnumId],
                 before,
@@ -502,17 +502,17 @@ kit => {
         const oldPath = group.groupPath
         const newPath = parent ? parent.groupPath + "/" + pathSegment : pathSegment
         // an old path of this group is its own to take back, and an operator's page role is an Owner's everywhere
-        const own = {all: access.operator, groupId: group.groupId}
+        const own = {all: access.operator, groupId: group.smithyGroupId}
         const free =
             pathSegment !== group.pathSegment &&
             (parent
-                ? core.siblingFree(p.siteId, parent.groupId, null, pathSegment) && !core.pathHeld(p.siteId, newPath, partyId, own)
+                ? core.siblingFree(p.siteId, parent.smithyGroupId, null, pathSegment) && !core.pathHeld(p.siteId, newPath, partyId, own)
                 : core.nameFree(p.siteId, pathSegment, partyId, "group", own))
         if (!free) invalid("nameTaken[pathSegment]: That name is taken")
         // a refused request's row holds its path in the unique index: the path is free, so the row goes
         const refused = one(M + "SmithyGroup", {siteId: p.siteId, groupPath: newPath}, true)
         if (refused) {
-            find(M + "SmithyGroupParty", {groupId: refused.groupId}).deleteAll()
+            find(M + "SmithyGroupParty", {smithyGroupId: refused.smithyGroupId}).deleteAll()
             refused.delete()
         }
         const moved = path => newPath + text(path).slice(oldPath.length)
@@ -520,8 +520,8 @@ kit => {
         update(group, {pathSegment, groupPath: newPath, revision: before + 1})
         // each repository below through the one writer of a path, which keeps its old path for git
         for (const repo of repositoriesBelow(p.siteId, oldPath)) core.setPath(repo, {repositoryPath: moved(repo.repositoryPath)})
-        core.keepRedirect(p.siteId, oldPath, newPath, {groupId: group.groupId})
-        audit(p.siteId, null, "group", group.groupId, "renameGroup", oldPath + " to " + newPath, before, before + 1)
+        core.keepRedirect(p.siteId, oldPath, newPath, {groupId: group.smithyGroupId})
+        audit(p.siteId, null, "group", group.smithyGroupId, "renameGroup", oldPath + " to " + newPath, before, before + 1)
         return {groupPath: newPath, revision: before + 1}
     }
     methods.deleteGroup = p => {
@@ -530,15 +530,15 @@ kit => {
         fresh(before, p.expectedRevision)
         if (text(p.confirmPath).toLowerCase() !== group.groupPath) invalid("confirmPath must be the group's path")
         if (
-            find(M + "SmithyRepository", {groupId: group.groupId}).count() > 0 ||
-            find(M + "SmithyGroup", {parentGroupId: group.groupId}).count() > 0
+            find(M + "SmithyRepository", {smithyGroupId: group.smithyGroupId}).count() > 0 ||
+            find(M + "SmithyGroup", {parentGroupId: group.smithyGroupId}).count() > 0
         )
             fail("Conflict", "A group that has a repository or a subgroup is not deleted")
-        audit(p.siteId, null, "group", group.groupId, "deleteGroup", group.groupPath, before, null)
-        find(M + "SmithyGroupParty", {groupId: group.groupId}).deleteAll()
-        find(M + "SmithyPathRedirect", {siteId: p.siteId, groupId: group.groupId}).deleteAll()
+        audit(p.siteId, null, "group", group.smithyGroupId, "deleteGroup", group.groupPath, before, null)
+        find(M + "SmithyGroupParty", {smithyGroupId: group.smithyGroupId}).deleteAll()
+        find(M + "SmithyPathRedirect", {siteId: p.siteId, smithyGroupId: group.smithyGroupId}).deleteAll()
         const settings = one(M + "SmithySite", {siteId: p.siteId}, true)
-        if (settings?.homeGroupId === group.groupId) update(settings, {homeGroupId: null, revision: revisionOf(settings) + 1})
+        if (settings?.homeGroupId === group.smithyGroupId) update(settings, {homeGroupId: null, revision: revisionOf(settings) + 1})
         group.delete()
         return {deleted: true}
     }
@@ -549,10 +549,10 @@ kit => {
     function otherOwners(chain, groupId, partyId) {
         let count = 0
         for (const g of chain)
-            for (const row of find(M + "SmithyGroupParty", {groupId: g.groupId, roleEnumId: "SmrOwner"})
+            for (const row of find(M + "SmithyGroupParty", {smithyGroupId: g.smithyGroupId, roleEnumId: "SmrOwner"})
                 .limit(1000)
                 .list())
-                if (active(row) && !row.thruDate && !(g.groupId === groupId && row.partyId === partyId)) count++
+                if (active(row) && !row.thruDate && !(g.smithyGroupId === groupId && row.partyId === partyId)) count++
         return count
     }
     /* Set, change or (an empty role) remove a party's role row on a group or a repository. keep: refuses a change that
@@ -570,12 +570,12 @@ kit => {
         const gone = {partyId: profile.partyId, roleEnumId: null, fromDate: null, thruDate: null, revision: null}
         if (!row && !roleEnumId) return {member: memberView(profile, gone, fromPath)}
         if (row) keep(row, roleEnumId, thruDate)
-        const targetType = key.groupId ? "group" : "repository"
+        const targetType = key.smithyGroupId ? "group" : "repository"
         audit(
             p.siteId,
             null,
             targetType,
-            key.groupId || key.repositoryId,
+            key.smithyGroupId || key.repositoryId,
             "setMember",
             profile.handle + " " + (p.role || "removed"),
             before,
@@ -610,7 +610,7 @@ kit => {
         const {r, group, partyId} = groupFor(p, "SmrOwner")
         const answer = setMember(
             M + "SmithyGroupParty",
-            {groupId: group.groupId},
+            {smithyGroupId: group.smithyGroupId},
             group.groupPath,
             p,
             partyId,
@@ -621,26 +621,26 @@ kit => {
                     active(row) &&
                     row.roleEnumId === "SmrOwner" &&
                     leaves &&
-                    otherOwners(r.chain, group.groupId, row.partyId) === 0
+                    otherOwners(r.chain, group.smithyGroupId, row.partyId) === 0
                 )
                     fail("Conflict", "A group keeps an Owner: give the role to another account first")
             }
         )
-        pauseLostWebhooks(groupRepositoryIds(group.groupId))
+        pauseLostWebhooks(groupRepositoryIds(group.smithyGroupId))
         return answer
     }
     methods.leaveGroup = p => {
         const r = core.group(p.groupId, p.siteId)
         const partyId = requireUser()
         // the group's row is locked, as a change of its members locks it, so two Owners do not leave at once
-        one(M + "SmithyGroup", {groupId: r.group.groupId}, true)
-        const row = one(M + "SmithyGroupParty", {groupId: r.group.groupId, partyId}, true)
+        one(M + "SmithyGroup", {smithyGroupId: r.group.smithyGroupId}, true)
+        const row = one(M + "SmithyGroupParty", {smithyGroupId: r.group.smithyGroupId, partyId}, true)
         if (!row) return {left: false}
-        if (active(row) && row.roleEnumId === "SmrOwner" && otherOwners(r.chain, r.group.groupId, partyId) === 0)
+        if (active(row) && row.roleEnumId === "SmrOwner" && otherOwners(r.chain, r.group.smithyGroupId, partyId) === 0)
             fail("Conflict", "A group keeps an Owner: give the role to another account first")
-        audit(p.siteId, null, "group", r.group.groupId, "leaveGroup", ROLE_CODES[row.roleEnumId] || "", revisionOf(row), null)
+        audit(p.siteId, null, "group", r.group.smithyGroupId, "leaveGroup", ROLE_CODES[row.roleEnumId] || "", revisionOf(row), null)
         row.delete()
-        pauseLostWebhooks(groupRepositoryIds(r.group.groupId))
+        pauseLostWebhooks(groupRepositoryIds(r.group.smithyGroupId))
         return {left: true}
     }
     methods.findRepositoryMembers = p => {
@@ -656,7 +656,7 @@ kit => {
         }))
         const inherited = new Map()
         for (const g of r.chain)
-            for (const row of current(find(M + "SmithyGroupParty", {groupId: g.groupId})))
+            for (const row of current(find(M + "SmithyGroupParty", {smithyGroupId: g.smithyGroupId})))
                 if ((RANK[row.roleEnumId] || 0) > (RANK[inherited.get(row.partyId)?.row.roleEnumId] || 0))
                     inherited.set(row.partyId, {row, fromPath: g.groupPath})
         entries.push(...inherited.values())
@@ -666,7 +666,7 @@ kit => {
                 row: {
                     partyId: r.repo.ownerPartyId,
                     roleEnumId: "SmrOwner",
-                    fromDate: r.repo.createdAt,
+                    fromDate: r.repo.createdDate,
                     thruDate: null,
                     revision: null
                 },
@@ -864,7 +864,7 @@ kit => {
             slug === repo.slug ||
             !pathFree(
                 p.siteId,
-                repo.groupId || null,
+                repo.smithyGroupId || null,
                 repo.ownerPartyId || null,
                 slug,
                 newPath,
@@ -885,13 +885,13 @@ kit => {
         if (r.hidden && !r.access.staff)
             fail(
                 "Conflict",
-                (core.hiddenByStaff("repository", r.repo) || r.chain.some(group => !!group.hiddenAt && core.hiddenByStaff("group", group))
+                (core.hiddenByStaff("repository", r.repo) || r.chain.some(group => !!group.hiddenDate && core.hiddenByStaff("group", group))
                     ? "repositoryHidden: The site's staff hid this repository or a group above it; ask them to move it"
                     : "repositoryHidden: This repository or a group above it is hidden; show it again before moving it")
             )
         // a repository in a group leaves it only by an Owner of that group (or of a group above it), or the site's staff: an
         // Owner of the repository alone would take it from the group's Owners (SEC-PFS-108)
-        if (repo.groupId && !r.access.staff && !core.ownsGroup(repo.groupId, partyId))
+        if (repo.smithyGroupId && !r.access.staff && !core.ownsGroup(repo.smithyGroupId, partyId))
             denied("Only an Owner of its group moves a repository out of the group")
         const before = revisionOf(repo)
         fresh(before, p.expectedRevision)
@@ -904,7 +904,7 @@ kit => {
             target = core.group(p.targetGroupId, p.siteId)
             core.requireRole(target, "SmrMaintainer")
             if (target.group.statusId !== "SmgActive") invalid("policyRefused[targetGroupId]: The group is not active")
-            if (repo.groupId === target.group.groupId) invalid("The repository is in that group")
+            if (repo.smithyGroupId === target.group.smithyGroupId) invalid("The repository is in that group")
             namespace = target.group.groupPath
             limits = kit.quota.groupLimits(target.chain, s)
             // no wider than its new group
@@ -932,13 +932,13 @@ kit => {
             fail("Conflict", "Its issues are in the group's shared project; give the repository its own project first")
         const oldPath = repo.repositoryPath
         const newPath = namespace + "/" + repo.slug
-        const groupId = target?.group.groupId || null
+        const groupId = target?.group.smithyGroupId || null
         // the scope category its conversations have now, which they leave with the repository (§12.1)
         const oldScope = repo.contactListId || from?.contactListId || (repo.ownerPartyId ? s.row?.accountContactListId : null) || null
         if (!pathFree(p.siteId, groupId, target ? null : partyId, repo.slug, newPath, partyId, access, repo.repositoryId))
             invalid("nameTaken[slug]: That name is taken there")
         core.setPath(repo, {
-            groupId,
+            smithyGroupId: groupId,
             ownerPartyId: target ? null : partyId,
             repositoryPath: newPath,
             visibilityEnumId,
@@ -946,7 +946,7 @@ kit => {
             revision: before + 1
         })
         // the group it left no longer has it as its tracker
-        const left = from ? one(M + "SmithyGroup", {groupId: from.groupId}, true) : null
+        const left = from ? one(M + "SmithyGroup", {smithyGroupId: from.smithyGroupId}, true) : null
         if (left?.issueRepositoryId === repo.repositoryId) update(left, {issueRepositoryId: null, revision: revisionOf(left) + 1})
         kit.reviews.moveScope(one(M + "SmithyRepository", {repositoryId: repo.repositoryId}), oldScope)
         // the agreement of where it is now: its branch rules follow (§9.4)
@@ -1058,7 +1058,7 @@ kit => {
             const group = owner.r.group
             limits = kit.quota.groupLimits(owner.r.chain, s)
             repositories = repositoriesBelow(p.siteId, group.groupPath)
-            about = {kind: "group", groupId: group.groupId, groupPath: group.groupPath}
+            about = {kind: "group", groupId: group.smithyGroupId, groupPath: group.groupPath}
             revision = revisionOf(group)
         } else {
             limits = accountLimits(p.siteId, owner.partyId, s)
@@ -1119,11 +1119,11 @@ kit => {
                 invalid("maxRepositories and the bot mark are an account's, not a group's")
             if (given(p.runnerMinutesMonthly) && owner.r.chain.length > 1)
                 invalid("runnerMinutesMonthly is a top-level group's: it counts every repository below it")
-            const group = one(M + "SmithyGroup", {groupId: owner.r.group.groupId}, true)
+            const group = one(M + "SmithyGroup", {smithyGroupId: owner.r.group.smithyGroupId}, true)
             const before = revisionOf(group)
             fresh(before, p.expectedRevision)
             update(group, {...fields, revision: before + 1})
-            audit(p.siteId, null, "group", group.groupId, "setQuota", text(p.reason), before, before + 1)
+            audit(p.siteId, null, "group", group.smithyGroupId, "setQuota", text(p.reason), before, before + 1)
             return {revision: before + 1}
         }
         if (given(p.maxRepositories)) fields.maxRepositories = wholeNumber(p.maxRepositories, "maxRepositories")

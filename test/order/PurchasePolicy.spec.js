@@ -177,7 +177,7 @@ feature(
     "a buyer sets the profile's buying fields and is refused its terms; finance sets the terms and is refused the buying fields",
     {
         when() {
-            const terms = {organizationPartyId: org, supplierPartyId: supplier, selfBillingIndicator: "Y", changeReason: "Terms"}
+            const terms = {organizationPartyId: org, supplierPartyId: supplier, isSelfBilling: "Y", changeReason: "Terms"}
             const buying = {
                 organizationPartyId: org,
                 supplierPartyId: supplier,
@@ -218,7 +218,7 @@ feature(
             // the finance change carried the buying fields over
             profile.currencyUomId == "USD"
             profile.incotermEnumId == "TtFOB"
-            profile.selfBillingIndicator == "Y"
+            profile.isSelfBilling == "Y"
         }
     }
 )

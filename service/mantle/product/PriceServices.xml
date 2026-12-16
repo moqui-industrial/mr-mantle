@@ -358,6 +358,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="ProductPriceList" allow-remote="false">
         <in-parameters>
             <auto-parameters entity-name="mantle.product.ProductPriceList" include="all"/>
+            <!-- the former key names stay the parameters; the fields are named for their entities (K3) -->
+            <parameter name="priceListId"/>
             <parameter name="vendorPartyId"/>
             <parameter name="customerPartyId"/>
             <parameter name="expectedLastUpdatedStamp" type="Timestamp"/>
@@ -374,6 +376,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="ProductPriceRule" allow-remote="false">
         <in-parameters>
             <auto-parameters entity-name="mantle.product.ProductPriceRule" include="all"/>
+            <!-- the former key names stay the parameters; the fields are named for their entities (K3) -->
+            <parameter name="priceRuleId"/>
+            <parameter name="priceListId"/>
             <parameter name="expectedLastUpdatedStamp" type="Timestamp"/>
         </in-parameters>
         <out-parameters>
@@ -448,6 +453,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="PricingSettings" allow-remote="false">
         <in-parameters>
             <auto-parameters entity-name="mantle.product.ProductPricingSetting" include="all"/>
+            <!-- the former key names stay the parameters; the fields are named for their entities (K3) -->
+            <parameter name="defaultPriceListId"/>
             <parameter name="expectedRevision" type="Long"/>
             <parameter name="scheduleRevision"/>
         </in-parameters>
@@ -516,10 +523,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="amountChange" type="BigDecimal"/>
             <parameter name="effectiveDate" type="Timestamp"/>
             <parameter name="changeReason"/>
-            <parameter name="operationKey"/>
+            <parameter name="operationKey"><description>The caller's key (1 to 40 letters, digits, dots, dashes or
+                underscores; a random one when empty): the same review under it answers the first preview, another is
+                refused.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="operationKey"/>
+            <parameter name="operationKey"><description>The review's handle, the key of the OperationReceipt it extends
+                (M6, #45), which apply#, get# and the items name.</description></parameter>
             <parameter name="previewToken"/>
             <parameter name="previewRows" type="List"/>
             <parameter name="readyCount" type="Integer"/>
