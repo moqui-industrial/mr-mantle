@@ -29,7 +29,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="timeEntryId"><description>If specified updates the record, if not creates a new one</description></parameter>
             <auto-parameters entity-name="mantle.work.time.TimeEntry" include="nonpk"/>
             <parameter name="partyId" default="(!timeEntryId &amp;&amp; !partyId)?ec.user.userAccount.partyId:null"/>
-            <parameter name="rateTypeEnumId" default-value="RatpStandard"/>
+            <parameter name="rateTypeEnumId"><description>Default RatpStandard for a new entry; an edit that names none keeps the
+                entry's</description></parameter>
             <!-- If specified, add these to the calculated/provided rate -->
             <parameter name="vendorHourRateIncrement" type="BigDecimal"/>
             <parameter name="vendorPieceRateIncrement" type="BigDecimal"/>
@@ -77,6 +78,8 @@ along with this software (see the LICENSE.md file). If not, see
                     ]]></script>
                 </if>
             </if>
+            <!-- a new entry's rate type, when none is named; an edit that names none keeps the entry's (filled above) -->
+            <if condition="timeEntry == null &amp;&amp; !rateTypeEnumId"><set field="rateTypeEnumId" value="RatpStandard"/></if>
             <!-- time payroll consumed (impl-people P24, F44; owner contract): a finalized pay input's entry is not changed; the
                 fields it read are kept to compare after the store -->
             <set field="payConsumed" from="false"/>

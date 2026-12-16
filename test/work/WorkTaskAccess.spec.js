@@ -865,7 +865,7 @@ feature(
 )
 
 feature(
-    "a project's manager records only the time of the project's people; a rate change carries nothing else",
+    "a project's manager records only the time of the project's people; a rate change carries nothing else; an edit naming no rate type keeps it",
     {
         when() {
             const STORE = "mantle.work.TimeServices.store#TimeEntry",
@@ -928,6 +928,9 @@ feature(
                 remainingWorkTime: 1
             })
             call("delete#moqui.security.UserGroupMember", {userGroupMemberId})
+            // the manager moves it and the line manager comments: neither names the rate type, which stays no charge
+            const moved = errorOfAs("wta.nate", STORE, {timeEntryId: nateForMia, workEffortId: "WTAWG-2"})
+            const commented = errorOfAs("wta.quinn", STORE, {timeEntryId: nateForMia, comments: "Moved to the timer bar"})
             const after = {olga: countOf(parties.Olga), pat: countOf(parties.Pat)}
             return {
                 nateForOlga,
@@ -936,6 +939,8 @@ feature(
                 rateAndInvoice,
                 rateAndSheet,
                 rateAndTask,
+                moved,
+                commented,
                 before,
                 after,
                 miaEntry: entry(nateForMia),
@@ -949,6 +954,8 @@ feature(
             rateAndInvoice,
             rateAndSheet,
             rateAndTask,
+            moved,
+            commented,
             before,
             after,
             miaEntry,
@@ -963,6 +970,10 @@ feature(
             rateAndTask.includes("PERMISSION_DENIED")
             miaEntry.invoiceId == null
             miaEntry.timesheetId != patSheet
+            moved == null
+            commented == null
+            miaEntry.workEffortId == "WTAWG-2"
+            miaEntry.rateTypeEnumId == "RatpNoCharge"
         }
     }
 )
