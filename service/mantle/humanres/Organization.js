@@ -561,11 +561,13 @@ function storeMembership(p) {
         const row = one(RELATIONSHIP, {partyRelationshipId: text(p.partyRelationshipId)})
         if (!row || row.relationshipTypeEnumId !== MEMBER || row.toPartyId !== unit.partyId)
             denied("RECORD_UNAVAILABLE", "Membership " + text(p.partyRelationshipId) + " is not available")
-        if (text(p.expectedRevision) !== revisionOf(row))
-            denied(
-                "REVISION_CHANGED",
-                "This membership changed since you read it; open it again (revision " + revisionOf(row) + ")"
-            )
+        lib.lockRevision(
+            RELATIONSHIP,
+            {partyRelationshipId: row.partyRelationshipId},
+            text(p.expectedRevision),
+            "This membership",
+            revisionOf
+        )
         const thruMs = effective(p.thruDate)
         if ((ms(row.thruDate) ?? Infinity) <= nowMs()) denied("MEMBERSHIP_ENDED", "This membership has ended")
         if (thruMs < (ms(row.fromDate) ?? -Infinity)) denied("DATE_STALE", "A membership ends on or after it starts")
