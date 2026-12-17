@@ -10,7 +10,7 @@ before the change. A new database needs nothing.
 `WorkEffortCategory`) whose holidays business time on the calendar stops on, beside the organization's own. The table
 check adds the column on start, empty in every row, and an empty one runs as before: a support team's case clocks and a
 work center's production calendar stop on the organization's holidays only. Nothing is to do. To have a calendar follow
-People's holidays, name its holiday calendar in Customer Service's Agent teams (a team's working hours) or Manufacturing's
+People's holidays, name its holiday calendar in Customer Service's Agent teams (a team's Holidays) or Manufacturing's
 Work calendars settings, or through `mantle.work.CalendarServices.store#CalendarHolidays`.
 
 ## One lookup of a unit conversion (Big-Reviews1 3.9, December 2026)
