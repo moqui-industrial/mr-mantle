@@ -21,4 +21,6 @@
 # Dec 16, 2026: server raised with the user's agreement to the final ./moq test-framework and test-apps of the data
 # model review through Step 9 (mr-moqui plans/archive/Data-Model-Review.md): 911.2 s measured, the higher of the day's two runs,
 # rounded up. A review of regression vs acceptance is due.
-server = 912
+# Dec 16, 2026: server raised with the user's agreement to the quiet ./moq test-apps after the security fix pass of
+# Big-Reviews1 and Security-Review2 (its new regression specs): 915.7 s measured, rounded up.
+server = 916
