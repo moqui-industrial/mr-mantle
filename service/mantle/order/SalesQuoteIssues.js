@@ -69,6 +69,16 @@ const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || pa
 const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
 const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
+// The order's totals by kind (get#OrderTotals: each line rounded to the currency, as the order's grandTotal); a quote's
+// products take their discounts (Big-Reviews1 3.6)
+function totalsOf(orderId) {
+    const out = call("mantle.order.OrderServices.get#OrderTotals", {orderId})
+    return {
+        products: toDecimal(out.productTotal).add(toDecimal(out.discountTotal)),
+        shipping: toDecimal(out.shippingTotal ?? 0),
+        tax: toDecimal(out.taxTotal ?? 0)
+    }
+}
 const quantityText = value => (value == null ? "" : ec.l10n.format(toDecimal(value), "#,##0.###"))
 // a quote's and its order's status in Sales' words (StatusLabels.js)
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
@@ -329,17 +339,11 @@ function offerOf(order) {
     const items = rows(ITEM, {orderId: order.orderId}).sort((a, b) =>
         String(a.orderItemSeqId).localeCompare(String(b.orderItemSeqId))
     )
-    const totals = {products: toDecimal(0), shipping: toDecimal(0), tax: toDecimal(0)}
+    const totals = totalsOf(order.orderId)
     const lines = []
     for (const item of items) {
         const amount = toDecimal(item.quantity ?? 1).multiply(toDecimal(item.unitAmount ?? 0))
-        if (taxTypes.includes(item.itemTypeEnumId)) {
-            totals.tax = totals.tax.add(amount)
-            continue
-        }
-        if (item.itemTypeEnumId === "ItemShipping") totals.shipping = totals.shipping.add(amount)
-        else totals.products = totals.products.add(amount)
-        if (item.parentItemSeqId) continue
+        if (taxTypes.includes(item.itemTypeEnumId) || item.parentItemSeqId) continue
         const product = item.productId ? one("mantle.product.Product", {productId: item.productId}) : null
         lines.push({
             seq: item.orderItemSeqId,

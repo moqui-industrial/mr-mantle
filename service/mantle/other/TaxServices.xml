@@ -151,8 +151,8 @@ along with this software (see the LICENSE.md file). If not, see
 
                     <set field="product" from="orderItem['mantle.product.Product']"/>
                     <if condition="!product?.taxable || product?.taxable == 'Y'">
-                        <!-- NOTE: CurrencyRoundingMarker scale here may vary by currency, make configurable -->
-                        <set field="itemTotal" from="combinedQuantity.multiply(orderItem.unitAmount ?? 0).setScale(2, 'HALF_UP')"/>
+                        <!-- the line's total as get#OrderItemTotal rounds it, to the order currency's digits -->
+                        <set field="itemTotal" from="ec.l10n.roundCurrency(combinedQuantity.multiply(orderItem.unitAmount ?? 0), currencyUomId || null)"/>
 
                         <set field="discountTotal" from="toDecimal(0)"/>
                         <iterate list="orderItemList" entry="discountItem">

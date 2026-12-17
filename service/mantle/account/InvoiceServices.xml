@@ -251,18 +251,18 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- NOTE: the approach used here is less efficient than letting the DB due the multiply/sum/etc or selecting only
                 fields needed but is compatible with the TransactionCache -->
+            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="totalInvoice">
+                <select-field field-name="currencyUomId"/></entity-find-one>
+            <set field="currencyUomId" from="totalInvoice?.currencyUomId || null"/>
             <entity-find entity-name="mantle.account.invoice.InvoiceItem" list="invoiceItemList">
                 <econdition field-name="invoiceId"/></entity-find>
             <set field="invoiceTotal" from="toDecimal(0)"/>
             <iterate list="invoiceItemList" entry="invoiceItem">
-                <!-- NOTE: also a sales/VAT tax calculation concern on item vs invoice level, but using 2 digits so consistent across order, invoice, GL TX entry
-                    (tax should generally be calculated to 3 digits on the item level then summed and rounded to 2 digits to get a tax total) -->
-                <!-- NOTE: CurrencyRoundingMarker scale here may vary by currency, make configurable -->
-                <set field="invoiceTotal" from="invoiceTotal.add(toDecimal(invoiceItem.quantity != null ? invoiceItem.quantity : 1).multiply(invoiceItem.amount != null ? invoiceItem.amount : 0).setScale(2, 'HALF_UP'))"/>
+                <!-- each line rounded to the invoice currency's digits, as its order's lines and its GL entries are, so order,
+                    invoice and payment agree (mr-moqui plans/Big-Reviews1.md 3.6) -->
+                <set field="invoiceTotal" from="invoiceTotal.add(ec.l10n.roundCurrency(toDecimal(invoiceItem.quantity != null ? invoiceItem.quantity : 1).multiply(invoiceItem.amount != null ? invoiceItem.amount : 0), currencyUomId))"/>
             </iterate>
-            <!-- round total to 2 decimal places -->
-            <!-- NOTE: CurrencyRoundingMarker scale here may vary by currency, make configurable -->
-            <set field="invoiceTotal" from="invoiceTotal.setScale(2, 'HALF_UP')"/>
+            <set field="invoiceTotal" from="ec.l10n.roundCurrency(invoiceTotal, currencyUomId)"/>
 
             <!-- PaymentApplication by invoiceId (expect either paymentId to toInvoiceId to be populated) -->
             <!-- PaymentApplication by toInvoiceId (expect invoiceId to be populated) -->
@@ -388,12 +388,12 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="noAdjustmentTotal" from="toDecimal(0)"/>
             <iterate list="invoiceItemList" entry="invoiceItem">
                 <set field="noAdjustmentTotal" from="noAdjustmentTotal.add(toDecimal(invoiceItem.quantity != null ? invoiceItem.quantity : 1).multiply(invoiceItem.amount != null ? invoiceItem.amount : 0))"/></iterate>
-            <set field="noAdjustmentTotal" from="noAdjustmentTotal.setScale(2, 'HALF_UP')"/>
+            <set field="noAdjustmentTotal" from="ec.l10n.roundCurrency(noAdjustmentTotal, invoice?.currencyUomId || null)"/>
 
             <set field="adjustmentTotal" from="toDecimal(0)"/>
             <iterate list="adjustmentItemList" entry="invoiceItem">
                 <set field="adjustmentTotal" from="adjustmentTotal.add(toDecimal(invoiceItem.quantity != null ? invoiceItem.quantity : 1).multiply(invoiceItem.amount != null ? invoiceItem.amount : 0))"/></iterate>
-            <set field="adjustmentTotal" from="adjustmentTotal.setScale(2, 'HALF_UP')"/>
+            <set field="adjustmentTotal" from="ec.l10n.roundCurrency(adjustmentTotal, invoice?.currencyUomId || null)"/>
 
             <!-- build itemTypeSummaryMapMap with itemTypeEnumId, amount (only for ItemTimeEntry), quantity, total -->
             <set field="hasProductItems" from="false"/>

@@ -41,7 +41,6 @@ const SYSTEM_APPROVAL = "SalesSystemApproval"
 const confirmationSource = "MdsrcSalesOrderConfirmation"
 const confirmationTemplate = "MANTLE_SALES_ORDER_CONFIRMATION"
 const confirmationEmailLocation = "component://mr-mantle/template/order/SalesOrderConfirmationEmail.html.fancy"
-const taxTypes = ["ItemSalesTax", "ItemVatTax"]
 const lineTypes = ["ItemProduct", "ItemShipping"]
 const salesHolds = ["OhtManual", "OhtChange"]
 const openStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"]
@@ -727,9 +726,8 @@ function getOrder(p) {
         if (row.invoiceId && !invoiceIds.includes(row.invoiceId)) invoiceIds.push(row.invoiceId)
     }
     const items = rows(ITEM, {orderId})
-    const taxTotal = items
-        .filter(item => taxTypes.includes(item.itemTypeEnumId))
-        .reduce((sum, item) => sum.add(toDecimal(item.unitAmount ?? 0).multiply(toDecimal(item.quantity ?? 1))), toDecimal(0))
+    // tax as the order totals it (get#OrderTotals, each line rounded to the currency; Big-Reviews1 3.6)
+    const taxTotal = toDecimal(call("mantle.order.OrderServices.get#OrderTotals", {orderId}).taxTotal ?? 0)
     const lines = items
         .filter(item => lineTypes.includes(item.itemTypeEnumId) && !item.parentItemSeqId)
         .sort((a, b) => String(a.orderItemSeqId).localeCompare(String(b.orderItemSeqId)))

@@ -810,11 +810,8 @@ function prepareStep(p) {
     call("update#" + OCC, {storeRenewalOccurrenceId: occurrence.storeRenewalOccurrenceId, orderId})
     return {orderId}
 }
-const orderTotal = orderId =>
-    rows("mantle.order.OrderItem", {orderId}).reduce(
-        (total, item) => total.add(dec(item.quantity ?? 1).multiply(dec(item.unitAmount))),
-        toDecimal(0)
-    )
+// what a renewal charges: the order's total as it records it, each line rounded to the currency (Big-Reviews1 3.6)
+const orderTotal = orderId => dec(call("mantle.order.OrderServices.get#OrderTotals", {orderId}).grandTotal)
 // pay: a new renewal payment and its attempt (purpose shopRenewal) when none is in flight and the consent holds; without it,
 // no charge: the occurrence waits for the customer (CONSENT_REQUIRED). An attempt whose outcome is pending or unknown is
 // kept, never replaced.

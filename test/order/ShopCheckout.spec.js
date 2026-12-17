@@ -23,6 +23,7 @@ const ids = {
     book: prefix + "_BOOK",
     mug: prefix + "_MUG",
     free: prefix + "_FREE",
+    pin: prefix + "_PIN",
     promotion: prefix + "_PROMO",
     code: prefix + "_ONCE"
 }
@@ -240,7 +241,8 @@ spec({
             for (const [productId, amount, type] of [
                 [ids.book, "12.00", "PtDigital"],
                 [ids.mug, "8.50", "PtAsset"],
-                [ids.free, "0.00", "PtDigital"]
+                [ids.free, "0.00", "PtDigital"],
+                [ids.pin, "0.125", "PtDigital"]
             ]) {
                 make("mantle.product.Product", {
                     productId,
@@ -1002,5 +1004,23 @@ feature("a guest's once-per-customer code is counted by the checkout's email: us
         reviewed.checkout.review.some(change => change.kind == "promotionEmail" && change.text.includes("already used with this email address"))
         other.checkout.state == "ready"
         other.checkout.totals.total.amount == "11.00"
+    }
+})
+
+feature("a price of three decimals: what the checkout asks is the order's total, to the cent (Big-Reviews1 3.6)", {
+    when() {
+        // three at 0.125 is 0.375, a line of 0.38 in the order's part; the freeze and the payment ask the same
+        const {token, view} = readyCart(ids.pin, 3)
+        submit(token, view.checkout.revision)
+        const row = checkoutRow(token)
+        const order = system(() => one("mantle.order.OrderHeader", {orderId: row.orderId}))
+        const payment = system(() => one("mantle.account.payment.Payment", {paymentId: row.paymentId}))
+        return {view, row, order, payment}
+    },
+    then({view, row, order, payment}) {
+        view.checkout.totals.total.amount == "0.38"
+        dec(order.grandTotal).eq(dec("0.38"))
+        dec(row.dueAmount).eq(dec(order.grandTotal))
+        dec(payment.amount).eq(dec(order.grandTotal))
     }
 })

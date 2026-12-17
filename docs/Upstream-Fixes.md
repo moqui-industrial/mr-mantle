@@ -4,6 +4,19 @@ Defects found here in behaviour that Mantle carries over from the Java component
 [mantle-udm](https://github.com/moqui/mantle-udm) and [mantle-usl](https://github.com/moqui/mantle-usl), with what was
 changed here. Each is a candidate to take back upstream. Add one entry per fix, newest first.
 
+## Order and invoice lines rounded to two decimals in every currency (Dec 17, 2026)
+
+- **Behavior:** `get#OrderItemTotal`, `get#InvoiceTotal`, the invoice's GL item entries and the order's sales tax basis
+  rounded each line to a literal two decimals (the "CurrencyRoundingMarker" notes). A KWD line lost its third decimal,
+  so a KWD order's lines, its part total and its invoice disagreed with the amounts in the currency.
+- **Fixed here:** each rounds by the currency (`ec.l10n.roundCurrency` with the order's or the invoice's currency: two
+  decimals for USD and EUR, three for KWD, none for JPY), so the order, its invoice and its GL entries add the same
+  lines. A new `get#OrderTotals` gives an order's totals by kind over `get#OrderItemTotal`; the shop's checkout asks
+  that total, which a price of three decimals had left a cent from the order's own.
+- **Verification:** Mantle `OrderLifecycle` (a three-decimal price in USD, a KWD order, with their invoices) and
+  `ShopCheckout` (the checkout's due amount and payment equal to the order's total).
+- **Upstream candidate:** round by `ec.l10n.roundCurrency` at the marked sites; no schema change.
+
 ## Grouped invoices did not link manual-rate time sources (Nov 9, 2026)
 
 - **Behavior:** `mantle.account.InvoiceServices.create#TimeEntryInvoiceItems` included manual hourly and piece

@@ -214,13 +214,14 @@ function getTemplate(p) {
               ])
           )
         : {}
-    let total = toDecimal(0)
+    // the template's lines as the order totals them (get#OrderTotals, each line rounded to the currency; Big-Reviews1 3.6)
+    const totals = call("mantle.order.OrderServices.get#OrderTotals", {orderId: order.orderId})
+    const total = toDecimal(totals.grandTotal).subtract(toDecimal(totals.taxTotal ?? 0))
     const lines = items.map(item => {
         const product = item.productId ? products[item.productId] : null
         const shipping = item.itemTypeEnumId === shippingType
         const fixed = !!item.productId && fixedSources.includes(item.priceSource)
         const amount = toDecimal(item.quantity ?? 1).multiply(toDecimal(item.unitAmount ?? 0))
-        total = total.add(amount)
         return {
             orderItemSeqId: item.orderItemSeqId,
             itemTypeEnumId: item.itemTypeEnumId,
@@ -490,7 +491,8 @@ function previewTemplate(p) {
             })
             if (!usable.usable) warnings.push(usable.reason || L("Not usable for selling"))
         }
-        const amount = unitAmount == null ? null : quantity.multiply(unitAmount)
+        // each line rounded to the currency, as get#OrderItemTotal rounds the quote's lines (Big-Reviews1 3.6)
+        const amount = unitAmount == null ? null : ec.l10n.roundCurrency(quantity.multiply(unitAmount), currencyUomId)
         if (amount != null) total = total.add(amount)
         warningCount += warnings.length
         const product = item.productId ? one("mantle.product.Product", {productId: item.productId}) : null

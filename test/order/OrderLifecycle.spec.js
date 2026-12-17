@@ -219,3 +219,42 @@ feature("propose an order", {
     },
     then({ status }) { status == "OrderProposed" },
 })
+
+// Big-Reviews1 3.6: a line rounds to its currency's digits, and the order's totals, its part and its invoice agree
+function pricedOrder(currencyUomId, lines) {
+    const created = call("mantle.order.OrderServices.create#Order", { vendorPartyId, customerPartyId, facilityId, currencyUomId })
+    for (const [itemTypeEnumId, quantity, unitAmount] of lines)
+        call("mantle.order.OrderServices.create#OrderItem", { orderId: created.orderId, orderPartSeqId: created.orderPartSeqId, itemTypeEnumId, itemDescription: itemTypeEnumId, quantity, unitAmount })
+    const totals = call("mantle.order.OrderServices.get#OrderTotals", { orderId: created.orderId })
+    const { invoiceId } = call("mantle.account.InvoiceServices.create#EntireOrderPartInvoice", { orderId: created.orderId, orderPartSeqId: created.orderPartSeqId })
+    const invoice = ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", invoiceId).one()
+    return { header: header(created.orderId), part: part(created.orderId, created.orderPartSeqId), totals, invoice, lines: items(created.orderId) }
+}
+
+feature("a price of three decimals rounds each line to the cent; the totals, the part and the invoice agree", {
+    when() { return pricedOrder("USD", [["ItemProduct", 3, "0.125"], ["ItemProduct", 3, "0.125"], ["ItemShipping", 1, "1.005"]]) },
+    then({ header, part, totals, invoice }) {
+        dec(part.partTotal).eq(dec("1.77"))
+        dec(header.grandTotal).eq(dec("1.77"))
+        dec(totals.grandTotal).eq(dec("1.77"))
+        dec(totals.productTotal).eq(dec("0.76"))
+        dec(totals.shippingTotal).eq(dec("1.01"))
+        totals.taxTotal == null
+        totals.currencyUomId == "USD"
+        dec(invoice.invoiceTotal).eq(dec(header.grandTotal))
+    },
+})
+
+feature("a KWD order keeps three decimals in its lines, totals and invoice", {
+    when() {
+        const out = pricedOrder("KWD", [["ItemProduct", 3, "0.1255"], ["ItemProduct", 1, "1.2345"]])
+        return Object.assign(out, { line: call("mantle.order.OrderServices.get#OrderItemTotal", { orderItem: out.lines[0] }) })
+    },
+    then({ header, part, totals, invoice, line }) {
+        dec(line.itemTotal).eq(dec("0.377"))
+        dec(part.partTotal).eq(dec("1.612"))
+        dec(header.grandTotal).eq(dec("1.612"))
+        dec(totals.grandTotal).eq(dec("1.612"))
+        dec(invoice.invoiceTotal).eq(dec("1.612"))
+    },
+})

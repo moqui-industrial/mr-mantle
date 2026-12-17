@@ -232,10 +232,14 @@ General Order Placement and eCommerce Usage
     <!-- ======================================== -->
 
     <service verb="get" noun="OrderItemTotal">
+        <description>The line's amount and quantity, and its total rounded half up to the digits of the order's currency (two for
+            USD and EUR, three for KWD, none for JPY), so that the part, the order, the checkout and the invoice add the same
+            amounts (mr-moqui plans/Big-Reviews1.md 3.6).</description>
         <in-parameters>
             <parameter name="orderItem" type="EntityValue"><description>Can be a view-entity with OrderItem and at least
                 the fields orderId, orderItemSeqId, unitAmount, quantity, selectedAmount.</description></parameter>
             <parameter name="getChildrenTotals" type="Boolean" default="false"/>
+            <parameter name="currencyUomId"><description>The order's currency, read from its header when not given.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="combinedAmount" type="BigDecimal"><description>unitAmount (default 0.0) * selectedAmount (default 1.0)</description></parameter>
@@ -255,10 +259,14 @@ General Order Placement and eCommerce Usage
             <set field="combinedAmount" from="toDecimal(orderItem.unitAmount ?? '0.0').multiply(selectedAmountFactor)"/>
 
             <set field="combinedQuantity" from="toDecimal(orderItem.quantity ?? '1.0').multiply(selectedAmountFactor)"/>
-            <!-- NOTE: also a sales/VAT tax calculation concern on item vs invoice level, but using 2 digits so consistent across order, invoice, GL TX entry
-                (tax should generally be calculated to 3 digits on the item level then summed and rounded to 2 digits to get a tax total) -->
-            <!-- NOTE: CurrencyRoundingMarker scale here may vary by currency, make configurable -->
-            <set field="itemTotal" from="combinedQuantity.multiply(orderItem.unitAmount ?? '0.0').setScale(2, 'HALF_UP')"/>
+            <if condition="!currencyUomId &amp;&amp; orderItem.orderId">
+                <entity-find-one entity-name="mantle.order.OrderHeader" value-field="currencyHeader" disable-authz="true">
+                    <field-map field-name="orderId" from="orderItem.orderId"/><select-field field-name="currencyUomId"/></entity-find-one>
+                <set field="currencyUomId" from="currencyHeader?.currencyUomId"/>
+            </if>
+            <!-- rounded to the currency's digits, as the invoice's lines and their GL entries are, so that order, invoice and
+                payment agree (tax should generally be calculated to more digits on the item level and the total rounded) -->
+            <set field="itemTotal" from="ec.l10n.roundCurrency(combinedQuantity.multiply(orderItem.unitAmount ?? '0.0'), currencyUomId || null)"/>
             <if condition="getChildrenTotals">
                 <!-- recursively get total of child OrderItems -->
                 <!-- don't use relationship, allow view-entities, etc <entity-find-related value-field="orderItem" relationship-name="Child#OrderItem" list="childOrderItemList"/> -->
@@ -271,7 +279,7 @@ General Order Placement and eCommerce Usage
                 <set field="promoQuantityUsed" from="toDecimal('0.0')"/>
                 <iterate list="childOrderItemList" entry="childOrderItem">
                     <service-call name="mantle.order.OrderServices.get#OrderItemTotal" out-map="getOitResult" out-map-add-to-existing="false"
-                            in-map="{orderItem:childOrderItem, getChildrenTotals:true}"/>
+                            in-map="{orderItem:childOrderItem, getChildrenTotals:true, currencyUomId:currencyUomId}"/>
                     <set field="childrenTotal" from="childrenTotal.add(getOitResult.itemPlusChildrenTotal)"/>
                     <if condition="childOrderItem.isPromo == 'Y' || getOitResult.hasPromo"><set field="hasPromo" from="true"/></if>
                     <set field="promoQuantityUsed" from="promoQuantityUsed.add(childOrderItem.promoQuantity ?? '0.0').add(getOitResult.promoQuantityUsed)"/>
@@ -279,6 +287,51 @@ General Order Placement and eCommerce Usage
                 <set field="itemPlusChildrenTotal" from="itemTotal.add(childrenTotal)"/>
                 <set field="childItemCount" from="childOrderItemList.length"/>
             </if>
+        </actions>
+    </service>
+
+    <service verb="get" noun="OrderTotals" allow-remote="false">
+        <description>An order's totals by kind, each the sum of its lines' totals as get#OrderItemTotal rounds them to the
+            order's currency, so they add up to the part totals and the grandTotal the order keeps, and a checkout asks what
+            the order records (mr-moqui plans/Big-Reviews1.md 3.6). A line is tax (ItemSalesTax, ItemVatTax), shipping
+            (ItemShipping), a discount (a promotion's line or ItemDiscount) or a product (any other line). One part's when
+            orderPartSeqId is given. It checks no access: the caller has reached the order.</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderPartSeqId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="currencyUomId"/>
+            <parameter name="productTotal" type="BigDecimal"/>
+            <parameter name="discountTotal" type="BigDecimal"/>
+            <parameter name="shippingTotal" type="BigDecimal"><description>Null when there is no shipping line.</description></parameter>
+            <parameter name="taxTotal" type="BigDecimal"><description>Null when there is no tax line.</description></parameter>
+            <parameter name="grandTotal" type="BigDecimal"/>
+        </out-parameters>
+        <actions>
+            <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
+            <if condition="orderHeader == null"><return error="true" message="Order ${orderId} not found"/></if>
+            <set field="currencyUomId" from="orderHeader.currencyUomId"/>
+            <entity-find entity-name="mantle.order.OrderItem" list="orderItemList">
+                <econdition field-name="orderId"/><econdition field-name="orderPartSeqId" ignore-if-empty="true"/></entity-find>
+            <set field="productTotal" from="toDecimal(0)"/>
+            <set field="discountTotal" from="toDecimal(0)"/>
+            <set field="shippingTotal" from="null"/>
+            <set field="taxTotal" from="null"/>
+            <set field="grandTotal" from="toDecimal(0)"/>
+            <iterate list="orderItemList" entry="orderItem">
+                <service-call name="mantle.order.OrderServices.get#OrderItemTotal" out-map="itemTotalOut" out-map-add-to-existing="false"
+                        in-map="{orderItem:orderItem, currencyUomId:currencyUomId}"/>
+                <set field="itemTotal" from="itemTotalOut.itemTotal ?? toDecimal(0)"/>
+                <set field="grandTotal" from="grandTotal.add(itemTotal)"/>
+                <if condition="['ItemSalesTax', 'ItemVatTax'].includes(orderItem.itemTypeEnumId)"><then>
+                    <set field="taxTotal" from="(taxTotal ?? toDecimal(0)).add(itemTotal)"/>
+                </then><else-if condition="orderItem.itemTypeEnumId == 'ItemShipping'">
+                    <set field="shippingTotal" from="(shippingTotal ?? toDecimal(0)).add(itemTotal)"/></else-if>
+                <else-if condition="orderItem.isPromo == 'Y' || orderItem.itemTypeEnumId == 'ItemDiscount'">
+                    <set field="discountTotal" from="discountTotal.add(itemTotal)"/></else-if>
+                <else><set field="productTotal" from="productTotal.add(itemTotal)"/></else></if>
+            </iterate>
         </actions>
     </service>
 
@@ -3427,7 +3480,8 @@ General Order Placement and eCommerce Usage
             <entity-find entity-name="mantle.order.OrderItem" list="orderItemList">
                 <econdition field-name="orderId"/><econdition field-name="orderPartSeqId"/></entity-find>
             <iterate list="orderItemList" entry="orderItem">
-                <service-call name="mantle.order.OrderServices.get#OrderItemTotal" out-map="itemTotalOut" in-map="{orderItem:orderItem}"/>
+                <service-call name="mantle.order.OrderServices.get#OrderItemTotal" out-map="itemTotalOut"
+                        in-map="{orderItem:orderItem, currencyUomId:orderHeader?.currencyUomId}"/>
                 <set field="totalSum" from="totalSum.add(itemTotalOut.itemTotal ?? 0)"/>
             </iterate>
 
