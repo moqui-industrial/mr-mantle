@@ -124,14 +124,23 @@ function throttle(door) {
 }
 
 // ===== the decision =====
-// a person's names, none for another user's personal contact (EntityLib namedParty)
-function personName(partyId) {
-    const person = lib.namedParty(partyId)
+// A place's attendee names: the name typed at registration (the organization's record of the place), else the person's, none
+// for another user's personal contact (EntityLib namedParty).
+function personName(row) {
+    const typed = text(row.attendeeName)
+    if (typed) {
+        const words = typed.split(/\s+/)
+        return {
+            first: words.length > 1 ? words.slice(0, -1).join(" ") : words[0],
+            last: words.length > 1 ? words[words.length - 1] : ""
+        }
+    }
+    const person = lib.namedParty(row.attendeePartyId)
     return person ? {first: text(person.firstName) || "", last: text(person.lastName) || ""} : {first: "", last: ""}
 }
 // The attendee as the door shows them: staff the name, the tablet a first name and initial.
-function attendeeText(door, partyId) {
-    const name = personName(partyId)
+function attendeeText(door, row) {
+    const name = personName(row)
     if (door.staff) return [name.first, name.last].filter(Boolean).join(" ") || L("Attendee")
     return [name.first, name.last ? name.last.slice(0, 1) + "." : ""].filter(Boolean).join(" ") || L("Attendee")
 }
@@ -187,7 +196,7 @@ function decisionOf(door, row) {
     const attendance = one(ATTENDANCE, {eventRegistrationId: row.eventRegistrationId})
     const facts = {
         registrationId: row.eventRegistrationId,
-        attendeeText: attendeeText(door, row.attendeePartyId),
+        attendeeText: attendeeText(door, row),
         ticketText: ticketText(row.eventTicketTypeId),
         attendance: attendanceView(door, attendance, zone),
         expectedRevision: revisionOf(row)
@@ -244,19 +253,29 @@ function deskOf(door) {
         )
     return desk
 }
-// Staff's lookup: the offer's places whose attendee's name or address, or whose id, matches the term, at most twenty.
+// Staff's lookup: the offer's places whose name typed at registration, attendee's name or address, or whose id, matches the term,
+// at most twenty. A person's own names match only where they show (not another user's personal contact), so a term never
+// confirms a hidden name.
 function candidatesOf(door, term) {
     const words = String(term).slice(0, limits.term)
     const like = "%" + words.replace(/[\\%_]/g, character => "\\" + character) + "%"
     const factory = ec.entity.conditionFactory
+    const visible = factory.makeCondition(
+        [
+            factory.makeCondition("privateOwnerUserId", "is-null", null),
+            factory.makeCondition("privateOwnerUserId", "equals", ec.user.userId || "_NA_")
+        ],
+        "or"
+    )
     const people = Array.from(
-        find("mantle.party.Person")
+        find("mantle.party.PartyDetail")
             .condition(
                 factory.makeCondition(
                     ["firstName", "lastName"].map(field => factory.makeCondition(field, "like", like).ignoreCase()),
                     "or"
                 )
             )
+            .condition(visible)
             .selectField("partyId")
             .limit(500)
             .list()
@@ -270,7 +289,10 @@ function candidatesOf(door, term) {
             .list()
     ).map(row => row.partyId)
     const partyIds = [...new Set([...people, ...byAddress])]
-    const conditions = [factory.makeCondition("eventRegistrationId", "equals", words)]
+    const conditions = [
+        factory.makeCondition("eventRegistrationId", "equals", words),
+        factory.makeCondition("attendeeName", "like", like).ignoreCase()
+    ]
     if (partyIds.length) conditions.push(factory.makeCondition("attendeePartyId", "in", partyIds))
     return Array.from(
         find(REGISTRATION, {eventRegistrationOfferId: door.offer.eventRegistrationOfferId})

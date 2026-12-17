@@ -824,10 +824,16 @@ function factorRequired(ids, userId) {
 // invited address, the access proposed by name (no group ids), the expiry, and how they accept: as the account signed in
 // with that address, by signing in first, or with a new account; a wrong account signed in is told to sign out. On the factor
 // step, the authenticator's setup. A spent token answers step spent and nothing else.
+// An invitation of another user's personal contact by someone other than its owner, made before invitationProposal refused one:
+// it neither names the person nor binds an account to them.
+function invitedByOther(row) {
+    const owner = row?.partyId ? one("mantle.party.Party", {partyId: row.partyId})?.privateOwnerUserId : null
+    return !!owner && owner !== row.inviterUserId
+}
 function getInvitationSummary(p) {
     const row = byToken(p.token)
     const step = stepOf(row)
-    if (step === "spent") return {open: false, step, message: NOT_VALID}
+    if (step === "spent" || invitedByOther(row)) return {open: false, step: "spent", message: NOT_VALID}
     // a document to the invited person: its own names, a person who is someone's personal contact too
     const own = partyId => lib.partyName(partyId, {own: true})
     const out = {open: true, step, organizationName: own(row.organizationPartyId)}
@@ -877,7 +883,7 @@ function acceptInvitation(p) {
     const step = stepOf(row)
     if (row && step !== "invitation" && ec.user.userId && row.userId === ec.user.userId)
         return {applied: true, reasonCode: null, reason: null, userId: row.userId, step, retried: true}
-    if (step !== "invitation") return refused("INVITATION_SPENT", NOT_VALID)
+    if (step !== "invitation" || invitedByOther(row)) return refused("INVITATION_SPENT", NOT_VALID)
     const authority = {}
     const blocked = inviterRefusal(row, authority)
     if (blocked) return blocked
@@ -933,6 +939,9 @@ function acceptInvitation(p) {
         created = true
     }
     if (!account.partyId) return refused("NO_PERSON", "This account has no person record: ask the person who invited you")
+    // staff now: no one's personal contact, so colleagues see them by name
+    if (one("mantle.party.Party", {partyId: account.partyId})?.privateOwnerUserId)
+        find("mantle.party.Party", {partyId: account.partyId}).updateAll({privateOwnerUserId: null})
     const reason = ("Invitation " + row.userInvitationId).slice(0, 255)
     // the organization relationship, unless one of that kind is open
     const relationshipTypeEnumId = row.relationshipTypeEnumId || "PrtEmployee"

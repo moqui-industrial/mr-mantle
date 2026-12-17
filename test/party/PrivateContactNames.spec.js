@@ -2,7 +2,9 @@
 // is not named, its owner still sees the name, a document to that party (an invitation to the person) names it whoever
 // reads it, and text kept for others (partyName's stored form) names no personal contact whoever writes it. Another identity
 // operator may not invite, resend an invitation to, make an account for or add a membership of the personal contact
-// (EntityLib partyVisible): the invitation would name the contact to an address of the operator's choosing. Readers:
+// (EntityLib partyVisible): the invitation would name the contact to an address of the operator's choosing; nor may a person's
+// call of create#PartyUserAccount give it an account. Such an invitation made earlier shows and accepts nothing, and the owner's
+// invitation, once accepted, makes the person staff, no one's personal contact. Readers:
 // find#Invitations' rows and get#InvitationSummary (Invitations.js), store#OrganizationMembership's refusal (Identity.js),
 // get#InternalOrganization's members (Organizations.js).
 // Standalone: a spec-local organization, operators and personal contact, with authorization on as a screen calls the
@@ -15,11 +17,12 @@ const users = {}
 const NAME = "Priya Pcnprivate"
 let orgId
 let contactId
-// the owner's invitation of the contact at an address, its ID and token
-function ownerInvites(key) {
+let staffId
+// the owner's invitation of a personal contact (the contact by default) at an address, its ID and token
+function ownerInvites(key, partyId = contactId) {
     return as(users.ownerName, () => {
         const sent = result(S + "invite#User", {
-            partyId: contactId,
+            partyId,
             emailAddress: "pcn." + key + "." + run + "@example.com",
             organizationPartyId: orgId,
             bundleGroupIdList: [ids.bundle]
@@ -103,6 +106,10 @@ spec({
         contactId = "PCN_CONTACT_" + run
         call("create#mantle.party.Party", {partyId: contactId, partyTypeEnumId: "PtyPerson", privateOwnerUserId: users.Owner})
         call("create#mantle.party.Person", {partyId: contactId, firstName: "Priya", lastName: "Pcnprivate"})
+        // another of the owner's personal contacts, invited to become staff
+        staffId = "PCN_STAFF_" + run
+        call("create#mantle.party.Party", {partyId: staffId, partyTypeEnumId: "PtyPerson", privateOwnerUserId: users.Owner})
+        call("create#mantle.party.Person", {partyId: staffId, firstName: "Sam", lastName: "Pcnstaff"})
         call("create#mantle.party.PartyRelationship", {
             relationshipTypeEnumId: "PrtEmployee",
             fromPartyId: contactId,
@@ -154,7 +161,7 @@ feature("another operator may not invite, resend to, make an account for or add 
         const {invitationId} = ownerInvites("resend")
         const revision = listed(users.ownerName, invitationId).revision
         const membership = {partyId: contactId, organizationPartyId: orgId}
-        return as(users.otherName, () => ({
+        const refusals = as(users.otherName, () => ({
             invite: result(S + "invite#User", {
                 partyId: contactId,
                 emailAddress: "pcn.elsewhere." + run + "@example.com",
@@ -169,16 +176,31 @@ feature("another operator may not invite, resend to, make an account for or add 
                 bundleGroupIdList: [ids.bundle]
             }),
             membership: result(S + "store#OrganizationMembership", membership),
-            owner: as(users.ownerName, () => result(S + "store#OrganizationMembership", membership))
+            // a person's call of create#PartyUserAccount (REST /parties/{partyId}/user), past artifact authorization
+            userAccount: (() => {
+                ec.artifactExecution.disableAuthz()
+                try {
+                    return result("mantle.party.PartyServices.create#PartyUserAccount", {
+                        partyId: contactId,
+                        emailAddress: "pcn.rest." + run + "@example.com",
+                        username: "pcn.rest." + run
+                    })
+                } finally {
+                    ec.artifactExecution.enableAuthz()
+                }
+            })()
         }))
+        const owner = as(users.ownerName, () => result(S + "store#OrganizationMembership", membership))
+        return Object.assign(refusals, {owner})
     },
-    then({invite, resend, account, membership, owner}) {
+    then({invite, resend, account, membership, userAccount, owner}) {
         invite.error.includes("RECORD_UNAVAILABLE") && !invite.invitationId
         resend.error.includes("RECORD_UNAVAILABLE") && !resend.applied
         account.error.includes("RECORD_UNAVAILABLE") && !account.applied
         membership.error.includes("RECORD_UNAVAILABLE") && !membership.applied
         !(invite.error + resend.error + account.error + membership.error).includes(NAME)
         rows("mantle.party.UserInvitation", {emailAddress: "pcn.elsewhere." + run + "@example.com"}).length == 0
+        userAccount.error.includes("RECORD_UNAVAILABLE") && rows("moqui.security.UserAccount", {partyId: contactId}).length == 0
         owner.reasonCode == "MEMBERSHIP_EXISTS" && owner.reason.includes(NAME)
     }
 })
@@ -194,5 +216,52 @@ feature("text kept for others names no personal contact, whoever writes it", {
     },
     then({shown, stored, organization}) {
         shown == NAME && stored == contactId && organization == "Private Names Co"
+    }
+})
+
+feature("an invitation of the personal contact by another operator, made before that was refused, shows and accepts nothing", {
+    when() {
+        const {invitationId, token} = ownerInvites("earlier")
+        // as such an invitation was written: by another operator
+        ec.entity.find("mantle.party.UserInvitation").condition("userInvitationId", invitationId).disableAuthz().updateAll({
+            inviterUserId: users.Other
+        })
+        return {
+            summary: as(null, () => result(S + "get#InvitationSummary", {token})),
+            accepted: as(null, () =>
+                result(S + "accept#Invitation", {
+                    token,
+                    username: "pcn.earlier.user." + run,
+                    newPassword: "Pcn-pass-" + run,
+                    newPasswordVerify: "Pcn-pass-" + run
+                })
+            )
+        }
+    },
+    then({summary, accepted}) {
+        summary.open == false && !JSON.stringify(summary).includes(NAME)
+        accepted.applied == false && accepted.reasonCode == "INVITATION_SPENT"
+        rows("moqui.security.UserAccount", {username: "pcn.earlier.user." + run}).length == 0
+    }
+})
+
+feature("a personal contact who accepts the owner's invitation is staff, no one's personal contact, named to colleagues", {
+    when() {
+        const {invitationId, token} = ownerInvites("staff", staffId)
+        const accepted = as(null, () =>
+            result(S + "accept#Invitation", {
+                token,
+                username: "pcn.staff.user." + run,
+                userFullName: "Sam Pcnstaff",
+                newPassword: "Pcn-pass-" + run,
+                newPasswordVerify: "Pcn-pass-" + run
+            })
+        )
+        return {accepted, party: rows("mantle.party.Party", {partyId: staffId})[0], listed: listed(users.otherName, invitationId)}
+    },
+    then({accepted, party, listed}) {
+        accepted.applied == true && accepted.accountCreated == true
+        party.privateOwnerUserId == null
+        listed.personName == "Sam Pcnstaff"
     }
 })
