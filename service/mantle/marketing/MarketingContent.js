@@ -62,7 +62,6 @@ const plain = value =>
         .replace(/<[^>]*>/g, " ")
         .replace(/\s+/g, " ")
         .trim()
-const likeText = term => "%" + String(term).replace(/[\\%_]/g, c => "\\" + c) + "%"
 
 // ===== scope =====
 function readScope() {
@@ -331,7 +330,7 @@ function findContent(p) {
                     "or"
                 )
             )
-        if (!blank(p.term)) query = query.condition(factory.makeCondition("useText", "like", likeText(text(p.term))).ignoreCase())
+        if (!blank(p.term)) query = query.condition(factory.makeCondition("useText", "contains", text(p.term)).ignoreCase())
         return query
     }
     const count = build().count()
@@ -540,9 +539,8 @@ function findPosts(p) {
     const build = () => {
         let query = find(BLOG_VIEW).condition("wikiSpaceId", "in", spaceIds).condition(factory.makeCondition(visible, "or"))
         if (blogIds) query = query.condition("wikiBlogId", "in", blogIds)
-        if (!blank(p.term)) query = query.condition(factory.makeCondition("title", "like", likeText(text(p.term))).ignoreCase())
-        if (!blank(p.author))
-            query = query.condition(factory.makeCondition("author", "like", likeText(text(p.author))).ignoreCase())
+        if (!blank(p.term)) query = query.condition(factory.makeCondition("title", "contains", text(p.term)).ignoreCase())
+        if (!blank(p.author)) query = query.condition(factory.makeCondition("author", "contains", text(p.author)).ignoreCase())
         if (!blank(p.fromDate)) query = query.condition("publishDate", "greater-equals", p.fromDate)
         if (!blank(p.thruDate)) query = query.condition("publishDate", "less", p.thruDate)
         return query

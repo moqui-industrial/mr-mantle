@@ -74,7 +74,6 @@ const flag = value => value === true || value === "true" || value === "Y"
 const stampOf = row => String(ms(row?.lastUpdatedStamp) ?? 0)
 const effective = value => (value == null || value === "" ? nowMs() : ec.user.timestampMillis(value))
 const openAt = lib.active
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 
 // ===== names and vocabularies =====
 function enumRows(enumIds) {
@@ -258,7 +257,7 @@ function peopleNamed(partyIds, term) {
             .condition(
                 factory.makeCondition(
                     ["partyId", "firstName", "lastName", "nickname"].map(field =>
-                        factory.makeCondition(field, "like", likeText(text(term))).ignoreCase()
+                        factory.makeCondition(field, "contains", text(term)).ignoreCase()
                     ),
                     "or"
                 )

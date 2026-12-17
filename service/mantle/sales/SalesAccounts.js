@@ -26,7 +26,6 @@ const L = text => ec.l10n.localize(text)
 const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
 const money = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
-const likeText = text => "%" + String(text).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const factory = () => ec.entity.conditionFactory
 const now = () => ec.user.nowTimestamp
 // the revision a write names (§2 "Revisions and operations"; P4, F99): a row's lastUpdatedStamp in milliseconds, "0" for none
@@ -100,7 +99,7 @@ function notPrivate(field = "privateOwnerUserId") {
 function textCondition(text, fields) {
     const cf = factory()
     return cf.makeCondition(
-        fields.map(field => cf.makeCondition(field, "like", likeText(text)).ignoreCase()),
+        fields.map(field => cf.makeCondition(field, "contains", text).ignoreCase()),
         "or"
     )
 }

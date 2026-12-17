@@ -65,7 +65,6 @@ const reviewableOrderStatuses = ["OrderApproved", "OrderSent", "OrderCompleted"]
 const text = value => (value == null ? "" : String(value).trim())
 const unique = list => Array.from(new Set(list.filter(Boolean)))
 const yes = value => value === true || value === "true" || value === "Y"
-const likeText = term => "%" + String(term).replace(/[\\%_]/g, character => "\\" + character) + "%"
 // Plain text from a visitor or staff: control characters but line breaks dropped, trimmed.
 const plain = value =>
     text(value)
@@ -177,8 +176,8 @@ function findReviews(p) {
             query = query.condition(
                 cf.makeCondition(
                     [
-                        cf.makeCondition("productReview", "like", likeText(text(p.term))).ignoreCase(),
-                        cf.makeCondition("displayName", "like", likeText(text(p.term))).ignoreCase(),
+                        cf.makeCondition("productReview", "contains", text(p.term)).ignoreCase(),
+                        cf.makeCondition("displayName", "contains", text(p.term)).ignoreCase(),
                         cf.makeCondition("productReviewId", "equals", text(p.term))
                     ],
                     "or"

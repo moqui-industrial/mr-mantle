@@ -133,7 +133,6 @@ const truthy = value => value === true || value === "true" || value === "Y"
 const effective = value => (value == null || value === "" ? nowMs() : ec.user.timestampMillis(value))
 const openAt = lib.active
 const stamp = millis => (millis == null ? null : new Date(millis))
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 // a parameter given: null (not passed) leaves a term as it is, an empty text clears it
 const given = value => value != null
 
@@ -1243,7 +1242,7 @@ function matchesOf(p, organizationPartyId, userScope) {
         conditions.push(
             factory.makeCondition(
                 ["firstName", "lastName", "nickname"].map(field =>
-                    factory.makeCondition(field, "like", likeText(term)).ignoreCase()
+                    factory.makeCondition(field, "contains", term).ignoreCase()
                 ),
                 "or"
             )

@@ -72,7 +72,6 @@ const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
 const quantityText = value => (value == null ? "" : String(Number(String(value))))
 const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 
 // ===== the seller's approval setting =====
 const isSalesPart = part =>
@@ -538,7 +537,7 @@ function findOrders(p) {
         conditions.push(
             factory.makeCondition(
                 ["orderId", "orderName", "otherPartyOrderId"].map(field =>
-                    factory.makeCondition(field, "like", likeText(term)).ignoreCase()
+                    factory.makeCondition(field, "contains", term).ignoreCase()
                 ),
                 "or"
             )

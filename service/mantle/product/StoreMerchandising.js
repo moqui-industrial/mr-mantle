@@ -50,7 +50,6 @@ const text = value => (value == null ? "" : String(value).trim())
 const unique = list => Array.from(new Set(list.filter(Boolean)))
 const nowMs = () => ms(ec.user.nowTimestamp)
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
-const likeText = term => "%" + String(term).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const isTrue = value => value === true || value === "true" || value === "Y"
 const listOf = value =>
     value == null || value === ""
@@ -451,7 +450,7 @@ function findStoreProducts(p) {
         if (term)
             query = query.condition(
                 factory.makeCondition(
-                    ["productId", "productName"].map(field => factory.makeCondition(field, "like", likeText(term)).ignoreCase()),
+                    ["productId", "productName"].map(field => factory.makeCondition(field, "contains", term).ignoreCase()),
                     "or"
                 )
             )

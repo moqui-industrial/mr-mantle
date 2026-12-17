@@ -56,7 +56,6 @@ const stateOf = (row, at) =>
 // a row's revision: its id and last change, what a change of it names
 const revisionOf = row => (row ? row.partyRelationshipId + ":" + (ms(row.lastUpdatedStamp) ?? "") : "")
 const nameOf = row => [row?.firstName, row?.lastName].filter(Boolean).join(" ")
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 // an effective date (now when empty): the start of a date alone, in the user's zone
 const effective = value => (value == null || value === "" ? nowMs() : ec.user.timestampMillis(value))
 
@@ -266,7 +265,7 @@ function findUnits(p) {
                       .condition(
                           factory.makeCondition(
                               ["partyId", "organizationName"].map(field =>
-                                  factory.makeCondition(field, "like", likeText(text(p.term))).ignoreCase()
+                                  factory.makeCondition(field, "contains", text(p.term)).ignoreCase()
                               ),
                               "or"
                           )
@@ -694,7 +693,7 @@ function reportingTree(p) {
                           .condition(
                               factory.makeCondition(
                                   ["partyId", "firstName", "lastName", "nickname"].map(field =>
-                                      factory.makeCondition(field, "like", likeText(text(p.term))).ignoreCase()
+                                      factory.makeCondition(field, "contains", text(p.term)).ignoreCase()
                                   ),
                                   "or"
                               )

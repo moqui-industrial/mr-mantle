@@ -334,7 +334,7 @@ function findPromotions(p) {
             query = query.condition(
                 factory.makeCondition(
                     ["storePromotionId", "itemDescription"].map(field =>
-                        factory.makeCondition(field, "like", likeText(term)).ignoreCase()
+                        factory.makeCondition(field, "contains", term).ignoreCase()
                     ),
                     "or"
                 )
@@ -652,7 +652,7 @@ function findPromoCodes(p) {
     const build = () => {
         let query = find(CODE).condition("storePromotionId", "in", promotionIds)
         if (term)
-            query = query.condition(ec.entity.conditionFactory.makeCondition("promoCode", "like", likeText(term)).ignoreCase())
+            query = query.condition(ec.entity.conditionFactory.makeCondition("promoCode", "contains", term).ignoreCase())
         if (p.requireParty === "Y") query = query.condition("requireParty", "Y")
         return stateCondition(query, p.state)
     }
@@ -1012,7 +1012,7 @@ function findPromotionOptions(p) {
             query = query.condition(
                 factory.makeCondition(
                     ["storePromotionId", "itemDescription"].map(field =>
-                        factory.makeCondition(field, "like", likeText(term)).ignoreCase()
+                        factory.makeCondition(field, "contains", term).ignoreCase()
                     ),
                     "or"
                 )

@@ -58,7 +58,6 @@ const moneyText = (value, currencyUomId) =>
         ? ""
         : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
 const quantityText = value => (value == null ? "" : String(Number(String(value))))
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 // an RFQ's and a quote's status in Sales' words (StatusLabels.js): Received, Quoted, Declined; Draft, Proposed, Accepted
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
 const statusText = statusId => statusLabels().statusLabel(statusId, "salesRfq")
@@ -1095,7 +1094,7 @@ function findQuoteRequests(p) {
         query = query.condition(
             factory.makeCondition(
                 (kind === "repair" ? ["requestId"] : ["requestId", "requestName"]).map(field =>
-                    factory.makeCondition(field, "like", likeText(term)).ignoreCase()
+                    factory.makeCondition(field, "contains", term).ignoreCase()
                 ),
                 "or"
             )

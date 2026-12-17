@@ -273,7 +273,7 @@ function findOpenings(p) {
     if (!blank(p.statusId)) query = query.condition("statusId", text(p.statusId))
     else if (!truthy(p.includeClosed)) query = query.condition("statusId", "in", ["JoDraft", "JoOpen"])
     if (!blank(p.term))
-        query = query.condition(ec.entity.conditionFactory.makeCondition("title", "like", likeText(text(p.term))).ignoreCase())
+        query = query.condition(ec.entity.conditionFactory.makeCondition("title", "contains", text(p.term)).ignoreCase())
     const found = openingRows(userScope, Array.from(query.orderBy("title").limit(listCap).list()))
     return lib.pageList(found, p, "openings", {noLimitCap: listCap})
 }

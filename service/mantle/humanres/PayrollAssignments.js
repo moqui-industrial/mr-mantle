@@ -84,7 +84,6 @@ const splitIds = value =>
     blank(value)
         ? []
         : unique((Array.isArray(value) ? value : String(value).split(/[\s,;]+/)).map(id => text(id)).filter(Boolean))
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 
 // ===== access =====
 function readerScope() {
@@ -557,7 +556,7 @@ function findAssignments(p) {
             query = query.condition(
                 factory.makeCondition(
                     ["fromPartyId", "firstName", "lastName"].map(field =>
-                        factory.makeCondition(field, "like", likeText(text(p.term))).ignoreCase()
+                        factory.makeCondition(field, "contains", text(p.term)).ignoreCase()
                     ),
                     "or"
                 )

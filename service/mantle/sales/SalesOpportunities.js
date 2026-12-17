@@ -53,7 +53,6 @@ const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(ne
 const amountText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
 const percentText = value => (value == null ? "" : Number(String(value)) + " %")
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const isOpen = row => !closedStatuses.includes(row.statusId)
 const current = lib.active
 
@@ -813,7 +812,7 @@ function findOpportunities(p) {
         conditions.push(
             factory.makeCondition(
                 ["salesOpportunityId", "opportunityName"].map(field =>
-                    factory.makeCondition(field, "like", likeText(term)).ignoreCase()
+                    factory.makeCondition(field, "contains", term).ignoreCase()
                 ),
                 "or"
             )

@@ -89,7 +89,6 @@ const moneyText = (value, currencyUomId) =>
 const quantityText = value => (value == null ? "" : ec.l10n.format(toDecimal(value), "#,##0.###"))
 const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
-const likeText = term => "%" + String(term).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const nowMs = () => ms(ec.user.nowTimestamp)
 const rowsIn = (entity, field, values, conditions = {}) =>
     values.length ? Array.from(find(entity, conditions).condition(field, "in", values).list()) : []
@@ -97,7 +96,7 @@ const storeName = productStoreId => one(STORE, {productStoreId})?.storeName || p
 function termCondition(fields, term) {
     const factory = ec.entity.conditionFactory
     return factory.makeCondition(
-        fields.map(field => factory.makeCondition(field, "like", likeText(term)).ignoreCase()),
+        fields.map(field => factory.makeCondition(field, "contains", term).ignoreCase()),
         "or"
     )
 }

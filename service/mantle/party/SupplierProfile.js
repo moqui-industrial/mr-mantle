@@ -286,7 +286,6 @@ function setCategory(p) {
 // suppliers looked in are the Supplier-role parties owned by the user's organizations (the one given, else the active one,
 // else all of the user's; every organization for a system administrator) or shared (_NA_), never hidden, an internal
 // organization or another user's private contact. A search before a create, so it needs the create's authority.
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 function supplierOwners(organizationPartyId, permission = "SUPPLIER_PROFILE_EDIT") {
     if (!blank(organizationPartyId)) return [workflowLib.organization(organizationPartyId, permission, false)]
     if (!access.has(permission)) denied("PERMISSION_DENIED", permission + " authority is required")
@@ -330,13 +329,13 @@ function duplicates(p) {
     const internal = partyId => !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
     const conditions = []
     const name = String(p.organizationName || "").trim()
-    if (name) conditions.push(factory.makeCondition("organizationName", "like", likeText(name)).ignoreCase())
+    if (name) conditions.push(factory.makeCondition("organizationName", "contains", name).ignoreCase())
     if (!blank(p.firstName) && !blank(p.lastName))
         conditions.push(
             factory.makeCondition(
                 [
-                    factory.makeCondition("firstName", "like", likeText(String(p.firstName).trim())).ignoreCase(),
-                    factory.makeCondition("lastName", "like", likeText(String(p.lastName).trim())).ignoreCase()
+                    factory.makeCondition("firstName", "contains", String(p.firstName).trim()).ignoreCase(),
+                    factory.makeCondition("lastName", "contains", String(p.lastName).trim()).ignoreCase()
                 ],
                 "and"
             )

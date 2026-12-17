@@ -85,7 +85,6 @@ const text = value => (value == null ? "" : String(value).trim())
 const unique = list => Array.from(new Set(list.filter(Boolean)))
 const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
-const likeText = term => "%" + String(term).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const rowsIn = (entity, field, values, conditions = {}) =>
     values.length ? Array.from(find(entity, conditions).condition(field, "in", values).list()) : []
 const storeName = productStoreId => one(STORE, {productStoreId})?.storeName || productStoreId || ""
@@ -616,7 +615,7 @@ function findStoreMessages(p) {
             q = q.condition(
                 cf.makeCondition(
                     [
-                        cf.makeCondition("messageId", "like", likeText(text(p.term))).ignoreCase(),
+                        cf.makeCondition("messageId", "contains", text(p.term)).ignoreCase(),
                         cf.makeCondition("systemMessageId", "equals", text(p.term))
                     ],
                     "or"

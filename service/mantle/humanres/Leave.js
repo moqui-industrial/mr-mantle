@@ -72,7 +72,6 @@ const voided = row => row.thruDate != null && ms(row.thruDate) <= (ms(row.fromDa
 const openAt = lib.active
 const stateOf = (row, at) =>
     (ms(row.fromDate) ?? -Infinity) > at ? "future" : (ms(row.thruDate) ?? Infinity) <= at ? "ended" : "current"
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 // a decimal of an entity or a parameter as a number (a BigDecimal's valueOf throws), null when empty
 function num(value) {
     if (value == null || value === "") return null
@@ -342,7 +341,7 @@ function findPolicies(p) {
     if (term)
         query = query.condition(
             factory.makeCondition(
-                ["leavePolicyId", "policyName"].map(field => factory.makeCondition(field, "like", likeText(term)).ignoreCase()),
+                ["leavePolicyId", "policyName"].map(field => factory.makeCondition(field, "contains", term).ignoreCase()),
                 "or"
             )
         )

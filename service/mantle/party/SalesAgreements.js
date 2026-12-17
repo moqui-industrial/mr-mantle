@@ -59,7 +59,6 @@ const now = () => ms(ec.user.nowTimestamp)
 const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
 const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
@@ -317,7 +316,7 @@ function findAgreements(p) {
         const cf = ec.entity.conditionFactory
         query = query.condition(
             cf.makeCondition(
-                ["description", "agreementId"].map(field => cf.makeCondition(field, "like", likeText(p.text)).ignoreCase()),
+                ["description", "agreementId"].map(field => cf.makeCondition(field, "contains", p.text).ignoreCase()),
                 "or"
             )
         )

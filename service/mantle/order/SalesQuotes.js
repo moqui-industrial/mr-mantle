@@ -75,7 +75,6 @@ function totalsOf(orderId) {
     }
 }
 const quantityText = value => (value == null ? "" : String(Number(String(value))))
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 // a quote's status in Sales' words (StatusLabels.js salesQuote): Draft, Requested, Proposed, Accepted, Declined or Withdrawn
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
@@ -226,7 +225,7 @@ function findQuotes(p) {
     if (term)
         conditions.push(
             factory.makeCondition(
-                ["orderId", "orderName"].map(field => factory.makeCondition(field, "like", likeText(term)).ignoreCase()),
+                ["orderId", "orderName"].map(field => factory.makeCondition(field, "contains", term).ignoreCase()),
                 "or"
             )
         )

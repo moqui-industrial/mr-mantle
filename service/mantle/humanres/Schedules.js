@@ -58,7 +58,6 @@ const round = value => Math.round(value * 100) / 100
 const stamp = millis => (millis == null ? null : new Date(millis))
 const given = value => value != null
 const truthy = value => value === true || value === "true" || value === "Y"
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0
 const voided = row => row.thruDate != null && ms(row.thruDate) <= (ms(row.fromDate) ?? -Infinity)
 const openAt = lib.active
@@ -305,9 +304,7 @@ function findSchedules(p) {
     if (term)
         query = query.condition(
             factory.makeCondition(
-                ["workingScheduleId", "scheduleName"].map(field =>
-                    factory.makeCondition(field, "like", likeText(term)).ignoreCase()
-                ),
+                ["workingScheduleId", "scheduleName"].map(field => factory.makeCondition(field, "contains", term).ignoreCase()),
                 "or"
             )
         )

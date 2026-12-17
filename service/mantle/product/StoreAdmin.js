@@ -186,7 +186,6 @@ function organizationOf(s, partyId) {
 const text = value => (value == null ? "" : String(value).trim())
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const uomText = uomId => (uomId ? one("moqui.basic.Uom", {uomId})?.description || uomId : "")
-const likeText = term => "%" + String(term).replace(/[\\%_]/g, character => "\\" + character) + "%"
 function checkEnum(enumId, enumTypeId, label) {
     if (enumId && one("moqui.basic.Enumeration", {enumId})?.enumTypeId !== enumTypeId)
         denied("VALUE_INVALID", "Choose a valid " + label)
@@ -268,7 +267,7 @@ function findStores(p) {
             query = query.condition(
                 factory.makeCondition(
                     ["productStoreId", "storeName"].map(field =>
-                        factory.makeCondition(field, "like", likeText(term)).ignoreCase()
+                        factory.makeCondition(field, "contains", term).ignoreCase()
                     ),
                     "or"
                 )
@@ -1110,7 +1109,7 @@ function findStoreGroups(p) {
     if (p.storeGroupTypeEnumId) query = query.condition("storeGroupTypeEnumId", p.storeGroupTypeEnumId)
     const term = text(p.term)
     if (term)
-        query = query.condition(ec.entity.conditionFactory.makeCondition("description", "like", likeText(term)).ignoreCase())
+        query = query.condition(ec.entity.conditionFactory.makeCondition("description", "contains", term).ignoreCase())
     const groups = Array.from(query.orderBy("description").limit(200).list())
     const names = partyNames(Object.values(ownerOf))
     const listed = groups.map(group => {
@@ -1645,7 +1644,7 @@ function checkStoreReadiness(p) {
 function termCondition(fields, term) {
     const factory = ec.entity.conditionFactory
     return factory.makeCondition(
-        fields.map(field => factory.makeCondition(field, "like", likeText(term)).ignoreCase()),
+        fields.map(field => factory.makeCondition(field, "contains", term).ignoreCase()),
         "or"
     )
 }

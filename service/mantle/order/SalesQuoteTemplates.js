@@ -44,7 +44,6 @@ const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(ne
 const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
 const quantityText = value => (value == null ? "" : String(Number(String(value))))
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 const nowMs = () => ms(ec.user.nowTimestamp)
 
@@ -138,7 +137,7 @@ function findTemplates(p) {
     if (term)
         conditions.push(
             factory.makeCondition(
-                ["orderId", "orderName"].map(field => factory.makeCondition(field, "like", likeText(term)).ignoreCase()),
+                ["orderId", "orderName"].map(field => factory.makeCondition(field, "contains", term).ignoreCase()),
                 "or"
             )
         )

@@ -68,7 +68,6 @@ const text = value => String(value ?? "").trim()
 const stamp = row => String(ms(row?.lastUpdatedStamp) ?? "")
 const openAt = lib.active
 const refused = (reasonCode, reason, extra = {}) => Object.assign({applied: false, reasonCode, reason}, extra)
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const validToken = token => /^[A-Za-z0-9_-]{8,128}$/.test(String(token ?? ""))
 const sameAddress = (a, b) => !!text(a) && text(a).toLowerCase() === text(b).toLowerCase()
 // a framework or Mantle service with authorization as it is, its error thrown
@@ -645,7 +644,7 @@ function findInvitations(p) {
         found = found.condition(
             factory.makeCondition(
                 ["emailAddress", "firstName", "lastName"].map(field =>
-                    factory.makeCondition(field, "like", likeText(term)).ignoreCase()
+                    factory.makeCondition(field, "contains", term).ignoreCase()
                 ),
                 "or"
             )

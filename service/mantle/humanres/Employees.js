@@ -36,7 +36,6 @@ const addressFields = ["address1", "address2", "city", "postalCode", "stateProvi
 // the most rows a directory export (pageNoLimit) answers
 const exportCap = 2000
 
-const likeText = text => "%" + String(text).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const truthy = value => value === true || value === "true" || value === "Y"
 const given = value => value != null
 const blank = value => value == null || String(value).trim() === ""
@@ -310,7 +309,7 @@ function findEmployees(p) {
         query = query.condition(
             factory.makeCondition(
                 ["fromPartyId", "firstName", "lastName", "nickname"].map(field =>
-                    factory.makeCondition(field, "like", likeText(term)).ignoreCase()
+                    factory.makeCondition(field, "contains", term).ignoreCase()
                 ),
                 "or"
             )
