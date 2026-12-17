@@ -52,12 +52,12 @@ function as(username, verb, parameters = {}) {
         login("john.doe")
     }
 }
-function email(partyId, address) {
+function email(partyId, address, contactMechPurposeId = "EmailPrimary") {
     const mech = make("mantle.party.contact.ContactMech", {contactMechTypeEnumId: "CmtEmailAddress", infoString: address})
     make("mantle.party.contact.PartyContactMech", {
         partyId,
         contactMechId: mech.contactMechId,
-        contactMechPurposeId: "EmailPrimary",
+        contactMechPurposeId,
         fromDate: ec.user.nowTimestamp
     })
 }
@@ -211,7 +211,8 @@ function setup(prefix) {
                 relationshipTypeEnumId: "PrtContact",
                 fromDate: 0
             })
-        email(f.contacts.mailed, prefix.toLowerCase() + "_mailed@issue.example.test")
+        // only a billing address: quotes and confirmations go to a party's any current email (Big-Reviews1 3.7)
+        email(f.contacts.mailed, prefix.toLowerCase() + "_mailed@issue.example.test", "EmailBilling")
         make("mantle.product.Product", {productId: f.product, productName: "Priced", productTypeEnumId: "PtService"})
         for (const vendorPartyId of [f.orgA, f.orgB, f.orgC])
             make("mantle.product.ProductPrice", {

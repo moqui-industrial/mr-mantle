@@ -3,7 +3,7 @@
 // suggested levels, previewed from average daily demand × lead time + safety stock and applied row by row through the same
 // store, each row's failure named while the others go on (R-PUR-19); and the import of reorder-rule rows, a row kind of
 // Products' catalog import, each validated through the store's own checks (WarehousePolicy.js facilityPreview) and stored
-// through it with its row result.
+// through it with its row result; and whether rules are below their minimum, by the facility owner's available to promise.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, denied, probe, ms} = lib
 const policy = () => ec.resource.script("component://mr-mantle/service/mantle/facility/WarehousePolicy.js")
@@ -243,7 +243,69 @@ function validateImportRow(p) {
     }
 }
 
-const operations = {preview, apply, validateImportRow}
+// get#ReorderStates (Big-Reviews1 3.5, Q10): each rule's stock of its facility's owner there, read grouped for up to
+// stateChunk rules at a time: available to promise (the assets in available status, net of their reservations, so stock in
+// quarantine or another hold counts none) and on hand (every status), and belowMinimum, the available to promise under the
+// rule's minimum (null without one). Another owner's stock in a shared facility counts for neither; pooled stock counts.
+const stateChunk = 500
+const stockKey = (facilityId, productId, ownerPartyId) => facilityId + "|" + productId + "|" + ownerPartyId
+function states(p) {
+    const rules = Array.from(p.rules || []).map(rule => ({
+        productId: text(rule.productId),
+        facilityId: text(rule.facilityId),
+        minimumStock: rule.minimumStock == null || rule.minimumStock === "" ? null : toDecimal(rule.minimumStock)
+    }))
+    const facilityIds = Array.from(new Set(rules.map(rule => rule.facilityId).filter(Boolean)))
+    const owners = new Map(
+        facilityIds.length
+            ? Array.from(
+                  find("mantle.facility.Facility")
+                      .condition("facilityId", "in", facilityIds)
+                      .selectField("facilityId,ownerPartyId")
+                      .list()
+              ).map(row => [row.facilityId, row.ownerPartyId])
+            : []
+    )
+    const totals = new Map()
+    const known = rules.filter(rule => rule.productId && owners.get(rule.facilityId))
+    for (let start = 0; start < known.length; start += stateChunk) {
+        const chunk = known.slice(start, start + stateChunk)
+        const distinct = values => Array.from(new Set(values))
+        for (const row of find("mantle.product.asset.AssetQuantitySummary")
+            .condition("productId", "in", distinct(chunk.map(rule => rule.productId)))
+            .condition("facilityId", "in", distinct(chunk.map(rule => rule.facilityId)))
+            .condition("ownerPartyId", "in", distinct(chunk.map(rule => owners.get(rule.facilityId))))
+            .selectField("productId,facilityId,ownerPartyId,statusId,quantityOnHandTotal,availableToPromiseTotal")
+            .list()) {
+            const key = stockKey(row.facilityId, row.productId, row.ownerPartyId)
+            const total = totals.get(key) || {available: toDecimal(0), onHand: toDecimal(0)}
+            total.onHand = total.onHand.add(toDecimal(row.quantityOnHandTotal ?? 0))
+            if (row.statusId === "AstAvailable")
+                total.available = total.available.add(toDecimal(row.availableToPromiseTotal ?? 0))
+            totals.set(key, total)
+        }
+    }
+    return {
+        stateRows: rules.map(rule => {
+            const ownerPartyId = owners.get(rule.facilityId) || null
+            const total = totals.get(stockKey(rule.facilityId, rule.productId, ownerPartyId)) || {
+                available: toDecimal(0),
+                onHand: toDecimal(0)
+            }
+            return {
+                productId: rule.productId,
+                facilityId: rule.facilityId,
+                ownerPartyId,
+                minimumStock: rule.minimumStock,
+                availableToPromise: total.available,
+                quantityOnHand: total.onHand,
+                belowMinimum: rule.minimumStock == null ? null : total.available.compare(rule.minimumStock) < 0
+            }
+        })
+    }
+}
+
+const operations = {preview, apply, validateImportRow, states}
 ;({
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown reorder rule operation " + op)

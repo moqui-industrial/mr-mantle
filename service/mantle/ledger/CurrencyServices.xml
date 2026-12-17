@@ -166,6 +166,38 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="complete" from="true"/>
         </actions>
     </service>
+    <service verb="find" noun="PrecisionReviewRecords" allow-remote="false">
+        <description>The records an upgrade to rounding by the currency's digits leaves to review (mr-moqui
+            plans/Big-Reviews1.md 3.6; Mantle docs/Upgrading.md): in each currency whose digits are not two (KWD, JPY), the
+            invoices with a posting, with their stored and recomputed totals and the digits their lines keep (two for one
+            posted at two digits before, which keeps its posted total), and the orders whose stored grand total is not the
+            total of their lines rounded by the currency, which the next change of a line moves. At most 1,000 of each,
+            newest first. Changes nothing. Needs finance administration of every organization, as a change of a currency's
+            digits does.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="currencyUomIds" type="List"/>
+            <parameter name="invoiceRows" type="List"><description>invoiceId, currencyUomId, statusId, invoiceTotal (stored),
+                recomputedTotal, postedTotal, lineDigits and differs (stored is not recomputed).</description></parameter>
+            <parameter name="orderRows" type="List"><description>orderId, currencyUomId, statusId, grandTotal (stored) and
+                linesTotal.</description></parameter>
+            <parameter name="truncated" type="Boolean"/>
+        </out-parameters>
+        <actions>
+            <set field="policy" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js')"/>
+            <set field="scope" from="policy.organization(context, 'admin')"/>
+            <if condition="!policy.everyOrganizationAdmin(scope)">
+                <return error="true" message="PERMISSION_DENIED: Currencies are shared by every organization: finance administration of every organization is required"/>
+            </if>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceRounding.js').review()"/>
+            <set field="currencyUomIds" from="out.currencyUomIds"/>
+            <set field="invoiceRows" from="out.invoiceRows"/>
+            <set field="orderRows" from="out.orderRows"/>
+            <set field="truncated" from="out.truncated"/>
+        </actions>
+    </service>
     <service verb="import" noun="Rates" allow-remote="false">
         <description>Import a CSV of rates (uomId, toUomId, fromDate, thruDate, conversionFactor, rateSource), each row
             stored by store#Rate in its own transaction; a failed row is named in the results and the others go on.

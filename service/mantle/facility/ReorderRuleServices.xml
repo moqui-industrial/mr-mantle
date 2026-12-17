@@ -15,7 +15,8 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- Reorder rules (impl-purchasing P14a; design-purchasing §8 ReorderRules and §15, R-PUR-19), over ReorderRules.js. A
     product's reorder rule at a facility is its ProductFacility row, kept only through Warehouse's
     FacilityServices.store#ProductFacilityPolicy (CX-FACILITY-POLICY), which checks STOCK_POLICY_PLAN and the organization;
-    these suggest levels for it, apply them through it, and validate the catalog import's reorder-rule rows by its checks. -->
+    these suggest levels for it, apply them through it, validate the catalog import's reorder-rule rows by its checks, and
+    say whether rules are below their minimum. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="preview" noun="ReorderLevels" allow-remote="false">
@@ -85,6 +86,26 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="results" from="out.results"/>
             <set field="appliedCount" from="out.appliedCount"/>
             <set field="failedCount" from="out.failedCount"/>
+        </actions>
+    </service>
+    <service verb="get" noun="ReorderStates" allow-remote="false">
+        <description>Whether reorder rules are below their minimum (mr-moqui plans/Big-Reviews1.md 3.5): per rule, the stock
+            of its facility's owner there, read grouped for many rules at once, as available to promise (the assets in
+            available status, net of their reservations: stock in quarantine or another hold counts none) and on hand (every
+            status), and belowMinimum, the available to promise under the rule's minimum (null without a minimum). Another
+            owner's stock in a shared facility counts for neither. Purchasing's rule list and Warehouse's product levels read
+            it. It checks no access: the caller has scoped the rules to the user's facilities.</description>
+        <in-parameters>
+            <parameter name="rules" type="List" required="true"><description>Each with productId, facilityId and
+                minimumStock (a ProductFacility row will do).</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="stateRows" type="List"><description>Per rule, in the order given: productId, facilityId,
+                ownerPartyId, minimumStock, availableToPromise, quantityOnHand and belowMinimum.</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="stateRows" from="ec.resource.script('component://mr-mantle/service/mantle/facility/ReorderRules.js')
+                    .execute('states', context).stateRows"/>
         </actions>
     </service>
     <service verb="validate" noun="ReorderRuleImportRow" allow-remote="false">

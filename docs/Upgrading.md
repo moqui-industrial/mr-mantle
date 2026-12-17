@@ -4,6 +4,35 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Lines round to their currency's digits (Big-Reviews1 3.6, December 2026)
+
+An order's and an invoice's lines, an invoice's GL item entries, the order lines an invoice bills, return amounts and
+promotion discounts now round half up to the digits of their currency (`ec.l10n.roundCurrency`: its `Uom`'s
+`fractionDigits`, else ISO 4217's), where they rounded to two in every currency. In USD, EUR and every other currency of
+two digits nothing changes, and nothing is to do.
+
+In a currency of three digits (KWD, BHD, JOD, OMR, TND) or none (JPY, KRW), records made before differ:
+
+- **A posted invoice keeps its total.** Its lines were rounded and posted at two digits; an invoice whose posted
+  receivable or payable (the posting's control entries, in the invoice's currency even when the posting was converted to
+  the organization's base currency) is the two-digit sum of its lines, and not the currency's, keeps rounding its lines to two
+  (`service/mantle/account/InvoiceRounding.js`), so a payment applied later still settles its posted receivable or
+  payable. An invoice imported from Moqui Java is such an invoice: Java's `get#InvoiceTotal` rounded its lines and total to
+  two digits, and the import copies its total (`java-invoices`) and its posting (`java-payments`, the settlement transactions) as they are. An invoice reverted and posted again
+  rounds by its currency from then on; run `mantle.account.InvoiceServices.calculate#MissingInvoiceTotals` with
+  `calculateAll` after that.
+- **An unposted invoice moves.** An invoice not yet posted totals its lines by the currency at its next change; one with a
+  payment already applied at its two-digit total is then left a few fils or yen unpaid. An organization with no accounting
+  preference never posts, so all of its invoices are such, and the review below does not list them.
+- **An order is not posted, so it moves.** Its stored part totals and grand total are of two-digit lines; the next change
+  of one of its lines totals them by the currency, and its payments, made for the old total, may then be a few fils or
+  yen off. `java-orders` imports Java's orders at two-digit lines too.
+
+`mantle.ledger.CurrencyServices.find#PrecisionReviewRecords` (finance administration of every organization) lists, in
+each currency whose digits are not two, the invoices with a posting (stored, recomputed and posted totals, the digits their
+lines keep) and the orders whose stored total is not their lines' total. Run it after the upgrade; review an order it
+names before changing its lines, and settle a difference against its payment by hand.
+
 ## Data model review changes (December 2026)
 
 The data model review's December changes (mr-moqui `plans/archive/Data-Model-Review.md`, Steps 4 to 6) give dated associations

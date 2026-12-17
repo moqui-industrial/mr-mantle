@@ -30,7 +30,8 @@ const ORDER = "mantle.order.OrderHeader"
 const PART = "mantle.order.OrderPart"
 const ITEM = "mantle.order.OrderItem"
 const purpose = salesAccess.templatePurpose
-const taxTypes = ["ItemSalesTax", "ItemVatTax"]
+// the tax line types (OrderItemKinds.js, the one list)
+const taxTypes = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js").taxTypes
 const shippingType = "ItemShipping"
 const fixedSources = ["manual", "free"]
 const stateTexts = {draft: "Draft", scheduled: "Scheduled", current: "Published", ended: "Ended"}
@@ -214,13 +215,19 @@ function getTemplate(p) {
               ])
           )
         : {}
-    let total = toDecimal(0)
+    // the lines listed, each rounded to the currency as get#OrderItemTotal rounds an order's (Big-Reviews1 3.6)
+    const total = items.reduce(
+        (sum, item) =>
+            sum.add(
+                ec.l10n.roundCurrency(toDecimal(item.quantity ?? 1).multiply(toDecimal(item.unitAmount ?? 0)), currencyUomId)
+            ),
+        toDecimal(0)
+    )
     const lines = items.map(item => {
         const product = item.productId ? products[item.productId] : null
         const shipping = item.itemTypeEnumId === shippingType
         const fixed = !!item.productId && fixedSources.includes(item.priceSource)
         const amount = toDecimal(item.quantity ?? 1).multiply(toDecimal(item.unitAmount ?? 0))
-        total = total.add(amount)
         return {
             orderItemSeqId: item.orderItemSeqId,
             itemTypeEnumId: item.itemTypeEnumId,
@@ -490,7 +497,8 @@ function previewTemplate(p) {
             })
             if (!usable.usable) warnings.push(usable.reason || L("Not usable for selling"))
         }
-        const amount = unitAmount == null ? null : quantity.multiply(unitAmount)
+        // each line rounded to the currency, as get#OrderItemTotal rounds the quote's lines (Big-Reviews1 3.6)
+        const amount = unitAmount == null ? null : ec.l10n.roundCurrency(quantity.multiply(unitAmount), currencyUomId)
         if (amount != null) total = total.add(amount)
         warningCount += warnings.length
         const product = item.productId ? one("mantle.product.Product", {productId: item.productId}) : null
