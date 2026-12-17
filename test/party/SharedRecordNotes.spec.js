@@ -138,6 +138,15 @@ spec({
             users.b = user("b", [orgB], prefix + "_USER_GRANT")
             users.both = user("both", [orgA, orgB], prefix + "_USER_GRANT")
             users.admin = user("admin", [], prefix + "_ADMIN_GRANT")
+            // A's staff with RECORD_NOTE_ADMIN (MarbleErpFull's), which changes and deletes another's note
+            users.noteAdmin = user("noteadmin", [orgA], prefix + "_USER_GRANT")
+            make("moqui.security.UserGroup", {userGroupId: prefix + "_NOTE_ADMIN", description: "Shared notes note admin"})
+            make("moqui.security.UserGroupPermission", {
+                userGroupId: prefix + "_NOTE_ADMIN",
+                userPermissionId: "RECORD_NOTE_ADMIN",
+                fromDate: 0
+            })
+            make("moqui.security.UserGroupMember", {userId: users.noteAdmin, userGroupId: prefix + "_NOTE_ADMIN", fromDate: 0})
             // one's receivable is the other's payable; a payment between them; an order A sells to B
             records.invoiceId = make(INVOICE, {
                 fromPartyId: orgA,
@@ -241,5 +250,98 @@ feature("a follower of the other organization is told of an internal note withou
     then({hidden, shown}) {
         shown.length == 1 && shown[0].includes("Shared follow note")
         hidden == 1
+    }
+})
+
+// another organization's internal note is not changed, deleted, answered into view or copied by A's staff
+feature("A's note administrator neither changes nor deletes B's internal note on the shared order, and changes A's", {
+    when() {
+        const bNote = write(users.b, ORDER, records.orderId, "B order note")
+        const aNote = write(users.a, ORDER, records.orderId, "A order note")
+        const as = (username, run) => {
+            login(username)
+            clearOrganizations()
+            const was = ec.artifactExecution.disableAuthz()
+            try {
+                run()
+                return ""
+            } catch (error) {
+                ec.message.clearErrors()
+                return String(error.message)
+            } finally {
+                if (!was) ec.artifactExecution.enableAuthz()
+                clearOrganizations()
+                login("john.doe")
+            }
+        }
+        const service = "mantle.order.OrderServices."
+        const changeB = as(users.noteAdmin, () =>
+            call(service + "update#OrderNote", {orderId: records.orderId, communicationEventId: bNote, noteText: "Changed by A"})
+        )
+        const deleteB = as(users.noteAdmin, () =>
+            call(service + "delete#OrderNote", {orderId: records.orderId, communicationEventId: bNote})
+        )
+        const changeA = as(users.noteAdmin, () =>
+            call(service + "update#OrderNote", {
+                orderId: records.orderId,
+                communicationEventId: aNote,
+                noteText: "A order note, edited"
+            })
+        )
+        const body = id => system(() => ec.entity.find(EVENT).condition("communicationEventId", id).one()?.body ?? null)
+        return {changeB, deleteB, changeA, bBody: body(bNote), aBody: body(aNote)}
+    },
+    then({changeB, deleteB, changeA, bBody, aBody}) {
+        changeB.includes("NOTE_UNAVAILABLE") && deleteB.includes("NOTE_UNAVAILABLE")
+        bBody == "B order note"
+        changeA == "" && aBody == "A order note, edited"
+    }
+})
+
+feature("a reply takes its thread's writer's organization, and a clone copies only the notes its cloner may read", {
+    when() {
+        const root = write(users.b, INVOICE, records.invoiceId, "B thread root")
+        // a user of both organizations, with none active: alone, the reply would have no writer's organization
+        login(users.both)
+        clearOrganizations()
+        const was = ec.artifactExecution.disableAuthz()
+        let reply
+        try {
+            reply = notes().create(INVOICE, records.invoiceId, {
+                body: "Reply to B",
+                parentCommEventId: root,
+                rootCommEventId: root
+            })
+        } finally {
+            if (!was) ec.artifactExecution.enableAuthz()
+            clearOrganizations()
+            login("john.doe")
+        }
+        const clone = system(
+            () => call("mantle.order.OrderServices.create#Order", {vendorPartyId: orgA, customerPartyId: orgB}).orderId
+        )
+        login(users.a)
+        clearOrganizations()
+        const wasCopy = ec.artifactExecution.disableAuthz()
+        try {
+            ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js").copy(records.orderId, clone)
+        } finally {
+            if (!wasCopy) ec.artifactExecution.enableAuthz()
+            clearOrganizations()
+            login("john.doe")
+        }
+        const copied = system(() =>
+            Array.from(notes().list(ORDER, clone))
+                .map(row => row.body)
+                .sort()
+        )
+        const replyOrg = system(
+            () => ec.entity.find(EVENT).condition("communicationEventId", reply).one().noteWriterOrganizationPartyId
+        )
+        return {replyOrg, copied}
+    },
+    then({replyOrg, copied}) {
+        replyOrg == orgB
+        !copied.includes("B order note") && copied.includes("A order note, edited") && copied.includes("No writer order")
     }
 })

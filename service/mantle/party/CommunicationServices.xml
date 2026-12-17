@@ -4245,7 +4245,8 @@ along with this software (see the LICENSE.md file). If not, see
                 }
             }
             const notes = ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js')
-            if (!on || !notes.exclusive(value, recordEntityName, recordId)) { notFound(); return }
+            // another organization's internal note on a shared record (Big-Reviews1 2.6) is not found, by any reader
+            if (!on || !notes.exclusive(value, recordEntityName, recordId) || !notes.writerReadable(value)) { notFound(); return }
             if (value.communicationEventTypeId !== 'Comment') {
                 ec.message.addError(action === 'update' ? 'Only a note or a comment can be changed: a message once sent stays as it is'
                         : 'Only a note or a comment can be deleted: take a message off the record instead')

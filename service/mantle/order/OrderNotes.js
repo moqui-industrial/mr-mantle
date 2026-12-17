@@ -42,7 +42,8 @@ function list(orderId) {
     return notes.visibleList(ORDER, orderId).map(row => ({orderId, ...notes.legacy(row)}))
 }
 function copy(fromOrderId, orderId, external = false) {
-    for (const row of notes.list(ORDER, fromOrderId, {external})) {
+    // only the notes the copier may read: another organization's internal note stays on its order (writerReadable)
+    for (const row of notes.list(ORDER, fromOrderId, {external}).filter(notes.writerReadable)) {
         notes.create(ORDER, orderId, {
             body: row.body,
             subject: row.subject,

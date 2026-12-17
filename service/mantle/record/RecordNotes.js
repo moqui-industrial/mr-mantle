@@ -82,9 +82,21 @@ function author(event) {
     if (event.noteUserId) return event.noteUserId === ec.user.userId
     return !!event.fromPartyId && event.fromPartyId === ec.user.userAccount?.partyId
 }
+// Whether the user may read the note by its writer's organization (Big-Reviews1 2.6): its author, a note for the other
+// side, one with no writer's organization or one of an organization the user works for, and a system administrator. The
+// note reads here have authorization off, so another organization's internal note is not changed, deleted or copied by
+// its id.
+function writerReadable(event) {
+    if (!event?.noteWriterOrganizationPartyId || external(event) || author(event)) return true
+    if (access.systemAdmin()) return true
+    const partyId = ec.user.userAccount?.partyId
+    if (!partyId) return false
+    const {userOrgIds} = call("mantle.party.PartyServices.get#PartyOrganizationInfo", {partyId})
+    return Array.from(userOrgIds || []).includes(event.noteWriterOrganizationPartyId)
+}
 function editable(recordEntityName, recordId, communicationEventId) {
     const event = one(recordEntityName, recordId, communicationEventId, true)
-    if (!event || (!author(event) && !access.has("RECORD_NOTE_ADMIN"))) unavailable()
+    if (!event || (!author(event) && !access.has("RECORD_NOTE_ADMIN")) || !writerReadable(event)) unavailable()
     if (!exclusive(event, recordEntityName, recordId)) unavailable()
     return event
 }
@@ -204,8 +216,8 @@ function orderScope(communicationEventId, orderId, organizationPartyId, buyerOrg
 // record's organizations, the one the writer works for (its filterOrgIds: the active organization when one is set), and
 // none when the writer works for none or for more than one of them. An internal note with one is that organization's
 // alone (the organization filters' NoteWriter maps). Set once, when the note's own writer files it on the record; a link
-// made by anyone else and a note with no user leave it empty, and an empty one keeps the record's visibility; a copy
-// keeps its original's (create's noteWriterOrganizationPartyId, for trusted callers).
+// made by anyone else and a note with no user leave it empty, and an empty one keeps the record's visibility; a reply
+// takes its thread root's, and a copy keeps its original's (create's noteWriterOrganizationPartyId, for trusted callers).
 const WRITER_RECORDS = {
     "mantle.account.invoice.Invoice": invoiceId => {
         const invoice = find("mantle.account.invoice.Invoice", {invoiceId}).one()
@@ -245,7 +257,10 @@ function writerScope(communicationEventId, recordEntityName, recordId, more = []
     if (!WRITER_RECORDS[recordEntityName] || !communicationEventId) return
     const note = find(EVENT, {communicationEventId}).forNoKeyUpdate(true).one()
     if (!note || note.communicationEventTypeId !== "Comment" || note.noteWriterOrganizationPartyId || !author(note)) return
-    setWriter(communicationEventId, writerOrganization(recordEntityName, recordId, more))
+    // a reply is its thread's: the root's writer's organization, else its writer's own
+    const rootId = note.rootCommEventId || note.parentCommEventId
+    const root = rootId ? find(EVENT, {communicationEventId: rootId}).one() : null
+    setWriter(communicationEventId, root?.noteWriterOrganizationPartyId || writerOrganization(recordEntityName, recordId, more))
 }
 function setWriter(communicationEventId, noteWriterOrganizationPartyId) {
     if (!noteWriterOrganizationPartyId) return
@@ -288,5 +303,6 @@ function guard(row, original) {
     external,
     orderScope,
     writerScope,
+    writerReadable,
     guard
 })
