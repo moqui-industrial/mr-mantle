@@ -371,7 +371,7 @@ feature("an invoice disputed after the preview is left out when the run is sent,
     }
 })
 
-feature("an instalment past due is reminded for its portion, and the credit check ages it by its schedule", {
+feature("an instalment past due is reminded and listed for its portion, and the credit check ages it by its schedule", {
     when() {
         const fourth = prefix + "_FOURTH"
         customer(fourth, "ap@fourth.example")
@@ -394,12 +394,19 @@ feature("an instalment past due is reminded for its portion, and the credit chec
         const credit = ec.resource
             .script("component://mr-mantle/service/mantle/account/Credit.js")
             .exposure(f.org, fourth, "USD", true)
-        return {notice, credit, invoiceId}
+        // the collections work list (Big-Reviews1 3.1), though the invoice's due date is in twenty days
+        const work = collections("find#CollectionWork", {organizationPartyId: f.org, customerPartyId: fourth}).workRows
+        return {notice, credit, invoiceId, work}
     },
-    then({notice, credit, invoiceId}) {
+    then({notice, credit, invoiceId, work}) {
         notice.statusId == "DntPending"
         notice.invoiceIds == invoiceId
         notice.overdueAmount.eq(100)
+        work.length == 1
+        work[0].overdueTotal.eq(100)
+        work[0].daysOverdue == 10
+        work[0].invoiceCount == 1
+        work[0].bucket == "d30"
         credit.overdueDays == 10
         credit.overdueInvoices.eq(100)
         credit.unpaidInvoices.eq(200)
