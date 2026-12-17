@@ -264,6 +264,8 @@ feature("only linked public notes reach a party document, while staff search fin
                 unlimited: noteSearch.notesMatched("Sfnotestaff"),
                 short: noteSearch.matches("Sf"),
                 parties: Array.from(found.documentList || [], row => row.partyId),
+                // both say whether more notes matched than they took in
+                flags: [found.noteMatchesTruncated, universal.noteMatchesTruncated],
                 universal: Array.from(universal.results || [], row => row.id),
                 text: JSON.stringify([found.documentList, universal.results])
             }
@@ -278,6 +280,7 @@ feature("only linked public notes reach a party document, while staff search fin
         r.parties == ["SF_SCOPE_OWN"]
         r.universal == ["SF_SCOPE_OWN"]
         !r.text.includes("Sfnotestaff")
+        r.flags == [false, false]
         r.limited.truncated == true && r.limited.partyIds.length <= 1
         r.unlimited.truncated == false
         r.short == []

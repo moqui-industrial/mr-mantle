@@ -72,8 +72,14 @@ function notesMatched(text, limits = {}) {
     return {partyIds: visible.slice(0, partyLimit), truncated}
 }
 const matches = text => notesMatched(text).partyIds
-function query(text, queryString) {
-    const ids = matches(text).filter(id => /^[\w.-]+$/.test(id))
-    return !ids.length ? queryString : "(" + [queryString, ...ids.map(id => 'partyId:"' + id + '"')].join(" OR ") + ")"
+// The party search's query string with the parties whose notes match, and whether more notes or parties matched than it holds
+function queryOf(text, queryString) {
+    const matched = notesMatched(text)
+    const ids = matched.partyIds.filter(id => /^[\w.-]+$/.test(id))
+    return {
+        queryString: !ids.length ? queryString : "(" + [queryString, ...ids.map(id => 'partyId:"' + id + '"')].join(" OR ") + ")",
+        truncated: matched.truncated
+    }
 }
-;({documentData, matches, notesMatched, query})
+const query = (text, queryString) => queryOf(text, queryString).queryString
+;({documentData, matches, notesMatched, queryOf, query})

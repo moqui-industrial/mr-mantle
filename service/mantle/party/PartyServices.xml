@@ -98,6 +98,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="queryString"/>
+            <parameter name="noteMatchesTruncated" type="Boolean"><description>More staff notes or their parties matched
+                the words than the search took in (PartyNoteSearch.js: the newest 500 notes, 200 parties)</description></parameter>
             <parameter name="documentList" type="List"><parameter name="document" type="Map"/></parameter>
             <parameter name="documentListCount" type="Integer"/>
             <parameter name="documentListPageIndex" type="Integer"/>
@@ -115,10 +117,13 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- auto prefix with '*:' so that highlighting works -->
             <set field="queryString" from="anyField ? elasticQueryAutoWildcard(anyField, true) : ''"/>
+            <set field="noteMatchesTruncated" from="false"/>
 
             <if condition="queryString">
                 <if condition="documentType === 'MantleParty'">
-                    <set field="queryString" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyNoteSearch.js').query(anyField, queryString)"/>
+                    <set field="noteQuery" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyNoteSearch.js').queryOf(anyField, queryString)"/>
+                    <set field="queryString" from="noteQuery.queryString"/>
+                    <set field="noteMatchesTruncated" from="noteQuery.truncated"/>
                 </if>
                 <set field="queryString" from="'(' + queryString + ')'"/>
             </if>
