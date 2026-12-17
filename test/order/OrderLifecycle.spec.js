@@ -298,27 +298,47 @@ feature("a KWD order with a discount, shipped and invoiced: the order, its invoi
     },
 })
 
-feature("an invoice posted at two digits before lines rounded by currency keeps its posted total; the review lists it", {
+feature("invoices posted at two digits before lines rounded by currency keep their posted totals; the review lists them", {
     when() {
-        // a KWD invoice of 3 at 0.1255 and 1 at 1.2345 posted when every line rounded to two digits: 0.38 + 1.23
-        const { invoiceId } = call("create#mantle.account.invoice.Invoice", { invoiceTypeEnumId: "InvoiceSales", fromPartyId: vendorPartyId, toPartyId: customerPartyId,
-                statusId: "InvoiceInProcess", currencyUomId: "KWD", invoiceDate: effectiveTime })
-        for (const [quantity, amount] of [[3, "0.1255"], [1, "1.2345"]])
-            call("create#mantle.account.invoice.InvoiceItem", { invoiceId, itemTypeEnumId: "ItemProduct", quantity, amount })
-        const unposted = ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", invoiceId).useCache(false).one().invoiceTotal
-        const { acctgTransId } = call("create#mantle.ledger.transaction.AcctgTrans", { acctgTransTypeEnumId: "AttSalesInvoice", organizationPartyId: vendorPartyId,
-                invoiceId, amountUomId: "KWD", transactionDate: effectiveTime, isPosted: "Y" })
-        for (const debitCreditFlag of ["D", "C"])
-            call("create#mantle.ledger.transaction.AcctgTransEntry", { acctgTransId, debitCreditFlag, amount: "1.61" })
-        call("mantle.account.InvoiceServices.update#InvoiceTotals", { invoiceId })
-        const kept = ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", invoiceId).useCache(false).one()
+        // posted as an old posting was, with KWD at two digits for the moment: in the USD organization, so converted (AC-19);
+        // 3 at 0.1255 and 1 at 1.2345 (0.38 + 1.23), and 1 at 1.2345 less a discount of 0.500 (1.23 - 0.50)
+        const invoiceOf = (invoiceId) => ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", invoiceId).useCache(false).one()
+        const made = []
+        call("update#moqui.basic.Uom", { uomId: "KWD", fractionDigits: 2 })
+        try {
+            for (const lines of [[["ItemProduct", 3, "0.1255"], ["ItemProduct", 1, "1.2345"]], [["ItemProduct", 1, "1.2345"], ["ItemDiscount", 1, "-0.500"]]]) {
+                const { invoiceId } = call("create#mantle.account.invoice.Invoice", { invoiceTypeEnumId: "InvoiceSales", fromPartyId: vendorPartyId,
+                        toPartyId: customerPartyId, statusId: "InvoiceInProcess", currencyUomId: "KWD", invoiceDate: effectiveTime })
+                for (const [itemTypeEnumId, quantity, amount] of lines)
+                    call("create#mantle.account.invoice.InvoiceItem", { invoiceId, itemTypeEnumId, quantity, amount })
+                call("mantle.account.InvoiceServices.change#InvoiceState", { invoiceId, action: "finalize",
+                        lastUpdatedStamp: invoiceOf(invoiceId).lastUpdatedStamp, operationKey: "ol-legacy-" + invoiceId })
+                made.push(invoiceId)
+            }
+        } finally {
+            call("update#moqui.basic.Uom", { uomId: "KWD", fractionDigits: null })
+        }
+        const rounding = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceRounding.js")
+        const out = made.map(invoiceId => {
+            call("mantle.account.InvoiceServices.update#InvoiceTotals", { invoiceId })
+            const trans = ec.entity.find("mantle.ledger.transaction.AcctgTrans").condition({ invoiceId, acctgTransTypeEnumId: "AttSalesInvoice" }).one()
+            return { invoiceId, invoice: invoiceOf(invoiceId), trans, posted: rounding.postedTotal(invoiceId),
+                    threeDigits: rounding.sumOf(Array.from(ec.entity.find("mantle.account.invoice.InvoiceItem").condition("invoiceId", invoiceId).list()), 3) }
+        })
         const review = call("mantle.ledger.CurrencyServices.find#PrecisionReviewRecords", { organizationPartyId: vendorPartyId })
-        return { invoiceId, unposted, kept, review }
+        return { converted: out[0], discounted: out[1], review }
     },
-    then({ invoiceId, unposted, kept, review }) {
-        dec(unposted).eq(dec("1.612"))
-        dec(kept.invoiceTotal).eq(dec("1.61"))
+    then({ converted, discounted, review }) {
+        converted.trans.amountUomId == "USD"
+        converted.trans.originalCurrencyUomId == "KWD"
+        dec(converted.threeDigits).eq(dec("1.612"))
+        dec(converted.posted).eq(dec("1.61"))
+        dec(converted.invoice.invoiceTotal).eq(dec("1.61"))
+        dec(discounted.threeDigits).eq(dec("0.735"))
+        dec(discounted.posted).eq(dec("0.73"))
+        dec(discounted.invoice.invoiceTotal).eq(dec("0.73"))
         review.currencyUomIds.includes("KWD") && !review.currencyUomIds.includes("USD")
-        review.invoiceRows.some(row => row.invoiceId == invoiceId && row.lineDigits == 2 && row.differs == false)
+        review.invoiceRows.some(row => row.invoiceId == converted.invoiceId && row.lineDigits == 2 && row.differs == false)
+        review.invoiceRows.some(row => row.invoiceId == discounted.invoiceId && row.lineDigits == 2 && row.differs == false)
     },
 })

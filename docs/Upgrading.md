@@ -13,13 +13,17 @@ two digits nothing changes, and nothing is to do.
 
 In a currency of three digits (KWD, BHD, JOD, OMR, TND) or none (JPY, KRW), records made before differ:
 
-- **A posted invoice keeps its total.** Its lines were rounded and posted at two digits; an invoice whose posting's debits
-  are the two-digit sum of its lines (and not the currency's) keeps rounding its lines to two
+- **A posted invoice keeps its total.** Its lines were rounded and posted at two digits; an invoice whose posted
+  receivable or payable (the posting's control entries, in the invoice's currency even when the posting was converted to
+  the organization's base currency) is the two-digit sum of its lines, and not the currency's, keeps rounding its lines to two
   (`service/mantle/account/InvoiceRounding.js`), so a payment applied later still settles its posted receivable or
   payable. An invoice imported from Moqui Java is such an invoice: Java's `get#InvoiceTotal` rounded its lines and total to
   two digits, and the import copies its total (`java-invoices`) and its posting (`java-payments`, the settlement transactions) as they are. An invoice reverted and posted again
   rounds by its currency from then on; run `mantle.account.InvoiceServices.calculate#MissingInvoiceTotals` with
   `calculateAll` after that.
+- **An unposted invoice moves.** An invoice not yet posted totals its lines by the currency at its next change; one with a
+  payment already applied at its two-digit total is then left a few fils or yen unpaid. An organization with no accounting
+  preference never posts, so all of its invoices are such, and the review below does not list them.
 - **An order is not posted, so it moves.** Its stored part totals and grand total are of two-digit lines; the next change
   of one of its lines totals them by the currency, and its payments, made for the old total, may then be a few fils or
   yen off. `java-orders` imports Java's orders at two-digit lines too.

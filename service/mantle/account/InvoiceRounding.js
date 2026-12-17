@@ -6,7 +6,7 @@
 // An invoice posted at two digits before lines rounded by the currency (the lines were rounded to two in every currency,
 // and an invoice imported from Moqui Java was too) keeps those two digits: its posted receivable or payable is the
 // two-digit sum, and a total recomputed at three or none would no longer be it. Such an invoice is known by its posting:
-// the debits of its unreversed invoice transaction equal the two-digit sum of its lines and not the currency's sum. A
+// its posted receivable or payable (in the invoice's currency) is the two-digit sum of its lines and not the currency's. A
 // currency of two digits has none, and costs no read. find#PrecisionReviewRecords (CurrencyServices) lists them.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find} = lib
@@ -31,7 +31,11 @@ const lineTotal = (item, digits) =>
         .multiply(toDecimal(item.amount != null ? item.amount : 0))
         .setScale(digits, "HALF_UP")
 const sumOf = (items, digits) => items.reduce((sum, item) => sum.add(lineTotal(item, digits)), toDecimal(0))
-// the debits of the invoice's unreversed posting, or null when it has none
+// The invoice's total as its unreversed posting holds it, or null when it has none: the net of the posting's control
+// entries (those of no invoice line: post#Invoice's receivable or payable), debits less credits, in the invoice's
+// currency, which for a posting converted to the organization's base currency (AC-19) is each entry's
+// originalCurrencyAmount. A negative amount is posted positive on the other side, so the net keeps its sign; it is the
+// total for the seller's book and its negative for the buyer's, so the size is what is compared.
 function postedTotal(invoiceId) {
     const trans = Array.from(
         find("mantle.ledger.transaction.AcctgTrans")
@@ -39,15 +43,20 @@ function postedTotal(invoiceId) {
             .condition("acctgTransTypeEnumId", "in", invoiceTransTypes)
             .condition("reversedByAcctgTransId", "is-null", null)
             .condition("reverseOfAcctgTransId", "is-null", null)
-            .selectField("acctgTransId")
+            .selectField("acctgTransId,originalCurrencyUomId")
             .orderBy("acctgTransId")
             .limit(1)
             .list()
     )[0]
     if (!trans) return null
-    return Array.from(
-        find("mantle.ledger.transaction.AcctgTransEntry", {acctgTransId: trans.acctgTransId, debitCreditFlag: "D"}).list()
-    ).reduce((sum, entry) => sum.add(toDecimal(entry.amount ?? 0)), toDecimal(0))
+    const converted = !!trans.originalCurrencyUomId
+    return Array.from(find("mantle.ledger.transaction.AcctgTransEntry", {acctgTransId: trans.acctgTransId}).list())
+        .filter(entry => !entry.invoiceItemSeqId)
+        .reduce((net, entry) => {
+            const amount = toDecimal((converted ? entry.originalCurrencyAmount : entry.amount) ?? 0)
+            return entry.debitCreditFlag === "C" ? net.subtract(amount) : net.add(amount)
+        }, toDecimal(0))
+        .abs()
 }
 // The digits the invoice's lines round to: its currency's, or two for one posted at two digits before (see above).
 function lineDigits(invoiceId, currencyUomId, items) {
@@ -58,8 +67,8 @@ function lineDigits(invoiceId, currencyUomId, items) {
     const lines = Array.from(items || find("mantle.account.invoice.InvoiceItem", {invoiceId}).list()).filter(
         item => item.isAdjustment !== "Y"
     )
-    const legacy = sumOf(lines, 2)
-    return posted.eq(legacy) && !posted.eq(sumOf(lines, digits)) ? 2 : digits
+    const legacy = sumOf(lines, 2).abs()
+    return posted.eq(legacy) && !posted.eq(sumOf(lines, digits).abs()) ? 2 : digits
 }
 // find#PrecisionReviewRecords: in each currency whose digits are not two, the invoices with a posting (their stored and
 // recomputed totals, the digits their lines keep) and the orders whose stored grand total is not their lines' total by the
@@ -72,22 +81,24 @@ function review() {
         .sort()
     if (!currencyUomIds.length) return {currencyUomIds, invoiceRows: [], orderRows: [], truncated: false}
     let truncated = false
-    const invoiceIds = Array.from(
-        find("mantle.ledger.transaction.AcctgTrans")
-            .condition("acctgTransTypeEnumId", "in", invoiceTransTypes)
-            .condition("amountUomId", "in", currencyUomIds)
-            .condition("invoiceId", "is-not-null", null)
-            .selectField("invoiceId")
-            .distinct(true)
+    // by the invoice's currency: a posting converted to the base currency names the base (AC-19)
+    const invoices = Array.from(
+        find("mantle.account.invoice.Invoice")
+            .condition("currencyUomId", "in", currencyUomIds)
             .orderBy("-invoiceId")
-            .limit(reviewLimit + 1)
+            .limit(reviewLimit * 5)
             .list()
-    ).map(row => row.invoiceId)
-    if (invoiceIds.length > reviewLimit) truncated = true
+    )
+    if (invoices.length >= reviewLimit * 5) truncated = true
     const invoiceRows = []
-    for (const invoiceId of invoiceIds.slice(0, reviewLimit)) {
-        const invoice = find("mantle.account.invoice.Invoice", {invoiceId}).one()
-        if (!invoice) continue
+    for (const invoice of invoices) {
+        const invoiceId = invoice.invoiceId
+        const posted = postedTotal(invoiceId)
+        if (posted == null) continue
+        if (invoiceRows.length >= reviewLimit) {
+            truncated = true
+            break
+        }
         const items = Array.from(find("mantle.account.invoice.InvoiceItem", {invoiceId}).list())
         const digits = lineDigits(invoiceId, invoice.currencyUomId, items)
         const recomputedTotal = sumOf(items, digits)
@@ -97,7 +108,7 @@ function review() {
             statusId: invoice.statusId,
             invoiceTotal: invoice.invoiceTotal,
             recomputedTotal,
-            postedTotal: postedTotal(invoiceId),
+            postedTotal: posted,
             lineDigits: digits,
             differs: invoice.invoiceTotal == null || !toDecimal(invoice.invoiceTotal).eq(recomputedTotal)
         })
