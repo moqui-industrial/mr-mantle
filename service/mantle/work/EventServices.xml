@@ -1225,13 +1225,18 @@ along with this software (see the LICENSE.md file). If not, see
                     // following or all: the series, by the change of the instance
                     const keyMs = instanceMillis()
                     const fields = fieldsFor(Object.assign(series.getMap(), seriesAllDay ? {allDayStart: userDay(keyMs)} : {estimatedStartDate: new Date(keyMs)}))
-                    let deltaMs = 0
                     let dayDelta = 0
+                    // the move by the wall clock of the series' zone, so one across a change of clocks keeps its hour at every instance
+                    const zone = (seriesAllDay ? null : recurrence?.timeZone) || ec.user.timeZone || null
+                    const wallMsOf = (millis) => Date.parse(ec.l10n.format(new Date(millis), pattern, null, zone).replace(' ', 'T') + 'Z')
+                    let wallDelta = 0
+                    const moved = (millis) => wallDelta ? toMillis(ec.l10n.parseTimestamp(new Date(wallMsOf(millis) + wallDelta).toISOString()
+                            .replace('T', ' ').replace('Z', ''), pattern, null, zone)) : millis
                     let newDuration = null
                     if (start) {
                         const newStartMs = fields.allDayStart ? millisOf(fields.allDayStart, '00:00') : toMillis(fields.estimatedStartDate)
-                        deltaMs = newStartMs - keyMs
-                        dayDelta = dayNumber(fields.allDayStart || userDay(newStartMs)) - dayNumber(userDay(keyMs))
+                        wallDelta = wallMsOf(newStartMs) - wallMsOf(keyMs)
+                        dayDelta = Math.floor(wallMsOf(newStartMs) / 86400000) - Math.floor(wallMsOf(keyMs) / 86400000)
                         newDuration = fields.allDayStart ? (fields.allDayEnd ? dayNumber(fields.allDayEnd) - dayNumber(fields.allDayStart) : 0)
                                 : toMillis(fields.estimatedCompletionDate) - toMillis(fields.estimatedStartDate)
                     }
@@ -1243,7 +1248,7 @@ along with this software (see the LICENSE.md file). If not, see
                             const firstDay = addDays(dayTextOf(series.allDayStart) || userDay(seriesStartMs), dayDelta)
                             Object.assign(seriesFields, {allDayStart: firstDay, allDayEnd: newDuration > 0 ? addDays(firstDay, newDuration) : null})
                         } else {
-                            const movedStart = seriesStartMs + deltaMs
+                            const movedStart = moved(seriesStartMs)
                             Object.assign(seriesFields, {estimatedStartDate: new Date(movedStart), estimatedCompletionDate: new Date(movedStart + newDuration),
                                 estimatedWorkDuration: newDuration / 3600000})
                         }
@@ -1253,12 +1258,12 @@ along with this software (see the LICENSE.md file). If not, see
                         apply(series, seriesFields)
                         if (dayDelta && recurrence) { recurrence.set('rrule', ruleText(shiftRule(parts, dayDelta))); recurrence.update() }
                         // the instances changed on their own stay with their instance: keyed again by the move
-                        if (deltaMs) {
+                        if (wallDelta) {
                             // Free the destination first when shifting by a whole recurrence interval.
-                            const moved = overridesOf(series.workEffortId).sort((a, b) => toMillis(a.recurrenceDate) - toMillis(b.recurrenceDate))
-                            if (deltaMs > 0) moved.reverse()
-                            for (const instance of moved)
-                                relink(instance.workEffortId, series.workEffortId, toMillis(instance.recurrenceDate) + deltaMs)
+                            const changed = overridesOf(series.workEffortId).sort((a, b) => toMillis(a.recurrenceDate) - toMillis(b.recurrenceDate))
+                            if (wallDelta > 0) changed.reverse()
+                            for (const instance of changed)
+                                relink(instance.workEffortId, series.workEffortId, moved(toMillis(instance.recurrenceDate)))
                         }
                         targetWorkEffortId = series.workEffortId
                     } else {
@@ -1290,7 +1295,7 @@ along with this software (see the LICENSE.md file). If not, see
                         // the instances changed after it go with the new series
                         for (const assoc of overridesOf(series.workEffortId)) {
                             const oldKey = toMillis(assoc.recurrenceDate)
-                            if (oldKey >= keyMs) relink(assoc.workEffortId, nextId, oldKey + deltaMs)
+                            if (oldKey >= keyMs) relink(assoc.workEffortId, nextId, moved(oldKey))
                         }
                         splitSeriesId = series.workEffortId
                         targetWorkEffortId = nextId

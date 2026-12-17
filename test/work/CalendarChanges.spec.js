@@ -502,3 +502,25 @@ feature("moving a series by a full week preserves adjacent overrides in either d
         split != series
     }
 })
+
+feature("a series moved by an instance across a change of clocks keeps its hour at every instance", {
+    when() {
+        // Fridays at 10:00 in Chicago from 8 January 2027; the clocks go forward on 14 March
+        const chicago = (text) => Number(String(ec.l10n.parseTimestamp(text + ":00.000", "yyyy-MM-dd HH:mm:ss.SSS", null, "America/Chicago")))
+        const wall = (value) => ec.l10n.format(new Date(millis(value)), "yyyy-MM-dd HH:mm", null, "America/Chicago")
+        return as("Tara", () => {
+            const id = event("Across the clocks", { estimatedStartDate: new Date(chicago("2027-01-08 10:00")), estimatedCompletionDate: new Date(chicago("2027-01-08 11:00")),
+                rrule: "FREQ=WEEKLY;BYDAY=FR", recurrenceTimeZone: "America/Chicago" })
+            const own = call(`${EV}.update#EventOccurrence`, { workEffortId: id, instanceStart: "2027-01-15 10:00", scope: "this", start: "2027-01-15 12:00", end: "2027-01-15 13:00" }).targetWorkEffortId
+            call(`${EV}.update#EventOccurrence`, { workEffortId: id, instanceStart: "2027-03-12 10:00", scope: "all", start: "2027-03-15 10:00", end: "2027-03-15 11:00" })
+            return { first: wall(workEffort(id).estimatedStartDate), rrule: recurrenceOf(id).rrule,
+                key: wall(ec.entity.find("mantle.work.effort.WorkEffortRecurrenceInstance").condition("workEffortId", own).one().recurrenceDate) }
+        })
+    },
+    then({ first, rrule, key }) {
+        first == "2027-01-11 10:00"
+        rrule == "FREQ=WEEKLY;BYDAY=MO"
+        // the instance changed on its own stays of its instance
+        key == "2027-01-18 10:00"
+    },
+})
