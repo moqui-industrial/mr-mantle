@@ -322,7 +322,7 @@ feature("party search is held to the organizations the user's filters read, what
     },
 })
 
-// as an administrator: typed results with titles and links, the facility found by its title prefix; a mode the backend
+// as an administrator: typed results with titles and no link of the boss set, the facility found by its title prefix; a mode the backend
 // lacks is a message, not a silent fallback
 feature("the universal search as an administrator", {
     when() {
@@ -339,7 +339,8 @@ feature("the universal search as an administrator", {
     then({ typed, suggested, semanticError }) {
         // three orders and two invoices for the fixture customers
         num(typed.total) == 5
-        typed.results.every((result) => String(result.url).includes("AutoEditMaster"))
+        // no link of the boss set leads to the generic entity screens
+        typed.results.every((result) => result.url == null)
         suggested.includes("Ziziwork Retail Warehouse")
         semanticError.includes("semantic capability")
     },
