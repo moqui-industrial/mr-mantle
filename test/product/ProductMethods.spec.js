@@ -182,6 +182,8 @@ feature(
             line.error == ""
             line.draftItemRows.length == 1
             line.draftItemRows[0].bomItemId == firstLine
+            // a line's id is sequenced, as every internal record's (Big-Reviews1 5.3, R:B1-15)
+            /^[0-9]+$/.test(firstLine)
             invalid.error.includes("positive")
             hidden.error.includes("not available")
             admin.error.includes("Manufacturing")
