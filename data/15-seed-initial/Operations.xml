@@ -6,7 +6,7 @@
         linkTemplate. -->
     <moqui.security.user.NotificationTopic topic="WarehouseCountsDue" inboxEnumId="NinNotifications"
             description="Counts due" typeString="info" showAlert="N" persistOnSend="Y" receiveNotifications="Y"
-            isPrivate="Y" titleTemplate="${dueCount} counts are due at ${facilityName}"/>
+            isPrivate="Y" emailTemplateId="NOTIFICATION" titleTemplate="${dueCount} counts are due at ${facilityName}"/>
     <moqui.service.job.ServiceJob jobName="notify_DueCounts" description="Tell counters of the counts due"
             serviceName="mantle.product.InventoryCountServices.notify#DueCounts" cronExpression="0 30 5 * * ?" paused="N"
             transactionTimeout="1800"/>
@@ -82,15 +82,17 @@
         service; the approval and the release mark the requests read. -->
     <moqui.security.user.NotificationTopic topic="ProductionRelease" inboxEnumId="NinNotifications"
             description="Work order released" typeString="info" showAlert="N" persistOnSend="Y" receiveNotifications="Y"
-            isPrivate="Y" titleTemplate="Work order ${workEffortId} released: ${workEffortName}"/>
+            isPrivate="Y" emailTemplateId="NOTIFICATION" titleTemplate="Work order ${workEffortId} released: ${workEffortName}"/>
     <moqui.security.user.NotificationTopic topic="ProductionStagedRelease" inboxEnumId="NinNotifications"
             description="Staged release to approve" typeString="warning" showAlert="Y" persistOnSend="Y"
-            receiveNotifications="Y" isPrivate="Y" titleTemplate="Approve a staged release of ${workEffortName}"/>
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="Approve a staged release of ${workEffortName}"/>
     <!-- impl-manufacturing P5b: a release that leaves lines short (a staged release) tells the organization's planners
         (PRODUCTION_PLAN holders), who replenish them (ProductionMaterials.js notifyShortage) -->
     <moqui.security.user.NotificationTopic topic="ProductionShortage" inboxEnumId="NinNotifications"
             description="Work order short of material" typeString="warning" showAlert="Y" persistOnSend="Y"
-            receiveNotifications="Y" isPrivate="Y" titleTemplate="Work order ${workEffortId} is short: ${shortText}"/>
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="Work order ${workEffortId} is short: ${shortText}"/>
 
     <!-- The production schedule's notices (design-manufacturing §11, F40; impl-manufacturing P12). ProductionScheduleOverride is a
         scheduler's request that a supervisor apply a move over its conflicts, sent by schedule#ProductionOperation (action
@@ -99,8 +101,10 @@
         run's people (else the supervisors). -->
     <moqui.security.user.NotificationTopic topic="ProductionScheduleOverride" inboxEnumId="NinNotifications"
             description="Schedule override to decide" typeString="warning" showAlert="Y" persistOnSend="Y"
-            receiveNotifications="Y" isPrivate="Y" titleTemplate="Decide a schedule override of ${operationName}"/>
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="Decide a schedule override of ${operationName}"/>
     <moqui.security.user.NotificationTopic topic="ProductionScheduleChange" inboxEnumId="NinNotifications"
             description="Production schedule changed" typeString="info" showAlert="N" persistOnSend="Y"
-            receiveNotifications="Y" isPrivate="Y" titleTemplate="${operationName} of ${workEffortId} moved: ${changeText}"/>
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="${operationName} of ${workEffortId} moved: ${changeText}"/>
 </entity-facade-xml>
