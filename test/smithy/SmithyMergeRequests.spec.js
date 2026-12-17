@@ -161,6 +161,21 @@ feature("a viewer's review is a comment; a decision is a Developer's and never t
     }
 })
 
+feature("reviewer filters use the same assignments for repository and group pages", {
+    when() {
+        const filter = {reviewerHandle: "smqmaint"}
+        const group = extra => lib.op("SMQ_STRANGER", SITE, "findMergeRequests", {groupId: ids.groupId, ...filter, ...extra})
+        return {repo: op("SMQ_STRANGER", "findMergeRequests", filter), group: group({}), none: group({reviewerHandle: "smqdev"})}
+    },
+    then({repo, group, none}) {
+        repo.counts.open == 1
+        group.counts.open == 1
+        group.mergeRequestList[0].mergeRequestNum == 1
+        none.counts.open == 0
+        none.mergeRequestList.length == 0
+    }
+})
+
 feature("a line comment is a post with its anchor, read beside the comments Projects wrote before", {
     when() {
         const line = op("SMQ_STRANGER", "createReviewComment", {
@@ -424,6 +439,32 @@ feature("a private repository's merge request is Not Found to one who may not vi
         group.mergeRequestList.map(row => row.repositoryPath).includes("smqgroup/inner") == false
         group.mergeRequestList.length == 3
         groupOwner.mergeRequestList.length == 4
+    }
+})
+
+feature("group pages count only visible requests and bind the cursor to the actor and filters", {
+    when() {
+        const page = (username, extra = {}) => lib.op(username, SITE, "findMergeRequests", {
+            groupId: ids.groupId, state: "all", limit: 2, ...extra
+        })
+        const first = page("SMQ_STRANGER")
+        const cursor = first.nextCursor
+        return {
+            first,
+            second: page("SMQ_STRANGER", {cursor}),
+            other: page("SMQ_OWNER", {cursor}),
+            changed: page("SMQ_STRANGER", {cursor, state: "open"})
+        }
+    },
+    then({first, second, other, changed}) {
+        first.mergeRequestList.length == 2
+        second.mergeRequestList.length == 1
+        second.nextCursor == null
+        first.mergeRequestList.map(row => row.number).includes(second.mergeRequestList[0].number) == false
+        first.counts.open + first.counts.closed + first.counts.merged == 3
+        JSON.stringify(first.counts) == JSON.stringify(second.counts)
+        other.kind == "Unprocessable"
+        changed.kind == "Unprocessable"
     }
 })
 
