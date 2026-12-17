@@ -366,7 +366,7 @@ function collectionWork(p) {
         if (p.customerPartyId) query = query.condition("toPartyId", p.customerPartyId)
         return query
     }
-    const overdue = aging.overdue(open, organizationPartyId, {direction: "receivable"})
+    const overdue = aging.overdue(open, organizationPartyId, {direction: "receivable", statuses: OPEN_STATUSES})
     const found = Array.from(
         open()
             .condition(overdue.condition)

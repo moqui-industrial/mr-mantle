@@ -12,6 +12,8 @@ const {find, denied} = policy
 const I = "mantle.account.invoice.InvoiceAndOrganization"
 const balances = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
 const INVOICE_LIMIT = 5000
+// the statuses an invoice can be overdue in: issued, and a bill approved
+const OVERDUE_STATUSES = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoiceApproved"]
 const BATCH = 500
 // today in an organization's zone
 const today = organizationPartyId => policy.todayOf(organizationPartyId)
@@ -126,7 +128,8 @@ function overdueNow(invoices) {
 // only those with a portion before the day, read in SQL with the unpaid ones of the organizations (InvoiceDuePortionOpen),
 // at most INVOICE_LIMIT, and those with no due date at most INVOICE_LIMIT; past either, incomplete is true. openFind makes
 // a new find of the open invoices to look at (unpaid, of the organizations given); with more than one organization its
-// entity has organizationPartyId. options.direction (receivable or payable) narrows the portions read.
+// entity has organizationPartyId. options.direction (receivable or payable) and options.statuses (the issued ones by
+// default) narrow both reads.
 function overdue(openFind, organizationPartyIds, options = {}) {
     const cf = ec.entity.conditionFactory
     const organizations = [...new Set([].concat(organizationPartyIds ?? []).filter(Boolean))]
@@ -156,7 +159,9 @@ function overdue(openFind, organizationPartyIds, options = {}) {
     const byDueDate = cf.makeCondition([each(entry => cf.makeCondition("dueDate", "less", entry.start)), notCredit], "and")
     const later = each(entry => cf.makeCondition("dueDate", "greater-equals", entry.start))
     const lastDay = days.map(entry => entry.day).sort()[days.length - 1]
+    const statuses = options.statuses?.length ? Array.from(options.statuses) : OVERDUE_STATUSES
     let portions = find("mantle.account.invoice.InvoiceDuePortionOpen")
+        .condition("statusId", "in", statuses)
         .condition("portionDueDate", "less", lastDay)
         .condition("unpaidTotal", "greater", toDecimal(0))
         .condition(notCredit)
@@ -174,6 +179,7 @@ function overdue(openFind, organizationPartyIds, options = {}) {
     const undated = Array.from(
         openFind()
             .condition("dueDate", "is-null", null)
+            .condition("statusId", "in", statuses)
             .condition(notCredit)
             .orderBy("invoiceId")
             .limit(INVOICE_LIMIT + 1)

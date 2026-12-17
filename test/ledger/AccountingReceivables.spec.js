@@ -749,6 +749,7 @@ feature("an invoice due today is not yet overdue; one with an instalment past du
         const invoiceId = invoice.invoiceId
         native("change#InvoiceState", {invoiceId, action: "finalize", lastUpdatedStamp: invoice.lastUpdatedStamp})
         const zone = {partyId: f.org, partySettingTypeId: "OrganizationTimeZone"}
+        const zoneBefore = helper().lib.one("mantle.party.PartySetting", zone).settingValue
         const noon = Math.floor(Number(ec.user.nowTimestamp) / 86400000) * 86400000 + 12 * 3600000
         const pin = () => ec.user.setEffectiveTime(noon)
         helper().call("update#mantle.party.PartySetting", Object.assign({settingValue: "Pacific/Kiritimati"}, zone))
@@ -812,7 +813,7 @@ feature("an invoice due today is not yet overdue; one with an instalment past du
             }
         } finally {
             ec.user.setEffectiveTime(null)
-            helper().call("update#mantle.party.PartySetting", Object.assign({settingValue: "America/Chicago"}, zone))
+            helper().call("update#mantle.party.PartySetting", Object.assign({settingValue: zoneBefore}, zone))
         }
     },
     then({today, instalment, undated}) {

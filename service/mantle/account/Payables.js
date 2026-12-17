@@ -91,7 +91,8 @@ function payableQuery(p) {
         const overdue = ec.resource
             .script("component://mr-mantle/service/mantle/ledger/Aging.js")
             .overdue(() => find("mantle.account.invoice.InvoiceFinance").condition(open), organizationPartyId, {
-                direction: "payable"
+                direction: "payable",
+                statuses: ["InvoiceApproved"]
             })
         incomplete = overdue.incomplete
         conditions.push(

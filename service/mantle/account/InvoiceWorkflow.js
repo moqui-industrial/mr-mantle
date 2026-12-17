@@ -813,7 +813,8 @@ function receivableQuery(p, overdue = null) {
             overdue ??= ec.resource
                 .script("component://mr-mantle/service/mantle/ledger/Aging.js")
                 .overdue(() => receivableQuery(Object.assign({}, p, {queue: "unpaid"})).query, organizationPartyId, {
-                    direction: "receivable"
+                    direction: "receivable",
+                    statuses: ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"]
                 })
             query = query.condition(overdue.condition)
         }
