@@ -3124,7 +3124,7 @@ along with this software (see the LICENSE.md file). If not, see
                 })
                 // impl-projects.md P8a: the amount of the billable time not invoiced (get#UnbilledSummary), for those who manage money
                 part('unbilledAmount', () => {
-                    if (!!!ec.service.sync().name('mantle.work.ProjectBillingServices.check#Money').parameters({need: 'none'}).disableAuthz().call()?.managesMoney) return
+                    if (!ec.resource.script('component://mr-mantle/service/mantle/Access.js').managesMoney()) return
                     ec.message.pushErrors()
                     try {
                         const out = ec.service.sync().name('mantle.work.ProjectServices.get#UnbilledSummary').call() || {}
@@ -3184,7 +3184,7 @@ along with this software (see the LICENSE.md file). If not, see
             projectList = []
             totals = {projectCount: 0, entryCount: 0, hours: toDecimal(0), amount: toDecimal(0), readyHours: toDecimal(0), readyAmount: toDecimal(0),
                 missingRateCount: 0, milestoneDueCount: 0, milestoneDueAmount: toDecimal(0), currencyUomId: null, mixedCurrency: false, byClient: []}
-            if (!!!ec.service.sync().name('mantle.work.ProjectBillingServices.check#Money').parameters({need: 'none'}).disableAuthz().call()?.managesMoney) {
+            if (!ec.resource.script('component://mr-mantle/service/mantle/Access.js').managesMoney()) {
                 ec.message.addError(ec.l10n.localize('Only those who manage money see what is unbilled')); return }
             const cf = ec.entity.conditionFactory
             const zero = toDecimal(0)
@@ -3893,7 +3893,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             estimate = null; estimateHtml = ''
             const L = (text) => ec.l10n.localize(text)
-            if (!!!ec.service.sync().name('mantle.work.ProjectBillingServices.check#Money').parameters({need: 'none'}).disableAuthz().call()?.managesMoney) { ec.message.addError(L('Only those who manage money see the estimate')); return }
+            if (!ec.resource.script('component://mr-mantle/service/mantle/Access.js').managesMoney()) { ec.message.addError(L('Only those who manage money see the estimate')); return }
             const levels = Math.max(1, Math.min(4, Number(depth || 2)))
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
@@ -4181,7 +4181,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             shareList = []; lineList = []
             const L = (text) => ec.l10n.localize(text)
-            if (!!!ec.service.sync().name('mantle.work.ProjectBillingServices.check#Money').parameters({need: 'none'}).disableAuthz().call()?.managesMoney) { ec.message.addError(L('Only those who manage money see billing shares')); return }
+            if (!ec.resource.script('component://mr-mantle/service/mantle/Access.js').managesMoney()) { ec.message.addError(L('Only those who manage money see billing shares')); return }
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
                 const vis = ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}
@@ -4285,7 +4285,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions><script><![CDATA[
             const L = (text) => ec.l10n.localize(text)
-            if (!!!ec.service.sync().name('mantle.work.ProjectBillingServices.check#Money').parameters({need: 'none'}).disableAuthz().call()?.managesMoney) { ec.message.addError(L('Only those who manage money set billing shares')); return }
+            if (!ec.resource.script('component://mr-mantle/service/mantle/Access.js').managesMoney()) { ec.message.addError(L('Only those who manage money set billing shares')); return }
             const access = ec.service.sync().name('mantle.work.ProjectServices.get#MilestoneApprovalAccess').parameters({workEffortId: workEffortId, need: 'gate'}).call() || {}
             if (ec.message.hasError()) return
             const projectId = access.milestone.rootWorkEffortId
@@ -4342,7 +4342,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions><script><![CDATA[
             const L = (text) => ec.l10n.localize(text)
-            if (!!!ec.service.sync().name('mantle.work.ProjectBillingServices.check#Money').parameters({need: 'none'}).disableAuthz().call()?.managesMoney) { ec.message.addError(L('Only those who manage money link orders')); return }
+            if (!ec.resource.script('component://mr-mantle/service/mantle/Access.js').managesMoney()) { ec.message.addError(L('Only those who manage money link orders')); return }
             const vis = ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}
             if (!(vis.allProjects || Array.from(vis.managedProjectIds || []).includes(workEffortId)
                     || (Array.from(vis.visibleProjectIds || []).includes(workEffortId) && ec.user.hasPermission('MILESTONE_APPROVE')))) {
@@ -4403,7 +4403,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             summary = null
             const L = (text) => ec.l10n.localize(text)
-            if (!!!ec.service.sync().name('mantle.work.ProjectBillingServices.check#Money').parameters({need: 'none'}).disableAuthz().call()?.managesMoney) { ec.message.addError(L('Only those who manage money see it')); return }
+            if (!ec.resource.script('component://mr-mantle/service/mantle/Access.js').managesMoney()) { ec.message.addError(L('Only those who manage money see it')); return }
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
                 const vis = ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}

@@ -34,6 +34,11 @@ function has(permission) {
             (!ec.user.hasPermission("PROJECT_CLIENT") && permission !== "ADMIN" && ec.user.hasPermission(permission)))
     )
 }
+// Whether the user manages money (Big-Reviews1 2.3: check#Money's rule, here for the services that read it inline): a holder
+// of TIME_ENTRY_RATE (ADMIN's by seed), never a project client.
+function managesMoney() {
+    return !!ec.user.userId && !ec.user.hasPermission("PROJECT_CLIENT") && ec.user.hasPermission("TIME_ENTRY_RATE")
+}
 // The users among userIds who hold a permission as has() reads it for the user, for users other than the caller (an approval
 // step's deciders, mantle.approval's hook holdsPermission): an administrator (an active member of ADMIN) holds every one; anyone
 // else holds those of a group they are an active member of (ALL_USERS for all), and a project client holds none. any: the user
@@ -67,4 +72,4 @@ function heldBy(userIds, any = [], all = []) {
         )
     })
 }
-;({systemAdmin, has, heldBy})
+;({systemAdmin, has, managesMoney, heldBy})

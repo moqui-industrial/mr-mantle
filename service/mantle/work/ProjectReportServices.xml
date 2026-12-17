@@ -318,7 +318,7 @@ along with this software (see the LICENSE.md file). If not, see
             restrictedItemIds = Array.from(vis.restrictedItemIds || [])
             hiddenItemIds = Array.from(vis.hiddenItemIds || [])
             const isAdmin = ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('PROJECT_ALL_ORGANIZATIONS')
-            moneyShown = !!ec.service.sync().name('mantle.work.ProjectBillingServices.check#Money').parameters({need: 'none'}).disableAuthz().call()?.managesMoney
+            moneyShown = ec.resource.script('component://mr-mantle/service/mantle/Access.js').managesMoney()
             timePartyIds = []
             seesAllTime = isAdmin
             const wasDisabled = ec.artifactExecution.disableAuthz()
@@ -1124,7 +1124,7 @@ along with this software (see the LICENSE.md file). If not, see
             fromDay = dayOf(fromDate)
             thruDay = dayOf(thruDate)
             if (fromDay && thruDay && fromDay > thruDay) { const swap = fromDay; fromDay = thruDay; thruDay = swap }
-            if (!!!ec.service.sync().name('mantle.work.ProjectBillingServices.check#Money').parameters({need: 'none'}).disableAuthz().call()?.managesMoney) {
+            if (!ec.resource.script('component://mr-mantle/service/mantle/Access.js').managesMoney()) {
                 ec.message.addError(L('Only those who manage money see the profitability of projects')); return }
             const byBilled = basis === 'billed'
             const wasDisabled = ec.artifactExecution.disableAuthz()

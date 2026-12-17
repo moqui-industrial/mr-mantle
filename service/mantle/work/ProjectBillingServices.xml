@@ -28,7 +28,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="managesMoney" type="Boolean"/></out-parameters>
         <actions><script><![CDATA[
             // TIME_ENTRY_RATE, which ADMIN holds by seed (so what an administrator turned off for agents is not held either)
-            managesMoney = !!ec.user.userId && !ec.user.hasPermission('PROJECT_CLIENT') && ec.user.hasPermission('TIME_ENTRY_RATE')
+            managesMoney = ec.resource.script('component://mr-mantle/service/mantle/Access.js').managesMoney()
             if (!managesMoney && need !== 'none') ec.message.addError(ec.l10n.localize('Only those who manage money see billing'))
         ]]></script></actions>
     </service>
