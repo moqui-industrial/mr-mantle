@@ -412,7 +412,9 @@ function send(p) {
         return {sent: true, channel: "remote"}
     }
     try {
-        const out = documents().issue(orderId, {operationKey: "DS-" + orderId + "-" + ec.user.randomString(16)})
+        // one send for each revision of the order: a second run of the send (two commits racing past the status check
+        // above) is answered by the first, which the purchase order send's lock and receipt keep
+        const out = documents().issue(orderId, {operationKey: "DS-" + orderId + "-r" + (order.orderRevision ?? 1)})
         return {sent: out.successCount > 0, channel: "email"}
     } catch (error) {
         ec.message.clearErrors()
