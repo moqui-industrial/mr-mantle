@@ -592,3 +592,30 @@ feature("a series that moves keeps its cancelled instances cancelled and its las
         rule == "FREQ=WEEKLY;BYDAY=TU;UNTIL=20270202"
     },
 })
+
+feature("a series that repeats until the end of a day ends on that day whatever hour it moves to, and one by count keeps its count when split", {
+    when() {
+        return as("Tara", () => {
+            const chicago = (text) => ec.l10n.parseTimestamp(text, "yyyy-MM-dd HH:mm", null, "America/Chicago")
+            const make = (name, rrule) => event(name, { estimatedStartDate: chicago("2027-05-03 10:00"), estimatedCompletionDate: chicago("2027-05-03 11:00"), rrule, recurrenceTimeZone: "America/Chicago" })
+            const move = (id, scope, from, start, more) => call(`${EV}.update#EventOccurrence`, Object.assign({ workEffortId: id, instanceStart: from, scope, start }, more)).targetWorkEffortId
+            const until = (id) => /UNTIL=(.*)$/.exec(recurrenceOf(id).rrule)[1]
+            // until Friday May 7
+            const id = make("Daily until Friday", "FREQ=DAILY;UNTIL=20270508T045959Z"), ends = [], step = (from, start, more) => { move(id, "all", from, start, more); ends.push(until(id)) }
+            step("2027-05-03 10:00", "2027-05-03 11:00")
+            step("2027-05-03 11:00", "2027-05-04 09:00")
+            step("2027-05-04 09:00", "2027-05-03", { allDay: "Y" })
+            step("2027-05-03", "2027-05-03 10:00", { allDay: "N", end: "2027-05-03 11:00" })
+            // five, the second cancelled and the third changed: two are left from the fourth on
+            const five = make("Five times", "FREQ=DAILY;COUNT=5")
+            call(`${EV}.cancel#EventOccurrence`, { workEffortId: five, instanceStart: "2027-05-04 10:00", scope: "this" })
+            move(five, "this", "2027-05-05 10:00", "2027-05-05 12:00")
+            const next = move(five, "following", "2027-05-06 10:00", "2027-05-06 15:00")
+            return { ends, tail: shownAs(next, "2027-05-01T00:00:00Z", "2027-06-01T00:00:00Z") }
+        })
+    },
+    then({ ends, tail }) {
+        ends == ["20270508T045959Z", "20270509T045959Z", "20270507", "20270508T045959Z"]
+        tail == ["2027-05-06 15:00", "2027-05-07 15:00"]
+    },
+})
