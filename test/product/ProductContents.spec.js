@@ -221,6 +221,30 @@ feature("native content permissions and ownership hold without application group
         forged.error.includes("authorized drive")
     }
 })
+feature("recordKind decides a call's kind and refuses the other kind's id; without it, ids of both kinds are refused (G:B2-3)", {
+    when() {
+        const get = p => as("cnd_editor", () => invoke(S + "get#CatalogContent", p))
+        return {
+            // a product's call does not reach a category's content
+            productKind: get({recordKind: "product", productCategoryContentId: categoryId}),
+            both: get({productContentId: textId, productCategoryContentId: categoryId}),
+            ownerBoth: as("cnd_editor", () =>
+                invoke(S + "find#CatalogContents", {productId: "CND_PROD", productCategoryId: "CND_CAT"})
+            ),
+            unknown: get({recordKind: "store", productContentId: textId}),
+            category: get({recordKind: "category", productCategoryContentId: categoryId}),
+            guessed: get({productContentId: textId})
+        }
+    },
+    then({productKind, both, ownerBoth, unknown, category, guessed}) {
+        productKind.error.includes("name the one record")
+        both.error.includes("name the one record")
+        ownerBoth.error.includes("name the one record")
+        unknown.error.includes("Choose a product or a category")
+        category.document.contentId == categoryId
+        guessed.document.contentId == textId
+    }
+})
 feature("multi-file uploads retain successful independent files, name each failed file and report a conflict", {
     when() {
         return as("cnd_editor", () => {

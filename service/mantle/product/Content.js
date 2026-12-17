@@ -21,8 +21,17 @@ const metadata = [
     "reviewedByUserId",
     "reviewedDate"
 ]
+// The kind of record a content call is of (G:B2-3): recordKind decides when it is given, and an id of the other kind is
+// refused; without it the ids decide, and ids of both kinds are refused, so a category's content is never changed
+// through a product's call or the other way round.
 function config(p) {
-    const category = p.recordKind === "category" || !!p.productCategoryContentId || !!p.productCategoryId
+    if (p.recordKind && !["product", "category"].includes(p.recordKind))
+        throw new Error("Choose a product or a category")
+    const productIds = !!p.productContentId || !!p.productId,
+        categoryIds = !!p.productCategoryContentId || !!p.productCategoryId,
+        category = p.recordKind ? p.recordKind === "category" : categoryIds
+    if (category ? productIds : categoryIds)
+        throw new Error("Catalog content is of a product or of a category: name the one record")
     return category
         ? {
               kind: "category",
