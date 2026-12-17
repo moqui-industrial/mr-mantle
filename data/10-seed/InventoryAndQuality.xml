@@ -31,7 +31,7 @@
     <moqui.basic.Enumeration enumId="CntSkOther" enumTypeId="CountSkipReason" description="Other" sequenceNum="3"/>
 
     <!-- a count: planned, counting, in review, complete; cancelled before anything posts -->
-    <moqui.basic.StatusItem statusId="PICancelled" statusTypeId="PhysicalInventory" description="Cancelled" sequenceNum="5"/>
+    <moqui.basic.StatusItem statusId="PICancelled" statusTypeId="PhysicalInventory" description="Cancelled" sequenceNum="5" statusColor="grey-7"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PIInPlanning" toStatusId="PIInProgress"
             transitionName="Start"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PIInProgress" toStatusId="PIInValidation"
@@ -49,17 +49,17 @@
 
     <!-- a count line: to count, counted or skipped; reviewed into approved or a conflict; posted or failed -->
     <moqui.basic.StatusType statusTypeId="PhysicalInventoryCount" description="Count line status"/>
-    <moqui.basic.StatusItem statusId="PicOpen" statusTypeId="PhysicalInventoryCount" description="To count" sequenceNum="1"/>
+    <moqui.basic.StatusItem statusId="PicOpen" statusTypeId="PhysicalInventoryCount" description="To count" sequenceNum="1" statusColor="grey-7"/>
     <moqui.basic.StatusItem statusId="PicCounted" statusTypeId="PhysicalInventoryCount" description="Counted"
-            sequenceNum="2"/>
+            sequenceNum="2" statusColor="primary"/>
     <moqui.basic.StatusItem statusId="PicSkipped" statusTypeId="PhysicalInventoryCount" description="Skipped"
-            sequenceNum="3"/>
+            sequenceNum="3" statusColor="grey-7"/>
     <moqui.basic.StatusItem statusId="PicConflict" statusTypeId="PhysicalInventoryCount" description="Stock moved"
-            sequenceNum="4"/>
+            sequenceNum="4" statusColor="negative"/>
     <moqui.basic.StatusItem statusId="PicApproved" statusTypeId="PhysicalInventoryCount" description="Approved"
-            sequenceNum="5"/>
-    <moqui.basic.StatusItem statusId="PicPosted" statusTypeId="PhysicalInventoryCount" description="Posted" sequenceNum="6"/>
-    <moqui.basic.StatusItem statusId="PicFailed" statusTypeId="PhysicalInventoryCount" description="Failed" sequenceNum="7"/>
+            sequenceNum="5" statusColor="warning"/>
+    <moqui.basic.StatusItem statusId="PicPosted" statusTypeId="PhysicalInventoryCount" description="Posted" sequenceNum="6" statusColor="positive"/>
+    <moqui.basic.StatusItem statusId="PicFailed" statusTypeId="PhysicalInventoryCount" description="Failed" sequenceNum="7" statusColor="negative"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PicOpen" toStatusId="PicCounted" transitionName="Count"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PicOpen" toStatusId="PicSkipped" transitionName="Skip"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PicCounted" toStatusId="PicSkipped"
@@ -193,10 +193,10 @@
         and the inspection decision notification (mantle.product.QualityServices). -->
     <!-- a template: drafted, published (its items stamped), retired -->
     <moqui.basic.StatusType statusTypeId="InspectionTemplate" description="Inspection template"/>
-    <moqui.basic.StatusItem statusId="QtDraft" statusTypeId="InspectionTemplate" description="Draft" sequenceNum="1"/>
+    <moqui.basic.StatusItem statusId="QtDraft" statusTypeId="InspectionTemplate" description="Draft" sequenceNum="1" statusColor="grey-7"/>
     <moqui.basic.StatusItem statusId="QtPublished" statusTypeId="InspectionTemplate" description="Published"
-            sequenceNum="2"/>
-    <moqui.basic.StatusItem statusId="QtRetired" statusTypeId="InspectionTemplate" description="Retired" sequenceNum="3"/>
+            sequenceNum="2" statusColor="positive"/>
+    <moqui.basic.StatusItem statusId="QtRetired" statusTypeId="InspectionTemplate" description="Retired" sequenceNum="3" statusColor="grey-7"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="QtDraft" toStatusId="QtPublished"
             transitionName="Publish"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="QtPublished" toStatusId="QtRetired"
@@ -207,13 +207,13 @@
     <!-- an inspection: draft (readings), submitted (result), verified, disposed; a failed verification goes back to draft
         with its readings kept; a draft or submitted inspection may be cancelled -->
     <moqui.basic.StatusType statusTypeId="QualityInspection" description="Quality inspection"/>
-    <moqui.basic.StatusItem statusId="QiDraft" statusTypeId="QualityInspection" description="Draft" sequenceNum="1"/>
+    <moqui.basic.StatusItem statusId="QiDraft" statusTypeId="QualityInspection" description="Draft" sequenceNum="1" statusColor="grey-7"/>
     <moqui.basic.StatusItem statusId="QiSubmitted" statusTypeId="QualityInspection" description="Submitted"
-            sequenceNum="2"/>
-    <moqui.basic.StatusItem statusId="QiVerified" statusTypeId="QualityInspection" description="Verified" sequenceNum="3"/>
-    <moqui.basic.StatusItem statusId="QiDisposed" statusTypeId="QualityInspection" description="Disposed" sequenceNum="4"/>
+            sequenceNum="2" statusColor="warning"/>
+    <moqui.basic.StatusItem statusId="QiVerified" statusTypeId="QualityInspection" description="Verified" sequenceNum="3" statusColor="primary"/>
+    <moqui.basic.StatusItem statusId="QiDisposed" statusTypeId="QualityInspection" description="Disposed" sequenceNum="4" statusColor="positive"/>
     <moqui.basic.StatusItem statusId="QiCancelled" statusTypeId="QualityInspection" description="Cancelled"
-            sequenceNum="5"/>
+            sequenceNum="5" statusColor="grey-7"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="QiDraft" toStatusId="QiSubmitted"
             transitionName="Submit"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="QiSubmitted" toStatusId="QiVerified"

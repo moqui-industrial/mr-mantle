@@ -20,9 +20,9 @@
 
     <moqui.basic.StatusType statusTypeId="ProductionChange" description="Production change"/>
     <moqui.basic.StatusItem statusId="PchRequested" statusTypeId="ProductionChange" description="Waiting for review"
-            sequenceNum="1"/>
-    <moqui.basic.StatusItem statusId="PchApplied" statusTypeId="ProductionChange" description="Applied" sequenceNum="2"/>
-    <moqui.basic.StatusItem statusId="PchRefused" statusTypeId="ProductionChange" description="Refused" sequenceNum="3"/>
+            sequenceNum="1" statusColor="warning"/>
+    <moqui.basic.StatusItem statusId="PchApplied" statusTypeId="ProductionChange" description="Applied" sequenceNum="2" statusColor="positive"/>
+    <moqui.basic.StatusItem statusId="PchRefused" statusTypeId="ProductionChange" description="Refused" sequenceNum="3" statusColor="negative"/>
     <moqui.basic.StatusFlow statusFlowId="ProductionChange" statusTypeId="ProductionChange"
             description="Production change review"/>
     <moqui.basic.StatusFlowTransition statusFlowId="ProductionChange" statusId="PchRequested" toStatusId="PchApplied"
@@ -168,10 +168,10 @@
     <!-- a stop is open until its end is recorded; a correction marks the row it replaces Corrected (the new row is open or
         closed by its own end) -->
     <moqui.basic.StatusType statusTypeId="ProductionDowntime" description="Production downtime"/>
-    <moqui.basic.StatusItem statusId="PdtOpen" statusTypeId="ProductionDowntime" description="Open" sequenceNum="1"/>
-    <moqui.basic.StatusItem statusId="PdtClosed" statusTypeId="ProductionDowntime" description="Closed" sequenceNum="2"/>
+    <moqui.basic.StatusItem statusId="PdtOpen" statusTypeId="ProductionDowntime" description="Open" sequenceNum="1" statusColor="negative"/>
+    <moqui.basic.StatusItem statusId="PdtClosed" statusTypeId="ProductionDowntime" description="Closed" sequenceNum="2" statusColor="positive"/>
     <moqui.basic.StatusItem statusId="PdtCorrected" statusTypeId="ProductionDowntime" description="Corrected"
-            sequenceNum="3"/>
+            sequenceNum="3" statusColor="grey-7"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PdtOpen" toStatusId="PdtClosed"
             transitionName="Close"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PdtOpen" toStatusId="PdtCorrected"

@@ -161,7 +161,7 @@
         because the send was cancelled first. -->
     <moqui.basic.StatusItem statusId="CrsHandedOff" statusTypeId="CampaignRecipient" sequenceNum="2" description="Handed off"/>
     <moqui.basic.StatusItem statusId="CrsSkipped" statusTypeId="CampaignRecipient" sequenceNum="3" description="Skipped at dispatch"/>
-    <moqui.basic.StatusItem statusId="CrsCancelled" statusTypeId="CampaignRecipient" sequenceNum="4" description="Not sent: the send was cancelled"/>
+    <moqui.basic.StatusItem statusId="CrsCancelled" statusTypeId="CampaignRecipient" sequenceNum="4" description="Not sent: the send was cancelled" statusColor="grey-7"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="CrsSelected" toStatusId="CrsHandedOff" transitionName="Hand off"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="CrsSelected" toStatusId="CrsSkipped" transitionName="Skip at dispatch"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="CrsSelected" toStatusId="CrsCancelled" transitionName="Cancel"/>
@@ -192,7 +192,7 @@
     <!-- A send with an experiment: once its sample is handed off and settled while its remainder waits for the winner it is "Sample
         sent"; the winner's release (release#ExperimentWinner) sends it on, a retry of the sample's failures too; a dispatcher may
         cancel it, the remainder then not sent. -->
-    <moqui.basic.StatusItem statusId="CsSampleSent" statusTypeId="CampaignSend" sequenceNum="7" description="Sample sent"/>
+    <moqui.basic.StatusItem statusId="CsSampleSent" statusTypeId="CampaignSend" sequenceNum="7" description="Sample sent" statusColor="info"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="CsSending" toStatusId="CsSampleSent" transitionName="Sample sent"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="CsSampleSent" toStatusId="CsSending" transitionName="Release the winner"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="CsSampleSent" toStatusId="CsCancelled" transitionName="Cancel"/>

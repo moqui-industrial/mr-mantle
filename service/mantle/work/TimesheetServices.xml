@@ -1093,7 +1093,9 @@ along with this software (see the LICENSE.md file). If not, see
             weekDate's (missing: default last week), or every week from fromDate to thruDate (default the last 8 weeks).
             A row: {timesheetId, partyId, personName, weekStart, weekText, statusId, statusLabel, returned, hours, billable,
             expected, difference, submittedDate, approverNames, canApprove, canReturn, canReopen}. counts: the rows of each list
-            (toApprove, mine, returned, approved, all, missing).
+            (toApprove, mine, returned, approved, all, missing). With pageSize the rows are a page (pageIndex) with the page keys of
+            rowList, else the first limit. At most sheetLimit (1,000) timesheets are read, newest week first; capped says more
+            matched, so the rows and counts are of those read (Big-Reviews1 4.8).
         </description>
         <in-parameters>
             <parameter name="list" default-value="all"/>
@@ -1104,13 +1106,23 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="thruDate" type="Timestamp"/>
             <parameter name="withCounts" type="Boolean" default="true"/>
             <parameter name="limit" type="Integer" default="200"/>
+            <parameter name="pageIndex" type="Integer"/>
+            <parameter name="pageSize" type="Integer"/>
         </in-parameters>
         <out-parameters>
             <parameter name="rowList" type="List"/>
             <parameter name="counts" type="Map"/>
+            <parameter name="rowListCount" type="Integer"/>
+            <parameter name="rowListPageIndex" type="Integer"/>
+            <parameter name="rowListPageSize" type="Integer"/>
+            <parameter name="rowListPageMaxIndex" type="Integer"/>
+            <parameter name="rowListPageRangeLow" type="Integer"/>
+            <parameter name="rowListPageRangeHigh" type="Integer"/>
+            <parameter name="capped" type="Boolean"/>
+            <parameter name="sheetLimit" type="Integer"/>
         </out-parameters>
         <actions><script><![CDATA[
-            rowList = []; counts = {}
+            rowList = []; counts = {}; rowListCount = 0; capped = false; sheetLimit = 1000
             const L = (text) => ec.l10n.localize(text)
             const me = ec.user.userAccount?.partyId || null
             const isAdmin = ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('PROJECT_ALL_ORGANIZATIONS')
@@ -1152,7 +1164,9 @@ along with this software (see the LICENSE.md file). If not, see
                 if (list === 'toApprove') find = find.condition('statusId', 'TmshCompleted')
                 if (list === 'returned') find = find.condition('statusId', 'TmshInProcess').condition('comments', 'is-not-null', null)
                 if (list === 'approved') find = find.condition('statusId', 'TmshApproved')
-                const sheets = Array.from(find.orderBy('-fromDate').orderBy('partyId').limit(1000).list())
+                // one more than the limit, so a cut list says so
+                const sheets = Array.from(find.orderBy('-fromDate').orderBy('partyId').limit(sheetLimit + 1).list())
+                if (sheets.length > sheetLimit) { capped = true; sheets.length = sheetLimit }
                 const sheetIds = sheets.map((sheet) => sheet.timesheetId)
                 const hoursOf = {}, billableOf = {}
                 if (sheetIds.length) for (const entry of ec.entity.find('mantle.work.time.TimeEntry').condition('timesheetId', 'in', sheetIds)
@@ -1236,7 +1250,17 @@ along with this software (see the LICENSE.md file). If not, see
                 const chosen = list === 'missing' ? null : (lists[list] || lists.all)
                 let rows = chosen ? all.filter(chosen) : missingRows()
                 if (statusId && list !== 'missing') rows = rows.filter((row) => row.statusId === statusId)
-                rowList = rows.slice(0, Number(limit) || 200)
+                rowListCount = rows.length
+                if (pageSize) {
+                    // a page of the rows, with the page keys of rowList
+                    const size = Math.max(1, Math.min(1000, Number(pageSize) || 20))
+                    rowListPageMaxIndex = Math.max(0, Math.ceil(rows.length / size) - 1)
+                    rowListPageIndex = Math.max(0, Math.min(rowListPageMaxIndex, Number(pageIndex) || 0))
+                    rowListPageSize = size
+                    rowList = rows.slice(rowListPageIndex * size, (rowListPageIndex + 1) * size)
+                    rowListPageRangeLow = rowList.length ? rowListPageIndex * size + 1 : 0
+                    rowListPageRangeHigh = rowListPageIndex * size + rowList.length
+                } else rowList = rows.slice(0, Number(limit) || 200)
                 if (withCounts) {
                     // each list's count over the same period: a decision list's own find is filtered by status, so the others count from all
                     const pool = list === 'all' || list === 'mine' ? all : Array.from(ec.service.sync().name('mantle.work.TimesheetServices.find#Timesheets')
