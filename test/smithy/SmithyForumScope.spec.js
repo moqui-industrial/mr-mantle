@@ -118,6 +118,8 @@ feature("an Owner turns a group's forum on and a repository's under it; a scoped
                 .map(row => row.contactListId)
                 .sort(),
             search: titles(op(null, "searchForum", {query: "SFSWORD", scopeContactListId: ids.repositoryCategory})),
+            // the search ignores case
+            searchLower: titles(op(null, "searchForum", {query: "sfsword", scopeContactListId: ids.repositoryCategory})),
             feed: ["SFS in the group", "SFS in the repository", "SFS outside"].map(title => feed.includes(title)),
             feedLink: feed.includes("https://sfs.example.test/code/sfsgroup/-/forum/t/" + ids.groupTopic),
             topicInside: kind(op(null, "getTopic", {rootCommEventId: ids.groupTopic, scopeContactListId: ids.groupCategory})),
@@ -150,6 +152,7 @@ feature("an Owner turns a group's forum on and a repository's under it; a scoped
         categoryOutside,
         categories,
         search,
+        searchLower,
         feed,
         feedLink,
         topicInside,
@@ -174,6 +177,7 @@ feature("an Owner turns a group's forum on and a repository's under it; a scoped
         categoryOutside == "NotFound"
         categories == [ids.groupCategory, ids.repositoryCategory].sort()
         search == ["SFS in the repository"]
+        searchLower == ["SFS in the repository"]
         feed == [true, true, false]
         feedLink == true
         topicInside == null
