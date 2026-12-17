@@ -926,26 +926,9 @@ function sendConfirmation(p) {
         return {queued: false}
     }
 }
-// A party's current email, its primary one first.
+// A party's current email, its primary one first (get#PrimaryEmailAddress; Big-Reviews1 3.7).
 function emailOf(partyId) {
-    const mechRows = rows("mantle.party.contact.PartyContactMech", {partyId}).filter(row => lib.active(row))
-    if (!mechRows.length) return null
-    const mechs = Object.fromEntries(
-        Array.from(
-            find("mantle.party.contact.ContactMech")
-                .condition(
-                    "contactMechId",
-                    "in",
-                    mechRows.map(row => row.contactMechId)
-                )
-                .condition("contactMechTypeEnumId", "CmtEmailAddress")
-                .list()
-        ).map(mech => [mech.contactMechId, mech])
-    )
-    const ordered = mechRows
-        .filter(row => mechs[row.contactMechId])
-        .sort((a, b) => (b.contactMechPurposeId === "EmailPrimary" ? 1 : 0) - (a.contactMechPurposeId === "EmailPrimary" ? 1 : 0))
-    return text(mechs[ordered[0]?.contactMechId]?.infoString)
+    return text(call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId, anyPurpose: true}).emailAddress)
 }
 // Sales P17 (impl-sales §4, F42, F48; design-sales §10 CustomerOrder): the recipient's bearer link to the order's PASS Sales page,
 // the SalesOrder kind's OrderView capability (as Shop's checkout issues its own; a storeless order's opens the organization's Sales

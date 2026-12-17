@@ -1184,26 +1184,54 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="get" noun="PrimaryEmailAddress">
+        <description>The email a party is written to: its current email address of the first of purposeIds it has
+            (EmailPrimary when none are named), the newest of a purpose first; with anyPurpose, else its newest current email
+            address of any other purpose; else the email of its user account, unless the account is disabled. All empty
+            when it has none (mr-moqui plans/Big-Reviews1.md 3.7).</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
+            <parameter name="purposeIds" type="List"><description>The purposes in the order they are tried; EmailPrimary
+                when empty.</description></parameter>
+            <parameter name="anyPurpose" type="Boolean" default="false"><description>After purposeIds, a current email
+                address of any purpose: a customer whose only address is EmailBilling or EmailOther still gets a quote or a
+                confirmation.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="emailAddress"/>
             <parameter name="contactMechId"/>
+            <parameter name="contactMechPurposeId"><description>Empty for the user account's email.</description></parameter>
         </out-parameters>
         <actions>
-            <entity-find entity-name="PartyContactMechInfo" list="pcmiList">
+            <set field="purposeList" from="purposeIds?.length ? Array.from(purposeIds) : ['EmailPrimary']"/>
+            <entity-find entity-name="mantle.party.contact.PartyContactMechInfo" list="pcmiList">
                 <date-filter/>
-                <econdition-object field="{partyId:partyId, contactMechPurposeId:'EmailPrimary'}"/>
+                <econdition field-name="partyId"/>
+                <econdition field-name="contactMechTypeEnumId" value="CmtEmailAddress"/>
+                <econdition field-name="contactMechPurposeId" operator="in" from="purposeList" ignore="anyPurpose"/>
+                <econdition field-name="infoString" operator="is-not-null"/>
+                <order-by field-name="-fromDate"/><order-by field-name="contactMechId"/>
             </entity-find>
-            <if condition="(pcmiList?.length > 0)"><then>
-                <set field="emailAddress" from="pcmiList[0].infoString"/>
-                <set field="contactMechId" from="pcmiList[0].contactMechId"/>
-            </then><else>
-                <!-- get emailAddress from UserAccount -->
-                <entity-find entity-name="UserAccount" list="uaList"><econdition field-name="partyId"/></entity-find>
+            <script><![CDATA[
+                const found = Array.from(pcmiList).filter(row => String(row.infoString).trim())
+                let chosen = null
+                for (const purpose of purposeList) if (!chosen) chosen = found.find(row => row.contactMechPurposeId === purpose) || null
+                if (!chosen && anyPurpose) chosen = found[0] || null
+                if (chosen) {
+                    emailAddress = chosen.infoString
+                    contactMechId = chosen.contactMechId
+                    contactMechPurposeId = chosen.contactMechPurposeId
+                }
+            ]]></script>
+            <if condition="!emailAddress">
+                <!-- the user account's email, unless the account is disabled -->
+                <entity-find entity-name="moqui.security.UserAccount" list="uaList" limit="1">
+                    <econdition field-name="partyId"/>
+                    <econdition field-name="disabled" operator="not-equals" value="Y" or-null="true"/>
+                    <econdition field-name="emailAddress" operator="is-not-null"/>
+                    <order-by field-name="userId"/>
+                </entity-find>
                 <if condition="(uaList?.length > 0)"><set field="emailAddress" from="uaList[0].emailAddress"/></if>
-            </else></if>
+            </if>
         </actions>
     </service>
 

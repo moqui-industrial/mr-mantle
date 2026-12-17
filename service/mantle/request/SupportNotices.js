@@ -53,27 +53,11 @@ function emailsOf(partyId) {
         .map(mech => String(mech.infoString || "").trim())
         .filter(Boolean)
 }
-// A party's primary email, else any current one.
+// A party's primary email, else any current one (get#PrimaryEmailAddress; Big-Reviews1 3.7).
 function emailOf(partyId) {
     if (!partyId) return null
-    const mechs = rows("mantle.party.contact.PartyContactMech", {partyId}).filter(row => lib.active(row))
-    const addresses = mechs.length
-        ? Array.from(
-              find("mantle.party.contact.ContactMech")
-                  .condition(
-                      "contactMechId",
-                      "in",
-                      mechs.map(row => row.contactMechId)
-                  )
-                  .condition("contactMechTypeEnumId", "CmtEmailAddress")
-                  .list()
-          )
-        : []
-    const primary = mechs.find(
-        row => row.contactMechPurposeId === "EmailPrimary" && addresses.some(mech => mech.contactMechId === row.contactMechId)
-    )
-    const chosen = primary ? addresses.find(mech => mech.contactMechId === primary.contactMechId) : addresses[0]
-    return blank(chosen?.infoString) ? null : String(chosen.infoString).trim()
+    const address = call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId, anyPurpose: true}).emailAddress
+    return blank(address) ? null : String(address).trim()
 }
 // The addresses of a mail's To, Cc and Bcc, lower case.
 const addressesOf = message =>

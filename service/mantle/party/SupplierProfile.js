@@ -316,17 +316,9 @@ function supplierFind(owners, roleTypeIds = ["Supplier"]) {
 }
 // a party's name, another user's personal contact by its ID (EntityLib partyName)
 const partyName = partyId => lib.partyName(partyId)
-// the party's primary email, else its first
+// the party's primary email, else its newest current one (get#PrimaryEmailAddress; Big-Reviews1 3.7)
 function emailOf(partyId) {
-    const at = ms(ec.user.nowTimestamp)
-    const mechs = rows("mantle.party.contact.PartyContactMech", {partyId})
-        .filter(row => current(row, at))
-        .sort((a, b) => (b.contactMechPurposeId === "EmailPrimary") - (a.contactMechPurposeId === "EmailPrimary"))
-    for (const row of mechs) {
-        const mech = one("mantle.party.contact.ContactMech", {contactMechId: row.contactMechId})
-        if (mech?.contactMechTypeEnumId === "CmtEmailAddress") return mech.infoString || ""
-    }
-    return ""
+    return call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId, anyPurpose: true}).emailAddress || ""
 }
 // The parties a new one may duplicate: suppliers (find#SupplierDuplicates, SUPPLIER_PROFILE_EDIT), or with customers set
 // customers and sales accounts (find#CustomerDuplicates, SALES_ACCOUNT_EDIT), by the same matches and scope.

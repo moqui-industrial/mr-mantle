@@ -1374,12 +1374,9 @@ function revokeLine(orderId, orderItemSeqId) {
 }
 
 // ===== notices =====
+// the customer's primary email, else its account's unless disabled (get#PrimaryEmailAddress; Big-Reviews1 3.7)
 const emailOf = partyId =>
-    partyId
-        ? rows("moqui.security.UserAccount", {partyId})
-              .map(row => row.emailAddress)
-              .find(Boolean) || null
-        : null
+    partyId ? call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId}).emailAddress || null : null
 // A renewal notice through the delivery ledger (CX-DELIVERY), once per event: a failed attempt's (PsetPaymentRetry, keyed by
 // its payment), a renewal waiting for the customer's (keyed by the occurrence) and a renewal's (PsetSubscriptionRenewal).
 // A store with no such email sends none; a failure is logged and never stops the renewal.

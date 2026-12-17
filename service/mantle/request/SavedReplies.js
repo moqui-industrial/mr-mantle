@@ -116,26 +116,11 @@ function caseFor(requestId, lock) {
     theCase.contactPartyId = reporter && !isStaff(reporter) ? reporter : theCase.customerPartyId
     return theCase
 }
-// The email of a party: its primary one, else any current one.
+// The email of a party: its primary one, else any current one (get#PrimaryEmailAddress; Big-Reviews1 3.7).
 function emailOf(partyId) {
-    if (!partyId) return null
-    const mechs = rows("mantle.party.contact.PartyContactMech", {partyId}).filter(row => lib.active(row))
-    if (!mechs.length) return null
-    const addresses = Array.from(
-        find("mantle.party.contact.ContactMech")
-            .condition(
-                "contactMechId",
-                "in",
-                mechs.map(row => row.contactMechId)
-            )
-            .condition("contactMechTypeEnumId", "CmtEmailAddress")
-            .list()
-    )
-    const primary = mechs.find(
-        row => row.contactMechPurposeId === "EmailPrimary" && addresses.some(mech => mech.contactMechId === row.contactMechId)
-    )
-    const chosen = primary ? addresses.find(mech => mech.contactMechId === primary.contactMechId) : addresses[0]
-    return text(chosen?.infoString)
+    return partyId
+        ? text(call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId, anyPurpose: true}).emailAddress)
+        : null
 }
 // Who the reply goes to: the case's contact, else its customer, by email (one recipient: no address list of other parties).
 function recipientsOf(theCase) {

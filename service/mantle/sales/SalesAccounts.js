@@ -117,15 +117,10 @@ function currentTo(relationshipTypeEnumId, partyIds) {
         (out[row.toPartyId] = out[row.toPartyId] || []).push(row)
     return out
 }
+// A party's email as its quotes and orders go to it: its primary one, else its newest current one (get#PrimaryEmailAddress;
+// Big-Reviews1 3.7)
 function emailOf(partyId) {
-    const row = find("mantle.party.contact.PartyContactMechInfo")
-        .condition("partyId", partyId)
-        .condition("contactMechTypeEnumId", "CmtEmailAddress")
-        .condition(currentCondition())
-        .orderBy("-fromDate")
-        .limit(1)
-        .one()
-    return row?.infoString || ""
+    return lib.call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId, anyPurpose: true}).emailAddress || ""
 }
 function phoneOf(partyId) {
     const row = find("mantle.party.contact.PartyContactMechTelecomNumber")

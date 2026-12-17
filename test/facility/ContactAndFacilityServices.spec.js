@@ -250,3 +250,42 @@ feature("a facility certification document is stored and its record updated", {
         cert.documentLocation.includes("cert.txt")
     },
 })
+
+// Big-Reviews1 3.7: which email a party gets, by purposes in order, the newest of a purpose, then any, never a disabled account's
+function emailOn(forParty, contactMechPurposeId, address, fromDate) {
+    const contactMechId = call("create#mantle.party.contact.ContactMech", { contactMechTypeEnumId: "CmtEmailAddress", infoString: address }).contactMechId
+    call("create#mantle.party.contact.PartyContactMech", { partyId: forParty, contactMechId, contactMechPurposeId, fromDate })
+    return contactMechId
+}
+feature("the primary email: by purpose, the newest primary, any purpose, and no disabled account's", {
+    when() {
+        const billed = call("mantle.party.PartyServices.create#Person", { firstName: "Billed", lastName: "Only" }).partyId
+        emailOn(billed, "EmailBilling", "billed@example.com", effectiveTime - 1000)
+        const twice = call("mantle.party.PartyServices.create#Person", { firstName: "Two", lastName: "Primaries" }).partyId
+        emailOn(twice, "EmailPrimary", "older@example.com", effectiveTime - 86400000)
+        const newer = emailOn(twice, "EmailPrimary", "newer@example.com", effectiveTime - 1000)
+        emailOn(twice, "EmailBilling", "twice-billing@example.com", effectiveTime - 500)
+        const disabled = call("mantle.party.PartyServices.create#Person", { firstName: "Disabled", lastName: "Account" }).partyId
+        call("create#moqui.security.UserAccount", { username: "disabled.account.56200", userFullName: "Disabled Account",
+                partyId: disabled, emailAddress: "disabled@example.com", disabled: "Y" })
+        const get = (params) => call("mantle.party.ContactServices.get#PrimaryEmailAddress", params)
+        return {
+            billedPrimary: get({ partyId: billed }),
+            billedAny: get({ partyId: billed, anyPurpose: true }),
+            billedByPurpose: get({ partyId: billed, purposeIds: ["EmailOrder", "EmailBilling"] }),
+            twicePrimary: get({ partyId: twice }), newer,
+            twiceBillingFirst: get({ partyId: twice, purposeIds: ["EmailBilling", "EmailPrimary"] }),
+            disabledAccount: get({ partyId: disabled, anyPurpose: true }),
+        }
+    },
+    then({ billedPrimary, billedAny, billedByPurpose, twicePrimary, newer, twiceBillingFirst, disabledAccount }) {
+        billedPrimary.emailAddress == null
+        billedAny.emailAddress == "billed@example.com"
+        billedAny.contactMechPurposeId == "EmailBilling"
+        billedByPurpose.emailAddress == "billed@example.com"
+        twicePrimary.emailAddress == "newer@example.com"
+        twicePrimary.contactMechId == newer
+        twiceBillingFirst.emailAddress == "twice-billing@example.com"
+        disabledAccount.emailAddress == null
+    },
+})
