@@ -137,7 +137,7 @@ function codeRedirectHolds(siteId, oldPath) {
     )
     return Array.from(
         find(M + "SmithyRedirect", {siteId})
-            .condition(ec.entity.conditionFactory.makeCondition("oldPath", "like", key).ignoreCase())
+            .condition(ec.entity.conditionFactory.makeCondition("oldPath", "equals", key).ignoreCase())
             .limit(20)
             .list()
     ).some(

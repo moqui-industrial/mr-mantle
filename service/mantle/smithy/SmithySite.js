@@ -1683,7 +1683,7 @@ kit => {
             if (!current.startsWith("/")) return false
             const next = Array.from(
                 find(M + "SmithyRedirect", {siteId})
-                    .condition(cf().makeCondition("oldPath", "like", current).ignoreCase())
+                    .condition(cf().makeCondition("oldPath", "equals", current).ignoreCase())
                     .limit(20)
                     .list()
             ).find(
