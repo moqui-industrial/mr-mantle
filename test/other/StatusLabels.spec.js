@@ -307,8 +307,13 @@ feature("Mantle's statuses carry the seeded colors, which win over the word gues
             .call().colors
     },
     then(r) {
-        r.OrderPlaced == "warning" && r.AstQuarantine == "negative" && r.ApvApproved == "positive"
-        r.ReqSubmitted == "warning" && r.ShipShipped == "info" && r.InvoiceWriteOff == "negative"
-        r.InvoiceCancelled == "grey-7" && r.PmntCancelled == "grey-7"
+        r.OrderPlaced == "warning"
+        r.AstQuarantine == "negative"
+        r.ApvApproved == "positive"
+        r.ReqSubmitted == "warning"
+        r.ShipShipped == "info"
+        r.InvoiceWriteOff == "negative"
+        r.InvoiceCancelled == "grey-7"
+        r.PmntCancelled == "grey-7"
     }
 })
