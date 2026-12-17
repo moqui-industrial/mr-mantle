@@ -563,6 +563,89 @@ function list(p) {
         active: !row.revokedDate && lib.ms(row.thruDate) > now
     }))
 }
+// The links in effect a user may end, newest first, without their tokens (Big-Reviews1 6.10): those the user made, or with
+// all every one whose issuing permission the user holds in its organization, the same rule revoke() asks. Each with its
+// record, outside party, scopes, dates and maker; a link of a kind or organization the user may not issue for is left out,
+// not refused. The read is narrowed first to the record kinds the user holds a permission of and, unless the user sees
+// every organization, to the user's organizations; at most 200 are listed of the newest 1000 so narrowed, and truncated
+// says when more were left unread. {capabilityList, truncated}
+function issued(p) {
+    const cf = ec.entity.conditionFactory
+    const holds = permissions => permissions.some(permission => lib.entityLib.access.has(permission))
+    const kinds = Object.keys(records).filter(
+        name => holds(records[name].permissions || []) || Object.values(records[name].scopePermissions || {}).some(holds)
+    )
+    if (!kinds.length || !ec.user.userId) return {capabilityList: [], truncated: false}
+    let query = find(C, {})
+        .condition("revokedDate", "is-null", null)
+        .condition(cf.makeCondition("thruDate", "greater", ec.user.nowTimestamp))
+        .condition("recordType", "in", kinds)
+    if (!p.all) query = query.condition("createdByUserId", ec.user.userId)
+    if (!lib.access.systemAdmin() && !lib.entityLib.access.has("ACCOUNTING_ALL_ORGANIZATIONS")) {
+        const partyId = ec.user.userAccount?.partyId
+        const orgIds = partyId
+            ? Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo", {partyId}).userOrgIds || [])
+            : []
+        if (!orgIds.length) return {capabilityList: [], truncated: false}
+        query = query.condition("organizationPartyId", "in", orgIds)
+    }
+    const READ = 1000
+    const candidates = Array.from(query.orderBy("-fromDate").limit(READ + 1).list())
+    let truncated = candidates.length > READ
+    const mayIssue = new Map()
+    const found = []
+    const read = candidates.slice(0, READ)
+    for (const [index, row] of read.entries()) {
+        const key = [row.recordType, row.organizationPartyId, row.scopes].join("|")
+        if (!mayIssue.has(key)) {
+            let allowed = false
+            ec.message.pushErrors()
+            try {
+                requireCapabilityIssuer(row)
+                allowed = !ec.message.hasError()
+            } catch (error) {
+                allowed = false
+            } finally {
+                ec.message.clearErrors()
+                ec.message.popErrors()
+            }
+            mayIssue.set(key, allowed)
+        }
+        if (!mayIssue.get(key)) continue
+        found.push(row)
+        if (found.length >= 200) {
+            truncated = truncated || index < read.length - 1
+            break
+        }
+    }
+    const names = lib.entityLib.partyNames(found.flatMap(row => [row.partyId, row.organizationPartyId]))
+    const users = new Map()
+    const userName = userId => {
+        if (!userId) return null
+        if (!users.has(userId)) {
+            const account = one("moqui.security.UserAccount", {userId})
+            users.set(userId, account ? account.userFullName || account.username : userId)
+        }
+        return users.get(userId)
+    }
+    const capabilityList = found.map(row => ({
+        capabilityId: row.externalAccessCapabilityId,
+        recordType: row.recordType,
+        recordId: row.recordId,
+        organizationPartyId: row.organizationPartyId,
+        organizationName: names[row.organizationPartyId] || row.organizationPartyId,
+        partyId: row.partyId,
+        partyName: names[row.partyId] || null,
+        scopes: row.scopes,
+        issuerKind: row.issuerKind || "organization",
+        fromDate: row.fromDate,
+        thruDate: row.thruDate,
+        createdByUserId: row.createdByUserId || null,
+        createdByName: userName(row.createdByUserId),
+        active: true
+    }))
+    return {capabilityList, truncated}
+}
 // An invitation to an app's pages bound to an outside party (a customer for Billing, a supplier for Supplier): an
 // internal user with the record kind's permission in the organization the app serves. Redeeming it (redeem#Invitation)
 // gives the account's party a contact grant for that app, organization and party.
@@ -654,6 +737,7 @@ function bindContact(partyId, scopes) {
     revoke,
     revokeActive,
     list,
+    issued,
     // Sales P13: the quote scopes of the SalesOrder kind
     quoteScopes,
     // SEC-PSS-23: an order link's emailed code
