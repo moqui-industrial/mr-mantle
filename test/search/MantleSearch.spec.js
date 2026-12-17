@@ -254,8 +254,15 @@ feature("only linked public notes reach a party document, while staff search fin
             call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
             const found = call("mantle.party.PartyServices.search#Party", {anyField: "Sfnotestaff"})
             const universal = call("mantle.search.UniversalSearchServices.search#Universal", {q: "Sfnotestaff", entityType: "MantleParty"})
+            // the note search reads the newest notes up to its limit and says when there are more; a term under 3 letters reads
+            // none (called as its services call it, with their grant)
+            ec.artifactExecution.disableAuthz()
+            const noteSearch = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNoteSearch.js")
+            const limited = noteSearch.notesMatched("Sfnotestaff", {noteLimit: 1})
             return {
-                open, staff, messages, unrelated,
+                open, staff, messages, unrelated, limited,
+                unlimited: noteSearch.notesMatched("Sfnotestaff"),
+                short: noteSearch.matches("Sf"),
                 parties: Array.from(found.documentList || [], row => row.partyId),
                 universal: Array.from(universal.results || [], row => row.id),
                 text: JSON.stringify([found.documentList, universal.results])
@@ -271,6 +278,9 @@ feature("only linked public notes reach a party document, while staff search fin
         r.parties == ["SF_SCOPE_OWN"]
         r.universal == ["SF_SCOPE_OWN"]
         !r.text.includes("Sfnotestaff")
+        r.limited.truncated == true && r.limited.partyIds.length <= 1
+        r.unlimited.truncated == false
+        r.short == []
     }
 })
 
