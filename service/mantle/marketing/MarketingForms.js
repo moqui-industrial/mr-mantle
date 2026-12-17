@@ -46,13 +46,8 @@ const blank = value => value == null || String(value).trim() === ""
 const text = value => (blank(value) ? null : String(value).trim())
 const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const L = words => ec.l10n.localize(words)
-const organizationName = partyId => (partyId ? one("mantle.party.Organization", {partyId})?.organizationName || partyId : "")
-const partyName = partyId => {
-    if (!partyId) return ""
-    const person = one("mantle.party.Person", {partyId})
-    if (person) return [person.firstName, person.lastName].filter(Boolean).join(" ") || partyId
-    return organizationName(partyId)
-}
+// a party's name, another user's personal contact by its ID (EntityLib partyName)
+const partyName = partyId => lib.partyName(partyId)
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 
 // ===== scope =====

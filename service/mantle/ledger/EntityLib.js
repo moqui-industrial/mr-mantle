@@ -248,18 +248,26 @@ function partyNames(ids) {
     }
     return names
 }
+// Whether a party's names are hidden by options (partyName's): own never, stored for every personal contact, else for
+// another user's.
+const namesHidden = (row, options) => (options.stored ? !!row.privateOwnerUserId : !options.own && privateToOther(row))
+// A party's PartyDetail row when its names may show (options as partyName's), else null: for a reader that needs a name's parts.
+function namedParty(partyId, options = {}) {
+    const row = partyId ? one("mantle.party.PartyDetail", {partyId}) : null
+    return row && !namesHidden(row, options) ? row : null
+}
 // One party's name where a record names it: the organization's name, else the person's first and last (with options.middle,
-// the middle too), else its ID; "" for none. Another user's personal contact shows its ID. options.own names it anyway, only
-// for a document or page to that party (an EDI document, a supplier's own portal page, an invitation to the person).
-// options.stored, for text kept or sent for others to read (a notification, a history reason): every personal contact shows
-// its ID, whoever writes it.
+// the middle too), else its ID (with options.pseudoId, its pseudo ID); "" for none. Another user's personal contact shows
+// its ID. options.own names it anyway, only for a document or page to that party (an EDI document, a supplier's own portal
+// page, an invitation to the person, a reply mailed to them). options.stored, for text kept or sent for others to read (a
+// notification, a history reason): every personal contact shows its ID, whoever writes it.
 function partyName(partyId, options = {}) {
     if (!partyId) return ""
     const row = one("mantle.party.PartyDetail", {partyId})
-    const hidden = options.stored ? !!row?.privateOwnerUserId : !options.own && row && privateToOther(row)
-    if (!row || hidden) return partyId
+    const id = (options.pseudoId && row?.pseudoId) || partyId
+    if (!row || namesHidden(row, options)) return id
     const names = [row.firstName, options.middle ? row.middleName : null, row.lastName]
-    return row.organizationName || names.filter(Boolean).join(" ") || partyId
+    return row.organizationName || names.filter(Boolean).join(" ") || id
 }
 // One page of a query, with the page fields a form-list reads, both plain and prefixed by field. With options.noLimitCap, a
 // request with pageNoLimit (a form-list's export) gets every row on one page, up to that cap.
@@ -480,6 +488,7 @@ function previous(op) {
     partyNames,
     partyName,
     partyVisible,
+    namedParty,
     page,
     pageList,
     operationEntity,

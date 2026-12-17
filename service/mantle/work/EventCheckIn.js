@@ -124,8 +124,9 @@ function throttle(door) {
 }
 
 // ===== the decision =====
+// a person's names, none for another user's personal contact (EntityLib namedParty)
 function personName(partyId) {
-    const person = partyId ? one("mantle.party.Person", {partyId}) : null
+    const person = lib.namedParty(partyId)
     return person ? {first: text(person.firstName) || "", last: text(person.lastName) || ""} : {first: "", last: ""}
 }
 // The attendee as the door shows them: staff the name, the tablet a first name and initial.

@@ -3,7 +3,8 @@
 // reads it, and text kept for others (partyName's stored form) names no personal contact whoever writes it. Another identity
 // operator may not invite, resend an invitation to, make an account for or add a membership of the personal contact
 // (EntityLib partyVisible): the invitation would name the contact to an address of the operator's choosing. Readers:
-// find#Invitations' rows and get#InvitationSummary (Invitations.js), store#OrganizationMembership's refusal (Identity.js).
+// find#Invitations' rows and get#InvitationSummary (Invitations.js), store#OrganizationMembership's refusal (Identity.js),
+// get#InternalOrganization's members (Organizations.js).
 // Standalone: a spec-local organization, operators and personal contact, with authorization on as a screen calls the
 // services. Run: ./moq test mr-mantle --spec PrivateContactNames
 const S = "mantle.party.IdentityServices."
@@ -88,7 +89,7 @@ spec({
             roleTypeId: "OrgInternal"
         }).partyId
         call("create#moqui.security.UserGroup", {userGroupId: ids.group, description: "Spec " + ids.group})
-        for (const userPermissionId of ["ADMIN_IDENTITY_VIEW", "ADMIN_IDENTITY_MANAGE"])
+        for (const userPermissionId of ["ADMIN_IDENTITY_VIEW", "ADMIN_IDENTITY_MANAGE", "ADMIN_SETTINGS_VIEW"])
             call("create#moqui.security.UserGroupPermission", {userGroupId: ids.group, userPermissionId, fromDate: since})
         call("create#moqui.security.UserGroup", {userGroupId: ids.bundle, description: "Spec " + ids.bundle})
         call("create#moqui.security.CapabilityBundle", {
@@ -131,6 +132,20 @@ feature("an invitation to the personal contact names the person to whoever holds
         summary.step == "invitation" && summary.personName == NAME && summary.organizationName == "Private Names Co"
         other.personName == contactId
         owner.personName == NAME
+    }
+})
+
+feature("an organization's member list names the personal contact to its owner only", {
+    when() {
+        const member = username =>
+            (as(username, () => result(S + "get#InternalOrganization", {organizationPartyId: orgId})).members || []).find(
+                row => row.partyId == contactId
+            ) || {}
+        return {other: member(users.otherName), owner: member(users.ownerName)}
+    },
+    then({other, owner}) {
+        other.name == contactId
+        owner.name == NAME
     }
 })
 

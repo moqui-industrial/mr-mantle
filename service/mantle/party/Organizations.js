@@ -60,15 +60,9 @@ function inScope(userScope, partyId) {
         denied("RECORD_UNAVAILABLE", "Organization " + text(partyId) + " is not available")
     return text(partyId)
 }
-function organizationName(partyId) {
-    const organization = one("mantle.party.Organization", {partyId})
-    return organization?.organizationName || one("mantle.party.Party", {partyId})?.pseudoId || partyId
-}
-function personName(partyId) {
-    const person = one("mantle.party.Person", {partyId})
-    const name = person ? [person.firstName, person.lastName].filter(Boolean).join(" ") : ""
-    return name || organizationName(partyId)
-}
+// a party's name, else its pseudo ID; another user's personal contact by its pseudo ID (EntityLib partyName)
+const organizationName = partyId => lib.partyName(partyId, {pseudoId: true})
+const personName = organizationName
 // The current parent of an organization (its open PrtOrgRollup row), or null.
 function currentParent(partyId, at = nowMs()) {
     return rows(RELATIONSHIP, {fromPartyId: partyId, relationshipTypeEnumId: ROLLUP}).find(row => openAt(row, at)) || null
