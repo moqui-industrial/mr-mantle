@@ -553,9 +553,19 @@ at most 12 periods a schedule a run). Drafts only.
 
 **Aging (AC-12).** `LedgerReportServices.run#Aging` (report read or the side's view; an organization the user works in):
 each invoice open on the day (issued by then, less what was applied by then, `InvoiceWorkflowLib.totalsMany`), each
-portion of its due schedule (`PaymentTerms.schedules`) in the bucket of its days past due, by party and currency, the
-totals of each currency and, for one party, its invoices; calendar days compared in JavaScript (`ledger/Aging.js`). More
-than 5,000 open invoices give `complete` false with `incompleteReason`. `InvoiceAgingSummary` is fixed (F36): H2's day
+portion of its due schedule (`PaymentTerms.schedules`) in the bucket of its days past due, or with `ageBy` invoiceDate its
+open amount by the days since its invoice day; by party and currency (another user's personal contact under its ID, an
+invoice with no party under none), each with the party's payments unapplied on the day and the balance due net of them;
+the totals of each currency; and, for one party or with `detail` Y, each invoice's row with its buckets, a page of up to
+500. Calendar days compared in JavaScript (`ledger/Aging.js`). More than 5,000 open invoices give `complete` false with
+`incompleteReason`. Marble's AR Aging Summary and Invoice Aging Detail are this service (Big-Reviews1 3.2).
+
+**Overdue (Big-Reviews1 1.12, 3.1).** One rule, `Aging.js` on `pastDue`: an invoice is overdue when a portion of its due
+schedule was due before its organization's today and is unpaid, so not on its due day, and by an earlier instalment
+though its due date is later; one with no due date by its accounting (or invoice) day; a credit never. `overdueNow` answers it for invoices read (Payables' supplier summary, Projects' chips),
+`overdueCondition` for a list and its count (the Overdue queues of Receivables, Payables and Marble's Find Invoice).
+`CollectionServices.find#CollectionWork` is the collections work list over it, grouped by customer and currency, as
+dunning and the credit check age. `InvoiceAgingSummary` is fixed (F36): H2's day
 sign, the last bucket from 4×periodDays+1 and no party role joins.
 
 ## Period close (P11)

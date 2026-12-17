@@ -4110,10 +4110,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="recordsPageMaxIndex" type="Integer"/>
             <parameter name="recordsPageRangeLow" type="Integer"/>
             <parameter name="recordsPageRangeHigh" type="Integer"/>
+            <parameter name="incomplete" type="Boolean"><description>The Overdue (or Due) queue could not check every open
+                invoice for an instalment or an invoice day (more than 5,000 of either)</description></parameter>
         </out-parameters>
         <actions>
             <set field="workflow" value="component://mr-mantle/service/mantle/account/InvoiceWorkflow.js"/>
             <set field="found" from="ec.resource.script(workflow).execute('receivables', context)"/>
+            <set field="incomplete" from="!!found.incomplete"/>
             <set field="records" from="found.records"/>
             <set field="recordsCount" from="found.recordsCount"/>
             <set field="recordsPageIndex" from="found.recordsPageIndex"/>
@@ -4698,10 +4701,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="recordsPageMaxIndex" type="Integer"/>
             <parameter name="recordsPageRangeLow" type="Integer"/>
             <parameter name="recordsPageRangeHigh" type="Integer"/>
+            <parameter name="incomplete" type="Boolean"><description>The Overdue (or Due) queue could not check every open
+                invoice for an instalment or an invoice day (more than 5,000 of either)</description></parameter>
         </out-parameters>
         <actions>
             <set field="payables" value="component://mr-mantle/service/mantle/account/Payables.js"/>
             <set field="found" from="ec.resource.script(payables).execute('payables', context)"/>
+            <set field="incomplete" from="!!found.incomplete"/>
             <set field="records" from="found.records"/>
             <set field="recordsCount" from="found.recordsCount"/>
             <set field="recordsPageIndex" from="found.recordsPageIndex"/>
