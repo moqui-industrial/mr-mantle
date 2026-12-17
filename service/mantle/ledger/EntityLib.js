@@ -228,17 +228,30 @@ function display(row) {
     if (out.accountingDate && out.transactionDate) out.transactionDateText = calendarDateText(out.accountingDate)
     return out
 }
+// Whether a party (a PartyDetail row) is another user's personal contact, whose name the user may not see
+// (MANTLE_PRIVATE_CONTACT's rule, for reads with authorization off).
+const privateToOther = row => !!row.privateOwnerUserId && row.privateOwnerUserId !== ec.user.userId && !access.systemAdmin()
 // Names of the parties the user may see, by party ID, read in one query; a party another user keeps private is left out.
 function partyNames(ids) {
     const unique = [...new Set(ids.filter(Boolean))]
     if (!unique.length) return {}
     const names = {}
     for (const row of find("mantle.party.PartyDetail").condition("partyId", "in", unique).list()) {
-        if (row.privateOwnerUserId && row.privateOwnerUserId !== ec.user.userId && !access.systemAdmin()) continue
+        if (privateToOther(row)) continue
         names[row.partyId] =
             row.organizationName || [row.firstName, row.middleName, row.lastName].filter(Boolean).join(" ") || row.partyId
     }
     return names
+}
+// One party's name where a record names it: the organization's name, else the person's first and last (with options.middle,
+// the middle too), else its ID; "" for none. Another user's personal contact shows its ID. options.own names it anyway, only
+// for a document or page to that party (an EDI document, a supplier's own portal page, an invitation to the person).
+function partyName(partyId, options = {}) {
+    if (!partyId) return ""
+    const row = one("mantle.party.PartyDetail", {partyId})
+    if (!row || (!options.own && privateToOther(row))) return partyId
+    const names = [row.firstName, options.middle ? row.middleName : null, row.lastName]
+    return row.organizationName || names.filter(Boolean).join(" ") || partyId
 }
 // One page of a query, with the page fields a form-list reads, both plain and prefixed by field. With options.noLimitCap, a
 // request with pageNoLimit (a form-list's export) gets every row on one page, up to that cap.
@@ -457,6 +470,7 @@ function previous(op) {
     internalOrganizationOf,
     display,
     partyNames,
+    partyName,
     page,
     pageList,
     operationEntity,

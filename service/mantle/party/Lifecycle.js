@@ -114,13 +114,8 @@ function requirePermission(permission) {
     if (!ec.user.userId) denied("SIGN_IN", "Sign in to administer identities")
     if (!access.has(permission)) denied("PERMISSION_DENIED", permission + " is required")
 }
-function partyName(partyId) {
-    if (!partyId) return ""
-    const organization = one("mantle.party.Organization", {partyId})
-    if (organization?.organizationName) return organization.organizationName
-    const person = one("mantle.party.Person", {partyId})
-    return (person ? [person.firstName, person.lastName].filter(Boolean).join(" ") : "") || partyId
-}
+// a party's name, another user's personal contact by its ID (EntityLib partyName)
+const partyName = partyId => lib.partyName(partyId)
 const userNames = new Map()
 function userName(userId) {
     if (!userId) return ""

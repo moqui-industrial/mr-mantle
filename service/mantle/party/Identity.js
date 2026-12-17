@@ -144,14 +144,8 @@ function scopedOrganizations(userIds) {
 // inScope(userId): the internal organizations of the account the caller administers, empty when none (for another package,
 // such as invitations and the lifecycle, to ask the same question).
 const inScope = userId => scopedOrganizations([userId]).get(text(userId)) || []
-function partyName(partyId) {
-    if (!partyId) return ""
-    const organization = one("mantle.party.Organization", {partyId})
-    if (organization?.organizationName) return organization.organizationName
-    const person = one("mantle.party.Person", {partyId})
-    const name = person ? [person.firstName, person.lastName].filter(Boolean).join(" ") : ""
-    return name || partyId
-}
+// a party's name, another user's personal contact by its ID (EntityLib partyName)
+const partyName = partyId => lib.partyName(partyId)
 // The internal organizations a party works for now, from its own relationships.
 function partyOrganizations(partyId) {
     if (!partyId) return []

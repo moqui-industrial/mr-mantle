@@ -73,12 +73,8 @@ const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const L = words => ec.l10n.localize(words)
 const emailPattern =
     /^[^\s@<>()[\],;:"\\]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/
-const partyName = partyId => {
-    if (!partyId) return ""
-    const person = one("mantle.party.Person", {partyId})
-    if (person) return [person.firstName, person.lastName].filter(Boolean).join(" ") || partyId
-    return one("mantle.party.Organization", {partyId})?.organizationName || partyId
-}
+// a party's name, another user's personal contact by its ID (EntityLib partyName)
+const partyName = partyId => lib.partyName(partyId)
 const userText = userId => (userId ? one("moqui.security.UserAccount", {userId})?.userFullName || userId : "")
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const holdLive = row => row.statusId === "EvrHeld" && (row.holdExpireDate == null || ms(row.holdExpireDate) > nowMs())
@@ -454,7 +450,7 @@ function complete(reservation, p) {
         const person = people[index]
         // the buyer stays the first attendee when the name typed is theirs and no other address than the reservation's is given; else
         // the typed person (a visitor's typed address a new person, p.typedAddresses)
-        const buyerName = row.attendeeName || partyName(reservation.buyerPartyId)
+        const buyerName = row.attendeeName || lib.partyName(reservation.buyerPartyId, {own: true})
         const party =
             index === 0 &&
             row.attendeePartyId &&

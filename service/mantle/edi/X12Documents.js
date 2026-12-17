@@ -64,10 +64,8 @@ function purchaseOrder(orderId, c) {
         denied("NOT_EDI_ORDER", "Order " + orderId + " did not come in a purchase order on this connection")
     return {po, data: x.parseJson(po.documentData)}
 }
-const partyName = partyId => {
-    const party = one("mantle.party.PartyDetail", {partyId})
-    return party ? party.organizationName || [party.firstName, party.lastName].filter(Boolean).join(" ") || partyId : partyId
-}
+// a party's name in a document to the trading partner, a party that is someone's personal contact too (EntityLib partyName, own)
+const partyName = partyId => lib.partyName(partyId, {own: true})
 // The partner's location code for an address, as an N1 for its role (with the code when the crosswalk has one).
 function n1For(role, partyId, contactMechId, c) {
     const s = c.separators

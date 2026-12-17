@@ -47,9 +47,8 @@ function nameOf(row) {
         ""
     )
 }
-function partyName(partyId) {
-    return partyId ? nameOf(one("mantle.party.PartyDetail", {partyId})) || partyId : ""
-}
+// a party's name with its middle name, another user's personal contact by its ID (EntityLib partyName)
+const partyName = partyId => lib.partyName(partyId, {middle: true})
 function enumText(enumId) {
     if (!enumId) return ""
     const row = one("moqui.basic.Enumeration", {enumId})

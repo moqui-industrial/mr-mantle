@@ -57,12 +57,9 @@ const blank = value => value == null || String(value).trim() === ""
 const given = values => Object.fromEntries(Object.entries(values).filter(([, value]) => value != null))
 const text = value => (blank(value) ? null : String(value).trim())
 const dec = value => toDecimal(value == null || value === "" ? 0 : value)
-const partyName = partyId => {
-    const org = partyId && one("mantle.party.Organization", {partyId})
-    if (org) return org.organizationName || partyId
-    const person = partyId && one("mantle.party.Person", {partyId})
-    return person ? [person.firstName, person.lastName].filter(Boolean).join(" ") : ""
-}
+// a party's name on the supplier's own pages: the supplier and the buyer as the documents to the supplier name them, a
+// supplier that is someone's personal contact too (EntityLib partyName, own)
+const partyName = partyId => lib.partyName(partyId, {own: true})
 const day = value => (value == null || value === "" ? null : dateText(value).slice(0, 10))
 const dayValue = value => (value == null || value === "" ? null : ec.l10n.format(new Date(ms(value)), "yyyy-MM-dd"))
 const quantityText = value => (value == null ? "" : ec.l10n.format(dec(value), "#,##0.###"))

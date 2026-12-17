@@ -86,14 +86,8 @@ function requirePermission(permission) {
     if (!ec.user.userId) denied("SIGN_IN", "Sign in to administer invitations")
     if (!access.has(permission)) denied("PERMISSION_DENIED", permission + " is required")
 }
-function partyName(partyId) {
-    if (!partyId) return ""
-    const organization = one("mantle.party.Organization", {partyId})
-    if (organization?.organizationName) return organization.organizationName
-    const person = one("mantle.party.Person", {partyId})
-    const name = person ? [person.firstName, person.lastName].filter(Boolean).join(" ") : ""
-    return name || partyId
-}
+// a party's name, another user's personal contact by its ID (EntityLib partyName)
+const partyName = partyId => lib.partyName(partyId)
 function userName(userId) {
     const account = userId ? one(ACCOUNT, {userId}) : null
     return account ? account.userFullName || account.username : ""
@@ -831,7 +825,9 @@ function getInvitationSummary(p) {
     const row = byToken(p.token)
     const step = stepOf(row)
     if (step === "spent") return {open: false, step, message: NOT_VALID}
-    const out = {open: true, step, organizationName: partyName(row.organizationPartyId)}
+    // a document to the invited person: its own names, a person who is someone's personal contact too
+    const own = partyId => lib.partyName(partyId, {own: true})
+    const out = {open: true, step, organizationName: own(row.organizationPartyId)}
     if (step === "done") return Object.assign(out, {signedInAsInvited: !!ec.user.userId && ec.user.userId === row.userId})
     if (step === "factor") {
         const factor = one("moqui.security.UserAuthcFactor", {factorId: row.factorId})
@@ -860,7 +856,7 @@ function getInvitationSummary(p) {
     return Object.assign(out, {
         inviterName: userName(row.inviterUserId),
         emailAddress: row.emailAddress,
-        personName: row.partyId ? partyName(row.partyId) : [row.firstName, row.lastName].filter(Boolean).join(" "),
+        personName: row.partyId ? own(row.partyId) : [row.firstName, row.lastName].filter(Boolean).join(" "),
         bundleList: bundleSummary(ids),
         expireDate: ms(row.expireDate),
         accountMode,
