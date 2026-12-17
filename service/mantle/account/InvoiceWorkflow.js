@@ -4,6 +4,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/account/Inv
 const guard = ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
 const {find, one, rows, call, denied, has} = lib
 const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+const balances = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
 // a book's approval on the one approval model (AakInvoice, AakPayable) and the invoice's contributors
 const approvals = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
 const I = lib.invoiceEntity
@@ -25,7 +26,7 @@ function intercompanyBill(found) {
     return (
         !found.receivable &&
         !!books.side(record.invoiceId, null, "receivable") &&
-        ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"].includes(record.statusId)
+        balances.openStatuses.includes(record.statusId)
     )
 }
 // A posting of the invoice that stands (posted, neither a reversal nor reversed), of one organization or any.
@@ -806,7 +807,7 @@ function receivableQuery(p, overdue = null) {
     if (queue === "draft") query = query.condition("statusId", "InvoiceInProcess")
     else if (queue === "credits") query = query.condition("invoiceTypeEnumId", "InvoiceCreditMemo")
     else if (["unpaid", "overdue"].includes(queue)) {
-        query = query.condition("statusId", "in", ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"])
+        query = query.condition("statusId", "in", balances.openStatuses)
         query = query.condition("unpaidTotal", "greater", 0)
         // overdue from the day after the due day, or by an earlier instalment or its invoice day (Aging.overdue)
         if (queue === "overdue") {
@@ -814,7 +815,7 @@ function receivableQuery(p, overdue = null) {
                 .script("component://mr-mantle/service/mantle/ledger/Aging.js")
                 .overdue(() => receivableQuery(Object.assign({}, p, {queue: "unpaid"})).query, organizationPartyId, {
                     direction: "receivable",
-                    statuses: ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"]
+                    statuses: balances.openStatuses
                 })
             query = query.condition(overdue.condition)
         }

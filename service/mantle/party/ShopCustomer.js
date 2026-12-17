@@ -246,7 +246,8 @@ function invoicesOf(shop, order, via) {
     return Array.from(
         find("mantle.account.invoice.InvoiceAndOrganization", {direction: "receivable", organizationPartyId: shop.store.organizationPartyId})
             .condition("invoiceId", "in", ids)
-            .condition("statusId", "in", ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoicePmtRecvd"])
+            .condition("statusId", "in", ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
+                .issuedStatuses)
             .orderBy("invoiceDate")
             .list()
     ).map(invoice => {

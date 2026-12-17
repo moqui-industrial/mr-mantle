@@ -15,7 +15,7 @@ const NOTICE = "mantle.account.invoice.DunningNotice"
 const ACTIVITY_INVOICE = ACTIVITY + "Invoice",
     PROMISE_INVOICE = PROMISE + "Invoice",
     NOTICE_INVOICE = NOTICE + "Invoice"
-const OPEN_STATUSES = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"]
+const OPEN_STATUSES = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").openStatuses
 const PURPOSES = {call: "WepPhoneCall", email: "WepEmail", todo: "WepToDo"}
 const RUN_LIMIT = 2000
 const cf = () => ec.entity.conditionFactory

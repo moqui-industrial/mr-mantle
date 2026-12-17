@@ -4361,7 +4361,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!scope.receivable">
                 <return error="true" message="INVOICE_DIRECTION_INVALID: Only a customer invoice is sent here"/></if>
             <set field="draftStatuses" from="['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived']"/>
-            <set field="sendStatuses" from="copyOnly ? ['InvoiceFinalized', 'InvoiceSent', 'InvoicePmtRecvd']
+            <!-- a copy of any invoice the customer has (InvoiceBalances issuedStatuses), an acknowledged one too -->
+            <set field="sendStatuses" from="copyOnly ? ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoiceBalances.js').issuedStatuses
                 : draftStatuses.concat(['InvoiceApproved', 'InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked'])"/>
             <if condition="!sendStatuses.includes(scope.invoice.statusId)">
                 <return error="true" message="INVOICE_SEND_STATE_INVALID: This invoice cannot be sent now"/></if>

@@ -454,7 +454,7 @@ const cancelledStatus = "OrderCancelled"
 const shownStatuses = orderStatuses.concat([cancelledStatus])
 const excludedPurposes = ["OrpRecurringTemplate", "OrpSalesQuoteTemplate"]
 const cancellableStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"]
-const issuedInvoices = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoicePmtRecvd"]
+const issuedInvoices = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").issuedStatuses
 const shownShipments = ["ShipPacked", "ShipShipped", "ShipDelivered"]
 const openCaseStatuses = ["ReqSubmitted", "ReqReviewed", "ReqWaitingCustomer", "ReqInProgress"]
 const orderStateTexts = {
@@ -576,7 +576,7 @@ function orderInvoices(o, siteId) {
     return Array.from(
         find("mantle.account.invoice.InvoiceAndOrganization", {direction: "receivable", organizationPartyId: o.organizationPartyId})
             .condition("invoiceId", "in", ids)
-            .condition("statusId", "in", issuedInvoices)
+            .condition("statusId", "in", issuedInvoices())
             .condition("fromPartyId", o.organizationPartyId)
             .condition("toPartyId", o.customerPartyId)
             .orderBy("invoiceDate")
