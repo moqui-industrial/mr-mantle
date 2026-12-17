@@ -99,9 +99,7 @@ function writerReader() {
         const partyId = ec.user.userAccount?.partyId
         if (!partyId) return false
         if (!orgIds)
-            orgIds = new Set(
-                Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo", {partyId}).userOrgIds || [])
-            )
+            orgIds = new Set(Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo", {partyId}).userOrgIds || []))
         return orgIds.has(event.noteWriterOrganizationPartyId)
     }
 }

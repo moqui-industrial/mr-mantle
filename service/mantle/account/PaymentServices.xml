@@ -464,10 +464,14 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="Payment" transaction="cache">
         <description>Create a payment at its status, moving it through Delivered to Confirmed for the postings. On a person's
             call (no Mantle service beneath it: Marble's createPayment, REST) the payment rule holds (PaymentRuns.js
-            requirePersonPayment): an outgoing payment, an internal organization paying a party that is not one, is created
-            only proposed or promised (STATUS_FLOW), an incoming one at any status; the paying method and financial account
-            are the from party's, the receiving method the to party's, and an outgoing payment's the payee's current bank
-            account, never a card (PAYMENT_METHOD_UNAVAILABLE). A system administrator keeps the legacy status.</description>
+            requirePersonPayment): a payment from one of the organizations (to any other party, another of them included) is
+            created only proposed or promised (STATUS_FLOW) and only by a user who works for it (ORGANIZATION_DENIED); one
+            received from a party that is not internal at any status; the paying method and financial account are the from
+            party's, the receiving method the to party's, and a payment to a party that is not internal the payee's current
+            bank account, never a card (PAYMENT_METHOD_UNAVAILABLE). Such a payment moves on by the reviewed services: a
+            draft (create#PaymentDraft) by preview#PaymentState and change#PaymentState, a bill's payment by a payment run or
+            preview#Settlement and apply#Settlement, a refund by preview#PaymentRefund and refund#ReviewedPayment. A system
+            administrator keeps the legacy status.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.account.payment.Payment" include="nonpk">
             </auto-parameters>
@@ -627,9 +631,10 @@ along with this software (see the LICENSE.md file). If not, see
             the Invoice statusId to InvoicePmtRecvd.
 
             On a person's call (Marble's recordPayment, REST) the payment rule of create#Payment holds, with the invoice's to
-            party paying its from party: a payment of a bill to a party that is not internal is made only proposed or
-            promised, a customer's payment received may be recorded delivered, and the methods are the payer's and the
-            payee's (PaymentRuns.js requirePersonPayment).
+            party paying its from party: a bill's payment from one of the organizations is made only proposed or promised,
+            by a user who works for it, and is paid by a payment run or a reviewed settlement (preview#Settlement,
+            apply#Settlement), as change#PaymentState refuses a payment for an invoice; a customer's payment received may be
+            recorded delivered; the methods are the payer's and the payee's (PaymentRuns.js requirePersonPayment).
         </description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
@@ -655,17 +660,18 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="paymentApplicationId"/>
         </out-parameters>
         <actions>
-            <!-- a person's call: the payment rule, the invoice's to party paying its from party -->
-            <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()) {
-                const billed = ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', invoiceId).disableAuthz().one()
-                if (billed) ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').requirePersonPayment(
-                    {fromPartyId: billed.toPartyId, toPartyId: billed.fromPartyId, statusId, paymentMethodId, toPaymentMethodId, finAccountId})
-            }</script>
             <!-- the hold guard: no payment is made for a bill on hold -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js')
                 .requireNotHeld(invoiceId)</script>
             <service-call name="mantle.account.PaymentServices.check#InvoiceStatusForPayment"
                     in-map="{invoiceId:invoiceId, organizationPartyId:organizationPartyId, direction:direction, moneyMoves:false}"/>
+            <!-- a person's call: the payment rule, the invoice's to party paying its from party, after
+                the side's own check -->
+            <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()) {
+                const billed = ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', invoiceId).disableAuthz().one()
+                if (billed) ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').requirePersonPayment(
+                    {fromPartyId: billed.toPartyId, toPartyId: billed.fromPartyId, statusId, paymentMethodId, toPaymentMethodId, finAccountId})
+            }</script>
 
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
 
@@ -719,9 +725,12 @@ along with this software (see the LICENSE.md file). If not, see
             refunds, pending ones included (all but cancelled, void and declined), and an internal transfer, the organization
             paying itself (REFUND_UNAVAILABLE, as get#PaymentRefundSummary answers it). On a person's call (Marble's
             createRefundPayment, REST) the payment rule of create#Payment holds, the original's to party paying its from
-            party: a refund our organization pays a party that is not internal is made only proposed or promised, and its
-            receiving method, when given, is the payee's current bank account, never a card, which refund#SinglePayment
-            refunds through its gateway (PaymentRuns.js requirePersonPayment).</description>
+            party: a refund from one of the organizations is made only proposed or promised, by a user who works for it, and
+            its receiving method, when given, is the payee's current bank account, never a card, which refund#SinglePayment
+            refunds through its gateway (PaymentRuns.js requirePersonPayment). A person delivers a refund by the reviewed
+            refund, preview#PaymentRefund and refund#ReviewedPayment, which make it here; change#PaymentState does not move a
+            refund, so a person's proposed or promised refund is cancelled, or delivered by a system administrator, and it
+            counts against what is left to refund until then (get#PaymentRefundSummary).</description>
         <in-parameters>
             <parameter name="paymentId" required="true"><description>The ID of the original Payment</description></parameter>
             <auto-parameters entity-name="mantle.account.payment.Payment" include="nonpk">

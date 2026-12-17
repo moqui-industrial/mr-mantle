@@ -1077,19 +1077,41 @@ function requirePersonUpdate(payment, p) {
     )
 }
 // The payment rule of a person's call that makes a payment (create#Payment, create#InvoicePayment, create#RefundPayment,
-// add#OrderPartPayment; Marble's createPayment, recordPayment and createRefundPayment, REST): an outgoing payment, an
-// internal organization paying a party that is not one, starts proposed or promised, and change#PaymentState moves it on
-// past its review (STATUS_FLOW); an incoming one may be recorded at any status, as a customer's payment received is. The
-// methods are checked as an update's against the payer and the payee (requireMethods: the paying method and financial
-// account of the payer, the receiving method of the payee, an outgoing payment's the payee's current bank account, so a
-// person's refund names no card; PAYMENT_METHOD_UNAVAILABLE). A system administrator keeps the legacy status; the methods
-// are checked for anyone. p: fromPartyId, toPartyId, statusId and the methods given.
+// add#OrderPartPayment, create#TransPayment's methods; Marble's createPayment, recordPayment and createRefundPayment, REST):
+// - money that leaves one of the organizations (from an internal organization to another party, one of the organizations
+//   included) starts proposed or promised (STATUS_FLOW), and the user works for the paying organization
+//   (ORGANIZATION_DENIED); a payment received from a party that is not internal may be recorded at any status;
+// - the methods are checked as an update's against the payers (p.payers, else the from party) and the payee
+//   (requireMethods: the paying method and financial account of a payer, the receiving method of the payee, and a payment
+//   to a party that is not internal the payee's current bank account, so a person's refund names no card;
+//   PAYMENT_METHOD_UNAVAILABLE).
+// Such a payment moves on by the reviewed services, not by an update: a payment draft by change#PaymentState, a bill by a
+// payment run or preview#Settlement and apply#Settlement, a refund by preview#PaymentRefund and refund#ReviewedPayment.
+// A system administrator keeps the legacy status and any organization (ACCOUNTING_ALL_ORGANIZATIONS any organization);
+// the methods are checked for anyone. p: fromPartyId, toPartyId, statusId (none for the methods alone) and the methods.
 function requirePersonPayment(p) {
     const internal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
-    const outgoing = internal(p.fromPartyId) && !internal(p.toPartyId)
+    const fromInternal = internal(p.fromPartyId)
+    const leaves = fromInternal && p.fromPartyId !== p.toPartyId
     const admin = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js").systemAdmin()
-    if (!admin && outgoing && p.statusId && !["PmntProposed", "PmntPromised"].includes(p.statusId))
-        denied("STATUS_FLOW", "An outgoing payment starts proposed or promised; change#PaymentState moves it to " + p.statusId)
-    requireMethods({payment: null, payers: new Set([p.fromPartyId].filter(Boolean)), payee: p.toPartyId, outgoing}, p)
+    if (!admin && leaves && p.statusId && !["PmntProposed", "PmntPromised"].includes(p.statusId))
+        denied("STATUS_FLOW", "A payment from the organization starts proposed or promised, not " + p.statusId)
+    if (!admin && fromInternal && !has("ACCOUNTING_ALL_ORGANIZATIONS")) {
+        const partyId = ec.user.userAccount?.partyId
+        const orgIds = partyId
+            ? Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo", {partyId}).userOrgIds || [])
+            : []
+        if (!orgIds.includes(p.fromPartyId))
+            denied("ORGANIZATION_DENIED", "The payment is from an organization you do not work for")
+    }
+    requireMethods(
+        {
+            payment: null,
+            payers: new Set((p.payers || [p.fromPartyId]).filter(Boolean)),
+            payee: p.toPartyId,
+            outgoing: fromInternal && !internal(p.toPartyId)
+        },
+        p
+    )
 }
 ;({execute: run, version, supplierBank, requireMethods, requirePersonUpdate, requirePersonPayment})

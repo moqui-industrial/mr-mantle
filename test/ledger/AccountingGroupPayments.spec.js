@@ -370,7 +370,9 @@ feature("an internal sale is paid in the side named: the buyer's payment needs i
     then({refusals, offered, waiting, received, paid, book}) {
         refusals.unnamed.includes("ORGANIZATION_REQUIRED") && refusals.unnamedApply.includes("ORGANIZATION_REQUIRED")
         refusals.pay.includes("APPROVAL_REQUIRED") && refusals.apply.includes("APPROVAL_REQUIRED")
-        refusals.posing.includes("ORGANIZATION_DENIED")
+        // a person's delivered payment from the organization is refused by the payment rule (STATUS_FLOW) before the side's
+        // check at delivery (ORGANIZATION_DENIED), which a system administrator's and Mantle's own calls still meet
+        refusals.posing.includes("STATUS_FLOW")
         refusals.gateway.includes("ORGANIZATION_REQUIRED") && !refusals.gateway.includes("PaymentBillApproval")
         offered.join() === "false,true"
         waiting === "payable:InvoiceFinalized,receivable:InvoiceFinalized"
