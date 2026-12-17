@@ -596,18 +596,23 @@ feature(
 
 feature("a measure past its row limit is refused, never counted short", {
     when() {
+        // one past the limit, written in one bulk create: the rows are the measure's input, not what the spec checks
         system(() => {
             const day = ec.l10n.parseTimestamp(today() + " 12:00", "yyyy-MM-dd HH:mm")
+            const rows = []
             for (let index = 0; index <= 2000; index++)
-                make("mantle.sales.opportunity.SalesOpportunity", {
-                    salesOpportunityId: prefix + "_BULK_" + index,
-                    organizationPartyId: orgA,
-                    typeEnumId: "SotOpportunity",
-                    opportunityName: "Bulk " + index,
-                    currencyUomId: "USD",
-                    estimatedAmount: 1,
-                    estimatedCloseDate: day
-                })
+                rows.push(
+                    ec.entity.makeValue("mantle.sales.opportunity.SalesOpportunity").setAll({
+                        salesOpportunityId: prefix + "_BULK_" + index,
+                        organizationPartyId: orgA,
+                        typeEnumId: "SotOpportunity",
+                        opportunityName: "Bulk " + index,
+                        currencyUomId: "USD",
+                        estimatedAmount: 1,
+                        estimatedCloseDate: day
+                    })
+                )
+            ec.entity.createBulk(rows)
         })
         return {
             refused: forecastOf(users.manager, {organizationPartyId: orgA, internalPartyId: orgA, timePeriodId: keys.quarter})
