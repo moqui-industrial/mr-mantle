@@ -239,7 +239,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- Bulk notes are internal. Reimporting the same text leaves its first event intact. -->
             <if condition="notes?.length"><script><![CDATA[
                 const records = ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js')
-                const seen = new Set(records.list('mantle.order.OrderHeader', orderId).map(row => row.body))
+                // the texts the importer may read: another organization's internal note is neither matched nor told of
+                const seen = new Set(records.list('mantle.order.OrderHeader', orderId).filter(records.writerReader()).map(row => row.body))
                 for (const note of notes) {
                     const body = String(note.noteText || '').trim()
                     if (!body || seen.has(body)) continue

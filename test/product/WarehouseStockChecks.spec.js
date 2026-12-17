@@ -88,6 +88,17 @@ spec({
 })
 
 let transferId
+// Mantle's raw receipts of a transfer, as its own services make them (receive#TransferStock is a person's path; a person is
+// refused receive#ShipmentProduct and receive#EntireShipment of a transfer, ShipmentRecords.js requirePersonReceive): as the
+// system administrator, then the clerk again
+function asAdmin(work) {
+    login("john.doe")
+    try {
+        return work()
+    } finally {
+        login("whc.clerk")
+    }
+}
 
 feature("a transfer's ShipmentItemDetail multiplies receipts by issuances and issuances by receipts (F10)", {
     when() {
@@ -106,12 +117,14 @@ feature("a transfer's ShipmentItemDetail multiplies receipts by issuances and is
         call("mantle.product.AssetServices.issue#Asset", {shipmentId: transferId, assetId: second, quantity: 3})
         // two receipts at the destination, 2 then 1: 3 of the 6 sent
         for (const quantityAccepted of [2, 1])
-            call("mantle.shipment.ShipmentServices.receive#ShipmentProduct", {
-                shipmentId: transferId,
-                productId: "WHC_MOVED",
-                quantityAccepted,
-                facilityId: to
-            })
+            asAdmin(() =>
+                call("mantle.shipment.ShipmentServices.receive#ShipmentProduct", {
+                    shipmentId: transferId,
+                    productId: "WHC_MOVED",
+                    quantityAccepted,
+                    facilityId: to
+                })
+            )
         const detail = rows("mantle.shipment.ShipmentItemDetail", {shipmentId: transferId})
         return {
             detail,
@@ -131,7 +144,7 @@ feature("a transfer's ShipmentItemDetail multiplies receipts by issuances and is
 
 feature("receive#EntireShipment then receives nothing more and delivers the transfer 3 short (F10)", {
     when() {
-        call("mantle.shipment.ShipmentServices.receive#EntireShipment", {shipmentId: transferId, facilityId: to})
+        asAdmin(() => call("mantle.shipment.ShipmentServices.receive#EntireShipment", {shipmentId: transferId, facilityId: to}))
         return {
             accepted: sum(rows("mantle.product.receipt.AssetReceipt", {shipmentId: transferId}), "quantityAccepted"),
             onHand: sum(rows("mantle.product.asset.Asset", {productId: "WHC_MOVED", facilityId: to}), "quantityOnHandTotal"),

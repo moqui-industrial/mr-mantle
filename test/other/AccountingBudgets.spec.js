@@ -899,7 +899,6 @@ feature("budget writers need BUDGET_EDIT in the budget's organization, and the c
 
 feature("a payment that approves its bill records the budget actual, and a Stop refuses the payment", {
     when() {
-        user("payer", ["PAYMENT_EDIT", "INVOICE_APPROVE"])
         user("cashier", ["PAYMENT_EDIT"])
         const received = invoiceId => {
             login("john.doe")
@@ -908,7 +907,10 @@ feature("a payment that approves its bill records the budget actual, and a Stop 
                 books.set({invoiceId, organizationPartyId: org, direction: "payable", statusId: "InvoiceReceived"})
             return invoiceId
         }
-        const pay = (invoiceId, amount, payer = users.payer) => {
+        // the delivered payment that approves its bill is a system administrator's: a person's payment from the organization
+        // starts promised (Mantle's payment rule, PaymentRuns.js requirePersonPayment), and a bill's payment by a person is
+        // delivered by a payment run or a reviewed settlement; who may approve a bill by paying it is PaymentBillApproval's
+        const pay = (invoiceId, amount, payer = "john.doe") => {
             login(payer)
             return refused("mantle.account.PaymentServices.create#InvoicePayment", {invoiceId, amount, effectiveDate: ec.user.nowTimestamp})
         }
@@ -933,7 +935,8 @@ feature("a payment that approves its bill records the budget actual, and a Stop 
         return {cashier, over, overBill: state(overId), within, withinBill: state(withinId), order: openOf(reserved.budgetCommitmentId)}
     },
     then({cashier, over, overBill, within, withinBill, order}) {
-        cashier.includes("APPROVAL_REQUIRED")
+        // a cashier's delivered payment is refused by the payment rule before the bill or its budget is touched
+        cashier.includes("STATUS_FLOW")
         over.includes("BUDGET_EXCEEDED")
         overBill.statusId == "InvoiceReceived" && overBill.payments == 0 && overBill.actual == 0
         within == ""

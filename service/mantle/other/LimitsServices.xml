@@ -25,11 +25,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <script><![CDATA[
-                if (!ec.user.hasPermission("ADMIN_OVERVIEW_VIEW")) {
-                    const error = new Error("PERMISSION_DENIED: ADMIN_OVERVIEW_VIEW is required")
-                    error.reason = "PERMISSION_DENIED"
-                    throw error
-                }
+                if (!ec.user.hasPermission("ADMIN_OVERVIEW_VIEW"))
+                    ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").denied("PERMISSION_DENIED", "ADMIN_OVERVIEW_VIEW is required")
                 checks = ec.resource.script("component://mr-mantle/service/mantle/other/Limits.js").checks()
             ]]></script>
         </actions>

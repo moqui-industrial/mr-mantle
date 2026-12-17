@@ -260,7 +260,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyIds" type="List"/><parameter name="activeOrganizationPartyId"/>
         </out-parameters>
         <actions><script><![CDATA[
-            systemAdmin = !!ec.user.userId && ec.user.isInGroup('ADMIN')
+            systemAdmin = ec.resource.script('component://mr-mantle/service/mantle/Access.js').systemAdmin()
             const org = ec.service.sync().name('mantle.party.PartyServices.get#PartyOrganizationInfo').disableAuthz().call() || {}
             organizationPartyIds = Array.from(org.userOrgIds || [])
             activeOrganizationPartyId = org.activeOrgId || null

@@ -4,4 +4,13 @@
     <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_USER_ORG" description="User Organization Filters"/>
 
     <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_ACTIVE_ORG" description="Active Organization Filters" applyCond="activeOrgId" allowMissingAlias="Y"/>
+
+    <!-- An internal note on a record two organizations share is its writer's organization's (mr-moqui plans/Big-Reviews1.md
+        2.6, Q5); a note for the other side, or one with no writer's organization, keeps the record's visibility. Seed, not
+        seed-initial with the sets' other filters (15-seed-initial/OrganizationFilters.xml), so a seed load adds them to a
+        database made before them. -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_NoteWriter" entityName="mantle.party.communication.CommunicationEvent"
+            filterMap="({_join:'or', _list:[{noteWriterOrganizationPartyId:null}, {noteWriterOrganizationPartyId:(filterOrgIds || [])}, {audienceEnumId:['RecExternal', 'RecPublic']}]})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_NoteWriter" entityName="mantle.party.communication.CommunicationEvent"
+            filterMap="({_join:'or', _list:[{noteWriterOrganizationPartyId:null}, {noteWriterOrganizationPartyId:activeOrgId}, {audienceEnumId:['RecExternal', 'RecPublic']}]})"/>
 </entity-facade-xml>

@@ -8,7 +8,7 @@
 // fields kept and the buyer's approval in the status's audit record; refused to the seller's approver, a third organization's
 // approver, a user without INVOICE_APPROVE, its drafter (self-approval), and for an organization its issue did not post.
 // The legacy invoice edits (update#Invoice, create#, update# and delete#InvoiceItem) check the side's permission and organization and refuse a
-// posted invoice. A settlement's effective date in a closed period is refused (preview#Settlement).
+// posted invoice to a person; a call with no user is not refused by the posting check. A settlement's effective date in a closed period is refused (preview#Settlement).
 // Run: ./moq test mr-mantle --spec MoneyGuards
 const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
 const I = "mantle.account.InvoiceServices."
@@ -328,6 +328,15 @@ feature("the legacy invoice edits check the side's permission and organization, 
             lastUpdatedStamp: postedItem.lastUpdatedStamp
         })
         const postedAdd = settle().rejected(I + "create#InvoiceItem", Object.assign({invoiceId: posted}, newLine))
+        // a call with no user (a job, a load) is the system's: the posting check passes it, and the status rule answers
+        logout()
+        const wasDisabled = ec.artifactExecution.disableAuthz()
+        const systemAdd = settle().rejected(
+            I + "create#InvoiceItem",
+            Object.assign({invoiceId: posted}, newLine, {description: "System"})
+        )
+        if (!wasDisabled) ec.artifactExecution.enableAuthz()
+        login(f.users.ar)
         // an issued invoice's line and an unlinked credit of it: another organization's clerk and a non-holder refused
         const issued = settle().invoice(f, "40")
         const issuedLine = settle().lib.rows("mantle.account.invoice.InvoiceItem", {invoiceId: issued})[0]
@@ -357,6 +366,7 @@ feature("the legacy invoice edits check the side's permission and organization, 
             forged,
             postedLine,
             postedAdd,
+            systemAdd,
             closedOtherOrg,
             closedHolder,
             creditOtherOrg,
@@ -379,6 +389,7 @@ feature("the legacy invoice edits check the side's permission and organization, 
         forged,
         postedLine,
         postedAdd,
+        systemAdd,
         closedOtherOrg,
         closedHolder,
         creditOtherOrg,
@@ -398,6 +409,7 @@ feature("the legacy invoice edits check the side's permission and organization, 
         lineLeft.length == 0
         forged.includes("STATE_TRANSITION_INVALID")
         postedAdd.includes("INVOICE_POSTED")
+        !systemAdd.includes("INVOICE_POSTED") && systemAdd.includes("not in a status that allows change")
         closedOtherOrg.includes("ORGANIZATION_DENIED") && closedHolder == ""
         creditOtherOrg.includes("ORGANIZATION_DENIED") && creditNonHolder.includes("PERMISSION_DENIED")
         nonHolder.includes("PERMISSION_DENIED")

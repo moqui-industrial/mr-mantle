@@ -349,7 +349,7 @@ weekHours = {}
         <actions><script><![CDATA[
             canView = false; canRequest = false; canApprove = false; canChange = false; canCancel = false; allocation = null; project = null
             const L = (text) => ec.l10n.localize(text)
-            isApprover = !!ec.user.userId && (ec.user.isInGroup('ADMIN') || ec.user.hasPermission('ALLOCATION_APPROVE'))
+            isApprover = !!ec.user.userId && ec.user.hasPermission('ALLOCATION_APPROVE')
             let row = null
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
@@ -878,7 +878,7 @@ userIdList = []
 rowList = []; counts = {}
             const cf = ec.entity.conditionFactory
             const me = ec.user.userAccount?.partyId || null
-            isApprover = !!ec.user.userId && (ec.user.isInGroup('ADMIN') || ec.user.hasPermission('ALLOCATION_APPROVE'))
+            isApprover = !!ec.user.userId && ec.user.hasPermission('ALLOCATION_APPROVE')
             const vis = ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}
             const all = !!vis.allProjects
             const visible = Array.from(vis.visibleProjectIds || [])
@@ -1003,7 +1003,7 @@ const L = (text) => ec.l10n.localize(text)
                 const start = dayText(dayNum(firstDay) + i * 7)
                 weekList.push({weekStart: start, weekEnd: dayText(dayNum(start) + 6), isCurrent: start === currentWeek})
             }
-            const isApprover = !!ec.user.userId && (ec.user.isInGroup('ADMIN') || ec.user.hasPermission('ALLOCATION_APPROVE'))
+            const isApprover = !!ec.user.userId && ec.user.hasPermission('ALLOCATION_APPROVE')
             plan = {fromDate: firstDay, thruDate: lastDay, today: today, weekList: weekList, personList: [], placeholderList: [], projectList: [],
                 options: null, canPlan: isApprover, isApprover: isApprover, failedPartyIds: []}
             const vis = ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}
@@ -1302,7 +1302,7 @@ candidateList = []
             const vis = ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}
             const all = !!vis.allProjects
             const visible = new Set(Array.from(vis.visibleProjectIds || []))
-            const showRates = !!withRates && (ec.user.isInGroup('ADMIN') || ec.user.hasPermission('TIME_ENTRY_RATE'))
+            const showRates = !!withRates && ec.resource.script('component://mr-mantle/service/mantle/Access.js').managesMoney()
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
                 const pool = new Set(Array.from(ec.service.sync().name('mantle.work.TimesheetServices.get#TimeKeepers').call()?.partyIdList || []))

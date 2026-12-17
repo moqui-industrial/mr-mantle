@@ -355,6 +355,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="receivedDate" type="Timestamp" default="ec.user.nowTimestamp"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: the shipment's pack check, else STOCK_RECEIVE, and the work effort's facility in the user's
+                organizations (ShipmentRecords.js requirePersonProduce); pack#ShipmentAssemblyComponent beneath passes -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonProduce(workEffortId, shipmentId)</script>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"/>
             <set field="kitCost" from="ec.resource.script('component://mr-mantle/service/mantle/work/KitCost.js')"/>
             <set field="costKits" from="kitCost.enabled(workEffort.ownerPartyId, workEffort.facilityId)"/>

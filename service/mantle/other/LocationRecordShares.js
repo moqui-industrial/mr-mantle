@@ -52,13 +52,8 @@ function call(name, parameters, withAuthz) {
     return out
 }
 
-function partyName(partyId) {
-    if (!partyId) return ""
-    const person = one("mantle.party.Person", {partyId})
-    if (person) return [person.firstName, person.lastName].filter(Boolean).join(" ")
-    const organization = one("mantle.party.Organization", {partyId})
-    return organization?.organizationName || partyId
-}
+// a party's name, another user's personal contact by its ID (EntityLib partyName)
+const partyName = partyId => lib.partyName(partyId)
 const emailOf = partyId =>
     partyId ? call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId}).emailAddress || null : null
 
@@ -225,7 +220,7 @@ function sendLink(p) {
     const recordText = L("work order") + " " + (record.root.workEffortName || record.root.workEffortId)
     const subject = L("Where your technician is now") + " · " + organizationName
     const body =
-        "<p>" + encode(L("Hello") + " " + partyName(record.customerPartyId) + ",") + "</p>" +
+        "<p>" + encode(L("Hello") + " " + lib.partyName(record.customerPartyId, {own: true}) + ",") + "</p>" +
         "<p>" + encode(sharer + " " + L("of") + " " + organizationName + " " + L("is on the way for") + " " + recordText + ". " +
             L("This link shows where they are until") + " " + untilText + ".") + "</p>" +
         (share.purposeText ? "<p>" + encode(share.purposeText) + "</p>" : "") +

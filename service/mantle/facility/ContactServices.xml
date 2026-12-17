@@ -241,6 +241,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="facilityContactMechIdList" type="List"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: FACILITY_EDIT and a facility of the user's (FacilitySetup.js requireFacilityEdit; mr-moqui
+                plans/Big-Reviews1.md 2.1); Mantle's own callers beneath pass -->
+            <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                ec.resource.script('component://mr-mantle/service/mantle/facility/FacilitySetup.js').requireFacilityEdit(facilityId)</script>
             <set field="linksModule" value="component://mr-mantle/service/mantle/facility/FacilityContacts.js"/>
             <set field="changedAt" from="ec.user.nowTimestamp"/>
             <set field="origFcmList" from="ec.resource.script(linksModule).current(context, changedAt)"/>
@@ -325,6 +329,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="facilityContactMechIdList" type="List"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: FACILITY_EDIT and a facility of the user's (FacilitySetup.js requireFacilityEdit; mr-moqui
+                plans/Big-Reviews1.md 2.1); Mantle's own callers beneath pass -->
+            <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                ec.resource.script('component://mr-mantle/service/mantle/facility/FacilitySetup.js').requireFacilityEdit(facilityId)</script>
             <set field="linksModule" value="component://mr-mantle/service/mantle/facility/FacilityContacts.js"/>
             <set field="changedAt" from="ec.user.nowTimestamp"/>
             <set field="origFcmList" from="ec.resource.script(linksModule).current(context, changedAt)"/>
@@ -389,6 +397,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="facilityContactMechIdList" type="List"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: FACILITY_EDIT and a facility of the user's (FacilitySetup.js requireFacilityEdit; mr-moqui
+                plans/Big-Reviews1.md 2.1); Mantle's own callers beneath pass -->
+            <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                ec.resource.script('component://mr-mantle/service/mantle/facility/FacilitySetup.js').requireFacilityEdit(facilityId)</script>
             <set field="linksModule" value="component://mr-mantle/service/mantle/facility/FacilityContacts.js"/>
             <set field="changedAt" from="ec.user.nowTimestamp"/>
             <set field="origFcmList" from="ec.resource.script(linksModule).current(context, changedAt)"/>
@@ -431,6 +443,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="fromDate" type="Timestamp"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: FACILITY_EDIT and a facility of the user's (FacilitySetup.js requireFacilityEdit; mr-moqui
+                plans/Big-Reviews1.md 2.1); Mantle's own callers beneath pass -->
+            <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                ec.resource.script('component://mr-mantle/service/mantle/facility/FacilitySetup.js').requireFacilityEdit(facilityId)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityContacts.js').expire(context)</script>
         </actions>
     </service>

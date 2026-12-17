@@ -42,7 +42,7 @@ const fixRoutes = {profile: "marketingSendingProfiles", relay: "adminMailRelay",
 
 // ===== scope =====
 function scopeOf() {
-    const all = access.systemAdmin() || access.has("MARKETING_ALL_ORGANIZATIONS")
+    const all = access.has("MARKETING_ALL_ORGANIZATIONS")
     const configure = access.has("MESSAGE_SENDING_CONFIGURE")
     const read =
         configure ||

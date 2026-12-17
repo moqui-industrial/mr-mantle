@@ -178,6 +178,31 @@ feature("two internal organizations, an operator of one, staff of each and an id
     }
 })
 
+feature("a sign-in the server made as the user is not the last sign-in, and the access events tell it apart", {
+    when() {
+        const at = Date.now() - 3600000
+        const signIn = (minutes, madeForEnumId) =>
+            call("create#moqui.security.UserLoginHistory", {
+                userId: users.One,
+                fromDate: new Date(at + minutes * 60000),
+                successfulLogin: "Y",
+                madeForEnumId
+            })
+        signIn(0, null)
+        signIn(30, "LmfScreenshot")
+        const out = as("sid.operator", () => ({
+            found: result(S + "find#Users", {text: "sid."}).userList.find(row => row.userId == users.One),
+            events: result(S + "get#AccountHistory", {userId: users.One}).eventList
+        }))
+        return {at, out}
+    },
+    then({at, out}) {
+        Number(out.found.lastLoginDate) == at
+        out.events.some(row => row.event == "Signed in by the server" && row.detail == "A screenshot for Assist" && !row.actor)
+        out.events.some(row => row.event == "Signed in" && row.time == at && row.actor)
+    }
+})
+
 feature("an operator finds its organization's staff, not another organization's, and is refused that one's account", {
     when() {
         return as("sid.operator", () => ({

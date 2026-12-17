@@ -36,10 +36,8 @@ function callAuthorized(name, parameters) {
     if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
     return out
 }
-function partyName(partyId) {
-    const organization = one("mantle.party.Organization", {partyId})
-    return organization?.organizationName || partyId
-}
+// a party's name, another user's personal contact by its ID (EntityLib partyName)
+const partyName = partyId => lib.partyName(partyId)
 // The display accounts in the caller's identity scope: Map of userId to the organizations in scope; an instance administrator
 // with every organization in scope also has those of no organization.
 function scopedDisplays() {

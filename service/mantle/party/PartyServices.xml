@@ -531,7 +531,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
         ]]></script></actions>
     </service>
-    <service verb="setup" noun="UserOrganizationInfo" authenticate="anonymous-view">
+    <service verb="setup" noun="UserOrganizationInfo" authenticate="anonymous-view" read-only="true">
         <description>
             Get internal organizations the current user is related to and the user's active organization if set
             (in the ACTIVE_ORGANIZATION UserPreference) Designed to be called per screen render in screen.pre-actions,
@@ -700,7 +700,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- Accounting in every organization (ACCOUNTING_ALL_ORGANIZATIONS, ADMIN's; never ACCOUNTING_ADMIN alone, SEC-BOS-02) may
                 select another internal organization; this only selects scope and grants no financial operation. -->
             <set field="financeActiveOrgAllowed" from="false"/>
-            <if condition="activeOrgId &amp;&amp; partyId == ec.user.userAccount?.partyId &amp;&amp; (ec.user.isInGroup('ADMIN') || ec.user.hasPermission('ACCOUNTING_ALL_ORGANIZATIONS'))">
+            <if condition="activeOrgId &amp;&amp; partyId == ec.user.userAccount?.partyId &amp;&amp; (ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('ACCOUNTING_ALL_ORGANIZATIONS'))">
                 <entity-find-one entity-name="mantle.party.PartyRole" value-field="financeActiveOrgRole" cache="true">
                     <field-map field-name="partyId" from="activeOrgId"/><field-map field-name="roleTypeId" value="OrgInternal"/>
                 </entity-find-one>
@@ -931,7 +931,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="PartyUserAccount">
         <description>Create a UserAccount for a Party, and set EmailPrimary if applicable. A userGroupId is given through
             org.moqui.admin.AccessServices.store#Membership (ADMIN_ACCESS_MANAGE and its bundle rules) for a caller with
-            authorization on, and must be of a type groupTypeEnumIdList names when it names any (SEC-ADM-91).</description>
+            authorization on, and must be of a type groupTypeEnumIdList names when it names any (SEC-ADM-91). A person's call
+            (EntityLib personCall) is refused another user's personal contact (RECORD_UNAVAILABLE).</description>
         <in-parameters>
             <!-- NOTE: these are the same excludes as org.moqui.impl.UserServices.create#UserAccount -->
             <auto-parameters entity-name="moqui.security.UserAccount" include="nonpk"><exclude field-name="currentPassword"/>
@@ -966,6 +967,10 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find entity-name="moqui.security.UserAccount" list="existingUaList">
                 <econdition field-name="emailAddress" ignore-case="true"/></entity-find>
             <if condition="(existingUaList?.length > 0)"><return error="true" message="Email ${emailAddress} is already in use. Login with username ${existingUaList[0].username}"/></if>
+            <!-- another user's personal contact is not a person's call's to give an account (REST /parties/{partyId}/user; the
+                privacy rule of MANTLE_PRIVATE_CONTACT); Mantle's own callers beneath (an accepted invitation) check their own -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').partyVisible(partyId)">
+                <return error="true" message="RECORD_UNAVAILABLE: Party ${partyId} is not available"/></if>
 
             <!-- handle emailAddress, EmailPrimary -->
             <entity-find entity-name="mantle.party.contact.PartyContactMech" list="primaryEmailList">

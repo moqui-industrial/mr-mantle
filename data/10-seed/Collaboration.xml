@@ -31,6 +31,9 @@
         enumCode is the word an operation takes and returns, and a group's statuses. No site, group or repository is made by
         setup. -->
     <!-- from widest to narrowest; the effective visibility of a repository is the narrowest of its own and its groups' -->
+    <moqui.basic.EnumerationType description="Smithy artifact kind" enumTypeId="SmithyArtifactKind"/>
+    <moqui.basic.Enumeration enumId="SmakModel" enumTypeId="SmithyArtifactKind" enumCode="model" description="Model"/>
+    <moqui.basic.Enumeration enumId="SmakDataset" enumTypeId="SmithyArtifactKind" enumCode="dataset" description="Dataset"/>
     <moqui.basic.EnumerationType description="Smithy Visibility" enumTypeId="SmithyVisibility"/>
     <moqui.basic.Enumeration enumId="SmvPublic" enumTypeId="SmithyVisibility" enumCode="public" sequenceNum="1" description="Public"/>
     <moqui.basic.Enumeration enumId="SmvMembers" enumTypeId="SmithyVisibility" enumCode="members" sequenceNum="2" description="Members"/>
@@ -114,6 +117,16 @@
     <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0160" userGroupId="ADMIN" userPermissionId="PROJECT_MANAGE" fromDate="0"/>
     <moqui.security.UserPermission userPermissionId="RECORD_NOTE_ADMIN" description="Record Note Admin (another user's notes and comments on a record)"/>
     <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0173" userGroupId="ADMIN" userPermissionId="RECORD_NOTE_ADMIN" fromDate="0"/>
+    <!-- Every organization's work, and the public sites' operator (Big-Reviews1 2.2), each granted to ADMIN alone, which held
+        these by its group: an application grants them to a group of its own. PROJECT_ALL_ORGANIZATIONS: every project, task
+        and person's time of every organization (get#VisibleProjectInfo allProjects, WorkAccess.js, get#TaskAccess, the time and
+        timesheet services), as SALES_ALL_ORGANIZATIONS is Sales'. PUBLIC_SITE_OPERATE: the operator of every forum and Smithy
+        site (ForumCore.js isOperator, ForumOperations.js, BootstrapServices start#Mailbox). Each is asked through Access.js
+        has(), so what an administrator turned off for agents is not held there either. -->
+    <moqui.security.UserPermission userPermissionId="PROJECT_ALL_ORGANIZATIONS" description="Project All Organizations (every organization's projects, tasks and time)"/>
+    <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_PROJECT_ALL_ORGANIZATIONS" userGroupId="ADMIN" userPermissionId="PROJECT_ALL_ORGANIZATIONS" fromDate="0"/>
+    <moqui.security.UserPermission userPermissionId="PUBLIC_SITE_OPERATE" description="Public Site Operate (the operator of every forum and Smithy site)"/>
+    <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_PUBLIC_SITE_OPERATE" userGroupId="ADMIN" userPermissionId="PUBLIC_SITE_OPERATE" fromDate="0"/>
     <!-- Evidence (R38, R43; service/mantle/record/Evidence.js): EVIDENCE_ADMIN sets an organization's retention of each kind of
         evidence, lists the protected uses past their date and releases them; EVIDENCE_VERIFY verifies an imported file (never
         one the user imported), which makes it reusable. -->

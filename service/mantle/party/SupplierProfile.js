@@ -314,12 +314,8 @@ function supplierFind(owners, roleTypeIds = ["Supplier"]) {
     if (owners) query = query.condition("ownerPartyId", "in", ["_NA_"].concat(owners))
     return query
 }
-function partyName(partyId) {
-    const organization = one("mantle.party.Organization", {partyId})
-    if (organization?.organizationName) return organization.organizationName
-    const person = one("mantle.party.Person", {partyId})
-    return (person ? [person.firstName, person.lastName].filter(Boolean).join(" ") : "") || partyId
-}
+// a party's name, another user's personal contact by its ID (EntityLib partyName)
+const partyName = partyId => lib.partyName(partyId)
 // the party's primary email, else its first
 function emailOf(partyId) {
     const at = ms(ec.user.nowTimestamp)

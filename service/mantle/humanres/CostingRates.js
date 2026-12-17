@@ -96,16 +96,11 @@ function requireAdmin() {
     if (!ec.user.userId || !ec.user.hasPermission("ACCOUNTING_ADMIN"))
         denied("PERMISSION_DENIED", "Only finance administration (ACCOUNTING_ADMIN) changes labor costing rates")
 }
-// The organizations whose rows the reader sees beside the shared ones: every one (all) for the system administrator,
-// ACCOUNTING_ALL_ORGANIZATIONS or PEOPLE_ALL_ORGANIZATIONS, else the user's own organizations (SEC-BOS-02: ACCOUNTING_ADMIN alone
-// is the user's own).
+// The organizations whose rows the reader sees beside the shared ones: every one (all) for a holder of
+// ACCOUNTING_ALL_ORGANIZATIONS or PEOPLE_ALL_ORGANIZATIONS (ADMIN's by seed, as has() reads them), else the user's own
+// organizations (SEC-BOS-02: ACCOUNTING_ADMIN alone is the user's own).
 function readOrganizations() {
-    if (
-        ec.user.userId &&
-        (ec.user.isInGroup("ADMIN") ||
-            ec.user.hasPermission("ACCOUNTING_ALL_ORGANIZATIONS") ||
-            ec.user.hasPermission("PEOPLE_ALL_ORGANIZATIONS"))
-    )
+    if (ec.user.userId && (lib.access.has("ACCOUNTING_ALL_ORGANIZATIONS") || lib.access.has("PEOPLE_ALL_ORGANIZATIONS")))
         return {all: true, ids: []}
     const info = ec.user.userId ? lib.call("mantle.party.PartyServices.get#PartyOrganizationInfo") : {}
     return {all: false, ids: Array.from(info?.userOrgIds || [])}

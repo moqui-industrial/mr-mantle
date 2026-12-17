@@ -681,3 +681,72 @@ feature("an employee's worker pay rate is created and changed only with PAYROLL_
         contractor != null
     }
 })
+
+// R:B2-6: line approval reads the live reporting lines (PeopleServices.get#LineManagers over People.js linesOf), never a
+// PrtManager row alone. Rena is employed by Line A (internal, its policy line approval) and Line B; Max managed her at both,
+// was replaced at A by an assignment naming Mia, and keeps the line at B: he no longer approves her week, Mia does. Bea, a member
+// of A employed only by B, is managed by Max at B: he does not approve her week under A's policy. A row by hand from Nora, who is
+// employed by no one, to Remy, an employee of A, is no line. A row whose report is employed by no one (an agent of A with a
+// manager by hand, as an install with no employment records) still counts.
+feature("under the line policy a manager replaced at the policy's employer and kept at another no longer approves", {
+    when() {
+        const org = organizationName => call("mantle.party.PartyServices.create#Organization", {organizationName}).partyId
+        const person = firstName => call("mantle.party.PartyServices.create#Person", {firstName, lastName: "Lines"}).partyId
+        const relate = (fromPartyId, relationshipTypeEnumId, toPartyId, toRoleTypeId) =>
+            call("create#mantle.party.PartyRelationship", {
+                fromPartyId,
+                relationshipTypeEnumId,
+                toPartyId,
+                toRoleTypeId,
+                fromDate: at(1, 0)
+            }).partyRelationshipId
+        const orgA = org("Line A"),
+            orgB = org("Line B")
+        call("create#mantle.party.PartyRole", {partyId: orgA, roleTypeId: "OrgInternal"})
+        call(`${TS}.store#TimesheetPolicy`, {organizationPartyId: orgA, approvers: "line"})
+        const rena = person("Rena"),
+            max = person("Max"),
+            mia = person("Mia"),
+            ada = person("Ada"),
+            ned = person("Ned"),
+            bea = person("Bea"),
+            remy = person("Remy"),
+            nora = person("Nora")
+        const renaAtA = relate(rena, "PrtEmployee", orgA, "OrgEmployer")
+        relate(rena, "PrtEmployee", orgB, "OrgEmployer")
+        relate(max, "PrtEmployee", orgA, "OrgEmployer")
+        relate(max, "PrtEmployee", orgB, "OrgEmployer")
+        relate(mia, "PrtEmployee", orgA, "OrgEmployer")
+        relate(max, "PrtManager", rena, "Employee")
+        relate(mia, "PrtManager", rena, "Employee")
+        call("create#mantle.humanres.employment.Employment", {partyRelationshipId: renaAtA})
+        call("create#mantle.humanres.employment.EmploymentAssignment", {
+            partyRelationshipId: renaAtA,
+            partyId: rena,
+            organizationPartyId: orgA,
+            isPrimary: "Y",
+            managerPartyId: mia,
+            fromDate: at(1, 0)
+        })
+        relate(bea, "PrtMember", orgA, "OrgInternal")
+        relate(bea, "PrtEmployee", orgB, "OrgEmployer")
+        relate(max, "PrtManager", bea, "Employee")
+        relate(remy, "PrtEmployee", orgA, "OrgEmployer")
+        relate(nora, "PrtManager", remy, "Employee")
+        // Ada, an agent of A employed by no one, and her manager Ned by hand
+        relate(ada, "PrtAgent", orgA, "OrgInternal")
+        relate(ned, "PrtManager", ada, "Employee")
+        const approvers = partyId =>
+            Array.from(
+                call(`${TS}.get#TimesheetApprovers`, {partyId, fromDate: at(8, 0), thruDate: at(15, 0)}).approverPartyIds || []
+            )
+        return {rena: approvers(rena), bea: approvers(bea), remy: approvers(remy), ada: approvers(ada), max, mia, ned}
+    },
+    then({rena, bea, remy, ada, max, mia, ned}) {
+        rena == [mia]
+        !rena.includes(max)
+        bea == []
+        remy == []
+        ada == [ned]
+    }
+})

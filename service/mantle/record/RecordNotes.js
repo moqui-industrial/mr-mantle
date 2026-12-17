@@ -82,9 +82,30 @@ function author(event) {
     if (event.noteUserId) return event.noteUserId === ec.user.userId
     return !!event.fromPartyId && event.fromPartyId === ec.user.userAccount?.partyId
 }
+// Whether the user may read the note by its writer's organization (Big-Reviews1 2.6): its author, a note for the other
+// side, one with no writer's organization or one of an organization the user works for, and a system administrator. The
+// note reads here have authorization off, so another organization's internal note is not changed, deleted or copied by
+// its id.
+function writerReadable(event) {
+    return writerReader()(event)
+}
+// writerReadable for many notes, the user's organizations read once. A call with no user (a job) reads every note, as
+// before the writer's organization.
+function writerReader() {
+    let orgIds = null
+    return event => {
+        if (!event?.noteWriterOrganizationPartyId || external(event) || !ec.user.userId || author(event)) return true
+        if (access.systemAdmin()) return true
+        const partyId = ec.user.userAccount?.partyId
+        if (!partyId) return false
+        if (!orgIds)
+            orgIds = new Set(Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo", {partyId}).userOrgIds || []))
+        return orgIds.has(event.noteWriterOrganizationPartyId)
+    }
+}
 function editable(recordEntityName, recordId, communicationEventId) {
     const event = one(recordEntityName, recordId, communicationEventId, true)
-    if (!event || (!author(event) && !access.has("RECORD_NOTE_ADMIN"))) unavailable()
+    if (!event || (!author(event) && !access.has("RECORD_NOTE_ADMIN")) || !writerReadable(event)) unavailable()
     if (!exclusive(event, recordEntityName, recordId)) unavailable()
     return event
 }
@@ -151,6 +172,9 @@ function create(recordEntityName, recordId, fields) {
         if (entity === EVENT + "Record")
             Object.assign(key, {linkedByUserId: ec.user.userId || null, linkedDate: ec.user.nowTimestamp})
         call("create#" + entity, {...key, communicationEventId})
+        // a copy keeps its original's writer's organization (OrderNotes.js copy)
+        if (fields.noteWriterOrganizationPartyId && !find(EVENT, {communicationEventId}).one()?.noteWriterOrganizationPartyId)
+            setWriter(communicationEventId, fields.noteWriterOrganizationPartyId)
         changed(recordEntityName, recordId)
         return communicationEventId
     })
@@ -197,6 +221,70 @@ function orderScope(communicationEventId, orderId, organizationPartyId, buyerOrg
         vars[SCOPE] = previous
     }
 }
+// The writer's organization of a note on a record two internal organizations may share (Big-Reviews1 2.6, Q5): of the
+// record's organizations, the one the writer works for (its filterOrgIds: the active organization when one is set), and
+// none when the writer works for none or for more than one of them. An internal note with one is that organization's
+// alone (the organization filters' NoteWriter maps). Set once, when the note's own writer files it on the record; a link
+// made by anyone else and a note with no user leave it empty, and an empty one keeps the record's visibility; a reply
+// in an internal thread takes its root's, and a copy keeps its original's (create's noteWriterOrganizationPartyId,
+// for trusted callers).
+const WRITER_RECORDS = {
+    "mantle.account.invoice.Invoice": invoiceId => {
+        const invoice = find("mantle.account.invoice.Invoice", {invoiceId}).one()
+        const books = find("mantle.account.invoice.InvoiceOrganization", {invoiceId}).selectField("organizationPartyId").list()
+        return [
+            invoice?.fromPartyId,
+            invoice?.toPartyId,
+            invoice?.overrideOrgPartyId,
+            ...Array.from(books, row => row.organizationPartyId)
+        ]
+    },
+    "mantle.account.payment.Payment": paymentId => {
+        const payment = find("mantle.account.payment.Payment", {paymentId}).one()
+        const books = find("mantle.account.payment.PaymentOrganization", {paymentId}).selectField("organizationPartyId").list()
+        return [
+            payment?.fromPartyId,
+            payment?.toPartyId,
+            payment?.overrideOrgPartyId,
+            ...Array.from(books, row => row.organizationPartyId)
+        ]
+    },
+    [ORDER]: orderId => {
+        const parts = find("mantle.order.OrderPart", {orderId}).selectField("vendorPartyId,customerPartyId").list()
+        return Array.from(parts).flatMap(part => [part.vendorPartyId, part.customerPartyId])
+    }
+}
+function writerOrganization(recordEntityName, recordId, more = []) {
+    const orgsOf = WRITER_RECORDS[recordEntityName]
+    const partyId = ec.user.userAccount?.partyId
+    if (!orgsOf || !recordId || !ec.user.userId || !partyId) return null
+    const recordOrgIds = new Set([...more, ...orgsOf(recordId)].filter(id => id))
+    const {filterOrgIds} = call("mantle.party.PartyServices.get#PartyOrganizationInfo", {partyId})
+    const mine = Array.from(filterOrgIds || []).filter(id => recordOrgIds.has(id))
+    return mine.length === 1 ? mine[0] : null
+}
+function writerScope(communicationEventId, recordEntityName, recordId, more = []) {
+    if (!WRITER_RECORDS[recordEntityName] || !communicationEventId) return
+    const note = find(EVENT, {communicationEventId}).forNoKeyUpdate(true).one()
+    if (!note || note.communicationEventTypeId !== "Comment" || note.noteWriterOrganizationPartyId || !author(note)) return
+    // a reply in an internal thread is the thread's: the internal root's writer's organization; a reply to a note for both
+    // sides, or to none, has its writer's own
+    const rootId = note.rootCommEventId || note.parentCommEventId
+    const root = rootId ? find(EVENT, {communicationEventId: rootId}).one() : null
+    const rootOrg = root && !external(root) ? root.noteWriterOrganizationPartyId : null
+    setWriter(communicationEventId, rootOrg || writerOrganization(recordEntityName, recordId, more))
+}
+function setWriter(communicationEventId, noteWriterOrganizationPartyId) {
+    if (!noteWriterOrganizationPartyId) return
+    const vars = ec.context.sharedMap,
+        previous = vars[SCOPE]
+    vars[SCOPE] = communicationEventId
+    try {
+        call("update#" + EVENT, {communicationEventId, noteWriterOrganizationPartyId})
+    } finally {
+        vars[SCOPE] = previous
+    }
+}
 function guard(row, original) {
     if (row.audienceEnumId && !external(row) && row.audienceEnumId !== "RecInternal")
         denied("AUDIENCE_INVALID", "Choose a record audience")
@@ -205,7 +293,7 @@ function guard(row, original) {
     const scoped = ec.context.sharedMap[SCOPE] && ec.context.sharedMap[SCOPE] === row.communicationEventId
     if (
         !scoped &&
-        ["noteOrderId", "noteOrganizationPartyId", "noteBuyerOrganizationPartyId"].some(
+        ["noteOrderId", "noteOrganizationPartyId", "noteBuyerOrganizationPartyId", "noteWriterOrganizationPartyId"].some(
             field => (row[field] || null) !== (original?.[field] || null)
         )
     )
@@ -226,5 +314,8 @@ function guard(row, original) {
     legacy,
     external,
     orderScope,
+    writerScope,
+    writerReadable,
+    writerReader,
     guard
 })

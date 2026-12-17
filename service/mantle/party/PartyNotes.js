@@ -13,7 +13,16 @@
 // employment's PEOPLE_HR_EDIT, a customer's or sales account's SALES_ACCOUNT_EDIT, a sales team's SALES_TEAM_MANAGE, a
 // supplier's or vendor's SUPPLIER_PROFILE_EDIT, a carrier's SHIPPING_CARRIER_EDIT, a directory contact's CONTACT_ADMIN);
 // OrgInternal, any role of an internal organization and any role not listed (the other Org* roles, OrgAccountingTemplate,
-// a system role) are a system administrator's (ROLE_PROTECTED). CC0 plus patent grant.
+// a system role) are a system administrator's (ROLE_PROTECTED).
+//
+// A party's contact information is changed by a person (requirePartyEdit; each ContactServices create#, update#, store#,
+// delete# and undelete# for a party, mr-moqui plans/Big-Reviews1.md 2.1) on their own party and their own personal contact;
+// another user's party only by the account administrator or a contact admin (ADMIN_IDENTITY_MANAGE or CONTACT_ADMIN, the
+// owner's call; and not an account holding access the user lacks); any other party they read (PARTY_UNAVAILABLE): an internal organization or a unit under one by its settings
+// manager who works in it (ADMIN_SETTINGS_MANAGE, as BOSS's check#ContactAccess and MapPlaces.partyAccess), a shared party
+// (no owner) by CONTACT_ADMIN alone, anything else by CONTACT_ADMIN, the permission of one of its role kinds above, or
+// Sales' account editor for a contact of an account of their scope (as check#ContactAccess's isSalesEditor). CC0 plus
+// patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {one, rows, call, denied, access} = lib
 
@@ -94,6 +103,131 @@ function readable(partyId) {
         if (!Array.from(org.userOrgIds || []).includes(owner)) unavailable()
     }
     return party
+}
+// The internal organizations a party is or is a unit of: itself when internal, and each internal one up its current
+// PrtOrgRollup parents (child to parent, at most ten levels, as MapPlaces.rootOf reads them).
+function internalAbove(partyId) {
+    const found = []
+    const seen = new Set()
+    let at = partyId
+    for (let depth = 0; at && !seen.has(at) && depth < 10; depth++) {
+        seen.add(at)
+        if (internal(at)) found.push(at)
+        at = rows("mantle.party.PartyRelationship", {fromPartyId: at, relationshipTypeEnumId: "PrtOrgRollup"}).find(row =>
+            lib.active(row)
+        )?.toPartyId
+    }
+    return found
+}
+const refused = (partyId, needs) =>
+    denied("PERMISSION_DENIED", "Changing the contact information of party " + partyId + " needs " + needs)
+// Whether the user may change the party's contact information (refuses otherwise); the party.
+function requirePartyEdit(partyId) {
+    const id = text(partyId)
+    const party = id ? one(PARTY, {partyId: id}) : null
+    if (!party) denied("PARTY_UNAVAILABLE", "Party " + (id || "") + " not found")
+    if (id === ec.user.userAccount?.partyId) return party
+    if (party.privateOwnerUserId && party.privateOwnerUserId === ec.user.userId) return party
+    if (access.systemAdmin && access.systemAdmin()) return party
+    readable(id)
+    const accounts = rows("moqui.security.UserAccount", {partyId: id}).filter(row => row.userId !== ec.user.userId)
+    if (accounts.length) {
+        if (!access.has("ADMIN_IDENTITY_MANAGE") && !access.has("CONTACT_ADMIN"))
+            refused(id, "ADMIN_IDENTITY_MANAGE or CONTACT_ADMIN: it is another user's account")
+        for (const account of accounts) {
+            const held = ec.user.heldBeyond(account.userId)
+            if (held) denied("PERMISSION_DENIED", held + ": the account of party " + id + " is not yours to change")
+        }
+        return party
+    }
+    const organizations = internalAbove(id)
+    if (organizations.length) {
+        if (!access.has("ADMIN_SETTINGS_MANAGE")) refused(id, "ADMIN_SETTINGS_MANAGE: it is an internal organization's")
+        const mine = Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo").userOrgIds || [])
+        if (!mine.includes(id) && !organizations.some(orgId => mine.includes(orgId))) refused(id, "work in its organization")
+        return party
+    }
+    if (access.has("CONTACT_ADMIN")) return party
+    // a shared party (owned by none, _NA_) is the contact admin's alone, as BOSS's contact record and MapPlaces keep it
+    if (!party.ownerPartyId || party.ownerPartyId === "_NA_") refused(id, "CONTACT_ADMIN: it is a shared party")
+    const roles = rows("mantle.party.PartyRole", {partyId: id}).map(row => row.roleTypeId)
+    if (roles.some(roleTypeId => roleKind(roleTypeId) && access.has(roleKind(roleTypeId)))) return party
+    if (
+        party.partyTypeEnumId === "PtyPerson" &&
+        party.ownerPartyId &&
+        party.ownerPartyId !== "_NA_" &&
+        access.has("SALES_ACCOUNT_EDIT")
+    ) {
+        const sales = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
+        const salesScope = sales.scope()
+        if (
+            salesScope.capabilities.accountEdit &&
+            sales.covers(salesScope, party.ownerPartyId) &&
+            sales.contactAccounts(salesScope, id).some(account => !account.shared)
+        )
+            return party
+    }
+    refused(id, "the permission of one of its roles, or CONTACT_ADMIN")
+}
+// The contact information an order's or a shipment's ship-to service stores for its party (store#OrderPartAddress,
+// store#ShipmentAddress) beneath itself: the postal fields and a phone, as the party's shipping address and phone
+// (PostalShippingDest, PhoneShippingDest), and the address changed only when it is one the order or shipment ships to now
+// (currentIds; else a new one); extras names any other field given (an email, a web address, replaceByPurpose), which only
+// a user who may change the party (requirePartyEdit) stores.
+const SHIP_TO_POSTAL = [
+    "toName",
+    "attnName",
+    "address1",
+    "address2",
+    "unitNumber",
+    "directions",
+    "city",
+    "cityGeoId",
+    "countyGeoId",
+    "stateProvinceGeoId",
+    "countryGeoId",
+    "postalCode",
+    "postalCodeExt",
+    "commercial",
+    "accessCode"
+]
+const SHIP_TO_PHONE = ["countryCode", "areaCode", "contactNumber", "telecomExtension"]
+const SHIP_TO_KEYS = [
+    ...SHIP_TO_POSTAL,
+    ...SHIP_TO_PHONE,
+    "partyId",
+    "postalContactMechId",
+    "postalPartyContactMechId",
+    "postalContactMechPurposeId",
+    "telecomContactMechId",
+    "telecomPartyContactMechId",
+    "telecomContactMechPurposeId"
+]
+function shipToContact(info, currentIds) {
+    const contact = {}
+    for (const name of SHIP_TO_POSTAL) if (info[name] != null) contact[name] = info[name]
+    contact.postalContactMechPurposeId = "PostalShippingDest"
+    const current = text(info.postalContactMechId)
+    if (current && currentIds.includes(current)) contact.postalContactMechId = current
+    if (!blank(info.contactNumber)) {
+        for (const name of SHIP_TO_PHONE) if (info[name] != null) contact[name] = info[name]
+        contact.telecomContactMechPurposeId = "PhoneShippingDest"
+    }
+    // an email's, a web address's or another contact's purpose or id counts only with its value given
+    const valueOf = {email: "emailAddress", web: "webAddress", other: "otherInfoString"}
+    const kindOf = name => Object.keys(valueOf).find(kind => name.startsWith(kind) && name !== valueOf[kind])
+    const extras = Object.keys(info).filter(
+        name => !SHIP_TO_KEYS.includes(name) && !blank(info[name]) && !(kindOf(name) && blank(info[valueOf[kindOf(name)]]))
+    )
+    for (const name of extras) contact[name] = info[name]
+    return {contact, extras}
+}
+// A person's change of a party's or a facility's contact information (each ContactServices create#, update#, store#,
+// delete# and undelete#): requirePartyEdit for the party, FacilitySetup.requireFacilityEdit for the facility.
+function requireContactEdit(partyId, facilityId = null) {
+    if (!blank(partyId)) requirePartyEdit(partyId)
+    if (!blank(facilityId))
+        ec.resource.script("component://mr-mantle/service/mantle/facility/FacilitySetup.js").requireFacilityEdit(facilityId)
 }
 // The customer panel of an order or shipment can be open without a right to the party itself.
 function visibleNotes(partyId) {
@@ -191,6 +325,9 @@ function setRepresentative(p) {
 const entry = {createNote, updateNote, deleteNote, removeRole, requireAddRole, removeSetting, setRepresentative}
 ;({
     readable,
+    requirePartyEdit,
+    requireContactEdit,
+    shipToContact,
     visibleNotes,
     execute: (op, parameters) => {
         if (!entry[op]) throw new Error("Unknown party note operation " + op)

@@ -94,7 +94,7 @@ function requireAny(permissions) {
     if (!permissions.some(has)) denied("PERMISSION_DENIED", permissions.join(" or ") + " is required")
 }
 function organizationIds() {
-    if (entityLib.access.systemAdmin() || has("ACCOUNTING_ALL_ORGANIZATIONS"))
+    if (has("ACCOUNTING_ALL_ORGANIZATIONS"))
         return Array.from(find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).selectField("partyId").list()).map(
             row => row.partyId
         )

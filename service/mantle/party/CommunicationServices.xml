@@ -2411,29 +2411,33 @@ along with this software (see the LICENSE.md file). If not, see
                 mailboxes = {readable: Array.from(out?.readableContactListIds || []), hidden: Array.from(out?.hiddenContactListIds || [])}
                 return mailboxes
             }
-            // staff: ADMIN, or an explicit entity authorization for the record type (not the inherited one of an app root)
+            // staff: a system administrator (Access.js systemAdmin: ADMIN whose every-organization reach this session holds), or
+            // an explicit entity authorization for the record type of the user's own groups (not the inherited one of an app
+            // root), decided as the framework decides it (authz.rs decide, Q16): an always-allow over a deny over an allow, and
+            // only a grant the framework counts for the user (isPermittedOwn: not a group they turned off for agents)
             const staff = {}
             const staffSees = (entityName) => {
                 if (Object.prototype.hasOwnProperty.call(staff, entityName)) return staff[entityName]
                 let sees = false
                 try {
-                    if (ec.user.isInGroup('ADMIN')) {
+                    if (ec.resource.script('component://mr-mantle/service/mantle/Access.js').systemAdmin()) {
                         sees = true
                     } else {
                         const groupIds = Array.from(ec.user.getUserGroupIdSet() || [])
-                        const rows = Array.from(ec.entity.find('moqui.security.ArtifactAuthzCheckView').condition('userGroupId', 'in', groupIds)
+                        const rows = !groupIds.length ? [] : Array.from(ec.entity.find('moqui.security.ArtifactAuthzCheckView').condition('userGroupId', 'in', groupIds)
                                 .condition('artifactTypeEnumId', 'AT_ENTITY').condition('authzActionEnumId', 'in', ['AUTHZA_ALL', 'AUTHZA_VIEW'])
                                 .disableAuthz().list()).filter((row) => {
                             if (row.nameIsPattern !== 'Y') return row.artifactName === entityName
                             try { return new RegExp(`^(?:${row.artifactName})$`).test(entityName) }
                             catch (err) {
-                                ec.logger.error(`Artifact authz ${row.artifactAuthzId}: the pattern ${row.artifactName} is not valid, skipped: ${err}`)
-                                return false
+                                // a deny that cannot be read applies (fails closed), as the framework treats it; another is skipped
+                                ec.logger.error(`Artifact authz ${row.artifactAuthzId}: the pattern ${row.artifactName} is not valid: ${err}`)
+                                return row.authzTypeEnumId === 'AUTHZT_DENY'
                             }
                         })
-                        sees = rows.some((row) => row.authzTypeEnumId === 'AUTHZT_ALLOW' || row.authzTypeEnumId === 'AUTHZT_ALWAYS')
-                                && !rows.some((row) => row.authzTypeEnumId === 'AUTHZT_DENY')
-                                && ec.artifactExecution.isPermitted(entityName, 'AT_ENTITY', 'view')
+                        const type = (authzTypeEnumId) => rows.some((row) => row.authzTypeEnumId === authzTypeEnumId)
+                        sees = (type('AUTHZT_ALWAYS') || (type('AUTHZT_ALLOW') && !type('AUTHZT_DENY')))
+                                && !!ec.artifactExecution.isPermittedOwn(entityName, 'AT_ENTITY', 'AUTHZA_VIEW')
                     }
                 } catch (err) {
                     ec.logger.error(`Record visibility: the entity authorization of user ${ec.user.userId} for ${entityName} was not read, ` +
@@ -4245,14 +4249,16 @@ along with this software (see the LICENSE.md file). If not, see
                 }
             }
             const notes = ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js')
-            if (!on || !notes.exclusive(value, recordEntityName, recordId)) { notFound(); return }
+            // another organization's internal note on a shared record (Big-Reviews1 2.6) is not found, by any reader
+            if (!on || !notes.exclusive(value, recordEntityName, recordId) || !notes.writerReadable(value)) { notFound(); return }
             if (value.communicationEventTypeId !== 'Comment') {
                 ec.message.addError(action === 'update' ? 'Only a note or a comment can be changed: a message once sent stays as it is'
                         : 'Only a note or a comment can be deleted: take a message off the record instead')
                 return
             }
             isAuthor = notes.author(value)
-            isAdmin = !!ec.user.userId && ec.user.isInGroup('ADMIN')
+            // another user's note deleted: RECORD_NOTE_ADMIN (ADMIN's by seed)
+            isAdmin = !!ec.user.userId && ec.user.hasPermission('RECORD_NOTE_ADMIN')
             if (action === 'update' && !isAuthor) { ec.message.addError('You may change only your own notes'); return }
             if (action === 'delete') {
                 if (!isAuthor && !isAdmin) { ec.message.addError('You may delete only your own notes'); return }
@@ -4620,12 +4626,15 @@ along with this software (see the LICENSE.md file). If not, see
             it (runAsUser). So the caller's grants are never theirs: an author's always-allow would make every record visible. A
             user who cannot sign in now, holds none of the screens, or whose check fails in any way is not one; with no screen to
             check under, none is. A user who may open the record only in another app, through a screen the writer did not use,
-            is not found either: the notice withholds the record without saying why. Never an error: a failure is logged.</description>
+            is not found either: the notice withholds the record without saying why. With communicationEventId, an internal
+            note with a writer's organization (Big-Reviews1 2.6) must also be found by the user under the same grant, so the
+            other organization's staff on a shared record are not told its text. Never an error: a failure is logged.</description>
         <in-parameters>
             <parameter name="recordEntityName" required="true"/>
             <parameter name="recordId" required="true"/>
             <parameter name="userIds" type="List"/>
             <parameter name="accessScreenLocation"/>
+            <parameter name="communicationEventId"><description>The note or message the notice is about</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="visibleUserIds" type="List"/></out-parameters>
         <actions><script><![CDATA[
@@ -4641,21 +4650,33 @@ along with this software (see the LICENSE.md file). If not, see
             if (!screens.length) return
             const accounts = Array.from(ec.entity.find('moqui.security.UserAccount').condition('userId', 'in', wanted)
                     .selectField('userId,username').disableAuthz().list())
-            // the first screen the signed-in user's groups allow for all actions with no deny, by their rows alone
+            // an internal note that is its writer's organization's: each user must find the note too
+            const event = communicationEventId ? ec.entity.find('mantle.party.communication.CommunicationEvent')
+                    .condition('communicationEventId', communicationEventId).disableAuthz().one() : null
+            const noteEventId = event && event.noteWriterOrganizationPartyId && event.communicationEventTypeId === 'Comment'
+                    && !ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').external(event)
+                    ? communicationEventId : null
+            // the first screen the signed-in user's groups allow for all actions, by their rows decided as the framework decides
+            // them (authz.rs decide, Q16: an always-allow over a deny over an allow), and only one the framework counts for the
+            // user (isPermittedOwn: not a group they turned off for agents)
             const heldScreen = () => {
                 const groupIds = Array.from(ec.user.getUserGroupIdSet() || [])
                 if (!groupIds.length) return null
                 const rows = Array.from(ec.entity.find('moqui.security.ArtifactAuthzCheckView').condition('userGroupId', 'in', groupIds)
                         .condition('artifactTypeEnumId', 'AT_XML_SCREEN').condition('authzActionEnumId', 'in', ['AUTHZA_ALL', 'AUTHZA_VIEW'])
                         .disableAuthz().list())
+                // a pattern that does not compile: a deny of it applies (fails closed), another is skipped
                 const names = (row, location) => {
                     if (row.nameIsPattern !== 'Y') return row.artifactName === location
-                    try { return new RegExp(`^(?:${row.artifactName})$`).test(location) } catch (err) { return false }
+                    try { return new RegExp(`^(?:${row.artifactName})$`).test(location) } catch (err) { return row.authzTypeEnumId === 'AUTHZT_DENY' }
                 }
-                // a deny of any of the screens (an app root around an allowed inner screen) leaves none: fails closed
-                if (rows.some((row) => row.authzTypeEnumId === 'AUTHZT_DENY' && screens.some((location) => names(row, location)))) return null
-                return screens.find((location) => rows.some((row) => names(row, location) && row.authzActionEnumId === 'AUTHZA_ALL'
-                        && ['AUTHZT_ALLOW', 'AUTHZT_ALWAYS'].includes(row.authzTypeEnumId))) || null
+                const typed = (location, authzTypeEnumId, all) => rows.some((row) => names(row, location)
+                        && row.authzTypeEnumId === authzTypeEnumId && (!all || row.authzActionEnumId === 'AUTHZA_ALL'))
+                // a deny of any of the screens (an app root around an allowed inner screen) that no always-allow of that screen
+                // overrides leaves none: fails closed
+                if (screens.some((location) => typed(location, 'AUTHZT_DENY') && !typed(location, 'AUTHZT_ALWAYS'))) return null
+                return screens.find((location) => (typed(location, 'AUTHZT_ALWAYS', true) || typed(location, 'AUTHZT_ALLOW', true))
+                        && !!ec.artifactExecution.isPermittedOwn(location, 'AT_XML_SCREEN', 'AUTHZA_VIEW')) || null
             }
             // whether the user opens the record under that screen: any failure, a refusal of the screen included, is no
             const opens = (account) => {
@@ -4672,6 +4693,8 @@ along with this software (see the LICENSE.md file). If not, see
                         const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
                                 .parameters({recordEntityName: recordEntityName, recordId: recordId, checkOnly: true}).call()
                         visible = !ec.message.hasError() && info?.recordVisible === true
+                        if (visible && noteEventId) visible = ec.entity.find('mantle.party.communication.CommunicationEvent')
+                                .condition('communicationEventId', noteEventId).count() > 0
                     })
                 } catch (err) {
                     ec.logger.warn(`Whether user ${account.userId} may open ${recordEntityName} ${recordId} under ${location} was not found: ${err}`)
@@ -4736,7 +4759,8 @@ along with this software (see the LICENSE.md file). If not, see
                     .filter((id) => !direct.includes(id))
             const visible = new Set(Array.from(ec.service.sync().name('mantle.party.CommunicationServices.filter#RecordVisibleUsers').parameters({
                 recordEntityName: recordEntityName, recordId: recordId, userIds: direct.concat(subscribers),
-                accessScreenLocation: accessScreenLocation || null}).call()?.visibleUserIds || []))
+                accessScreenLocation: accessScreenLocation || null, communicationEventId: message.communicationEventId || null})
+                    .call()?.visibleUserIds || []))
             const told = new Set()
             const shown = direct.concat(subscribers).filter((id) => visible.has(id))
             if (shown.length) try {

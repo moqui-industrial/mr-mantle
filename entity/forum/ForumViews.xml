@@ -74,6 +74,7 @@ along with this software (see the LICENSE.md file). If not, see
     <alias entity-alias="E" name="noteOrderId"/>
     <alias entity-alias="E" name="noteOrganizationPartyId"/>
     <alias entity-alias="E" name="noteBuyerOrganizationPartyId"/>
+    <alias entity-alias="E" name="noteWriterOrganizationPartyId"/>
     <alias-all entity-alias="P"/>
     <alias entity-alias="E" name="subject"/>
     <alias entity-alias="E" name="body"/>
@@ -127,6 +128,8 @@ along with this software (see the LICENSE.md file). If not, see
     <alias entity-alias="E" name="noteOrderId"/>
     <alias entity-alias="E" name="noteOrganizationPartyId"/>
     <alias entity-alias="E" name="noteBuyerOrganizationPartyId"/>
+    <alias entity-alias="E" name="noteWriterOrganizationPartyId"/>
+    <alias entity-alias="E" name="audienceEnumId"/>
     <alias entity-alias="R" name="partyId"/>
     <alias entity-alias="E" name="communicationEventId"/>
     <alias entity-alias="E" name="rootCommEventId"/>

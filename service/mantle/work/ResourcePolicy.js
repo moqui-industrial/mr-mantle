@@ -140,12 +140,8 @@ function approverRows(resource, all = false) {
     ).filter(row => row.thruDate == null || ms(row.fromDate) < ms(row.thruDate))
 }
 const approversOf = resource => ids(approverRows(resource).map(row => row.partyId))
-function partyName(partyId) {
-    const detail = partyId ? one("mantle.party.PartyDetail", {partyId}) : null
-    return detail
-        ? detail.organizationName || [detail.firstName, detail.lastName].filter(Boolean).join(" ") || partyId
-        : partyId || ""
-}
+// a party's name, another user's personal contact by its ID (EntityLib partyName)
+const partyName = partyId => lib.partyName(partyId)
 // The policy's rules in words, for a list or a header.
 function policyText(policy, approverIds) {
     if (!policy) return approverIds.length ? "Not managed: approved by its approvers" : "Not managed: booked at once"
@@ -409,7 +405,7 @@ function safeConflicts(conflicts) {
 // system administrator or an every-organization holder), so another organization's holder overrides nothing here.
 function overrideCovers(resource) {
     const userScope = maintenanceAccess.scope()
-    if (userScope.allOrganizations || lib.access.systemAdmin()) return true
+    if (userScope.allOrganizations) return true
     const organizations = userScope.capabilities.anyRead
         ? userScope.organizationPartyIds
         : maintenanceAccess.ownOrganizations().organizationPartyIds

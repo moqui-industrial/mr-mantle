@@ -165,3 +165,66 @@ feature("time files are uploaded: the summary and the detail", {
         after.some(e => n(e.hours) == 3.5)
     },
 })
+
+feature("a person without PEOPLE_IMPORT imports and uploads no time file", {
+    when() {
+        call("create#moqui.security.UserAccount", { userId: "TIMP_NO_IMPORT", username: "timp.no.import", partyId: workerB,
+            currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394", passwordHashType: "SHA" })
+        const before = entriesOf(workerA).length
+        if (!ec.user.internalLoginUser("timp.no.import")) throw new Error("sign-in failed")
+        try {
+            return {
+                summary: errorOf("mantle.work.TimeServices.import#TimeSummaryFile", { clientPartyId: clientId, fileText: `${workerA},,5,,,,,\n` }),
+                detail: errorOf("mantle.work.TimeServices.import#TimeDetailFile", { clientPartyId: clientId, fileText: `${workerA},,Standard,,,5,\n` }),
+                upload: errorOf("mantle.work.TimeServices.upload#TimeSummaryFile", { clientPartyId: clientId,
+                    timeFile: uploadedFile("summary.csv", `${workerA},,5,,,,,\n`, "text/csv") }),
+                uploadDetail: errorOf("mantle.work.TimeServices.upload#TimeDetailFile", { clientPartyId: clientId,
+                    timeFile: uploadedFile("detail.csv", `${workerA},,Standard,,,5,\n`, "text/csv") }),
+                before,
+                after: entriesOf(workerA).length,
+            }
+        } finally { login("john.doe") }
+    },
+    then({ summary, detail, upload, uploadDetail, before, after }) {
+        summary.includes("PERMISSION_DENIED")
+        detail.includes("PERMISSION_DENIED")
+        upload.includes("PERMISSION_DENIED")
+        uploadDetail.includes("PERMISSION_DENIED")
+        after == before
+    },
+})
+
+feature("a person's time file import records only the time of their organizations' people", {
+    when() {
+        call("create#mantle.party.Party", { partyId: "TIMP_ORG", partyTypeEnumId: "PtyOrganization" })
+        call("create#mantle.party.Organization", { partyId: "TIMP_ORG", organizationName: "Import Employer" })
+        call("create#mantle.party.PartyRole", { partyId: "TIMP_ORG", roleTypeId: "OrgInternal" })
+        for (const partyId of [workerA, workerB])
+            call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId, fromRoleTypeId: "Employee",
+                toPartyId: "TIMP_ORG", toRoleTypeId: "OrgInternal", fromDate: 0 })
+        const outsider = call("mantle.party.PartyServices.create#Person", { firstName: "Otto", lastName: "Outsider" }).partyId
+        call("create#moqui.security.UserGroup", { userGroupId: "TIMP_IMPORTERS", description: "Spec time importers" })
+        call("create#moqui.security.UserGroupPermission", { userGroupId: "TIMP_IMPORTERS", userPermissionId: "PEOPLE_IMPORT", fromDate: 0 })
+        call("create#moqui.security.UserGroupMember", { userGroupId: "TIMP_IMPORTERS", userId: "TIMP_NO_IMPORT", fromDate: 0 })
+        const before = entriesOf(workerA).length
+        if (!ec.user.internalLoginUser("timp.no.import")) throw new Error("sign-in failed")
+        try {
+            return {
+                outsider: errorOf("mantle.work.TimeServices.import#TimeSummaryFile", { clientPartyId: clientId, fileText: `${outsider},,5,,,,,\n` }),
+                outsiderDetail: errorOf("mantle.work.TimeServices.upload#TimeDetailFile", { clientPartyId: clientId,
+                    timeFile: uploadedFile("detail.csv", `${outsider},,Standard,,,5,\n`, "text/csv") }),
+                colleague: errorOf("mantle.work.TimeServices.import#TimeSummaryFile", { clientPartyId: clientId, fileText: `${workerA},,6,,,,,\n` }),
+                outsiderEntries: entriesOf(outsider).length,
+                before,
+                after: entriesOf(workerA).length,
+            }
+        } finally { login("john.doe") }
+    },
+    then({ outsider, outsiderDetail, colleague, outsiderEntries, before, after }) {
+        outsider.includes("PERMISSION_DENIED")
+        outsiderDetail.includes("PERMISSION_DENIED")
+        outsiderEntries == 0
+        colleague == null
+        after == before + 1
+    },
+})

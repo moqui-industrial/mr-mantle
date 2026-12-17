@@ -17,4 +17,9 @@ along with this software (see the LICENSE.md file). If not, see
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').guard(entityValue,originalValue)</script></actions>
     </eeca>
+    <!-- the writer's organization of a note filed on an invoice or a payment (an order's: OrderCommunicationEventScope) -->
+    <eeca id="RecordNoteWriterScope" entity="mantle.party.communication.CommunicationEventRecord" on-create="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').writerScope(
+            entityValue.communicationEventId, entityValue.recordEntityName, entityValue.recordId)</script></actions>
+    </eeca>
 </eecas>

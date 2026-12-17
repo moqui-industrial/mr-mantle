@@ -23,7 +23,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     The policy is an organization's ProjTimesheetPolicy setting (ProjectPolicy.js; once a PartySetting of short JSON keys,
     which it keeps as the setting's keys, impl-projects.md F9): ws the week's first day (ISO, 1 Monday to 7 Sunday; 1), ap the approvers (project: the
-    managers of the projects the week's time is on; line: the person's managers by PrtManager relationship, else as project;
+    managers of the projects the week's time is on; line: the person's live line managers at the policy's organization (PeopleServices.get#LineManagers), else as project;
     any: the holders of the TIMESHEET_APPROVE permission; project), lk lock on submit (Y), ri a work item required on submit
     (N), rc a comment required (N; an approver's flag, not a refusal), mh the smallest entry in hours (0.25), fu entries on
     future days (Y), dh the hours of a working day (8), wd the working days (12345), rd and rh the missing-time reminder's day
@@ -430,8 +430,9 @@ const days = Array.from(dayList || []).map(String)
                     if (userIds.length && staff.length) for (const account of ec.entity.find('moqui.security.UserAccount').condition('userId', 'in', userIds)
                             .condition('partyId', 'in', staff).limit(200).list()) found.add(account.partyId)
                 } else if (policy.approvers === 'line') {
-                    for (const row of ec.entity.find('mantle.party.PartyRelationship').condition('relationshipTypeEnumId', 'PrtManager')
-                            .condition('toPartyId', person).conditionDate('fromDate', 'thruDate', null).list()) found.add(row.fromPartyId)
+                    // the person's live line managers at the policy's organization (PeopleServices.get#LineManagers), not a PrtManager row alone
+                    for (const managerPartyId of Array.from(ec.service.sync().name('mantle.humanres.PeopleServices.get#LineManagers')
+                            .parameters({partyId: person, organizationPartyId}).disableAuthz().call()?.managerPartyIdList || [])) found.add(managerPartyId)
                     if (!found.size) projectManagers()
                 } else projectManagers()
                 found.delete(person)
@@ -495,7 +496,7 @@ const days = Array.from(dayList || []).map(String)
             isOwner = false; isApprover = false; canView = false; canEdit = false; canSubmit = false; canApprove = false; canReturn = false
             canReopen = false; invoiced = false; payrollPaid = false; locked = false; timesheet = null; statusId = null; approverPartyIds = []
             const me = ec.user.userAccount?.partyId || null
-            const isAdmin = !!ec.user.userId && ec.user.isInGroup('ADMIN')
+            const isAdmin = ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('PROJECT_ALL_ORGANIZATIONS')
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
                 let person = partyId || null, approverParams = null
@@ -1046,8 +1047,8 @@ const days = Array.from(dayList || []).map(String)
     </service>
 
     <service verb="get" noun="LineReports">
-        <description>The user's live reports (People P10): the persons to whom a current PrtManager relationship runs from the user's
-            party (the manager to the report, impl-people F50), for the time pickers (partyIdList) beside the time keepers of the
+        <description>The user's live reports (People P10): the persons of the user's live reporting lines (PeopleServices.get#LineReports,
+            never a PrtManager row alone; R:B2-6), for the time pickers (partyIdList) beside the time keepers of the
             projects the user manages; and those of them who keep time (keeperIdList: who logged time this week or in the eight before,
             or whose organization's timesheet policy says every employee keeps one, required), for the missing-time list
             and My team's last week (the user's call, Nov 11, 2026). Only the user's own: the service takes no person.</description>
@@ -1059,8 +1060,7 @@ const days = Array.from(dayList || []).map(String)
             partyIdList = []; keeperIdList = []
             const me = ec.user.userAccount?.partyId || null
             if (!me) return
-            const reports = Array.from(new Set(Array.from(ec.entity.find('mantle.party.PartyRelationship').condition('relationshipTypeEnumId', 'PrtManager')
-                    .condition('fromPartyId', me).conditionDate('fromDate', 'thruDate', null).selectField('toPartyId').disableAuthz().list()).map((row) => row.toPartyId)))
+            const reports = Array.from(ec.service.sync().name('mantle.humanres.PeopleServices.get#LineReports').disableAuthz().call()?.partyIdList || [])
             if (!reports.length) return
             partyIdList = Array.from(ec.entity.find('mantle.party.Person').condition('partyId', 'in', reports).selectField('partyId').disableAuthz().list())
                     .map((row) => row.partyId).sort()
@@ -1114,7 +1114,7 @@ const days = Array.from(dayList || []).map(String)
             rowList = []; counts = {}
             const L = (text) => ec.l10n.localize(text)
             const me = ec.user.userAccount?.partyId || null
-            const isAdmin = !!ec.user.userId && ec.user.isInGroup('ADMIN')
+            const isAdmin = ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('PROJECT_ALL_ORGANIZATIONS')
             const toMillis = (value) => value == null || value === '' ? null : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value)))
             const round = (value) => Math.round(value * 100) / 100
             const policy = ec.service.sync().name('mantle.work.TimesheetServices.get#TimesheetPolicy').call()?.policy || {}
@@ -1381,7 +1381,7 @@ const days = Array.from(dayList || []).map(String)
             canAct = false
             const me = ec.user.userAccount?.partyId || null
             if (!me) return
-            if (partyId === me || ec.user.isInGroup('ADMIN')) { canAct = true; return }
+            if (partyId === me || ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('PROJECT_ALL_ORGANIZATIONS')) { canAct = true; return }
             ec.message.pushErrors()
             try {
                 if (ec.service.sync().name('mantle.work.TimesheetServices.get#TimesheetAccess').parameters({partyId: partyId}).call()?.isApprover) { canAct = true; return }

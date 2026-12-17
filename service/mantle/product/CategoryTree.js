@@ -16,7 +16,7 @@ const find = (n, p = {}) => policy().find(n, p),
     one = (n, p) => policy().one(n, p),
     rows = (n, p = {}) => policy().rows(n, p),
     call = (n, p = {}) => policy().call(n, p)
-const {ms, active: current} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {ms, active: current, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const periods = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
 const now = () => ms(ec.user.nowTimestamp)
 const shared = owner => !owner || owner === "_NA_"
@@ -26,7 +26,7 @@ function category(id, s, write) {
     if (!r || (!s.systemAdmin && !s.ownerPartyIds.includes(r.ownerPartyId || "_NA_")))
         throw new Error("CATALOG_RECORD_UNAVAILABLE: Catalog category " + (id || "") + " is not available")
     if (write && shared(r.ownerPartyId) && !s.admin && !s.systemAdmin)
-        throw new Error("PERMISSION_DENIED: A shared category's tree changes with catalog administration (PRODUCT_CATALOG_ADMIN)")
+        denied("PERMISSION_DENIED", "A shared category's tree changes with catalog administration (PRODUCT_CATALOG_ADMIN)")
     return r
 }
 function quietly(id, s, write) {
@@ -218,9 +218,7 @@ function move(p) {
             else {
                 // renumber only when the user may change every sibling's edge
                 if (siblings.some(row => !quietly(row.productCategoryId, s, true)))
-                    throw new Error(
-                        "PERMISSION_DENIED: This order has no gap; an administrator must renumber the shared siblings"
-                    )
+                    denied("PERMISSION_DENIED", "This order has no gap; an administrator must renumber the shared siblings")
                 for (let index = 0; index < siblings.length; index++)
                     call("update#" + R, {
                         productCategoryRollupId: siblings[index].productCategoryRollupId,

@@ -230,11 +230,22 @@ feature("Design's gate: the ClientManager approves; reaching it before approval 
         const notice = one("moqui.security.user.NotificationMessage", { topic: "MilestoneDecision", recordId: made.msDesign })
         as("joe.developer", () => call(`${PROJECT}.request#MilestoneApproval`, { workEffortId: made.msDesign }))
         const notDue = shareOf(made.msDesign)
+        // an approval of another kind on the milestone is no gate's: named by its id, approving or refusing it is refused and
+        // decides nothing (plans/Big-Reviews1.md 1.3)
+        const otherKind = call("create#mantle.approval.Approval", { approvalKindEnumId: "WakDowntime", recordEntityName: "mantle.work.effort.WorkEffort",
+            recordId: made.msDesign, statusId: "ApvPending" }).approvalId
+        const otherApproved = errorOf(`${PROJECT}.approve#MilestoneApproval`, { approvalId: otherKind })
+        const otherRefused = errorOf(`${PROJECT}.refuse#MilestoneApproval`, { approvalId: otherKind, reason: "Not this one" })
+        const otherLeft = statusOf(made.msDesign)
+        call("delete#mantle.approval.Approval", { approvalId: otherKind })
         call(`${PROJECT}.approve#MilestoneApproval`, { workEffortId: made.msDesign })
-        return { reachEarly, refused, refusal, afterRefusal, notice, notDue, reached: one("mantle.work.effort.WorkEffort", { workEffortId: made.msDesign }),
-            share: shareOf(made.msDesign) }
+        return { reachEarly, refused, refusal, afterRefusal, notice, notDue, otherApproved, otherRefused, otherLeft,
+            reached: one("mantle.work.effort.WorkEffort", { workEffortId: made.msDesign }), share: shareOf(made.msDesign) }
     },
-    then({ reachEarly, refused, refusal, afterRefusal, notice, notDue, reached, share }) {
+    then({ reachEarly, refused, refusal, afterRefusal, notice, notDue, otherApproved, otherRefused, otherLeft, reached, share }) {
+        otherApproved.includes("No approval waits on this milestone")
+        otherRefused.includes("No approval waits on this milestone")
+        otherLeft == "WeInProgress"
         reachEarly.includes("needs approval before it is reached")
         refused.statusId == "ApvRefused" && refusal.reason == "The mobile mockups are missing" && refusal.decidedByPartyId == CONTACT
         afterRefusal == "WeInProgress"

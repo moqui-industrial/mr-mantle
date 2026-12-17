@@ -26,6 +26,8 @@ const blank = value => value == null || String(value).trim() === ""
 const text = value => (blank(value) ? null : String(value).trim())
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
+// a name in a reply mailed to the customer: the case's own customer and contact, a personal contact too (EntityLib, own)
+const ownName = partyId => lib.partyName(partyId, {own: true, middle: true})
 const escapeHtml = value =>
     String(value ?? "")
         .replace(/&/g, "&amp;")
@@ -47,9 +49,9 @@ const textOf = html =>
 const variablePattern = /\{\{\s*([^{}\s]*)\s*\}\}/g
 // the variables a saved reply may use, each with its value on a case
 const variables = {
-    customerName: c => partyName(c.customerPartyId),
-    contactName: c => partyName(c.contactPartyId),
-    contactFirstName: c => (c.contactPartyId ? one("mantle.party.Person", {partyId: c.contactPartyId})?.firstName || null : null),
+    customerName: c => ownName(c.customerPartyId),
+    contactName: c => ownName(c.contactPartyId),
+    contactFirstName: c => lib.namedParty(c.contactPartyId, {own: true})?.firstName || null,
     caseId: c => c.requestId,
     caseSubject: c => c.request.requestName,
     queueName: c =>

@@ -21,13 +21,14 @@ along with this software (see the LICENSE.md file). If not, see
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
     <service verb="check" noun="Money" allow-remote="false">
-        <description>Money is for ADMIN and the holders of TIME_ENTRY_RATE (design-projects.md §1.1: the Projects managers), never for a
-            client (PROJECT_CLIENT, whatever its other groups: impl-projects.md P10); anyone else gets an error, or with need none only
-            the answer.</description>
+        <description>Money is for the holders of TIME_ENTRY_RATE (design-projects.md §1.1: the Projects managers; ADMIN by seed), never
+            for a client (PROJECT_CLIENT, whatever its other groups: impl-projects.md P10); anyone else gets an error, or with need none
+            only the answer. Every read and change of money asks this, once a service (Big-Reviews1 2.3).</description>
         <in-parameters><parameter name="need" default-value="error"/></in-parameters>
         <out-parameters><parameter name="managesMoney" type="Boolean"/></out-parameters>
         <actions><script><![CDATA[
-            managesMoney = !!ec.user.userId && !ec.user.hasPermission('PROJECT_CLIENT') && (ec.user.isInGroup('ADMIN') || ec.user.hasPermission('TIME_ENTRY_RATE'))
+            // TIME_ENTRY_RATE, which ADMIN holds by seed (so what an administrator turned off for agents is not held either)
+            managesMoney = ec.resource.script('component://mr-mantle/service/mantle/Access.js').managesMoney()
             if (!managesMoney && need !== 'none') ec.message.addError(ec.l10n.localize('Only those who manage money see billing'))
         ]]></script></actions>
     </service>

@@ -78,7 +78,7 @@ function ownOrganizations() {
 function scope() {
     const caps = capabilities()
     const own = caps.anyRead ? ownOrganizations() : null
-    const all = !!own && (access.systemAdmin() || caps.allOrganizations)
+    const all = !!own && caps.allOrganizations
     return {
         capabilities: caps,
         partyId: ec.user.userAccount?.partyId || null,

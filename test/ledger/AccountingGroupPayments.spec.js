@@ -353,6 +353,16 @@ feature("an internal sale is paid in the side named: the buyer's payment needs i
             // a buyer's clerk does not pass as the seller
             login(lead.users.treasury)
             refusals.posing = h.rejected(pay, {invoiceId, amount: "12", effectiveDate, direction: "receivable"})
+            // nor through the reviewed settlement, which a person's payment of a bill is delivered by: the seller's side
+            // (receivable) of the internal sale is the seller's staff's
+            try {
+                h.review({org: seller.org, customer: lead.org, timestamp: effectiveDate},
+                    [{sourceKey: h.key("payment", payment), targetKey: h.key("invoice", invoiceId), amount: "12"}])
+                refusals.settling = ""
+            } catch (error) {
+                ec.message.clearErrors()
+                refusals.settling = String(error.message)
+            }
             login("john.doe")
             const offered = [canPay(invoiceId, lead.org), canPay(invoiceId, seller.org)]
             const waiting = states(invoiceId)
@@ -370,7 +380,9 @@ feature("an internal sale is paid in the side named: the buyer's payment needs i
     then({refusals, offered, waiting, received, paid, book}) {
         refusals.unnamed.includes("ORGANIZATION_REQUIRED") && refusals.unnamedApply.includes("ORGANIZATION_REQUIRED")
         refusals.pay.includes("APPROVAL_REQUIRED") && refusals.apply.includes("APPROVAL_REQUIRED")
-        refusals.posing.includes("ORGANIZATION_DENIED")
+        // a person's delivered payment from the organization is refused by the payment rule (STATUS_FLOW) before the side's
+        // check at delivery (ORGANIZATION_DENIED), which a system administrator's and Mantle's own calls still meet
+        refusals.posing.includes("STATUS_FLOW") && refusals.settling.includes("ORGANIZATION_DENIED")
         refusals.gateway.includes("ORGANIZATION_REQUIRED") && !refusals.gateway.includes("PaymentBillApproval")
         offered.join() === "false,true"
         waiting === "payable:InvoiceFinalized,receivable:InvoiceFinalized"

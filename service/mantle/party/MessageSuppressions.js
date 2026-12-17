@@ -58,7 +58,7 @@ const isContactAdmin = () => access.has("CONTACT_ADMIN")
 // What the caller may do: every organization's blocks (all), the organizations of their Marketing scope otherwise, whether they
 // read, add and end, and whether they see the address.
 function scopeOf() {
-    const all = !ec.user.userId || isReviewer() || isContactAdmin() || access.systemAdmin()
+    const all = !ec.user.userId || isReviewer() || isContactAdmin()
     const marketing = all ? null : marketingAccess.scope()
     const caps = marketing?.capabilities || {}
     const read = all || !!(caps.audienceView || caps.configure)

@@ -35,7 +35,7 @@ const dayText = value => (value == null || value === "" ? null : lib.policy.cale
 const startOf = (day, organizationPartyId) => lib.policy.dayStartOf(day, organizationPartyId)
 const today = organizationPartyId => lib.policy.todayOf(organizationPartyId)
 function readable() {
-    if (!["PAYABLE_VIEW", "PAYMENT_VIEW", "ACCOUNTING_VIEW", "ACCOUNTING_ADMIN"].some(has) && !lib.access.systemAdmin())
+    if (!["PAYABLE_VIEW", "PAYMENT_VIEW", "ACCOUNTING_VIEW", "ACCOUNTING_ADMIN"].some(has))
         denied("PERMISSION_DENIED", "Payables or payment view authority is required")
 }
 // A run of an organization the user works in, with the permission given (none: a read); locked when asked. The
@@ -793,7 +793,7 @@ function runFile(p) {
 // executed runs on the run's bank account, each at its entry's amount, are returned (one file may cover several runs); an
 // entry naming any other payment is skipped. The import runs as the user, with check#BankAccess; it needs bank
 // reconciliation or payment run approval authority (treasury's or payroll's).
-const returnImporter = () => has("BANK_RECONCILE") || has("PAYMENT_RUN_APPROVE") || lib.access.systemAdmin()
+const returnImporter = () => has("BANK_RECONCILE") || has("PAYMENT_RUN_APPROVE")
 function importReturn(p) {
     const run = runScope(p, "PAYMENT_EDIT")
     if (run.paymentInstrumentEnumId !== "PiAch" || !run.executeOperationKey)
@@ -1008,4 +1008,112 @@ function run(op, parameters) {
     ec.context.putAll(out)
     return out
 }
-;({execute: run, version})
+// A person's change of a payment's methods (set#OrderBillingShippingInfo, update#Payment; mr-moqui plans/Big-Reviews1.md
+// 2.1): only while the payment is proposed, promised or authorized (PAYMENT_NOT_EDITABLE); the paying method and the
+// financial account of a payer (payers), the receiving method the payee's, and an outgoing payment's the payee's current
+// bank account (supplierBank), since a bank file credits it (NachaServices); else PAYMENT_METHOD_UNAVAILABLE. payment is the
+// payment changed (null for one to be made); changes holds the methods given.
+const methodStatuses = ["PmntProposed", "PmntPromised", "PmntAuthorized"]
+function requireMethods({payment, payers, payee, outgoing}, changes) {
+    const changed = name => changes[name] != null && String(changes[name]) !== String(payment?.[name] ?? "")
+    const names = ["paymentMethodId", "toPaymentMethodId", "finAccountId"].filter(changed)
+    if (!names.length) return
+    if (payment && !methodStatuses.includes(payment.statusId))
+        denied("PAYMENT_NOT_EDITABLE", "Payment " + payment.paymentId + " is " + payment.statusId + "; its methods stay")
+    const unavailable = (what, id) => denied("PAYMENT_METHOD_UNAVAILABLE", what + " " + id + " is not available for this payment")
+    const owner = (entity, key) => one(entity, key)?.ownerPartyId
+    const given = name => (changes[name] === "" ? null : String(changes[name]))
+    if (
+        changed("paymentMethodId") &&
+        given("paymentMethodId") &&
+        !payers.has(owner(M, {paymentMethodId: given("paymentMethodId")}))
+    )
+        unavailable("Payment method", given("paymentMethodId"))
+    if (
+        changed("finAccountId") &&
+        given("finAccountId") &&
+        !payers.has(owner("mantle.account.financial.FinancialAccount", {finAccountId: given("finAccountId")}))
+    )
+        unavailable("Financial account", given("finAccountId"))
+    if (changed("toPaymentMethodId") && given("toPaymentMethodId")) {
+        const id = given("toPaymentMethodId")
+        if (!payee || owner(M, {paymentMethodId: id}) !== payee) unavailable("Payment method", id)
+        if (outgoing && supplierBank(payee)?.paymentMethodId !== id) unavailable("Payment method", id)
+    }
+}
+// update#Payment's check for a person's call (Order Detail's and Edit Payment's Update, REST): the payment keeps its from
+// and to party (PAYMENT_PARTY_FIXED) and its status, which change#PaymentState changes (STATUS_FLOW); its amount changes
+// only while it is proposed or promised, as PaymentLifecycle edits it (PAYMENT_NOT_EDITABLE); its methods are checked
+// against its stored parties (requireMethods). A system administrator keeps the legacy update of its parties, status and
+// amount.
+function requirePersonUpdate(payment, p) {
+    if (!payment) return
+    const changed = name => p[name] != null && String(p[name]) !== String(payment[name] ?? "")
+    // a system administrator keeps Mantle's legacy update of a payment's parties, status and amount (the ported flows, REST);
+    // its methods are checked for anyone
+    const admin = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js").systemAdmin()
+    for (const name of admin ? [] : ["fromPartyId", "toPartyId"])
+        if (changed(name))
+            denied("PAYMENT_PARTY_FIXED", "Payment " + payment.paymentId + "'s " + name + " is not changed by an update")
+    if (!admin && changed("statusId"))
+        denied("STATUS_FLOW", "Payment " + payment.paymentId + "'s status changes through change#PaymentState, not an update")
+    if (
+        !admin &&
+        p.amount != null &&
+        String(p.amount) !== "" &&
+        (payment.amount == null || !toDecimal(p.amount).eq(toDecimal(payment.amount))) &&
+        !["PmntProposed", "PmntPromised"].includes(payment.statusId)
+    )
+        denied("PAYMENT_NOT_EDITABLE", "Payment " + payment.paymentId + " is " + payment.statusId + "; its amount stays")
+    const internal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+    requireMethods(
+        {
+            payment,
+            payers: new Set([payment.fromPartyId].filter(Boolean)),
+            payee: payment.toPartyId,
+            outgoing: internal(payment.fromPartyId) && !internal(payment.toPartyId)
+        },
+        p
+    )
+}
+// The payment rule of a person's call that makes a payment (create#Payment, create#InvoicePayment, create#RefundPayment,
+// add#OrderPartPayment, create#TransPayment's methods; Marble's createPayment, recordPayment and createRefundPayment, REST):
+// - money that leaves one of the organizations (from an internal organization to another party, one of the organizations
+//   included) starts proposed or promised (STATUS_FLOW), and the user works for the paying organization
+//   (ORGANIZATION_DENIED); a payment received from a party that is not internal may be recorded at any status;
+// - the methods are checked as an update's against the payers (p.payers, else the from party) and the payee
+//   (requireMethods: the paying method and financial account of a payer, the receiving method of the payee, and a payment
+//   to a party that is not internal the payee's current bank account, so a person's refund names no card;
+//   PAYMENT_METHOD_UNAVAILABLE).
+// Such a payment moves on by the reviewed services, not by an update: a payment draft by change#PaymentState, a bill by a
+// payment run or preview#Settlement and apply#Settlement, a refund by preview#PaymentRefund and refund#ReviewedPayment.
+// A system administrator keeps the legacy status and any organization (ACCOUNTING_ALL_ORGANIZATIONS any organization);
+// the methods are checked for anyone. p: fromPartyId, toPartyId, statusId (none for the methods alone), the methods, and
+// received: a payment recorded on the payee's side (a deposit's bank line, create#TransPayment), whose payer's staff the
+// user need not be.
+function requirePersonPayment(p) {
+    const internal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+    const fromInternal = internal(p.fromPartyId)
+    const leaves = fromInternal && p.fromPartyId !== p.toPartyId
+    const admin = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js").systemAdmin()
+    if (!admin && leaves && p.statusId && !["PmntProposed", "PmntPromised"].includes(p.statusId))
+        denied("STATUS_FLOW", "A payment from the organization starts proposed or promised, not " + p.statusId)
+    if (!admin && fromInternal && !p.received && !has("ACCOUNTING_ALL_ORGANIZATIONS")) {
+        const partyId = ec.user.userAccount?.partyId
+        const orgIds = partyId
+            ? Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo", {partyId}).userOrgIds || [])
+            : []
+        if (!orgIds.includes(p.fromPartyId))
+            denied("ORGANIZATION_DENIED", "The payment is from an organization you do not work for")
+    }
+    requireMethods(
+        {
+            payment: null,
+            payers: new Set((p.payers || [p.fromPartyId]).filter(Boolean)),
+            payee: p.toPartyId,
+            outgoing: fromInternal && !internal(p.toPartyId)
+        },
+        p
+    )
+}
+;({execute: run, version, supplierBank, requireMethods, requirePersonUpdate, requirePersonPayment})

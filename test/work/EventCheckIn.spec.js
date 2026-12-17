@@ -66,11 +66,12 @@ function offer(name, startMs) {
     })
     return {workEffortId, eventRegistrationOfferId, ticketTypeId: eventRegistrationOfferId + "_T"}
 }
-// a confirmed place of an attendee on an offer with an entry code (the code kept for the spec), then moved to statusId when given
-function place(name, of, statusId = null) {
+// a confirmed place of an attendee on an offer with an entry code (the code kept for the spec), then moved to statusId when given;
+// extra: the party's privateOwnerUserId, the person's lastName and the registration's attendeeName
+function place(name, of, statusId = null, extra = {}) {
     const partyId = prefix + "_P_" + name.toUpperCase()
-    make("mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson"})
-    make("mantle.party.Person", {partyId, firstName: name, lastName: "Doorspec"})
+    make("mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson", privateOwnerUserId: extra.privateOwnerUserId || null})
+    make("mantle.party.Person", {partyId, firstName: name, lastName: extra.lastName || "Doorspec"})
     const registrationId = prefix + "_R_" + name.toUpperCase()
     make(R, {
         eventRegistrationId: registrationId,
@@ -78,6 +79,7 @@ function place(name, of, statusId = null) {
         eventTicketTypeId: of.ticketTypeId,
         attendeePartyId: partyId,
         buyerPartyId: partyId,
+        attendeeName: extra.attendeeName || null,
         statusId: "EvrConfirmed",
         confirmedDate: new Date(),
         createdDate: new Date()
@@ -111,7 +113,8 @@ function promoted(fn) {
 }
 const attendances = registrationId => rows(ATTENDANCE, {eventRegistrationId: registrationId})
 const actions = registrationId =>
-    rows("mantle.work.registration.EventRegistrationAction", {eventRegistrationId: registrationId, actionEnumId: "EraCheckedIn"}).length
+    rows("mantle.work.registration.EventRegistrationAction", {eventRegistrationId: registrationId, actionEnumId: "EraCheckedIn"})
+        .length
 // a call at the door tablet: its request, with its cookie, to the spec's screen the route group admits
 function atDoor(op, parameters = {}) {
     const rendered = ec.screen
@@ -146,6 +149,9 @@ spec({
             place("Gus", ids.door)
             place("Hal", ids.later)
             place("Ivy", ids.door)
+            // a reader's personal contact, registered under the name typed at registration
+            ids.named = offer("NAMED", now - hourMs)
+            place("Jo", ids.named, null, {privateOwnerUserId: users.reader, lastName: "Hiddenname", attendeeName: "Jo Typedname"})
             // the door tablet's display account: a member of A, in a registered bundle holding MARKETING_CHECKIN alone
             state.displayParty = prefix + "_DISPLAY"
             make("mantle.party.Party", {partyId: state.displayParty, partyTypeEnumId: "PtyPerson"})
@@ -238,9 +244,12 @@ spec({
                 .condition("userPermissionId", "MARKETING_CHECKIN")
                 .condition("userGroupId", "like", prefix + "_%")
                 .deleteAll()
-            if (state.display) ec.entity.find("moqui.security.CapabilityBundlePermission").condition("userGroupId", state.display).deleteAll()
-            if (state.display) ec.entity.find("moqui.security.CapabilityBundleArtifact").condition("userGroupId", state.display).deleteAll()
-            if (state.display) ec.entity.find("moqui.security.CapabilityBundle").condition("userGroupId", state.display).deleteAll()
+            if (state.display)
+                ec.entity.find("moqui.security.CapabilityBundlePermission").condition("userGroupId", state.display).deleteAll()
+            if (state.display)
+                ec.entity.find("moqui.security.CapabilityBundleArtifact").condition("userGroupId", state.display).deleteAll()
+            if (state.display)
+                ec.entity.find("moqui.security.CapabilityBundle").condition("userGroupId", state.display).deleteAll()
         })
     }
 })
@@ -305,6 +314,26 @@ feature("an entry code checks a confirmed place in once and a second scan answer
             r.refusedPreview.decision.reasonCode == "CANCELLED"
         code(r.resolvedCancelled) == "CANCELLED"
         r.noneWritten
+    }
+})
+
+feature("the door names an attendee as typed at registration; a lookup by a personal contact's own name finds nothing", {
+    when() {
+        const door = ids.named.eventRegistrationOfferId
+        const lookup = term =>
+            (as(users.manager, E + "preview#CheckIn", {eventRegistrationOfferId: door, term}).candidates || []).filter(
+                candidate => candidate.registrationId == ids.Jo
+            )
+        return {
+            hidden: lookup("hiddenname"),
+            typed: lookup("typedname"),
+            scanned: as(users.manager, E + "preview#CheckIn", {eventRegistrationOfferId: door, entryCode: codes.Jo}).decision
+        }
+    },
+    then({hidden, typed, scanned}) {
+        hidden.length == 0
+        typed.length == 1 && typed[0].attendeeText == "Jo Typedname"
+        scanned.attendeeText == "Jo Typedname"
     }
 })
 

@@ -57,16 +57,22 @@ const selectedOption = (options, term) => {
     return exact.length ? exact : options
 }
 const hash = value => ec.user.singleUseCodeHash(JSON.stringify(value))
-// Whether the running service is a person's call (a screen, REST, a script, an app's service): a user, and no Mantle
-// service (mantle.*) beneath its own frame on the artifact stack. A Mantle service calling it checks its own, and a call
-// with no user (a data load, a job) is the system's (InvoiceWorkflow.js legacyEdit, PostingGuard.requirePostedEdit). Ask
-// it from the service's own actions, never from a service it calls, whose frame would be the one beneath.
-function personCall() {
-    if (!ec.user.userId) return false
-    const beneath = Array.from(ec.artifactExecution.getStackArray() || [])
+// Whether a Mantle service (mantle.*) is beneath the running service's own frame on the artifact stack: the call is that
+// service's own work, which it checks itself. Mantle's one reader of the call stack; ask it (and personCall) from the
+// service's own actions, never from a service it calls, whose frame would be the one beneath. The rule trusts the name's
+// prefix: a service another component defines under its own service/mantle/ directory counts as Mantle's too.
+function mantleBeneath() {
+    return Array.from(ec.artifactExecution.getStackArray() || [])
         .filter(frame => frame.typeEnumId === "AT_SERVICE")
         .slice(1)
-    return !beneath.some(frame => String(frame.name).startsWith("mantle."))
+        .some(frame => String(frame.name).startsWith("mantle."))
+}
+// Whether the running service is a person's call (a screen, REST, a script, an app's service): a user, and no Mantle
+// service beneath (mantleBeneath). A Mantle service calling it checks its own, and a call with no user (a data load, a
+// job) is the system's (InvoiceWorkflow.js legacyEdit, WorkAccess.js). PostingGuard.requirePostedEdit asks mantleBeneath
+// alone: a call with no user holds no ACCOUNTING_POSTED_EDIT.
+function personCall() {
+    return !!ec.user.userId && !mantleBeneath()
 }
 // A refusal a caller tests by its code: the message starts with the code (callers read "CODE: message" from a service's
 // errors) and error.reason holds it. It is marked a refusal (moquiRefusal), not a fault, so a web answer with it is a 4xx
@@ -222,17 +228,46 @@ function display(row) {
     if (out.accountingDate && out.transactionDate) out.transactionDateText = calendarDateText(out.accountingDate)
     return out
 }
+// Whether a party (a PartyDetail row) is another user's personal contact, whose name the user may not see
+// (MANTLE_PRIVATE_CONTACT's rule, for reads with authorization off).
+const privateToOther = row => !!row.privateOwnerUserId && row.privateOwnerUserId !== ec.user.userId && !access.systemAdmin()
+// Whether the user may name a party and act on it: a party that is not another user's personal contact; a missing one is not.
+function partyVisible(partyId) {
+    const row = partyId ? one("mantle.party.Party", {partyId}) : null
+    return !!row && !privateToOther(row)
+}
 // Names of the parties the user may see, by party ID, read in one query; a party another user keeps private is left out.
 function partyNames(ids) {
     const unique = [...new Set(ids.filter(Boolean))]
     if (!unique.length) return {}
     const names = {}
     for (const row of find("mantle.party.PartyDetail").condition("partyId", "in", unique).list()) {
-        if (row.privateOwnerUserId && row.privateOwnerUserId !== ec.user.userId && !access.systemAdmin()) continue
+        if (privateToOther(row)) continue
         names[row.partyId] =
             row.organizationName || [row.firstName, row.middleName, row.lastName].filter(Boolean).join(" ") || row.partyId
     }
     return names
+}
+// Whether a party's names are hidden by options (partyName's): own never, stored for every personal contact, else for
+// another user's.
+const namesHidden = (row, options) => (options.stored ? !!row.privateOwnerUserId : !options.own && privateToOther(row))
+// A party's PartyDetail row when its names may show (options as partyName's), else null: for a reader that needs a name's parts.
+function namedParty(partyId, options = {}) {
+    const row = partyId ? one("mantle.party.PartyDetail", {partyId}) : null
+    return row && !namesHidden(row, options) ? row : null
+}
+// One party's name where a record names it: the organization's name, else the person's first and last (with options.middle,
+// the middle too), else its ID (with options.pseudoId, its pseudo ID); "" for none. Another user's personal contact shows
+// its ID. options.own names it anyway, only for a document or page to that party (an EDI document, a supplier's own portal
+// page, an invitation to the person, a reply mailed to them). options.stored, for text kept or sent for others to read (a
+// notification, a history reason): every personal contact shows its ID, whoever writes it.
+function partyName(partyId, options = {}) {
+    if (!partyId) return ""
+    const row = one("mantle.party.PartyDetail", {partyId})
+    const id = (options.pseudoId && row?.pseudoId) || partyId
+    if (!row || namesHidden(row, options)) return id
+    const names = [row.firstName, options.middle ? row.middleName : null, row.lastName]
+    return row.organizationName || names.filter(Boolean).join(" ") || id
 }
 // One page of a query, with the page fields a form-list reads, both plain and prefixed by field. With options.noLimitCap, a
 // request with pageNoLimit (a form-list's export) gets every row on one page, up to that cap.
@@ -432,6 +467,7 @@ function previous(op) {
     pick,
     selectedOption,
     hash,
+    mantleBeneath,
     personCall,
     denied,
     reasonCode,
@@ -450,6 +486,9 @@ function previous(op) {
     internalOrganizationOf,
     display,
     partyNames,
+    partyName,
+    partyVisible,
+    namedParty,
     page,
     pageList,
     operationEntity,

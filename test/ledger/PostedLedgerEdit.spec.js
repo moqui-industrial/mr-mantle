@@ -2,7 +2,8 @@
 // requirePostedEdit; mr-marble's MR-Upgrade D12): un-post, re-post, force post, edit a posted transaction and move an entry are
 // refused without it and nothing changes, through Mantle's REST resource too; with it the tool runs. A draft's delete is no
 // tool, and a Mantle service that un-posts and deletes as part of its own work (an invoice adjustment's re-post) needs nothing
-// more. The posting rules of each tool are LedgerMaintenance's.
+// more, with no user too (a job, a load); a tool asked directly with no user is refused. The posting rules of each tool are
+// LedgerMaintenance's.
 // Run: ./moq test mr-mantle --spec PostedLedgerEdit
 const GROUP = "SPEC_PLE_HOLDERS",
     REST = "SPEC_PLE_REST",
@@ -29,7 +30,8 @@ const make = (entity, values) => system(() => call("create#" + entity, values))
 const trans = id => system(() => ec.entity.find(T).condition("acctgTransId", id).useCache(false).one())
 // the message a call as the user is refused with, or "" when it runs; artifact authorization off, the rule is the service's own
 function refusal(username, service, parameters) {
-    login(username)
+    if (username) login(username)
+    else logout()
     ec.message.pushErrors()
     try {
         system(() => ec.service.sync().name(service).parameters(parameters).requireNewTransaction(true).call())
@@ -254,5 +256,21 @@ feature("with ACCOUNTING_POSTED_EDIT the tool runs; a draft's delete and a Mantl
         draft == null
         reposted == ""
         adjust == null
+    }
+})
+
+feature("with no user (a job, a load) a Mantle re-post's own un-post passes, and a tool asked directly is refused", {
+    when() {
+        const reposted = refusal(null, "mantle.ledger.InvoiceAutoPostServices.repost#InvoiceAdjustment", {
+            invoiceId: INVOICE,
+            invoiceItemSeqId: "01"
+        })
+        const unpost = refusal(null, "mantle.ledger.LedgerServices.unpost#AcctgTrans", {acctgTransId: POSTED})
+        return {reposted, unpost, posted: trans(POSTED)}
+    },
+    then({reposted, unpost, posted}) {
+        reposted == ""
+        unpost.includes("PERMISSION_DENIED") && unpost.includes("ACCOUNTING_POSTED_EDIT")
+        posted.isPosted == "Y"
     }
 })

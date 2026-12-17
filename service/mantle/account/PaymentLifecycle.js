@@ -53,7 +53,7 @@ function projectResult(result) {
         for (const field of ["acctgTransIds", "originalAcctgTransIds", "reversalAcctgTransIds", "replacementAcctgTransIds"])
             delete result[field]
     if (
-        !(workflow.broadRead() && (lib.has("PAYMENT_EDIT") || lib.has("ACCOUNTING_ADMIN") || lib.access.systemAdmin())) &&
+        !(workflow.broadRead() && (lib.has("PAYMENT_EDIT") || lib.has("ACCOUNTING_ADMIN"))) &&
         result.outputRows
     )
         result.outputRows = result.outputRows.filter(row => row.outputType !== "check")

@@ -253,3 +253,70 @@ feature("a fiscal year closes in one action, months first and the year last, sto
         closed.join(",") == "Y,Y,Y"
     }
 })
+
+// a person's closing entries of a period need GL posting and period close (FISCAL_CLOSE) in the organization whose books close:
+// the period's, or one given that rolls up to it; Mantle's period close beneath and a call with no user (a job) are the
+// system's (plans/Big-Reviews1.md 1.4)
+feature(
+    "a person's closing entries of a period need GL posting and period close in its organization; a call with no user passes",
+    {
+        when() {
+            const timePeriodId = settle().call("mantle.party.TimeServices.create#TimePeriod", {
+                partyId: f.org,
+                timePeriodTypeId: "FiscalMonth",
+                fromDate: "2021-01-01",
+                thruDate: "2021-01-31"
+            }).timePeriodId
+            // a child organization rolling up to f.org, with a poster who has both permissions there only; made here, after the
+            // year close above, which would close a rollup child too
+            const child = "SPEC_LWG_CHILD"
+            settle().call("create#mantle.party.Party", {partyId: child, partyTypeEnumId: "PtyOrganization"})
+            settle().call("create#mantle.party.Organization", {partyId: child, organizationName: "LWG child"})
+            settle().call("create#mantle.party.PartyRole", {partyId: child, roleTypeId: "OrgInternal"})
+            settle().call("create#mantle.party.PartyRelationship", {
+                fromPartyId: child,
+                fromRoleTypeId: "OrgInternal",
+                toPartyId: f.org,
+                toRoleTypeId: "OrgInternal",
+                relationshipTypeEnumId: "PrtOrgRollup",
+                fromDate: 0
+            })
+            const childPoster = settle().user({org: child}, "GL", ["ACCOUNTING_VIEW", "ACCOUNTING_GL_POST", "FISCAL_CLOSE"])
+            const glOnly = settle().user(f, "GLONLY", ["ACCOUNTING_VIEW", "ACCOUNTING_GL_POST"])
+            const C = L + "create#PeriodCloseAcctgTrans"
+            const p = {timePeriodId}
+            login(clerk)
+            const clerkRefused = settle().rejected(C, p)
+            const reviewedRefused = settle().rejected(C, {timePeriodId, reviewed: true, postTransactions: false})
+            login(glOnly)
+            const glOnlyRefused = settle().rejected(C, p)
+            login(otherPoster)
+            const otherRefused = settle().rejected(C, p)
+            login(childPoster)
+            const childRefused = settle().rejected(C, p)
+            // the child's own books closed on its parent's period, the child named (its net income account given, so the check
+            // is what this asks: the period has no balances to close)
+            const childGiven = settle().rejected(C, {
+                timePeriodId,
+                organizationPartyId: child,
+                netIncomeGlAccountId: "SPEC_LWG_NI"
+            })
+            login(poster)
+            const posterPassed = settle().rejected(C, p)
+            ec.user.logoutUser()
+            const noUser = settle().rejected(C, p)
+            login("john.doe")
+            return {clerkRefused, reviewedRefused, glOnlyRefused, otherRefused, childRefused, childGiven, posterPassed, noUser}
+        },
+        then({clerkRefused, reviewedRefused, glOnlyRefused, otherRefused, childRefused, childGiven, posterPassed, noUser}) {
+            childRefused.includes("ORGANIZATION_DENIED")
+            childGiven == ""
+            glOnlyRefused.includes("PERMISSION_DENIED")
+            clerkRefused.includes("PERMISSION_DENIED")
+            reviewedRefused.includes("PERMISSION_DENIED")
+            otherRefused.includes("ORGANIZATION_DENIED") || otherRefused.includes("RECORD_UNAVAILABLE")
+            posterPassed == ""
+            noUser == ""
+        }
+    }
+)

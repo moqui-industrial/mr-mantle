@@ -433,3 +433,206 @@ feature("payment method choices search ignoring case before paging, keep selecte
         editOnly.includes("PERMISSION_DENIED") || editOnly.includes("view authority")
     }
 })
+// create#Payment on a person's call (Marble's createPayment after PAYMENT_EDIT, REST): an outgoing payment starts proposed
+// or promised, as PaymentLifecycle makes one, an incoming one may be recorded delivered, and an outgoing payment's receiving
+// method is the payee's current bank account (PaymentRuns.js requirePersonPayment); a system administrator keeps the legacy
+// create at any status
+feature("a person's create#Payment starts proposed or promised and pays only the payee's own current bank", {
+    when() {
+        const h = helper(),
+            other = f.org.slice(0, 20) + "_OTHER_PAYEE"
+        call("create#mantle.party.Party", {partyId: other, partyTypeEnumId: "PtyOrganization"})
+        call("create#mantle.account.method.PaymentMethod", {
+            paymentMethodId: other + "_BANK",
+            ownerPartyId: other,
+            paymentMethodTypeEnumId: "PmtBankAccount",
+            currencyUomId: "USD",
+            fromDate: 0,
+            description: "Another party's account"
+        })
+        call("create#mantle.account.method.BankAccount", {
+            paymentMethodId: other + "_BANK",
+            bankName: "Other fixture bank",
+            typeEnumId: "BatChecking",
+            accountNumber: "555444333",
+            routingNumber: "111000025"
+        })
+        const outgoing = extra =>
+            Object.assign(
+                {
+                    fromPartyId: f.org,
+                    toPartyId: f.customer,
+                    amount: "20",
+                    amountUomId: "USD",
+                    paymentMethodId: f.methodId,
+                    toPaymentMethodId: f.customerMethodId,
+                    statusId: "PmntPromised"
+                },
+                extra
+            )
+        login(f.users.paymentEditOnly)
+        const foreignBank = h.rejected("create#Payment", outgoing({toPaymentMethodId: other + "_BANK"})),
+            delivered = h.rejected("create#Payment", outgoing({statusId: "PmntDelivered", effectiveDate: f.timestamp})),
+            promised = h.native("create#Payment", outgoing()).paymentId
+        login("john.doe")
+        // a system administrator's legacy create, delivered
+        const legacy = h.native("create#Payment", outgoing({statusId: "PmntDelivered", effectiveDate: f.timestamp})).paymentId
+        return {
+            foreignBank,
+            delivered,
+            promised: ec.entity.find("mantle.account.payment.Payment").condition({paymentId: promised}).disableAuthz().one(),
+            legacy
+        }
+    },
+    then({foreignBank, delivered, promised, legacy}) {
+        delivered.includes("STATUS_FLOW")
+        foreignBank.includes("PAYMENT_METHOD_UNAVAILABLE")
+        promised.statusId == "PmntPromised" && promised.toPaymentMethodId == f.customerMethodId
+        ec.entity.find("mantle.account.payment.Payment").condition({paymentId: legacy}).disableAuthz().one().statusId ==
+            "PmntDelivered"
+    }
+})
+// the services that make a payment beneath them on a person's call (Marble's createRefundPayment and recordPayment,
+// REST's add#OrderPartPayment) hold it to the same rule: an outgoing payment starts proposed or promised, an incoming one
+// may be recorded delivered, and the methods are the payer's and the payee's (PaymentRuns.js requirePersonPayment)
+feature("a person's refund, invoice payment and order payment take the payment rule of create#Payment", {
+    when() {
+        const h = helper(),
+            other = f.org.slice(0, 20) + "_OTHER_PAYEE"
+        login(f.users.treasury)
+        const original = h.delivered(f)
+        login("john.doe")
+        const invoiceId = h.settlement.invoice(f, "40")
+        const order = call("mantle.order.OrderServices.create#Order", {vendorPartyId: f.org, customerPartyId: f.customer})
+        login(f.users.paymentEditOnly)
+        const refund = extra => Object.assign({paymentId: original, amount: "5", statusId: "PmntPromised"}, extra)
+        const foreignRefund = h.rejected("create#RefundPayment", refund({toPaymentMethodId: other + "_BANK"})),
+            deliveredRefund = h.rejected("create#RefundPayment", refund({statusId: "PmntDelivered"})),
+            promisedRefund = h.native("create#RefundPayment", refund({toPaymentMethodId: f.customerMethodId})).paymentId,
+            orderForeign = h.rejected("mantle.order.OrderServices.add#OrderPartPayment", {
+                orderId: order.orderId,
+                orderPartSeqId: order.orderPartSeqId,
+                amount: "10",
+                toPaymentMethodId: other + "_BANK"
+            }),
+            recorded = h.native("create#InvoicePayment", {
+                invoiceId,
+                statusId: "PmntDelivered",
+                effectiveDate: f.timestamp,
+                organizationPartyId: f.org,
+                direction: "receivable"
+            }).paymentId
+        login("john.doe")
+        const status = paymentId =>
+            ec.entity.find("mantle.account.payment.Payment").condition({paymentId}).disableAuthz().one()?.statusId
+        return {
+            foreignRefund,
+            deliveredRefund,
+            promisedRefund: status(promisedRefund),
+            orderForeign,
+            recorded: status(recorded)
+        }
+    },
+    then({foreignRefund, deliveredRefund, promisedRefund, orderForeign, recorded}) {
+        foreignRefund.includes("PAYMENT_METHOD_UNAVAILABLE")
+        deliveredRefund.includes("STATUS_FLOW")
+        promisedRefund == "PmntPromised"
+        orderForeign.includes("PAYMENT_METHOD_UNAVAILABLE")
+        recorded == "PmntDelivered"
+    }
+})
+// the rule's organization: money from one of the organizations to another of them starts proposed or promised too, and a
+// person pays only from an organization they work for; an order part's bill-to pays as its customer does; a bank line's
+// payment (create#TransPayment) names only the payee's receiving method
+feature("a person's payment between two organizations starts promised, from their own organization, to the payee's method", {
+    when() {
+        const h = helper(),
+            other = f.org.slice(0, 20) + "_OTHER_PAYEE",
+            second = f.org.slice(0, 20) + "_SECOND_ORG",
+            billTo = f.org.slice(0, 20) + "_BILL_TO"
+        call("create#mantle.party.Party", {partyId: second, partyTypeEnumId: "PtyOrganization"})
+        call("create#mantle.party.PartyRole", {partyId: second, roleTypeId: "OrgInternal"})
+        call("create#mantle.party.Party", {partyId: billTo, partyTypeEnumId: "PtyOrganization"})
+        call("create#mantle.account.method.PaymentMethod", {
+            paymentMethodId: billTo + "_CARD",
+            ownerPartyId: billTo,
+            paymentMethodTypeEnumId: "PmtOther",
+            fromDate: 0,
+            description: "Bill-to party's method"
+        })
+        const order = call("mantle.order.OrderServices.create#Order", {vendorPartyId: f.org, customerPartyId: f.customer})
+        call("create#mantle.order.OrderPartParty", {
+            orderId: order.orderId,
+            orderPartSeqId: order.orderPartSeqId,
+            partyId: billTo,
+            roleTypeId: "CustomerBillTo"
+        })
+        call("mantle.account.ReconciliationServices.create#PaymentMethodTrans", {
+            paymentMethodId: f.methodId,
+            fitId: "LIFE_OUT1",
+            transType: "PMTT_DEBIT",
+            postedDate: f.timestamp,
+            transAmount: -12,
+            transName: "Withdrawal"
+        })
+        call("mantle.account.ReconciliationServices.create#PaymentMethodTrans", {
+            paymentMethodId: f.methodId,
+            fitId: "LIFE_IN1",
+            transType: "PMTT_CREDIT",
+            postedDate: f.timestamp,
+            transAmount: 9,
+            transName: "Sister deposit"
+        })
+        const pay = extra =>
+            Object.assign(
+                {fromPartyId: f.org, toPartyId: second, amount: "15", amountUomId: "USD", statusId: "PmntPromised"},
+                extra
+            )
+        login(f.users.paymentEditOnly)
+        const between = h.rejected("create#Payment", pay({statusId: "PmntDelivered", effectiveDate: f.timestamp})),
+            promised = h.native("create#Payment", pay()).paymentId,
+            notMine = h.rejected("create#Payment", pay({fromPartyId: second, toPartyId: f.customer})),
+            orderPayment = call("mantle.order.OrderServices.add#OrderPartPayment", {
+                orderId: order.orderId,
+                orderPartSeqId: order.orderPartSeqId,
+                amount: "10",
+                paymentMethodId: f.customerMethodId
+            }).paymentId
+        login(f.users.treasury)
+        const bankLine = h.rejected("mantle.account.ReconciliationServices.create#TransPayment", {
+            paymentMethodId: f.methodId,
+            fitId: "LIFE_OUT1",
+            fromPartyId: f.org,
+            toPartyId: f.customer,
+            amount: "12",
+            amountUomId: "USD",
+            toPaymentMethodId: other + "_BANK",
+            effectiveDate: f.timestamp,
+            paymentInstrumentEnumId: "PiCompanyCheck",
+            statusId: "PmntDelivered"
+        })
+        // a deposit from the sister organization the treasurer does not work for: the money has moved into their bank
+        const deposit = call("mantle.account.ReconciliationServices.create#TransPayment", {
+            paymentMethodId: f.methodId,
+            fitId: "LIFE_IN1",
+            fromPartyId: second,
+            toPartyId: f.org,
+            amount: "9",
+            amountUomId: "USD",
+            toPaymentMethodId: f.methodId,
+            effectiveDate: f.timestamp,
+            paymentInstrumentEnumId: "PiCompanyCheck",
+            statusId: "PmntDelivered"
+        }).paymentId
+        login("john.doe")
+        return {between, promised, notMine, orderPayment, bankLine, deposit}
+    },
+    then({between, promised, notMine, orderPayment, bankLine, deposit}) {
+        deposit != null
+        between.includes("STATUS_FLOW")
+        promised != null
+        notMine.includes("ORGANIZATION_DENIED")
+        orderPayment != null
+        bankLine.includes("PAYMENT_METHOD_UNAVAILABLE")
+    }
+})

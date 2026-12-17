@@ -6,17 +6,14 @@
  * project's parties by one who manages it (mantle.work.ProjectServices.get#ProjectAccess need manage); a work effort of
  * another kind (an event, a goal, a production run) is its own services' to check. The check is the person's or the app's:
  * a Mantle service beneath this one on the artifact stack (a recurring task, a checklist, a closed issue, a timer) is
- * Mantle's own work and passes, as is a call with authorization off or with no user (PostingGuard.requirePostedEdit is the
- * model). CC0 plus patent grant. */
-function mantleCaller() {
-    const beneath = Array.from(ec.artifactExecution.getStackArray() || [])
-        .filter(frame => frame.typeEnumId === "AT_SERVICE")
-        .slice(1)
-    return beneath.some(frame => String(frame.name).startsWith("mantle."))
-}
+ * Mantle's own work and passes, as is a call with authorization off or with no user (EntityLib.personCall). CC0 plus patent grant. */
+const entityLib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+// Mantle's own work or the system's, which passes: authorization off, or no person's call (EntityLib.personCall: no user, or
+// a Mantle service beneath)
+const systemCall = () => ec.artifactExecution.authzDisabled() || !entityLib.personCall()
 /* true when the user may change the work effort; else an error is added and false is answered */
 function requireChange(workEffortId) {
-    if (!workEffortId || !ec.user.userId || ec.artifactExecution.authzDisabled() || mantleCaller()) return true
+    if (!workEffortId || systemCall()) return true
     const row = ec.entity
         .find("mantle.work.effort.WorkEffort")
         .condition("workEffortId", String(workEffortId))
@@ -42,7 +39,7 @@ function requireChange(workEffortId) {
  * client billing rate or a contractor's worker rate (humanres.RateServices create#RateAmount, update#RateAmount; an employee's
  * pay rate is PAYROLL_EDIT's there); else an error is added and false is answered. Mantle's own callers pass, as above. */
 function requireMoney() {
-    if (!ec.user.userId || ec.artifactExecution.authzDisabled() || mantleCaller()) return true
+    if (systemCall()) return true
     ec.service.sync().name("mantle.work.ProjectBillingServices.check#Money").call()
     return !ec.message.hasError()
 }
@@ -75,30 +72,56 @@ function orgsOf(partyId) {
           )
         : []
 }
-/* the projects rule for a work item of no project, by its owner: ADMIN, or PROJECT_MANAGE (never a client contact) when the
- * owner is of one of the user's organizations, or of none (get#TaskAccess's rule) */
-function managesUnprojected(ownerPartyId) {
+// every organization's work: PROJECT_ALL_ORGANIZATIONS (ADMIN's by seed), as Mantle's has() reads it
+const allOrganizations = () =>
+    ec.resource.script("component://mr-mantle/service/mantle/Access.js").has("PROJECT_ALL_ORGANIZATIONS")
+/* the projects rule for a work item of no project, by its organization (organizationPartyId) else its owner: every
+ * organization's (allOrganizations), or PROJECT_MANAGE (never a client contact) when that is one of the user's organizations,
+ * or none (get#TaskAccess's rule) */
+function managesUnprojected(ownerPartyId, organizationPartyId) {
     if (ec.user.hasPermission("PROJECT_CLIENT")) return false
-    if (ec.user.isInGroup("ADMIN")) return true
+    if (allOrganizations()) return true
     if (!ec.user.hasPermission("PROJECT_MANAGE")) return false
-    const owner = ownerPartyId
-        ? ec.entity.find("mantle.party.Party").condition("partyId", String(ownerPartyId)).disableAuthz().one()
-        : null
-    const taskOrgs = !owner ? [] : owner.partyTypeEnumId === "PtyOrganization" ? [owner.partyId] : orgsOf(owner.partyId)
+    const owner =
+        !organizationPartyId && ownerPartyId
+            ? ec.entity.find("mantle.party.Party").condition("partyId", String(ownerPartyId)).disableAuthz().one()
+            : null
+    const taskOrgs = organizationPartyId
+        ? [String(organizationPartyId)]
+        : !owner
+          ? []
+          : owner.partyTypeEnumId === "PtyOrganization"
+            ? [owner.partyId]
+            : orgsOf(owner.partyId)
     const userOrgs = orgsOf(me())
     return !taskOrgs.length || taskOrgs.some(id => userOrgs.includes(id))
 }
+/* the organization a new task is in, as OrganizationScope.js assigns it (newWorkOrganization: the one named, else its owner
+ * when an internal organization, else its facility's for a maintenance task, a production run or a task with no owner); a
+ * parent's is the parent's, which requireCreate's parent and project rules decide */
+function taskOrganization(p) {
+    const parent = p.parentWorkEffortId || p.rootWorkEffortId
+    if (parent) return p.organizationPartyId ? String(p.organizationPartyId) : null
+    return ec.resource
+        .script("component://mr-mantle/service/mantle/OrganizationScope.js")
+        .newWorkOrganization(Object.assign({}, p, {workEffortTypeEnumId: "WetTask"}))
+}
 /* true when the user may create the task (p: create#Task's or create#SimpleTask's parameters); else an error is added and
- * false is answered. In a project, one who works in it (get#ProjectAccess update: a member or one who manages it, never a
- * client contact, never in a closed project; BOSS Projects' quick add asks the same); of no project, a personal task (the
- * user its owner or its assignee), or ADMIN or PROJECT_MANAGE in its owner's organization; under a parent, a task the user
- * may change (get#TaskAccess, the projects or the Commons rule). */
+ * false is answered. A task in an organization (taskOrganization) only of one of the user's organizations, but for
+ * allOrganizations.
+ * In a project, one who works in it (get#ProjectAccess update: a member or one who manages it, never a client contact,
+ * never in a closed project; BOSS Projects' quick add asks the same); of no project, a personal task (the user its owner or
+ * its assignee), or ADMIN or PROJECT_MANAGE in its organization (managesUnprojected); under a parent, a task the user may
+ * change (get#TaskAccess, the projects or the Commons rule). */
 function requireCreate(p) {
-    if (!ec.user.userId || ec.artifactExecution.authzDisabled() || mantleCaller()) return true
+    if (systemCall()) return true
     const refuse = message => {
         ec.message.addError("PERMISSION_DENIED: " + message)
         return false
     }
+    const organization = taskOrganization(p)
+    if (organization && !allOrganizations() && !orgsOf(me()).includes(organization))
+        return refuse("A task of organization " + organization + " is made by one who works for it")
     if (p.parentWorkEffortId) {
         const access = app =>
             quiet("mantle.work.TaskServices.get#TaskAccess", {workEffortId: p.parentWorkEffortId, need: "check", app})
@@ -116,12 +139,16 @@ function requireCreate(p) {
         return refuse("You may not add a task to project " + p.rootWorkEffortId)
     }
     const self = me()
-    if ((!!self && (p.ownerPartyId === self || p.assignToPartyId === self)) || managesUnprojected(p.ownerPartyId)) return true
+    if (
+        (!!self && (p.ownerPartyId === self || p.assignToPartyId === self)) ||
+        managesUnprojected(p.ownerPartyId, p.organizationPartyId)
+    )
+        return true
     return refuse("A task of no project is made by its owner or assignee, or by one who manages projects")
 }
 /* true when the user may add the party (p: add#WorkEffortParty's parameters); else an error is added and false is answered */
 function requirePartyAdd(p) {
-    if (!p.workEffortId || !ec.user.userId || ec.artifactExecution.authzDisabled() || mantleCaller()) return true
+    if (!p.workEffortId || systemCall()) return true
     const row = ec.entity
         .find("mantle.work.effort.WorkEffort")
         .condition("workEffortId", String(p.workEffortId))
@@ -172,8 +199,8 @@ function requireOtherKind(row) {
                 .conditionDate("fromDate", "thruDate", null)
                 .disableAuthz()
                 .count() > 0)
-    if (onIt || ec.user.isInGroup("ADMIN")) return true
+    if (onIt || allOrganizations()) return true
     ec.message.addError("PERMISSION_DENIED: You may not change event " + row.workEffortId)
     return false
 }
-;({mantleCaller, requireChange, requireMoney, requireCreate, requirePartyAdd, managesUnprojected})
+;({requireChange, requireMoney, requireCreate, requirePartyAdd, managesUnprojected})

@@ -198,8 +198,10 @@ function employmentRevision(partyRelationshipId) {
 }
 // The lines live on the date of the reports or of the managers asked for, each with the employers it is a line at
 // (organizationPartyIds); a line at no employer (the report or the manager employed elsewhere only) is left out. At an employer
-// where the report's employment has an assignment, the line is there only when the assignment names its manager.
-function linesOf({reportPartyIds, managerPartyIds}, asOf) {
+// where the report's employment has an assignment, the line is there only when the assignment names its manager. With
+// timeRule (the time rules' reading, lineReports and lineManagers) a manager employed by no one is no line at the report's
+// employers, and a line whose report is employed by no one on the date is kept, at no employer (organizationPartyIds empty).
+function linesOf({reportPartyIds, managerPartyIds, timeRule}, asOf) {
     let query = find("mantle.party.PartyRelationship").condition("relationshipTypeEnumId", "PrtManager")
     if (reportPartyIds) {
         if (!reportPartyIds.length) return []
@@ -235,14 +237,41 @@ function linesOf({reportPartyIds, managerPartyIds}, asOf) {
                 partyId: row.toPartyId,
                 organizationPartyIds: (managerEmployers
                     ? reportEmployers.filter(organizationPartyId => managerEmployers.includes(organizationPartyId))
-                    : reportEmployers
+                    : timeRule
+                      ? []
+                      : reportEmployers
                 ).filter(organizationPartyId => assignedTo(organizationPartyId, row)),
                 fromDate: row.fromDate,
                 thruDate: row.thruDate,
                 lastUpdatedStamp: row.lastUpdatedStamp
             }
         })
-        .filter(line => line.organizationPartyIds.length)
+        .filter(line => line.organizationPartyIds.length || (timeRule && !employed[line.partyId]))
+}
+// ===== the time rules' reporting lines (R:B2-6) =====
+// A line manager approves and reads a report's time over the live lines (linesOf timeRule), never over a PrtManager row alone:
+// a row left at an employer the two no longer share, added by hand, or of a manager with no employer in common is no line, and
+// a report with an employment has only the lines of the employers that employ both (a manager employed by no one is none).
+// A row whose report is employed by no one on the date still counts, so an install with reporting lines and no employment
+// records keeps its line approval policy.
+// The user's live reports (get#LineReports): the people of their lines, sorted.
+function lineReports(p) {
+    const me = ec.user.userAccount?.partyId || null
+    if (!me) return {partyIdList: []}
+    const lines = linesOf({managerPartyIds: [me], timeRule: true}, asOfMillis(p.asOfDate))
+    return {partyIdList: unique(lines.map(line => line.partyId)).sort()}
+}
+// A person's line managers (get#LineManagers), sorted. With organizationPartyId (the organization whose policy applies), only
+// the managers of the line at that employer, and those of a line kept for a person employed by no one: a manager of the person
+// at another employer, or one replaced there and kept at another, is not theirs there.
+function lineManagers(p) {
+    if (!p.partyId) return {managerPartyIdList: []}
+    const organizationPartyId = p.organizationPartyId || null
+    const lines = linesOf({reportPartyIds: [p.partyId], timeRule: true}, asOfMillis(p.asOfDate)).filter(
+        line =>
+            !organizationPartyId || !line.organizationPartyIds.length || line.organizationPartyIds.includes(organizationPartyId)
+    )
+    return {managerPartyIdList: unique(lines.map(line => line.managerPartyId)).sort()}
 }
 // The managers of each employment of the people on the date: {"organizationPartyId/partyId": [managerPartyId]}, newest first.
 function managersByEmployment(partyIds, asOf) {
@@ -869,7 +898,7 @@ function dueWork(p) {
     return Object.assign(lib.pageList(found, p, "dueWork"), {kinds, decisionsTruncated: decisions.truncated})
 }
 
-const operations = {scope, home, readiness, dueWork}
+const operations = {scope, home, readiness, dueWork, lineReports, lineManagers}
 function run(op, p) {
     if (!Object.hasOwn(operations, op)) throw new Error("Unknown People operation " + op)
     return operations[op](p || {})

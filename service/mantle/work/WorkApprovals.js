@@ -55,12 +55,9 @@ const enabledAccounts = partyId =>
               row => row.disabled !== "Y" && (lib.ms(row.terminateDate) ?? Infinity) > lib.ms(ec.user.nowTimestamp)
           )
         : []
-function partyName(partyId) {
-    const party = partyId ? one("mantle.party.PartyDetail", {partyId}) : null
-    return party
-        ? party.organizationName || [party.firstName, party.lastName].filter(Boolean).join(" ") || party.pseudoId || partyId
-        : partyId || ""
-}
+// a party's name, else its pseudo ID; another user's personal contact by its pseudo ID (EntityLib partyName). Read for each
+// reader: an approval's notice keeps only the record's ids.
+const partyName = partyId => lib.partyName(partyId, {pseudoId: true})
 // The latest change of a record by its authors (ApprovalContributor), in milliseconds: a procedure's revision.
 function latestContribution(recordEntityName, recordId) {
     return Math.max(0, ...rows(CONTRIBUTOR, {recordEntityName, recordId}).map(row => lib.ms(row.lastDate) ?? 0))

@@ -69,12 +69,8 @@ const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
 const productName = productId => (productId ? one("mantle.product.Product", {productId})?.productName || productId : "")
 const storeName = productStoreId => one(STORE, {productStoreId})?.storeName || productStoreId || ""
-function partyName(partyId) {
-    if (!partyId) return ""
-    const person = one("mantle.party.Person", {partyId})
-    const name = person ? [person.firstName, person.lastName].filter(Boolean).join(" ") : ""
-    return name || one("mantle.party.Organization", {partyId})?.organizationName || partyId
-}
+// a party's name, another user's personal contact by its ID (EntityLib partyName)
+const partyName = partyId => lib.partyName(partyId)
 // a payment method as staff see it: its type and last four, nothing of the provider's profile
 function methodLabel(paymentMethodId) {
     const method = paymentMethodId ? one("mantle.account.method.PaymentMethod", {paymentMethodId}) : null

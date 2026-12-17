@@ -144,14 +144,8 @@ function scopedOrganizations(userIds) {
 // inScope(userId): the internal organizations of the account the caller administers, empty when none (for another package,
 // such as invitations and the lifecycle, to ask the same question).
 const inScope = userId => scopedOrganizations([userId]).get(text(userId)) || []
-function partyName(partyId) {
-    if (!partyId) return ""
-    const organization = one("mantle.party.Organization", {partyId})
-    if (organization?.organizationName) return organization.organizationName
-    const person = one("mantle.party.Person", {partyId})
-    const name = person ? [person.firstName, person.lastName].filter(Boolean).join(" ") : ""
-    return name || partyId
-}
+// a party's name, another user's personal contact by its ID (EntityLib partyName)
+const partyName = partyId => lib.partyName(partyId)
 // The internal organizations a party works for now, from its own relationships.
 function partyOrganizations(partyId) {
     if (!partyId) return []
@@ -204,9 +198,11 @@ function accountState(account, at = nowMs()) {
     return "active"
 }
 const stateNames = {active: "Active", ending: "Access ends", locked: "Locked", disabled: "Disabled", terminated: "Ended"}
+// the person's own last sign-in: one the server made for itself as the user (madeForEnumId) is not theirs
 function lastLogin(userId) {
     const row = find("moqui.security.UserLoginHistory")
         .condition({userId, successfulLogin: "Y"})
+        .condition("madeForEnumId", "is-null", null)
         .orderBy("-fromDate")
         .limit(1)
         .list()
@@ -398,8 +394,8 @@ function getAccount(p) {
     }
 }
 // get#AccountHistory: the identity's access events, newest first and bounded: sign-ins (successful or not, with the session
-// they opened), sessions, and the audit log's changes of its account, memberships and organization relationships, each with
-// its actor, time and reason; no password, token or session secret.
+// they opened; one the server made as the user says so and what for), sessions, and the audit log's changes of its account,
+// memberships and organization relationships, each with its actor, time and reason; no password, token or session secret.
 function getAccountHistory(p) {
     requirePermission(VIEW)
     const found = identity(p.userId)
@@ -408,16 +404,20 @@ function getAccountHistory(p) {
     const events = []
     for (const row of Array.from(
         find("moqui.security.UserLoginHistory").condition({userId: account.userId}).orderBy("-fromDate").limit(limit).list()
-    ))
+    )) {
+        const madeFor = row.madeForEnumId
+            ? one("moqui.basic.Enumeration", {enumId: row.madeForEnumId})?.description || row.madeForEnumId
+            : ""
         events.push({
             time: ms(row.fromDate),
             eventKind: "signIn",
-            event: row.successfulLogin === "N" ? "Sign-in failed" : "Signed in",
-            actor: account.username,
-            detail: row.visitId ? "Session " + row.visitId : "",
+            event: row.successfulLogin === "N" ? "Sign-in failed" : madeFor ? "Signed in by the server" : "Signed in",
+            actor: madeFor ? "" : account.username,
+            detail: [madeFor, row.visitId ? "Session " + row.visitId : ""].filter(Boolean).join(", "),
             sessionKey: row.visitId || null,
             reason: ""
         })
+    }
     const actorNames = new Map()
     const actor = userId => {
         if (!userId) return ""
@@ -537,6 +537,8 @@ function storeOrganizationMembership(p) {
     }
     const partyId = text(p.partyId)
     const organizationPartyId = text(p.organizationPartyId)
+    // another user's personal contact is not the caller's to relate
+    if (partyId && !lib.partyVisible(partyId)) denied("RECORD_UNAVAILABLE", "Party " + partyId + " is not available")
     if (!partyId || !one("mantle.party.Person", {partyId})) throw new Error("A membership is of a person")
     if (!organizationPartyId || !isInternal(organizationPartyId) || !userScope.organizationIds.includes(organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Organization " + organizationPartyId + " is not available")
@@ -614,6 +616,8 @@ function createStaffAccount(p) {
     const username = text(p.username) || emailAddress
     let partyId = text(p.partyId)
     if (partyId) {
+        // another user's personal contact is not the caller's to give an account
+        if (!lib.partyVisible(partyId)) denied("RECORD_UNAVAILABLE", "Party " + partyId + " is not available")
         if (!one("mantle.party.Person", {partyId})) throw new Error("Party " + partyId + " is not a person")
         if (one(ACCOUNT, {partyId})) return refused("ACCOUNT_EXISTS", partyName(partyId) + " already has an account")
         const owners = partyOrganizations(partyId)

@@ -623,3 +623,45 @@ feature("a record's changes leave out a field its entity keeps from readers: ai-
         !values.includes("RL-SECRET-NUMBER") && !values.includes("RL-GONE")
     }
 })
+
+// The two access checks here decide a user's own authorization records as the framework does (Q16): an always-allow is over a
+// deny. A user whose groups always-allow and deny the record type reads it as staff (get#RecordLinkInfo), and one whose groups
+// always-allow and deny the writer's screen is checked under it (filter#RecordVisibleUsers).
+function spareUser(first, username, groups) {
+    const partyId = call("mantle.party.PartyServices.create#Person", { firstName: first, lastName: "Recordlink" }).partyId
+    const userId = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: `${username}@example.com`, username,
+            newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+    for (const [userGroupId, authz] of Object.entries(groups)) {
+        if (!ec.entity.find("moqui.security.UserGroup").condition("userGroupId", userGroupId).one())
+            call("create#moqui.security.UserGroup", { userGroupId, description: `Record links spec ${userGroupId}` })
+        if (authz) call("create#moqui.security.ArtifactAuthz", Object.assign({ artifactAuthzId: userGroupId, userGroupId }, authz))
+        call("create#moqui.security.UserGroupMember", { userGroupId, userId, fromDate: effectiveTime - 86400000 })
+    }
+    return userId
+}
+feature("an always-allow of the record type over a deny of it makes a filtered user staff: another organization's order is visible", {
+    when() {
+        call("create#moqui.security.ArtifactGroup", { artifactGroupId: "RL_ORDERS", description: "Record links spec orders" })
+        call("create#moqui.security.ArtifactGroupMember", { artifactGroupId: "RL_ORDERS", artifactName: ORDER, artifactTypeEnumId: "AT_ENTITY",
+                nameIsPattern: "N", inheritAuthz: "Y" })
+        const entity = (authzTypeEnumId) => ({ artifactGroupId: "RL_ORDERS", authzTypeEnumId, authzActionEnumId: "AUTHZA_VIEW" })
+        spareUser("Sam", "rl.sam", { RL_FILTERED: null, RL_ORDERS_ALWAYS: entity("AUTHZT_ALWAYS"), RL_ORDERS_DENY: entity("AUTHZT_DENY") })
+        return asUser("rl.sam", () => call("mantle.party.CommunicationServices.get#RecordLinkInfo",
+                { recordEntityName: ORDER, recordId: "RL-O1", checkOnly: true }))
+    },
+    then(info) {
+        info.recordVisible == true
+    },
+})
+feature("an always-allow of the writer's screen over a deny of it: the user is checked under the screen and may open the record", {
+    when() {
+        const screen = (authzTypeEnumId) => ({ artifactGroupId: "RL_SCREEN", authzTypeEnumId, authzActionEnumId: "AUTHZA_ALL" })
+        const avaUserId = spareUser("Ava", "rl.ava", { RL_SCREEN_ALWAYS: screen("AUTHZT_ALWAYS"), RL_SCREEN_DENY: screen("AUTHZT_DENY") })
+        const out = call("mantle.party.CommunicationServices.filter#RecordVisibleUsers", { recordEntityName: REQUEST, recordId: "RL-R1",
+                userIds: [avaUserId], accessScreenLocation: SCREEN })
+        return { avaUserId, visible: Array.from(out.visibleUserIds || []) }
+    },
+    then({ avaUserId, visible }) {
+        visible == [avaUserId]
+    },
+})

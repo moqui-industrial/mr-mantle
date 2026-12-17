@@ -1520,7 +1520,7 @@ function answerKind(p) {
             // SALES_ALL_ORGANIZATIONS) decides a permission step; never a step of a named user or group
             if (p.approverRoleEnumId && p.approverRoleEnumId !== "AprPermission") return {mayDecide: false}
             const caller = text(p.userId) === (ec.user.userId || "")
-            return {mayDecide: caller && (salesAccess.scope().allOrganizations || lib.access.systemAdmin())}
+            return {mayDecide: caller && salesAccess.scope().allOrganizations}
         }
         case "holdsPermission":
             return {

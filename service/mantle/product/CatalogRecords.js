@@ -616,13 +616,19 @@ function masterRecord(kind, id, s, write) {
     if (!r || (!s.systemAdmin && !s.ownerPartyIds.includes(r.ownerPartyId || "_NA_")))
         throw new Error("CATALOG_RECORD_UNAVAILABLE: Catalog record " + (id || "") + " is not available")
     if (write && shared(r.ownerPartyId) && !s.admin && !s.systemAdmin)
-        throw new Error("PERMISSION_DENIED: A shared catalog record changes with catalog administration (PRODUCT_CATALOG_ADMIN)")
+        entityLib().denied(
+            "PERMISSION_DENIED",
+            "A shared catalog record changes with catalog administration (PRODUCT_CATALOG_ADMIN)"
+        )
     return r
 }
 function ownerAllowed(owner, s) {
     if (shared(owner)) {
         if (!s.admin && !s.systemAdmin)
-            throw new Error("PERMISSION_DENIED: A shared catalog record needs catalog administration (PRODUCT_CATALOG_ADMIN)")
+            entityLib().denied(
+                "PERMISSION_DENIED",
+                "A shared catalog record needs catalog administration (PRODUCT_CATALOG_ADMIN)"
+            )
     } else if (!s.systemAdmin && !s.ownerPartyIds.includes(owner))
         throw new Error("ORGANIZATION_DENIED: Catalog organization is not available")
 }

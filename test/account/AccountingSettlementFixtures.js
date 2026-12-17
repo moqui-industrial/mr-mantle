@@ -48,9 +48,25 @@ function invoice(f, amount = "100", direction = "receivable", extra = {}) {
     else books.set({...key, statusId: "InvoiceApproved"})
     return made.invoiceId
 }
+// A payment made at its status, delivered by default. A person's outgoing payment starts proposed or promised (PaymentRuns.js
+// requirePersonPayment), so a fixture's delivered or confirmed payable payment is made as john.doe, a system administrator,
+// whoever is signed in, and the user is signed in again after.
 function payment(f, amount = "60", direction = "receivable", extra = {}) {
     const receivable = direction === "receivable"
-    const made = call(
+    const statusId = extra.statusId || "PmntDelivered"
+    const username = ec.user.username
+    const legacy = !receivable && !["PmntProposed", "PmntPromised"].includes(statusId) && username && username !== "john.doe"
+    if (legacy) ec.user.internalLoginUser("john.doe")
+    let made
+    try {
+        made = createPayment(receivable, amount, f, extra)
+    } finally {
+        if (legacy) ec.user.internalLoginUser(username)
+    }
+    return made.paymentId
+}
+function createPayment(receivable, amount, f, extra) {
+    return call(
         "mantle.account.PaymentServices.create#Payment",
         Object.assign(
             {
@@ -66,7 +82,6 @@ function payment(f, amount = "60", direction = "receivable", extra = {}) {
             extra
         )
     )
-    return made.paymentId
 }
 function credit(f, sourceInvoiceId, amount = "25") {
     const result = call("mantle.account.InvoiceServices.create#InvoiceCreditMemo", {
