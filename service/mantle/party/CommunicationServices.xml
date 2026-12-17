@@ -2411,29 +2411,33 @@ along with this software (see the LICENSE.md file). If not, see
                 mailboxes = {readable: Array.from(out?.readableContactListIds || []), hidden: Array.from(out?.hiddenContactListIds || [])}
                 return mailboxes
             }
-            // staff: ADMIN, or an explicit entity authorization for the record type (not the inherited one of an app root)
+            // staff: a system administrator (Access.js systemAdmin: ADMIN whose every-organization reach this session holds), or
+            // an explicit entity authorization for the record type of the user's own groups (not the inherited one of an app
+            // root), decided as the framework decides it (authz.rs decide, Q16): an always-allow over a deny over an allow, and
+            // only a grant the framework counts for the user (isPermittedOwn: not a group they turned off for agents)
             const staff = {}
             const staffSees = (entityName) => {
                 if (Object.prototype.hasOwnProperty.call(staff, entityName)) return staff[entityName]
                 let sees = false
                 try {
-                    if (ec.user.isInGroup('ADMIN')) {
+                    if (ec.resource.script('component://mr-mantle/service/mantle/Access.js').systemAdmin()) {
                         sees = true
                     } else {
                         const groupIds = Array.from(ec.user.getUserGroupIdSet() || [])
-                        const rows = Array.from(ec.entity.find('moqui.security.ArtifactAuthzCheckView').condition('userGroupId', 'in', groupIds)
+                        const rows = !groupIds.length ? [] : Array.from(ec.entity.find('moqui.security.ArtifactAuthzCheckView').condition('userGroupId', 'in', groupIds)
                                 .condition('artifactTypeEnumId', 'AT_ENTITY').condition('authzActionEnumId', 'in', ['AUTHZA_ALL', 'AUTHZA_VIEW'])
                                 .disableAuthz().list()).filter((row) => {
                             if (row.nameIsPattern !== 'Y') return row.artifactName === entityName
                             try { return new RegExp(`^(?:${row.artifactName})$`).test(entityName) }
                             catch (err) {
-                                ec.logger.error(`Artifact authz ${row.artifactAuthzId}: the pattern ${row.artifactName} is not valid, skipped: ${err}`)
-                                return false
+                                // a deny that cannot be read applies (fails closed), as the framework treats it; another is skipped
+                                ec.logger.error(`Artifact authz ${row.artifactAuthzId}: the pattern ${row.artifactName} is not valid: ${err}`)
+                                return row.authzTypeEnumId === 'AUTHZT_DENY'
                             }
                         })
-                        sees = rows.some((row) => row.authzTypeEnumId === 'AUTHZT_ALLOW' || row.authzTypeEnumId === 'AUTHZT_ALWAYS')
-                                && !rows.some((row) => row.authzTypeEnumId === 'AUTHZT_DENY')
-                                && ec.artifactExecution.isPermitted(entityName, 'AT_ENTITY', 'view')
+                        const type = (authzTypeEnumId) => rows.some((row) => row.authzTypeEnumId === authzTypeEnumId)
+                        sees = (type('AUTHZT_ALWAYS') || (type('AUTHZT_ALLOW') && !type('AUTHZT_DENY')))
+                                && !!ec.artifactExecution.isPermittedOwn(entityName, 'AT_ENTITY', 'AUTHZA_VIEW')
                     }
                 } catch (err) {
                     ec.logger.error(`Record visibility: the entity authorization of user ${ec.user.userId} for ${entityName} was not read, ` +
@@ -4652,21 +4656,27 @@ along with this software (see the LICENSE.md file). If not, see
             const noteEventId = event && event.noteWriterOrganizationPartyId && event.communicationEventTypeId === 'Comment'
                     && !ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').external(event)
                     ? communicationEventId : null
-            // the first screen the signed-in user's groups allow for all actions with no deny, by their rows alone
+            // the first screen the signed-in user's groups allow for all actions, by their rows decided as the framework decides
+            // them (authz.rs decide, Q16: an always-allow over a deny over an allow), and only one the framework counts for the
+            // user (isPermittedOwn: not a group they turned off for agents)
             const heldScreen = () => {
                 const groupIds = Array.from(ec.user.getUserGroupIdSet() || [])
                 if (!groupIds.length) return null
                 const rows = Array.from(ec.entity.find('moqui.security.ArtifactAuthzCheckView').condition('userGroupId', 'in', groupIds)
                         .condition('artifactTypeEnumId', 'AT_XML_SCREEN').condition('authzActionEnumId', 'in', ['AUTHZA_ALL', 'AUTHZA_VIEW'])
                         .disableAuthz().list())
+                // a pattern that does not compile: a deny of it applies (fails closed), another is skipped
                 const names = (row, location) => {
                     if (row.nameIsPattern !== 'Y') return row.artifactName === location
-                    try { return new RegExp(`^(?:${row.artifactName})$`).test(location) } catch (err) { return false }
+                    try { return new RegExp(`^(?:${row.artifactName})$`).test(location) } catch (err) { return row.authzTypeEnumId === 'AUTHZT_DENY' }
                 }
-                // a deny of any of the screens (an app root around an allowed inner screen) leaves none: fails closed
-                if (rows.some((row) => row.authzTypeEnumId === 'AUTHZT_DENY' && screens.some((location) => names(row, location)))) return null
-                return screens.find((location) => rows.some((row) => names(row, location) && row.authzActionEnumId === 'AUTHZA_ALL'
-                        && ['AUTHZT_ALLOW', 'AUTHZT_ALWAYS'].includes(row.authzTypeEnumId))) || null
+                const typed = (location, authzTypeEnumId, all) => rows.some((row) => names(row, location)
+                        && row.authzTypeEnumId === authzTypeEnumId && (!all || row.authzActionEnumId === 'AUTHZA_ALL'))
+                // a deny of any of the screens (an app root around an allowed inner screen) that no always-allow of that screen
+                // overrides leaves none: fails closed
+                if (screens.some((location) => typed(location, 'AUTHZT_DENY') && !typed(location, 'AUTHZT_ALWAYS'))) return null
+                return screens.find((location) => (typed(location, 'AUTHZT_ALWAYS', true) || typed(location, 'AUTHZT_ALLOW', true))
+                        && !!ec.artifactExecution.isPermittedOwn(location, 'AT_XML_SCREEN', 'AUTHZA_VIEW')) || null
             }
             // whether the user opens the record under that screen: any failure, a refusal of the screen included, is no
             const opens = (account) => {
