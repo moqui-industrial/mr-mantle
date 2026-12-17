@@ -1741,32 +1741,16 @@ function chargedDays(employment, segments, unitEnumId) {
     } catch (error) {
         ec.logger.error("Leave of " + partyId + ": the working schedule was not read, a standard week counts: " + error.message)
     }
-    let calendarHolidays = {}
-    if (planned) {
-        const calendarIds = unique(Object.values(planned).flatMap(entry => entry.holidayCategoryIds || []))
-        if (calendarIds.length) calendarHolidays = schedules().holidaysOf(calendarIds, allDays)
-    }
-    const employerHolidays = {}
-    if (allDays.length)
-        for (const row of Array.from(
-            find(WORK_EFFORT)
-                .condition("purposeEnumId", "WepHoliday")
-                .condition("ownerPartyId", organizationPartyId)
-                .condition("allDayStart", "in", allDays)
-                .list()
-        ))
-            employerHolidays[lib.calendarDateText(row.allDayStart)] = row.workEffortName || "Holiday"
+    // the employer's own holidays, then those of each planned day's calendars (Schedules.js holidaysFor)
+    const calendarsByDay = {}
+    if (planned) for (const [day, entry] of Object.entries(planned)) calendarsByDay[day] = entry.holidayCategoryIds || []
+    const holidays = schedules().holidaysFor({organizationPartyId, calendarsByDay, days: allDays})
     const out = []
     for (const segment of segments)
         for (const day of daysFrom(segment.fromDay, segment.thruDay)) {
             const plannedDay = planned ? planned[day] : null
             const hours = plannedDay ? r4(plannedDay.hours) : isoDayOfText(day) <= 5 ? standardDayHours : 0
-            const holiday =
-                employerHolidays[day] ||
-                (plannedDay
-                    ? (plannedDay.holidayCategoryIds || []).map(id => calendarHolidays[id]?.[day]).find(name => name)
-                    : null) ||
-                null
+            const holiday = holidays[day] || null
             const share = segment.dayPartEnumId === "LdpFull" ? 1 : 0.5
             const working = hours > 0 && !holiday
             const charged = !working ? 0 : unitEnumId === "LuHours" ? r4(hours * share) : share

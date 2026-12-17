@@ -6,7 +6,8 @@ const HEADER = "mantle.account.invoice.Invoice"
 const BOOK = "mantle.account.invoice.InvoiceOrganization"
 const ACCESS = "InvoiceOrganizationWrite"
 const SHARED = ["InvoiceInProcess", "InvoiceIncoming", "InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoiceCancelled"]
-const ISSUED = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"]
+// issued and not yet paid (InvoiceBalances openStatuses)
+const ISSUED = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").openStatuses
 const PRIVATE = {
     receivable: ["InvoicePmtRecvd", "InvoiceWriteOff"],
     payable: ["InvoiceReceived", "InvoiceApproved", "InvoicePmtSent", "InvoiceBilledThrough"]

@@ -286,7 +286,7 @@ function operation(p) {
     )
     if (data.sequenceNum == null) data.sequenceNum = 10
     validateOperation(data, g)
-    const operationWorkEffortId = old?.workEffortId || "mop-" + ec.user.randomString(24)
+    const operationWorkEffortId = old?.workEffortId || ec.entity.sequencedIdPrimary(W, 0, 50)
     policy().audit([...opFields, "methodChangeReason"], why)
     call(
         (old ? "update#" : "create#") + W,
@@ -398,7 +398,7 @@ function release(p) {
         r => removed.includes(r.operationWorkEffortId) && (ms(r.thruDate) ?? Infinity) > ms(date)
     ))
         throw new Error("Operation is referenced by released BOM line " + item.productBomItemId)
-    const id = "mrd-" + ec.user.randomString(24),
+    const id = ec.entity.sequencedIdPrimary(D, 0, 50),
         refs = {header: policy().capture(W, g.routing.workEffortId, names), operations: {}},
         stamped = []
     for (const op of operations) {
@@ -538,7 +538,7 @@ function rate(p) {
         ec.resource
             .script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
             .endRow(RATE, {workCenterRateId: previous.workCenterRateId}, iso(date), why)
-    const id = old?.workCenterRateId || "wcr-" + ec.user.randomString(24)
+    const id = old?.workCenterRateId || ec.entity.sequencedIdPrimary(RATE, 0, 50)
     call(
         (old ? "update#" : "create#") + RATE,
         Object.assign(pick(data, ["componentTypeEnumId", "rateAmount", "priceUomId", "thruDate"]), {

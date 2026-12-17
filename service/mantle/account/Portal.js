@@ -11,7 +11,7 @@ const I = lib.invoiceEntity,
     P = "mantle.account.payment.Payment",
     R = "mantle.account.method.PaymentGatewayResponse",
     SUB = "mantle.account.invoice.SupplierBillSubmission"
-const issued = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoicePmtRecvd"]
+const issued = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").issuedStatuses
 const fail = (kind, message) => {
     const error = new Error(message)
     error.moquiErrorKind = kind

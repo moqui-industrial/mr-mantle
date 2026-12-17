@@ -282,7 +282,8 @@ function valuation(p) {
     valuationRows.sort(
         (a, b) => b.difference.abs().compare(a.difference.abs()) || String(a.productName).localeCompare(String(b.productName))
     )
-    const pageSize = Math.min(100, Math.max(1, Number(p.pageSize) || 25)),
+    // a page of 25 by default, of up to ROW_LIMIT for an export (Big-Reviews1 3.3: Marble's CSV and XLSX)
+    const pageSize = Math.min(ROW_LIMIT, Math.max(1, Number(p.pageSize) || 25)),
         maxIndex = Math.max(0, Math.ceil(valuationRows.length / pageSize) - 1),
         pageIndex = Math.min(maxIndex, Math.max(0, Number(p.pageIndex) || 0))
     return {

@@ -870,7 +870,7 @@ kit => {
             operationId: "release-" + ec.user.randomString(24).replace(/[^A-Za-z0-9_-]/g, "x")
         })
         create(S + "PublicDiscussionLink", {
-            publicDiscussionLinkId: forum.id(),
+            publicDiscussionLinkId: forum.seqId(S + "PublicDiscussionLink"),
             siteId: r.repo.siteId,
             sourceType: "release",
             sourceId: release.workEffortId,
@@ -1683,7 +1683,7 @@ kit => {
             if (!current.startsWith("/")) return false
             const next = Array.from(
                 find(M + "SmithyRedirect", {siteId})
-                    .condition(cf().makeCondition("oldPath", "like", current).ignoreCase())
+                    .condition(cf().makeCondition("oldPath", "equals", current).ignoreCase())
                     .limit(20)
                     .list()
             ).find(
@@ -1708,6 +1708,11 @@ kit => {
         const targetPath = ownOld ? normalTarget(siteId, checked) : checked
         if (ownOld && loops(siteId, oldPath, targetPath, existing?.smithyRedirectId || null))
             invalid("targetInvalid[targetPath]: A redirect does not lead back to its own old path")
+        // an old path of the site's own hosts is in one of the two redirect tables at most, so neither shadows the
+        // other (R:B2-11)
+        const sitePages = ec.resource.script("component://mr-mantle/service/mantle/public/SitePages.js")
+        if (ownOld && sitePages.shopRedirectHolds(siteId, oldPath))
+            invalid("nameTaken[oldPath]: The site's Shop redirects that old path")
         const holder = redirectAt(siteId, oldHost, oldPath)
         if (holder && holder.smithyRedirectId !== existing?.smithyRedirectId) {
             if (!replace) invalid("nameTaken[oldPath]: The table has that old path")

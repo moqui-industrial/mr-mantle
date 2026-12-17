@@ -43,7 +43,7 @@ const types = {lead: "SotLead", opportunity: "SotOpportunity"}
 const won = "SalesOppWon"
 const closedStatuses = [won, "SalesOppLost"]
 const orderStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderSent", "OrderCompleted", "OrderHold"]
-const invoiceStatuses = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoicePmtRecvd", "InvoiceWriteOff"]
+const invoiceStatuses = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").postedStatuses
 const dealLimit = 2000
 const dayMs = 24 * 60 * 60 * 1000
 

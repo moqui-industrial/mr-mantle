@@ -8,7 +8,7 @@ const STATEMENT = "mantle.other.tax.TaxStatement"
 const salesTaxForm = "LocalSalesTaxReturn"
 const vendorForm = "UsaIrs1099Misc"
 // A sales invoice's tax counts once it is issued: not a draft, not cancelled.
-const issuedStatuses = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoicePmtRecvd", "InvoiceWriteOff"]
+const issuedStatuses = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").postedStatuses
 // Card and third-party network payments are reported by the network (1099-K), not on the payer's 1099-MISC.
 const networkInstruments = ["PiCreditCard", "PiDebitCard", "PiPayPalAccount", "PiAmazonPay", "PiGiftCard", "PiBitcoinWallet"]
 const lockParty = partyId => find("mantle.party.Party", {partyId}).forNoKeyUpdate(true).one()

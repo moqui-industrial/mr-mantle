@@ -13,7 +13,12 @@ const millis = (value) => (value == null ? 0 : ec.user.timestampMillis(value))
 const dayKey = () => new Date(millis(now())).toISOString().slice(0, 10)
 /* A time stamp for an entity condition from epoch milliseconds. */
 const stamp = (ms) => new Date(ms)
+/* Ids (Practices-App-Dev): id() is random, for a record the public sees by its id (a post, an attachment, a poll, a
+   paging cursor, a draft a client may name) or whose id works as a secret (an invitation, an export); seqId(entity) is
+   the entity's next sequenced id, for every internal record, which no one reaches by its id without a scope check. The
+   list of each record's kind is Big-Reviews1 5.4. */
 const id = () => ec.user.randomString(32)
+const seqId = (entity) => ec.entity.sequencedIdPrimary(entity, 0, 50)
 const hash = (text) => ec.user.singleUseCodeHash(String(text))
 const me = () =>
     ec.user.userAccount?.partyId ||
@@ -815,7 +820,7 @@ function review(
         })
     if (!r)
         r = create(F + 'ForumReviewItem', {
-            forumReviewItemId: id(),
+            forumReviewItemId: seqId(F + 'ForumReviewItem'),
             siteId,
             contactListId,
             targetTypeCode: targetType,
@@ -839,7 +844,7 @@ function audit(
     after,
 ) {
     create(F + 'ForumModerationAction', {
-        forumModerationActionId: id(),
+        forumModerationActionId: seqId(F + 'ForumModerationAction'),
         siteId,
         contactListId,
         staffPartyId: requireUser(),
@@ -863,7 +868,7 @@ function systemAudit(
     staffPartyId,
 ) {
     create(F + 'ForumModerationAction', {
-        forumModerationActionId: id(),
+        forumModerationActionId: seqId(F + 'ForumModerationAction'),
         siteId,
         contactListId,
         staffPartyId: staffPartyId || null,
@@ -1384,7 +1389,7 @@ function queueClassification(siteId, postId) {
     )
         return
     create(F + 'ForumOutbox', {
-        forumOutboxId: id(),
+        forumOutboxId: seqId(F + 'ForumOutbox'),
         siteId,
         communicationEventId: postId,
         eventTypeCode: 'classify',
@@ -2257,6 +2262,7 @@ function privateTopic(t) {
     dayKey,
     stamp,
     id,
+    seqId,
     hash,
     me,
     find,

@@ -22,7 +22,8 @@ const {find, denied} = policy
 const access = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
 const LIMIT = 2000
 const PLACED = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderSent", "OrderCompleted", "OrderHold"]
-const ISSUED = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoicePmtRecvd", "InvoiceWriteOff"]
+// a written-off invoice was a sale (InvoiceBalances postedStatuses)
+const ISSUED = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").postedStatuses
 const GROUPINGS = ["product", "customer", "customerClass"]
 const NOT_RETURNED = ["ReturnCreated", "ReturnCancelled"]
 // The sales line types: ItemSales and the types under it.

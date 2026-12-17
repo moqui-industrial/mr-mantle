@@ -16,7 +16,8 @@
 kit => {
     const {core, methods, flag, text, writer} = kit
     const {M, forum, RANK} = core
-    const {S, F, E, now, me, find, one, rows, create, update, fail, missing, invalid, receipt, review, audit, id} = forum
+    const {S, F, E, now, me, find, one, rows, create, update, fail, missing, invalid, receipt, review, audit, seqId} =
+        forum
     const LIST = "mantle.marketing.contact.ContactList"
     const forumOps = () => ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js")
     const given = value => value !== undefined && value !== null && value !== ""
@@ -378,7 +379,7 @@ kit => {
             })
             // the topic stays, and shows its issue to who may read the issue (getTopicLinks); the issue shows its topic
             create(S + "PublicDiscussionLink", {
-                publicDiscussionLinkId: id(),
+                publicDiscussionLinkId: seqId(S + "PublicDiscussionLink"),
                 siteId: p.siteId,
                 sourceType: "issue",
                 sourceId: filed.workEffortId,
@@ -436,7 +437,7 @@ kit => {
             enabled: enable ? "Y" : "N",
             revision: before + 1
         }
-        const routeId = route?.forumMailRouteId || id()
+        const routeId = route?.forumMailRouteId || seqId(F + "ForumMailRoute")
         if (route) update(one(F + "ForumMailRoute", {forumMailRouteId: routeId}, true), fields)
         else create(F + "ForumMailRoute", {forumMailRouteId: routeId, siteId: p.siteId, createdDate: now(), ...fields})
         audit(p.siteId, contactListId, "route", routeId, "store", address + (enable ? "" : " (off)"), before, before + 1)

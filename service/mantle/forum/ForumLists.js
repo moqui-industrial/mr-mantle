@@ -26,6 +26,7 @@
         millis,
         stamp,
         id,
+        seqId,
         hash,
         me,
         find,
@@ -517,7 +518,7 @@
             const run = one(F + "ForumJobRun", {forumJobRunId: imp.importRunId})
             if (run?.statusId === "FjrPending") fail("Conflict", "This archive is being imported")
         }
-        const importId = imp?.forumImportRunId || id()
+        const importId = imp?.forumImportRunId || seqId(F + "ForumImportRun")
         const runId = operations.startRun(p.siteId, "op-mbox", {
             importId,
             location,
@@ -1156,9 +1157,9 @@
         if (today >= HELD_PER_ROUTE_DAY) return null
         const issue = route.targetTypeCode === "issue"
         const contactListId = (issue ? core.scopeAnswer("heldScope", route) : null) || route.contactListId || null
-        const heldId = id()
+        const heldId = seqId(HELD)
         const token = id() + id()
-        const reviewId = id()
+        const reviewId = seqId(F + "ForumReviewItem")
         create(F + "ForumReviewItem", {
             forumReviewItemId: reviewId,
             siteId,

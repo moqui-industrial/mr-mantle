@@ -347,7 +347,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="productId"/>
             <parameter name="asOfDate" type="Date"/>
             <parameter name="pageIndex" type="Integer"/>
-            <parameter name="pageSize" type="Integer"/>
+            <parameter name="pageSize" type="Integer"><description>Products a page: 25 by default, at most 1,000 (an
+                export)</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="organizationPartyId"/>

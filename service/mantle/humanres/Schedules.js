@@ -17,7 +17,8 @@
 //   owner, as the US calendars in 20-install/GeographyNorthAmerica.xml; none is assigned to anyone by default, F31); a holiday is an all-day WepHoliday
 //   WorkEffort on its day (allDayStart) in the calendar (WorkEffortCategoryAppl), with no owner, so the employer-owned holiday
 //   convention (a WepHoliday owned by the organization, which Projects' capacity and BusinessTime read for everyone of it) does
-//   not read it: a calendar's holidays take the days of the schedules that name it.
+//   not read it: a calendar's holidays take the days of the schedules that name it, and those of the support and production
+//   calendars that name it (Calendar.holidayCategoryId; Big-Reviews1 3.8). Every reader asks holidaysFor.
 //
 // Planned hours (scheduledDays): each day of a person followed by a schedule is planned by the schedule in effect at noon of that
 // day in the schedule's zone (the days by the schedule's zone); each line in effect then gives an interval from its local start to
@@ -790,20 +791,64 @@ function checkDayFree(holidayCategoryId, day, exceptId) {
     ).find(row => row.workEffortId !== exceptId)
     if (taken) denied("DAY_TAKEN", (taken.workEffortName || "A holiday") + " is on that day already")
 }
+// A find of the holidays from the first of days to the last (yyyy-MM-dd): a range, not a value for each day, as business time
+// asks for years of days at once.
+function inDays(query, days) {
+    const sorted = days.slice().sort()
+    return query
+        .condition("allDayStart", "greater-equals", sorted[0])
+        .condition("allDayStart", "less-equals", sorted[sorted.length - 1])
+}
 // The holidays of calendars on days: {holidayCategoryId: {day: name}}.
 function holidaysOf(holidayCategoryIds, days) {
     const ids = unique((holidayCategoryIds || []).filter(Boolean))
     const out = {}
     if (!ids.length || !days.length) return out
+    const wanted = new Set(days)
     for (const row of Array.from(
-        find("mantle.work.effort.WorkEffortAndCategoryAppl")
-            .condition("purposeEnumId", "WepHoliday")
-            .condition("workEffortCategoryId", "in", ids)
-            .condition("allDayStart", "in", days)
-            .list()
+        inDays(
+            find("mantle.work.effort.WorkEffortAndCategoryAppl")
+                .condition("purposeEnumId", "WepHoliday")
+                .condition("workEffortCategoryId", "in", ids),
+            days
+        ).list()
     )) {
+        const day = lib.calendarDateText(row.allDayStart)
+        if (!wanted.has(day)) continue
         if (!out[row.workEffortCategoryId]) out[row.workEffortCategoryId] = {}
-        out[row.workEffortCategoryId][lib.calendarDateText(row.allDayStart)] = row.workEffortName || "Holiday"
+        out[row.workEffortCategoryId][day] = row.workEffortName || "Holiday"
+    }
+    return out
+}
+// Is this a working day (Big-Reviews1 3.8): the holiday on each of days, {day: name}, for every reader of one (leave, shifts,
+// capacity, timesheets, and business time on a support or production calendar, BusinessTime.js). The employer's own first (an
+// all-day WepHoliday that organizationPartyId owns), then the calendars' in their order: holidayCategoryIds on every day, and
+// calendarsByDay ({day: [holidayCategoryId]}) on its own day, as a person's schedule or assignment in effect may change within
+// the days. A day that is no holiday is left out.
+function holidaysFor({organizationPartyId = null, holidayCategoryIds = [], calendarsByDay = null, days = []} = {}) {
+    const out = {}
+    const dayList = unique(Array.from(days || []).filter(Boolean))
+    if (!dayList.length) return out
+    const everyDay = unique(Array.from(holidayCategoryIds || []).filter(Boolean))
+    const byDay = calendarsByDay || {}
+    const calendars = holidaysOf(everyDay.concat(Object.values(byDay).flatMap(ids => Array.from(ids || []))), dayList)
+    const own = {}
+    if (organizationPartyId)
+        for (const row of Array.from(
+            inDays(
+                find(WORK_EFFORT).condition("purposeEnumId", "WepHoliday").condition("ownerPartyId", organizationPartyId),
+                dayList
+            ).list()
+        ))
+            own[lib.calendarDateText(row.allDayStart)] = row.workEffortName || ec.l10n.localize("Holiday")
+    for (const day of dayList) {
+        const name =
+            own[day] ||
+            everyDay
+                .concat(Array.from(byDay[day] || []))
+                .map(id => calendars[id]?.[day])
+                .find(Boolean)
+        if (name) out[day] = name
     }
     return out
 }
@@ -1006,6 +1051,8 @@ function run(op, p) {
     // for mantle.work.ResourceServices.get#PartyCapacity
     scheduledDays,
     holidaysOf,
+    // for every reader of a working day: leave, shifts, capacity, timesheets and business time (BusinessTime.js)
+    holidaysFor,
     // P14: for the shift roster (Shifts.js): the schedule's working intervals and a schedule's revision
     plannedIntervals,
     validZone

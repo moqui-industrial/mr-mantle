@@ -10,7 +10,7 @@
     <!-- A short pick (mantle.shipment.WarehouseTaskServices.record#ShortPick), to the facility owner's users holding
         SHIPMENT_LOAD_EDIT (the pick supervisors). No link template: the shipment's screen belongs to the app. -->
     <moqui.security.user.NotificationTopic topic="WarehouseShortPick" description="Short pick" typeString="warning"
-            showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y"
+            showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="Short pick on ${shipmentId}: ${quantityShort} of ${productId} at ${locationSeqId || 'no location'}"/>
 
     <!-- Shipping setup (impl-warehouse P13; design-warehouse §12 Carriers): the permission to edit carrier methods and which

@@ -32,11 +32,12 @@
 
     <moqui.security.user.NotificationTopic topic="ProductionSubstitution" inboxEnumId="NinNotifications"
             description="Substitute component to approve" typeString="warning" showAlert="Y" persistOnSend="Y"
-            receiveNotifications="Y" isPrivate="Y"
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="Approve ${substituteName} for ${productName} on work order ${workEffortId}"/>
     <moqui.security.user.NotificationTopic topic="ProductionAmendment" inboxEnumId="NinNotifications"
             description="Work order amendment to review" typeString="warning" showAlert="Y" persistOnSend="Y"
-            receiveNotifications="Y" isPrivate="Y" titleTemplate="Review an amendment of work order ${workEffortId}: ${workEffortName}"/>
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="Review an amendment of work order ${workEffortId}: ${workEffortName}"/>
 
     <!-- Production cost evidence (design-manufacturing §12 M8 and ProductionCosts, crosscut CX-COST; impl-manufacturing P6): the
         kinds of a ProductionCostEvent and its cost components, valuation and ledger states, the destinations of a
@@ -102,7 +103,8 @@
         (impl-manufacturing F40). An app adds its linkTemplate. -->
     <moqui.security.user.NotificationTopic topic="ProductionCostReview" inboxEnumId="NinNotifications"
             description="Production cost review" typeString="info" showAlert="Y" persistOnSend="Y" receiveNotifications="Y"
-            isPrivate="Y" titleTemplate="Work order ${workEffortLabel} is ready for its cost close"/>
+            isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="Work order ${workEffortLabel} is ready for its cost close"/>
 
     <!-- Accounting's production cost close (design-accounting ProductionCostClose and CostingPolicies; impl-manufacturing P15;
         extends the production cost enumeration types above):
@@ -228,7 +230,7 @@
         gate, the run's completion for a final one). To the run organization's supervisors; no link template here: the work
         order's screen belongs to the app. -->
     <moqui.security.user.NotificationTopic topic="ProductionQualityBlock" description="Production quality block"
-            typeString="warning" showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y"
+            typeString="warning" showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="Work order ${workEffortId}: inspection ${qualityInspectionId} ${decision}"/>
 
     <!-- Production quantities, by-products and loss (design-manufacturing Quantities, ScrapLoss, §12.2; impl-manufacturing P7): the
@@ -284,11 +286,11 @@
 
     <moqui.security.user.NotificationTopic topic="ProductionLossApproval" inboxEnumId="NinNotifications"
             description="Production loss to approve" typeString="warning" showAlert="Y" persistOnSend="Y"
-            receiveNotifications="Y" isPrivate="Y"
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="Approve a loss of ${quantity} ${productName} on work order ${workEffortId}"/>
     <moqui.security.user.NotificationTopic topic="ProductionOverproduction" inboxEnumId="NinNotifications"
             description="Overproduction to approve" typeString="warning" showAlert="Y" persistOnSend="Y"
-            receiveNotifications="Y" isPrivate="Y"
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="Approve ${quantity} more ${productName} on work order ${workEffortId}"/>
 
     <!-- The production schedule (design-manufacturing ProductionSchedule, §11; impl-manufacturing P12, F40): the states and kinds
