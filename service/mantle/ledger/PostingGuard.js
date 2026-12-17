@@ -519,9 +519,9 @@ function check(p) {
         // posting and reverting services of a source document. A source document's own posting is its service's.
         const manual = !!out.tx.reverseOfAcctgTransId || !sourceFields.some(field => out.tx[field])
         if (manual && !p.reviewed && !lib.lib.access.has("ACCOUNTING_GL_POST"))
-            throw new Error("REVIEW_REQUIRED: Use a reviewed posting operation")
+            lib.denied("REVIEW_REQUIRED", "Use a reviewed posting operation")
         if (closingTypes.includes(out.tx.acctgTransTypeEnumId) && !lib.lib.access.has("FISCAL_CLOSE"))
-            throw new Error("PERMISSION_DENIED: Closing entries need period close authority (FISCAL_CLOSE)")
+            lib.denied("PERMISSION_DENIED", "Closing entries need period close authority (FISCAL_CLOSE)")
         if (out.captureAccountingDate)
             lib.call("update#" + T, {acctgTransId: p.acctgTransId, accountingDate: out.captureAccountingDate})
     }

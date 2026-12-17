@@ -41,6 +41,23 @@ feature("a category is made and changed by a catalog editor of its organization 
         })
         settle().call(S, {kind: "category", productCategoryId, categoryName: "Spec hand tools", lastUpdatedStamp: stamp()})
         const sharedRefused = settle().rejected(S, {kind: "category", categoryName: "Spec shared", ownerPartyId: "_NA_"})
+        // the refusal's class: a refusal (EntityLib denied), a 4xx a client does not retry, not the 500 of a fault (Big-Reviews1 2.5)
+        ec.message.pushErrors()
+        let sharedClass
+        try {
+            ec.service
+                .sync()
+                .name(S)
+                .parameters({kind: "category", categoryName: "Spec shared", ownerPartyId: "_NA_"})
+                .requireNewTransaction(true)
+                .call()
+            sharedClass = ec.message.errorClass()
+        } catch (error) {
+            sharedClass = ec.message.errorClass(error)
+        } finally {
+            ec.message.clearErrors()
+            ec.message.popErrors()
+        }
         login(otherEditor)
         const otherOrg = settle().rejected(S, {
             kind: "category",
@@ -56,15 +73,17 @@ feature("a category is made and changed by a catalog editor of its organization 
         return {
             stale,
             sharedRefused,
+            sharedClass,
             otherOrg,
             viewerRefused,
             category: one("mantle.product.category.ProductCategory", {productCategoryId}),
             shared: one("mantle.product.category.ProductCategory", {productCategoryId: sharedMade.productCategoryId})
         }
     },
-    then({stale, sharedRefused, otherOrg, viewerRefused, category, shared}) {
+    then({stale, sharedRefused, sharedClass, otherOrg, viewerRefused, category, shared}) {
         stale.includes("STALE_REVISION")
         sharedRefused.includes("PRODUCT_CATALOG_ADMIN")
+        sharedClass == "refusal"
         otherOrg.includes("CATALOG_RECORD_UNAVAILABLE")
         viewerRefused.includes("edit authority")
         category.categoryName == "Spec hand tools" && category.ownerPartyId == f.org
