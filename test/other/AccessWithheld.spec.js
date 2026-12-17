@@ -1,18 +1,19 @@
 // What an administrator turned off for agents is not held in an agent's run (docs/ai/Assist.md, "Settings"; Big-Reviews1 1.5):
 // Mantle's permission rule (service/mantle/Access.js has) asks ec.user.isPermissionWithheld before it passes ADMIN, so an
 // administrator's agent is refused what they withheld, while it still holds what they did not, and a holder outside ADMIN is
-// refused alike. The narrowing itself is the framework's (crates/moqui-core/src/user/withhold.rs, its tests); here the
-// session is narrowed as the host narrows it (isPermissionWithheld true and hasPermission false for the withheld permission).
-// A sign-in by a narrow credential (an app password, an access token: its credential floor withholds every sealed permission,
-// crates/moqui-core/src/user/withhold.rs credential_floor) is narrowed alike: an administrator's every-organization reach,
-// each sealed, is not held, so neither Mantle's scopes (Sales, Marketing, Maintenance) nor systemAdmin() pass on the ADMIN
-// group then (Big-Reviews1 1.5).
+// refused alike. The agent's narrowing itself is the framework's (crates/moqui-core/src/user/withhold.rs, its tests); here the
+// session is narrowed as the host narrows an agent's run (isPermissionWithheld true and hasPermission false for the withheld
+// permission). A sign-in by a narrow credential is real here: an access token, signed in by ec.user.loginUserKey with its
+// scope, whose credential floor withholds every sealed permission (withhold.rs credential_floor), so an administrator's
+// every-organization reach, each sealed, is not held, and neither Mantle's scopes (Sales, Marketing, Maintenance) nor
+// systemAdmin() pass on the ADMIN group then (Big-Reviews1 1.5).
 // Run: ./moq test mr-mantle --spec AccessWithheld
 const access = () => ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const workflow = () => ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflow.js")
 const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
 const WITHHELD = "ACCOUNTING_GL_POST"
-// Mantle's sealed every-organization reach (MoquiConf.xml authz), which a narrow credential's floor withholds
+// Mantle's sealed every-organization reach (MoquiConf.xml authz), which a narrow credential's floor withholds; Access.js
+// reach() reads it from the effective sealed list
 const REACH = [
     "ACCOUNTING_ALL_ORGANIZATIONS",
     "COMMERCE_ALL_ORGANIZATIONS",
@@ -83,28 +84,56 @@ feature("an administrator's withheld permission is refused, the others still hel
     }
 })
 
-feature("under a narrow credential's floor an administrator's every-organization scopes and systemAdmin() are refused", {
-    when() {
-        login("john.doe")
-        const scopes = () => ({
-            system: access().systemAdmin(),
-            sales: ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js").scope().allOrganizations,
-            marketing: ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js").scope().allOrganizations,
-            maintenance: ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js").scope().allOrganizations,
-            projects: access().has("PROJECT_ALL_ORGANIZATIONS")
-        })
-        const before = scopes()
-        narrow(REACH)
-        const floored = scopes()
-        widen()
-        return {before, floored}
-    },
-    then({before, floored}) {
-        before.system && before.sales && before.marketing && before.maintenance && before.projects
-        floored.system === false
-        floored.sales === false
-        floored.marketing === false
-        floored.maintenance === false
-        floored.projects === false
+feature(
+    "signed in by an access token (a narrow credential: its floor withholds every sealed permission) an administrator's every-organization scopes and systemAdmin() are refused",
+    {
+        when() {
+            ec.user.loginUser("john.doe", "moqui")
+            const scopes = () => ({
+                system: access().systemAdmin(),
+                sales: ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js").scope().allOrganizations,
+                marketing: ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js").scope()
+                    .allOrganizations,
+                maintenance: ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js").scope()
+                    .allOrganizations,
+                projects: access().has("PROJECT_ALL_ORGANIZATIONS"),
+                view: access().has("SALES_VIEW")
+            })
+            const before = scopes()
+            const reach = Array.from(access().reach())
+            const token = ec.service
+                .sync()
+                .name("org.moqui.impl.UserServices.create#UserAccessToken")
+                .parameters({description: "Spec access token"})
+                .disableAuthz()
+                .call().accessToken
+            ec.user.logoutUser()
+            const signedIn = ec.user.loginUserKey(token, "git")
+            let floored = null
+            try {
+                floored = Object.assign(scopes(), {
+                    userId: ec.user.userId,
+                    withheld: ec.user.isPermissionWithheld("SALES_ALL_ORGANIZATIONS")
+                })
+            } finally {
+                ec.message.clearErrors()
+                login("john.doe")
+            }
+            return {before, reach, signedIn, floored}
+        },
+        then({before, reach, signedIn, floored}) {
+            before.system && before.sales && before.marketing && before.maintenance && before.projects
+            REACH.every(permission => reach.includes(permission))
+            signedIn
+            floored.userId == "EX_JOHN_DOE"
+            floored.withheld === true
+            floored.system === false
+            floored.sales === false
+            floored.marketing === false
+            floored.maintenance === false
+            floored.projects === false
+            // what is not sealed an administrator still holds
+            floored.view === true
+        }
     }
-})
+)
