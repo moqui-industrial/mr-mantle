@@ -740,6 +740,56 @@ feature("fully applied invoices with a retained sent status stay outside unpaid 
         overdue.recordsCount == 0
     }
 })
+// Big-Reviews1 1.12: overdue from the day after the due day in the organization's zone, and by an instalment past due
+feature("an invoice due today is not yet overdue; one with an instalment past due is, though its due date is later", {
+    when() {
+        login(f.users.ar)
+        const invoice = helper().draft(f, "14")
+        const invoiceId = invoice.invoiceId
+        native("change#InvoiceState", {invoiceId, action: "finalize", lastUpdatedStamp: invoice.lastUpdatedStamp})
+        const policy = helper().lib.policy
+        const today = policy.todayOf(f.org)
+        const shift = days => {
+            const [year, month, date] = today.split("-").map(Number)
+            const value = new Date(Date.UTC(year, month - 1, date + days))
+            return [value.getUTCFullYear(), value.getUTCMonth() + 1, value.getUTCDate()]
+                .map(n => String(n).padStart(2, "0"))
+                .join("-")
+        }
+        const overdue = () => native("find#Receivables", {organizationPartyId: f.org, invoiceId, queue: "overdue"}).recordsCount
+        const due = (day, portions) => {
+            login("john.doe")
+            helper().call("update#mantle.account.invoice.Invoice", {invoiceId, dueDate: policy.dayStartOf(day, f.org)})
+            for (const row of helper().lib.rows("mantle.account.invoice.InvoiceDueSchedule", {invoiceId}))
+                helper().call("delete#mantle.account.invoice.InvoiceDueSchedule", {
+                    invoiceId,
+                    dueScheduleSeqId: row.dueScheduleSeqId
+                })
+            portions.forEach(([dueDate, amount], index) =>
+                helper().call("create#mantle.account.invoice.InvoiceDueSchedule", {
+                    invoiceId,
+                    dueScheduleSeqId: "0" + (index + 1),
+                    dueDate,
+                    amount
+                })
+            )
+            login(f.users.ar)
+            return overdue()
+        }
+        // due at the start of the organization's today; then due in twenty days, its first half due yesterday
+        return {
+            today: due(today, [[today, 14]]),
+            instalment: due(shift(20), [
+                [shift(-1), 7],
+                [shift(20), 7]
+            ])
+        }
+    },
+    then({today, instalment}) {
+        today == 0
+        instalment == 1
+    }
+})
 feature("missing posting mappings roll back finalization instead of leaving an issued error-journal invoice", {
     when() {
         login(f.users.ar)

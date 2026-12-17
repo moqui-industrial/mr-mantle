@@ -633,3 +633,58 @@ feature("an approver who repriced an imported bill is refused its approval, nami
         approved.statusId == "InvoiceApproved" && approved.isSelfApproved == "N"
     }
 })
+
+// Big-Reviews1 1.12: overdue from the day after the due day in the organization's zone, and by an instalment past due, for
+// its portion
+feature("an approved bill due today is not yet overdue; one with an instalment past due is, for that instalment", {
+    when() {
+        const policy = helper().lib.policy
+        const today = policy.todayOf(org)
+        const shift = days => {
+            const [year, month, date] = today.split("-").map(Number)
+            const value = new Date(Date.UTC(year, month - 1, date + days))
+            return [value.getUTCFullYear(), value.getUTCMonth() + 1, value.getUTCDate()]
+                .map(n => String(n).padStart(2, "0"))
+                .join("-")
+        }
+        const payables = ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js")
+        const due = (day, portions) => {
+            login("john.doe")
+            svc("update#mantle.account.invoice.Invoice", {invoiceId: billId, dueDate: policy.dayStartOf(day, org)})
+            for (const row of rows("mantle.account.invoice.InvoiceDueSchedule", {invoiceId: billId}))
+                svc("delete#mantle.account.invoice.InvoiceDueSchedule", {
+                    invoiceId: billId,
+                    dueScheduleSeqId: row.dueScheduleSeqId
+                })
+            portions.forEach(([dueDate, amount], index) =>
+                svc("create#mantle.account.invoice.InvoiceDueSchedule", {
+                    invoiceId: billId,
+                    dueScheduleSeqId: "0" + (index + 1),
+                    dueDate,
+                    amount
+                })
+            )
+            login(users.ap)
+            return {
+                count: native("find#Payables", {organizationPartyId: org, invoiceId: billId, queue: "overdue"}).recordsCount,
+                overdue: payables
+                    .execute("supplierSummary", {organizationPartyId: org, supplierPartyId: supplier})
+                    .summaryRows.find(row => row.currencyUomId == "USD").overdue
+            }
+        }
+        // due at the start of the organization's today; then due in twenty days, its first 40 due yesterday
+        return {
+            today: due(today, [[today, 100]]),
+            instalment: due(shift(20), [
+                [shift(-1), 40],
+                [shift(20), 60]
+            ])
+        }
+    },
+    then({today, instalment}) {
+        today.count == 0
+        today.overdue.eq(0)
+        instalment.count == 1
+        instalment.overdue.eq(40)
+    }
+})

@@ -79,12 +79,21 @@ function payableQuery(p) {
     } else if (["approved", "due", "overdue"].includes(queue)) {
         add("statusId", "equals", "InvoiceApproved")
         add("unpaidTotal", "greater", 0)
-        if (queue === "due") add("dueDate", "less", new Date(now + 7 * dayMs))
-        if (queue === "overdue") add("dueDate", "less", new Date(now))
     }
     // People P27 (AC-23): a payroll-origin bill (a pay run's net pay or payee invoice) is a reader of payroll's
     const origin = ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js").invoiceCondition()
     if (origin) conditions.push(origin)
+    // overdue from the day after the due day, or by an earlier instalment (Aging.overdueCondition); due within a week, or
+    // overdue
+    if (queue === "overdue" || queue === "due") {
+        const open = all(conditions.slice())
+        const overdue = ec.resource
+            .script("component://mr-mantle/service/mantle/ledger/Aging.js")
+            .overdueCondition(() => find("mantle.account.invoice.InvoiceFinance").condition(open), organizationPartyId)
+        conditions.push(
+            queue === "due" ? any([cf.makeCondition("dueDate", "less", new Date(now + 7 * dayMs)), overdue]) : overdue
+        )
+    }
     const condition = all(conditions)
     return {find: () => find("mantle.account.invoice.InvoiceFinance").condition(condition), organizationPartyId}
 }
@@ -483,7 +492,8 @@ function holds(p) {
 }
 
 // A supplier's bills and payments with an organization, by currency: the open payable (approved and unpaid), the part
-// of it on hold, and what is overdue. Bills beyond the first 500 make the summary incomplete.
+// of it on hold, and what is overdue (the portions of approved bills past due, Aging.overdueNow). Bills beyond the first
+// 500 make the summary incomplete.
 function supplierSummary(p) {
     // People P27 review (AC-23): a payroll-origin bill (a person's net pay) for a reader of payroll alone
     const origin = ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js").invoiceCondition()
@@ -493,7 +503,9 @@ function supplierSummary(p) {
         billFind.condition("statusId", "not-in", ["InvoiceCancelled"]).condition("unpaidTotal", "greater", 0).limit(501).list()
     )
     const holds = lib.openHolds(bills.map(row => row.invoiceId))
-    const now = Number(ec.user.nowTimestamp)
+    const overdue = ec.resource
+        .script("component://mr-mantle/service/mantle/ledger/Aging.js")
+        .overdueNow(bills.slice(0, 500).filter(bill => bill.statusId === "InvoiceApproved"))
     const byCurrency = {}
     for (const bill of bills.slice(0, 500)) {
         const row =
@@ -509,8 +521,7 @@ function supplierSummary(p) {
         if (["InvoiceIncoming", "InvoiceReceived"].includes(bill.statusId)) row.inReview = row.inReview.add(unpaid)
         else row.openPayable = row.openPayable.add(unpaid)
         if (holds[bill.invoiceId]) row.heldTotal = row.heldTotal.add(unpaid)
-        if (bill.statusId === "InvoiceApproved" && bill.dueDate && Number(bill.dueDate) < now)
-            row.overdue = row.overdue.add(unpaid)
+        if (overdue[bill.invoiceId]) row.overdue = row.overdue.add(overdue[bill.invoiceId].amount)
     }
     return {summaryRows: Object.values(byCurrency), incomplete: bills.length > 500}
 }

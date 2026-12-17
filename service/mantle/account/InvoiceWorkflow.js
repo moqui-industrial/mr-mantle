@@ -807,7 +807,13 @@ function receivableQuery(p) {
     else if (["unpaid", "overdue"].includes(queue)) {
         query = query.condition("statusId", "in", ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"])
         query = query.condition("unpaidTotal", "greater", 0)
-        if (queue === "overdue") query = query.condition("dueDate", "less", ec.user.nowTimestamp)
+        // overdue from the day after the due day, or by an earlier instalment (Aging.overdueCondition)
+        if (queue === "overdue")
+            query = query.condition(
+                ec.resource
+                    .script("component://mr-mantle/service/mantle/ledger/Aging.js")
+                    .overdueCondition(() => receivableQuery(Object.assign({}, p, {queue: "unpaid"})).query, organizationPartyId)
+            )
     } else if (queue !== "all") denied("QUEUE_INVALID", "Unknown receivables queue")
     return {query, organizationPartyId}
 }
