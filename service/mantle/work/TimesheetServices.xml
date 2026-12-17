@@ -258,8 +258,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="expectedTotal" type="BigDecimal"/>
         </out-parameters>
         <actions><script><![CDATA[
-            const dayOf = (value) => { if (value == null || value === '') return ''; const text = String(value); return /^-?\d+$/.test(text) ? new Date(Number(text)).toISOString().slice(0, 10) : text.slice(0, 10) }
-const days = Array.from(dayList || []).map(String)
+            const days = Array.from(dayList || []).map(String)
             if (partyId && days.length) {
                 ec.message.pushErrors()
                 try {
@@ -287,12 +286,12 @@ const days = Array.from(dayList || []).map(String)
                     ec.logger.error(`Week days: the capacity of ${partyId} was not read, the policy's days apply: ${err && err.message ? err.message : err}`)
                 } finally { ec.message.clearErrors(); ec.message.popErrors() }
             }
-            const holidays = {}
+            // the policy organization's holidays (Schedules.js holidaysFor, as every reader of a working day)
+            let holidays = {}
             if (organizationPartyId && days.length) {
                 try {
-                    for (const row of ec.entity.find('mantle.work.effort.WorkEffort').condition('purposeEnumId', 'WepHoliday')
-                            .condition('ownerPartyId', organizationPartyId).condition('allDayStart', 'in', days).disableAuthz().list())
-                        holidays[dayOf(row.allDayStart)] = row.workEffortName || ec.l10n.localize('Holiday')
+                    holidays = ec.resource.script('component://mr-mantle/service/mantle/humanres/Schedules.js')
+                            .holidaysFor({organizationPartyId: organizationPartyId, days: days})
                 } catch (err) { ec.logger.error(`Week days: the holidays of ${organizationPartyId} were not read, none marked: ${err}`) }
             }
             const workDays = Array.from(policy.workDays || [1, 2, 3, 4, 5]).map(Number)

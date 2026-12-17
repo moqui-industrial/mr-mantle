@@ -4,6 +4,15 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## A calendar names the People holidays it follows (Big-Reviews1 3.8, December 2026)
+
+`mantle.work.calendar.Calendar` has a new field, `holidayCategoryId`: the People holiday calendar (a `WcatHoliday`
+`WorkEffortCategory`) whose holidays business time on the calendar stops on, beside the organization's own. The table
+check adds the column on start, empty in every row, and an empty one runs as before: a support team's case clocks and a
+work center's production calendar stop on the organization's holidays only. Nothing is to do. To have a calendar follow
+People's holidays, name its holiday calendar in Customer Service's Agent teams (a team's working hours) or Manufacturing's
+Work calendars settings, or through `mantle.work.CalendarServices.store#CalendarHolidays`.
+
 ## Lines round to their currency's digits (Big-Reviews1 3.6, December 2026)
 
 An order's and an invoice's lines, an invoice's GL item entries, the order lines an invoice bills, return amounts and

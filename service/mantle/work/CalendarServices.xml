@@ -1419,10 +1419,38 @@ along with this software (see the LICENSE.md file). If not, see
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
         ]]></script></actions>
     </service>
+    <service verb="store" noun="CalendarHolidays">
+        <description>The People holiday calendar a schedule calendar follows (Big-Reviews1 3.8, Q12): its holidays stop business
+            time on it (get#BusinessTimeDue and Elapsed, a support team's case clocks, a work center's production calendar)
+            beside its organization's own; empty follows none, as before. The calendar is calendarId, else partyId's schedule
+            calendar. Who may is as for its working hours (store#WorkingHours: an editor of the calendar, the party's manager,
+            or WORKING_HOURS_EDIT for a party of the user's organizations; PERMISSION_DENIED); refuses a holiday calendar that
+            is not shared or of the calendar's organization (CALENDAR_UNAVAILABLE) and a missing calendar
+            (RECORD_UNAVAILABLE).</description>
+        <in-parameters>
+            <parameter name="calendarId"/>
+            <parameter name="partyId"/>
+            <parameter name="holidayCategoryId"><description>A WorkEffortCategory of type WcatHoliday; empty for none</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="calendarId"/>
+            <parameter name="holidayCategoryId"/>
+        </out-parameters>
+        <actions><script><![CDATA[
+            const time = ec.resource.script('component://mr-mantle/service/mantle/work/BusinessTime.js')
+            const wasDisabled = ec.artifactExecution.disableAuthz()
+            try {
+                const out = time.storeCalendarHolidays(context)
+                calendarId = out.calendarId
+                holidayCategoryId = out.holidayCategoryId
+            } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
+        ]]></script></actions>
+    </service>
     <service verb="get" noun="WorkingHours" allow-remote="false">
         <description>The weekly working hours in effect of the user (no party or calendar), a party (its schedule calendar) or a
             calendar: the days, workStart and workEnd in its zone, since when, and a text ("Mon-Fri 09:00-17:00
-            (America/Chicago)"); configured false when none is set. No permission: working times only.</description>
+            (America/Chicago)"); configured false when none is set. With the People holiday calendar the calendar follows
+            (store#CalendarHolidays), if any. No permission: working times only.</description>
         <in-parameters>
             <parameter name="partyId"/>
             <parameter name="calendarId"/>
@@ -1438,6 +1466,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="timeZone"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="text"/>
+            <parameter name="holidayCategoryId"/>
+            <parameter name="holidayCalendarName"/>
         </out-parameters>
         <actions><script><![CDATA[
             const time = ec.resource.script('component://mr-mantle/service/mantle/work/BusinessTime.js')
@@ -1453,6 +1483,8 @@ along with this software (see the LICENSE.md file). If not, see
                 timeZone = out.timeZone ?? null
                 fromDate = out.fromDate ?? null
                 text = out.text
+                holidayCategoryId = out.holidayCategoryId ?? null
+                holidayCalendarName = out.holidayCalendarName ?? null
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
         ]]></script></actions>
     </service>

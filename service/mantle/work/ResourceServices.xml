@@ -130,17 +130,18 @@ capacityList = []
                 }
                 return policies[key]
             }
-            const holidaysOf = (orgId) => {
-                if (!orgId) return {}
-                if (!holidaysByOrg[orgId]) {
-                    holidaysByOrg[orgId] = {}
-                    try {
-                        for (const row of ec.entity.find('mantle.work.effort.WorkEffort').condition('purposeEnumId', 'WepHoliday').condition('ownerPartyId', orgId)
-                                .condition('allDayStart', 'in', days).disableAuthz().list())
-                            holidaysByOrg[orgId][dayOf(row.allDayStart)] = row.workEffortName || ec.l10n.localize('Holiday')
-                    } catch (err) { ec.logger.error(`Capacity: the holidays of ${orgId} were not read, none marked: ${err}`) }
-                }
-                return holidaysByOrg[orgId]
+            // the organization's holidays, then those of each planned day's schedule calendar (the assignment's, else the
+            // schedule's): Schedules.js holidaysFor, as every reader of a working day; kept by organization for people with none
+            const holidaysOf = (orgId, planned) => {
+                const calendarsByDay = {}
+                if (planned) for (const [day, entry] of Object.entries(planned)) if (entry.holidayCategoryIds?.length) calendarsByDay[day] = entry.holidayCategoryIds
+                const key = Object.keys(calendarsByDay).length ? null : (orgId || '_')
+                if (key && holidaysByOrg[key]) return holidaysByOrg[key]
+                let found = {}
+                try { found = schedules.holidaysFor({organizationPartyId: orgId || null, calendarsByDay: calendarsByDay, days: days}) }
+                catch (err) { ec.logger.error(`Capacity: the holidays of ${orgId} were not read, none marked: ${err}`) }
+                if (key) holidaysByOrg[key] = found
+                return found
             }
             const calendar = (person, typeId) => {
                 const out = ec.service.sync().name('mantle.work.EventServices.get#FullCalendarData').parameters({partyId: person, start: fromText,
@@ -229,18 +230,11 @@ capacityList = []
                         leave[i] = timed[i]
                     }
                 }
-                const holidays = holidaysOf(orgId)
-                // a planned day's holiday of its schedule's calendar (the assignment's, else the schedule's), beside the organization's
-                let calendarHolidays = {}
-                if (planned) {
-                    try {
-                        calendarHolidays = schedules.holidaysOf(Array.from(new Set(Object.values(planned).flatMap((entry) => entry.holidayCategoryIds))), days)
-                    } catch (err) { ec.logger.error(`Capacity of ${person}: the holidays of the schedule's calendar were not read, none marked: ${err}`) }
-                }
+                const holidays = holidaysOf(orgId, planned)
                 const dayList = days.map((day, i) => {
                     const plannedDay = planned ? planned[day] : null
                     // a published shift's day (impl-people P14) is worked as rostered: no holiday takes it
-                    const holiday = plannedDay?.shift ? null : holidays[day] || (plannedDay ? plannedDay.holidayCategoryIds.map((id) => calendarHolidays[id]?.[day]).find((name) => name) : null) || null
+                    const holiday = plannedDay?.shift ? null : holidays[day] || null
                     // leave first, then the training hours it does not already take (impl-people follow-up 3, F360)
                     const leaveOff = holiday ? 0 : Math.min(base[i], round(leave[i]))
                     const off = holiday ? base[i] : Math.min(base[i], round(Math.max(leave[i], busy[i])))

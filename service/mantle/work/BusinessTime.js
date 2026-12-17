@@ -3,8 +3,10 @@
 // its working hours are its WetAvailable work efforts (a weekly series each, expanded by get#EventInstances), less the
 // holidays of the calendar and of its organization. One holiday convention: a holiday is an all-day WepHoliday work effort
 // owned by the organization (WorkEffort.ownerPartyId, the day in allDayStart), as get#NextBusinessDay reads them; a
-// WepHoliday event in the schedule's own calendar counts for that calendar too. Holiday categories (workEffortCategoryIds)
-// are not read. A schedule with no working hours works around the clock, and says so (configured false). Every interval is
+// WepHoliday event in the schedule's own calendar counts for that calendar too, and so do the holidays of the People holiday
+// calendar the calendar names (Calendar.holidayCategoryId, store#CalendarHolidays; Big-Reviews1 3.8, Q12), read with the
+// organization's by Schedules.js holidaysFor as leave, shifts and capacity read theirs. A calendar that names none stops only
+// on the organization's. A schedule with no working hours works around the clock, and says so (configured false). Every interval is
 // epoch millis [from, thru); a holiday's day starts in the schedule's zone (Calendar.timeZone, else scheduleOf's), and a
 // recurring series expands in its recurrence's zone. The module keeps no state between calls: a caller makes a context
 // (forCall) for its caches.
@@ -17,6 +19,8 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, rows, ms, denied} = lib
+// People's holidays (holidaysFor), loaded when a schedule's holidays are read
+const schedules = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Schedules.js")
 
 const WORK = "mantle.work.effort.WorkEffort"
 const CALENDAR = "mantle.work.calendar.Calendar"
@@ -154,24 +158,17 @@ function calendarOf(ctx, schedule, fromMs, thruMs) {
             }
         }
     }
-    // the organization's holidays (an all-day WepHoliday of its own)
-    const firstDay = dayOf(fromMs - dayMs)
-    const lastDay = dayOf(thruMs + dayMs)
-    for (const holiday of Array.from(
-        find(WORK)
-            .condition("purposeEnumId", "WepHoliday")
-            .condition("ownerPartyId", schedule.organizationPartyId || "_NA_")
-            .condition("allDayStart", "greater-equals", firstDay)
-            .condition("allDayStart", "less-equals", lastDay)
-            .list()
-    )) {
-        const day = lib.calendarDateText(holiday.allDayStart)
-        holidays.push({
-            fromMs: dayStartIn(day, schedule.timeZone),
-            thruMs: dayStartIn(addDay(day), schedule.timeZone),
-            name: holiday.workEffortName || "Holiday"
-        })
-    }
+    // the organization's holidays (an all-day WepHoliday of its own) and those of the People holiday calendar the calendar names
+    const days = []
+    for (let day = dayOf(fromMs - dayMs), lastDay = dayOf(thruMs + dayMs); day <= lastDay; day = addDay(day)) days.push(day)
+    const holidayCategoryId = schedule.calendarId ? one(CALENDAR, {calendarId: schedule.calendarId})?.holidayCategoryId : null
+    const named = schedules().holidaysFor({
+        organizationPartyId: schedule.organizationPartyId,
+        holidayCategoryIds: holidayCategoryId ? [holidayCategoryId] : [],
+        days
+    })
+    for (const [day, name] of Object.entries(named))
+        holidays.push({fromMs: dayStartIn(day, schedule.timeZone), thruMs: dayStartIn(addDay(day), schedule.timeZone), name})
     if (!configured) work = [[fromMs, thruMs]]
     const result = {
         configured,
@@ -409,6 +406,30 @@ function storeWorkingHours(p) {
 }
 // get#WorkingHours: the working hours in effect of the user, a party or a calendar: the days, from and to (wall clock in its
 // zone), since when, and a text such as "Mon-Fri 09:00-17:00 (America/Chicago)".
+// store#CalendarHolidays: the People holiday calendar a schedule calendar follows (calendarId, else partyId's schedule calendar),
+// or none (empty). The calendar's organization is its owner's owner (a team's), else its owner; the holiday calendar is a shared
+// one or that organization's (Schedules.js checkCalendar). Who may: as for its working hours (requireHoursAccess).
+function storeCalendarHolidays(p) {
+    const calendarId = p.calendarId || (p.partyId ? scheduleCalendarId(p.partyId) : null)
+    const calendar = calendarId ? one(CALENDAR, {calendarId}) : null
+    if (!calendar) denied("RECORD_UNAVAILABLE", "Calendar " + (calendarId || p.partyId || "") + " not found")
+    requireHoursAccess(calendar.ownerPartyId, calendar.calendarId)
+    const holidayCategoryId = blank(p.holidayCategoryId) ? null : String(p.holidayCategoryId).trim()
+    if (holidayCategoryId) {
+        const owner = calendar.ownerPartyId ? one("mantle.party.Party", {partyId: calendar.ownerPartyId}) : null
+        const organizationPartyId = owner?.ownerPartyId && owner.ownerPartyId !== "_NA_" ? owner.ownerPartyId : owner?.partyId
+        schedules().checkCalendar(holidayCategoryId, organizationPartyId || null)
+    }
+    if ((calendar.holidayCategoryId || null) !== holidayCategoryId)
+        lib.call("update#" + CALENDAR, {calendarId: calendar.calendarId, holidayCategoryId: holidayCategoryId || ""})
+    return {calendarId: calendar.calendarId, holidayCategoryId}
+}
+// The name of the People holiday calendar a calendar follows, or null.
+function holidayCalendarOf(calendar) {
+    if (!calendar?.holidayCategoryId) return {holidayCategoryId: null, holidayCalendarName: null}
+    const row = one("mantle.work.effort.WorkEffortCategory", {workEffortCategoryId: calendar.holidayCategoryId})
+    return {holidayCategoryId: calendar.holidayCategoryId, holidayCalendarName: row?.description || calendar.holidayCategoryId}
+}
 function workingHours(p) {
     const me = ec.user.userAccount?.partyId || null
     const own = !p.calendarId && (!p.partyId || p.partyId === me)
@@ -424,7 +445,11 @@ function workingHours(p) {
         ) ||
         all.filter(row => Number(ms(row.effort.estimatedStartDate)) > now).pop() ||
         null
-    if (!series) return {configured: false, calendarId: calendar?.calendarId || null, text: "Not set: around the clock"}
+    if (!series)
+        return Object.assign(
+            {configured: false, calendarId: calendar?.calendarId || null, text: "Not set: around the clock"},
+            holidayCalendarOf(calendar)
+        )
     const zone = series.recurrence?.timeZone || calendar?.timeZone || ec.user.timeZone || null
     const days = String(/BYDAY=([A-Z,]+)/.exec(series.recurrence?.rrule || "")?.[1] || "")
         .split(",")
@@ -439,17 +464,20 @@ function workingHours(p) {
         days.length > 2 && consecutive
             ? names[days[0]] + "-" + names[days[days.length - 1]]
             : days.map(day => names[day]).join(", ")
-    return {
-        configured: true,
-        calendarId: calendar?.calendarId || null,
-        workEffortId: series.effort.workEffortId,
-        workDays: days,
-        workStart,
-        workEnd,
-        timeZone: zone,
-        fromDate: series.effort.estimatedStartDate,
-        text: dayText + " " + workStart + "-" + workEnd + (zone ? " (" + zone + ")" : "")
-    }
+    return Object.assign(
+        {
+            configured: true,
+            calendarId: calendar?.calendarId || null,
+            workEffortId: series.effort.workEffortId,
+            workDays: days,
+            workStart,
+            workEnd,
+            timeZone: zone,
+            fromDate: series.effort.estimatedStartDate,
+            text: dayText + " " + workStart + "-" + workEnd + (zone ? " (" + zone + ")" : "")
+        },
+        holidayCalendarOf(calendar)
+    )
 }
 
 ;({
@@ -476,6 +504,7 @@ function workingHours(p) {
     elapsedMinutes,
     configuredOf,
     storeWorkingHours,
+    storeCalendarHolidays,
     workingHours,
     blank
 })

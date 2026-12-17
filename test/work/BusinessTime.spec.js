@@ -193,3 +193,79 @@ feature("hours changed from a date leave the days before as they were", {
         now.workStart == "09:00"
     }
 })
+
+feature(
+    "a support calendar that names a People holiday calendar stops on its holiday, as every reader of that day does; one that names none runs as before (Big-Reviews1 3.8)",
+    {
+        when() {
+            // People's holiday calendar of the organization, with Thursday 26 Nov 2026, and another organization's calendar
+            const holidays = prefix + "_HOLIDAYS",
+                foreignHolidays = prefix + "_OTHER_HOLIDAYS"
+            for (const [workEffortCategoryId, ownerPartyId] of [
+                [holidays, org],
+                [foreignHolidays, otherOrg]
+            ])
+                call("create#mantle.work.effort.WorkEffortCategory", {
+                    workEffortCategoryId,
+                    categoryTypeEnumId: "WcatHoliday",
+                    description: "Spec People holidays",
+                    ownerPartyId
+                })
+            const holiday = call("create#mantle.work.effort.WorkEffort", {
+                workEffortTypeEnumId: "WetEvent",
+                purposeEnumId: "WepHoliday",
+                workEffortName: "Spec People day",
+                allDayStart: "2026-11-26"
+            })
+            call("create#mantle.work.effort.WorkEffortCategoryAppl", {
+                workEffortId: holiday.workEffortId,
+                workEffortCategoryId: holidays
+            })
+            // Wednesday 15:30, on the 10:00-16:00 hours from the 16th: half an hour then, the rest the next working day
+            const wednesday = chicago("2026-11-25", "15:30")
+            const name = (username, holidayCategoryId) =>
+                run(username, C + "store#CalendarHolidays", {calendarId: state.calendarId, holidayCategoryId})
+            const out = {before: due(60, wednesday)}
+            out.refused = name(state.outsider, holidays)
+            out.foreign = name(state.manager, foreignHolidays)
+            out.named = name(state.manager, holidays)
+            out.after = due(60, wednesday)
+            out.hours = call(C + "get#WorkingHours", {partyId: team})
+            // the production clock's read (a work center's calendar, ProductionCalendar.js) and People's (leave, shifts, capacity)
+            const time = ec.resource.script("component://mr-mantle/service/mantle/work/BusinessTime.js")
+            const thursday = [chicago("2026-11-26", "00:00").getTime(), chicago("2026-11-27", "00:00").getTime()]
+            const production = time.calendarOf(
+                time.forCall(),
+                {key: "production", calendarId: state.calendarId, timeZone: zone, organizationPartyId: org},
+                thursday[0],
+                thursday[1]
+            )
+            out.productionHolidays = production.holidays.map(row => row.name).join(",")
+            out.productionHours = time.hoursOf(time.intersect(production.work, [thursday]))
+            out.people = ec.resource.script("component://mr-mantle/service/mantle/humanres/Schedules.js").holidaysFor({
+                organizationPartyId: org,
+                holidayCategoryIds: [holidays],
+                days: ["2026-11-09", "2026-11-25", "2026-11-26"]
+            })
+            out.cleared = name(state.manager, "")
+            out.again = due(60, wednesday)
+            return out
+        },
+        then({before, refused, foreign, named, after, hours, productionHolidays, productionHours, people, cleared, again}) {
+            at(before.dueDate) == chicago("2026-11-26", "10:30").getTime()
+            code(refused) == "PERMISSION_DENIED"
+            code(foreign) == "CALENDAR_UNAVAILABLE"
+            named.error == ""
+            at(after.dueDate) == chicago("2026-11-27", "10:30").getTime()
+            hours.holidayCategoryId == prefix + "_HOLIDAYS"
+            productionHolidays == "Spec People day"
+            productionHours == 0
+            // the employer's own holiday first, then the calendar's
+            people["2026-11-09"] == "Spec holiday"
+            people["2026-11-26"] == "Spec People day"
+            people["2026-11-25"] == null
+            cleared.error == ""
+            at(again.dueDate) == chicago("2026-11-26", "10:30").getTime()
+        }
+    }
+)
