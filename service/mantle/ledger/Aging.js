@@ -2,7 +2,8 @@
 // §13 Aging, F36): each invoice open on that day (issued by then, less what was applied by then), each portion of its due
 // schedule in the bucket of its days past due on that day. Days are calendar days compared in JavaScript, so a past day
 // buckets the same on every database. More open invoices than one report reads are named (complete false), never cut
-// silently.
+// silently, and every open invoice is counted: a party the user may not name (another user's personal contact) under its
+// ID (EntityLib.partyName).
 const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const invoiceLib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
@@ -167,6 +168,8 @@ function aging(p) {
             const masked = payroll.has(invoice.invoiceId)
             const partyId = masked ? "_PAYROLL_" : balances.counterparty(invoice, payable)
             if (masked) names[partyId] = "Payroll"
+            // a party partyNames leaves out (another user's personal contact) is counted, named by its ID (partyName)
+            if (partyId && !names[partyId]) names[partyId] = policy.lib.partyName(partyId)
             if (!names[partyId]) continue
             const value = opens[invoice.invoiceId]
             const currency = invoice.currencyUomId
@@ -183,7 +186,12 @@ function aging(p) {
             group.invoiceCount++
             for (let index = 0; index < 6; index++) group.amounts[index] = group.amounts[index].add(amounts[index])
             if (p.partyId && !masked && detailRows.length < 500) {
-                const index = amounts.findIndex(amount => !amount.isZero())
+                // the row ages by its oldest open portion: its bucket and days past due are that portion's
+                const oldest =
+                    value.portions
+                        .map(portion => portion.dueDay)
+                        .filter(Boolean)
+                        .sort()[0] || null
                 detailRows.push({
                     invoiceId: invoice.invoiceId,
                     referenceNumber: invoice.referenceNumber || "",
@@ -193,8 +201,8 @@ function aging(p) {
                     currencyUomId: currency,
                     invoiceTotal: balances.signed(invoice, value.invoiceTotal),
                     openAmount: balances.signed(invoice, value.unpaidTotal),
-                    bucket: index < 0 ? 0 : index,
-                    daysPastDue: Math.max(0, dayNumber(asOf) - dayNumber(dayOf(invoice.dueDate, organizationPartyId) || asOf))
+                    bucket: bucketOf(oldest, asOf, periodDays),
+                    daysPastDue: oldest ? Math.max(0, dayNumber(asOf) - dayNumber(oldest)) : 0
                 })
             }
         }

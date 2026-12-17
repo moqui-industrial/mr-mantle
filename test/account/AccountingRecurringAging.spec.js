@@ -1,6 +1,7 @@
 // Recurring invoices (AC-09) and the aging as of a day (AC-12, F36): a schedule from a template invoice, a period made once
 // however often it is retried, the job making the periods due and recording a failure; the aging of a past day, with what
-// was paid after it still open and a 121-day-old invoice in the last bucket, and Mantle's aging view fixed the same way.
+// was paid after it still open and a 121-day-old invoice in the last bucket, and Mantle's aging view fixed the same way;
+// another user's private contact counted under its ID, and an instalment's detail row aged by its oldest open portion.
 // Standalone: spec-local organization, customer and users.
 const helper = () => ec.resource.script("component://mr-mantle/test/ledger/AccountingReceivablesFixtures.js")
 const svc = (name, p) => helper().call(name, p)
@@ -374,5 +375,46 @@ feature("a payroll-origin invoice is no template: a schedule of one is refused, 
     then({scheduled, previewed}) {
         scheduled.includes("TEMPLATE_UNAVAILABLE")
         previewed.includes("TEMPLATE_UNAVAILABLE")
+    }
+})
+
+feature("another user's private contact is counted under its ID; an instalment's detail ages by its oldest open portion", {
+    when() {
+        // issued today, its first half due ten days ago and its second in twenty
+        const invoiceId = issued("200", 0, -20)
+        login("john.doe")
+        for (const row of rows("mantle.account.invoice.InvoiceDueSchedule", {invoiceId}))
+            svc("delete#mantle.account.invoice.InvoiceDueSchedule", {invoiceId, dueScheduleSeqId: row.dueScheduleSeqId})
+        for (const [dueScheduleSeqId, offset] of [
+            ["01", -10],
+            ["02", 20]
+        ])
+            svc("create#mantle.account.invoice.InvoiceDueSchedule", {
+                invoiceId,
+                dueScheduleSeqId,
+                dueDate: day(offset),
+                amount: 100
+            })
+        svc("update#mantle.party.Party", {partyId: f.customer, privateOwnerUserId: f.users.ar})
+        try {
+            login(f.users.read)
+            const all = svc("mantle.ledger.LedgerReportServices.run#Aging", {organizationPartyId: f.org})
+            const party = svc("mantle.ledger.LedgerReportServices.run#Aging", {
+                organizationPartyId: f.org,
+                partyId: f.customer
+            })
+            return {all, detail: party.detailRows.find(row => row.invoiceId == invoiceId)}
+        } finally {
+            login("john.doe")
+            svc("update#mantle.party.Party", {partyId: f.customer, privateOwnerUserId: null})
+        }
+    },
+    then({all, detail}) {
+        all.agingRows.length == 1
+        all.agingRows[0].partyName == f.customer
+        all.agingRows[0].total.eq(all.totals[0].total)
+        all.complete == true
+        detail.bucket == 1
+        detail.daysPastDue == 10
     }
 })
