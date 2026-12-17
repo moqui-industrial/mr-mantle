@@ -37,12 +37,9 @@ const withdrawnMemberships = ["CLPT_UNSUBSCRIBED", "CLPT_UNSUBS_PENDING", "CLPT_
 
 // ===== values =====
 const text = value => (value == null ? "" : String(value))
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
+const {enumText, statusText, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const organizationName = partyId => one("mantle.party.Organization", {partyId})?.organizationName || partyId || ""
 const unique = list => Array.from(new Set(list.filter(Boolean)))
-const rowsIn = (entity, field, values, conditions = {}) =>
-    values.length ? Array.from(find(entity, conditions).condition(field, "in", values).list()) : []
 const newest = field => (a, b) => (lib.ms(b[field]) ?? 0) - (lib.ms(a[field]) ?? 0)
 
 // ===== the sources =====

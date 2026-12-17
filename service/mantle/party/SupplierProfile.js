@@ -21,7 +21,7 @@ const buyingFields = [
 ]
 // the approval decisions (Approved, Rejected) are the purchase approver's (P4's decide#PurchaseApproval goes through here)
 const decidedStatuses = ["SupaApproved", "SupaRejected"]
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const iso = value => new Date(value).toISOString()
 const current = lib.active
 const given = (p, field) => Object.keys(p).includes(field) && p[field] !== undefined

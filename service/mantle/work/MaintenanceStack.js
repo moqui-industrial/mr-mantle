@@ -38,9 +38,7 @@ const descriptionLimit = 4000
 const projectionLimit = 200
 const assigneeRole = "Assignee"
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const truthy = value => value === true || value === "true" || value === "Y"
+const {blank, textOrNull: text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
 const L = words => ec.l10n.localize(words)
 function signedIn() {

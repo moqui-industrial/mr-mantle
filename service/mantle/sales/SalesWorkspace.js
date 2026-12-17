@@ -28,8 +28,7 @@ const assignedLimit = 10
 const ownedCap = 500
 const dayMs = 24 * 60 * 60 * 1000
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
 const current = lib.active
 const dayOf = at => ec.l10n.format(new Date(at), "yyyy-MM-dd")

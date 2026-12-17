@@ -3,17 +3,10 @@
 // reason codes, privacy-respecting party names, paging, and operation keys. Nothing here authorizes.
 const access = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
-const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
-const one = (entity, conditions) => find(entity, conditions).one()
-// The row of a whole primary key when it also has the values of match (its owner, parent, type), else null. Do not put them in
-// one's map: beside the whole key, one() leaves out a map's other fields, so the row of another owner is found. A value that
-// is missing (null or undefined) matches no row, not one whose field is empty.
-const oneWith = (entity, key, match) => {
-    const row = one(entity, key)
-    return row && Object.entries(match).every(([name, value]) => value != null && row[name] === value) ? row : null
-}
-const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
-const map = row => (row?.getMap ? row.getMap() : Object.assign({}, row || {}))
+// the framework's script library: the reads, calls and probes with authorization off, refusal codes and checks, JSON
+const {find, one, oneWith, rows, map, pick, reasonCode, check, errorsError, call, probe, json} = ec.resource.script(
+    "component://framework/service/org/moqui/ScriptLib.js"
+)
 // a Date's own millis: its text has none, so Date.parse of it would move it to the start of its second
 const ms = value =>
     value == null || value === ""
@@ -61,7 +54,6 @@ function keepUnsent(p, row, fields) {
     if (row) for (const field of fields) if (values[field] === undefined) values[field] = row[field]
     return values
 }
-const pick = (row, fields) => Object.fromEntries(fields.filter(key => row[key] !== undefined).map(key => [key, row[key]]))
 // A drop-down's options ({value, label}) for its term: a term that is an option's value answers that option alone. A caption
 // asks for a value's label with the value as the term and takes the first option; a search that types an exact value gets
 // that option alone too.
@@ -97,57 +89,6 @@ function denied(reason, message) {
     error.reason = reason
     error.moquiRefusal = true
     throw error
-}
-// The reason code of a refusal: error.reason, else the CODE of a "CODE: message" text.
-function reasonCode(error) {
-    if (error?.reason) return error.reason
-    const match = /^([A-Z][A-Z0-9_]+):/.exec(String(error?.message ?? error ?? ""))
-    return match ? match[1] : null
-}
-// Whether a check passes, without failing the caller: {allowed} and, when refused, its reasonCode.
-function check(test) {
-    try {
-        test()
-        return {allowed: true, reasonCode: null}
-    } catch (error) {
-        return {allowed: false, reasonCode: reasonCode(error) || "PERMISSION_DENIED"}
-    }
-}
-// The errors a call left, as an error to throw of their class: marked a refusal (moquiRefusal) when none of them is a
-// fault, so the throw is a refusal too (a web answer of 4xx, not retried), a sign-in or an authorization refusal among
-// them keeping its kind (moquiErrorKind: a 401 or a 403) but never the framework's own denial, which only its denied
-// artifact marks; and a plain error, a fault, when one of them is (mr-moqui MD5-5).
-function errorsError() {
-    // the marks of the errors' class (ec.message.errorMark): moquiRefusal for refusals of any class, none for a fault
-    return Object.assign(new Error(ec.message.getErrorsString()), ec.message.errorMark())
-}
-const call = (name, parameters = {}) => {
-    const out = ec.service.sync().name(name).parameters(parameters).disableAuthz().call() || {}
-    if (ec.message.hasError()) throw errorsError()
-    return out
-}
-// Expected independent failures use a separate transaction and error frame. The errors are cleared before the throw
-// leaves, so it carries their kind itself.
-function probe(name, parameters) {
-    ec.message.pushErrors()
-    try {
-        const result = ec.service.sync().name(name).parameters(parameters).disableAuthz().requireNewTransaction(true).call() || {}
-        if (ec.message.hasError()) throw errorsError()
-        return result
-    } finally {
-        ec.message.clearErrors()
-        ec.message.popErrors()
-    }
-}
-// Parsed JSON text, or the fallback for empty or unreadable text.
-function json(text, fallback = null) {
-    if (text == null || text === "") return fallback
-    try {
-        return JSON.parse(String(text))
-    } catch (error) {
-        ec.logger.error("Unreadable JSON: " + error.message)
-        return fallback
-    }
 }
 // An amount rounded to its currency, as a decimal.
 function money(value, currencyUomId) {

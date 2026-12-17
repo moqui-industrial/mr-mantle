@@ -2,13 +2,7 @@
 const P = "mantle.product.",
     E = P + "ProductPrice",
     PS = P + "PriceServices."
-const find = (n, p) =>
-    ec.entity
-        .find(n)
-        .condition(p || {})
-        .disableAuthz()
-const one = (n, p) => find(n, p).one()
-const rows = (n, p) => Array.from(find(n, p).list())
+const {find, one, rows} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const map = r => (r.getMap ? r.getMap() : Object.assign({}, r))
 const ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v)))
 const {active, rowInEffect, endRow} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")

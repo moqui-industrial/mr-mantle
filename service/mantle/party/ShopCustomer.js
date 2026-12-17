@@ -49,9 +49,7 @@ const statusTexts = {
 }
 
 // ===== values =====
-const text = value => (value == null ? "" : String(value).trim())
-const dec = value => toDecimal(value == null || value === "" ? 0 : value)
-const yes = value => value === true || value === "true" || value === "Y"
+const {text, dec, yes, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 function refuse(kind, code, message, field) {
     const error = new Error(code + (field ? "[" + field + "]" : "") + ": " + message)
     error.moquiErrorKind = kind
@@ -60,7 +58,6 @@ function refuse(kind, code, message, field) {
 const notAvailable = () => refuse("NotFound", "NOT_AVAILABLE", "This is not available")
 const invalid = (field, message) => refuse("Unprocessable", "VALUE_INVALID", message, field)
 const money = (amount, currencyUomId) => catalog().money(amount, currencyUomId)
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const amountOf = item => dec(item.quantity ?? 1).multiply(dec(item.unitAmount))
 
 // ===== who =====

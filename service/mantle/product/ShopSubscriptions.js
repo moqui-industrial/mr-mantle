@@ -66,9 +66,8 @@ const stateTexts = {
 }
 
 // ===== values =====
-const text = value => (value == null ? "" : String(value).trim())
+const {text, dec, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
-const dec = value => toDecimal(value == null || value === "" ? 0 : value)
 const yes = value => value === true || value === "true" || value === "Y" || value === "on"
 function refuse(kind, code, message, field) {
     const error = new Error(code + ": " + message)
@@ -84,7 +83,6 @@ const firstLine = value =>
         .split("\n")[0]
         .replace(/^(?:Error: )+/, "")
         .slice(0, 255)
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const productName = productId => one("mantle.product.Product", {productId})?.productName || productId
 // A step in a transaction of its own: {result} or {error}.
 function step(name, input) {

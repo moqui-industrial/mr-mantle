@@ -37,17 +37,14 @@ const defaultResponses = ["RrspCredit", "RrspRefund", "RrspReplace"]
 const defaultAuthorizationDays = 30
 const dayMs = 86400000
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, yes: flag, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const yn = (value, fallback = "N") => (value === true || value === "Y" || value === "true" ? "Y" : blank(value) ? fallback : "N")
-const flag = value => value === true || value === "Y" || value === "true"
 const dec = value => toDecimal(value ?? 0)
 const zero = () => toDecimal(0)
 const qty = value => (dec(value).compare(0) === 0 ? "0" : ec.l10n.format(dec(value), "#,##0.###"))
 const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const msOf = value => (value == null || value === "" ? null : Number(ms(value)))
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 // a return's status in Customer Service's words (StatusLabels.js return): Authorized, Manual response, never "Approved"
 const statusText = statusId =>
     ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js").statusLabel(statusId, "return")

@@ -68,12 +68,10 @@ const headerFields = [
 // with productionApplicability, so a form that does not show them never clears them; empty outside the production context
 const productionFields = ["productionStageEnumId", "sampleBasisEnumId", "productBomId", "operationWorkEffortId"]
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const dec = value => toDecimal(value ?? 0)
 const decimal = value => (blank(value) ? null : toDecimal(value))
 const textOf = value => (value == null || value === "" ? null : String(toDecimal(value).toNumber()))
-const truthy = value => value === true || value === "true" || value === "Y"
 const now = () => ec.user.nowTimestamp
 const unique = values => [...new Set(values.filter(value => value != null && value !== ""))]
 const same = (a, b) => {

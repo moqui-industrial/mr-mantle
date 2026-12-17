@@ -21,8 +21,7 @@ const notes = ec.resource.script("component://mr-mantle/service/mantle/record/Re
 const PART = "mantle.order.OrderPart"
 const PART_PARTY = "mantle.order.OrderPartParty"
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unwrapped = message => String(message ?? "").replace(/^[A-Z][A-Z0-9_]+:\s*/, "")
 
 // The order (or its part) of the user's organizations; with edit, also the direction's edit permission.

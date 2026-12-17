@@ -22,7 +22,7 @@ const D = "mantle.party.MessageDelivery"
 const INVOICE = "mantle.account.invoice.Invoice"
 const C = "mantle.record.RecordContent"
 const folder = "dbresource://mantle/content/invoice-delivery/"
-const text = value => (value == null ? "" : String(value).trim())
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // The reason send#Invoice finalizes a draft with (change#InvoiceState's changeReason, the update's statusId_changeReason): the
 // store notice's rule queues nothing for that finalize, whose issued message is the invoice's notice. A parameter of the finalize
 // itself, so it holds in that call alone and goes with its transaction.

@@ -68,7 +68,7 @@ const pruneBatch = 500
 const ms = lib.ms
 const nowMs = () => ms(ec.user.nowTimestamp)
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
-const text = value => String(value ?? "").trim()
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const first = query => Array.from(query.limit(1).list())[0] || null
 const timeText = millis => ec.l10n.format(new Date(Number(millis)), "HH:mm")
 const dateTimeText = value => (value ? ec.l10n.format(value, "yyyy-MM-dd HH:mm") : "")

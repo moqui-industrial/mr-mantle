@@ -60,7 +60,7 @@ const defaultCopyFields = [
     "taxable",
     "returnable"
 ]
-const flag = value => value === true || value === "Y" || value === "true"
+const {yes: flag} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const list = value =>
     Array.isArray(value)
         ? value.map(String)

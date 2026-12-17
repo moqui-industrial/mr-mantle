@@ -73,8 +73,7 @@ const policyFields = [
     "description"
 ]
 const ruleFields = ["productCategoryId", "facilityId"]
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const dec = value => toDecimal(value ?? 0)
 const now = () => ms(ec.user.nowTimestamp)
 const partyName = partyId => lib.partyNames([partyId])[partyId] || partyId || ""

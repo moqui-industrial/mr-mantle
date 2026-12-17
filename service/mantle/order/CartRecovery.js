@@ -76,9 +76,8 @@ const unsentStates = ["MdsSuppressed", "MdsFailed"]
 const DAY_MS = 86400000
 
 // ===== values =====
-const text = value => (value == null ? "" : String(value).trim())
+const {text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 function refuse(kind, code, message) {
     const error = new Error(code + ": " + message)
     error.moquiErrorKind = kind

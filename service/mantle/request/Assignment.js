@@ -43,8 +43,7 @@ const enumTypeOf = {AcfType: "RequestType", AcfBand: "CasePriorityBand", AcfChan
 let casesModule = null
 const cases = () =>
     casesModule || (casesModule = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js"))
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const yn = (value, fallback = "N") => (value === true || value === "Y" || value === "true" ? "Y" : blank(value) ? fallback : "N")
 const now = () => ec.user.nowTimestamp
 const listOf = value =>
@@ -54,7 +53,6 @@ const listOf = value =>
               .map(String)
               .map(s => s.trim())
               .filter(Boolean)
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 const openStatuses = ["ReqSubmitted", "ReqReviewed", "ReqInProgress", "ReqWaitingCustomer", "ReqOnHold"]
 

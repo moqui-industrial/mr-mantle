@@ -17,7 +17,7 @@ const REQUEST = "mantle.request.Request",
 const editableStatuses = ["ReqDraft", "ReqSubmitted"]
 const approvableStatuses = ["ReqSubmitted", "ReqReviewed"]
 const dec = value => toDecimal(value ?? 0)
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const text = value => (dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const positive = value => (value.compare(0) > 0 ? value : toDecimal(0))
 

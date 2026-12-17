@@ -81,8 +81,7 @@ const skipTexts = {
     ALREADY_SENT: "Sent this send already"
 }
 
-const text = value => (value == null ? "" : String(value).trim())
-const blank = value => text(value) === ""
+const {text, blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
 const eventPrefix = campaignSendId => "CampaignSend:" + campaignSendId + ":"
 const eventKeyOf = recipient => eventPrefix(recipient.campaignSendId) + recipient.executionKey

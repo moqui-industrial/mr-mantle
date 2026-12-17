@@ -26,7 +26,7 @@ const publicApps = () => ec.resource.script("component://mr-mantle/service/mantl
 const storeTopics = () => ec.resource.script("component://mr-mantle/service/mantle/public/StoreTopics.js")
 const marketingPortal = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingPortal.js")
 const {find, one, rows, call, ms} = lib
-const text = value => (value == null ? "" : String(value).trim())
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 function refuse(kind, code, message) {
     const error = new Error(code + ": " + message)
     error.moquiErrorKind = kind

@@ -97,20 +97,18 @@ const RULE_FIELDS = [
 const DAY = 86400000
 const emailPattern = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, yes, statusText, enumText} = ec.resource.script(
+    "component://framework/service/org/moqui/ScriptLib.js"
+)
 const limited = (value, length) => (blank(value) ? null : String(value).trim().substring(0, length))
 const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const L = words => ec.l10n.localize(words)
-const yes = value => value === true || value === "true" || value === "Y"
 const listOf = value =>
     value == null
         ? []
         : (typeof value === "string" ? value.split(",") : Array.from(value)).map(item => text(item)).filter(Boolean)
 const firstLine = value => String(value ?? "").split("\n")[0]
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 // A capture's status set on its row, along its Default flow only (Data-Model-Review #31): the row is written directly, so the
 // engine's status check of update#Entity does not run; a move the flow does not have is refused.
 function moveCapture(capture, statusId) {

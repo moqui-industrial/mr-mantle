@@ -9,7 +9,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const {find, denied} = lib
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 function moveProduct(p) {
     const begun = posting.preflight(p, "StockProductMove", "STOCK_MOVE", [

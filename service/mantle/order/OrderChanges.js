@@ -90,16 +90,14 @@ const deadShipmentStatuses = ["ShipCancelled", "ShipRejected"]
 const substituteTypes = ["PatEquivalent", "PatReplacement"]
 const defaultApprovalDays = 7
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, yes: truthy, statusText, enumText} = ec.resource.script(
+    "component://framework/service/org/moqui/ScriptLib.js"
+)
 const number = value => (value == null || value === "" ? 0 : Number(String(value)))
 const quantityText = value => ec.l10n.format(toDecimal(value ?? 0), "#,##0.###")
-const truthy = value => value === true || value === "Y" || value === "true"
 const has = permission => access.has(permission)
 const hasAny = permissions => permissions.some(has)
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 const productText = productId => {
     const product = productId ? one("mantle.product.Product", {productId}) : null

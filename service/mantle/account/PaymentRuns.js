@@ -905,7 +905,7 @@ function getRun(p) {
                 .list()
         ).map(row => [row.enumId, row.description])
     )
-    const statusText = id => (id ? one("moqui.basic.StatusItem", {statusId: id})?.description || id : "")
+    const {statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
     const selected = all.filter(row => row.isSelected === "Y")
     const maskedSelected = folded.masked.filter(row => row.isSelected === "Y")
     const fileRow =

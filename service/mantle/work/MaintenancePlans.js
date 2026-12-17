@@ -95,12 +95,9 @@ const homePlanCap = 200
 const jobName = "generate_MaintenanceWorkOrders"
 const defaultTime = "08:00"
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const flag = value => value === true || value === "true" || value === "Y"
+const {blank, textOrNull: text, yes: flag, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const number = value => (blank(value) ? null : Number(String(value)))
 const numberText = value => (value == null ? "" : String(Math.round(Number(value) * 1000) / 1000))
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const uomText = uomId => (uomId ? one("moqui.basic.Uom", {uomId})?.abbreviation || uomId : "")
 const nowMs = () => ms(ec.user.nowTimestamp)
 const unavailable = id => denied("RECORD_UNAVAILABLE", "Maintenance plan " + (id || "") + " is not available")

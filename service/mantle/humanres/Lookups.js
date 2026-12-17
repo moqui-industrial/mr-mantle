@@ -48,7 +48,7 @@ const families = {
 // the most values a family lists
 const valueCap = 500
 
-const text = value => String(value ?? "").trim()
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
 const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0
 function reader() {

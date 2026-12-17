@@ -72,15 +72,12 @@ const dayMs = 24 * 60 * 60 * 1000
 // the windows looked back over for the latest scheduled time: an hour, a day, 40 days, 400 days, about 8 years
 const lookBack = [3600 * 1000, dayMs, 40 * dayMs, 400 * dayMs, 3000 * dayMs]
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const flag = value => value === true || value === "true" || value === "Y" || value === "on"
 const given = (p, field) => p[field] !== undefined && p[field] !== null
 const L = value => ec.l10n.localize(value)
 const now = () => ms(ec.user.nowTimestamp)
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 const productName = productId => (productId ? one("mantle.product.Product", {productId})?.productName || productId : "")
 const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)

@@ -83,7 +83,7 @@ const starterPattern = /^([a-z0-9][a-z0-9-]{0,60})\/([a-z0-9][a-z0-9-]{0,60})$/
 const filesPerRead = 50
 
 // ===== values =====
-const text = value => (value == null ? "" : String(value).trim())
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const digestOf = content => ec.resource.digestText(content, "sha256")
 function refuse(code, message, kind) {
     const error = new Error(code + ": " + message)

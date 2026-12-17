@@ -64,10 +64,9 @@ const ms = value =>
             : Date.parse(String(value))
 const nowMs = () => ms(ec.user.nowTimestamp)
 const iso = value => (value == null ? null : new Date(value).toISOString())
-const text = value => String(value ?? "").trim()
+const {text, refusal: refused} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const stamp = row => String(ms(row?.lastUpdatedStamp) ?? "")
 const openAt = lib.active
-const refused = (reasonCode, reason, extra = {}) => Object.assign({applied: false, reasonCode, reason}, extra)
 const validToken = token => /^[A-Za-z0-9_-]{8,128}$/.test(String(token ?? ""))
 const sameAddress = (a, b) => !!text(a) && text(a).toLowerCase() === text(b).toLowerCase()
 // a framework or Mantle service with authorization as it is, its error thrown

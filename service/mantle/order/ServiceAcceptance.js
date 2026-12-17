@@ -11,7 +11,7 @@ const PRODUCT = "mantle.product.Product",
     ACCEPTANCE = "mantle.order.purchase.ServiceAcceptance"
 const zero = () => toDecimal(0)
 const dec = value => toDecimal(value ?? 0)
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const str = value => (blank(value) ? null : String(value))
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 

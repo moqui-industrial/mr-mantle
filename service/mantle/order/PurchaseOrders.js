@@ -31,8 +31,7 @@ const ORDER = "mantle.order.OrderHeader",
 // the statuses a buyer edits a purchase order's lines and header in; a placed order changes through a revision (P9)
 const draftStatuses = ["OrderOpen"]
 const cancellableStatuses = ["OrderOpen", "OrderPlaced", "OrderProcessing", "OrderApproved", "OrderSent", "OrderHold"]
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const hasRole = (partyId, roleTypeId) => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId})
 const isInternal = partyId => hasRole(partyId, "OrgInternal")
 // A separate purchase order belongs to its buyer. A shared sale is visible to the buyer too,

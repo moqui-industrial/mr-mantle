@@ -19,7 +19,7 @@ const access = lib.access
 const identity = ec.resource.script("component://mr-mantle/service/mantle/party/Identity.js")
 const VIEW = "ADMIN_AUDIT_VIEW"
 const maxLimit = 2000
-const text = value => String(value ?? "").trim()
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // the view an entity's audit rows are found through: by what its key values are
 const views = {
     "moqui.security.UserAccount": "mantle.party.AuditLogAccountOrganization",

@@ -35,8 +35,7 @@ const closedStatuses = ["ReqCompleted", "ReqCancelled"]
 const openStatuses = ["ReqSubmitted", "ReqReviewed", "ReqInProgress", "ReqWaitingCustomer", "ReqOnHold"]
 const visibilities = ["SqvOrganization", "SqvTeam", "SqvRestricted"]
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const yn = (value, fallback = "N") => (value === true || value === "Y" || value === "true" ? "Y" : blank(value) ? fallback : "N")
 const now = () => ec.user.nowTimestamp
 const listOf = value =>

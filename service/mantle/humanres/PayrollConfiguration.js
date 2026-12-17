@@ -60,14 +60,11 @@ const frequencies = ["PayrollMonth", "PayrollSemiMonth", "PayrollBiWeek", "Payro
 const reserved = new Set(["and", "or", "not", "if", "min", "max", "abs", "round", "floor", "ceil"])
 const identifier = /^[A-Za-z_][A-Za-z0-9_]*$/
 
-const text = value => String(value ?? "").trim()
+const {text, blank, nowMillis: nowMs, yes: flag} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const given = value => value != null
-const blank = value => value == null || String(value).trim() === ""
 const when = value => (blank(value) ? null : ec.user.timestampMillis(value))
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
 const ms = lib.ms
-const nowMs = () => ec.user.timestampMillis(ec.user.nowTimestamp)
-const flag = value => value === true || value === "true" || value === "Y"
 const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0
 const revisionOf = list => String(Math.max(0, ...list.filter(Boolean).map(stampOf)))
 const openAt = lib.active

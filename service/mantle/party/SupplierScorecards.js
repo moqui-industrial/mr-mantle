@@ -52,14 +52,13 @@ const readPermissions = [
     "SUPPLIER_PROFILE_EDIT"
 ]
 
-const blank = value => value == null || String(value).trim() === ""
+const {blank, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const iso = value => new Date(value).toISOString()
 const now = () => ms(ec.user.nowTimestamp)
 const current = lib.active
 const dec = value => toDecimal(value ?? 0)
 const zero = () => toDecimal(0)
 const plain = (value, scale = 1) => (value == null ? null : ec.l10n.format(dec(value), scale ? "0." + "0".repeat(scale) : "0"))
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const dayOf = value => (value == null ? null : ec.l10n.format(new Date(ms(value)), "yyyy-MM-dd"))
 // an audit-logged timestamp's text (epoch milliseconds, or a date and time) as milliseconds, or null
 function stampOf(text) {

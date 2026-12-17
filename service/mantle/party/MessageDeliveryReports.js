@@ -32,7 +32,7 @@ const REPORT = "mantle.party.MessageDeliveryReport"
 const MESSAGE = "moqui.basic.email.EmailMessage"
 const ranks = {MdrDelivered: 1, MdrSoftBounce: 2, MdrHardBounce: 3, MdrComplaint: 4}
 const limits = {tries: 5, batch: 200, days: 30}
-const text = value => (value == null ? "" : String(value).trim())
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
 
 // The delivery id and random key of a VERP address bounces+(id).(key)@ any domain, or null.
@@ -400,7 +400,7 @@ function receipts(p) {
     if (!reachable) lib.denied("RECORD_UNAVAILABLE", "Delivery " + text(p.deliveryId) + " is not available")
     // a remote server's diagnostic often names the address: never in this answer
     const noAddress = value => String(value || "").replace(/[^\s<>()\[\];:,"']+@[^\s<>()\[\];:,"']+/g, "[address]")
-    const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
+    const {enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
     return {
         deliveryId: delivery.messageDeliveryId,
         stateEnumId: delivery.stateEnumId,

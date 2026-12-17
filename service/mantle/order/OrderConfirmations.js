@@ -25,7 +25,7 @@ const amountPermissions = ["PRICE_VIEW", "ACCOUNTING_VIEW", "ORDER_APPROVE", "SA
 const contactRelationships = ["PrtContact", "PrtEmployee", "PrtRepresentative"]
 const emailPattern = /^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/
 
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 const quantityText = value => (value == null ? "" : ec.l10n.format(toDecimal(value), "#,##0.###"))

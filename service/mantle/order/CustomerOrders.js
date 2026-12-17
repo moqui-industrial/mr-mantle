@@ -28,8 +28,7 @@ const customerStates = {
     cancelled: "Withdrawn",
     stale: "Cancellation requested"
 }
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = words => ec.l10n.localize(words)
 const qty = value => ec.l10n.format(toDecimal(value ?? 0), "#,##0.###")
 const productText = productId => {

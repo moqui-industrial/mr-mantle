@@ -1,9 +1,7 @@
 // One resolver for public/base prices, dated list policies and the authorized explanation.
 const P = "mantle.product.",
     E = P + "ProductPrice"
-const find = (name, where = {}) => ec.entity.find(name).condition(where).disableAuthz()
-const one = (name, where) => find(name, where).one()
-const rows = (name, where) => Array.from(find(name, where).list())
+const {find, one, rows} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v)))
 const {active, rowInEffect} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const policy = () => ec.resource.script("component://mr-mantle/service/mantle/product/PriceLists.js")

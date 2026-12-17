@@ -60,9 +60,7 @@ const responseTypes = {accept: "SqrAccept", decline: "SqrDecline"}
 const ends = {revised: "SqeRevised", withdrawn: "SqeWithdrawn", declined: "SqeDeclined", superseded: "SqeSuperseded"}
 const dayMs = 24 * 60 * 60 * 1000
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const flag = value => value === true || value === "true" || value === "Y"
+const {blank, textOrNull: text, yes: flag, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
 const nowMs = () => ms(ec.user.nowTimestamp)
 const revisionOf = order => Number(order?.orderRevision ?? 1)
@@ -83,7 +81,6 @@ function totalsOf(orderId) {
 const quantityText = value => (value == null ? "" : ec.l10n.format(toDecimal(value), "#,##0.###"))
 // a quote's and its order's status in Sales' words (StatusLabels.js)
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 // A response's result in Sales' words: a decline's quote is Declined; an acceptance's order Awaiting approval, Approved or On hold.
 const resultText = response =>
     response.responseTypeEnumId === responseTypes.decline

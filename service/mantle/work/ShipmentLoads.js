@@ -14,10 +14,9 @@ const LOAD = "mantle.work.effort.WorkEffort",
     SHIPMENT = "mantle.shipment.Shipment",
     SOURCE = "mantle.shipment.ShipmentItemSource"
 const PERMISSION = "SHIPMENT_LOAD_EDIT"
-const blank = value => value == null || String(value).trim() === ""
+const {blank, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const number = value => (value == null || value === "" ? 0 : Number(String(value)))
 const text = value => String(Math.round(number(value) * 1000000) / 1000000)
-const truthy = value => value === true || value === "true" || value === "Y"
 const closedLoad = ["WeComplete", "WeClosed", "WeCancelled"]
 const shippable = ["PtAsset", "PtDigitalAsset", "PtAssetUse", "PtPickAssembly"]
 

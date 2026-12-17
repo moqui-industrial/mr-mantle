@@ -6,7 +6,7 @@
  * visitor cannot tell them apart. Reads are the authority's own (authorization disabled); nothing here writes.
  */
 const S = "mantle.public."
-const one = (entity, fields) => ec.entity.find(entity).condition(fields).disableAuthz().one()
+const {one} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 function notAvailable() {
     const e = new Error("NOT_AVAILABLE: This store is not available")
     e.moquiErrorKind = "NotFound"

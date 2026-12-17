@@ -48,7 +48,7 @@ const maxDepth = 50
 
 const ms = lib.ms
 const nowMs = () => ms(ec.user.nowTimestamp)
-const text = value => String(value ?? "").trim()
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = people.unique
 // a parameter given: null (as an undeclared or unpassed one) leaves a field as it is, an empty text clears it
 const given = value => value != null

@@ -28,8 +28,7 @@ const {one, rows, call, denied, access} = lib
 
 const PARTY = "mantle.party.Party"
 const notes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 // The permission that adds or removes a role, by its kind; a role not listed (OrgDepartment, OrgTeam, the other Org*
 // roles, OrgAccountingTemplate, a system role) is a system administrator's alone.

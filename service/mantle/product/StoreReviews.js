@@ -62,9 +62,8 @@ const imageTypes = {"image/png": "png", "image/jpeg": "jpg"}
 const reviewableOrderStatuses = ["OrderApproved", "OrderSent", "OrderCompleted"]
 
 // ===== values =====
-const text = value => (value == null ? "" : String(value).trim())
+const {text, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = list => Array.from(new Set(list.filter(Boolean)))
-const yes = value => value === true || value === "true" || value === "Y"
 // Plain text from a visitor or staff: control characters but line breaks dropped, trimmed.
 const plain = value =>
     text(value)

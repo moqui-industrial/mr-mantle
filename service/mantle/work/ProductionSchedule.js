@@ -54,7 +54,7 @@ const operationLimit = 300
 const defaultDays = 14
 const {hourMs, dayMs, blank, wall} = time
 const str = value => (blank(value) ? null : String(value))
-const yes = value => value === true || value === "true" || value === "Y"
+const {yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const statusText = statusId => (statusId ? one(STATUS, {statusId})?.description || statusId : "")
 // a work order's and an operation's status in Manufacturing's words (StatusLabels.js productionRun, productionOperation)
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")

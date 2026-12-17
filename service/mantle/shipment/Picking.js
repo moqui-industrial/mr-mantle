@@ -24,10 +24,9 @@ const notPicked = ["ShpTpPurchase", "ShpTpSalesReturn", "ShpTpDrop"]
 const pickable = ["ShipInput", "ShipScheduled"]
 const unpackedStatuses = ["ShipInput", "ShipScheduled", "ShipPicked"]
 
-const blank = value => value == null || String(value).trim() === ""
+const {blank, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const number = value => (value == null || value === "" ? 0 : Number(String(value)))
 const text = value => String(Math.round(number(value) * 1000000) / 1000000)
-const truthy = value => value === true || value === "true" || value === "Y"
 
 // The outgoing shipment, locked: its origin facility (the first route segment, F55) is one of the user's organizations';
 // a missing shipment, one with no origin, an incoming or drop shipment and one outside the scope are refused alike.

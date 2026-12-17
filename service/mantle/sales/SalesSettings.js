@@ -42,9 +42,7 @@ const workerRelationships = ["PrtAgent", "PrtEmployee"]
 const minuteMs = 60 * 1000
 const sourceCap = 500
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const flag = value => value === true || value === "true" || value === "Y"
+const {blank, textOrNull: text, yes: flag} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
 const revisionOf = row => String(ms(row?.lastUpdatedStamp) ?? 0)
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))

@@ -33,12 +33,10 @@ const shippedStatuses = ["ShipShipped", "ShipDelivered"]
 const deadShipmentStatuses = ["ShipCancelled", "ShipRejected"]
 const openStatuses = ["ReqSubmitted", "ReqWaitingCustomer"]
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const number = value => (value == null || value === "" ? 0 : Number(String(value)))
 const quantityText = value => ec.l10n.format(toDecimal(value ?? 0), "#,##0.###")
 const has = permission => access.has(permission)
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 const productText = productId => {
     const product = productId ? one("mantle.product.Product", {productId}) : null
@@ -668,7 +666,6 @@ function apply(ch, p, revision, tools) {
 }
 
 // ===== the fulfillment and billing handoffs (design §6 ShipmentDetail and InvoiceDetail; crosscut §3.8, §3.16) =====
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 // The sales orders of the caller's sales scope among some order ids (SalesAccess.js orderOf), each once.
 function visibleOrders(orderIds) {
     const userScope = salesAccess.scope()

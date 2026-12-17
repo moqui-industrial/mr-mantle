@@ -30,8 +30,7 @@ const PURPOSE = "DbfpCaseTemplate"
 const {TYPES, OPERATORS, EFFECTS, CUSTOMER} = forms
 const NOUN = "template"
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = message => ec.l10n.localize(message)
 const dateText = value => (value == null ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy HH:mm"))
 // a submitted value as an array: a JS array or a host List (a multiple select's), else a comma-separated text

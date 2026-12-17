@@ -103,8 +103,7 @@ function guardResponse(formResponseId) {
 // its rules hide are refused, never trusted; each value of its type. A page's request key makes one submission: the same key with
 // the same answers answers the first, with other answers it is refused. An invited publication answers once per invitation; an
 // account's once per party when its repeat policy is once; an anonymous one cannot tell people apart and takes each new key.
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => Number(lib.ms(ec.user.nowTimestamp))
 const L = words => ec.l10n.localize(words)
 const ACCESS = ["FpaInvited", "FpaAnonymous", "FpaAccount"]

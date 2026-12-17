@@ -37,7 +37,7 @@ const POLICY = "mantle.marketing.campaign.MarketingPolicy"
 // the user's call (§4 Nov 11): under the one-person-team flag an author approves their own send to fewer than this many recipients
 const selfApprovalLimit = 500
 
-const text = value => (value == null ? "" : String(value).trim())
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const organizationName = partyId => (partyId ? one("mantle.party.Organization", {partyId})?.organizationName || partyId : "")
 
 // ===== policy =====

@@ -39,8 +39,7 @@ const facilityDepth = 12
 const dayMs = 24 * 60 * 60 * 1000
 const defaultDays = 30
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const ids = list => Array.from(new Set(list.filter(Boolean)))
 const factory = () => ec.entity.conditionFactory
 const chunks = list => {

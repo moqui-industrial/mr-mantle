@@ -8,7 +8,7 @@ const posting = ec.resource.script("component://mr-mantle/service/mantle/shipmen
 const access = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {find, one, rows, call, denied, ms} = lib
-const blank = value => value == null || String(value).trim() === ""
+const {blank, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const WORK = ["SHIPMENT_PICK", "SHIPMENT_PACK", "SHIPMENT_SHIP", "STOCK_RECEIVE"]
 
 function shipmentOf(shipmentId, lock = true) {
@@ -55,7 +55,6 @@ function storeParty(p) {
 }
 // The statuses of a shipment not yet shipped, whose addresses may change (the owner's Q6, mr-moqui plans/Big-Reviews1.md 2.1)
 const UNSHIPPED = ["ShipInput", "ShipScheduled", "ShipPicked", "ShipPacked"]
-const yes = value => value === true || value === "true" || value === "Y"
 const segmentsOf = shipmentId => rows("mantle.shipment.ShipmentRouteSegment", {shipmentId})
 // Whether an address may be the shipment's: a current address of its to or from party, of a facility of its route segments,
 // or the replacement of the address it had (ContactMech.replacesContactMechId, a correction).

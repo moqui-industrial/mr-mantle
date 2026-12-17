@@ -35,8 +35,7 @@ const decisionTexts = {
     skipped: "Not carried"
 }
 
-const text = value => (value == null ? "" : String(value).trim())
-const yes = value => value === true || value === "true" || value === "Y"
+const {text, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const listOf = value =>
     value == null
         ? []

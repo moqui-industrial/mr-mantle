@@ -27,13 +27,10 @@ const ORDER = "mantle.work.maintenance.MaintenanceWorkOrder"
 const minuteMs = 60 * 1000
 const valueCap = 500
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const flag = value => value === true || value === "true" || value === "Y"
+const {blank, textOrNull: text, yes: flag, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
 const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
-const enumText = enumId => (enumId ? one(ENUM, {enumId})?.description || enumId : "")
 const organizationName = partyId => one("mantle.party.Organization", {partyId})?.organizationName || partyId
 
 function signedInScope() {

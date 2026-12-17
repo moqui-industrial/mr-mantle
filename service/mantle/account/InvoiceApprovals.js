@@ -31,7 +31,7 @@ const RUN_FACT = "mantle.account.payment.PaymentRunApprovalFact"
 const RUN_KIND = "AakPaymentRun"
 
 const kindOfDirection = direction => (direction === "payable" ? "AakPayable" : "AakInvoice")
-const text = value => String(value ?? "").trim()
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 // ===== contributors =====
 // A user who drafted (creator) or changed an invoice or a run: written in the transaction of the change.

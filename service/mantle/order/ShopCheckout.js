@@ -105,9 +105,8 @@ const changeTexts = {
 }
 
 // ===== values =====
-const text = value => (value == null ? "" : String(value).trim())
+const {text, dec, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
-const dec = value => toDecimal(value == null || value === "" ? 0 : value)
 const yes = value => value === true || value === "true" || value === "Y" || value === "on"
 const no = value => value === false || value === "false" || value === "N"
 function refuse(kind, code, message, field) {
@@ -119,7 +118,6 @@ const notAvailable = () => refuse("NotFound", "NOT_AVAILABLE", "This checkout is
 const invalid = (field, message) => refuse("Unprocessable", "VALUE_INVALID", message, field)
 const digest = token => externalAccess().tokenDigest(token)
 const call = lib.call
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const money = (amount, currencyUomId) => catalog().money(amount, currencyUomId)
 const moneyText = (amount, currencyUomId) => ec.l10n.formatCurrency(dec(amount), currencyUomId)
 // A step in a transaction of its own (committed or rolled back alone): {result} or {error} with its message.

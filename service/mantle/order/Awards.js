@@ -78,16 +78,14 @@ const retryableCodes = [
 ]
 const dayMs = 24 * 60 * 60 * 1000
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const dec = value => toDecimal(value == null || value === "" ? 0 : value)
+const {blank, textOrNull: text, dec, yes: truthy, statusText} = ec.resource.script(
+    "component://framework/service/org/moqui/ScriptLib.js"
+)
 const zero = () => toDecimal(0)
-const truthy = value => value === true || value === "true" || value === "Y"
 const qty = value => (value == null ? "" : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const quantityText = value => (value == null ? "" : ec.l10n.format(dec(value), "#,##0.###"))
 const plain = (value, scale = 6) => (value == null ? "" : String(dec(value).setScale(scale, "HALF_UP").toNumber()))
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 const money = (value, currencyUomId) =>
     value == null ? "" : currencyUomId ? ec.l10n.formatCurrency(lib.money(value, currencyUomId), currencyUomId) : String(value)
 // a unit price shown with up to four places (a normalized price is finer than the currency)

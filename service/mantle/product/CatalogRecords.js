@@ -645,7 +645,7 @@ const links = {
     }
 }
 const shared = owner => !owner || owner === "_NA_"
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 function masterRecord(kind, id, s, write) {
     const spec = masters[kind]
     const r = id ? one(spec.entity, {[spec.id]: id}) : null

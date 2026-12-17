@@ -62,9 +62,8 @@ const accrualLookBackMs = 366 * dayMs
 
 const ms = lib.ms
 const nowMs = () => ms(ec.user.nowTimestamp)
-const text = value => String(value ?? "").trim()
+const {text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const given = value => value != null
-const truthy = value => value === true || value === "true" || value === "Y"
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
 const unique = people.unique
 const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0

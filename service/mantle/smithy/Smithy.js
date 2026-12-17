@@ -10,7 +10,7 @@ const core = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smi
 const {M, forum, VISIBILITY_CODES, VISIBILITY_IDS, RANK, ROLE_CODES, STATUS_CODES, git} = core
 const {S, now, me, find, one, fail, missing, invalid, requireUser, page} = forum
 const GIT_REPOSITORY = "moqui.resource.GitRepository"
-const flag = value => value === true || value === "true" || value === "Y"
+const {yes: flag} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 /* The framework's merge methods as an operation's words. */
 const MERGE_METHODS = {GmmMerge: "merge", GmmSquash: "squash", GmmFastForward: "fastForward", GmmRebase: "rebase"}
 const text = value => (value == null ? "" : String(value))

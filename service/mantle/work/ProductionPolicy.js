@@ -14,11 +14,10 @@ const periods = ec.resource.script("component://mr-mantle/service/mantle/PeriodG
 const POLICY = "mantle.work.production.ProductionPolicy",
     REASON = "mantle.work.production.ProductionReason",
     FACILITY = "mantle.facility.Facility"
-const blank = value => value == null || String(value).trim() === ""
+const {blank, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const iso = value => new Date(value).toISOString()
 const current = lib.active
 const yesNo = value => (value === "Y" ? "Yes" : value === "N" ? "No" : "")
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 
 // ===== the policy fields =====
 // Each field: its group (the ProductionSettings form), label, kind (an enumeration type, indicator, percent, days, hours or

@@ -54,8 +54,7 @@ const ageBands = [
 // available, never zero.
 const visitService = "mantle.marketing.MarketingReportServices.count#SalesVisits"
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
 const zero = () => toDecimal(0)
 const moneyText = (value, currencyUomId) =>

@@ -28,7 +28,7 @@ const WORK = "mantle.work.effort.WorkEffort",
 const heldStatuses = ["AstQuarantine", "AstOnHold", "AstDefective"]
 const zero = () => toDecimal(0)
 const dec = value => toDecimal(value ?? 0)
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const str = value => (blank(value) ? null : String(value).trim())
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const sum = (list, value) => list.reduce((total, row) => total.add(dec(value(row))), zero())

@@ -32,10 +32,8 @@ const stopWords = new Set(
     )
 )
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const yn = (value, fallback = "N") => (value === true || value === "Y" || value === "true" ? "Y" : blank(value) ? fallback : "N")
-const truthy = value => value === true || value === "Y" || value === "true"
 const now = () => ec.user.nowTimestamp
 const listOf = value =>
     value == null

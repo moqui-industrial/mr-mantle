@@ -75,7 +75,7 @@ const policyFields = [
 
 const zero = () => toDecimal(0)
 const dec = value => toDecimal(value ?? 0)
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const negate = value => zero().subtract(dec(value))
 const ms = entityLib.ms

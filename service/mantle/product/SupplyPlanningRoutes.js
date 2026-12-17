@@ -44,8 +44,7 @@ const deadOrderStatuses = ["OrderCancelled", "OrderRejected"]
 const openSalesStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderSent", "OrderHold"]
 const boughtSalesStatuses = ["OrderApproved", "OrderSent", "OrderProcessing"]
 
-const blank = value => value == null || String(value).trim() === ""
-const dec = value => toDecimal(value == null || value === "" ? 0 : value)
+const {blank, dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const zero = () => toDecimal(0)
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const min = (a, b) => (a.compare(b) < 0 ? a : b)

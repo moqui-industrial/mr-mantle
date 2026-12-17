@@ -63,14 +63,11 @@ const chunk = 500
 const deadOrderStatuses = ["OrderCancelled", "OrderRejected"]
 const components = ["parts", "labor", "outside"]
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const dec = value => toDecimal(value == null || value === "" ? 0 : value)
+const {blank, textOrNull: text, dec, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const zero = () => toDecimal(0)
 const ids = list => Array.from(new Set(list.filter(Boolean)))
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
 const qty = value => (value == null ? "" : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 // a status in Maintenance's words (MaintenanceAccess.js workStatusText: In planning, On hold)
 const statusText = statusId => maintenanceAccess.workStatusText(statusId)
 const cash = (amount, currencyUomId) =>

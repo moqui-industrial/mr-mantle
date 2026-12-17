@@ -57,10 +57,9 @@ const kinds = {
     refund: {type: "SgrRefund", returnLabels: false}
 }
 
-const blank = value => value == null || String(value).trim() === ""
+const {blank, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const number = value => (value == null || value === "" ? 0 : Number(String(value)))
 const text = value => String(Math.round(number(value) * 1000000) / 1000000)
-const truthy = value => value === true || value === "true" || value === "Y"
 const bySeq = field => (a, b) => String(a[field]).localeCompare(String(b[field]))
 const reasonOf = message => posting.reasonOf(String(message || ""))
 

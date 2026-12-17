@@ -26,6 +26,7 @@ const L = text => ec.l10n.localize(text)
 const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
 const money = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
+const {statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const factory = () => ec.entity.conditionFactory
 const now = () => ec.user.nowTimestamp
 // the revision a write names (§2 "Revisions and operations"; P4, F99): a row's lastUpdatedStamp in milliseconds, "0" for none
@@ -48,16 +49,6 @@ function nameOf(row) {
 }
 // a party's name with its middle name, another user's personal contact by its ID (EntityLib partyName)
 const partyName = partyId => lib.partyName(partyId, {middle: true})
-function enumText(enumId) {
-    if (!enumId) return ""
-    const row = one("moqui.basic.Enumeration", {enumId})
-    return row?.description || enumId
-}
-function statusText(statusId) {
-    if (!statusId) return ""
-    const row = one("moqui.basic.StatusItem", {statusId})
-    return row?.description || statusId
-}
 // a current, dated relationship: from on or before now, no end or an end after now
 function currentCondition() {
     const cf = factory()

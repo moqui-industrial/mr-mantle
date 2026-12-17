@@ -83,9 +83,8 @@ const maxDepth = 20
 
 const ms = lib.ms
 const nowMs = () => ms(ec.user.nowTimestamp)
-const text = value => String(value ?? "").trim()
+const {text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const stamp = millis => (millis == null ? null : new Date(millis))
-const truthy = value => value === true || value === "true" || value === "Y"
 const openAt = lib.active
 const processPolicyOf = (workEffortId, at = nowMs()) => {
     const policy = one(PROCESS, {workEffortId})

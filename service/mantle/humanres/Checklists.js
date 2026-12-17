@@ -54,8 +54,7 @@ const DAY = 24 * 60 * 60 * 1000
 
 const ms = lib.ms
 const nowMs = () => ms(ec.user.nowTimestamp)
-const text = value => String(value ?? "").trim()
-const truthy = value => value === true || value === "true" || value === "Y"
+const {text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const stamp = millis => (millis == null ? null : new Date(millis))
 const openAt = lib.active
 const unique = people.unique

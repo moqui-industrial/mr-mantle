@@ -1051,7 +1051,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const parsed = Date.parse(text)
                 return Number.isNaN(parsed) ? null : parsed
             }
-            const yes = (value) => value === true || value === 'Y' || value === 'true'
+            const {yes} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const wall = (text) => {
                 const match = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(String(text || '').trim())
                 return match ? {day: match[1], time: match[2] ? match[2] + ':' + match[3] : null} : null

@@ -10,13 +10,7 @@ const P = "mantle.product.",
     ITEM = P + "ProductCatalogOperationItem"
 const pricePolicy = ec.resource.script("component://mr-mantle/service/mantle/product/PricePolicy.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const find = (n, p) =>
-    ec.entity
-        .find(n)
-        .condition(p || {})
-        .disableAuthz()
-const one = (n, p) => find(n, p).one()
-const rows = (n, p) => Array.from(find(n, p).list())
+const {find, one, rows} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v)))
 const call = (name, p, newTransaction = false) => {
     let caller = ec.service

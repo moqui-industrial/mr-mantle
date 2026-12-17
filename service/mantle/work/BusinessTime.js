@@ -31,7 +31,7 @@ const hourMs = 3600000
 const dayMs = 24 * hourMs
 const dayCodes = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"]
 
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const dayOf = millis => ec.l10n.format(new Date(Number(millis)), "yyyy-MM-dd")
 const dayStart = day => ms(ec.l10n.parseTimestamp(String(day).slice(0, 10) + " 00:00:00.000", "yyyy-MM-dd HH:mm:ss.SSS"))
 const addDay = (day, count = 1) => {

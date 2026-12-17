@@ -694,7 +694,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"/>
             <if condition="workEffort == null"><return error="true" message="Project ${workEffortId} not found"/></if>
             <script><![CDATA[
-            const one = (entityName, conditions) => ec.entity.find(entityName).condition(conditions).disableAuthz().one()
+            const {one} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const listText = (value) => (typeof value === 'string' ? value.split(',') : Array.from(value)).map((part) => String(part).trim()).filter((part) => part).join(',')
             const given = {modules, workItemTypesOffered, intakeTypesOffered, intakeEmailAccountId, intakeTriagePartyId, intakeDefaultType, docsWikiSpaceId, estimateMilestoneId}
             const lists = ['modules', 'workItemTypesOffered', 'intakeTypesOffered']

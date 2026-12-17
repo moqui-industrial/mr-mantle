@@ -34,7 +34,7 @@ const usableStatuses = ["AstAvailable", "AstOnHold"]
 const stockProductTypes = ["PtAsset"]
 const zero = () => toDecimal(0)
 const dec = value => toDecimal(value ?? 0)
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const text = value => (dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const min = (a, b) => (a.compare(b) <= 0 ? a : b)
 const positive = value => (value.compare(0) > 0 ? value : zero())

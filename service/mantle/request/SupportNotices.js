@@ -25,7 +25,7 @@ const {find, one, rows, call} = lib
 const MESSAGE = "moqui.basic.email.EmailMessage",
     HEADER = "mantle.order.return.ReturnHeader",
     TEMPLATE = "MANTLE_RETURN_DECISION_EMAIL"
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = words => ec.l10n.localize(words)
 const encode = value =>
     String(value ?? "")

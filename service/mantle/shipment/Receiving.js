@@ -27,7 +27,7 @@ const receivingStatuses = ["ShipInput", "ShipScheduled", "ShipShipped"]
 const stockProductTypes = ["PtAsset", "PtPickAssembly"]
 const zero = () => toDecimal(0)
 const dec = value => toDecimal(value ?? 0)
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const text = value => (dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 
 // ===== the purchase part and its open receipt =====

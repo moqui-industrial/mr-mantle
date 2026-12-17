@@ -22,7 +22,7 @@ const SOURCE = "mantle.shipment.ShipmentItemSource",
 const packable = ["ShipInput", "ShipScheduled", "ShipPicked"]
 const shipped = ["ShipShipped", "ShipDelivered"]
 
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const number = picking.number
 const text = picking.text
 

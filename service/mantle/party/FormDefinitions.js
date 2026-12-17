@@ -79,8 +79,7 @@ const RESERVED = new Set([
     "workEffortId"
 ])
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const yn = value => (value === true || value === "Y" || value === "true" ? "Y" : "N")
 const now = () => ec.user.nowTimestamp
 const nowMs = () => Number(ms(now()))

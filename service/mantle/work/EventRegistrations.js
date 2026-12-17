@@ -63,8 +63,7 @@ const MINUTE = 60000
 const HOUR = 3600000
 const DAY = 86400000
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const L = words => ec.l10n.localize(words)
 const yes = value => value === true || ["Y", "y", "true", "on"].includes(String(value ?? ""))
@@ -542,7 +541,7 @@ function scheduleView(schedule) {
     const template = schedule.messageTemplateId
         ? one("mantle.party.MessageTemplate", {messageTemplateId: schedule.messageTemplateId})
         : null
-    const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
+    const {enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
     return {
         scheduleId: schedule.eventCommunicationScheduleId,
         triggerEnumId: schedule.triggerEnumId,

@@ -37,8 +37,7 @@ const fixedSources = ["manual", "free"]
 const stateTexts = {draft: "Draft", scheduled: "Scheduled", current: "Published", ended: "Ended"}
 const stateNames = ["open", "current", "draft", "scheduled", "ended", "all"]
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
 const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
 const moneyText = (value, currencyUomId) =>

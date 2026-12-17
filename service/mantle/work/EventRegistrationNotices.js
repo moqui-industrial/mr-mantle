@@ -31,8 +31,7 @@ const SOURCE = "MdsrcEventRegistration"
 const TEMPLATE_KEY = "MANTLE_EVENT_REGISTRATION"
 const DAY = 86400000
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const L = words => ec.l10n.localize(words)
 const esc = value =>

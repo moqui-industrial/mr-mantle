@@ -58,11 +58,9 @@ const reasonTexts = {
 }
 const OVERRIDABLE = ["PENDING", "UNCONFIRMED"]
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const L = words => ec.l10n.localize(words)
-const yes = value => value === true || value === "true" || value === "Y"
 const revisionOf = row => String(ms(row.lastUpdatedStamp) ?? "")
 const zoneText = (value, zone) =>
     value == null ? "" : ec.l10n.format(new Date(ms(value)), "EEE d MMM yyyy HH:mm", null, zone || ec.user.timeZone || null)

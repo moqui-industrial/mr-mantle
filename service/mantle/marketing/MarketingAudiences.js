@@ -62,10 +62,9 @@ const memberStatusFilters = {
 }
 const batchCap = 500
 
-const text = value => (value == null ? "" : String(value).trim())
+const {text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const blank = value => value == null || value === ""
 const nowMs = () => lib.ms(ec.user.nowTimestamp)
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const organizationName = partyId => (partyId ? one("mantle.party.Organization", {partyId})?.organizationName || partyId : "")
 const listOf = value =>
     value == null

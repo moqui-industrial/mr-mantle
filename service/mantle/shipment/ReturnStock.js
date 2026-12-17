@@ -27,7 +27,7 @@ const issuableStatuses = ["AstAvailable", "AstOnHold", "AstQuarantine"]
 const shippedStatuses = ["ShipPacked", "ShipShipped", "ShipDelivered", "ShipRejected", "ShipCancelled"]
 const zero = () => toDecimal(0)
 const dec = value => toDecimal(value ?? 0)
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const text = value => (dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const sum = (list, field) => list.reduce((total, row) => total.add(dec(row[field])), zero())
 const min = (a, b) => (a.compare(b) <= 0 ? a : b)

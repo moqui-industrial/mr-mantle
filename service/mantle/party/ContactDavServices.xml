@@ -302,7 +302,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!ec.entity.find('mantle.party.contact.ContactBookParty').condition('contactBookPartyId', existing.contactBookPartyId)
                         .condition('contactBookId', collectionId).condition('partyId', partyId)
                         .conditionDate('fromDate', 'thruDate', ec.user.nowTimestamp).one()) { status = 412; return }
-                const text = (value) => value == null ? null : (String(value).trim() || null)
+                const {textOrNull: text} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
                 if (party.partyTypeEnumId === 'PtyOrganization') {
                     const org = ec.entity.find('mantle.party.Organization').condition('partyId', partyId).one()
                     if (org != null && text(contact.organizationName)) { org.set('organizationName', text(contact.organizationName)); org.update() }
@@ -421,7 +421,7 @@ along with this software (see the LICENSE.md file). If not, see
             // of what it fetched
             let storedOtherwise = false
             if (ec.entity.find('mantle.party.Party').condition('partyId', partyId).one()?.partyTypeEnumId !== 'PtyOrganization') {
-                const text = (value) => value == null ? null : (String(value).trim() || null)
+                const {textOrNull: text} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
                 const after = ec.service.sync().name('mantle.party.ContactImportServices.get#ContactOrganization').parameter('partyId', partyId).call()
                 if (ec.message.hasError()) return
                 storedOtherwise = text(after.organizationName) !== text(contact.organizationName) || text(after.jobTitle) !== text(contact.jobTitle)

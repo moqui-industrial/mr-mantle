@@ -64,10 +64,8 @@ const fieldKinds = ["PpfIndicator", "PpfChoice", "PpfDecimal", "PpfText"]
 const identifier = /^[A-Za-z_][A-Za-z0-9_]*$/
 
 const ms = lib.ms
-const text = value => String(value ?? "").trim()
-const blank = value => value == null || String(value).trim() === ""
+const {text, blank, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
-const truthy = value => value === true || value === "true" || value === "Y"
 // an effective date (now when empty): the start of a date alone, in the user's zone
 const effective = value => (blank(value) ? nowMs() : ec.user.timestampMillis(value))
 const when = value => (blank(value) ? null : ec.user.timestampMillis(value))

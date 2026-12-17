@@ -49,8 +49,7 @@ const closedStatuses = ["ReqCompleted", "ReqCancelled"]
 const channelTexts = {ScEmail: "Mail", ScChat: "Chat", ScPhone: "Phone", ScWeb: "Web"}
 const repairLimit = 200
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, yes: flag} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
 const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
 const moneyText = (value, currencyUomId) =>
@@ -69,7 +68,6 @@ const productName = productId => {
     const product = productId ? one("mantle.product.Product", {productId}) : null
     return product ? product.productName || product.productId : ""
 }
-const flag = value => value === true || value === "true" || value === "Y"
 
 function decimal(value, label) {
     let number

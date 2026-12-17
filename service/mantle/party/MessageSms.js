@@ -26,8 +26,7 @@ const {find, one, call, ms} = lib
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")
 const NUMBER = "moqui.call.PhoneNumber"
 const BRIDGE = "moqui.chat.ChatBridge"
-const text = value => (value == null ? "" : String(value).trim())
-const blank = value => text(value) === ""
+const {text, blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const fixRoutes = {profile: "marketingSendingProfiles", numbers: "voiceNumbers"}
 
 // ===== numbers =====

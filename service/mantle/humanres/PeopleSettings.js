@@ -22,7 +22,7 @@ const INTAKE = "PeopleCaseIntake"
 const HANDLE = "PEOPLE_CASE_HANDLE"
 // the most intake candidates listed
 const candidateLimit = 200
-const text = value => (value == null ? "" : String(value).trim())
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 const configures = (userScope, organizationPartyId) =>
     !!userScope.capabilities.configure && userScope.organizationPartyIds.includes(organizationPartyId)

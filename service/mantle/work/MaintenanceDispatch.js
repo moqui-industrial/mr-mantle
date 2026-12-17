@@ -53,11 +53,9 @@ const candidateCap = 200
 const candidateShown = 30
 const hourMs = 3600000
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
-const enumText = enumId => (enumId ? one(ENUM, {enumId})?.description || enumId : "")
 const ids = list => Array.from(new Set(list.filter(Boolean)))
 const round = value => Math.round(value * 100) / 100
 const partyNames = partyIds => lib.partyNames(partyIds)

@@ -18,8 +18,7 @@ const fields = [
     "shipmentMethodEnumId",
     "customerReference"
 ]
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const given = (p, field) => Object.keys(p).includes(field) && p[field] !== undefined
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 

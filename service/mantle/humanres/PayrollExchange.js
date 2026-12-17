@@ -92,7 +92,7 @@ const exportColumns = [
 ]
 
 const ms = lib.ms
-const text = value => String(value ?? "").trim()
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = people.unique
 const zero = () => toDecimal(0)
 const decimalOf = value => (value == null || value === "" ? zero() : toDecimal(value))

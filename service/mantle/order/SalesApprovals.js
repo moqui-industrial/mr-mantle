@@ -108,9 +108,7 @@ const minuteMs = 60 * 1000
 // follow-up 5: the facility types a Sales order part ships from
 const shippingFacilityTypes = ["FcTpWarehouse", "FcTpRetailStore", "FcTpPlant"]
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const flag = value => value === true || value === "true" || value === "Y"
+const {blank, textOrNull: text, yes: flag, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
 const nowMs = () => ms(ec.user.nowTimestamp)
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
@@ -119,7 +117,6 @@ const userName = userId => {
     const account = one("moqui.security.UserAccount", {userId})
     return account?.userFullName || account?.username || userId
 }
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
 const percentText = value => (value == null ? "" : String(Number(toDecimal(value).setScale(1, "HALF_UP").toNumber())) + " %")

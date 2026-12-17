@@ -52,11 +52,9 @@ const fail = (kind, message) => {
     throw error
 }
 const unavailable = () => fail("NotFound", "This page is not available")
-const blank = value => value == null || String(value).trim() === ""
+const {blank, textOrNull: text, dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // A service's parameters without the ones not given: Mantle's store verbs set a field that is passed, even as null.
 const given = values => Object.fromEntries(Object.entries(values).filter(([, value]) => value != null))
-const text = value => (blank(value) ? null : String(value).trim())
-const dec = value => toDecimal(value == null || value === "" ? 0 : value)
 // a party's name on the supplier's own pages: the supplier and the buyer as the documents to the supplier name them, a
 // supplier that is someone's personal contact too (EntityLib partyName, own)
 const partyName = partyId => lib.partyName(partyId, {own: true})

@@ -8,9 +8,7 @@ const E = "mantle.facility.",
 const periods = ec.resource.script("component://mr-mantle/service/mantle/PolicyPeriods.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {denied, access} = lib
-const find = (n, p = {}) => ec.entity.find(n).condition(p).disableAuthz(),
-    one = (n, p) => find(n, p).one(),
-    rows = (n, p) => Array.from(find(n, p).list())
+const {find, one, rows} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const call = (n, p = {}) => {
     const out = ec.service.sync().name(n).parameters(p).disableAuthz().call() || {}
     if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())

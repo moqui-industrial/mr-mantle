@@ -65,9 +65,8 @@ const trackingStatuses = {
 }
 const unfinished = ["QUEUED", "WAITING"]
 
-const blank = value => value == null || String(value).trim() === ""
+const {blank, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const number = value => (value == null || value === "" ? 0 : Number(String(value)))
-const truthy = value => value === true || value === "true" || value === "Y"
 const clip = (text, length = 255) => (text == null ? null : String(text).slice(0, length))
 const errorText = error => String(error?.message ?? error).replace(/^(Error: )+/, "")
 const dateOf = text => {

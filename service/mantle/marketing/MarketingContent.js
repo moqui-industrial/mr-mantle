@@ -46,10 +46,8 @@ const openCampaignStatuses = ["MKTG_CAMP_PLANNED", "MKTG_CAMP_APPROVED", "MKTG_C
 const kinds = {CckBlogPost: "Blog post", CckSitePage: "Landing page", CckWikiPage: "Wiki page", CckFile: "File"}
 const limits = {useText: 255, metaDescription: 160, posts: 10, categoryPosts: 1000, sends: 50}
 
-const text = value => (value == null ? "" : String(value).trim())
-const blank = value => text(value) === ""
+const {text, blank, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 const userText = userId => (userId ? one("moqui.security.UserAccount", {userId})?.userFullName || userId : "")
 // Text for HTML and for the locked renderer: markup escaped, and $ and # too, so a post's words never read as an expression.
 const esc = value =>

@@ -73,8 +73,7 @@ const fieldLabels = {
 }
 const dateFields = ["requiredByDate", "estimatedDeliveryDate", "otherPartyOrderDate", "promisedDate"]
 const decimalFields = ["quantity", "unitAmount", "promisedQuantity", "quantityCancelled"]
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const zero = () => toDecimal(0)
 const dec = value => toDecimal(value ?? 0)
 const quantityText = value => (value == null ? "" : ec.l10n.format(toDecimal(value), "#,##0.###"))

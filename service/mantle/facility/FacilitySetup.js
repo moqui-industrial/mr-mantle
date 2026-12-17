@@ -17,8 +17,7 @@ const leftStatuses = ["AstDelivered", "AstDeactivated"]
 // how many records of each kind a refusal names
 const namedLimit = 10
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 // The user's scope: FACILITY_EDIT for a write, and the organizations whose facilities they work in (null for all).
 function scope() {

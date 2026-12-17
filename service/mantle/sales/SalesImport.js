@@ -58,7 +58,7 @@ const factFields = [
     "estimatedCloseDate",
     "dataSourceId"
 ]
-const text = value => String(value ?? "").trim()
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const mapOf = value => (value?.getMap ? value.getMap() : Object.assign({}, value || {}))
 const refusal = message => String(message ?? "").replace(/^(Error: )?[A-Z][A-Z0-9_]+: /, "")
 const codeOf = error => lib.reasonCode(error) || /\b([A-Z][A-Z0-9_]{3,}):/.exec(String(error?.message || error))?.[1] || null

@@ -31,10 +31,8 @@ const REPORT = "WectInterventionReport"
 const ACKNOWLEDGMENT = "WectAcknowledgment"
 const doneStatuses = ["WeComplete", "WeClosed"]
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 // a status in Maintenance's words (MaintenanceAccess.js workStatusText: In planning, On hold)
 const statusText = statusId => maintenanceAccess.workStatusText(statusId)
 const isRepair = order => order?.sourceEnumId === "MsrcWarranty" && !!order.assetMaintenanceId

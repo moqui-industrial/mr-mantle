@@ -57,17 +57,15 @@ const lists = {
     cancelled: ["OrderCancelled"]
 }
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const flag = value => value === true || value === "true" || value === "Y"
+const {blank, textOrNull: text, yes: flag, enumText, statusText} = ec.resource.script(
+    "component://framework/service/org/moqui/ScriptLib.js"
+)
 const L = value => ec.l10n.localize(value)
 const revisionOf = order => Number(order?.orderRevision ?? 1)
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 // an order's status in Sales' words (StatusLabels.js salesOrder): Awaiting approval, On hold or In revision, never "by Customer"
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
 const orderText = (statusId, context) => statusLabels().statusLabel(statusId, "salesOrder", context)
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
 const quantityText = value => (value == null ? "" : String(Number(String(value))))

@@ -95,10 +95,8 @@ const dayMs = 24 * hourMs
 const notCalculable = "Not calculable"
 
 const zero = () => toDecimal(0)
-const dec = value => toDecimal(value == null || value === "" ? 0 : value)
-const blank = value => value == null || String(value).trim() === ""
+const {dec, blank, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const str = value => (blank(value) ? null : String(value).trim())
-const yes = value => value === true || value === "true" || value === "Y"
 const num = value => (value == null ? null : Number(dec(value).toNumber()))
 const round = (value, places = 2) => (value == null ? null : Math.round(value * 10 ** places) / 10 ** places)
 const percentText = value => (value == null ? notCalculable : (Math.round(value * 1000) / 10).toFixed(1) + "%")

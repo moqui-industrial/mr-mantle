@@ -44,14 +44,12 @@ const minuteMs = 60000
 // message types that answer no one: a note, an automatic message, a status update, an internal message
 const notResponses = ["Comment", "AutoEmail", "StatusUpdate", "Message"]
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const yn = (value, fallback = "N") => (value === true || value === "Y" || value === "true" ? "Y" : blank(value) ? fallback : "N")
 const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
 const msOf = value => (value == null || value === "" ? null : Number(ms(value)))
 const factory = () => ec.entity.conditionFactory
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 const textAt = (millis, zone) =>
     millis == null ? "" : ec.l10n.format(new Date(Number(millis)), "EEE d MMM yyyy HH:mm", null, zone || null)

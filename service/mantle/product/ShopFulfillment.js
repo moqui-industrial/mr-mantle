@@ -46,9 +46,8 @@ const paidStatuses = ["PmntDelivered", "PmntConfirmed"]
 const openSteps = ["SifPending", "SifInvoiced", "SifPaid", "SifHeld"]
 
 // ===== values =====
-const text = value => (value == null ? "" : String(value).trim())
+const {text, dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
-const dec = value => toDecimal(value == null || value === "" ? 0 : value)
 function refuse(kind, code, message) {
     const error = new Error(code + ": " + message)
     error.moquiErrorKind = kind

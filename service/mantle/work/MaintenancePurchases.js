@@ -73,9 +73,7 @@ const requestFields = [
     "submit"
 ]
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const dec = value => toDecimal(value == null || value === "" ? 0 : value)
+const {blank, textOrNull: text, dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const qty = value => (value == null ? "" : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
 // a status in Maintenance's words (MaintenanceAccess.js workStatusText: In planning, On hold)

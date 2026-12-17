@@ -24,11 +24,9 @@ const TEMPLATE = "component://mr-mantle/template/request/CaseSummary.print.html.
 const readPermissions = ["SUPPORT_CASE_EDIT", "SUPPORT_CASE_MANAGE"]
 const audiences = ["customer", "internal"]
 
-const blank = value => value == null || String(value).trim() === ""
+const {blank, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = words => ec.l10n.localize(words)
 const dateText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(Number(ms(value))), "d MMM yyyy HH:mm"))
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 const plain = value =>
     String(value || "")
         .replace(/<(br|\/p|\/div|\/li)[^>]*>/gi, "\n")

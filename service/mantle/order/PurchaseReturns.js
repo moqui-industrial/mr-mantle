@@ -15,7 +15,7 @@ const openStatuses = ["ReturnCreated", "ReturnRequested"]
 const authorizedStatuses = ["ReturnApproved", "ReturnShipped", "ReturnReceived", "ReturnManResp"]
 const zero = () => toDecimal(0)
 const dec = value => toDecimal(value ?? 0)
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const text = value => (dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 
 // The supplier return, locked: of an internal organization of the user's (RECORD_UNAVAILABLE otherwise), not a customer return.

@@ -21,7 +21,7 @@ const {find, one, denied, call, ms} = lib
 const LETTER = "mantle.humanres.employment.EmploymentLetter"
 const CHANGE = "mantle.humanres.employment.EmploymentChange"
 
-const text = value => String(value ?? "").trim()
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const enc = value =>
     String(value == null ? "" : value)
         .replace(/&/g, "&amp;")

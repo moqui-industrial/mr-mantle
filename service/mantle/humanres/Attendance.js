@@ -64,8 +64,7 @@ const runCap = 200
 
 const ms = lib.ms
 const nowMs = () => ms(ec.user.nowTimestamp)
-const text = value => String(value ?? "").trim()
-const truthy = value => value === true || value === "true" || value === "Y"
+const {text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
 const unique = people.unique
 const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0

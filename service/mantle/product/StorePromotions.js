@@ -55,14 +55,13 @@ const codePattern = /^[A-Za-z0-9][A-Za-z0-9_-]{1,39}$/
 const prefixPattern = /^[A-Za-z0-9_-]{0,20}$/
 
 // ===== values =====
-const text = value => (value == null ? "" : String(value).trim())
+const {text, likeText, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // a number from an entity value, which may be a decimal (whose valueOf throws)
 const num = value =>
     value == null || value === "" ? 0 : typeof value?.toNumber === "function" ? value.toNumber() : Number(value)
 const isTrue = value => value === true || value === "true" || value === "Y"
 const unique = list => Array.from(new Set(list.filter(Boolean)))
 const nowMs = () => ms(ec.user.nowTimestamp)
-const likeText = term => "%" + String(term).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const listOf = value =>
     value == null || value === ""
         ? []
@@ -71,8 +70,6 @@ const listOf = value =>
           : typeof value === "string"
             ? value.split(",").map(item => item.trim())
             : Array.from(value)
-const rowsIn = (entity, field, values, conditions = {}) =>
-    values.length ? Array.from(find(entity, conditions).condition(field, "in", values).list()) : []
 const indicator = (value, label) => {
     if (value == null || value === "") return null
     if (!["Y", "N"].includes(String(value))) denied("VALUE_INVALID", label + " is Y or N")

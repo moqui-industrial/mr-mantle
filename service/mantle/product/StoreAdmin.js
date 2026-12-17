@@ -183,8 +183,7 @@ function organizationOf(s, partyId) {
 }
 
 // ===== values =====
-const text = value => (value == null ? "" : String(value).trim())
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
+const {text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const uomText = uomId => (uomId ? one("moqui.basic.Uom", {uomId})?.description || uomId : "")
 function checkEnum(enumId, enumTypeId, label) {
     if (enumId && one("moqui.basic.Enumeration", {enumId})?.enumTypeId !== enumTypeId)

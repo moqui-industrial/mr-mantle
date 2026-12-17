@@ -63,8 +63,9 @@ const fieldLabels = {
     price: "Price"
 }
 const dateFields = ["fromDate", "thruDate"]
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, quantityText, enumText, statusText} = ec.resource.script(
+    "component://framework/service/org/moqui/ScriptLib.js"
+)
 // a field the caller gave: an empty text clears it, a missing one (undefined or null, as a screen passes a field its form
 // does not have) leaves it
 const given = (p, field) => p[field] !== undefined && p[field] !== null
@@ -73,10 +74,7 @@ const now = () => Number(ec.user.nowTimestamp)
 const nonNegative = value => (value.compare(0) < 0 ? toDecimal(0) : value)
 const revisionOf = agreement => Number(agreement.agreementRevision ?? 1)
 const partyName = partyId => lib.partyNames([partyId])[partyId] || partyId || ""
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const uomText = uomId => (uomId ? one("moqui.basic.Uom", {uomId})?.abbreviation || uomId : "")
-const quantityText = value => (value == null || value === "" ? "" : ec.l10n.format(toDecimal(value), "#,##0.###"))
 const money = (value, currencyUomId) =>
     value == null || value === ""
         ? ""

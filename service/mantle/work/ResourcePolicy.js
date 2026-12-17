@@ -42,13 +42,10 @@ const approvalModes = ["RbamAutomatic", "RbamApprovers"]
 const requestedStatuses = ["WefRequested", "WeaaRequested"]
 const assignedStatuses = ["WefAssigned", "WeaaAssigned"]
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const yes = value => value === true || value === "true" || value === "Y"
+const {blank, textOrNull: text, yes, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
 const dayText = millis => ec.l10n.format(String(millis), "yyyy-MM-dd")
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const ids = list => Array.from(new Set(list.filter(Boolean)))
 const minutesText = minutes => (minutes % 60 === 0 ? minutes / 60 + (minutes === 60 ? " hour" : " hours") : minutes + " minutes")
 

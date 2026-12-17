@@ -75,8 +75,7 @@ const closedMaintenance = ["AsMntCompleted", "AsMntCancelled"]
 // the time units a warranty feature's term may be in, as calendar steps
 const termUnits = {TF_day: ["day", 1], TF_wk: ["day", 7], TF_mon: ["month", 1], TF_yr: ["month", 12]}
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const number = value => (value == null || value === "" ? 0 : Number(String(value)))
 const has = permission => access.has(permission)
 const hasAny = permissions => permissions.some(has)
@@ -89,8 +88,6 @@ const dayText = (millis, zone) => (millis == null ? "" : time.dayIn(millis, zone
 // with no organization, the user's). A warranty's dates are its days: the ship day, and the end day the term after it.
 const zoneOf = organizationPartyId => (organizationPartyId ? zones.organizationZone(organizationPartyId) : null)
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 const productText = productId => {
     const product = productId ? one(PRODUCT, {productId}) : null

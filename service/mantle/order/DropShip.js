@@ -36,15 +36,13 @@ const deliverStatuses = ["OrderApproved", "OrderSent", "OrderProcessing"]
 const routeStatuses = ["OrderOpen", "OrderPlaced", "OrderProcessing", "OrderApproved", "OrderSent"]
 const deadStatuses = ["OrderCancelled", "OrderRejected"]
 const shippedStatuses = ["ShipShipped", "ShipDelivered"]
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const dec = value => toDecimal(value ?? 0)
 const zero = () => toDecimal(0)
 const unique = list => [...new Set(list.filter(value => value != null))]
 const byId = (list, key) => Object.fromEntries(Array.from(list).map(row => [row[key], row]))
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 const partyName = partyId => lib.partyNames([partyId])[partyId] || partyId || ""
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 const quantityText = value => ec.l10n.format(dec(value), "#,##0.###")
 const now = () => ec.user.nowTimestamp
 let itemTypes = null

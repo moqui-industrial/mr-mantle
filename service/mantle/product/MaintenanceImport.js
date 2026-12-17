@@ -48,7 +48,7 @@ const fields = [
 ]
 // the identity fields a change of existing equipment writes (store#MaintenanceEquipment's change path)
 const identityFields = ["assetName", "serialNumber", "classEnumId", "warrantyThruDate", "warrantyPartyId", "comments"]
-const text = value => String(value ?? "").trim()
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const mapOf = value => (value?.getMap ? value.getMap() : Object.assign({}, value || {}))
 const refusal = message => String(message ?? "").replace(/^(Error: )?[A-Z][A-Z0-9_]+: /, "")
 

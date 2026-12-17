@@ -57,9 +57,7 @@ const MINUTES_10 = 600000
 const HOUR = 3600000
 const DAY = 86400000
 
-const text = value => (value == null ? "" : String(value).trim())
-const blank = value => text(value) === ""
-const yes = value => value === true || value === "Y" || value === "true"
+const {text, blank, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
 const fail = (kind, message) => {
     const error = new Error(message)

@@ -46,10 +46,9 @@ const proposalLimit = 500
 // A refusal's code, also from a probe's error text ("Error: CODE: message"), and its message without the code.
 const codeOf = error => lib.reasonCode(error) || (/([A-Z][A-Z0-9_]+):/.exec(String(error?.message ?? error)) || [])[1] || "ERROR"
 const messageOf = error => String(error?.message ?? error).replace(/^(Error: )?([A-Z][A-Z0-9_]+: )?/, "")
-const text = value => (value == null ? "" : String(value).trim())
+const {text, enumText, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = list => Array.from(new Set(list.filter(Boolean)))
 const nowMs = () => ms(ec.user.nowTimestamp)
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const isTrue = value => value === true || value === "true" || value === "Y"
 const listOf = value =>
     value == null || value === ""
@@ -59,8 +58,6 @@ const listOf = value =>
           : typeof value === "string"
             ? value.split(",").map(item => item.trim())
             : Array.from(value)
-const rowsIn = (entity, field, values, conditions = {}) =>
-    values.length ? Array.from(find(entity, conditions).condition(field, "in", values).list()) : []
 const productNames = ids =>
     Object.fromEntries(rowsIn(PRODUCT, "productId", unique(ids)).map(row => [row.productId, row.productName || row.productId]))
 const categoryNames = ids =>

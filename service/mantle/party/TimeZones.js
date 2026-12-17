@@ -18,7 +18,7 @@ const facilityDepth = 12
 const ownerDepth = 8
 const known = new Map()
 
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // reads without artifact authorization (a zone is needed whoever asks, and says nothing about the record), through the
 // entity cache
 const one = (entity, conditions) => ec.entity.find(entity).condition(conditions).useCache(true).disableAuthz().one()

@@ -42,14 +42,11 @@ const headerRevisionFields = ["responseRequiredDate", "description", "facilityId
 const readPermissions = ["PURCHASE_ORDER_EDIT", "PURCHASE_APPROVE", "PURCHASE_ORDER_APPROVE"]
 const dayMs = 24 * 60 * 60 * 1000
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const dec = value => toDecimal(value == null || value === "" ? 0 : value)
+const {blank, textOrNull: text, dec, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 const uomText = uomId => (uomId ? one("moqui.basic.Uom", {uomId})?.abbreviation || uomId : "")
 const quantityText = value => (value == null ? "" : ec.l10n.format(dec(value), "#,##0.###"))
 const given = (p, field) => Object.keys(p).includes(field) && p[field] !== undefined
-const truthy = value => value === true || value === "true" || value === "Y"
 // each changed field's reason for its audit row (a service's own parameters, as update#OrderItem takes them)
 const reasonsOf = (values, reason) =>
     reason ? Object.fromEntries(Object.keys(values).map(field => [field + "_changeReason", String(reason)])) : {}

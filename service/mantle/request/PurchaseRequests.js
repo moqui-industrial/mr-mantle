@@ -62,13 +62,10 @@ const retryableCodes = [
     "FAILED"
 ]
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const dec = value => toDecimal(value == null || value === "" ? 0 : value)
+const {blank, textOrNull: text, dec, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const zero = () => toDecimal(0)
 const qty = value => (value == null ? "" : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 // a request's and a purchase order's status in Purchasing's words (StatusLabels.js): a request In Progress after its approval is
 // Approved, one refused at its revision Refused; an order Awaiting approval, never "Placed by Customer"
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
