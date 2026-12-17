@@ -870,7 +870,7 @@ kit => {
             operationId: "release-" + ec.user.randomString(24).replace(/[^A-Za-z0-9_-]/g, "x")
         })
         create(S + "PublicDiscussionLink", {
-            publicDiscussionLinkId: forum.id(),
+            publicDiscussionLinkId: forum.seqId(S + "PublicDiscussionLink"),
             siteId: r.repo.siteId,
             sourceType: "release",
             sourceId: release.workEffortId,

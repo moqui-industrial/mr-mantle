@@ -665,7 +665,7 @@ kit => {
         else {
             if (gated.flag) review(siteId, scopeContactListId, "post", postId, 1, "rule")
             create(F + "ForumOutbox", {
-                forumOutboxId: forum.id(),
+                forumOutboxId: forum.seqId(F + "ForumOutbox"),
                 siteId,
                 communicationEventId: postId,
                 eventTypeCode: "post",

@@ -466,7 +466,7 @@ function prepare(p) {
                 })
             )
                 write(F + 'ForumDelivery', {
-                    forumDeliveryId: ec.user.randomString(32),
+                    forumDeliveryId: ec.entity.sequencedIdPrimary(F + 'ForumDelivery', 0, 50),
                     siteId: box.siteId,
                     forumOutboxId: box.forumOutboxId,
                     partyId,
@@ -820,7 +820,7 @@ function prepareDigest(p) {
     const topics = digestTopics(p.siteId, p.partyId, recent).slice(0, 20)
     set(state, { lastSentDate: now() })
     if (!topics.length) return { prepared: false }
-    const outboxId = ec.user.randomString(32)
+    const outboxId = ec.entity.sequencedIdPrimary(OUTBOX, 0, 50)
     write(F + 'ForumOutbox', {
         forumOutboxId: outboxId,
         siteId: p.siteId,

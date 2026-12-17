@@ -14,6 +14,7 @@
         millis,
         stamp,
         id,
+        seqId,
         find,
         one,
         rows,
@@ -261,7 +262,7 @@
     }
     /* ---- Operation preview and runs ---- */
     function startRun(siteId, jobType, config) {
-        const runId = id()
+        const runId = seqId(F + 'ForumJobRun')
         create(F + 'ForumJobRun', {
             forumJobRunId: runId,
             siteId,
@@ -966,7 +967,7 @@
                     ? 'An erasure request is already open'
                     : 'An export request is already open',
             )
-        const requestId = id()
+        const requestId = seqId(F + 'ForumDataRequest')
         const fields = {
             forumDataRequestId: requestId,
             siteId: p.siteId,

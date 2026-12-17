@@ -15,6 +15,7 @@
         millis,
         stamp,
         id,
+        seqId,
         find,
         one,
         rows,
@@ -332,7 +333,7 @@
             /-v([0-9][0-9a-z.-]*?)-(\d{14})\.(?:tar\.gz|tgz|sql\.gz|sql)$/.exec(
                 name,
             )
-        const importId = id()
+        const importId = seqId(F + 'ForumImportRun')
         create(F + 'ForumImportRun', {
             forumImportRunId: importId,
             siteId: p.siteId,
@@ -1252,7 +1253,7 @@
                     u.staged !== 't'
                 )
                     create('moqui.security.UserAccount', {
-                        userId: id(),
+                        userId: seqId('moqui.security.UserAccount'),
                         username: email,
                         emailAddress: email,
                         partyId,
@@ -1323,7 +1324,7 @@
                 millis(when(u.suspended_till)) > millis(now())
             )
                 create(F + 'ForumSanction', {
-                    forumSanctionId: id(),
+                    forumSanctionId: seqId(F + 'ForumSanction'),
                     revision: 1,
                     siteId,
                     partyId,
@@ -1660,7 +1661,7 @@
             let row = one(F + 'ForumTag', { siteId, normalizedName })
             if (!row)
                 row = create(F + 'ForumTag', {
-                    forumTagId: id(),
+                    forumTagId: seqId(F + 'ForumTag'),
                     siteId,
                     name: tag.name,
                     normalizedName,
@@ -1828,7 +1829,7 @@
             const st = one(F + 'ForumPostState', {
                 communicationEventId: postId,
             })
-            const bookmarkId = id()
+            const bookmarkId = seqId(F + 'ForumBookmark')
             create(F + 'ForumBookmark', {
                 forumBookmarkId: bookmarkId,
                 siteId,
@@ -1950,7 +1951,7 @@
                     }
                     if (!one(S + 'PublicAccessGrant', key))
                         create(S + 'PublicAccessGrant', {
-                            publicAccessGrantId: id(),
+                            publicAccessGrantId: seqId(S + 'PublicAccessGrant'),
                             ...key,
                             fromDate: now(),
                             reason: 'Imported group ' + groupId,

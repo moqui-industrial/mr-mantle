@@ -10,7 +10,7 @@
         E,
         now,
         millis,
-        id,
+        seqId,
         find,
         one,
         rows,
@@ -124,7 +124,7 @@
             const g = old
                 ? update(old, fields)
                 : create(S + 'PublicAccessGrant', {
-                      publicAccessGrantId: id(),
+                      publicAccessGrantId: seqId(S + 'PublicAccessGrant'),
                       createdDate: now(),
                       ...key,
                       ...fields,
@@ -336,7 +336,7 @@
                 g = old
                     ? update(old, fields)
                     : create(S + 'PublicAccessGrant', {
-                          publicAccessGrantId: id(),
+                          publicAccessGrantId: seqId(S + 'PublicAccessGrant'),
                           createdDate: now(),
                           reason: 'Subscription',
                           ...key,
@@ -628,7 +628,7 @@
                 requestId: created.requestId,
                 communicationEventId: t.rootCommEventId,
             })
-            const linkId = id()
+            const linkId = seqId(S + 'PublicDiscussionLink')
             create(S + 'PublicDiscussionLink', {
                 publicDiscussionLinkId: linkId,
                 siteId: p.siteId,
@@ -790,7 +790,7 @@
                     fail('Conflict', 'This source already has a discussion')
                 return { linkId: existing.publicDiscussionLinkId }
             }
-            const linkId = id()
+            const linkId = seqId(S + 'PublicDiscussionLink')
             create(S + 'PublicDiscussionLink', {
                 publicDiscussionLinkId: linkId,
                 siteId: p.siteId,
@@ -929,7 +929,7 @@
                 },
                 'Unauthorized',
             )
-            const linkId = id()
+            const linkId = seqId(S + 'PublicDiscussionLink')
             // The topic is the article's source, not its comment thread: a provenance link, no gate, and the article
             // can still get its own discussion.
             create(S + 'PublicDiscussionLink', {
