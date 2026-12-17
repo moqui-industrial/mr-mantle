@@ -205,12 +205,16 @@ feature("a line comment is a post with its anchor, read beside the comments Proj
         })
         // Projects' own comment on the merge request is now a post of the conversation
         lib.settled(SITE, "SMQ_MAINT")
-        const fromProjects = lib.service("SMQ_MAINT", "mantle.work.GitServices.create#ReviewComment", {
+        const fromProjectsInput = {
             mergeRequestId,
             body: "From Projects",
             path: "feature.txt",
-            newLine: 3
-        })
+            newLine: 3,
+            operationKey: "smq-projects-comment-1"
+        }
+        const fromProjects = lib.service("SMQ_MAINT", "mantle.work.GitServices.create#ReviewComment", fromProjectsInput)
+        // the same form sent again is answered by the first post, not posted twice
+        const fromProjectsAgain = lib.service("SMQ_MAINT", "mantle.work.GitServices.create#ReviewComment", fromProjectsInput)
         const threads = username => op(username, "getMergeRequestChanges", {mergeRequestNum: 1, withDiffs: true})
         const resolved = op("SMQ_DEV", "resolveReviewThread", {mergeRequestNum: 1, threadId: line.threadId, resolved: true})
         return {
@@ -219,6 +223,7 @@ feature("a line comment is a post with its anchor, read beside the comments Proj
             reply,
             old,
             fromProjects,
+            fromProjectsAgain,
             resolved,
             anchor: lib.row("mantle.party.communication.CommunicationEventGitAnchor", {communicationEventId: line.postId}),
             post: lib.row("mantle.forum.ForumPostState", {communicationEventId: line.postId}),
@@ -241,7 +246,23 @@ feature("a line comment is a post with its anchor, read beside the comments Proj
             }).threadList
         }
     },
-    then({line, elsewhere, reply, old, fromProjects, resolved, anchor, post, stranger, developer, part, projects, rest}) {
+    then({
+        line,
+        elsewhere,
+        reply,
+        old,
+        fromProjects,
+        fromProjectsAgain,
+        resolved,
+        anchor,
+        post,
+        stranger,
+        developer,
+        part,
+        projects,
+        rest
+    }) {
+        fromProjectsAgain.communicationEventId == fromProjects.communicationEventId
         // the REST names authors as Smithy's pages do: the profile's handle, never a party id (SEC-PFS-01)
         rest.length == 3
         rest.every(thread => thread.commentList.every(comment => !("fromPartyId" in comment)))
