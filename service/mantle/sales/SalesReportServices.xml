@@ -14,7 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="get" noun="SalesOrderSummary">
-        <description>Sales order totals by interval from the sales search index, for the organizations named (vendorPartyIds or fromPartyIds), else every organization the user
+        <description>Sales order totals by interval and currency from the sales search index (a currency's periods, then its
+            average and total lines; this, last and prior of the currency with the most sales), for the organizations named (vendorPartyIds or fromPartyIds), else every organization the user
             works in. Refuses a user without report read (ACCOUNTING_VIEW) and an organization the user may not read
             (F6). A holder of COMMERCE_VIEW without report read is answered for productStoreIds all in their store scope, as
             the stores' organizations, costs withheld without PRODUCT_COST_VIEW (Commerce P11, F21); ACCOUNTING_VIEW's answers are
@@ -30,7 +31,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="customerPartyIds" type="List"><parameter name="customerPartyId"/></parameter>
             <parameter name="productStoreIds" type="List"><parameter name="productStoreId"/></parameter>
             <parameter name="currencyUomIds" type="List"><description>Only these currencies (Commerce P11: a store-scoped
-                read never sums across currencies); empty, every one as before</description><parameter name="currencyUomId"/></parameter>
+                read never sums across currencies); empty, every one, each on lines of its own</description><parameter name="currencyUomId"/></parameter>
             <parameter name="customerClassificationIds" type="List"><parameter name="customerClassificationId"/></parameter>
             <parameter name="productIds" type="List"><parameter name="productId"/></parameter>
             <parameter name="dateFormat" default-value="dd MMM yyyy"/>
@@ -46,6 +47,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="ordersPrior" type="Map"/>
             <parameter name="ordersAverage" type="Map"/>
             <parameter name="ordersTotal" type="Map"/>
+            <parameter name="currencyUomIds" type="List"><description>The currencies answered, the one with the most sales first
+                (Big-Reviews1 3.4): each line names its currency (currencyUomId), and no line adds two</description>
+                <parameter name="currencyUomId"/></parameter>
         </out-parameters>
         <actions><script><![CDATA[
             // report read, and only organizations the user may read: those named, else every one the user works in (F6)
@@ -96,7 +100,8 @@ along with this software (see the LICENSE.md file). If not, see
             if (offset) histoMap.offset = offset
 
             const discountTypes = ['ItemDiscount', 'ItemPromptDiscount', 'ItemCouponCredit', 'ItemPromoDiscount', 'ItemFreeFills', 'ItemSlottingFees', 'ItemAdjAdvertising', 'ItemAdjJointAdv']
-            const aggsMap = {DateOuter:{date_histogram:histoMap, aggs:{
+            // each currency's periods apart, never one sum of two (Big-Reviews1 3.4)
+            const aggsMap = {Currency:{terms:{field:'currencyUomId', size:100, missing:'_NA_'}, aggs:{DateOuter:{date_histogram:histoMap, aggs:{
                 // order count
                 orderCount: {cardinality:{field:'orderId'}},
                 // total sales (itemSaleTotal, no item type restriction)
@@ -111,7 +116,7 @@ along with this software (see the LICENSE.md file). If not, see
                 ItemDiscount: {filter:{terms:{itemTypeEnumId:discountTypes}}, aggs:{discountTotal:{sum:{field:'itemSaleTotal'}}}},
                 // new customer order count
                 NewCustomer: {filter:{term:{isNewCustomer:'Y'}}, aggs:{newCustomerOrderCount:{cardinality:{field:'orderId'}}}}
-            }}}
+            }}}}}
 
             if (!ec.search.isAvailable()) { ec.message.addMessage("Search is not configured, no sales order summary", "danger"); return }
             // a RecurringTemplate base (X5) is the next period's template, never a placed sale (mr-pass impl-shop P7, F139)
@@ -119,79 +124,97 @@ along with this software (see the LICENSE.md file). If not, see
             const notBase = [{field: {name: 'orderPurposeEnumId', op: 'in', values: ['OrpRecurringTemplate', 'OrpSalesQuoteTemplate']}}]
             const aggregationsMap = ec.search.aggregate({documentType:documentType, filter:{bool:{all:filterList, none:notBase}}, aggs:aggsMap})
 
-            salesOrderSummaryList = []
-            ordersTotal = {dateKey:"Prior Total"}
-            for (const dateBucket of aggregationsMap.DateOuter.buckets) {
-                const prodAgg = dateBucket.ItemProduct
-                const orderCount = num(dateBucket.orderCount)
-                const newCustomerOrderCount = num(dateBucket.NewCustomer.newCustomerOrderCount)
-                const productSaleTotal = num(prodAgg.productSaleTotal)
-                const productIssuedTotal = num(prodAgg.productIssuedTotal)
-                const productCostTotal = num(prodAgg.productCostTotal)
-                const discountTotal = num(dateBucket.ItemDiscount.discountTotal)
-                const curLine = {dateKey:dateBucket.key_display,
-                        orderCount:orderCount, newCustomerOrderCount:newCustomerOrderCount,
-                        newCustomerPercent:(orderCount ? (newCustomerOrderCount/orderCount) : 0.0),
-                        totalSales:num(dateBucket.totalSales),
-                        productSaleTotal:productSaleTotal, productIssuedTotal:productIssuedTotal, productCostTotal:productCostTotal,
-                        productQuantityTotal:num(prodAgg.productQuantityTotal),
-                        discountTotal:discountTotal, netSales:(productSaleTotal + discountTotal),
-                        discountPercent:(productSaleTotal ? (-discountTotal/productSaleTotal) : 0.0),
-                        costPercent:(productIssuedTotal ? (productCostTotal/productIssuedTotal) : 0.0),
-                        orderCountMa:0.0, newCustomerOrderCountMa:0.0, newCustomerPercentMa:0.0, productQuantityTotalMa:0.0,
-                        productSaleTotalMa:0.0, discountPercentMa:0.0, netSalesMa:0.0}
-                salesOrderSummaryList.push(curLine)
-                // don't include the first (most recent) period in the total and average
-                if (salesOrderSummaryList.length > 1) addNumbersInMap(ordersTotal, curLine)
+            // one currency's lines: its periods oldest first (the newest is not in the total and average), then its average
+            // and total lines; this, last and prior are its three newest periods
+            const summarize = (dateBuckets, currencyUomId) => {
+                let lines = []
+                const total = {dateKey:"Prior Total", currencyUomId:currencyUomId}
+                for (const dateBucket of dateBuckets) {
+                    const prodAgg = dateBucket.ItemProduct
+                    const orderCount = num(dateBucket.orderCount)
+                    const newCustomerOrderCount = num(dateBucket.NewCustomer.newCustomerOrderCount)
+                    const productSaleTotal = num(prodAgg.productSaleTotal)
+                    const productIssuedTotal = num(prodAgg.productIssuedTotal)
+                    const productCostTotal = num(prodAgg.productCostTotal)
+                    const discountTotal = num(dateBucket.ItemDiscount.discountTotal)
+                    const curLine = {dateKey:dateBucket.key_display, currencyUomId:currencyUomId,
+                            orderCount:orderCount, newCustomerOrderCount:newCustomerOrderCount,
+                            newCustomerPercent:(orderCount ? (newCustomerOrderCount/orderCount) : 0.0),
+                            totalSales:num(dateBucket.totalSales),
+                            productSaleTotal:productSaleTotal, productIssuedTotal:productIssuedTotal, productCostTotal:productCostTotal,
+                            productQuantityTotal:num(prodAgg.productQuantityTotal),
+                            discountTotal:discountTotal, netSales:(productSaleTotal + discountTotal),
+                            discountPercent:(productSaleTotal ? (-discountTotal/productSaleTotal) : 0.0),
+                            costPercent:(productIssuedTotal ? (productCostTotal/productIssuedTotal) : 0.0),
+                            orderCountMa:0.0, newCustomerOrderCountMa:0.0, newCustomerPercentMa:0.0, productQuantityTotalMa:0.0,
+                            productSaleTotalMa:0.0, discountPercentMa:0.0, netSalesMa:0.0}
+                    lines.push(curLine)
+                    // don't include the first (most recent) period in the total and average
+                    if (lines.length > 1) addNumbersInMap(total, curLine)
+                }
+                const out = {currencyUomId:currencyUomId, sales:sumOf(lines, 'totalSales'),
+                        this:lines[0] ?? null, last:lines[1] ?? null, prior:lines[2] ?? null}
+
+                // reverse the list (buckets come back newest first)
+                lines.reverse()
+
+                // calculate moving averages
+                if (maInt > 0 && lines.length > maInt) {
+                    const originalList = lines.slice()
+                    // trim list for maInt so it has only display periods
+                    lines = originalList.slice(maInt)
+                    lines.forEach((curLine, idx) => {
+                        const lookbackList = originalList.slice(idx, idx + maInt)
+                        curLine.orderCountMa = sumOf(lookbackList, 'orderCount') / maInt
+                        curLine.newCustomerOrderCountMa = sumOf(lookbackList, 'newCustomerOrderCount') / maInt
+                        curLine.newCustomerPercentMa = sumOf(lookbackList, 'newCustomerPercent') / maInt
+                        curLine.productQuantityTotalMa = sumOf(lookbackList, 'productQuantityTotal') / maInt
+                        curLine.productSaleTotalMa = sumOf(lookbackList, 'productSaleTotal') / maInt
+                        curLine.discountPercentMa = sumOf(lookbackList, 'discountPercent') / maInt
+                        curLine.netSalesMa = sumOf(lookbackList, 'netSales') / maInt
+                    })
+                }
+
+                total.newCustomerPercent = null
+                total.discountPercent = null
+                total.costPercent = null
+
+                const average = Object.assign({}, total)
+                divideNumbersInMap(average, lines.length)
+                average.dateKey = "Prior Average"
+                average.newCustomerPercent = (average.orderCount ? (average.newCustomerOrderCount/average.orderCount) : 0.0)
+                average.discountPercent = (average.productSaleTotal ? (-average.discountTotal/average.productSaleTotal) : 0.0)
+                average.costPercent = (average.productIssuedTotal ? (average.productCostTotal/average.productIssuedTotal) : 0.0)
+
+                lines.push(average)
+                lines.push(total)
+                return Object.assign(out, {lines:lines, average:average, total:total})
             }
 
-            // get the this, last, prior periods before reversing list
-            ordersThis = salesOrderSummaryList.length > 0 ? salesOrderSummaryList[0] : null
-            ordersLast = salesOrderSummaryList.length > 1 ? salesOrderSummaryList[1] : null
-            ordersPrior = salesOrderSummaryList.length > 2 ? salesOrderSummaryList[2] : null
-
-            // reverse the list (buckets come back newest first)
-            salesOrderSummaryList.reverse()
-
-            // calculate moving averages
-            if (maInt > 0 && salesOrderSummaryList.length > maInt) {
-                const originalList = salesOrderSummaryList.slice()
-                // trim list for maInt so it has only display periods
-                salesOrderSummaryList = originalList.slice(maInt)
-                salesOrderSummaryList.forEach((curLine, idx) => {
-                    const lookbackList = originalList.slice(idx, idx + maInt)
-                    curLine.orderCountMa = sumOf(lookbackList, 'orderCount') / maInt
-                    curLine.newCustomerOrderCountMa = sumOf(lookbackList, 'newCustomerOrderCount') / maInt
-                    curLine.newCustomerPercentMa = sumOf(lookbackList, 'newCustomerPercent') / maInt
-                    curLine.productQuantityTotalMa = sumOf(lookbackList, 'productQuantityTotal') / maInt
-                    curLine.productSaleTotalMa = sumOf(lookbackList, 'productSaleTotal') / maInt
-                    curLine.discountPercentMa = sumOf(lookbackList, 'discountPercent') / maInt
-                    curLine.netSalesMa = sumOf(lookbackList, 'netSales') / maInt
-                })
-            }
-
-            ordersTotal.newCustomerPercent = null
-            ordersTotal.discountPercent = null
-            ordersTotal.costPercent = null
-
-            ordersAverage = Object.assign({}, ordersTotal)
-            divideNumbersInMap(ordersAverage, salesOrderSummaryList.length)
-            ordersAverage.dateKey = "Prior Average"
-            ordersAverage.newCustomerPercent = (ordersAverage.orderCount ? (ordersAverage.newCustomerOrderCount/ordersAverage.orderCount) : 0.0)
-            ordersAverage.discountPercent = (ordersAverage.productSaleTotal ? (-ordersAverage.discountTotal/ordersAverage.productSaleTotal) : 0.0)
-            ordersAverage.costPercent = (ordersAverage.productIssuedTotal ? (ordersAverage.productCostTotal/ordersAverage.productIssuedTotal) : 0.0)
-
-            salesOrderSummaryList.push(ordersAverage)
-            salesOrderSummaryList.push(ordersTotal)
+            // the currency with the most sales first; with none, the one currency named (or none) and no periods
+            const summaries = aggregationsMap.Currency.buckets.map((bucket) =>
+                    summarize(bucket.DateOuter.buckets, bucket.key === '_NA_' ? null : bucket.key))
+            summaries.sort((a, b) => (b.sales - a.sales) || String(a.currencyUomId ?? '').localeCompare(String(b.currencyUomId ?? '')))
+            if (!summaries.length) summaries.push(summarize([], currencyUomIds?.length === 1 ? currencyUomIds[0] : null))
+            currencyUomIds = summaries.map((summary) => summary.currencyUomId).filter((id) => id != null)
+            salesOrderSummaryList = summaries.flatMap((summary) => summary.lines)
+            ordersThis = summaries[0].this
+            ordersLast = summaries[0].last
+            ordersPrior = summaries[0].prior
+            ordersAverage = summaries[0].average
+            ordersTotal = summaries[0].total
             // a store-scoped reader without PRODUCT_COST_VIEW gets no cost (withheld, never zero)
-            // (ordersThis/Last/Prior too: with maPeriods they may be trimmed from the list)
-            if (readScope.costWithheld) for (const line of salesOrderSummaryList.concat([ordersThis, ordersLast, ordersPrior]))
-                if (line) { line.productCostTotal = null; line.costPercent = null }
+            // (this, last and prior too: with maPeriods they may be trimmed from the list)
+            if (readScope.costWithheld) for (const summary of summaries)
+                for (const line of summary.lines.concat([summary.this, summary.last, summary.prior]))
+                    if (line) { line.productCostTotal = null; line.costPercent = null }
         ]]></script></actions>
     </service>
 
     <service verb="get" noun="SalesInvoiceSummary">
-        <description>Sales invoice totals by interval from the sales search index, for the organizations named (vendorPartyIds or fromPartyIds), else every organization the user
+        <description>Sales invoice totals by interval and currency from the sales search index, of the invoices issued or written
+            off (a written-off invoice was a sale; a currency's periods, then its average and total lines; this, last and prior of
+            the currency with the most invoiced), for the organizations named (vendorPartyIds or fromPartyIds), else every organization the user
             works in. Refuses a user without report read (ACCOUNTING_VIEW) and an organization the user may not read
             (F6). A holder of COMMERCE_VIEW without report read is answered for productStoreIds all in their store scope, as
             the stores' organizations, costs withheld without PRODUCT_COST_VIEW (Commerce P11, F21); ACCOUNTING_VIEW's answers are
@@ -207,7 +230,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="toPartyIds" type="List"><parameter name="toPartyId"/></parameter>
             <parameter name="productStoreIds" type="List"><parameter name="productStoreId"/></parameter>
             <parameter name="currencyUomIds" type="List"><description>Only these currencies (Commerce P11: a store-scoped
-                read never sums across currencies); empty, every one as before</description><parameter name="currencyUomId"/></parameter>
+                read never sums across currencies); empty, every one, each on lines of its own</description><parameter name="currencyUomId"/></parameter>
             <parameter name="customerClassificationIds" type="List"><parameter name="customerClassificationId"/></parameter>
             <parameter name="productIds" type="List"><parameter name="productId"/></parameter>
             <parameter name="dateFormat" default-value="dd MMM yyyy"/>
@@ -224,6 +247,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="invoicesPrior" type="Map"/>
             <parameter name="invoicesAverage" type="Map"/>
             <parameter name="invoicesTotal" type="Map"/>
+            <parameter name="currencyUomIds" type="List"><description>The currencies answered, the one with the most sales first
+                (Big-Reviews1 3.4): each line names its currency (currencyUomId), and no line adds two</description>
+                <parameter name="currencyUomId"/></parameter>
         </out-parameters>
         <actions><script><![CDATA[
             // report read, and only organizations the user may read: those named, else every one the user works in (F6)
@@ -257,9 +283,11 @@ along with this software (see the LICENSE.md file). If not, see
             // weekly buckets start on Monday unless offset; weeks in getPeriodRange start on Sunday, so match that
             if (!offset && interval === 'w') offset = '-1d'
 
+            // the invoices the books count: issued or written off, a written-off invoice being a sale (Big-Reviews1 3.4, Q11)
+            const postedStatuses = ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoiceBalances.js').postedStatuses
             const filterList = [
                     {field: {name: dateField, op: 'range', gte: fromDate.getTime(), lt: thruMillis}},
-                    {field: {name: 'statusId', op: 'in', values: ['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoicePmtRecvd']}}
+                    {field: {name: 'statusId', op: 'in', values: postedStatuses}}
             ]
             if (fromPartyIds?.length) filterList.push({field: {name: 'fromPartyId', op: 'in', values: fromPartyIds}})
             if (toPartyIds?.length) filterList.push({field: {name: 'toPartyId', op: 'in', values: toPartyIds}})
@@ -271,18 +299,21 @@ along with this software (see the LICENSE.md file). If not, see
 
             if (!ec.search.isAvailable()) { ec.message.addMessage("Search is not configured, no sales invoice summary", "danger"); return }
 
+            // each currency's periods apart, never one sum of two (Big-Reviews1 3.4)
+            const byCurrency = (aggs) => ({Currency:{terms:{field:'currencyUomId', size:100, missing:'_NA_'}, aggs:aggs}})
+            const currencyOf = (bucket) => bucket.key === '_NA_' ? null : bucket.key
             const invHistoMap = {field:dateField, calendar_interval:('1' + interval), format:dateFormat, order:{_key:'desc'}, min_doc_count:1}
             if (offset) invHistoMap.offset = offset
-            const invAggregationsMap = ec.search.aggregate({documentType:invoiceDocumentType, filter:filter, aggs:{
+            const invAggregationsMap = ec.search.aggregate({documentType:invoiceDocumentType, filter:filter, aggs:byCurrency({
                 DateOuter:{date_histogram:invHistoMap, aggs:{
                     invoiceTotal: {sum:{field:'invoiceTotal'}},
                     invoicePaymentsApplied: {sum:{field:'appliedPaymentsTotal'}},
-                    prePaymentsTotal: {sum:{field:'prePaymentsTotal'}}}}}})
+                    prePaymentsTotal: {sum:{field:'prePaymentsTotal'}}}}})})
 
             const itemHistoMap = {field:dateField, calendar_interval:('1' + interval), format:dateFormat, order:{_key:'desc'}}
             if (offset) itemHistoMap.offset = offset
             const discountTypes = ['ItemDiscount', 'ItemPromptDiscount', 'ItemCouponCredit', 'ItemPromoDiscount', 'ItemFreeFills', 'ItemSlottingFees', 'ItemAdjAdvertising', 'ItemAdjJointAdv']
-            const itemAggregationsMap = ec.search.aggregate({documentType:itemDocumentType, filter:filter, aggs:{
+            const itemAggregationsMap = ec.search.aggregate({documentType:itemDocumentType, filter:filter, aggs:byCurrency({
                 DateOuter:{date_histogram:itemHistoMap, aggs:{
                     invoiceIdCount: {cardinality:{field:'invoiceId'}},
                     totalSales: {sum:{field:'itemSaleTotal'}},
@@ -291,92 +322,112 @@ along with this software (see the LICENSE.md file). If not, see
                         productIssuedTotal: {sum:{field:'issuances.issuedSaleTotal'}},
                         productCostTotal: {sum:{field:'issuances.issuedCostTotal'}},
                         productQuantityTotal: {sum:{field:'quantity'}}}},
-                    ItemDiscount: {filter:{terms:{itemTypeEnumId:discountTypes}}, aggs:{discountTotal:{sum:{field:'itemSaleTotal'}}}}}}}})
+                    ItemDiscount: {filter:{terms:{itemTypeEnumId:discountTypes}}, aggs:{discountTotal:{sum:{field:'itemSaleTotal'}}}}}}})})
 
-            // the two histograms are merged by their formatted date
-            const invoiceTempMap = {}
-            for (const dateBucket of invAggregationsMap.DateOuter.buckets) {
-                const invoiceTotal = num(dateBucket.invoiceTotal)
-                const invoicePaymentsApplied = num(dateBucket.invoicePaymentsApplied)
-                const prePaymentsTotal = num(dateBucket.prePaymentsTotal)
-                invoiceTempMap[dateBucket.key_display] = {dateKey:dateBucket.key_display, invoiceCount:num(dateBucket.doc_count),
-                         invoiceTotal:invoiceTotal, invoicePaymentsApplied:invoicePaymentsApplied, prePaymentsTotal:prePaymentsTotal,
-                         paidPercent:(invoiceTotal ? (invoicePaymentsApplied/invoiceTotal) : 0.0),
-                         prePaidPercent:(invoiceTotal ? (prePaymentsTotal/invoiceTotal) : 0.0)}
+            // each currency's invoice buckets by their formatted date, merged into its item buckets
+            const invoiceBuckets = {}
+            for (const bucket of invAggregationsMap.Currency.buckets) invoiceBuckets[bucket.key] = bucket.DateOuter.buckets
+
+            // one currency's lines: its periods oldest first (the newest is not in the total and average), then its average
+            // and total lines; this, last and prior are its three newest periods
+            const summarize = (itemBuckets, invBuckets, currencyUomId) => {
+                const invoiceTempMap = {}
+                for (const dateBucket of invBuckets) {
+                    const invoiceTotal = num(dateBucket.invoiceTotal)
+                    const invoicePaymentsApplied = num(dateBucket.invoicePaymentsApplied)
+                    const prePaymentsTotal = num(dateBucket.prePaymentsTotal)
+                    invoiceTempMap[dateBucket.key_display] = {dateKey:dateBucket.key_display, invoiceCount:num(dateBucket.doc_count),
+                             invoiceTotal:invoiceTotal, invoicePaymentsApplied:invoicePaymentsApplied, prePaymentsTotal:prePaymentsTotal,
+                             paidPercent:(invoiceTotal ? (invoicePaymentsApplied/invoiceTotal) : 0.0),
+                             prePaidPercent:(invoiceTotal ? (prePaymentsTotal/invoiceTotal) : 0.0)}
+                }
+
+                let lines = []
+                const total = {dateKey:"Prior Total", currencyUomId:currencyUomId}
+                for (const dateBucket of itemBuckets) {
+                    const keyAsString = dateBucket.key_display
+                    const invoiceTemp = invoiceTempMap[keyAsString]
+                    delete invoiceTempMap[keyAsString]
+                    if (!invoiceTemp) ec.logger.warn(`In SalesInvoiceSummary no invoice summary for ${keyAsString} ${currencyUomId ?? ''}`)
+                    const prodAgg = dateBucket.ItemProduct
+                    const invoiceIdCount = num(dateBucket.invoiceIdCount)
+                    const invoiceCount = (invoiceTemp && invoiceTemp.invoiceCount) || invoiceIdCount
+                    const productSaleTotal = num(prodAgg.productSaleTotal)
+                    const productIssuedTotal = num(prodAgg.productIssuedTotal)
+                    const productCostTotal = num(prodAgg.productCostTotal)
+                    const discountTotal = num(dateBucket.ItemDiscount.discountTotal)
+                    const curLine = {currencyUomId:currencyUomId, invoiceCount:invoiceCount, invoiceIdCount:invoiceIdCount,
+                            totalSales:num(dateBucket.totalSales),
+                            productSaleTotal:productSaleTotal, productIssuedTotal:productIssuedTotal, productCostTotal:productCostTotal,
+                            productQuantityTotal:num(prodAgg.productQuantityTotal),
+                            discountTotal:discountTotal, netSales:(productSaleTotal + discountTotal),
+                            discountPercent:(productSaleTotal ? (-discountTotal/productSaleTotal) : 0.0),
+                            costPercent:(productIssuedTotal ? (productCostTotal/productIssuedTotal) : 0.0),
+                            invoiceCountMa:0.0, productQuantityTotalMa:0.0, invoiceTotalMa:0.0, paidPercentMa:0.0,
+                            prePaidPercentMa:0.0, costPercentMa:0.0, discountPercentMa:0.0}
+                    Object.assign(curLine, invoiceTemp || {dateKey:keyAsString, invoiceTotal:0.0,
+                            invoicePaymentsApplied:0.0, prePaymentsTotal:0.0, paidPercent:0.0, prePaidPercent:0.0})
+                    lines.push(curLine)
+                    if (lines.length > 1) addNumbersInMap(total, curLine)
+                }
+                if (Object.keys(invoiceTempMap).length) ec.logger.info(`In SalesInvoiceSummary invoiceTempMap remaining: ${JSON.stringify(invoiceTempMap)}`)
+                const out = {currencyUomId:currencyUomId, sales:sumOf(lines, 'invoiceTotal'),
+                        this:lines[0] ?? null, last:lines[1] ?? null, prior:lines[2] ?? null}
+
+                // reverse the list (buckets come back newest first)
+                lines.reverse()
+
+                // calculate moving averages
+                if (maInt > 0 && lines.length > maInt) {
+                    const originalList = lines.slice()
+                    lines = originalList.slice(maInt)
+                    lines.forEach((curLine, idx) => {
+                        const lookbackList = originalList.slice(idx, idx + maInt)
+                        curLine.invoiceCountMa = sumOf(lookbackList, 'invoiceCount') / maInt
+                        curLine.productQuantityTotalMa = sumOf(lookbackList, 'productQuantityTotal') / maInt
+                        curLine.invoiceTotalMa = sumOf(lookbackList, 'invoiceTotal') / maInt
+                        curLine.paidPercentMa = sumOf(lookbackList, 'paidPercent') / maInt
+                        curLine.prePaidPercentMa = sumOf(lookbackList, 'prePaidPercent') / maInt
+                        curLine.costPercentMa = sumOf(lookbackList, 'costPercent') / maInt
+                        curLine.discountPercentMa = sumOf(lookbackList, 'discountPercent') / maInt
+                    })
+                }
+
+                total.paidPercent = null
+                total.prePaidPercent = null
+                total.discountPercent = null
+                total.costPercent = null
+
+                const average = Object.assign({}, total)
+                divideNumbersInMap(average, lines.length)
+                average.dateKey = "Prior Average"
+                average.paidPercent = (average.invoiceTotal ? (average.invoicePaymentsApplied/average.invoiceTotal) : 0.0)
+                average.prePaidPercent = (average.invoiceTotal ? (average.prePaymentsTotal/average.invoiceTotal) : 0.0)
+                average.discountPercent = (average.productSaleTotal ? (-average.discountTotal/average.productSaleTotal) : 0.0)
+                average.costPercent = (average.productIssuedTotal ? (average.productCostTotal/average.productIssuedTotal) : 0.0)
+
+                lines.push(average)
+                lines.push(total)
+                return Object.assign(out, {lines:lines, average:average, total:total})
             }
 
-            salesInvoiceSummaryList = []
-            invoicesTotal = {dateKey:"Prior Total"}
-            for (const dateBucket of itemAggregationsMap.DateOuter.buckets) {
-                const keyAsString = dateBucket.key_display
-                const invoiceTemp = invoiceTempMap[keyAsString]
-                delete invoiceTempMap[keyAsString]
-                if (!invoiceTemp) ec.logger.warn(`In SalesInvoiceSummary no invoice summary for ${keyAsString}`)
-                const prodAgg = dateBucket.ItemProduct
-                const invoiceIdCount = num(dateBucket.invoiceIdCount)
-                const invoiceCount = (invoiceTemp && invoiceTemp.invoiceCount) || invoiceIdCount
-                const productSaleTotal = num(prodAgg.productSaleTotal)
-                const productIssuedTotal = num(prodAgg.productIssuedTotal)
-                const productCostTotal = num(prodAgg.productCostTotal)
-                const discountTotal = num(dateBucket.ItemDiscount.discountTotal)
-                const curLine = {invoiceCount:invoiceCount, invoiceIdCount:invoiceIdCount,
-                        totalSales:num(dateBucket.totalSales),
-                        productSaleTotal:productSaleTotal, productIssuedTotal:productIssuedTotal, productCostTotal:productCostTotal,
-                        productQuantityTotal:num(prodAgg.productQuantityTotal),
-                        discountTotal:discountTotal, netSales:(productSaleTotal + discountTotal),
-                        discountPercent:(productSaleTotal ? (-discountTotal/productSaleTotal) : 0.0),
-                        costPercent:(productIssuedTotal ? (productCostTotal/productIssuedTotal) : 0.0),
-                        invoiceCountMa:0.0, productQuantityTotalMa:0.0, invoiceTotalMa:0.0, paidPercentMa:0.0,
-                        prePaidPercentMa:0.0, costPercentMa:0.0, discountPercentMa:0.0}
-                Object.assign(curLine, invoiceTemp || {dateKey:keyAsString, invoiceTotal:0.0,
-                        invoicePaymentsApplied:0.0, prePaymentsTotal:0.0, paidPercent:0.0, prePaidPercent:0.0})
-                salesInvoiceSummaryList.push(curLine)
-                if (salesInvoiceSummaryList.length > 1) addNumbersInMap(invoicesTotal, curLine)
-            }
-            if (Object.keys(invoiceTempMap).length) ec.logger.info(`In SalesInvoiceSummary invoiceTempMap remaining: ${JSON.stringify(invoiceTempMap)}`)
-
-            invoicesThis = salesInvoiceSummaryList.length > 0 ? salesInvoiceSummaryList[0] : null
-            invoicesLast = salesInvoiceSummaryList.length > 1 ? salesInvoiceSummaryList[1] : null
-            invoicesPrior = salesInvoiceSummaryList.length > 2 ? salesInvoiceSummaryList[2] : null
-
-            // reverse the list (buckets come back newest first)
-            salesInvoiceSummaryList.reverse()
-
-            // calculate moving averages
-            if (maInt > 0 && salesInvoiceSummaryList.length > maInt) {
-                const originalList = salesInvoiceSummaryList.slice()
-                salesInvoiceSummaryList = originalList.slice(maInt)
-                salesInvoiceSummaryList.forEach((curLine, idx) => {
-                    const lookbackList = originalList.slice(idx, idx + maInt)
-                    curLine.invoiceCountMa = sumOf(lookbackList, 'invoiceCount') / maInt
-                    curLine.productQuantityTotalMa = sumOf(lookbackList, 'productQuantityTotal') / maInt
-                    curLine.invoiceTotalMa = sumOf(lookbackList, 'invoiceTotal') / maInt
-                    curLine.paidPercentMa = sumOf(lookbackList, 'paidPercent') / maInt
-                    curLine.prePaidPercentMa = sumOf(lookbackList, 'prePaidPercent') / maInt
-                    curLine.costPercentMa = sumOf(lookbackList, 'costPercent') / maInt
-                    curLine.discountPercentMa = sumOf(lookbackList, 'discountPercent') / maInt
-                })
-            }
-
-            invoicesTotal.paidPercent = null
-            invoicesTotal.prePaidPercent = null
-            invoicesTotal.discountPercent = null
-            invoicesTotal.costPercent = null
-
-            invoicesAverage = Object.assign({}, invoicesTotal)
-            divideNumbersInMap(invoicesAverage, salesInvoiceSummaryList.length)
-            invoicesAverage.dateKey = "Prior Average"
-            invoicesAverage.paidPercent = (invoicesAverage.invoiceTotal ? (invoicesAverage.invoicePaymentsApplied/invoicesAverage.invoiceTotal) : 0.0)
-            invoicesAverage.prePaidPercent = (invoicesAverage.invoiceTotal ? (invoicesAverage.prePaymentsTotal/invoicesAverage.invoiceTotal) : 0.0)
-            invoicesAverage.discountPercent = (invoicesAverage.productSaleTotal ? (-invoicesAverage.discountTotal/invoicesAverage.productSaleTotal) : 0.0)
-            invoicesAverage.costPercent = (invoicesAverage.productIssuedTotal ? (invoicesAverage.productCostTotal/invoicesAverage.productIssuedTotal) : 0.0)
-
-            salesInvoiceSummaryList.push(invoicesAverage)
-            salesInvoiceSummaryList.push(invoicesTotal)
+            // the currency with the most invoiced first; with none, the one currency named (or none) and no periods
+            const summaries = itemAggregationsMap.Currency.buckets.map((bucket) =>
+                    summarize(bucket.DateOuter.buckets, invoiceBuckets[bucket.key] || [], currencyOf(bucket)))
+            summaries.sort((a, b) => (b.sales - a.sales) || String(a.currencyUomId ?? '').localeCompare(String(b.currencyUomId ?? '')))
+            if (!summaries.length) summaries.push(summarize([], [], currencyUomIds?.length === 1 ? currencyUomIds[0] : null))
+            currencyUomIds = summaries.map((summary) => summary.currencyUomId).filter((id) => id != null)
+            salesInvoiceSummaryList = summaries.flatMap((summary) => summary.lines)
+            invoicesThis = summaries[0].this
+            invoicesLast = summaries[0].last
+            invoicesPrior = summaries[0].prior
+            invoicesAverage = summaries[0].average
+            invoicesTotal = summaries[0].total
             // a store-scoped reader without PRODUCT_COST_VIEW gets no cost (withheld, never zero)
-            // (invoicesThis/Last/Prior too: with maPeriods they may be trimmed from the list)
-            if (readScope.costWithheld) for (const line of salesInvoiceSummaryList.concat([invoicesThis, invoicesLast, invoicesPrior]))
-                if (line) { line.productCostTotal = null; line.costPercent = null; line.costPercentMa = null }
+            // (this, last and prior too: with maPeriods they may be trimmed from the list)
+            if (readScope.costWithheld) for (const summary of summaries)
+                for (const line of summary.lines.concat([summary.this, summary.last, summary.prior]))
+                    if (line) { line.productCostTotal = null; line.costPercent = null; line.costPercentMa = null }
         ]]></script></actions>
     </service>
 
@@ -433,7 +484,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="get" noun="SalesTopProduct">
-        <description>The top products of an interval's sales orders from the sales search index, for the organizations named (vendorPartyIds or fromPartyIds), else every organization the user
+        <description>The top products of an interval's sales orders from the sales search index, each currency's apart, for the organizations named (vendorPartyIds or fromPartyIds), else every organization the user
             works in. Refuses a user without report read (ACCOUNTING_VIEW) and an organization the user may not read
             (F6). A holder of COMMERCE_VIEW without report read is answered for productStoreIds all in their store scope, as
             the stores' organizations, costs withheld without PRODUCT_COST_VIEW (Commerce P11, F21); ACCOUNTING_VIEW's answers are
@@ -450,8 +501,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="productStoreIds" type="List"><description>Only these stores' orders (Commerce P11, F21); a holder of
                 COMMERCE_VIEW without report read is answered for stores all in their store scope</description>
                 <parameter name="productStoreId"/></parameter>
-            <parameter name="currencyUomIds" type="List"><description>Only these currencies; empty, every one as
-                before</description><parameter name="currencyUomId"/></parameter>
+            <parameter name="currencyUomIds" type="List"><description>Only these currencies; empty, every one, each on lines of
+                its own</description><parameter name="currencyUomId"/></parameter>
             <parameter name="poffset" type="Integer" default="-1"/>
             <parameter name="dateField" default-value="placedDate"/>
             <parameter name="orderByField" default-value="totalSales"/>
@@ -461,6 +512,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="topProductList" type="List"><parameter name="result" type="Map"/></parameter>
             <parameter name="topProductStart" type="Timestamp"/>
             <parameter name="topProductEnd" type="Timestamp"/>
+            <parameter name="currencyUomIds" type="List"><description>The currencies answered, the one with the most sales first
+                (Big-Reviews1 3.4): each line names its currency (currencyUomId), and no line adds two</description>
+                <parameter name="currencyUomId"/></parameter>
         </out-parameters>
         <actions><script><![CDATA[
             // report read, and only organizations the user may read: those named, else every one the user works in (F6)
@@ -490,26 +544,35 @@ along with this software (see the LICENSE.md file). If not, see
             const filter = {bool:{all:filterList, none:[{field: {name: 'orderPurposeEnumId', op: 'in', values: ['OrpRecurringTemplate', 'OrpSalesQuoteTemplate']}}]}}
 
             if (!ec.search.isAvailable()) { ec.message.addMessage("Search is not configured, no top products", "danger"); return }
+            // each currency's top products apart, never one sum of two (Big-Reviews1 3.4)
             const aggregationsMap = ec.search.aggregate({documentType:documentType, filter:filter, aggs:{
-                TopTerms:{terms:{field:'productId', size:topLimit, order:{[orderByField]:'desc'}}, aggs:{
-                    totalQuantity: {sum:{field:'orderQuantity'}},
+                Currency:{terms:{field:'currencyUomId', size:100, missing:'_NA_'}, aggs:{
                     totalSales: {sum:{field:'itemSaleTotal'}},
-                    productIssuedTotal: {sum:{field:'issuances.issuedSaleTotal'}},
-                    productCostTotal: {sum:{field:'issuances.issuedCostTotal'}}}}}})
+                    TopTerms:{terms:{field:'productId', size:topLimit, order:{[orderByField]:'desc'}}, aggs:{
+                        totalQuantity: {sum:{field:'orderQuantity'}},
+                        totalSales: {sum:{field:'itemSaleTotal'}},
+                        productIssuedTotal: {sum:{field:'issuances.issuedSaleTotal'}},
+                        productCostTotal: {sum:{field:'issuances.issuedCostTotal'}}}}}}}})
 
-            topProductList = aggregationsMap.TopTerms.buckets.map((bucket) => {
+            // the currency with the most sales first, each currency's products in their order
+            const currencyBuckets = Array.from(aggregationsMap.Currency.buckets).sort((a, b) => (num(b.totalSales) - num(a.totalSales)) ||
+                    String(a.key).localeCompare(String(b.key)))
+            currencyUomIds = currencyBuckets.map((bucket) => bucket.key === '_NA_' ? null : bucket.key).filter((id) => id != null)
+            topProductList = currencyBuckets.flatMap((currencyBucket) => currencyBucket.TopTerms.buckets.map((bucket) => {
                 const productIssuedTotal = num(bucket.productIssuedTotal)
                 const productCostTotal = num(bucket.productCostTotal)
-                return {productId:bucket.key, totalQuantity:num(bucket.totalQuantity), totalSales:num(bucket.totalSales),
+                return {productId:bucket.key, currencyUomId:(currencyBucket.key === '_NA_' ? null : currencyBucket.key),
+                        totalQuantity:num(bucket.totalQuantity), totalSales:num(bucket.totalSales),
                         productIssuedTotal:productIssuedTotal, productCostTotal:productCostTotal,
                         costPercent:(productIssuedTotal ? (productCostTotal/productIssuedTotal) : 0.0)}
-            })
+            }))
             // a store-scoped reader without PRODUCT_COST_VIEW gets no cost (withheld, never zero)
             if (readScope.costWithheld) for (const line of topProductList) { line.productCostTotal = null; line.costPercent = null }
         ]]></script></actions>
     </service>
     <service verb="get" noun="InvoicesByCustomerClass">
-        <description>Sales invoice totals by customer class from the sales search index, for the organizations named (vendorPartyIds or fromPartyIds), else every organization the user
+        <description>Sales invoice totals by customer class and currency from the sales search index (each currency's classes, then
+            its total line), of the invoices issued or written off, for the organizations named (vendorPartyIds or fromPartyIds), else every organization the user
             works in. Refuses a user without report read (ACCOUNTING_VIEW) and an organization the user may not read
             (F6). A holder of SALES_REPORT_VIEW without report read is answered for the organizations of their sales scope (an
             organization named must be one of them), costs withheld without PRODUCT_COST_VIEW (Sales P1, F2).</description>
@@ -523,7 +586,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="fromPartyIds" type="List"><description>The invoicing organizations, so the customer classes are
                 theirs only (F6)</description><parameter name="fromPartyId"/></parameter>
             <parameter name="currencyUomIds" type="List"><description>Only these currencies (impl-sales P19: a summary of one
-                currency never adds another's); empty, every one as before</description><parameter name="currencyUomId"/></parameter>
+                currency never adds another's); empty, every one, each on lines of its own</description><parameter name="currencyUomId"/></parameter>
             <parameter name="poffset" type="Integer" default="-1"/>
             <parameter name="dateField" default-value="invoiceDate"/>
             <parameter name="orderByField" default-value="-invoiceTotal"/>
@@ -533,6 +596,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="topCustomerClassList" type="List"><parameter name="result" type="Map"/></parameter>
             <parameter name="topCustomerClassStart" type="Timestamp"/>
             <parameter name="topCustomerClassEnd" type="Timestamp"/>
+            <parameter name="currencyUomIds" type="List"><description>The currencies answered, the one with the most sales first
+                (Big-Reviews1 3.4): each line names its currency (currencyUomId), and no line adds two</description>
+                <parameter name="currencyUomId"/></parameter>
         </out-parameters>
         <actions><script><![CDATA[
             // report read, and only organizations the user may read: those named, else every one the user works in (F6)
@@ -546,32 +612,32 @@ along with this software (see the LICENSE.md file). If not, see
             const addNumbersInMap = (total, line) => {
                 for (const [key, value] of Object.entries(line)) if (typeof value === 'number') total[key] = (total[key] || 0) + value
             }
-            const divideNumbersInMap = (map, divisor) => {
-                for (const [key, value] of Object.entries(map)) if (typeof value === 'number') map[key] = divisor ? value / divisor : 0
-            }
-            const sumOf = (list, field) => list.reduce((total, line) => total + (line[field] || 0), 0)
 
             const perMap = {d:'day', w:'week', M:'month', q:'quarter', y:'year'}
             const curPer = ec.user.getPeriodRange(perMap[interval], poffset, thruDate)
             topCustomerClassStart = curPer[0]
             topCustomerClassEnd = curPer[1]
 
+            // the invoices the books count: issued or written off, a written-off invoice being a sale (Big-Reviews1 3.4, Q11)
+            const postedStatuses = ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoiceBalances.js').postedStatuses
             const filterList = [
                     {field: {name: dateField, op: 'range', gte: Number(topCustomerClassStart), lt: Number(topCustomerClassEnd)}},
-                    {field: {name: 'statusId', op: 'in', values: ['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoicePmtRecvd']}}
+                    {field: {name: 'statusId', op: 'in', values: postedStatuses}}
             ]
             if (fromPartyIds?.length) filterList.push({field: {name: 'fromPartyId', op: 'in', values: fromPartyIds}})
             if (currencyUomIds?.length) filterList.push({field: {name: 'currencyUomId', op: 'in', values: currencyUomIds}})
             const filter = {bool:{all:filterList}}
 
             if (!ec.search.isAvailable()) { ec.message.addMessage("Search is not configured, no invoices by customer class", "danger"); return }
-            const invAggregationsMap = ec.search.aggregate({documentType:invoiceDocumentType, filter:filter, aggs:{
+            // each currency's classes apart, never one sum of two (Big-Reviews1 3.4)
+            const byCurrency = (aggs) => ({Currency:{terms:{field:'currencyUomId', size:100, missing:'_NA_'}, aggs:aggs}})
+            const invAggregationsMap = ec.search.aggregate({documentType:invoiceDocumentType, filter:filter, aggs:byCurrency({
                 TopTerms:{terms:{field:'customerClassId', size:topLimit}, aggs:{
                     invoiceTotal: {sum:{field:'invoiceTotal'}},
-                    invoicePaymentsApplied: {sum:{field:'appliedPaymentsTotal'}}}}}})
+                    invoicePaymentsApplied: {sum:{field:'appliedPaymentsTotal'}}}}})})
 
             const discountTypes = ['ItemDiscount', 'ItemPromptDiscount', 'ItemCouponCredit', 'ItemPromoDiscount', 'ItemFreeFills', 'ItemSlottingFees', 'ItemAdjAdvertising', 'ItemAdjJointAdv']
-            const itemAggregationsMap = ec.search.aggregate({documentType:itemDocumentType, filter:filter, aggs:{
+            const itemAggregationsMap = ec.search.aggregate({documentType:itemDocumentType, filter:filter, aggs:byCurrency({
                 TopTerms:{terms:{field:'customerClassId', size:topLimit}, aggs:{
                     invoiceIdCount: {cardinality:{field:'invoiceId'}},
                     totalSales: {sum:{field:'itemSaleTotal'}},
@@ -580,51 +646,71 @@ along with this software (see the LICENSE.md file). If not, see
                         productIssuedTotal: {sum:{field:'issuances.issuedSaleTotal'}},
                         productCostTotal: {sum:{field:'issuances.issuedCostTotal'}},
                         productQuantityTotal: {sum:{field:'quantity'}}}},
-                    ItemDiscount: {filter:{terms:{itemTypeEnumId:discountTypes}}, aggs:{discountTotal:{sum:{field:'itemSaleTotal'}}}}}}}})
+                    ItemDiscount: {filter:{terms:{itemTypeEnumId:discountTypes}}, aggs:{discountTotal:{sum:{field:'itemSaleTotal'}}}}}}})})
 
-            const invoiceTempMap = {}
-            for (const bucket of invAggregationsMap.TopTerms.buckets) {
-                const customerClassId = bucket.key
-                const invoiceTotal = num(bucket.invoiceTotal)
-                const invoicePaymentsApplied = num(bucket.invoicePaymentsApplied)
-                invoiceTempMap[customerClassId] = {customerClassId:customerClassId, invoiceCount:num(bucket.doc_count),
-                        invoiceTotal:invoiceTotal, invoicePaymentsApplied:invoicePaymentsApplied,
-                        paidPercent:(invoiceTotal ? (invoicePaymentsApplied/invoiceTotal) : 0.0)}
+            const itemBuckets = {}
+            for (const bucket of itemAggregationsMap.Currency.buckets) itemBuckets[bucket.key] = bucket.TopTerms.buckets
+            const descriptions = {}
+            // one currency's classes in their order, then its total line
+            const summarize = (invBuckets, classBuckets, currencyUomId) => {
+                const invoiceTempMap = {}
+                for (const bucket of invBuckets) {
+                    const customerClassId = bucket.key
+                    const invoiceTotal = num(bucket.invoiceTotal)
+                    const invoicePaymentsApplied = num(bucket.invoicePaymentsApplied)
+                    invoiceTempMap[customerClassId] = {customerClassId:customerClassId, currencyUomId:currencyUomId,
+                            invoiceCount:num(bucket.doc_count), invoiceTotal:invoiceTotal, invoicePaymentsApplied:invoicePaymentsApplied,
+                            paidPercent:(invoiceTotal ? (invoicePaymentsApplied/invoiceTotal) : 0.0)}
+                }
+
+                const total = {classDescription:"Total", currencyUomId:currencyUomId}
+                for (const bucket of classBuckets) {
+                    const customerClassId = bucket.key
+                    let invoiceTemp = invoiceTempMap[customerClassId]
+                    if (!invoiceTemp) {
+                        invoiceTemp = {customerClassId:customerClassId, currencyUomId:currencyUomId}
+                        invoiceTempMap[customerClassId] = invoiceTemp
+                    }
+                    const prodAgg = bucket.ItemProduct
+                    const invoiceIdCount = num(bucket.invoiceIdCount)
+                    const productSaleTotal = num(prodAgg.productSaleTotal)
+                    const productIssuedTotal = num(prodAgg.productIssuedTotal)
+                    const productCostTotal = num(prodAgg.productCostTotal)
+                    const discountTotal = num(bucket.ItemDiscount.discountTotal)
+                    Object.assign(invoiceTemp, {invoiceCount:(invoiceTemp.invoiceCount || invoiceIdCount), invoiceIdCount:invoiceIdCount,
+                            totalSales:num(bucket.totalSales),
+                            productSaleTotal:productSaleTotal, productIssuedTotal:productIssuedTotal, productCostTotal:productCostTotal,
+                            productQuantityTotal:num(prodAgg.productQuantityTotal),
+                            discountTotal:discountTotal, netSales:(productSaleTotal + discountTotal),
+                            discountPercent:(productSaleTotal ? (-discountTotal/productSaleTotal) : 0.0),
+                            costPercent:(productIssuedTotal ? (productCostTotal/productIssuedTotal) : 0.0)})
+                    addNumbersInMap(total, invoiceTemp)
+                }
+
+                const classLines = Object.values(invoiceTempMap)
+                orderMapList(classLines, [orderByField])
+                for (const classLine of classLines) {
+                    if (!(classLine.customerClassId in descriptions)) descriptions[classLine.customerClassId] = ec.entity
+                            .find("mantle.party.PartyClassification").condition("partyClassificationId", classLine.customerClassId).one()?.description
+                    classLine.classDescription = descriptions[classLine.customerClassId]
+                }
+
+                total.paidPercent = null
+                total.discountPercent = null
+                total.costPercent = null
+                return {currencyUomId:currencyUomId, sales:(total.invoiceTotal || 0), lines:classLines.concat([total])}
             }
 
-            invoicesTotal = {classDescription:"Total"}
-            for (const bucket of itemAggregationsMap.TopTerms.buckets) {
-                const customerClassId = bucket.key
-                let invoiceTemp = invoiceTempMap[customerClassId]
-                if (!invoiceTemp) { invoiceTemp = {customerClassId:customerClassId}; invoiceTempMap[customerClassId] = invoiceTemp }
-                const prodAgg = bucket.ItemProduct
-                const invoiceIdCount = num(bucket.invoiceIdCount)
-                const productSaleTotal = num(prodAgg.productSaleTotal)
-                const productIssuedTotal = num(prodAgg.productIssuedTotal)
-                const productCostTotal = num(prodAgg.productCostTotal)
-                const discountTotal = num(bucket.ItemDiscount.discountTotal)
-                Object.assign(invoiceTemp, {invoiceCount:(invoiceTemp.invoiceCount || invoiceIdCount), invoiceIdCount:invoiceIdCount,
-                        totalSales:num(bucket.totalSales),
-                        productSaleTotal:productSaleTotal, productIssuedTotal:productIssuedTotal, productCostTotal:productCostTotal,
-                        productQuantityTotal:num(prodAgg.productQuantityTotal),
-                        discountTotal:discountTotal, netSales:(productSaleTotal + discountTotal),
-                        discountPercent:(productSaleTotal ? (-discountTotal/productSaleTotal) : 0.0),
-                        costPercent:(productIssuedTotal ? (productCostTotal/productIssuedTotal) : 0.0)})
-                addNumbersInMap(invoicesTotal, invoiceTemp)
-            }
-
-            topCustomerClassList = Object.values(invoiceTempMap)
-            orderMapList(topCustomerClassList, [orderByField])
-            for (const classLine of topCustomerClassList) {
-                classLine.classDescription = ec.entity.find("mantle.party.PartyClassification")
-                        .condition("partyClassificationId", classLine.customerClassId).one()?.description
-            }
-
-            invoicesTotal.paidPercent = null
-            invoicesTotal.discountPercent = null
-            invoicesTotal.costPercent = null
-
-            topCustomerClassList.push(invoicesTotal)
+            // the currency with the most invoiced first
+            const summaries = invAggregationsMap.Currency.buckets.map((bucket) => summarize(bucket.TopTerms.buckets,
+                    itemBuckets[bucket.key] || [], bucket.key === '_NA_' ? null : bucket.key))
+            for (const bucket of itemAggregationsMap.Currency.buckets)
+                if (!invAggregationsMap.Currency.buckets.some((inv) => inv.key === bucket.key))
+                    summaries.push(summarize([], bucket.TopTerms.buckets, bucket.key === '_NA_' ? null : bucket.key))
+            summaries.sort((a, b) => (b.sales - a.sales) || String(a.currencyUomId ?? '').localeCompare(String(b.currencyUomId ?? '')))
+            if (!summaries.length) summaries.push(summarize([], [], currencyUomIds?.length === 1 ? currencyUomIds[0] : null))
+            currencyUomIds = summaries.map((summary) => summary.currencyUomId).filter((id) => id != null)
+            topCustomerClassList = summaries.flatMap((summary) => summary.lines)
             // a Sales report reader without PRODUCT_COST_VIEW gets no cost (withheld, never zero)
             if (readScope.costWithheld) for (const line of topCustomerClassList) { line.productCostTotal = null; line.costPercent = null }
         ]]></script></actions>
