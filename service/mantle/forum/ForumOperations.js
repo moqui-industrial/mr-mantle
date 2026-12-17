@@ -845,6 +845,21 @@
         else invalid('Unknown export section')
         writeJson(dir + '/' + section + '.json', value)
     }
+    /* An erased member's handle: former- and a random suffix, free on the site. Not of the request's id, which is
+       sequenced: that would show how many requests there were, and a member could take the next one first (storeProfile
+       refuses the former- start). */
+    function erasedHandle(siteId) {
+        for (let attempt = 0; attempt < 5; attempt++) {
+            const handle =
+                'former-' +
+                id()
+                    .toLowerCase()
+                    .replace(/[^a-z0-9]/g, '')
+                    .slice(0, 12)
+            if (!one(S + 'PublicSiteProfile', { siteId, handle })) return handle
+        }
+        fail('Conflict', 'No free handle for the erased member')
+    }
     /* Erasure anonymizes: the Party, posts, revisions, transactions and the audit stay, attribution goes. */
     function eraseStep(siteId, config, step) {
         const partyId = config.partyId
@@ -856,9 +871,7 @@
             )
             if (profile)
                 update(profile, {
-                    handle:
-                        'former-' +
-                        String(config.requestId).slice(0, 12).toLowerCase(),
+                    handle: erasedHandle(siteId),
                     displayName: 'Former member',
                     bio: null,
                     avatarId: null,

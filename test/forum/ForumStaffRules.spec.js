@@ -645,6 +645,12 @@ feature("SEC-PSF-81: a member's HTML keeps an image only of the site's attachmen
             bio: '<p>Hi<img src="/shop/Checkout/begin"></p>',
             expectedRevision: revision
         })
+        // former- starts an erased member's handle, which nobody chooses (Big-Reviews1 5.4)
+        const former = op("FSR_BEN", "storeProfile", {
+            handle: "former-100001",
+            displayName: "Ben",
+            expectedRevision: revision + 1
+        })
         // a bio stored before the rule is cleaned when it is read
         lib.set("mantle.public.PublicSiteProfile", {siteId: SITE, partyId: "FSR_BEN"}, {bio: '<p>Old<img src="/shop/Checkout/begin"></p>'})
         return {
@@ -652,11 +658,13 @@ feature("SEC-PSF-81: a member's HTML keeps an image only of the site's attachmen
             bio: lib.row("mantle.public.PublicSiteProfile", {siteId: SITE, partyId: "FSR_BEN"}).bio,
             readBio: op("FSR_ANN", "getProfile", {handle: "fsrben"}).profile.bio,
             profile,
+            former,
             mail: core().memberHtml(html, SITE, true)
         }
     },
-    then({body, bio, readBio, profile, mail}) {
+    then({body, bio, readBio, profile, former, mail}) {
         profile.kind == null
+        former.kind == "Unprocessable"
         !body.includes('src="/shop')
         body.includes("a cart")
         !body.includes('src="https://tracker.example')

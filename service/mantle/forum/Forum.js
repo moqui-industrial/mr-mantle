@@ -78,6 +78,8 @@ const {
     postVisibility,
     isStaffPost,
 } = core
+/* The start of an erased member's handle, which no member may choose (storeProfile). */
+const ERASED_HANDLE = 'former-'
 /* A site and a membership in the API's words (Data-Model-Review #31): the rows keep the ids. */
 const siteView = (s) => ({
     ...pick(s, 'siteId name locale timeZone policyRevision generation'),
@@ -661,6 +663,9 @@ methods.storeProfile = (p) => {
         invalid(
             'Handle must be 3–32 lowercase letters, numbers, underscores or hyphens',
         )
+    // former- marks an erased member's handle (ForumOperations.js eraseStep): no member takes one ahead of an erasure
+    if (p.handle.startsWith(ERASED_HANDLE))
+        invalid('A handle does not start with ' + ERASED_HANDLE)
     if (
         !['public', 'members', 'hidden'].includes(
             p.discoverability || 'members',
