@@ -4,6 +4,29 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## A calendar names the People holidays it follows (Big-Reviews1 3.8, December 2026)
+
+`mantle.work.calendar.Calendar` has a new field, `holidayCategoryId`: the People holiday calendar (a `WcatHoliday`
+`WorkEffortCategory`) whose holidays business time on the calendar stops on, beside the organization's own. The table
+check adds the column on start, empty in every row, and an empty one runs as before: a support team's case clocks and a
+work center's production calendar stop on the organization's holidays only. Nothing is to do. To have a calendar follow
+People's holidays, name its holiday calendar in Customer Service's Agent teams (a team's Holidays) or Manufacturing's
+Work calendars settings, or through `mantle.work.CalendarServices.store#CalendarHolidays`.
+
+## One lookup of a unit conversion (Big-Reviews1 3.9, December 2026)
+
+Exchange rates (`Currencies.js`), prices, costs, methods, segment dimensions and an order line's stock factor now find the
+`UomConversion` in effect through the framework's `get#UomConversionFactor`. Nothing is to do, and nothing changes where a
+pair of units has one row in effect. Three cases answer differently:
+
+- **A tie goes to the greater id.** Of two rows of a pair that start at the same moment, the one with the greater
+  `uomConversionId` is read everywhere; before, some readers took whichever the database returned first.
+- **A direct exchange rate with no factor no longer falls through.** A row from one currency to another in effect with
+  an empty `conversionFactor` now means no rate (`RATE_MISSING`), where the inverse pair's rate was taken before.
+- **An order line's unit with an offset no longer falls back.** When the row in effect from the line's unit to the
+  product's stock unit has an offset, the stock factor is 1 (not converted), where the opposite pair's row was tried
+  before. A zero offset now counts as none.
+
 ## Lines round to their currency's digits (Big-Reviews1 3.6, December 2026)
 
 An order's and an invoice's lines, an invoice's GL item entries, the order lines an invoice bills, return amounts and
