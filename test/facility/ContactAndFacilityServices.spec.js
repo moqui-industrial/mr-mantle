@@ -268,6 +268,10 @@ feature("the primary email: by purpose, the newest primary, any purpose, and no 
         const disabled = call("mantle.party.PartyServices.create#Person", { firstName: "Disabled", lastName: "Account" }).partyId
         call("create#moqui.security.UserAccount", { username: "disabled.account.56200", userFullName: "Disabled Account",
                 partyId: disabled, emailAddress: "disabled@example.com", disabled: "Y" })
+        // an account locked by failed sign-ins (disabled with a disabledDateTime) still gets its mail
+        const locked = call("mantle.party.PartyServices.create#Person", { firstName: "Locked", lastName: "Account" }).partyId
+        call("create#moqui.security.UserAccount", { username: "locked.account.56200", userFullName: "Locked Account",
+                partyId: locked, emailAddress: "locked@example.com", disabled: "Y", disabledDateTime: effectiveTime })
         const get = (params) => call("mantle.party.ContactServices.get#PrimaryEmailAddress", params)
         return {
             billedPrimary: get({ partyId: billed }),
@@ -276,9 +280,10 @@ feature("the primary email: by purpose, the newest primary, any purpose, and no 
             twicePrimary: get({ partyId: twice }), newer,
             twiceBillingFirst: get({ partyId: twice, purposeIds: ["EmailBilling", "EmailPrimary"] }),
             disabledAccount: get({ partyId: disabled, anyPurpose: true }),
+            lockedAccount: get({ partyId: locked }),
         }
     },
-    then({ billedPrimary, billedAny, billedByPurpose, twicePrimary, newer, twiceBillingFirst, disabledAccount }) {
+    then({ billedPrimary, billedAny, billedByPurpose, twicePrimary, newer, twiceBillingFirst, disabledAccount, lockedAccount }) {
         billedPrimary.emailAddress == null
         billedAny.emailAddress == "billed@example.com"
         billedAny.contactMechPurposeId == "EmailBilling"
@@ -287,5 +292,6 @@ feature("the primary email: by purpose, the newest primary, any purpose, and no 
         twicePrimary.contactMechId == newer
         twiceBillingFirst.emailAddress == "twice-billing@example.com"
         disabledAccount.emailAddress == null
+        lockedAccount.emailAddress == "locked@example.com"
     },
 })

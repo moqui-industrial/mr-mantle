@@ -1186,7 +1186,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="PrimaryEmailAddress">
         <description>The email a party is written to: its current email address of the first of purposeIds it has
             (EmailPrimary when none are named), the newest of a purpose first; with anyPurpose, else its newest current email
-            address of any other purpose; else the email of its user account, unless the account is disabled. All empty
+            address of any other purpose; else the email of its user account, unless an administrator disabled it (an
+            account locked by failed sign-ins still gets its mail). All empty
             when it has none (mr-moqui plans/Big-Reviews1.md 3.7).</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
@@ -1223,10 +1224,15 @@ along with this software (see the LICENSE.md file). If not, see
                 }
             ]]></script>
             <if condition="!emailAddress">
-                <!-- the user account's email, unless the account is disabled -->
+                <!-- the user account's email, unless an administrator disabled the account (disabled with no
+                    disabledDateTime, as signin_core's disabled_for_good tells it): a lock by failed sign-ins, which anyone can
+                    cause, does not stop the party's mail (a renewal notice while the renewal still charges) -->
                 <entity-find entity-name="moqui.security.UserAccount" list="uaList" limit="1">
                     <econdition field-name="partyId"/>
-                    <econdition field-name="disabled" operator="not-equals" value="Y" or-null="true"/>
+                    <econditions combine="or">
+                        <econdition field-name="disabled" operator="not-equals" value="Y" or-null="true"/>
+                        <econdition field-name="disabledDateTime" operator="is-not-null"/>
+                    </econditions>
                     <econdition field-name="emailAddress" operator="is-not-null"/>
                     <order-by field-name="userId"/>
                 </entity-find>
