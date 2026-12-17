@@ -161,7 +161,7 @@ function safeName(name) {
     )
 }
 function retainConflict(row, c, p, currentRevision) {
-    const id = "content-conflict-" + ec.user.randomString(20),
+    const id = ec.entity.sequencedIdPrimary("mantle.product.ContentEditConflict", 0, 50),
         file = p.contentFile,
         hasFile = file && file.size > 0,
         hasText = p.contentText != null,
