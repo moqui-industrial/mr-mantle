@@ -226,6 +226,10 @@
         </actions>
     </service>
     <service verb="upload" noun="CatalogContents" allow-remote="false">
+        <description>Store each of contentFiles through store#CatalogContent in a transaction of its own, with a result per
+            file in uploadResults (success, contentId, or error): an empty or refused file fails alone, and a file over a
+            document that changed since expectedRevision is kept as a draft beside it (conflict on its row and on the result,
+            with contentEditConflictId when there is one).</description>
         <in-parameters>
             <parameter name="recordKind" type="String" />
             <parameter name="productId" type="String" />

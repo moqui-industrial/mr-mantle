@@ -64,9 +64,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="results" type="List"><parameter name="result" type="Map"/></parameter>
             <parameter name="facetCounts" type="Map"/>
             <parameter name="capabilities" type="List"/>
+            <parameter name="noteMatchesTruncated" type="Boolean"><description>More staff notes or their parties matched
+                than the party results took in (PartyNoteSearch.js: the newest 500 notes, 200 parties)</description></parameter>
         </out-parameters>
         <actions><script><![CDATA[
             query = q || ''
+            noteMatchesTruncated = false
             total = 0
             totalRelation = 'eq'
             results = []
@@ -187,7 +190,9 @@ along with this software (see the LICENSE.md file). If not, see
             }
             let lexicalQuery = query.trim() ? ec.search.parseQuery(elasticQueryAutoWildcard(query, false)) : 'match_all'
             if (types.includes('MantleParty') && query.trim() && mode !== 'autocomplete' && !near) {
-                const ids = ec.resource.script('component://mr-mantle/service/mantle/party/PartyNoteSearch.js').matches(query)
+                const matched = ec.resource.script('component://mr-mantle/service/mantle/party/PartyNoteSearch.js').notesMatched(query)
+                const ids = matched.partyIds
+                noteMatchesTruncated = matched.truncated
                 if (ids.length) lexicalQuery = {bool:{any:[lexicalQuery, {bool:{all:[
                     {field:{name:'_document', op:'eq', value:'MantleParty'}},
                     {field:{name:'partyId', op:'in', values:ids}}

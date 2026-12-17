@@ -453,18 +453,30 @@ function upload(p) {
                     .requireNewTransaction(true)
                     .call() || {}
             if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
-            results.push({
-                filename: name,
-                success: true,
-                contentId: out.contentId || out.productContentId || out.productCategoryContentId
-            })
+            const contentId = out.contentId || out.productContentId || out.productCategoryContentId
+            // a document that changed since the given revision keeps the file as a draft beside it: not uploaded
+            if (out.conflict)
+                results.push({
+                    filename: name,
+                    success: false,
+                    conflict: true,
+                    contentEditConflictId: out.contentEditConflictId,
+                    contentId,
+                    error: ec.l10n.localize("This document changed; the file is kept as a separate draft")
+                })
+            else results.push({filename: name, success: true, contentId})
         } catch (e) {
             ec.logger.error("Catalog upload " + name + ": " + e)
             results.push({filename: name, success: false, error: String(e.message || e)})
             ec.message.clearErrors()
         }
     }
-    return {uploadResults: results}
+    const conflicts = results.filter(row => row.conflict)
+    return {
+        uploadResults: results,
+        conflict: conflicts.length > 0,
+        contentEditConflictId: conflicts.length === 1 ? conflicts[0].contentEditConflictId : null
+    }
 }
 function resource(p) {
     const {row, c} = get(p)

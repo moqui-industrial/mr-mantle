@@ -221,21 +221,32 @@ feature("native content permissions and ownership hold without application group
         forged.error.includes("authorized drive")
     }
 })
-feature("multi-file uploads retain successful independent files and name each failed file", {
+feature("multi-file uploads retain successful independent files, name each failed file and report a conflict", {
     when() {
-        return as("cnd_editor", () =>
-            call(S + "upload#CatalogContents", {
+        return as("cnd_editor", () => {
+            const {uploadResults} = call(S + "upload#CatalogContents", {
                 productId: "CND_PROD",
                 productContentTypeEnumId: "PcntDescription",
                 contentFiles: [uploadedFile("ok.txt", "One"), uploadedFile("empty.txt", ""), uploadedFile("also.txt", "Two")]
             })
-        )
+            // a file over a document that changed since its revision is kept as a draft, not reported uploaded
+            const stale = call(S + "upload#CatalogContents", {
+                productId: "CND_PROD",
+                productContentId: uploadResults[0].contentId,
+                expectedRevision: "stale",
+                contentFiles: [uploadedFile("ok.txt", "Changed")]
+            })
+            return {uploadResults, stale}
+        })
     },
-    then({uploadResults}) {
+    then({uploadResults, stale}) {
         uploadResults.length == 3
         uploadResults.filter(r => r.success).length == 2
         uploadResults.find(r => r.filename === "empty.txt").success == false
         uploadResults.filter(r => r.success).every(r => r.contentId != null)
+        stale.conflict == true
+        stale.uploadResults[0].success == false
+        stale.uploadResults[0].conflict == true
     }
 })
 feature("source changes flag translations for review, preserve target text and refuse stale source approvals", {

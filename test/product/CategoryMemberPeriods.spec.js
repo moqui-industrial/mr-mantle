@@ -19,7 +19,7 @@ spec({
     setupSpec() {
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        for (const id of [productId, "PCM_SPEC_B", "PCM_SPEC_RACE", "PCM_SPEC_REST"])
+        for (const id of [productId, "PCM_SPEC_B", "PCM_SPEC_RACE", "PCM_SPEC_REST", "PCM_SPEC_END"])
             call("create#mantle.product.Product", {
                 productId: id,
                 productName: id,
@@ -158,5 +158,28 @@ feature("legacy bulk add stops at a future membership and ensure returns the cur
         Number(r.ended.thruDate) === now
         Number(r.next.fromDate) === now + 100
         r.next.thruDate == null
+    }
+})
+feature("ensure gives a new assignment its end, and end closes the one in effect and refuses a product without one", {
+    when() {
+        const p = {kind: "category", productId: "PCM_SPEC_END", productCategoryId}
+        const missing = refusal(catalog + "end#CatalogAssignment", p)
+        const ensured = call(catalog + "ensure#CatalogAssignment", {
+            ...p,
+            fromDate: now - 100,
+            thruDate: now + 500
+        }).productCategoryMemberId
+        const bounded = row(ensured)
+        const ended = call(catalog + "end#CatalogAssignment", p)
+        const again = refusal(catalog + "end#CatalogAssignment", p)
+        return {missing, ensured, bounded, ended, again, rows: ec.entity.find(entity).condition({productId: p.productId}).list()}
+    },
+    then(r) {
+        r.missing.includes("ASSIGNMENT_UNAVAILABLE")
+        Number(r.bounded.thruDate) === now + 500
+        r.ended.productCategoryMemberId === r.ensured
+        r.again.includes("ASSIGNMENT_UNAVAILABLE")
+        r.rows.length === 1
+        Number(r.rows[0].thruDate) === now
     }
 })

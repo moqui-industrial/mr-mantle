@@ -28,33 +28,58 @@ function documentData(document) {
         .join("\n")
     return out
 }
-function matches(text) {
+// The parties whose staff notes have the term, that the user may see: {partyIds, truncated}. Only the newest noteLimit
+// notes (500) are read and at most partyLimit parties (200) given, with truncated when there were more; a term under 3
+// letters reads none.
+function notesMatched(text, limits = {}) {
+    const none = {partyIds: [], truncated: false}
     const term = String(text || "").trim()
-    if (!term || /[:*"()[\]\\]/.test(term) || !ec.user.userId || ec.user.hasPermission("PROJECT_CLIENT") || ec.user.hasPermission("EXTERNAL_USER")) return []
+    if (
+        term.length < 3 ||
+        /[:*"()[\]\\]/.test(term) ||
+        !ec.user.userId ||
+        ec.user.hasPermission("PROJECT_CLIENT") ||
+        ec.user.hasPermission("EXTERNAL_USER")
+    )
+        return none
     const admin = access.systemAdmin()
     const organizations = admin ? [] : Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo").userOrgIds || [])
-    if (!admin && !organizations.length) return []
+    if (!admin && !organizations.length) return none
+    const noteLimit = limits.noteLimit ?? 500,
+        partyLimit = limits.partyLimit ?? 200
     const pattern = "%" + term.replace(/[\\%_]/g, c => "\\" + c) + "%"
     const events = Array.from(
         notes()
             .condition(ec.entity.conditionFactory.makeCondition("body", "like", pattern).ignoreCase())
             .selectField("communicationEventId")
             .selectField("partyId")
+            .selectField("entryDate")
+            .orderBy("-entryDate,-communicationEventId")
+            .limit(noteLimit + 1)
             .list()
     )
-    const ids = Array.from(new Set(safe(events).map(event => event.partyId)))
-    if (!ids.length) return []
+    let truncated = events.length > noteLimit
+    const ids = Array.from(new Set(safe(events.slice(0, noteLimit)).map(event => event.partyId)))
+    if (!ids.length) return {partyIds: [], truncated}
     const visible = Array.from(ec.entity.find(PARTY).condition("partyId", "in", ids).list())
-    return visible
         .filter(
             row =>
                 (admin || !row.ownerPartyId || row.ownerPartyId === "_NA_" || organizations.includes(row.ownerPartyId)) &&
                 (!row.privateOwnerUserId || row.privateOwnerUserId === ec.user.userId)
         )
         .map(row => row.partyId)
+    if (visible.length > partyLimit) truncated = true
+    return {partyIds: visible.slice(0, partyLimit), truncated}
 }
-function query(text, queryString) {
-    const ids = matches(text).filter(id => /^[\w.-]+$/.test(id))
-    return !ids.length ? queryString : "(" + [queryString, ...ids.map(id => 'partyId:"' + id + '"')].join(" OR ") + ")"
+const matches = text => notesMatched(text).partyIds
+// The party search's query string with the parties whose notes match, and whether more notes or parties matched than it holds
+function queryOf(text, queryString) {
+    const matched = notesMatched(text)
+    const ids = matched.partyIds.filter(id => /^[\w.-]+$/.test(id))
+    return {
+        queryString: !ids.length ? queryString : "(" + [queryString, ...ids.map(id => 'partyId:"' + id + '"')].join(" OR ") + ")",
+        truncated: matched.truncated
+    }
 }
-;({documentData, matches, query})
+const query = (text, queryString) => queryOf(text, queryString).queryString
+;({documentData, matches, notesMatched, queryOf, query})

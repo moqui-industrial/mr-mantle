@@ -3737,22 +3737,27 @@ methods.searchForum = (p) =>
                     cf.makeCondition(
                         [
                             // Replies keep the subject from when they were posted; only the root carries the title.
+                            // Both ignore case, as the literal check below does.
                             cf.makeCondition(
                                 [
-                                    cf.makeCondition(
-                                        'subject',
-                                        'like',
-                                        '%' + p.query + '%',
-                                    ),
+                                    cf
+                                        .makeCondition(
+                                            'subject',
+                                            'like',
+                                            '%' + p.query + '%',
+                                        )
+                                        .ignoreCase(),
                                     cf.makeCondition('ordinal', 'equals', 1),
                                 ],
                                 'and',
                             ),
-                            cf.makeCondition(
-                                'body',
-                                'like',
-                                '%' + p.query + '%',
-                            ),
+                            cf
+                                .makeCondition(
+                                    'body',
+                                    'like',
+                                    '%' + p.query + '%',
+                                )
+                                .ignoreCase(),
                         ],
                         'or',
                     ),
