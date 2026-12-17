@@ -57,32 +57,25 @@ function convertCurrency(amount, from, to, date) {
     currency(from)
     currency(to)
     if (from === to) return {amount: toDecimal(amount), factor: toDecimal(1), uomConversionId: null, source: null}
-    let reverse = false,
-        row = rows("moqui.basic.UomConversion", {uomId: from, toUomId: to})
-            .filter(r => active(r, date))
-            .sort(
-                (a, b) => ms(b.fromDate) - ms(a.fromDate) || String(b.uomConversionId).localeCompare(String(a.uomConversionId))
-            )[0]
-    if (!row) {
-        reverse = true
-        row = rows("moqui.basic.UomConversion", {uomId: to, toUomId: from})
-            .filter(r => active(r, date))
-            .sort(
-                (a, b) => ms(b.fromDate) - ms(a.fromDate) || String(b.uomConversionId).localeCompare(String(a.uomConversionId))
-            )[0]
-    }
+    // the conversion in effect (BasicServices.get#UomConversionFactor): the direct row, else the inverse
+    const found = call("org.moqui.impl.BasicServices.get#UomConversionFactor", {
+        uomId: from,
+        toUomId: to,
+        effectiveDate: date ?? ec.user.nowTimestamp
+    })
     if (
-        !row ||
-        row.conversionFactor == null ||
-        toDecimal(row.conversionFactor).compare(0) <= 0 ||
-        (row.conversionOffset != null && !toDecimal(row.conversionOffset).isZero())
+        !found.uomConversionId ||
+        found.factor == null ||
+        toDecimal(found.factor).compare(0) <= 0 ||
+        (found.offset != null && !toDecimal(found.offset).isZero())
     )
         throw new Error("Missing currency conversion from " + from + " to " + to)
+    const reverse = found.reverse
     return {
-        amount: reverse ? toDecimal(amount).divide(row.conversionFactor) : toDecimal(amount).multiply(row.conversionFactor),
-        factor: reverse ? toDecimal(1).divide(row.conversionFactor) : toDecimal(row.conversionFactor),
-        uomConversionId: row.uomConversionId,
-        source: map(row)
+        amount: reverse ? toDecimal(amount).divide(found.factor) : toDecimal(amount).multiply(found.factor),
+        factor: reverse ? toDecimal(1).divide(found.factor) : toDecimal(found.factor),
+        uomConversionId: found.uomConversionId,
+        source: map(found.conversion)
     }
 }
 const reason = p => helper().reason(p),

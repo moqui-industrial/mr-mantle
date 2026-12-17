@@ -89,8 +89,6 @@
         <fields fieldSeqId="92" fieldPath="customerStatusId"/>
         <!-- a personal contact's owner: search#Party, search#Universal and the party drop-downs show it only to that user -->
         <fields fieldSeqId="93" fieldPath="privateOwnerUserId"/>
-        <links linkSeqId="01" linkSet="boss" label="Party" urlType="plain"
-                linkUrl="/apps/tools/Data/Browse/AutoEdit/AutoEditMaster?aen=mantle.party.Party&amp;partyId=${partyId}"/>
     </dataDocuments>
     <!-- IronStone People P21: a message or note filed on a confidential case is never indexed: the manual data service marks it
         confidentialCase, which the post-query condition below leaves out (mantle.request.RequestServices.get#CaseDocumentData) -->
@@ -132,8 +130,6 @@
 
         <fields fieldSeqId="40" fieldPath="purposes:purposeEnumId"/>
         <fields fieldSeqId="41" fieldPath="purposes:description" fieldNameAlias="purpose"/>
-        <links linkSeqId="01" linkSet="boss" label="Communication" urlType="plain"
-                linkUrl="/apps/tools/Data/Browse/AutoEdit/AutoEditMaster?aen=mantle.party.communication.CommunicationEvent&amp;communicationEventId=${communicationEventId}"/>
         <conditions conditionSeqId="90" fieldNameAlias="confidentialCase" postQuery="Y"/>
     </dataDocuments>
 
@@ -205,8 +201,6 @@
         <fields fieldSeqId="83" fieldPath="toAssocs:productId" fieldNameAlias="assocFromId"/>
         <fields fieldSeqId="84" fieldPath="toAssocs:productAssocTypeEnumId" fieldNameAlias="toProductAssocTypeEnumId"/>
         <fields fieldSeqId="85" fieldPath="toAssocs:type:description" fieldNameAlias="assocTypeTo"/>
-        <links linkSeqId="01" linkSet="boss" label="Product" urlType="plain"
-                linkUrl="/apps/tools/Data/Browse/AutoEdit/AutoEditMaster?aen=mantle.product.Product&amp;productId=${productId}"/>
     </dataDocuments>
 
     <!-- ========== Facility ========== -->
@@ -228,8 +222,6 @@
         <fields fieldSeqId="22" fieldPath="contactMechs:postalAddress:city"/>
         <fields fieldSeqId="23" fieldPath="contactMechs:postalAddress:postalCode"/>
         <fields fieldSeqId="24" fieldPath="contactMechs:postalAddress:stateProvinceGeo:geoName" fieldNameAlias="state"/>
-        <links linkSeqId="01" linkSet="boss" label="Facility" urlType="plain"
-                linkUrl="/apps/tools/Data/Browse/AutoEdit/AutoEditMaster?aen=mantle.facility.Facility&amp;facilityId=${facilityId}"/>
     </dataDocuments>
 
     <!-- ========== Wiki Page ========== -->
@@ -254,14 +246,13 @@
         <fields fieldSeqId="11" fieldPath="histories:changeDateTime"/>
         <fields fieldSeqId="12" fieldPath="histories:userId"/>
         <!-- causing issues with false update notice for other fields on UserAccount like during login: <fields fieldSeqId="01" fieldPath="histories:user:username"/> -->
-        <links linkSeqId="01" linkSet="boss" label="Wiki Page" urlType="plain"
-                linkUrl="/apps/tools/Data/Browse/AutoEdit/AutoEditMaster?aen=moqui.resource.wiki.WikiPage&amp;wikiPageId=${wikiPageId}"/>
     </dataDocuments>
 
     <!-- ================ -->
     <!-- Search Data Feed -->
     <!-- ========== Order, Invoice, Shipment, Asset (universal search) ========== -->
-    <!-- The links go to the generic entity screens until the IronStone screens for these records exist. -->
+    <!-- No document here has a link of the boss set: IronStone links each hit to its record's own screen
+        (mr-boss PaletteServices.get#SearchResultLink), and a link to the generic entity screens is surface it does not want. -->
     <dataDocuments dataDocumentId="MantleOrder" indexName="mantle" documentName="Order"
             primaryEntityName="mantle.order.OrderHeader" documentTitle="${orderName ?? orderId}">
         <fields fieldSeqId="01" fieldPath="orderId" searchRole="code" searchWeight="A"/>
@@ -286,8 +277,6 @@
                 fieldNameAlias="customerNames" fieldType="text" searchRole="subtitle" searchWeight="B"/>
         <fields fieldSeqId="30" fieldPath="items:productId"/>
         <fields fieldSeqId="31" fieldPath="items:itemDescription"/>
-        <links linkSeqId="01" linkSet="boss" label="Order" urlType="plain"
-                linkUrl="/apps/tools/Data/Browse/AutoEdit/AutoEditMaster?aen=mantle.order.OrderHeader&amp;orderId=${orderId}"/>
     </dataDocuments>
     <dataDocuments dataDocumentId="MantleInvoice" indexName="mantle" documentName="Invoice"
             primaryEntityName="mantle.account.invoice.Invoice" documentTitle="${invoiceId}">
@@ -316,8 +305,6 @@
         <fields fieldSeqId="20" fieldPath="referenceNumber"/>
         <fields fieldSeqId="21" fieldPath="otherPartyOrderId"/>
         <fields fieldSeqId="22" fieldPath="externalId"/>
-        <links linkSeqId="01" linkSet="boss" label="Invoice" urlType="plain"
-                linkUrl="/apps/tools/Data/Browse/AutoEdit/AutoEditMaster?aen=mantle.account.invoice.Invoice&amp;invoiceId=${invoiceId}"/>
     </dataDocuments>
     <dataDocuments dataDocumentId="MantleShipment" indexName="mantle" documentName="Shipment"
             primaryEntityName="mantle.shipment.Shipment" documentTitle="${shipmentId}">
@@ -340,8 +327,6 @@
         <fields fieldSeqId="15" fieldPath="productStoreId"/>
         <fields fieldSeqId="16" fieldPath="otherPartyOrderId"/>
         <fields fieldSeqId="17" fieldPath="externalId"/>
-        <links linkSeqId="01" linkSet="boss" label="Shipment" urlType="plain"
-                linkUrl="/apps/tools/Data/Browse/AutoEdit/AutoEditMaster?aen=mantle.shipment.Shipment&amp;shipmentId=${shipmentId}"/>
     </dataDocuments>
     <dataDocuments dataDocumentId="MantleAsset" indexName="mantle" documentName="Asset"
             primaryEntityName="mantle.product.asset.Asset" documentTitle="${assetId}">
@@ -364,8 +349,6 @@
         <fields fieldSeqId="16" fieldPath="quantityOnHandTotal"/>
         <fields fieldSeqId="17" fieldPath="availableToPromiseTotal"/>
         <fields fieldSeqId="18" fieldPath="receivedDate"/>
-        <links linkSeqId="01" linkSet="boss" label="Asset" urlType="plain"
-                linkUrl="/apps/tools/Data/Browse/AutoEdit/AutoEditMaster?aen=mantle.product.asset.Asset&amp;assetId=${assetId}"/>
     </dataDocuments>
 
     <moqui.entity.feed.DataFeed dataFeedId="MantleSearch" dataFeedTypeEnumId="DTFDTP_RT_PUSH" indexOnStartEmpty="Y"

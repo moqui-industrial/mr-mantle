@@ -4,7 +4,8 @@
 // the designer writes only through store#SitePage; the exact-version rule (a saved version is not live until published) and
 // the window (scheduled, withdrawn); the publication job's revalidation as the author (a lost grant leaves the old version
 // live, with a readiness finding); navigation validation (a draft product, another scheme, a private BOSS link, a reserved
-// path, a loop, a redirect off the site) and the live menu and redirect; the generation each publication advances.
+// path, a loop, a redirect off the site, an old path of Smithy's table) and the live menu and redirect; the generation
+// each publication advances.
 // Standalone: spec-local organizations, users, store, products and a published site with a Shop mount; artifact
 // authorization disabled (the rules are the services' own checks). Run: ./moq test mr-mantle --spec SitePages
 const T = "mantle.public.ThemeServices."
@@ -526,6 +527,29 @@ feature(
         }
     }
 )
+
+feature("a redirect's old path is refused when Smithy's table of old paths has it, in any case (R:B2-11)", {
+    when() {
+        system(() =>
+            make("mantle.smithy.SmithyRedirect", {
+                smithyRedirectId: prefix + "_CODE_OLD",
+                siteId: ids.site,
+                oldPath: "/old-code",
+                targetPath: "/pages/returns",
+                sourceEnumId: "SrsManual"
+            })
+        )
+        const redirect = oldPath =>
+            nav(users.merchandiser, {
+                redirect: {oldPath, destinationTypeEnumId: "SdtPath", destinationValue: "/pages/returns"}
+            })
+        return {taken: redirect("/OLD-code"), free: redirect("/old-code-2")}
+    },
+    then({taken, free}) {
+        code(taken) == "REDIRECT_TAKEN"
+        free.error == ""
+    }
+})
 
 feature(
     "a published menu and redirect are live, a page a menu links to needs confirming to withdraw, and each publication advances the generation",

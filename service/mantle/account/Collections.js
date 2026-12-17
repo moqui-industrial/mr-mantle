@@ -15,7 +15,7 @@ const NOTICE = "mantle.account.invoice.DunningNotice"
 const ACTIVITY_INVOICE = ACTIVITY + "Invoice",
     PROMISE_INVOICE = PROMISE + "Invoice",
     NOTICE_INVOICE = NOTICE + "Invoice"
-const OPEN_STATUSES = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"]
+const OPEN_STATUSES = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").openStatuses
 const PURPOSES = {call: "WepPhoneCall", email: "WepEmail", todo: "WepToDo"}
 const RUN_LIMIT = 2000
 const cf = () => ec.entity.conditionFactory
@@ -329,6 +329,167 @@ function customerCollections(p) {
         promises,
         disputedInvoices: disputed,
         canEdit: has("RECEIVABLE_EDIT")
+    }
+}
+
+// ---------- The work list ----------
+const WORK_LIMIT = 5000
+const BUCKETS = ["d30", "d60", "d90", "over"]
+const bucketOf = days => (days <= 30 ? "d30" : days <= 60 ? "d60" : days <= 90 ? "d90" : "over")
+// The organization's overdue customers (find#CollectionWork, Big-Reviews1 3.1): its open receivables that are not credits,
+// each with what is past due on its organization's today as dunning and the credit check have it (Aging.pastDue: the portions
+// of its due schedule past due, less what was applied; with no due date, its invoice day), grouped by customer and currency
+// with the oldest due day; then each group's disputes, last contact, next action and its collector, and latest promise;
+// filtered by collector, bucket, dispute and promise state, most overdue first, a page at a time. More overdue invoices
+// than one list reads are named (incomplete).
+function collectionWork(p) {
+    const organizationPartyId = lib.organization(p.organizationPartyId, null)
+    if (!has("RECEIVABLE_VIEW") && !has("ACCOUNTING_VIEW") && !has("ACCOUNTING_ADMIN"))
+        denied("PERMISSION_DENIED", "RECEIVABLE_VIEW authority is required")
+    const aging = ec.resource.script("component://mr-mantle/service/mantle/ledger/Aging.js")
+    // People P27 review (AC-23): a receivable from a person a pay run made is a reader of payroll's (PayrollOrigin.js)
+    const payroll = ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js").invoiceCondition()
+    const open = () => {
+        let query = find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId, direction: "receivable"})
+            .condition(
+                cf().makeCondition(
+                    [
+                        cf().makeCondition("invoiceTypeEnumId", "not-equals", "InvoiceCreditMemo"),
+                        cf().makeCondition("invoiceTypeEnumId", "is-null", null)
+                    ],
+                    "or"
+                )
+            )
+            .condition("statusId", "in", OPEN_STATUSES)
+            .condition("unpaidTotal", "greater", toDecimal(0))
+        if (payroll) query = query.condition(payroll)
+        if (p.customerPartyId) query = query.condition("toPartyId", p.customerPartyId)
+        return query
+    }
+    const overdue = aging.overdue(open, organizationPartyId, {direction: "receivable", statuses: OPEN_STATUSES})
+    const found = Array.from(
+        open()
+            .condition(overdue.condition)
+            .orderBy("toPartyId,currencyUomId,invoiceId")
+            .limit(WORK_LIMIT + 1)
+            .list()
+    )
+    const incomplete = found.length > WORK_LIMIT || overdue.incomplete
+    const invoices = found.slice(0, WORK_LIMIT)
+    const asOf = today(organizationPartyId)
+    const groups = new Map()
+    for (let start = 0; start < invoices.length; start += 500) {
+        const batch = invoices.slice(start, start + 500)
+        const late = aging.pastDue(batch, asOf)
+        for (const invoice of batch) {
+            const due = late[invoice.invoiceId]
+            if (!due) continue
+            const key = invoice.toPartyId + "|" + invoice.currencyUomId
+            if (!groups.has(key))
+                groups.set(key, {
+                    customerPartyId: invoice.toPartyId,
+                    currencyUomId: invoice.currencyUomId,
+                    overdueTotal: toDecimal(0),
+                    oldestDueDay: due.oldestDueDay,
+                    invoiceCount: 0
+                })
+            const group = groups.get(key)
+            group.overdueTotal = group.overdueTotal.add(due.amount)
+            group.invoiceCount++
+            if (due.oldestDueDay < group.oldestDueDay) group.oldestDueDay = due.oldestDueDay
+        }
+    }
+    const list = Array.from(groups.values())
+    const customerIds = [...new Set(list.map(row => row.customerPartyId))]
+    // a customer partyNames leaves out (another user's personal contact) is listed, named by its ID (partyName)
+    const names = lib.partyNames(customerIds)
+    for (const partyId of customerIds) if (partyId && !names[partyId]) names[partyId] = lib.entityLib.partyName(partyId)
+    const inIds = (entity, field, ids, conditions = {}) => {
+        const out = []
+        for (let start = 0; start < ids.length; start += 500)
+            out.push(
+                ...Array.from(
+                    find(entity, conditions)
+                        .condition(field, "in", ids.slice(start, start + 500))
+                        .list()
+                )
+            )
+        return out
+    }
+    const disputed = {}
+    for (const row of inIds("mantle.account.invoice.InvoiceAndOrganization", "toPartyId", customerIds, {
+        organizationPartyId,
+        direction: "receivable"
+    }))
+        if (row.disputedDate && OPEN_STATUSES.includes(row.statusId)) disputed[row.toPartyId] = (disputed[row.toPartyId] || 0) + 1
+    const links = inIds(ACTIVITY, "customerPartyId", customerIds, {organizationPartyId})
+    const effortIds = [...new Set(links.map(row => row.workEffortId))]
+    const efforts = Object.fromEntries(
+        inIds("mantle.work.effort.WorkEffort", "workEffortId", effortIds).map(row => [row.workEffortId, row])
+    )
+    const assignees = {}
+    for (const row of inIds("mantle.work.effort.WorkEffortParty", "workEffortId", effortIds, {roleTypeId: "Assignee"}))
+        assignees[row.workEffortId] = row.partyId
+    const collectorNames = lib.partyNames(Object.values(assignees))
+    const promises = promiseStates(inIds(PROMISE, "customerPartyId", customerIds, {organizationPartyId}))
+    let workRows = list.map(group => {
+        const customerPartyId = group.customerPartyId
+        const mine = links.filter(link => link.customerPartyId === customerPartyId && efforts[link.workEffortId])
+        const done = mine
+            .filter(link => ["WeComplete", "WeClosed"].includes(efforts[link.workEffortId].statusId))
+            .map(link => efforts[link.workEffortId])
+            .sort((a, b) => lib.ms(b.actualCompletionDate) - lib.ms(a.actualCompletionDate))
+        const next =
+            mine
+                .filter(link => !["WeComplete", "WeClosed", "WeCancelled"].includes(efforts[link.workEffortId].statusId))
+                .map(link => efforts[link.workEffortId])
+                .sort((a, b) => lib.ms(a.estimatedCompletionDate) - lib.ms(b.estimatedCompletionDate))[0] || null
+        const collectorPartyId = next ? assignees[next.workEffortId] || null : null
+        const promise =
+            promises
+                .filter(row => row.customerPartyId === customerPartyId && row.currencyUomId === group.currencyUomId)
+                .sort((a, b) => lib.ms(b.createdDate) - lib.ms(a.createdDate))[0] || null
+        const daysOverdue = dayNumber(asOf) - dayNumber(group.oldestDueDay)
+        const nextDueDay = next ? dayOf(next.estimatedCompletionDate, organizationPartyId) : null
+        return {
+            customerPartyId,
+            customerName: names[customerPartyId] || customerPartyId,
+            currencyUomId: group.currencyUomId,
+            overdueTotal: ec.l10n.roundCurrency(group.overdueTotal, group.currencyUomId),
+            invoiceCount: group.invoiceCount,
+            oldestDueDateText: group.oldestDueDay,
+            daysOverdue,
+            bucket: bucketOf(daysOverdue),
+            disputedCount: disputed[customerPartyId] || 0,
+            lastContactDate: done.length ? done[0].actualCompletionDate : null,
+            nextActionWorkEffortId: next?.workEffortId || null,
+            nextActionName: next?.workEffortName || "",
+            nextActionDueDay: nextDueDay,
+            nextActionOverdue: !!nextDueDay && nextDueDay < asOf,
+            collectorPartyId,
+            collectorName: collectorNames[collectorPartyId] || "",
+            promise
+        }
+    })
+    if (p.collectorPartyId) workRows = workRows.filter(row => row.collectorPartyId === p.collectorPartyId)
+    if (BUCKETS.includes(p.bucket)) workRows = workRows.filter(row => row.bucket === p.bucket)
+    else if (p.bucket) workRows = []
+    if (p.disputed === "Y") workRows = workRows.filter(row => row.disputedCount > 0)
+    if (p.promiseState) workRows = workRows.filter(row => (row.promise?.state || "none") === p.promiseState)
+    workRows.sort((a, b) => b.daysOverdue - a.daysOverdue || b.overdueTotal.compare(a.overdueTotal))
+    const recordCount = workRows.length
+    const pageSize = Math.min(100, Math.max(1, Number(p.pageSize) || 20))
+    const pageMaxIndex = Math.max(0, Math.ceil(recordCount / pageSize) - 1)
+    const pageIndex = Math.min(pageMaxIndex, Math.max(0, Number(p.pageIndex) || 0))
+    return {
+        workRows: workRows.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize),
+        workRowsCount: recordCount,
+        workRowsPageIndex: pageIndex,
+        workRowsPageSize: pageSize,
+        workRowsPageMaxIndex: pageMaxIndex,
+        workRowsPageRangeLow: recordCount ? pageIndex * pageSize + 1 : 0,
+        workRowsPageRangeHigh: Math.min(recordCount, (pageIndex + 1) * pageSize),
+        incomplete
     }
 }
 
@@ -862,6 +1023,7 @@ const operations = {
     recordActivity,
     storePromise,
     customerCollections,
+    collectionWork,
     storeLevel,
     previewDunning,
     sendDunning,

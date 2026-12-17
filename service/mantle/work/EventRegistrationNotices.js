@@ -41,20 +41,12 @@ const esc = value =>
 // ===== addresses =====
 const addressOfMech = contactMechId =>
     contactMechId ? one("mantle.party.contact.ContactMech", {contactMechId})?.infoString || null : null
-// A party's current email address (its primary first).
+// A party's current email address (its primary first; get#PrimaryEmailAddress, Big-Reviews1 3.7): one of its contact
+// mechanisms, which a promotional notice's consent names, never only its account's.
 function addressOfParty(partyId) {
     if (!partyId) return null
-    const mechs = rows("mantle.party.contact.PartyContactMech", {partyId})
-        .filter(row => lib.active(row))
-        .sort(
-            (a, b) => (a.contactMechPurposeId === "EmailPrimary" ? -1 : 0) - (b.contactMechPurposeId === "EmailPrimary" ? -1 : 0)
-        )
-    for (const row of mechs) {
-        const mech = one("mantle.party.contact.ContactMech", {contactMechId: row.contactMechId})
-        if (mech?.contactMechTypeEnumId === "CmtEmailAddress" && mech.infoString)
-            return {address: mech.infoString, contactMechId: mech.contactMechId}
-    }
-    return null
+    const out = call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId, anyPurpose: true})
+    return out.contactMechId && !blank(out.emailAddress) ? {address: out.emailAddress, contactMechId: out.contactMechId} : null
 }
 function buyerAddress(reservation) {
     const address = addressOfMech(reservation.emailContactMechId)

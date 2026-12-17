@@ -21,8 +21,17 @@ const metadata = [
     "reviewedByUserId",
     "reviewedDate"
 ]
+// The kind of record a content call is of (G:B2-3): recordKind decides when it is given, and an id of the other kind is
+// refused; without it the ids decide, and ids of both kinds are refused, so a category's content is never changed
+// through a product's call or the other way round.
 function config(p) {
-    const category = p.recordKind === "category" || !!p.productCategoryContentId || !!p.productCategoryId
+    if (p.recordKind && !["product", "category"].includes(p.recordKind))
+        throw new Error("Choose a product or a category")
+    const productIds = !!p.productContentId || !!p.productId,
+        categoryIds = !!p.productCategoryContentId || !!p.productCategoryId,
+        category = p.recordKind ? p.recordKind === "category" : categoryIds
+    if (category ? productIds : categoryIds)
+        throw new Error("Catalog content is of a product or of a category: name the one record")
     return category
         ? {
               kind: "category",
@@ -152,7 +161,7 @@ function safeName(name) {
     )
 }
 function retainConflict(row, c, p, currentRevision) {
-    const id = "content-conflict-" + ec.user.randomString(20),
+    const id = ec.entity.sequencedIdPrimary("mantle.product.ContentEditConflict", 0, 50),
         file = p.contentFile,
         hasFile = file && file.size > 0,
         hasText = p.contentText != null,
@@ -453,18 +462,30 @@ function upload(p) {
                     .requireNewTransaction(true)
                     .call() || {}
             if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
-            results.push({
-                filename: name,
-                success: true,
-                contentId: out.contentId || out.productContentId || out.productCategoryContentId
-            })
+            const contentId = out.contentId || out.productContentId || out.productCategoryContentId
+            // a document that changed since the given revision keeps the file as a draft beside it: not uploaded
+            if (out.conflict)
+                results.push({
+                    filename: name,
+                    success: false,
+                    conflict: true,
+                    contentEditConflictId: out.contentEditConflictId,
+                    contentId,
+                    error: ec.l10n.localize("This document changed; the file is kept as a separate draft")
+                })
+            else results.push({filename: name, success: true, contentId})
         } catch (e) {
             ec.logger.error("Catalog upload " + name + ": " + e)
             results.push({filename: name, success: false, error: String(e.message || e)})
             ec.message.clearErrors()
         }
     }
-    return {uploadResults: results}
+    const conflicts = results.filter(row => row.conflict)
+    return {
+        uploadResults: results,
+        conflict: conflicts.length > 0,
+        contentEditConflictId: conflicts.length === 1 ? conflicts[0].contentEditConflictId : null
+    }
 }
 function resource(p) {
     const {row, c} = get(p)

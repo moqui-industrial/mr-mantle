@@ -117,15 +117,10 @@ function currentTo(relationshipTypeEnumId, partyIds) {
         (out[row.toPartyId] = out[row.toPartyId] || []).push(row)
     return out
 }
+// A party's email as its quotes and orders go to it: its primary one, else its newest current one (get#PrimaryEmailAddress;
+// Big-Reviews1 3.7)
 function emailOf(partyId) {
-    const row = find("mantle.party.contact.PartyContactMechInfo")
-        .condition("partyId", partyId)
-        .condition("contactMechTypeEnumId", "CmtEmailAddress")
-        .condition(currentCondition())
-        .orderBy("-fromDate")
-        .limit(1)
-        .one()
-    return row?.infoString || ""
+    return lib.call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId, anyPurpose: true}).emailAddress || ""
 }
 function phoneOf(partyId) {
     const row = find("mantle.party.contact.PartyContactMechTelecomNumber")
@@ -736,11 +731,18 @@ function startContact(partyId, accountPartyId, relationshipName) {
 function endContact(p) {
     const userScope = salesAccess.scope()
     salesAccess.requireCapability(userScope, "accountEdit")
-    const row = one("mantle.party.PartyRelationship", {partyRelationshipId: p.partyRelationshipId})
-    if (!row || row.relationshipTypeEnumId !== "PrtContact" || !salesAccess.accountOf(userScope, row.toPartyId))
+    const unavailable = () =>
         denied("RECORD_UNAVAILABLE", "Contact relationship " + (p.partyRelationshipId || "") + " is not available")
-    // the relationship read (P4, F99)
-    requireRevision(revisionOf(row), p.expectedRevision, "This contact")
+    const seen = one("mantle.party.PartyRelationship", {partyRelationshipId: p.partyRelationshipId})
+    if (!seen || seen.relationshipTypeEnumId !== "PrtContact" || !salesAccess.accountOf(userScope, seen.toPartyId)) unavailable()
+    // the relationship read (P4, F99), locked as it is compared; the rest reads the locked row
+    const row = lib.lockRevision(
+        "mantle.party.PartyRelationship",
+        {partyRelationshipId: seen.partyRelationshipId},
+        p.expectedRevision,
+        "This contact"
+    )
+    if (!row) unavailable()
     if (row.thruDate && ms(row.thruDate) <= ms(now())) return {partyRelationshipId: row.partyRelationshipId}
     lib.call("update#mantle.party.PartyRelationship", {partyRelationshipId: row.partyRelationshipId, thruDate: now()})
     return {partyRelationshipId: row.partyRelationshipId}

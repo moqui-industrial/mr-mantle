@@ -258,8 +258,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="expectedTotal" type="BigDecimal"/>
         </out-parameters>
         <actions><script><![CDATA[
-            const dayOf = (value) => { if (value == null || value === '') return ''; const text = String(value); return /^-?\d+$/.test(text) ? new Date(Number(text)).toISOString().slice(0, 10) : text.slice(0, 10) }
-const days = Array.from(dayList || []).map(String)
+            const days = Array.from(dayList || []).map(String)
             if (partyId && days.length) {
                 ec.message.pushErrors()
                 try {
@@ -287,12 +286,12 @@ const days = Array.from(dayList || []).map(String)
                     ec.logger.error(`Week days: the capacity of ${partyId} was not read, the policy's days apply: ${err && err.message ? err.message : err}`)
                 } finally { ec.message.clearErrors(); ec.message.popErrors() }
             }
-            const holidays = {}
+            // the policy organization's holidays (Schedules.js holidaysFor, as every reader of a working day)
+            let holidays = {}
             if (organizationPartyId && days.length) {
                 try {
-                    for (const row of ec.entity.find('mantle.work.effort.WorkEffort').condition('purposeEnumId', 'WepHoliday')
-                            .condition('ownerPartyId', organizationPartyId).condition('allDayStart', 'in', days).disableAuthz().list())
-                        holidays[dayOf(row.allDayStart)] = row.workEffortName || ec.l10n.localize('Holiday')
+                    holidays = ec.resource.script('component://mr-mantle/service/mantle/humanres/Schedules.js')
+                            .holidaysFor({organizationPartyId: organizationPartyId, days: days})
                 } catch (err) { ec.logger.error(`Week days: the holidays of ${organizationPartyId} were not read, none marked: ${err}`) }
             }
             const workDays = Array.from(policy.workDays || [1, 2, 3, 4, 5]).map(Number)
@@ -1432,7 +1431,7 @@ const days = Array.from(dayList || []).map(String)
     <service verb="start" noun="Timer">
         <description>Starts the user's timer on a work item (or none) from now: one runs per person, so a timer running on another
             item stops first (switch). A timer already running on the item stays (alreadyRunning). The entry goes on this week's
-            timesheet; a submitted week refuses it.</description>
+            timesheet; a submitted week refuses it. The user's own shells are told on topic MantleTimer (a push, not kept).</description>
         <in-parameters>
             <parameter name="workEffortId"/>
             <parameter name="comments"/>
@@ -1467,13 +1466,19 @@ const days = Array.from(dayList || []).map(String)
             if (ec.message.hasError()) return
             timeEntryId = out?.timeEntryId
             message = ec.resource.expand('Timer started at ${time}', '', {time: ec.l10n.format(ec.user.nowTimestamp, 'h:mm a')})
+            // the user's own shells hear of it (topic MantleTimer, not kept), so an app's timer chip is read again
+            try {
+                ec.makeNotificationMessage().topic('MantleTimer').userIds([ec.user.userId]).directOnly().persistOnSend(false).showAlert(false)
+                        .message({event: 'started', timeEntryId: timeEntryId}).send()
+            } catch (err) { ec.logger.warn('The timer push was not sent: ' + (err?.message ?? err)) }
         ]]></script></actions>
     </service>
 
     <service verb="stop" noun="Timer">
         <description>Stops the user's running timer (timeEntryId, else the running one; another person's for one who may act for
             them, get#TimerAccess) now: the entry ends and store#TimeEntry
-            counts its hours and rates. A timer stopped within a minute of its start is removed (discarded).</description>
+            counts its hours and rates. A timer stopped within a minute of its start is removed (discarded). The person's own
+            shells are told on topic MantleTimer (a push, not kept).</description>
         <in-parameters><parameter name="timeEntryId"/></in-parameters>
         <out-parameters>
             <parameter name="timeEntryId"/>
@@ -1494,11 +1499,21 @@ const days = Array.from(dayList || []).map(String)
                     .parameters({partyId: entry.partyId}).call()?.canAct) { ec.message.addError(L('That timer is not yours')); return }
             timeEntryId = entry.timeEntryId
             const nowMs = Number(String(ec.user.nowTimestamp))
+            // the timer's person's own shells hear of it (topic MantleTimer, not kept), so an app's timer chip is read again
+            const tell = () => {
+                try {
+                    const userIds = entry.partyId === me ? [ec.user.userId] : Array.from(ec.entity.find('moqui.security.UserAccount')
+                            .condition('partyId', entry.partyId).selectField('userId').disableAuthz().list()).map((row) => row.userId)
+                    if (userIds.length) ec.makeNotificationMessage().topic('MantleTimer').userIds(userIds).directOnly().persistOnSend(false)
+                            .showAlert(false).message({event: 'stopped', timeEntryId: timeEntryId}).send()
+                } catch (err) { ec.logger.warn('The timer push was not sent: ' + (err?.message ?? err)) }
+            }
             if (nowMs - Number(String(entry.fromDate)) < 60000) {
                 ec.service.sync().name('mantle.work.TimeServices.delete#TimeEntry').parameters({timeEntryId: timeEntryId}).call()
                 if (ec.message.hasError()) return
                 discarded = true; hours = 0
                 message = L('Timer discarded: under a minute')
+                tell()
                 return
             }
             ec.service.sync().name('mantle.work.TimeServices.store#TimeEntry').parameters({timeEntryId: timeEntryId, thruDate: ec.user.nowTimestamp,
@@ -1506,6 +1521,7 @@ const days = Array.from(dayList || []).map(String)
             if (ec.message.hasError()) return
             hours = ec.entity.find('mantle.work.time.TimeEntry').condition('timeEntryId', timeEntryId).disableAuthz().one()?.hours ?? 0
             message = ec.resource.expand('Timer stopped: ${hours} h', '', {hours: ec.l10n.format(hours, '#,##0.00')})
+            tell()
         ]]></script></actions>
     </service>
 

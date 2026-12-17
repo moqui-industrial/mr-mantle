@@ -57,7 +57,8 @@ const ruleKinds = {
 }
 // P10: a quote being revised (Proposed to Being changed, revise#Quote) is a draft again
 const draftStatuses = ["OrderOpen", "OrderBeingChanged"]
-const taxTypes = ["ItemSalesTax", "ItemVatTax"]
+// the tax line types (OrderItemKinds.js, the one list)
+const taxTypes = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js").taxTypes
 const policyFields = [
     "defaultTeamPartyId",
     "quoteValidityDays",

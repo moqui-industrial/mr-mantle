@@ -1038,6 +1038,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="newLine" type="Integer"/>
             <parameter name="lineText"/>
             <parameter name="parentCommEventId"/>
+            <parameter name="operationKey"><description>The form's key, for a merge request with a conversation: the same comment
+                sent again is answered by the first post (post#ReviewComment), not posted twice</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="communicationEventId"/>
@@ -1057,7 +1059,7 @@ along with this software (see the LICENSE.md file). If not, see
             // it, through the post gate, with its anchor, so Projects' Code and Smithy show the same threads
             const posted = ec.service.sync().name('mantle.smithy.SmithyReviewServices.post#ReviewComment').parameters({mergeRequestId, body: text,
                 path: path || null, oldLine: oldLine ?? null, newLine: newLine ?? null, lineText: lineText || null,
-                parentCommEventId: parentCommEventId || null}).disableAuthz().call()
+                parentCommEventId: parentCommEventId || null, operationKey: operationKey || null}).disableAuthz().call()
             if (ec.message.hasError()) return
             if (posted?.handled) {
                 communicationEventId = posted.communicationEventId

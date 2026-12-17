@@ -254,9 +254,18 @@ feature("only linked public notes reach a party document, while staff search fin
             call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
             const found = call("mantle.party.PartyServices.search#Party", {anyField: "Sfnotestaff"})
             const universal = call("mantle.search.UniversalSearchServices.search#Universal", {q: "Sfnotestaff", entityType: "MantleParty"})
+            // the note search reads the newest notes up to its limit and says when there are more; a term under 3 letters reads
+            // none (called as its services call it, with their grant)
+            ec.artifactExecution.disableAuthz()
+            const noteSearch = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNoteSearch.js")
+            const limited = noteSearch.notesMatched("Sfnotestaff", {noteLimit: 1})
             return {
-                open, staff, messages, unrelated,
+                open, staff, messages, unrelated, limited,
+                unlimited: noteSearch.notesMatched("Sfnotestaff"),
+                short: noteSearch.matches("Sf"),
                 parties: Array.from(found.documentList || [], row => row.partyId),
+                // both say whether more notes matched than they took in
+                flags: [found.noteMatchesTruncated, universal.noteMatchesTruncated],
                 universal: Array.from(universal.results || [], row => row.id),
                 text: JSON.stringify([found.documentList, universal.results])
             }
@@ -271,6 +280,10 @@ feature("only linked public notes reach a party document, while staff search fin
         r.parties == ["SF_SCOPE_OWN"]
         r.universal == ["SF_SCOPE_OWN"]
         !r.text.includes("Sfnotestaff")
+        r.flags == [false, false]
+        r.limited.truncated == true && r.limited.partyIds.length <= 1
+        r.unlimited.truncated == false
+        r.short == []
     }
 })
 
@@ -312,7 +325,7 @@ feature("party search is held to the organizations the user's filters read, what
     },
 })
 
-// as an administrator: typed results with titles and links, the facility found by its title prefix; a mode the backend
+// as an administrator: typed results with titles and no link of the boss set, the facility found by its title prefix; a mode the backend
 // lacks is a message, not a silent fallback
 feature("the universal search as an administrator", {
     when() {
@@ -329,7 +342,8 @@ feature("the universal search as an administrator", {
     then({ typed, suggested, semanticError }) {
         // three orders and two invoices for the fixture customers
         num(typed.total) == 5
-        typed.results.every((result) => String(result.url).includes("AutoEditMaster"))
+        // no link of the boss set leads to the generic entity screens
+        typed.results.every((result) => result.url == null)
         suggested.includes("Ziziwork Retail Warehouse")
         semanticError.includes("semantic capability")
     },

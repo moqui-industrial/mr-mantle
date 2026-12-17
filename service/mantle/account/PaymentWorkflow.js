@@ -75,7 +75,7 @@ function privateQuery(query) {
     return query
 }
 const invoiceStatuses = (direction, kind) => direction === "receivable"
-    ? ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoicePmtRecvd"]
+    ? ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").issuedStatuses
     : ["InvoiceApproved", "InvoicePmtSent", ...(kind === "credit" ? ["InvoiceFinalized"] : [])]
 function query(scope, kind, filters = {}) {
     const invoice = ["invoice", "credit"].includes(kind),

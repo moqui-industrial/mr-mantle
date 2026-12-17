@@ -333,7 +333,8 @@
         that shows it sets the link (IronStone: BossSetupData11AttentionAndAdministration.xml, LifecycleDetail). -->
     <moqui.security.user.NotificationTopic topic="IdentityOperatorRequest" inboxEnumId="NinNotifications"
             description="Account request waiting for an identity operator" typeString="info" showAlert="Y" persistOnSend="Y"
-            receiveNotifications="Y" isPrivate="Y" titleTemplate="${actionText}: ${personName} (${organizationName})"/>
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="${actionText}: ${personName} (${organizationName})"/>
     <moqui.basic.StatusType statusTypeId="UserLifecycleStep" description="Account lifecycle step"/>
     <moqui.basic.StatusItem statusId="UlstDone" statusTypeId="UserLifecycleStep" description="Done" sequenceNum="1"/>
     <moqui.basic.StatusItem statusId="UlstWaiting" statusTypeId="UserLifecycleStep" description="Waiting for a new owner" sequenceNum="2"/>

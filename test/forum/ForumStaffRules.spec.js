@@ -12,8 +12,9 @@
 // directory, with one answer for a missing file and a wrong checksum, read once for its size and time and a bounded number
 // of times a day (importMbox); a topic links and shows only what is the site's (linkDiscussion, getTopicLinks); and a
 // member's HTML keeps an image only of the site's attachment downloads under its forum mount, in mail none (ForumCore.js
-// memberHtml). Spec-local site, categories and accounts, through the PASS authority as a page's call arrives. Regression
-// suite: these are rules. Run: ./moq test mr-mantle --spec ForumStaffRules
+// memberHtml); and a post keeps a random id while its internal rows take sequenced ones (ForumCore.js seqId).
+// Spec-local site, categories and accounts, through the PASS authority as a page's call arrives. Regression suite:
+// these are rules. Run: ./moq test mr-mantle --spec ForumStaffRules
 const lib = ec.resource.script("component://mr-mantle/test/smithy/SmithySpecLib.js")
 const SITE = "FSR_SITE"
 const HOST = "fsr.example.test"
@@ -342,6 +343,27 @@ feature("SEC-PFS-86: the author or staff hide a post's earlier versions from rea
     }
 })
 
+feature("Big-Reviews1 5.4: a post keeps its random id, and its outbox row and a member's bookmark of it take sequenced ones", {
+    when() {
+        lib.settled(SITE, "FSR_ANN")
+        const topic = op("FSR_ANN", "publishPost", {
+            contactListId: ids.general,
+            title: "FSR ids",
+            body: "<p>Which ids are random</p>",
+            operationId: operationId()
+        })
+        const postId = topic.rootCommEventId
+        const outboxIds = list("mantle.forum.ForumOutbox", {communicationEventId: postId}).map(row => row.forumOutboxId)
+        return {postId, outboxIds, bookmark: op("FSR_BEN", "storeBookmark", {postId})}
+    },
+    then({postId, outboxIds, bookmark}) {
+        /^[A-Za-z0-9_-]{32}$/.test(postId)
+        outboxIds.length == 1
+        /^[0-9]+$/.test(outboxIds[0])
+        /^[0-9]+$/.test(bookmark.bookmarkId)
+    }
+})
+
 feature("SEC-PFS-92: a draft is a member's, within the post's length and the member's count, and an untouched one expires", {
     when() {
         const draft = (username, body, title = "FSR draft") =>
@@ -623,6 +645,12 @@ feature("SEC-PSF-81: a member's HTML keeps an image only of the site's attachmen
             bio: '<p>Hi<img src="/shop/Checkout/begin"></p>',
             expectedRevision: revision
         })
+        // former- starts an erased member's handle, which nobody chooses (Big-Reviews1 5.4)
+        const former = op("FSR_BEN", "storeProfile", {
+            handle: "former-100001",
+            displayName: "Ben",
+            expectedRevision: revision + 1
+        })
         // a bio stored before the rule is cleaned when it is read
         lib.set("mantle.public.PublicSiteProfile", {siteId: SITE, partyId: "FSR_BEN"}, {bio: '<p>Old<img src="/shop/Checkout/begin"></p>'})
         return {
@@ -630,11 +658,13 @@ feature("SEC-PSF-81: a member's HTML keeps an image only of the site's attachmen
             bio: lib.row("mantle.public.PublicSiteProfile", {siteId: SITE, partyId: "FSR_BEN"}).bio,
             readBio: op("FSR_ANN", "getProfile", {handle: "fsrben"}).profile.bio,
             profile,
+            former,
             mail: core().memberHtml(html, SITE, true)
         }
     },
-    then({body, bio, readBio, profile, mail}) {
+    then({body, bio, readBio, profile, former, mail}) {
         profile.kind == null
+        former.kind == "Unprocessable"
         !body.includes('src="/shop')
         body.includes("a cart")
         !body.includes('src="https://tracker.example')

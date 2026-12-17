@@ -9,7 +9,8 @@ const {find, one, rows, call, denied, active, ms} = lib
 const RATE = "mantle.other.tax.TaxAuthorityRate"
 const AUTHORITY_PARTY = "mantle.other.tax.TaxAuthorityParty"
 const ITEM = "mantle.account.invoice.InvoiceItem"
-const taxTypes = ["ItemSalesTax", "ItemVatTax"]
+// the tax line types (OrderItemKinds.js, the one list)
+const taxTypes = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js").taxTypes
 const addressPurposes = ["PostalShippingDest", "PostalBilling", "PostalPrimary"]
 
 function productItemTypes() {

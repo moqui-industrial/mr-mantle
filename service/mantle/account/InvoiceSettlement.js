@@ -2,7 +2,8 @@
 // approved payable may settle. A shared finalized header alone never approves a bill.
 const organizations = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
 const {access, call, denied, errorsError, find, one} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const issued = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"]
+// issued and not yet paid (InvoiceBalances openStatuses)
+const issued = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").openStatuses
 const seller = invoiceId => organizations.forInvoice(invoiceId).some(side => side.direction === "receivable")
 const keys = side => ({invoiceId: side.invoiceId, organizationPartyId: side.organizationPartyId, direction: side.direction})
 // The organization can issue its own payable credit (a prompt discount or a recovered employee advance).

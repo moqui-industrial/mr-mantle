@@ -41,7 +41,6 @@ const SYSTEM_APPROVAL = "SalesSystemApproval"
 const confirmationSource = "MdsrcSalesOrderConfirmation"
 const confirmationTemplate = "MANTLE_SALES_ORDER_CONFIRMATION"
 const confirmationEmailLocation = "component://mr-mantle/template/order/SalesOrderConfirmationEmail.html.fancy"
-const taxTypes = ["ItemSalesTax", "ItemVatTax"]
 const lineTypes = ["ItemProduct", "ItemShipping"]
 const salesHolds = ["OhtManual", "OhtChange"]
 const openStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"]
@@ -727,9 +726,8 @@ function getOrder(p) {
         if (row.invoiceId && !invoiceIds.includes(row.invoiceId)) invoiceIds.push(row.invoiceId)
     }
     const items = rows(ITEM, {orderId})
-    const taxTotal = items
-        .filter(item => taxTypes.includes(item.itemTypeEnumId))
-        .reduce((sum, item) => sum.add(toDecimal(item.unitAmount ?? 0).multiply(toDecimal(item.quantity ?? 1))), toDecimal(0))
+    // tax as the order totals it (get#OrderTotals, each line rounded to the currency; Big-Reviews1 3.6)
+    const taxTotal = toDecimal(call("mantle.order.OrderServices.get#OrderTotals", {orderId}).taxTotal ?? 0)
     const lines = items
         .filter(item => lineTypes.includes(item.itemTypeEnumId) && !item.parentItemSeqId)
         .sort((a, b) => String(a.orderItemSeqId).localeCompare(String(b.orderItemSeqId)))
@@ -928,26 +926,9 @@ function sendConfirmation(p) {
         return {queued: false}
     }
 }
-// A party's current email, its primary one first.
+// A party's current email, its primary one first (get#PrimaryEmailAddress; Big-Reviews1 3.7).
 function emailOf(partyId) {
-    const mechRows = rows("mantle.party.contact.PartyContactMech", {partyId}).filter(row => lib.active(row))
-    if (!mechRows.length) return null
-    const mechs = Object.fromEntries(
-        Array.from(
-            find("mantle.party.contact.ContactMech")
-                .condition(
-                    "contactMechId",
-                    "in",
-                    mechRows.map(row => row.contactMechId)
-                )
-                .condition("contactMechTypeEnumId", "CmtEmailAddress")
-                .list()
-        ).map(mech => [mech.contactMechId, mech])
-    )
-    const ordered = mechRows
-        .filter(row => mechs[row.contactMechId])
-        .sort((a, b) => (b.contactMechPurposeId === "EmailPrimary" ? 1 : 0) - (a.contactMechPurposeId === "EmailPrimary" ? 1 : 0))
-    return text(mechs[ordered[0]?.contactMechId]?.infoString)
+    return text(call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId, anyPurpose: true}).emailAddress)
 }
 // Sales P17 (impl-sales §4, F42, F48; design-sales §10 CustomerOrder): the recipient's bearer link to the order's PASS Sales page,
 // the SalesOrder kind's OrderView capability (as Shop's checkout issues its own; a storeless order's opens the organization's Sales

@@ -35,7 +35,8 @@ const limits = {pageSize: 20, maxPageSize: 50, recent: 5, addresses: 50, methods
 const hiddenOrderStatuses = ["OrderOpen", "OrderRequested", "OrderProposed"]
 const cancellableStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"]
 const physicalTypes = ["PtAsset", "PtDigitalAsset", "PtAssetUse", "PtPickAssembly"]
-const taxTypes = ["ItemSalesTax", "ItemVatTax"]
+// the tax line types (OrderItemKinds.js, the one list)
+const taxTypes = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js").taxTypes
 const statusTexts = {
     OrderPlaced: "Received",
     OrderProcessing: "Received",
@@ -246,7 +247,8 @@ function invoicesOf(shop, order, via) {
     return Array.from(
         find("mantle.account.invoice.InvoiceAndOrganization", {direction: "receivable", organizationPartyId: shop.store.organizationPartyId})
             .condition("invoiceId", "in", ids)
-            .condition("statusId", "in", ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoicePmtRecvd"])
+            .condition("statusId", "in", ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
+                .issuedStatuses)
             .orderBy("invoiceDate")
             .list()
     ).map(invoice => {

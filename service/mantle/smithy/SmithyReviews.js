@@ -665,7 +665,7 @@ kit => {
         else {
             if (gated.flag) review(siteId, scopeContactListId, "post", postId, 1, "rule")
             create(F + "ForumOutbox", {
-                forumOutboxId: forum.id(),
+                forumOutboxId: forum.seqId(F + "ForumOutbox"),
                 siteId,
                 communicationEventId: postId,
                 eventTypeCode: "post",
@@ -1057,7 +1057,8 @@ kit => {
     }
     /* A comment Projects' Code writes on a merge request that has a conversation (mantle.work.GitServices
        create#ReviewComment): the same post, by the same rule, so both pages show one set of threads. Null for a merge
-       request Smithy does not keep. */
+       request Smithy does not keep. With the form's operationKey a comment sent again is answered by the first post (the
+       forum's receipt), not posted twice. */
     function reviewCommentPost(c) {
         const mr = c.mergeRequestId ? one(GMR, {mergeRequestId: c.mergeRequestId}) : null
         const repo = mr ? one(M + "SmithyRepository", {repositoryId: mr.repositoryId}) : null
@@ -1068,35 +1069,51 @@ kit => {
         const held = heldRequest(r, mr, core.actor()) || missing()
         writer(repo.siteId)
         writable(held)
-        const operationId = "review-" + forum.id().slice(-24)
-        if (!c.path && !c.parentCommEventId) {
-            const made = post(repo.siteId, row, c.body, "markdown", operationId, null)
-            return {communicationEventId: made.postId, held: made.state === "pending"}
-        }
         // a reply to a thread Projects wrote before the merge request had a conversation (a Comment event) is written
         // the old way, by the caller: not handled here
         if (c.parentCommEventId && !one(F + "ForumPostState", {communicationEventId: c.parentCommEventId})) return null
-        // a reply names any comment of its thread: the thread is its first post
-        let threadId = null
-        if (c.parentCommEventId) {
-            const parent = one(E + "CommunicationEvent", {communicationEventId: c.parentCommEventId})
-            threadId = one(ANCHOR, {communicationEventId: c.parentCommEventId}) ? c.parentCommEventId : parent?.parentCommEventId
+        const work = operationId => {
+            if (!c.path && !c.parentCommEventId) {
+                const made = post(repo.siteId, row, c.body, "markdown", operationId, null)
+                return {communicationEventId: made.postId, held: made.state === "pending"}
+            }
+            // a reply names any comment of its thread: the thread is its first post
+            let threadId = null
+            if (c.parentCommEventId) {
+                const parent = one(E + "CommunicationEvent", {communicationEventId: c.parentCommEventId})
+                threadId = one(ANCHOR, {communicationEventId: c.parentCommEventId})
+                    ? c.parentCommEventId
+                    : parent?.parentCommEventId
+            }
+            const made = lineComment(
+                repo.siteId,
+                held,
+                {
+                    threadId,
+                    path: c.path,
+                    oldLine: c.oldLine,
+                    newLine: c.newLine,
+                    lineText: c.lineText || "",
+                    body: c.body,
+                    sourceFormat: "markdown"
+                },
+                operationId
+            )
+            return {communicationEventId: made.postId, held: made.state === "pending"}
         }
-        const made = lineComment(
-            repo.siteId,
-            held,
-            {
-                threadId,
-                path: c.path,
-                oldLine: c.oldLine,
-                newLine: c.newLine,
-                lineText: c.lineText || "",
-                body: c.body,
-                sourceFormat: "markdown"
-            },
-            operationId
-        )
-        return {communicationEventId: made.postId, held: made.state === "pending"}
+        if (!c.operationKey) return work("review-" + forum.id().slice(-24))
+        const operationId = "review-" + c.operationKey
+        const asked = {
+            siteId: repo.siteId,
+            operationId,
+            mergeRequestId: mr.mergeRequestId,
+            body: c.body,
+            path: c.path || null,
+            oldLine: c.oldLine ?? null,
+            newLine: c.newLine ?? null,
+            parentCommEventId: c.parentCommEventId || null
+        }
+        return receipt(asked, "reviewCommentPost", () => work(operationId))
     }
 
     // ===== merging =====

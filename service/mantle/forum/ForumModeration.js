@@ -10,7 +10,7 @@
         now,
         millis,
         stamp,
-        id,
+        seqId,
         me,
         find,
         one,
@@ -417,7 +417,7 @@
             core.reviewStaff(p.siteId, r)
             if (!p.body || p.body.length > 10000)
                 invalid('A note of at most 10000 characters is required')
-            const noteId = id()
+            const noteId = seqId(F + 'ForumReviewNote')
             create(F + 'ForumReviewNote', {
                 forumReviewNoteId: noteId,
                 forumReviewItemId: r.forumReviewItemId,
@@ -548,7 +548,7 @@
                         event.fromPartyId,
                     )
                 create(F + 'ForumOutbox', {
-                    forumOutboxId: id(),
+                    forumOutboxId: seqId(F + 'ForumOutbox'),
                     siteId: p.siteId,
                     communicationEventId: r.targetId,
                     eventTypeCode: 'post',
@@ -762,7 +762,7 @@
                 if (!(millis(p.dueDate) > millis(now())))
                     invalid('A timer is due in the future')
                 create(F + 'ForumTopicTimer', {
-                    forumTopicTimerId: id(),
+                    forumTopicTimerId: seqId(F + 'ForumTopicTimer'),
                     siteId: p.siteId,
                     rootCommEventId: t.rootCommEventId,
                     contactListId: event.contactListId,
@@ -978,7 +978,7 @@
                 protectOwner(p.siteId, p.targetPartyId)
             if (!['silence', 'suspend'].includes(p.kind) || !p.reason)
                 invalid('Sanction kind and reason required')
-            const sanctionId = id()
+            const sanctionId = seqId(F + 'ForumSanction')
             create(F + 'ForumSanction', {
                 forumSanctionId: sanctionId,
                 revision: 1,
@@ -1391,7 +1391,7 @@
             r = r
                 ? update(r, fields)
                 : create(F + 'ForumRule', {
-                      forumRuleId: id(),
+                      forumRuleId: seqId(F + 'ForumRule'),
                       siteId: p.siteId,
                       createdDate: now(),
                       ...fields,

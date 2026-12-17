@@ -241,22 +241,19 @@ function leaveOn(partyId, slots, states) {
         })
     )
 }
-// The holiday on a day of an employment: its schedule's (or assignment's) calendar's, else its employer's own WepHoliday.
+// The holiday on a day of an employment: its employer's own WepHoliday, else its schedule's (or assignment's) calendar's
+// (Schedules.js holidaysFor, as every reader of a working day).
 function holidayOn(employment, day, zone) {
     const assignment = primaryAssignment(employment.partyRelationshipId, instantIn(day, "12:00", zone))
     const schedule = assignment?.workingScheduleId ? one(SCHEDULE, {workingScheduleId: assignment.workingScheduleId}) : null
     const calendarId = assignment?.holidayCategoryId || schedule?.holidayCategoryId || null
-    if (calendarId) {
-        const name = schedules().holidaysOf([calendarId], [day])[calendarId]?.[day]
-        if (name) return name
-    }
-    const own = Array.from(
-        find("mantle.work.effort.WorkEffort")
-            .condition({purposeEnumId: "WepHoliday", ownerPartyId: employment.toPartyId, allDayStart: day})
-            .limit(1)
-            .list()
-    )[0]
-    return own ? own.workEffortName || "Holiday" : null
+    return (
+        schedules().holidaysFor({
+            organizationPartyId: employment.toPartyId,
+            holidayCategoryIds: calendarId ? [calendarId] : [],
+            days: [day]
+        })[day] || null
+    )
 }
 
 // ===== the rules =====

@@ -4,6 +4,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/account/Inv
 const guard = ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
 const {find, one, rows, call, denied, has} = lib
 const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+const balances = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
 // a book's approval on the one approval model (AakInvoice, AakPayable) and the invoice's contributors
 const approvals = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
 const I = lib.invoiceEntity
@@ -25,7 +26,7 @@ function intercompanyBill(found) {
     return (
         !found.receivable &&
         !!books.side(record.invoiceId, null, "receivable") &&
-        ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"].includes(record.statusId)
+        balances.openStatuses.includes(record.statusId)
     )
 }
 // A posting of the invoice that stands (posted, neither a reversal nor reversed), of one organization or any.
@@ -754,8 +755,9 @@ function applyCredit(p) {
 }
 
 // The receivables of an organization the user may read: its customer invoices, linked customer credits and customer
-// credits, private counterparties of other users left out, filtered in the query.
-function receivableQuery(p) {
+// credits, private counterparties of other users left out, filtered in the query. The Overdue queue's condition is read
+// once (Aging.overdue) and given back as overdue, for a second query of the same request.
+function receivableQuery(p, overdue = null) {
     if (!has("ACCOUNTING_VIEW") && !has("ACCOUNTING_ADMIN")) lib.requirePermission("RECEIVABLE_VIEW")
     const organizationPartyId = lib.organization(p.organizationPartyId || lib.policy.access().activeOrganizationPartyId)
     const cf = ec.entity.conditionFactory
@@ -805,11 +807,20 @@ function receivableQuery(p) {
     if (queue === "draft") query = query.condition("statusId", "InvoiceInProcess")
     else if (queue === "credits") query = query.condition("invoiceTypeEnumId", "InvoiceCreditMemo")
     else if (["unpaid", "overdue"].includes(queue)) {
-        query = query.condition("statusId", "in", ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"])
+        query = query.condition("statusId", "in", balances.openStatuses)
         query = query.condition("unpaidTotal", "greater", 0)
-        if (queue === "overdue") query = query.condition("dueDate", "less", ec.user.nowTimestamp)
+        // overdue from the day after the due day, or by an earlier instalment or its invoice day (Aging.overdue)
+        if (queue === "overdue") {
+            overdue ??= ec.resource
+                .script("component://mr-mantle/service/mantle/ledger/Aging.js")
+                .overdue(() => receivableQuery(Object.assign({}, p, {queue: "unpaid"})).query, organizationPartyId, {
+                    direction: "receivable",
+                    statuses: balances.openStatuses
+                })
+            query = query.condition(overdue.condition)
+        }
     } else if (queue !== "all") denied("QUEUE_INVALID", "Unknown receivables queue")
-    return {query, organizationPartyId}
+    return {query, organizationPartyId, overdue}
 }
 function statusNames(ids) {
     const wanted = [...new Set(ids.filter(Boolean))]
@@ -834,16 +845,18 @@ function receivableRows(records) {
     )
 }
 function receivables(p) {
-    const {query} = receivableQuery(p)
-    const result = lib.page(query.orderBy("-invoiceDate,invoiceId"), p, "records", receivableQuery(p).query.count())
+    const {query, overdue} = receivableQuery(p)
+    const result = lib.page(query.orderBy("-invoiceDate,invoiceId"), p, "records", receivableQuery(p, overdue).query.count())
     result.rows = receivableRows(result.rows)
     result.records = result.rows
     result.counts = {}
+    // the Overdue queue could not check every open invoice for an instalment or an invoice day
+    result.incomplete = !!overdue?.incomplete
     return result
 }
 function summary(p) {
-    const {query, organizationPartyId} = receivableQuery(p)
-    if (receivableQuery(p).query.count() > 10000)
+    const {query, organizationPartyId, overdue} = receivableQuery(p)
+    if (receivableQuery(p, overdue).query.count() > 10000)
         return {
             summaryRows: [],
             calendarRows: [],

@@ -14,6 +14,7 @@ const {
     millis,
     stamp,
     id,
+    seqId,
     hash,
     me,
     find,
@@ -77,6 +78,8 @@ const {
     postVisibility,
     isStaffPost,
 } = core
+/* The start of an erased member's handle, which no member may choose (storeProfile). */
+const ERASED_HANDLE = 'former-'
 /* A site and a membership in the API's words (Data-Model-Review #31): the rows keep the ids. */
 const siteView = (s) => ({
     ...pick(s, 'siteId name locale timeZone policyRevision generation'),
@@ -365,7 +368,7 @@ methods.createSite = (p) => {
         !one('mantle.party.Party', { partyId: p.ownerPartyId })
     )
         invalid('Name and an existing owner party are required')
-    const siteId = id()
+    const siteId = seqId(S + 'PublicSite')
     create(S + 'PublicSite', {
         siteId,
         name: p.name,
@@ -660,6 +663,9 @@ methods.storeProfile = (p) => {
         invalid(
             'Handle must be 3–32 lowercase letters, numbers, underscores or hyphens',
         )
+    // former- marks an erased member's handle (ForumOperations.js eraseStep): no member takes one ahead of an erasure
+    if (p.handle.startsWith(ERASED_HANDLE))
+        invalid('A handle does not start with ' + ERASED_HANDLE)
     if (
         !['public', 'members', 'hidden'].includes(
             p.discoverability || 'members',
@@ -1681,7 +1687,7 @@ methods.publishPost = (p) => {
             else if (!isRecord)
                 allocateInternal(postId, a.category.contactListId, me())
             create(F + 'ForumOutbox', {
-                forumOutboxId: id(),
+                forumOutboxId: seqId(F + 'ForumOutbox'),
                 siteId: p.siteId,
                 communicationEventId: postId,
                 eventTypeCode: 'post',
@@ -3588,7 +3594,7 @@ methods.bindMailbox = (p) => {
             slug: p.contactListId,
             policyRevision: 1,
         })
-        const runId = id()
+        const runId = seqId(F + 'ForumJobRun')
         create(F + 'ForumJobRun', {
             forumJobRunId: runId,
             siteId: p.siteId,
@@ -3737,22 +3743,27 @@ methods.searchForum = (p) =>
                     cf.makeCondition(
                         [
                             // Replies keep the subject from when they were posted; only the root carries the title.
+                            // Both ignore case, as the literal check below does.
                             cf.makeCondition(
                                 [
-                                    cf.makeCondition(
-                                        'subject',
-                                        'like',
-                                        '%' + p.query + '%',
-                                    ),
+                                    cf
+                                        .makeCondition(
+                                            'subject',
+                                            'like',
+                                            '%' + p.query + '%',
+                                        )
+                                        .ignoreCase(),
                                     cf.makeCondition('ordinal', 'equals', 1),
                                 ],
                                 'and',
                             ),
-                            cf.makeCondition(
-                                'body',
-                                'like',
-                                '%' + p.query + '%',
-                            ),
+                            cf
+                                .makeCondition(
+                                    'body',
+                                    'like',
+                                    '%' + p.query + '%',
+                                )
+                                .ignoreCase(),
                         ],
                         'or',
                     ),
@@ -4201,7 +4212,7 @@ methods.storeTag = (p) =>
         tag = tag
             ? update(tag, fields)
             : create(F + 'ForumTag', {
-                  forumTagId: id(),
+                  forumTagId: seqId(F + 'ForumTag'),
                   siteId: p.siteId,
                   createdDate: now(),
                   ...fields,
@@ -4601,7 +4612,7 @@ methods.storeBookmark = (p) => {
     b = b
         ? update(b, fields)
         : create(F + 'ForumBookmark', {
-              forumBookmarkId: id(),
+              forumBookmarkId: seqId(F + 'ForumBookmark'),
               siteId: p.siteId,
               partyId,
               rootCommEventId: st.rootCommEventId,
@@ -4697,7 +4708,7 @@ function remindBookmark(bookmarkId) {
     if (!b || b.remindedDate || !b.remindDate) return { sent: false }
     update(b, { remindedDate: now() })
     // The reminder notice resolves its post again when listed, so a lost permission hides it.
-    const outboxId = id()
+    const outboxId = seqId(F + 'ForumOutbox')
     create(F + 'ForumOutbox', {
         forumOutboxId: outboxId,
         siteId: b.siteId,
@@ -4707,7 +4718,7 @@ function remindBookmark(bookmarkId) {
         createdDate: now(),
     })
     create(F + 'ForumDelivery', {
-        forumDeliveryId: id(),
+        forumDeliveryId: seqId(F + 'ForumDelivery'),
         revision: 1,
         forumOutboxId: outboxId,
         siteId: b.siteId,
@@ -4879,7 +4890,7 @@ methods.releaseHeldMessage = (p) => {
     })
     allocatePrivate(p.postId, t.rootCommEventId, event.fromPartyId)
     create(F + 'ForumOutbox', {
-        forumOutboxId: id(),
+        forumOutboxId: seqId(F + 'ForumOutbox'),
         siteId: p.siteId,
         communicationEventId: p.postId,
         eventTypeCode: 'post',
@@ -5307,7 +5318,7 @@ methods.storeRoute = (p) =>
         r = r
             ? update(r, fields)
             : create(F + 'ForumMailRoute', {
-                  forumMailRouteId: id(),
+                  forumMailRouteId: seqId(F + 'ForumMailRoute'),
                   siteId: p.siteId,
                   createdDate: now(),
                   ...fields,
