@@ -298,7 +298,7 @@ feature("A's note administrator neither changes nor deletes B's internal note on
     }
 })
 
-feature("a reply takes its thread's writer's organization, and a clone copies only the notes its cloner may read", {
+feature("a reply takes its internal thread's writer's organization, and a clone copies only the notes its cloner may read", {
     when() {
         const root = write(users.b, INVOICE, records.invoiceId, "B thread root")
         // a user of both organizations, with none active: alone, the reply would have no writer's organization
@@ -314,6 +314,23 @@ feature("a reply takes its thread's writer's organization, and a clone copies on
             })
         } finally {
             if (!was) ec.artifactExecution.enableAuthz()
+            clearOrganizations()
+            login("john.doe")
+        }
+        // B's internal reply to A's note for both sides is B's: a root for both sides gives the reply nothing
+        const sharedRoot = write(users.a, INVOICE, records.invoiceId, "A thread root for both", "RecExternal")
+        login(users.b)
+        clearOrganizations()
+        const wasB = ec.artifactExecution.disableAuthz()
+        let bReply
+        try {
+            bReply = notes().create(INVOICE, records.invoiceId, {
+                body: "B reply to A",
+                parentCommEventId: sharedRoot,
+                rootCommEventId: sharedRoot
+            })
+        } finally {
+            if (!wasB) ec.artifactExecution.enableAuthz()
             clearOrganizations()
             login("john.doe")
         }
@@ -335,13 +352,12 @@ feature("a reply takes its thread's writer's organization, and a clone copies on
                 .map(row => row.body)
                 .sort()
         )
-        const replyOrg = system(
-            () => ec.entity.find(EVENT).condition("communicationEventId", reply).one().noteWriterOrganizationPartyId
-        )
-        return {replyOrg, copied}
+        const writerOf = id =>
+            system(() => ec.entity.find(EVENT).condition("communicationEventId", id).one().noteWriterOrganizationPartyId)
+        return {replyOrg: writerOf(reply), bReplyOrg: writerOf(bReply), copied}
     },
-    then({replyOrg, copied}) {
-        replyOrg == orgB
+    then({replyOrg, bReplyOrg, copied}) {
+        replyOrg == orgB && bReplyOrg == orgB
         !copied.includes("B order note") && copied.includes("A order note, edited") && copied.includes("No writer order")
     }
 })

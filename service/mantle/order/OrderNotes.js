@@ -43,7 +43,7 @@ function list(orderId) {
 }
 function copy(fromOrderId, orderId, external = false) {
     // only the notes the copier may read: another organization's internal note stays on its order (writerReadable)
-    for (const row of notes.list(ORDER, fromOrderId, {external}).filter(notes.writerReadable)) {
+    for (const row of notes.list(ORDER, fromOrderId, {external}).filter(notes.writerReader())) {
         notes.create(ORDER, orderId, {
             body: row.body,
             subject: row.subject,

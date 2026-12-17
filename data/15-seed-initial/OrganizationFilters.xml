@@ -87,10 +87,6 @@
                 filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_NoteOrder" entityName="mantle.party.communication.CommunicationEvent"
                 filterMap="({_join:'or', _list:[{noteOrderId:null}, {noteOrganizationPartyId:(filterOrgIds || [])}, {noteBuyerOrganizationPartyId:(filterOrgIds || [])}]})"/>
-    <!-- an internal note on a record two organizations share is its writer's organization's (Big-Reviews1 2.6, Q5); a note
-        for the other side, or one with no writer's organization, keeps the record's visibility -->
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_NoteWriter" entityName="mantle.party.communication.CommunicationEvent"
-                filterMap="({_join:'or', _list:[{noteWriterOrganizationPartyId:null}, {noteWriterOrganizationPartyId:(filterOrgIds || [])}, {audienceEnumId:['RecExternal', 'RecPublic']}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_RecordContent" entityName="mantle.record.RecordContent" joinOr="Y"
             filterMap="({organizationPartyId: (filterOrgIds || []), scopeFromPartyId: (filterOrgIds || []), scopeToPartyId: (filterOrgIds || []), scopeOverrideOrgPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_InvoiceParty" entityName="mantle.account.invoice.InvoiceParty" joinOr="Y"
@@ -350,8 +346,6 @@
                 filterMap="({organizationPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_NoteOrder" entityName="mantle.party.communication.CommunicationEvent"
                 filterMap="({_join:'or', _list:[{noteOrderId:null}, {noteOrganizationPartyId:activeOrgId}, {noteBuyerOrganizationPartyId:activeOrgId}]})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_NoteWriter" entityName="mantle.party.communication.CommunicationEvent"
-                filterMap="({_join:'or', _list:[{noteWriterOrganizationPartyId:null}, {noteWriterOrganizationPartyId:activeOrgId}, {audienceEnumId:['RecExternal', 'RecPublic']}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_RecordContent" entityName="mantle.record.RecordContent" joinOr="Y"
             filterMap="({organizationPartyId: activeOrgId, scopeFromPartyId: activeOrgId, scopeToPartyId: activeOrgId, scopeOverrideOrgPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_InvoiceParty" entityName="mantle.account.invoice.InvoiceParty" joinOr="Y"
