@@ -30,7 +30,8 @@ const ORDER = "mantle.order.OrderHeader"
 const PART = "mantle.order.OrderPart"
 const ITEM = "mantle.order.OrderItem"
 const purpose = salesAccess.templatePurpose
-const taxTypes = ["ItemSalesTax", "ItemVatTax"]
+// the tax line types (OrderItemKinds.js, the one list)
+const taxTypes = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js").taxTypes
 const shippingType = "ItemShipping"
 const fixedSources = ["manual", "free"]
 const stateTexts = {draft: "Draft", scheduled: "Scheduled", current: "Published", ended: "Ended"}
@@ -214,9 +215,14 @@ function getTemplate(p) {
               ])
           )
         : {}
-    // the template's lines as the order totals them (get#OrderTotals, each line rounded to the currency; Big-Reviews1 3.6)
-    const totals = call("mantle.order.OrderServices.get#OrderTotals", {orderId: order.orderId})
-    const total = toDecimal(totals.grandTotal).subtract(toDecimal(totals.taxTotal ?? 0))
+    // the lines listed, each rounded to the currency as get#OrderItemTotal rounds an order's (Big-Reviews1 3.6)
+    const total = items.reduce(
+        (sum, item) =>
+            sum.add(
+                ec.l10n.roundCurrency(toDecimal(item.quantity ?? 1).multiply(toDecimal(item.unitAmount ?? 0)), currencyUomId)
+            ),
+        toDecimal(0)
+    )
     const lines = items.map(item => {
         const product = item.productId ? products[item.productId] : null
         const shipping = item.itemTypeEnumId === shippingType

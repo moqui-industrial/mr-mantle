@@ -35,7 +35,8 @@ const limits = {pageSize: 20, maxPageSize: 50, recent: 5, addresses: 50, methods
 const hiddenOrderStatuses = ["OrderOpen", "OrderRequested", "OrderProposed"]
 const cancellableStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"]
 const physicalTypes = ["PtAsset", "PtDigitalAsset", "PtAssetUse", "PtPickAssembly"]
-const taxTypes = ["ItemSalesTax", "ItemVatTax"]
+// the tax line types (OrderItemKinds.js, the one list)
+const taxTypes = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js").taxTypes
 const statusTexts = {
     OrderPlaced: "Received",
     OrderProcessing: "Received",

@@ -43,7 +43,8 @@ const states = {
     cancelled: ["OrderCancelled"],
     all: null
 }
-const taxTypes = ["ItemSalesTax", "ItemVatTax"]
+// the tax line types (OrderItemKinds.js, the one list)
+const taxTypes = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js").taxTypes
 const kinds = {product: "ItemProduct", shipping: "ItemShipping"}
 const sourceTexts = {
     "product-price": "Price",

@@ -52,7 +52,8 @@ const textLocations = {
 const printLocation = "component://mr-mantle/template/order/SalesQuote.print.html.fancy"
 const emailLocation = "component://mr-mantle/template/order/SalesQuoteEmail.html.fancy"
 const draftStatuses = ["OrderOpen", "OrderBeingChanged"]
-const taxTypes = ["ItemSalesTax", "ItemVatTax"]
+// the tax line types (OrderItemKinds.js, the one list)
+const taxTypes = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js").taxTypes
 const contactRelationships = ["PrtContact", "PrtEmployee", "PrtRepresentative"]
 const addressPurposes = ["PostalShippingDest", "PostalBilling", "PostalPrimary"]
 const responseTypes = {accept: "SqrAccept", decline: "SqrDecline"}

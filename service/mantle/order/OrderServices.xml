@@ -294,7 +294,8 @@ General Order Placement and eCommerce Usage
         <description>An order's totals by kind, each the sum of its lines' totals as get#OrderItemTotal rounds them to the
             order's currency, so they add up to the part totals and the grandTotal the order keeps, and a checkout asks what
             the order records (mr-moqui plans/Big-Reviews1.md 3.6). A line is tax (ItemSalesTax, ItemVatTax), shipping
-            (ItemShipping), a discount (a promotion's line or ItemDiscount) or a product (any other line). One part's when
+            (ItemShipping), a discount (a promotion's line, ItemDiscount, ItemDiscountAppease, ItemPromoDiscount or
+            ItemCouponCredit) or a product (any other line), by OrderItemKinds.js. One part's when
             orderPartSeqId is given. It checks no access: the caller has reached the order.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
@@ -319,16 +320,18 @@ General Order Placement and eCommerce Usage
             <set field="shippingTotal" from="null"/>
             <set field="taxTotal" from="null"/>
             <set field="grandTotal" from="toDecimal(0)"/>
+            <script>const orderItemKinds = ec.resource.script('component://mr-mantle/service/mantle/order/OrderItemKinds.js')</script>
             <iterate list="orderItemList" entry="orderItem">
                 <service-call name="mantle.order.OrderServices.get#OrderItemTotal" out-map="itemTotalOut" out-map-add-to-existing="false"
                         in-map="{orderItem:orderItem, currencyUomId:currencyUomId}"/>
                 <set field="itemTotal" from="itemTotalOut.itemTotal ?? toDecimal(0)"/>
                 <set field="grandTotal" from="grandTotal.add(itemTotal)"/>
-                <if condition="['ItemSalesTax', 'ItemVatTax'].includes(orderItem.itemTypeEnumId)"><then>
+                <set field="itemKind" from="orderItemKinds.kindOf(orderItem)"/>
+                <if condition="itemKind == 'tax'"><then>
                     <set field="taxTotal" from="(taxTotal ?? toDecimal(0)).add(itemTotal)"/>
-                </then><else-if condition="orderItem.itemTypeEnumId == 'ItemShipping'">
+                </then><else-if condition="itemKind == 'shipping'">
                     <set field="shippingTotal" from="(shippingTotal ?? toDecimal(0)).add(itemTotal)"/></else-if>
-                <else-if condition="orderItem.isPromo == 'Y' || orderItem.itemTypeEnumId == 'ItemDiscount'">
+                <else-if condition="itemKind == 'discount'">
                     <set field="discountTotal" from="discountTotal.add(itemTotal)"/></else-if>
                 <else><set field="productTotal" from="productTotal.add(itemTotal)"/></else></if>
             </iterate>
@@ -2489,7 +2492,7 @@ General Order Placement and eCommerce Usage
                         quantity:itemQuantity.subtract(quantityCancelled)}"/>
                 </then><else>
                     <!-- quantity doesn't match, leave quantity alone and prorate unitAmount -->
-                    <set field="newUnitAmount" from="toDecimal(childOrderItem.unitAmount ?? 0).subtract(childCancelRatio.multiply(childOrderItem.unitAmount ?? 0).setScale(2, 'HALF_UP'))"/>
+                    <set field="newUnitAmount" from="toDecimal(childOrderItem.unitAmount ?? 0).subtract(ec.l10n.roundCurrency(childCancelRatio.multiply(childOrderItem.unitAmount ?? 0), orderItem.header?.currencyUomId || null))"/>
                     <service-call name="update#mantle.order.OrderItem" in-map="{orderId:orderId,
                         orderItemSeqId:childOrderItem.orderItemSeqId, unitAmount:newUnitAmount}"/>
                 </else></if>
@@ -2781,7 +2784,7 @@ General Order Placement and eCommerce Usage
                         quantity:itemQuantity.subtract(quantityCancelled)}"/>
                 </then><else>
                     <!-- quantity doesn't match, leave quantity alone and prorate unitAmount -->
-                    <set field="newUnitAmount" from="toDecimal(childOrderItem.unitAmount ?? 0).subtract(childCancelRatio.multiply(childOrderItem.unitAmount ?? 0).setScale(2, 'HALF_UP'))"/>
+                    <set field="newUnitAmount" from="toDecimal(childOrderItem.unitAmount ?? 0).subtract(ec.l10n.roundCurrency(childCancelRatio.multiply(childOrderItem.unitAmount ?? 0), orderItem.header?.currencyUomId || null))"/>
                     <service-call name="update#mantle.order.OrderItem" in-map="{orderId:orderId,
                         orderItemSeqId:childOrderItem.orderItemSeqId, unitAmount:newUnitAmount}"/>
                 </else></if>
