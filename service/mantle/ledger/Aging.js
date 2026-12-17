@@ -178,6 +178,51 @@ function overdueCondition(openFind, organizationPartyIds) {
     return ids.length ? cf.makeCondition([byDueDate, cf.makeCondition("invoiceId", "in", ids)], "or") : byDueDate
 }
 
+// The unapplied payments of the organization's side on a day, by party and currency: each delivered or confirmed payment
+// with the party (from the party on receivables, to it on payables) made by the end of the day, less what was applied
+// to it by then in the organization's book. Internal transfers and settlements between organizations are left out, and
+// payroll's payments for a user who does not read payroll.
+function unappliedPayments(organizationPartyId, payable, asOfEnd, p) {
+    const direction = payable ? "payable" : "receivable"
+    let query = find("mantle.account.payment.PaymentAndOrganization", {organizationPartyId, direction})
+        .condition("paymentTypeEnumId", "not-in", ["PtInternalTransfer", "PtOrgSettlement"])
+        .condition("statusId", "in", ["PmntDelivered", "PmntConfirmed"])
+        .condition("amount", "greater", toDecimal(0))
+        .condition("effectiveDate", "less-equals", asOfEnd)
+        .condition(payable ? "fromPartyId" : "toPartyId", organizationPartyId)
+    if (p.partyId) query = query.condition(payable ? "toPartyId" : "fromPartyId", p.partyId)
+    if (p.currencyUomId) query = query.condition("amountUomId", p.currencyUomId)
+    const origin = ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js")
+    if (!origin.canRead() && origin.paymentCondition()) query = query.condition(origin.paymentCondition())
+    const payments = Array.from(
+        query
+            .orderBy("paymentId")
+            .limit(INVOICE_LIMIT + 1)
+            .list()
+    )
+    const applied = {}
+    for (let start = 0; start < Math.min(payments.length, INVOICE_LIMIT); start += BATCH)
+        for (const row of find("mantle.account.payment.PaymentOrgApplicationSummary", {organizationPartyId, direction})
+            .condition(
+                "paymentId",
+                "in",
+                payments.slice(start, start + BATCH).map(row => row.paymentId)
+            )
+            .condition("appliedDate", "less-equals", asOfEnd)
+            .selectField("paymentId,amountApplied")
+            .list())
+            applied[row.paymentId] = (applied[row.paymentId] || toDecimal(0)).add(row.amountApplied ?? 0)
+    const out = new Map()
+    for (const payment of payments.slice(0, INVOICE_LIMIT)) {
+        const left = toDecimal(payment.amount ?? 0).subtract(applied[payment.paymentId] || toDecimal(0))
+        if (left.compare(0) <= 0) continue
+        const partyId = payable ? payment.toPartyId : payment.fromPartyId
+        const key = (partyId || "") + "|" + payment.amountUomId
+        out.set(key, (out.get(key) || toDecimal(0)).add(left))
+    }
+    return {byPartyCurrency: out, incomplete: payments.length > INVOICE_LIMIT}
+}
+
 function aging(p) {
     const payable = p.invoiceType === "payable"
     const s = policy.organization(p, "read")
@@ -189,6 +234,8 @@ function aging(p) {
     const asOf = p.asOfDate ? policy.calendarDateText(p.asOfDate) : today(organizationPartyId)
     if (asOf > today(organizationPartyId)) denied("AS_OF_FUTURE", "Age as of today or an earlier day")
     const periodDays = Math.max(1, Math.min(365, Number(p.periodDays) || 30))
+    // the age of an open amount: by the due day of each portion of its due schedule (the default), or by its invoice day
+    const byInvoiceDay = p.ageBy === "invoiceDate"
     const asOfEnd = ec.l10n.parseTimestamp(
         asOf + " 23:59:59.999",
         "yyyy-MM-dd HH:mm:ss.SSS",
@@ -196,8 +243,7 @@ function aging(p) {
         zones.organizationZone(organizationPartyId)
     )
     const scoped = query => {
-        let q = balances.scope(query, organizationPartyId, payable, p.partyId)
-            .condition("invoiceDate", "less-equals", asOfEnd)
+        let q = balances.scope(query, organizationPartyId, payable, p.partyId).condition("invoiceDate", "less-equals", asOfEnd)
         if (p.currencyUomId) q = q.condition("currencyUomId", p.currencyUomId)
         return q
     }
@@ -224,10 +270,25 @@ function aging(p) {
     const incomplete = ids.size > INVOICE_LIMIT
     const candidateIds = Array.from(ids).sort().slice(0, INVOICE_LIMIT)
     const groups = new Map()
+    const group = (partyId, currency) => {
+        const key = (partyId || "") + "|" + currency
+        if (!groups.has(key))
+            groups.set(key, {partyId, currencyUomId: currency, amounts: empty(), invoiceCount: 0, unapplied: toDecimal(0)})
+        return groups.get(key)
+    }
+    // with a party or detail Y, a row for each open invoice
+    const withDetail = !!p.partyId || p.detail === "Y"
     const detailRows = []
     let invoiceCount = 0,
         read = 0
     const names = {}
+    // a party partyNames leaves out (another user's personal contact) is counted, named by its ID (partyName); an invoice
+    // with no party is counted under none
+    const nameOf = partyId => {
+        if (!partyId) return ec.l10n.localize("No party")
+        if (!names[partyId]) names[partyId] = policy.lib.partyName(partyId)
+        return names[partyId]
+    }
     for (let start = 0; start < candidateIds.length; start += BATCH) {
         const batch = Array.from(
             scoped(find(I))
@@ -246,101 +307,147 @@ function aging(p) {
         const payroll = origin.canRead() ? new Set() : new Set(origin.payrollInvoiceIds(open.map(row => row.invoiceId)))
         for (const invoice of open) {
             const masked = payroll.has(invoice.invoiceId)
-            const partyId = masked ? "_PAYROLL_" : balances.counterparty(invoice, payable)
+            const partyId = masked ? "_PAYROLL_" : balances.counterparty(invoice, payable) || null
             if (masked) names[partyId] = "Payroll"
-            // a party partyNames leaves out (another user's personal contact) is counted, named by its ID (partyName)
-            if (partyId && !names[partyId]) names[partyId] = policy.lib.partyName(partyId)
-            if (!names[partyId]) continue
             const value = opens[invoice.invoiceId]
             const currency = invoice.currencyUomId
+            const invoiceDay =
+                dayOf(invoice.accountingDate, organizationPartyId) || dayOf(invoice.invoiceDate, organizationPartyId) || null
+            const portions = byInvoiceDay ? [{dueDay: invoiceDay, amount: value.unpaidTotal}] : value.portions
             const amounts = empty()
-            for (const portion of value.portions) {
+            for (const portion of portions) {
                 const index = bucketOf(portion.dueDay, asOf, periodDays)
                 amounts[index] = amounts[index].add(balances.signed(invoice, portion.amount))
             }
             invoiceCount++
-            const key = partyId + "|" + currency
-            if (!groups.has(key))
-                groups.set(key, {partyId, partyName: names[partyId], currencyUomId: currency, amounts: empty(), invoiceCount: 0})
-            const group = groups.get(key)
-            group.invoiceCount++
-            for (let index = 0; index < 6; index++) group.amounts[index] = group.amounts[index].add(amounts[index])
-            if (p.partyId && !masked && detailRows.length < 500) {
+            const row = group(partyId, currency)
+            row.invoiceCount++
+            for (let index = 0; index < 6; index++) row.amounts[index] = row.amounts[index].add(amounts[index])
+            if (withDetail && !masked) {
                 // the row ages by its oldest open portion: its bucket and days past due are that portion's
                 const oldest =
-                    value.portions
+                    portions
                         .map(portion => portion.dueDay)
                         .filter(Boolean)
                         .sort()[0] || null
-                detailRows.push({
-                    invoiceId: invoice.invoiceId,
-                    referenceNumber: invoice.referenceNumber || "",
-                    invoiceDateText:
-                        dayOf(invoice.accountingDate, organizationPartyId) || dayOf(invoice.invoiceDate, organizationPartyId) || "",
-                    dueDateText: dayOf(invoice.dueDate, organizationPartyId) || "",
-                    currencyUomId: currency,
-                    invoiceTotal: balances.signed(invoice, value.invoiceTotal),
-                    openAmount: balances.signed(invoice, value.unpaidTotal),
-                    bucket: bucketOf(oldest, asOf, periodDays),
-                    daysPastDue: oldest ? Math.max(0, dayNumber(asOf) - dayNumber(oldest)) : 0
-                })
+                detailRows.push(
+                    Object.assign(
+                        {
+                            invoiceId: invoice.invoiceId,
+                            partyId,
+                            partyName: nameOf(partyId),
+                            invoiceTypeEnumId: invoice.invoiceTypeEnumId,
+                            statusId: invoice.statusId,
+                            referenceNumber: invoice.referenceNumber || "",
+                            invoiceDateText: invoiceDay || "",
+                            dueDateText: dayOf(invoice.dueDate, organizationPartyId) || "",
+                            currencyUomId: currency,
+                            invoiceTotal: balances.signed(invoice, value.invoiceTotal),
+                            appliedTotal: balances.signed(invoice, value.invoiceTotal.subtract(value.unpaidTotal)),
+                            openAmount: balances.signed(invoice, value.unpaidTotal),
+                            bucket: bucketOf(oldest, asOf, periodDays),
+                            daysPastDue: oldest ? Math.max(0, dayNumber(asOf) - dayNumber(oldest)) : 0
+                        },
+                        shape(amounts, currency, false)
+                    )
+                )
             }
         }
     }
-    const shape = (amounts, currency) => ({
-        current: ec.l10n.roundCurrency(amounts[0], currency),
-        period1: ec.l10n.roundCurrency(amounts[1], currency),
-        period2: ec.l10n.roundCurrency(amounts[2], currency),
-        period3: ec.l10n.roundCurrency(amounts[3], currency),
-        period4: ec.l10n.roundCurrency(amounts[4], currency),
-        periodRemaining: ec.l10n.roundCurrency(amounts[5], currency),
-        total: ec.l10n.roundCurrency(
-            amounts.reduce((sum, amount) => sum.add(amount), toDecimal(0)),
-            currency
-        )
-    })
+    const payments = unappliedPayments(organizationPartyId, payable, asOfEnd, p)
+    for (const [key, amount] of payments.byPartyCurrency) {
+        const [partyId, currency] = key.split("|")
+        group(partyId || null, currency).unapplied = amount
+    }
     const rows = Array.from(groups.values())
         .map(group =>
             Object.assign(
                 {
                     partyId: group.partyId,
-                    partyName: group.partyName,
+                    partyName: nameOf(group.partyId),
                     currencyUomId: group.currencyUomId,
                     invoiceCount: group.invoiceCount
                 },
-                shape(group.amounts, group.currencyUomId)
+                shape(group.amounts, group.currencyUomId),
+                net(group.amounts, group.unapplied, group.currencyUomId)
             )
         )
         .sort((a, b) => a.currencyUomId.localeCompare(b.currencyUomId) || b.total.compare(a.total))
     const byCurrency = new Map()
     for (const group of groups.values()) {
-        if (!byCurrency.has(group.currencyUomId)) byCurrency.set(group.currencyUomId, empty())
+        if (!byCurrency.has(group.currencyUomId)) byCurrency.set(group.currencyUomId, {amounts: empty(), unapplied: toDecimal(0)})
         const sums = byCurrency.get(group.currencyUomId)
-        for (let index = 0; index < 6; index++) sums[index] = sums[index].add(group.amounts[index])
+        for (let index = 0; index < 6; index++) sums.amounts[index] = sums.amounts[index].add(group.amounts[index])
+        sums.unapplied = sums.unapplied.add(group.unapplied)
     }
     const totals = Array.from(byCurrency.entries())
-        .map(([currency, amounts]) => Object.assign({currencyUomId: currency}, shape(amounts, currency)))
+        .map(([currency, sums]) =>
+            Object.assign({currencyUomId: currency}, shape(sums.amounts, currency), net(sums.amounts, sums.unapplied, currency))
+        )
         .sort((a, b) => a.currencyUomId.localeCompare(b.currencyUomId))
-    const complete = !incomplete
+    // the invoice rows a page at a time, by party, currency and invoice day
+    detailRows.sort(
+        (a, b) =>
+            String(a.partyName).localeCompare(String(b.partyName)) ||
+            a.currencyUomId.localeCompare(b.currencyUomId) ||
+            a.invoiceDateText.localeCompare(b.invoiceDateText) ||
+            a.invoiceId.localeCompare(b.invoiceId)
+    )
+    const pageSize = Math.min(500, Math.max(1, Number(p.pageSize) || 500))
+    const pageMaxIndex = Math.max(0, Math.ceil(detailRows.length / pageSize) - 1)
+    const pageIndex = Math.min(pageMaxIndex, Math.max(0, Number(p.pageIndex) || 0))
+    const complete = !incomplete && !payments.incomplete
     return {
         organizationPartyId,
         asOfDate: asOf,
         asOfDateText: asOf,
         invoiceType: payable ? "payable" : "receivable",
+        ageBy: byInvoiceDay ? "invoiceDate" : "dueDate",
         periodDays,
         bucketLabels: buckets(periodDays),
         agingRows: rows,
         totals,
-        detailRows,
+        detailRows: detailRows.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize),
+        detailRowsCount: detailRows.length,
+        detailPageIndex: pageIndex,
+        detailPageSize: pageSize,
+        detailPageMaxIndex: pageMaxIndex,
         invoiceCount,
         complete,
         incompleteReason: complete
             ? null
-            : "More than " +
-              INVOICE_LIMIT +
-              " invoices were open on the day; the report covers the first " +
-              read +
-              ". Choose a customer or currency to see the rest."
+            : incomplete
+              ? "More than " +
+                INVOICE_LIMIT +
+                " invoices were open on the day; the report covers the first " +
+                read +
+                ". Choose a customer or currency to see the rest."
+              : "More than " + INVOICE_LIMIT + " payments were read for what is unapplied. Choose a party or currency."
+    }
+}
+// The bucket amounts of a row, each rounded to its currency, and their total; with total false, without the total.
+function shape(amounts, currency, total = true) {
+    const out = {
+        current: ec.l10n.roundCurrency(amounts[0], currency),
+        period1: ec.l10n.roundCurrency(amounts[1], currency),
+        period2: ec.l10n.roundCurrency(amounts[2], currency),
+        period3: ec.l10n.roundCurrency(amounts[3], currency),
+        period4: ec.l10n.roundCurrency(amounts[4], currency),
+        periodRemaining: ec.l10n.roundCurrency(amounts[5], currency)
+    }
+    if (total)
+        out.total = ec.l10n.roundCurrency(
+            amounts.reduce((sum, amount) => sum.add(amount), toDecimal(0)),
+            currency
+        )
+    return out
+}
+// What is unapplied of a row's payments, and the balance due net of it.
+function net(amounts, unapplied, currency) {
+    const total = amounts.reduce((sum, amount) => sum.add(amount), toDecimal(0))
+    return {
+        unappliedTotal: ec.l10n.roundCurrency(unapplied, currency),
+        balanceDue: ec.l10n.roundCurrency(total.subtract(unapplied), currency)
     }
 }
 

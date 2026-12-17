@@ -418,3 +418,117 @@ feature("another user's private contact is counted under its ID; an instalment's
         detail.daysPastDue == 10
     }
 })
+
+// Big-Reviews1 3.2: the aging Marble's reports show, from Mantle
+feature("a party's aging by currency: an instalment, a credit, an unapplied payment; by invoice day; invoice rows a page", {
+    when() {
+        const customer = prefix + "_CUST2"
+        login("john.doe")
+        svc("create#mantle.party.Party", {partyId: customer, partyTypeEnumId: "PtyOrganization"})
+        svc("create#mantle.party.Organization", {partyId: customer, organizationName: prefix + " second customer"})
+        svc("create#mantle.party.PartyRole", {partyId: customer, roleTypeId: "Customer"})
+        // issued to the customer, dated and due the days ago given, with its portions (days ago and amount)
+        const issue = (amount, invoiceDaysAgo, dueDaysAgo, portions, changes = {}) => {
+            login(f.users.ar)
+            const made = svc("mantle.account.InvoiceServices.create#Receivable", {
+                organizationPartyId: f.org,
+                customerPartyId: customer
+            })
+            const invoiceId = made.invoiceId
+            svc("mantle.account.InvoiceServices.store#InvoiceDraftItem", {
+                invoiceId,
+                itemTypeEnumId: "ItemTimeEntry",
+                quantity: "1",
+                amount,
+                description: "Aging"
+            })
+            const lastUpdatedStamp = one("mantle.account.invoice.Invoice", {invoiceId}).lastUpdatedStamp
+            svc("mantle.account.InvoiceServices.change#InvoiceState", {invoiceId, action: "finalize", lastUpdatedStamp})
+            login("john.doe")
+            svc(
+                "update#mantle.account.invoice.Invoice",
+                Object.assign(
+                    {
+                        invoiceId,
+                        invoiceDate: stamp(-invoiceDaysAgo),
+                        accountingDate: day(-invoiceDaysAgo),
+                        dueDate: stamp(-dueDaysAgo)
+                    },
+                    changes
+                )
+            )
+            for (const row of rows("mantle.account.invoice.InvoiceDueSchedule", {invoiceId}))
+                svc("delete#mantle.account.invoice.InvoiceDueSchedule", {invoiceId, dueScheduleSeqId: row.dueScheduleSeqId})
+            portions.forEach(([daysAgo, portion], index) =>
+                svc("create#mantle.account.invoice.InvoiceDueSchedule", {
+                    invoiceId,
+                    dueScheduleSeqId: "0" + (index + 1),
+                    dueDate: day(-daysAgo),
+                    amount: portion
+                })
+            )
+            return invoiceId
+        }
+        // half due ten days ago, half in twenty; in euros, due in 25 days; a credit of 30
+        const instalment = issue("100", 40, -20, [
+            [10, 50],
+            [-20, 50]
+        ])
+        issue("80", 5, -25, [[-25, 80]], {currencyUomId: "EUR"})
+        login(f.users.ar)
+        const credit = svc("mantle.account.InvoiceServices.create#InvoiceCreditMemo", {
+            originalInvoiceId: instalment,
+            amount: "30",
+            itemTypeEnumId: "ItemTimeEntry",
+            operationKey: prefix + "-aging-credit"
+        }).invoiceId
+        // an approver issues it (SEC-BOS-127)
+        login(f.users.approve)
+        const lastUpdatedStamp = one("mantle.account.invoice.Invoice", {invoiceId: credit}).lastUpdatedStamp
+        svc("mantle.account.InvoiceServices.change#InvoiceState", {invoiceId: credit, action: "approve", lastUpdatedStamp})
+        login("john.doe")
+        svc("update#mantle.account.invoice.Invoice", {
+            invoiceId: credit,
+            invoiceDate: stamp(-3),
+            accountingDate: day(-3),
+            dueDate: stamp(27)
+        })
+        svc("create#mantle.account.payment.Payment", {
+            paymentId: prefix + "_UNAPPLIED",
+            paymentTypeEnumId: "PtInvoicePayment",
+            fromPartyId: customer,
+            toPartyId: f.org,
+            amount: 25,
+            amountUomId: "USD",
+            statusId: "PmntDelivered",
+            effectiveDate: ec.user.nowTimestamp
+        })
+        login(f.users.read)
+        const aging = p => svc("mantle.ledger.LedgerReportServices.run#Aging", Object.assign({organizationPartyId: f.org}, p))
+        const row = (report, currency) => report.agingRows.find(row => row.partyId == customer && row.currencyUomId == currency)
+        const due = aging({partyId: customer})
+        const dated = aging({partyId: customer, ageBy: "invoiceDate"})
+        const page = aging({detail: "Y", pageSize: 2, pageIndex: 1})
+        return {
+            due: {usd: row(due, "USD"), eur: row(due, "EUR"), detail: due.detailRows},
+            dated: {usd: row(dated, "USD"), eur: row(dated, "EUR"), ageBy: dated.ageBy},
+            page,
+            instalment,
+            credit
+        }
+    },
+    then({due, dated, page, instalment, credit}) {
+        due.usd.current.eq(20) && due.usd.period1.eq(50) && due.usd.total.eq(70)
+        due.usd.unappliedTotal.eq(25) && due.usd.balanceDue.eq(45)
+        due.eur.current.eq(80) && due.eur.total.eq(80) && due.eur.unappliedTotal.eq(0)
+        due.detail.length == 3
+        due.detail.find(row => row.invoiceId == instalment).period1.eq(50)
+        due.detail.find(row => row.invoiceId == credit).openAmount.eq(-30)
+        dated.ageBy == "invoiceDate"
+        dated.usd.period2.eq(100) && dated.usd.period1.eq(-30) && dated.usd.current.eq(0)
+        dated.eur.period1.eq(80)
+        page.detailRows.length == 2
+        page.detailPageIndex == 1
+        page.detailRowsCount == page.invoiceCount
+    }
+})
