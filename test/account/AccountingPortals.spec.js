@@ -169,8 +169,9 @@ feature("AP issues a purchase order's bill link for its supplier, listed and rev
 })
 
 // Big-Reviews1 6.10: with no record, find#AccessCapabilities lists the links in effect the user may end: their own, or with all
-// every one whose issuing permission they hold in its organization (revoke's rule); a revoked link is not listed
-feature("the links a user may end: their own, and with all those of the kinds they may issue; a revoked one is gone", {
+// every one whose issuing permission they hold in its organization (revoke's rule), another user's too; another organization's
+// link and a kind they may not issue are left out, and a revoked link is not listed
+feature("the links a user may end: their own, and with all every one of the kinds and organizations they may issue; a revoked one is gone", {
     when() {
         const c = settlement().call
         c("create#mantle.order.OrderHeader", {orderId: "ACCT_PORTAL_PO2", statusId: "OrderApproved", currencyUomId: "USD"})
@@ -182,29 +183,50 @@ feature("the links a user may end: their own, and with all those of the kinds th
         })
         login(f.users.ap)
         const bill = access("create#AccessCapability", {recordType: "Order", recordId: "ACCT_PORTAL_PO2", scopes: "BillUpload"})
+        login(f.users.ar)
+        const pay = access("create#AccessCapability", {recordType: "Invoice", recordId: invoice("30"), scopes: "InvoicePay"})
+        // another organization's pay link, made by its own receivables clerk
+        login(other.users.ar)
+        const foreign = access("create#AccessCapability", {
+            recordType: "Invoice",
+            recordId: settlement().invoice(other, "20"),
+            scopes: "InvoicePay"
+        })
+        login(f.users.ap)
         const apOwn = access("find#AccessCapabilities", {}).capabilityList
         const apAll = access("find#AccessCapabilities", {all: true}).capabilityList
         const halfNamed = rejected("find#AccessCapabilities", {recordType: "Order"})
+        // a receivables editor of the organization who made none of them
+        login(f.users.edit)
+        const editOwn = access("find#AccessCapabilities", {}).capabilityList
+        const editAll = access("find#AccessCapabilities", {all: true})
         login(f.users.ar)
-        const pay = access("create#AccessCapability", {recordType: "Invoice", recordId: invoice("30"), scopes: "InvoicePay"})
         const arOwn = access("find#AccessCapabilities", {}).capabilityList
-        const arAll = access("find#AccessCapabilities", {all: true}).capabilityList
         access("revoke#AccessCapability", {capabilityId: pay.capabilityId})
         const arAfter = access("find#AccessCapabilities", {}).capabilityList
+        login(f.users.edit)
+        const editAfter = access("find#AccessCapabilities", {all: true}).capabilityList
         const ids = list => list.map(row => row.capabilityId)
-        return {bill, pay, apOwn, apAll, halfNamed, arOwn, arAll, arAfter, ids}
+        return {bill, pay, foreign, apOwn, apAll, halfNamed, editOwn, editAll, arOwn, arAfter, editAfter, ids}
     },
-    then({bill, pay, apOwn, apAll, halfNamed, arOwn, arAll, arAfter, ids}) {
+    then({bill, pay, foreign, apOwn, apAll, halfNamed, editOwn, editAll, arOwn, arAfter, editAfter, ids}) {
         ids(apOwn).includes(bill.capabilityId)
         apOwn.every(row => row.createdByUserId === f.users.ap && row.token === undefined && row.active)
         apOwn.find(row => row.capabilityId === bill.capabilityId).recordId == "ACCT_PORTAL_PO2"
         apOwn.find(row => row.capabilityId === bill.capabilityId).scopes == "BillUpload"
+        ids(apAll).includes(bill.capabilityId)
         !ids(apAll).includes(pay.capabilityId)
         halfNamed.includes("RECORD_REQUIRED")
+        editOwn.length == 0
+        ids(editAll.capabilityList).includes(pay.capabilityId)
+        editAll.capabilityList.find(row => row.capabilityId === pay.capabilityId).createdByUserId == f.users.ar
+        !ids(editAll.capabilityList).includes(foreign.capabilityId)
+        !ids(editAll.capabilityList).includes(bill.capabilityId)
+        editAll.truncated == false
         ids(arOwn).includes(pay.capabilityId)
         !ids(arOwn).includes(bill.capabilityId)
-        !ids(arAll).includes(bill.capabilityId)
         !ids(arAfter).includes(pay.capabilityId)
+        !ids(editAfter).includes(pay.capabilityId)
     }
 })
 

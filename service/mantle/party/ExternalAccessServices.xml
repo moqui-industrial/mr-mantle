@@ -111,19 +111,31 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A record's capabilities, newest first, without tokens, with the permission that issues them. With no record
             (Big-Reviews1 6.10), the links in effect the user may end, newest first, at most 200: those the user made, or with all
             every one whose issuing permission the user holds in its organization (the rule revoke#AccessCapability asks); each
-            with its record, outside party, scopes, dates and maker. A link the user may not issue for is left out.</description>
+            with its record, outside party, scopes, dates and maker. A link the user may not issue for is left out; truncated
+            when more links were left unread or unlisted than the list holds.</description>
         <in-parameters>
             <parameter name="recordType"/>
             <parameter name="recordId"/>
             <parameter name="all" type="Boolean" default="false"/>
         </in-parameters>
-        <out-parameters><parameter name="capabilityList" type="List"/></out-parameters>
+        <out-parameters>
+            <parameter name="capabilityList" type="List"/>
+            <parameter name="truncated" type="Boolean"/>
+        </out-parameters>
         <actions>
             <set field="access" from="ec.resource.script('component://mr-mantle/service/mantle/party/ExternalAccess.js')"/>
             <if condition="!!recordType != !!recordId">
                 <return error="true" message="RECORD_REQUIRED: Name the record and its type, or neither"/>
             </if>
-            <set field="capabilityList" from="access.list({recordType:recordType, recordId:recordId, all:all})"/>
+            <set field="truncated" from="false"/>
+            <if condition="recordType">
+                <set field="capabilityList" from="access.list({recordType:recordType, recordId:recordId})"/>
+                <else>
+                    <set field="issuedOut" from="access.issued({all:all})"/>
+                    <set field="capabilityList" from="issuedOut.capabilityList"/>
+                    <set field="truncated" from="issuedOut.truncated"/>
+                </else>
+            </if>
         </actions>
     </service>
     <service verb="invite" noun="Contact" allow-remote="false">
