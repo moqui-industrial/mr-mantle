@@ -288,7 +288,7 @@ function storeComponent(p) {
         throw new Error("Component quantity must be positive and its rate zero or positive")
     policy().unit(data.quantityUomId)
     policy().audit([...componentFields, "lastEditedByUserId", "changeReason"], why)
-    const componentId = old?.productStandardCostComponentId || "scc-" + ec.user.randomString(24)
+    const componentId = old?.productStandardCostComponentId || ec.entity.sequencedIdPrimary(C, 0, 50)
     call(
         (old ? "update#" : "create#") + C,
         Object.assign(
@@ -1071,7 +1071,7 @@ function preview(p) {
     const result = calculate(p)
     if (p.includePathTotals) result.pathTotals = pathTotals(result.componentRows)
     if (p.transientPreview) return result
-    const id = "pcalc-" + ec.user.randomString(24),
+    const id = ec.entity.sequencedIdPrimary(P, 0, 50),
         now = ec.user.nowTimestamp
     call("create#" + P, {
         productCostCalculationId: id,

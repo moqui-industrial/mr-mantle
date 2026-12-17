@@ -1302,6 +1302,14 @@ function checkRedirect(ctx, redirect) {
     )
     if (others.some(row => row.oldPath === oldPath))
         refuse("REDIRECT_TAKEN", "The old path " + oldPath + " is redirected already")
+    // nor one of Smithy's redirect table: an old path is in one of the two at most, so neither shadows the other
+    // (R:B2-11)
+    if (
+        ec.resource
+            .script("component://mr-mantle/service/mantle/smithy/SmithyCore.js")
+            .codeRedirectHolds(ctx.site.siteId, oldPath)
+    )
+        refuse("REDIRECT_TAKEN", "The old path " + oldPath + " is redirected already in the site's code redirects")
     const checked = checkDestination(ctx, redirect.destinationTypeEnumId, redirect.destinationValue, true)
     const target = checked.url.replace(/\/$/, "") || "/"
     if (target === oldPath) refuse("REDIRECT_LOOP", "The redirect leads back to " + oldPath)
@@ -1314,6 +1322,19 @@ function checkRedirect(ctx, redirect) {
         if (path == null) break
     }
     return {oldPath, url: checked.url}
+}
+// Whether the Shop's redirect table holds an old path of the site, in effect or to come (not withdrawn, superseded or
+// ended), compared without case as Smithy's are: SmithySite.js putRedirect asks it, so a path is in one table at most
+// (R:B2-11). exceptId: the Shop redirect being checked.
+function shopRedirectHolds(siteId, oldPath, exceptId = null) {
+    const key = String(oldPath || "").toLowerCase()
+    return rows(REDIRECT, {siteId}).some(
+        row =>
+            row.publicSiteRedirectId !== exceptId &&
+            String(row.oldPath).toLowerCase() === key &&
+            !["SpsWithdrawn", "SpsSuperseded"].includes(row.publicationStateEnumId) &&
+            !(ms(row.thruDate) != null && ms(row.thruDate) <= nowMs())
+    )
 }
 function redirectRow(row) {
     const at = nowMs()
@@ -1981,6 +2002,7 @@ const operations = {
     liveContext,
     liveNavigation,
     failedPublications,
+    shopRedirectHolds,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown site page operation " + op)
         return operations[op](parameters || {})

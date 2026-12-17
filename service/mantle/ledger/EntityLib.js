@@ -40,6 +40,20 @@ function endRow(entity, key, thruDate, reason) {
     const why = reason == null || String(reason).trim() === "" ? null : String(reason)
     return call("update#" + entity, {...key, thruDate, thruDate_changeReason: why})
 }
+// The row of a primary key, locked until the transaction ends, when its revision is still the one the caller read: a
+// save that compares a revision locks the row before it compares, so of two people saving at once the second waits and
+// is refused (R:B2-17). Check the caller's right to the row first, so a refused call takes no lock. The revision is the
+// row's lastUpdatedStamp in milliseconds unless revisionOf gives another; null for no row; a changed one is
+// REVISION_CHANGED.
+const stampRevision = row => String(ms(row?.lastUpdatedStamp) ?? 0)
+function lockRevision(entity, key, expected, label, revisionOf = stampRevision) {
+    const row = find(entity, key).forUpdate(true).one()
+    if (!row) return null
+    const revision = revisionOf(row)
+    if (String(expected ?? "").trim() !== revision)
+        denied("REVISION_CHANGED", label + " changed since you read it; open it again (revision " + revision + ")")
+    return row
+}
 // The parameters of a save that replaces or changes a row, those the caller did not send taken from the row: a setting a form
 // does not show stays as it is, and only one sent empty is cleared. A create (no row) takes them as they are.
 function keepUnsent(p, row, fields) {
@@ -463,6 +477,7 @@ function previous(op) {
     active,
     rowInEffect,
     endRow,
+    lockRevision,
     keepUnsent,
     pick,
     selectedOption,
