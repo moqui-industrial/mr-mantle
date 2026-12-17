@@ -433,9 +433,10 @@ feature("payment method choices search ignoring case before paging, keep selecte
         editOnly.includes("PERMISSION_DENIED") || editOnly.includes("view authority")
     }
 })
-// create#Payment on a person's call (Marble's createPayment after PAYMENT_EDIT, REST): a payment starts proposed or
-// promised, as PaymentLifecycle makes one, and an outgoing payment's receiving method is the payee's current bank account
-// (PaymentRuns.js requirePersonCreate); a system administrator keeps the legacy create at any status
+// create#Payment on a person's call (Marble's createPayment after PAYMENT_EDIT, REST): an outgoing payment starts proposed
+// or promised, as PaymentLifecycle makes one, an incoming one may be recorded delivered, and an outgoing payment's receiving
+// method is the payee's current bank account (PaymentRuns.js requirePersonPayment); a system administrator keeps the legacy
+// create at any status
 feature("a person's create#Payment starts proposed or promised and pays only the payee's own current bank", {
     when() {
         const h = helper(),
@@ -474,7 +475,8 @@ feature("a person's create#Payment starts proposed or promised and pays only the
             delivered = h.rejected("create#Payment", outgoing({statusId: "PmntDelivered", effectiveDate: f.timestamp})),
             promised = h.native("create#Payment", outgoing()).paymentId
         login("john.doe")
-        const legacy = h.native("create#Payment", outgoing({statusId: "PmntProposed"})).paymentId
+        // a system administrator's legacy create, delivered
+        const legacy = h.native("create#Payment", outgoing({statusId: "PmntDelivered", effectiveDate: f.timestamp})).paymentId
         return {
             foreignBank,
             delivered,
@@ -486,6 +488,56 @@ feature("a person's create#Payment starts proposed or promised and pays only the
         delivered.includes("STATUS_FLOW")
         foreignBank.includes("PAYMENT_METHOD_UNAVAILABLE")
         promised.statusId == "PmntPromised" && promised.toPaymentMethodId == f.customerMethodId
-        legacy != null
+        ec.entity.find("mantle.account.payment.Payment").condition({paymentId: legacy}).disableAuthz().one().statusId ==
+            "PmntDelivered"
+    }
+})
+// the services that make a payment beneath them on a person's call (Marble's createRefundPayment and recordPayment,
+// REST's add#OrderPartPayment) hold it to the same rule: an outgoing payment starts proposed or promised, an incoming one
+// may be recorded delivered, and the methods are the payer's and the payee's (PaymentRuns.js requirePersonPayment)
+feature("a person's refund, invoice payment and order payment take the payment rule of create#Payment", {
+    when() {
+        const h = helper(),
+            other = f.org.slice(0, 20) + "_OTHER_PAYEE"
+        login(f.users.treasury)
+        const original = h.delivered(f)
+        login("john.doe")
+        const invoiceId = h.settlement.invoice(f, "40")
+        const order = call("mantle.order.OrderServices.create#Order", {vendorPartyId: f.org, customerPartyId: f.customer})
+        login(f.users.paymentEditOnly)
+        const refund = extra => Object.assign({paymentId: original, amount: "5", statusId: "PmntPromised"}, extra)
+        const foreignRefund = h.rejected("create#RefundPayment", refund({toPaymentMethodId: other + "_BANK"})),
+            deliveredRefund = h.rejected("create#RefundPayment", refund({statusId: "PmntDelivered"})),
+            promisedRefund = h.native("create#RefundPayment", refund({toPaymentMethodId: f.customerMethodId})).paymentId,
+            orderForeign = h.rejected("mantle.order.OrderServices.add#OrderPartPayment", {
+                orderId: order.orderId,
+                orderPartSeqId: order.orderPartSeqId,
+                amount: "10",
+                toPaymentMethodId: other + "_BANK"
+            }),
+            recorded = h.native("create#InvoicePayment", {
+                invoiceId,
+                statusId: "PmntDelivered",
+                effectiveDate: f.timestamp,
+                organizationPartyId: f.org,
+                direction: "receivable"
+            }).paymentId
+        login("john.doe")
+        const status = paymentId =>
+            ec.entity.find("mantle.account.payment.Payment").condition({paymentId}).disableAuthz().one()?.statusId
+        return {
+            foreignRefund,
+            deliveredRefund,
+            promisedRefund: status(promisedRefund),
+            orderForeign,
+            recorded: status(recorded)
+        }
+    },
+    then({foreignRefund, deliveredRefund, promisedRefund, orderForeign, recorded}) {
+        foreignRefund.includes("PAYMENT_METHOD_UNAVAILABLE")
+        deliveredRefund.includes("STATUS_FLOW")
+        promisedRefund == "PmntPromised"
+        orderForeign.includes("PAYMENT_METHOD_UNAVAILABLE")
+        recorded == "PmntDelivered"
     }
 })

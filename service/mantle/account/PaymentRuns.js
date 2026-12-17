@@ -1076,24 +1076,20 @@ function requirePersonUpdate(payment, p) {
         p
     )
 }
-// create#Payment's check for a person's call (Marble's createPayment after PAYMENT_EDIT, REST): a payment starts proposed or
-// promised, as PaymentLifecycle makes one, and change#PaymentState moves it on (STATUS_FLOW), so none is made delivered or
-// confirmed past its review; its methods are checked as an update's against its parties (requireMethods: an outgoing
-// payment's receiving method is the payee's current bank account). A system administrator keeps the legacy create at any
-// status; the methods are checked for anyone.
-function requirePersonCreate(p) {
-    const admin = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js").systemAdmin()
-    if (!admin && p.statusId && !["PmntProposed", "PmntPromised"].includes(p.statusId))
-        denied("STATUS_FLOW", "A payment starts proposed or promised; change#PaymentState moves it to " + p.statusId)
+// The payment rule of a person's call that makes a payment (create#Payment, create#InvoicePayment, create#RefundPayment,
+// add#OrderPartPayment; Marble's createPayment, recordPayment and createRefundPayment, REST): an outgoing payment, an
+// internal organization paying a party that is not one, starts proposed or promised, and change#PaymentState moves it on
+// past its review (STATUS_FLOW); an incoming one may be recorded at any status, as a customer's payment received is. The
+// methods are checked as an update's against the payer and the payee (requireMethods: the paying method and financial
+// account of the payer, the receiving method of the payee, an outgoing payment's the payee's current bank account, so a
+// person's refund names no card; PAYMENT_METHOD_UNAVAILABLE). A system administrator keeps the legacy status; the methods
+// are checked for anyone. p: fromPartyId, toPartyId, statusId and the methods given.
+function requirePersonPayment(p) {
     const internal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
-    requireMethods(
-        {
-            payment: null,
-            payers: new Set([p.fromPartyId].filter(Boolean)),
-            payee: p.toPartyId,
-            outgoing: internal(p.fromPartyId) && !internal(p.toPartyId)
-        },
-        p
-    )
+    const outgoing = internal(p.fromPartyId) && !internal(p.toPartyId)
+    const admin = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js").systemAdmin()
+    if (!admin && outgoing && p.statusId && !["PmntProposed", "PmntPromised"].includes(p.statusId))
+        denied("STATUS_FLOW", "An outgoing payment starts proposed or promised; change#PaymentState moves it to " + p.statusId)
+    requireMethods({payment: null, payers: new Set([p.fromPartyId].filter(Boolean)), payee: p.toPartyId, outgoing}, p)
 }
-;({execute: run, version, supplierBank, requireMethods, requirePersonUpdate, requirePersonCreate})
+;({execute: run, version, supplierBank, requireMethods, requirePersonUpdate, requirePersonPayment})

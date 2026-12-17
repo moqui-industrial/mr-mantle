@@ -48,14 +48,14 @@ function invoice(f, amount = "100", direction = "receivable", extra = {}) {
     else books.set({...key, statusId: "InvoiceApproved"})
     return made.invoiceId
 }
-// A payment made at its status, delivered by default: create#Payment's legacy create, a system administrator's, so a
-// fixture's delivered or confirmed payment is made as john.doe whoever is signed in (a person's create starts proposed or
-// promised, PaymentRuns.js requirePersonCreate) and the user is signed in again after.
+// A payment made at its status, delivered by default. A person's outgoing payment starts proposed or promised (PaymentRuns.js
+// requirePersonPayment), so a fixture's delivered or confirmed payable payment is made as john.doe, a system administrator,
+// whoever is signed in, and the user is signed in again after.
 function payment(f, amount = "60", direction = "receivable", extra = {}) {
     const receivable = direction === "receivable"
     const statusId = extra.statusId || "PmntDelivered"
     const username = ec.user.username
-    const legacy = !["PmntProposed", "PmntPromised"].includes(statusId) && username && username !== "john.doe"
+    const legacy = !receivable && !["PmntProposed", "PmntPromised"].includes(statusId) && username && username !== "john.doe"
     if (legacy) ec.user.internalLoginUser("john.doe")
     let made
     try {

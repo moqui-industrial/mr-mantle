@@ -1117,6 +1117,9 @@ General Order Placement and eCommerce Usage
         </actions>
     </service>
     <service verb="add" noun="OrderPartPayment">
+        <description>A payment of an order part, from its customer (or bill-to) to its vendor, or its settlement term's
+            payments. On a person's call (REST) the payment rule of create#Payment holds (PaymentRuns.js
+            requirePersonPayment).</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.account.payment.Payment" include="nonpk"><exclude field-name="amountUomId"/>
                 <exclude field-name="fromPartyId"/><exclude field-name="toPartyId"/></auto-parameters>
@@ -1144,6 +1147,11 @@ General Order Placement and eCommerce Usage
 
             <set field="amountUomId" from="orderHeader.currencyUomId"/>
             <set field="toPartyId" from="orderPart.vendorPartyId"/>
+            <!-- a person's call (REST): the payment rule of create#Payment, the part's customer (or bill-to) paying its vendor
+                (PaymentRuns.js requirePersonPayment) -->
+            <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').requirePersonPayment(
+                    {fromPartyId, toPartyId, statusId, paymentMethodId, toPaymentMethodId, finAccountId})</script>
 
             <if condition="settlementTermId">
                 <entity-find-one entity-name="mantle.account.invoice.SettlementTerm" value-field="settlementTerm" cache="true"/>
