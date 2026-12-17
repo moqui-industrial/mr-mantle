@@ -4621,12 +4621,15 @@ along with this software (see the LICENSE.md file). If not, see
             it (runAsUser). So the caller's grants are never theirs: an author's always-allow would make every record visible. A
             user who cannot sign in now, holds none of the screens, or whose check fails in any way is not one; with no screen to
             check under, none is. A user who may open the record only in another app, through a screen the writer did not use,
-            is not found either: the notice withholds the record without saying why. Never an error: a failure is logged.</description>
+            is not found either: the notice withholds the record without saying why. With communicationEventId, an internal
+            note with a writer's organization (Big-Reviews1 2.6) must also be found by the user under the same grant, so the
+            other organization's staff on a shared record are not told its text. Never an error: a failure is logged.</description>
         <in-parameters>
             <parameter name="recordEntityName" required="true"/>
             <parameter name="recordId" required="true"/>
             <parameter name="userIds" type="List"/>
             <parameter name="accessScreenLocation"/>
+            <parameter name="communicationEventId"><description>The note or message the notice is about</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="visibleUserIds" type="List"/></out-parameters>
         <actions><script><![CDATA[
@@ -4642,6 +4645,12 @@ along with this software (see the LICENSE.md file). If not, see
             if (!screens.length) return
             const accounts = Array.from(ec.entity.find('moqui.security.UserAccount').condition('userId', 'in', wanted)
                     .selectField('userId,username').disableAuthz().list())
+            // an internal note that is its writer's organization's: each user must find the note too
+            const event = communicationEventId ? ec.entity.find('mantle.party.communication.CommunicationEvent')
+                    .condition('communicationEventId', communicationEventId).disableAuthz().one() : null
+            const noteEventId = event && event.noteWriterOrganizationPartyId && event.communicationEventTypeId === 'Comment'
+                    && !ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').external(event)
+                    ? communicationEventId : null
             // the first screen the signed-in user's groups allow for all actions with no deny, by their rows alone
             const heldScreen = () => {
                 const groupIds = Array.from(ec.user.getUserGroupIdSet() || [])
@@ -4673,6 +4682,8 @@ along with this software (see the LICENSE.md file). If not, see
                         const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
                                 .parameters({recordEntityName: recordEntityName, recordId: recordId, checkOnly: true}).call()
                         visible = !ec.message.hasError() && info?.recordVisible === true
+                        if (visible && noteEventId) visible = ec.entity.find('mantle.party.communication.CommunicationEvent')
+                                .condition('communicationEventId', noteEventId).count() > 0
                     })
                 } catch (err) {
                     ec.logger.warn(`Whether user ${account.userId} may open ${recordEntityName} ${recordId} under ${location} was not found: ${err}`)
@@ -4737,7 +4748,8 @@ along with this software (see the LICENSE.md file). If not, see
                     .filter((id) => !direct.includes(id))
             const visible = new Set(Array.from(ec.service.sync().name('mantle.party.CommunicationServices.filter#RecordVisibleUsers').parameters({
                 recordEntityName: recordEntityName, recordId: recordId, userIds: direct.concat(subscribers),
-                accessScreenLocation: accessScreenLocation || null}).call()?.visibleUserIds || []))
+                accessScreenLocation: accessScreenLocation || null, communicationEventId: message.communicationEventId || null})
+                    .call()?.visibleUserIds || []))
             const told = new Set()
             const shown = direct.concat(subscribers).filter((id) => visible.has(id))
             if (shown.length) try {

@@ -35,6 +35,8 @@ along with this software (see the LICENSE.md file). If not, see
             ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').child(entityValue, originalValue)
             ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').orderScope(
                 entityValue.communicationEventId, entityValue.orderId, entityValue.organizationPartyId, entityValue.buyerOrganizationPartyId)
+            ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').writerScope(entityValue.communicationEventId,
+                'mantle.order.OrderHeader', entityValue.orderId, [entityValue.organizationPartyId, entityValue.buyerOrganizationPartyId])
         </script></actions>
     </eeca>
     <eeca id="OrderHoldReasonScope" entity="mantle.order.OrderHoldReason" on-create="true" on-update="true"

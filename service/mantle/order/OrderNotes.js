@@ -50,7 +50,8 @@ function copy(fromOrderId, orderId, external = false) {
             entryDate: row.entryDate,
             audienceEnumId: row.audienceEnumId || "RecInternal",
             noteUserId: row.noteUserId || null,
-            fromPartyId: row.fromPartyId || null
+            fromPartyId: row.fromPartyId || null,
+            noteWriterOrganizationPartyId: row.noteWriterOrganizationPartyId || null
         })
     }
 }

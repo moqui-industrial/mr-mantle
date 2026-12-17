@@ -32,6 +32,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="noteOrderId" type="id"/>
         <field name="noteOrganizationPartyId" type="id"/>
         <field name="noteBuyerOrganizationPartyId" type="id"/>
+        <field name="noteWriterOrganizationPartyId" type="id"><description>The organization whose staff wrote a note (a Comment)
+            on an invoice, a payment or an order, of the record's organizations the writer works for, set when the writer files
+            it there (RecordNotes.js writerScope). An internal note with one is seen only by that organization's staff (the
+            organization filters); one with none (written before, by no user, or by a writer of none or both of the record's
+            organizations) keeps the record's visibility. Two internal organizations share such a record (mr-moqui
+            plans/Big-Reviews1.md 2.6, Q5).</description></field>
         <field name="parentCommEventId" type="id"/>
         <field name="rootCommEventId" type="id"/>
 
@@ -69,6 +75,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="noteOrganizationPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" title="NoteBuyerOrganization" related="mantle.party.Party">
             <key-map field-name="noteBuyerOrganizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="NoteWriterOrganization" related="mantle.party.Party">
+            <key-map field-name="noteWriterOrganizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.party.communication.CommunicationEventType" short-alias="type"/>
         <relationship type="one" title="ContactMechType" related="moqui.basic.Enumeration" short-alias="contactMechType">
             <key-map field-name="contactMechTypeEnumId"/></relationship>
