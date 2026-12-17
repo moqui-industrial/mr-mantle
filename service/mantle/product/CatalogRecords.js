@@ -494,6 +494,8 @@ function endRow(p) {
     const spec = kinds[p.kind],
         key = p.kind === "category" ? "productCategoryId" : "productFeatureId",
         now = ec.user.nowTimestamp
+    // the category or feature is the editor's to read before whether the product has it is answered
+    record(p[key], "read", p.kind === "category" ? P + "category.ProductCategory" : P + "feature.ProductFeature")
     const current = list(spec.entity, {productId: p.productId, [key]: p[key]}).filter(r => policy().active(r, now))
     if (!current.length)
         throw new Error("ASSIGNMENT_UNAVAILABLE: Product " + p.productId + " has no " + p.kind + " " + p[key] + " in effect")
