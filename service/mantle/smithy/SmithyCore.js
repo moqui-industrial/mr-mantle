@@ -126,6 +126,24 @@ function nameHeld(siteId, name, handles = true) {
     const word = String(name || "").toLowerCase()
     return !!word && (!!groupHolding(siteId, word) || (handles && !!one(S + "PublicSiteProfile", {siteId, handle: word})))
 }
+/* Whether Smithy's redirect table holds an old path of the site's own hosts (no old host, or one of them), as Smithy
+   matches it: without case. The Shop's redirect writer (SitePages.js checkRedirect) asks it, so a path is in one table
+   at most (R:B2-11); SmithySite.js putRedirect asks the Shop's (SitePages.js shopRedirectHolds). */
+function codeRedirectHolds(siteId, oldPath) {
+    const key = String(oldPath || "").toLowerCase()
+    if (!siteId || !key) return false
+    const hosts = Array.from(find(S + "PublicSiteHost", {siteId}).limit(100).list()).map(host =>
+        String(host.hostname || "").toLowerCase()
+    )
+    return Array.from(
+        find(M + "SmithyRedirect", {siteId})
+            .condition(ec.entity.conditionFactory.makeCondition("oldPath", "like", key).ignoreCase())
+            .limit(20)
+            .list()
+    ).some(
+        row => String(row.oldPath).toLowerCase() === key && (!row.oldHost || hosts.includes(row.oldHost.toLowerCase()))
+    )
+}
 /* An old path redirects until it is taken (§4.3): by the party it belongs to at once, by another after 90 days. */
 const REDIRECT_DAYS = 90
 const redirectExpired = createdDate => !createdDate || millis(createdDate) + REDIRECT_DAYS * 86400000 <= millis(now())
@@ -1045,6 +1063,7 @@ function resolvePath(siteId, path) {
     validSlug,
     reservedFirstSegments,
     nameHeld,
+    codeRedirectHolds,
     groupHolding,
     nameFree,
     siblingFree,

@@ -1,8 +1,8 @@
 // Smithy's table of old paths (mr-pass plan/design-smithy.md §13.6, DG7; SmithySite.js): a site's owners keep it and nobody
 // else; a target is a path of the site or an https address of one of its hosts, never another site's; an old address of
-// another host keeps its host; a CSV of a site's move imports line by line, twice safely; resolve#Redirect, which PASS's
-// resolver asks before Not Found, finds the target. Reads SmithyDocs's fixture. Regression suite: these are rules. Run:
-// ./moq test mr-mantle --spec SmithyRedirects
+// another host keeps its host; an old path the Shop's table has is refused; a CSV of a site's move imports line by
+// line, twice safely; resolve#Redirect, which PASS's resolver asks before Not Found, finds the target. Reads
+// SmithyDocs's fixture. Regression suite: these are rules. Run: ./moq test mr-mantle --spec SmithyRedirects
 const lib = ec.resource.script("component://mr-mantle/test/smithy/SmithySpecLib.js")
 const op = (username, operation, input) => lib.op(username, lib.SITE7, operation, input)
 const resolve = (host, path) =>
@@ -82,6 +82,29 @@ feature("a CSV of a site's move imports each line on its own; resolve finds the 
         otherHost == "/forum"
         notThatHost == null
         none == null
+    }
+})
+
+feature("an old path the site's Shop redirects, now or later, is refused in any case; a withdrawn one is not (R:B2-11)", {
+    when() {
+        const shop = (key, oldPath, state) =>
+            lib.make("mantle.public.PublicSiteRedirect", {
+                publicSiteRedirectId: "SST_SHOP_" + key,
+                siteId: lib.SITE7,
+                oldPath,
+                destinationTypeEnumId: "SdtPath",
+                destinationValue: "/forum",
+                publicationStateEnumId: state
+            })
+        shop("LIVE", "/m/shop/old", "SpsActive")
+        shop("GONE", "/m/shop/gone", "SpsWithdrawn")
+        const store = (oldPath, key) =>
+            op("SST_OWNER", "storeRedirect", {oldPath, targetPath: "/forum", operationId: "sst-shop-" + key})
+        return {taken: store("/M/Shop/Old", "1"), withdrawn: store("/m/shop/gone", "2")}
+    },
+    then({taken, withdrawn}) {
+        taken.reason == "nameTaken"
+        withdrawn.redirectId != null
     }
 })
 
