@@ -1765,7 +1765,8 @@ along with this software (see the LICENSE.md file). If not, see
             no entity filter covers TimeEntry, impl-projects.md F1). A person's time is seen by the person, the managers of the
             projects it is on (ProjectManager or Manager: the entries on the project and its items; a holder of PROJECT_MANAGE, of
             the projects it sees, get#VisibleProjectInfo), the person's line managers
-            (their live lines, PeopleServices.get#LineReports), and everyone's by ADMIN; when the user's timesheet policy has approvers any, a holder of TIMESHEET_APPROVE
+            (their live lines, PeopleServices.get#LineReports: a line at any employer that employs both reads all of the
+            report's time, across their employers), and everyone's by ADMIN; when the user's timesheet policy has approvers any, a holder of TIMESHEET_APPROVE
             sees too the time of the people of that policy's organization (TimesheetServices.get#AnyApproverScope workerPartyIds),
             never another organization's (SEC-BOS-97).
 

@@ -1278,10 +1278,11 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="get" noun="LineReports" allow-remote="false">
         <description>The caller's live reports for the time rules (R:B2-6): the people of their reporting lines on the date
-            (People.js linesOf: the line at an employer that employs both, the assignment's manager there), never a PrtManager
-            row alone; a row whose report is employed by no one counts as it is (an install with reporting lines and no
+            (People.js linesOf timeRule: the line at an employer that employs both, the assignment's manager there; a manager
+            employed by no one is none), never a PrtManager row alone; a row whose report is employed by no one counts as it is (an install with reporting lines and no
             employment records). Who reads a report's time (TimeServices find#TimeEntries, ProjectReportServices get#ReportScope)
-            and the missing-time lists (TimesheetServices get#LineReports). The caller's own lines only: the service takes no
+            and the missing-time lists (TimesheetServices get#LineReports); a report is the caller's at any employer the line is at, and their time is read
+            whatever employer it was kept for. The caller's own lines only: the service takes no
             manager. Reads only; no permission of its own.</description>
         <in-parameters><parameter name="asOfDate" type="Timestamp"><description>Now when empty</description></parameter></in-parameters>
         <out-parameters><parameter name="partyIdList" type="List"/></out-parameters>
@@ -1293,9 +1294,10 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="LineManagers" allow-remote="false">
         <description>A person's line managers for the time rules (R:B2-6), as get#LineReports reads the lines: who approves the
             person's timesheet under the line policy (TimesheetServices get#TimesheetApprovers), and the managers BOSS Resources
-            shows. With organizationPartyId (the organization whose policy applies) and the person employed there, only the
-            managers of the line at that employer: one replaced there and kept at another employer of the person is not theirs
-            there. Reads only; no permission of its own, and a caller shows the result only where it shows the person.</description>
+            shows. A report with an employment has only the lines of the employers that employ both (a manager employed by no
+            one is none); a row whose report is employed by no one counts as it is. With organizationPartyId (the organization
+            whose policy applies), only the managers of the line at that employer and of such a row: a manager of the person at
+            another employer, or one replaced there and kept at another, is not theirs there. Reads only; no permission of its own, and a caller shows the result only where it shows the person.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <parameter name="organizationPartyId"/>
