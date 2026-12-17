@@ -83,19 +83,25 @@ function payableQuery(p) {
     // People P27 (AC-23): a payroll-origin bill (a pay run's net pay or payee invoice) is a reader of payroll's
     const origin = ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js").invoiceCondition()
     if (origin) conditions.push(origin)
-    // overdue from the day after the due day, or by an earlier instalment (Aging.overdueCondition); due within a week, or
-    // overdue
+    // overdue from the day after the due day, or by an earlier instalment or its invoice day (Aging.overdue); due within a
+    // week, or overdue
+    let incomplete = false
     if (queue === "overdue" || queue === "due") {
         const open = all(conditions.slice())
         const overdue = ec.resource
             .script("component://mr-mantle/service/mantle/ledger/Aging.js")
-            .overdueCondition(() => find("mantle.account.invoice.InvoiceFinance").condition(open), organizationPartyId)
+            .overdue(() => find("mantle.account.invoice.InvoiceFinance").condition(open), organizationPartyId, {
+                direction: "payable"
+            })
+        incomplete = overdue.incomplete
         conditions.push(
-            queue === "due" ? any([cf.makeCondition("dueDate", "less", new Date(now + 7 * dayMs)), overdue]) : overdue
+            queue === "due"
+                ? any([cf.makeCondition("dueDate", "less", new Date(now + 7 * dayMs)), overdue.condition])
+                : overdue.condition
         )
     }
     const condition = all(conditions)
-    return {find: () => find("mantle.account.invoice.InvoiceFinance").condition(condition), organizationPartyId}
+    return {find: () => find("mantle.account.invoice.InvoiceFinance").condition(condition), organizationPartyId, incomplete}
 }
 function statusNames(ids) {
     const wanted = [...new Set(ids.filter(Boolean))]
@@ -134,6 +140,8 @@ function payableRows(records) {
 function payables(p) {
     const query = payableQuery(p)
     const result = lib.page(query.find().orderBy("-invoiceDate,invoiceId"), p, "records", query.find().count())
+    // the Overdue or Due queue could not check every open bill for an instalment or an invoice day
+    result.incomplete = query.incomplete
     result.rows = payableRows(result.rows)
     result.records = result.rows
     return result

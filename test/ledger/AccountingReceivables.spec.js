@@ -740,54 +740,85 @@ feature("fully applied invoices with a retained sent status stay outside unpaid 
         overdue.recordsCount == 0
     }
 })
-// Big-Reviews1 1.12: overdue from the day after the due day in the organization's zone, and by an instalment past due
-feature("an invoice due today is not yet overdue; one with an instalment past due is, though its due date is later", {
+// Big-Reviews1 1.12: overdue from the day after the due day in the organization's zone (here UTC+14, at noon UTC, a day
+// after the server's in any zone west of it), by an instalment past due, and with no due date by its invoice day (R:C1-2)
+feature("an invoice due today is not yet overdue; one with an instalment past due is, and one with no due date by its day", {
     when() {
         login(f.users.ar)
         const invoice = helper().draft(f, "14")
         const invoiceId = invoice.invoiceId
         native("change#InvoiceState", {invoiceId, action: "finalize", lastUpdatedStamp: invoice.lastUpdatedStamp})
-        const policy = helper().lib.policy
-        const today = policy.todayOf(f.org)
-        const shift = days => {
-            const [year, month, date] = today.split("-").map(Number)
-            const value = new Date(Date.UTC(year, month - 1, date + days))
-            return [value.getUTCFullYear(), value.getUTCMonth() + 1, value.getUTCDate()]
-                .map(n => String(n).padStart(2, "0"))
-                .join("-")
-        }
-        const overdue = () => native("find#Receivables", {organizationPartyId: f.org, invoiceId, queue: "overdue"}).recordsCount
-        const due = (day, portions) => {
-            login("john.doe")
-            helper().call("update#mantle.account.invoice.Invoice", {invoiceId, dueDate: policy.dayStartOf(day, f.org)})
-            for (const row of helper().lib.rows("mantle.account.invoice.InvoiceDueSchedule", {invoiceId}))
-                helper().call("delete#mantle.account.invoice.InvoiceDueSchedule", {
-                    invoiceId,
-                    dueScheduleSeqId: row.dueScheduleSeqId
-                })
-            portions.forEach(([dueDate, amount], index) =>
-                helper().call("create#mantle.account.invoice.InvoiceDueSchedule", {
-                    invoiceId,
-                    dueScheduleSeqId: "0" + (index + 1),
-                    dueDate,
-                    amount
-                })
-            )
-            login(f.users.ar)
-            return overdue()
-        }
-        // due at the start of the organization's today; then due in twenty days, its first half due yesterday
-        return {
-            today: due(today, [[today, 14]]),
-            instalment: due(shift(20), [
-                [shift(-1), 7],
-                [shift(20), 7]
-            ])
+        const zone = {partyId: f.org, partySettingTypeId: "OrganizationTimeZone"}
+        const noon = Math.floor(Number(ec.user.nowTimestamp) / 86400000) * 86400000 + 12 * 3600000
+        const pin = () => ec.user.setEffectiveTime(noon)
+        helper().call("update#mantle.party.PartySetting", Object.assign({settingValue: "Pacific/Kiritimati"}, zone))
+        try {
+            pin()
+            const policy = helper().lib.policy
+            const today = policy.todayOf(f.org)
+            const shift = days => {
+                const [year, month, date] = today.split("-").map(Number)
+                const value = new Date(Date.UTC(year, month - 1, date + days))
+                return [value.getUTCFullYear(), value.getUTCMonth() + 1, value.getUTCDate()]
+                    .map(n => String(n).padStart(2, "0"))
+                    .join("-")
+            }
+            const overdue = () =>
+                native("find#Receivables", {organizationPartyId: f.org, invoiceId, queue: "overdue"}).recordsCount
+            const due = (day, portions, changes = {}) => {
+                login("john.doe")
+                pin()
+                if (day)
+                    helper().call("update#mantle.account.invoice.Invoice", {invoiceId, dueDate: policy.dayStartOf(day, f.org)})
+                else {
+                    // with no due date, as an imported invoice may be: the stored row, without the rule that fills one from
+                    // the term (InvoiceSetDueDate)
+                    const wasDisabled = ec.artifactExecution.disableEntityEca()
+                    try {
+                        const stored = helper().lib.one("mantle.account.invoice.Invoice", {invoiceId})
+                        stored.set("dueDate", null)
+                        for (const [field, value] of Object.entries(changes)) stored.set(field, value)
+                        stored.update()
+                    } finally {
+                        if (!wasDisabled) ec.artifactExecution.enableEntityEca()
+                    }
+                }
+                for (const row of helper().lib.rows("mantle.account.invoice.InvoiceDueSchedule", {invoiceId}))
+                    helper().call("delete#mantle.account.invoice.InvoiceDueSchedule", {
+                        invoiceId,
+                        dueScheduleSeqId: row.dueScheduleSeqId
+                    })
+                portions.forEach(([dueDate, amount], index) =>
+                    helper().call("create#mantle.account.invoice.InvoiceDueSchedule", {
+                        invoiceId,
+                        dueScheduleSeqId: "0" + (index + 1),
+                        dueDate,
+                        amount
+                    })
+                )
+                login(f.users.ar)
+                pin()
+                return overdue()
+            }
+            // due at the start of the organization's today; then due in twenty days, its first half due yesterday; then
+            // with no due date, its book day yesterday
+            return {
+                today: due(today, [[today, 14]]),
+                instalment: due(shift(20), [
+                    [shift(-1), 7],
+                    [shift(20), 7]
+                ]),
+                undated: due(null, [], {accountingDate: shift(-1)})
+            }
+        } finally {
+            ec.user.setEffectiveTime(null)
+            helper().call("update#mantle.party.PartySetting", Object.assign({settingValue: "America/Chicago"}, zone))
         }
     },
-    then({today, instalment}) {
+    then({today, instalment, undated}) {
         today == 0
         instalment == 1
+        undated == 1
     }
 })
 feature("missing posting mappings roll back finalization instead of leaving an issued error-journal invoice", {

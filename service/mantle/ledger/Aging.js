@@ -26,6 +26,12 @@ const dayOf = (value, organizationPartyId = null) =>
         : /^\d{4}-\d{2}-\d{2}$/.test(String(value))
           ? String(value)
           : policy.lib.bookDay(null, value, organizationPartyId)
+// an invoice's book day: its accounting day (a date field, the day it names whatever the zone), else its invoice
+// timestamp's day in its organization's zone
+const invoiceDayOf = (invoice, organizationPartyId) =>
+    invoice.accountingDate != null && invoice.accountingDate !== ""
+        ? policy.calendarDateText(invoice.accountingDate)
+        : dayOf(invoice.invoiceDate, organizationPartyId)
 
 function buckets(periodDays) {
     const labels = ["Current"]
@@ -56,7 +62,7 @@ function openPortions(invoices, asOfEnd = null) {
         const value = totals[invoice.invoiceId]
         if (!value || value.unpaidTotal.isZero()) continue
         const org = policy.internalOrganizationOf(invoice)
-        const fallbackDay = dayOf(invoice.dueDate, org) || dayOf(invoice.accountingDate, org) || dayOf(invoice.invoiceDate, org)
+        const fallbackDay = dayOf(invoice.dueDate, org) || invoiceDayOf(invoice, org)
         const portions = []
         const rows = schedules[invoice.invoiceId]?.rows || []
         if (!rows.length || value.unpaidTotal.compare(0) < 0) portions.push({dueDay: fallbackDay, amount: value.unpaidTotal})
@@ -114,12 +120,14 @@ function overdueNow(invoices) {
             Object.assign(out, pastDue(list.slice(start, start + BATCH), today(organizationPartyId)))
     return out
 }
-// The condition, on the entity of a find, that its invoices are overdue (overdueNow), for a list and its count: due before
-// the start of their organization's today, or due later (or with no due date) and overdue by an earlier portion of their
-// due schedule, read for at most INVOICE_LIMIT such invoices, credits left out. openFind makes a new find of the open
-// invoices to look at (unpaid, of the organizations given); with more than one organization its entity has
-// organizationPartyId.
-function overdueCondition(openFind, organizationPartyIds) {
+// Which invoices of a find are overdue (overdueNow), as a condition on its entity for a list and its count: due before the
+// start of their organization's today, or due later and overdue by an earlier portion of their due schedule, or with no
+// due date and overdue by their invoice day. Credits are never overdue (as dunning has it). The invoices due later are
+// only those with a portion before the day, read in SQL with the unpaid ones of the organizations (InvoiceDuePortionOpen),
+// at most INVOICE_LIMIT, and those with no due date at most INVOICE_LIMIT; past either, incomplete is true. openFind makes
+// a new find of the open invoices to look at (unpaid, of the organizations given); with more than one organization its
+// entity has organizationPartyId. options.direction (receivable or payable) narrows the portions read.
+function overdue(openFind, organizationPartyIds, options = {}) {
     const cf = ec.entity.conditionFactory
     const organizations = [...new Set([].concat(organizationPartyIds ?? []).filter(Boolean))]
     const days = (organizations.length ? organizations : [null]).map(organizationPartyId => {
@@ -138,15 +146,6 @@ function overdueCondition(openFind, organizationPartyIds) {
             ),
             "or"
         )
-    const byDueDate = each(entry => cf.makeCondition("dueDate", "less", entry.start))
-    const later = each(entry =>
-        cf.makeCondition(
-            [cf.makeCondition("dueDate", "greater-equals", entry.start), cf.makeCondition("dueDate", "is-null", null)],
-            "or"
-        )
-    )
-    const lastDay = days.map(entry => entry.day).sort()[days.length - 1]
-    // a credit is never overdue by its schedule or its invoice day (as dunning has it)
     const notCredit = cf.makeCondition(
         [
             cf.makeCondition("invoiceTypeEnumId", "not-equals", "InvoiceCreditMemo"),
@@ -154,29 +153,55 @@ function overdueCondition(openFind, organizationPartyIds) {
         ],
         "or"
     )
-    const candidates = Array.from(
-        openFind().condition(later).condition(notCredit).orderBy("invoiceId").limit(INVOICE_LIMIT).list()
+    const byDueDate = cf.makeCondition([each(entry => cf.makeCondition("dueDate", "less", entry.start)), notCredit], "and")
+    const later = each(entry => cf.makeCondition("dueDate", "greater-equals", entry.start))
+    const lastDay = days.map(entry => entry.day).sort()[days.length - 1]
+    let portions = find("mantle.account.invoice.InvoiceDuePortionOpen")
+        .condition("portionDueDate", "less", lastDay)
+        .condition("unpaidTotal", "greater", toDecimal(0))
+        .condition(notCredit)
+        .condition(later)
+    if (organizations.length) portions = portions.condition("organizationPartyId", "in", organizations)
+    if (options.direction) portions = portions.condition("direction", options.direction)
+    const scheduledIds = Array.from(
+        portions
+            .selectField("invoiceId")
+            .distinct(true)
+            .orderBy("invoiceId")
+            .limit(INVOICE_LIMIT + 1)
+            .list()
+    ).map(row => row.invoiceId)
+    const undated = Array.from(
+        openFind()
+            .condition("dueDate", "is-null", null)
+            .condition(notCredit)
+            .orderBy("invoiceId")
+            .limit(INVOICE_LIMIT + 1)
+            .list()
     )
-    if (candidates.length >= INVOICE_LIMIT)
-        ec.logger.warn("Overdue: more than " + INVOICE_LIMIT + " open invoices not yet due were read for instalments")
-    const ids = []
-    for (let start = 0; start < candidates.length; start += BATCH) {
-        const batch = candidates.slice(start, start + BATCH)
-        const batchIds = batch.map(row => row.invoiceId)
-        const scheduled = new Set(
-            Array.from(
-                find("mantle.account.invoice.InvoiceDueSchedule")
-                    .condition("invoiceId", "in", batchIds)
-                    .condition("dueDate", "less", lastDay)
-                    .selectField("invoiceId")
-                    .distinct(true)
-                    .list()
-            ).map(row => row.invoiceId)
+    const incomplete = scheduledIds.length > INVOICE_LIMIT || undated.length > INVOICE_LIMIT
+    if (incomplete)
+        ec.logger.warn("Overdue: more than " + INVOICE_LIMIT + " invoices to check for an instalment or an invoice day")
+    const ids = Object.keys(overdueNow(undated.slice(0, INVOICE_LIMIT)))
+    const scheduled = scheduledIds.slice(0, INVOICE_LIMIT)
+    for (let start = 0; start < scheduled.length; start += BATCH) {
+        const batch = Array.from(
+            openFind()
+                .condition("invoiceId", "in", scheduled.slice(start, start + BATCH))
+                .condition(later)
+                .condition(notCredit)
+                .list()
         )
-        ids.push(...Object.keys(overdueNow(batch.filter(row => row.dueDate == null || scheduled.has(row.invoiceId)))))
+        ids.push(...Object.keys(overdueNow(batch)))
     }
-    return ids.length ? cf.makeCondition([byDueDate, cf.makeCondition("invoiceId", "in", ids)], "or") : byDueDate
+    return {
+        condition: ids.length ? cf.makeCondition([byDueDate, cf.makeCondition("invoiceId", "in", ids)], "or") : byDueDate,
+        incomplete
+    }
 }
+// overdue's condition alone.
+const overdueCondition = (openFind, organizationPartyIds, options = {}) =>
+    overdue(openFind, organizationPartyIds, options).condition
 
 // The unapplied payments of the organization's side on a day, by party and currency: each delivered or confirmed payment
 // with the party (from the party on receivables, to it on payables) made by the end of the day, less what was applied
@@ -311,8 +336,7 @@ function aging(p) {
             if (masked) names[partyId] = "Payroll"
             const value = opens[invoice.invoiceId]
             const currency = invoice.currencyUomId
-            const invoiceDay =
-                dayOf(invoice.accountingDate, organizationPartyId) || dayOf(invoice.invoiceDate, organizationPartyId) || null
+            const invoiceDay = invoiceDayOf(invoice, organizationPartyId) || null
             const portions = byInvoiceDay ? [{dueDay: invoiceDay, amount: value.unpaidTotal}] : value.portions
             const amounts = empty()
             for (const portion of portions) {
@@ -456,6 +480,7 @@ function net(amounts, unapplied, currency) {
     openPortions,
     pastDue,
     overdueNow,
+    overdue,
     overdueCondition,
     execute(op, parameters) {
         if (op !== "aging") throw new Error("Unknown aging operation " + op)

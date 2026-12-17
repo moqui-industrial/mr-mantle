@@ -413,6 +413,38 @@ feature("an instalment past due is reminded and listed for its portion, and the 
     }
 })
 
+// Big-Reviews1 3.1, 1.13: an invoice with no due date is overdue from its invoice day (R:C1-2); a customer another user
+// keeps private is listed under its ID
+feature("an invoice with no due date is listed from its invoice day, and another user's private customer under its ID", {
+    when() {
+        const fifth = prefix + "_FIFTH"
+        customer(fifth, "ap@fifth.example")
+        const invoiceId = overdue(fifth, "45", 0)
+        login("john.doe")
+        // with no due date, as an imported invoice may be: the stored row, without the rule that fills one (InvoiceSetDueDate)
+        const wasDisabled = ec.artifactExecution.disableEntityEca()
+        try {
+            const stored = one("mantle.account.invoice.Invoice", {invoiceId})
+            stored.set("dueDate", null)
+            stored.set("accountingDate", day(-3))
+            stored.update()
+        } finally {
+            if (!wasDisabled) ec.artifactExecution.enableEntityEca()
+        }
+        for (const row of rows("mantle.account.invoice.InvoiceDueSchedule", {invoiceId}))
+            svc("delete#mantle.account.invoice.InvoiceDueSchedule", {invoiceId, dueScheduleSeqId: row.dueScheduleSeqId})
+        svc("update#mantle.party.Party", {partyId: fifth, privateOwnerUserId: f.users.ap})
+        login(f.users.ar)
+        return {fifth, work: collections("find#CollectionWork", {organizationPartyId: f.org, customerPartyId: fifth}).workRows}
+    },
+    then({fifth, work}) {
+        work.length == 1
+        work[0].customerName == fifth
+        work[0].overdueTotal.eq(45)
+        work[0].daysOverdue == 3
+    }
+})
+
 feature("a reminder sent by one organization does not keep another's reminder to the same customer", {
     when() {
         const other = helper().fixtures(prefix + "2")

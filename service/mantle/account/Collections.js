@@ -366,14 +366,15 @@ function collectionWork(p) {
         if (p.customerPartyId) query = query.condition("toPartyId", p.customerPartyId)
         return query
     }
+    const overdue = aging.overdue(open, organizationPartyId, {direction: "receivable"})
     const found = Array.from(
         open()
-            .condition(aging.overdueCondition(open, organizationPartyId))
+            .condition(overdue.condition)
             .orderBy("toPartyId,currencyUomId,invoiceId")
             .limit(WORK_LIMIT + 1)
             .list()
     )
-    const incomplete = found.length > WORK_LIMIT
+    const incomplete = found.length > WORK_LIMIT || overdue.incomplete
     const invoices = found.slice(0, WORK_LIMIT)
     const asOf = today(organizationPartyId)
     const groups = new Map()

@@ -324,7 +324,8 @@ along with this software (see the LICENSE.md file). If not, see
             invoices, the oldest due day, days overdue and its bucket (d30, d60, d90, over), the disputed invoices, the last
             contact, the next action with its collector, and the latest promise with its state. Filtered by customer,
             collector, bucket, dispute (Y) and promise state (open, kept, broken, cancelled, none). More overdue invoices
-            than one list reads (5000) make it incomplete. Needs RECEIVABLE_VIEW, ACCOUNTING_VIEW or ACCOUNTING_ADMIN in the
+            than one list reads (5000), or more than 5000 to check for an instalment or an invoice day, make it
+            incomplete. Needs RECEIVABLE_VIEW, ACCOUNTING_VIEW or ACCOUNTING_ADMIN in the
             organization.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>

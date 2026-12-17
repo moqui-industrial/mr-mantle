@@ -562,7 +562,7 @@ the totals of each currency; and, for one party or with `detail` Y, each invoice
 
 **Overdue (Big-Reviews1 1.12, 3.1).** One rule, `Aging.js` on `pastDue`: an invoice is overdue when a portion of its due
 schedule was due before its organization's today and is unpaid, so not on its due day, and by an earlier instalment
-though its due date is later. `overdueNow` answers it for invoices read (Payables' supplier summary, Projects' chips),
+though its due date is later; one with no due date by its accounting (or invoice) day; a credit never. `overdueNow` answers it for invoices read (Payables' supplier summary, Projects' chips),
 `overdueCondition` for a list and its count (the Overdue queues of Receivables, Payables and Marble's Find Invoice).
 `CollectionServices.find#CollectionWork` is the collections work list over it, grouped by customer and currency, as
 dunning and the credit check age. `InvoiceAgingSummary` is fixed (F36): H2's day
