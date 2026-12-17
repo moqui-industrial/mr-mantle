@@ -168,6 +168,46 @@ feature("AP issues a purchase order's bill link for its supplier, listed and rev
     }
 })
 
+// Big-Reviews1 6.10: with no record, find#AccessCapabilities lists the links in effect the user may end: their own, or with all
+// every one whose issuing permission they hold in its organization (revoke's rule); a revoked link is not listed
+feature("the links a user may end: their own, and with all those of the kinds they may issue; a revoked one is gone", {
+    when() {
+        const c = settlement().call
+        c("create#mantle.order.OrderHeader", {orderId: "ACCT_PORTAL_PO2", statusId: "OrderApproved", currencyUomId: "USD"})
+        c("create#mantle.order.OrderPart", {
+            orderId: "ACCT_PORTAL_PO2",
+            orderPartSeqId: "01",
+            vendorPartyId: "ACCT_PORTAL_SUPPLIER",
+            customerPartyId: f.org
+        })
+        login(f.users.ap)
+        const bill = access("create#AccessCapability", {recordType: "Order", recordId: "ACCT_PORTAL_PO2", scopes: "BillUpload"})
+        const apOwn = access("find#AccessCapabilities", {}).capabilityList
+        const apAll = access("find#AccessCapabilities", {all: true}).capabilityList
+        const halfNamed = rejected("find#AccessCapabilities", {recordType: "Order"})
+        login(f.users.ar)
+        const pay = access("create#AccessCapability", {recordType: "Invoice", recordId: invoice("30"), scopes: "InvoicePay"})
+        const arOwn = access("find#AccessCapabilities", {}).capabilityList
+        const arAll = access("find#AccessCapabilities", {all: true}).capabilityList
+        access("revoke#AccessCapability", {capabilityId: pay.capabilityId})
+        const arAfter = access("find#AccessCapabilities", {}).capabilityList
+        const ids = list => list.map(row => row.capabilityId)
+        return {bill, pay, apOwn, apAll, halfNamed, arOwn, arAll, arAfter, ids}
+    },
+    then({bill, pay, apOwn, apAll, halfNamed, arOwn, arAll, arAfter, ids}) {
+        ids(apOwn).includes(bill.capabilityId)
+        apOwn.every(row => row.createdByUserId === f.users.ap && row.token === undefined && row.active)
+        apOwn.find(row => row.capabilityId === bill.capabilityId).recordId == "ACCT_PORTAL_PO2"
+        apOwn.find(row => row.capabilityId === bill.capabilityId).scopes == "BillUpload"
+        !ids(apAll).includes(pay.capabilityId)
+        halfNamed.includes("RECORD_REQUIRED")
+        ids(arOwn).includes(pay.capabilityId)
+        !ids(arOwn).includes(bill.capabilityId)
+        !ids(arAll).includes(bill.capabilityId)
+        !ids(arAfter).includes(pay.capabilityId)
+    }
+})
+
 feature("a pay link shows only its invoice's public fields; another invoice, another organization's site, a revoked or an expired token say unavailable", {
     when() {
         const invoiceId = invoice("80"),

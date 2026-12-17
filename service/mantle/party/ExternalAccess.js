@@ -548,8 +548,9 @@ function revokeActive(recordType, recordId, scope, issuerKind = "organization") 
         )
             call("update#" + C, {externalAccessCapabilityId: row.externalAccessCapabilityId, revokedDate: ec.user.nowTimestamp, revokedByUserId: ec.user.userId})
 }
-// The links of a record, newest first, without their tokens.
+// The links of a record, newest first, without their tokens; with no record, the links in effect the user may end (issued).
 function list(p) {
+    if (!p.recordType && !p.recordId) return issued(p)
     const found = Array.from(find(C, {recordType: p.recordType, recordId: p.recordId}).orderBy("-fromDate").limit(50).list())
     if (found.length) requireCapabilityIssuer(found[0])
     else requireIssuer(p.recordType, p.recordId)
@@ -561,6 +562,66 @@ function list(p) {
         thruDate: row.thruDate,
         revokedDate: row.revokedDate,
         active: !row.revokedDate && lib.ms(row.thruDate) > now
+    }))
+}
+// The links in effect a user may end, newest first, without their tokens (Big-Reviews1 6.10): those the user made, or with
+// all every one whose issuing permission the user holds in its organization, the same rule revoke() asks. Each with its
+// record, outside party, scopes, dates and maker; a link of a kind or organization the user may not issue for is left out,
+// not refused. At most 200, from the newest 1000 in effect.
+function issued(p) {
+    const cf = ec.entity.conditionFactory
+    let query = find(C, {})
+        .condition("revokedDate", "is-null", null)
+        .condition(cf.makeCondition("thruDate", "greater", ec.user.nowTimestamp))
+    if (!p.all) query = query.condition("createdByUserId", ec.user.userId || "_NA_")
+    const candidates = Array.from(query.orderBy("-fromDate").limit(1000).list())
+    const mayIssue = new Map()
+    const found = []
+    for (const row of candidates) {
+        const key = [row.recordType, row.organizationPartyId, row.scopes].join("|")
+        if (!mayIssue.has(key)) {
+            let allowed = false
+            ec.message.pushErrors()
+            try {
+                requireCapabilityIssuer(row)
+                allowed = !ec.message.hasError()
+            } catch (error) {
+                allowed = false
+            } finally {
+                ec.message.clearErrors()
+                ec.message.popErrors()
+            }
+            mayIssue.set(key, allowed)
+        }
+        if (!mayIssue.get(key)) continue
+        found.push(row)
+        if (found.length >= 200) break
+    }
+    const names = lib.entityLib.partyNames(found.flatMap(row => [row.partyId, row.organizationPartyId]))
+    const users = new Map()
+    const userName = userId => {
+        if (!userId) return null
+        if (!users.has(userId)) {
+            const account = one("moqui.security.UserAccount", {userId})
+            users.set(userId, account ? account.userFullName || account.username : userId)
+        }
+        return users.get(userId)
+    }
+    return found.map(row => ({
+        capabilityId: row.externalAccessCapabilityId,
+        recordType: row.recordType,
+        recordId: row.recordId,
+        organizationPartyId: row.organizationPartyId,
+        organizationName: names[row.organizationPartyId] || row.organizationPartyId,
+        partyId: row.partyId,
+        partyName: names[row.partyId] || null,
+        scopes: row.scopes,
+        issuerKind: row.issuerKind || "organization",
+        fromDate: row.fromDate,
+        thruDate: row.thruDate,
+        createdByUserId: row.createdByUserId || null,
+        createdByName: userName(row.createdByUserId),
+        active: true
     }))
 }
 // An invitation to an app's pages bound to an outside party (a customer for Billing, a supplier for Supplier): an
