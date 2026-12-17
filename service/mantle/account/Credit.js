@@ -13,7 +13,7 @@ const approvals = () => ec.resource.script("component://mr-mantle/service/mantle
 const I = lib.invoiceEntity
 const aging = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/Aging.js")
 const HOLD = "mantle.order.OrderHoldReason"
-const OPEN_INVOICE_STATUSES = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"]
+const OPEN_INVOICE_STATUSES = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").openStatuses
 const OPEN_ORDER_STATUSES = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold", "OrderSent"]
 const cf = () => ec.entity.conditionFactory
 const today = organizationPartyId => lib.entityLib.todayOf(organizationPartyId)

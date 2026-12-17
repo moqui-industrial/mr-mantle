@@ -44,12 +44,32 @@ function page(username, verb, input) {
     }
 }
 // a quote of A for the account, sent to the mailed contact: {orderId, issueId, revision, token (from the mail)}
+// a party's email addresses, lower case
+function addressesOf(partyId) {
+    if (!partyId) return []
+    const mechIds = Array.from(
+        ec.entity.find("mantle.party.contact.PartyContactMech").condition("partyId", partyId).disableAuthz().list()
+    ).map(row => row.contactMechId)
+    if (!mechIds.length) return []
+    return Array.from(
+        ec.entity.find("mantle.party.contact.ContactMech").condition("contactMechId", "in", mechIds).disableAuthz().list()
+    ).map(row => String(row.infoString || "").toLowerCase())
+}
 function issued(customerPartyId = f.accounts.a, contactPartyId = f.contacts.mailed) {
     capture.clear()
     const {orderId} = proposedQuote(f, f.users.rep, f.orgA, customerPartyId, contactPartyId)
     const sent = as(f.users.rep, "send#Quote", {orderId, orderRevision: revision(orderId), operationKey: key("send")})
+    // send#Quote attempts its deliveries on a service worker once it commits: a delivery that worker claims first is
+    // skipped by fx.attempt, so both are waited for before the capture is read, and the mail is the contact's
+    drain()
     fx.attempt(sent.issueId)
-    const body = String(capture.getMessages()[0]?.body || "")
+    drain()
+    const addresses = addressesOf(contactPartyId)
+    const messages = Array.from(capture.getMessages())
+    const mail = addresses.length
+        ? messages.find(message => Array.from(message.toList || []).some(to => addresses.includes(String(to).toLowerCase())))
+        : messages.find(message => String(message.body || "").includes("/sales/CustomerQuote?token="))
+    const body = String(mail?.body || "")
     const found = /\/sales\/CustomerQuote\?token=([^"'\s<&]+)/.exec(body)
     return {orderId, issueId: sent.issueId, revision: revision(orderId), token: found ? decodeURIComponent(found[1]) : null, body}
 }

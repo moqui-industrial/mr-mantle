@@ -6,7 +6,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const {find, one, rows, call, denied} = lib
 const C = "mantle.party.ExternalAccessCapability"
-const issuedInvoice = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoicePmtRecvd"]
+const issuedInvoice = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").issuedStatuses
 const closedOrder = ["OrderOpen", "OrderRequested", "OrderProposed", "OrderRejected", "OrderCancelled"]
 // a supplier's quote (Purchasing P11): a purchase order requested of the supplier or proposed by it (F32)
 const quoteStatuses = ["OrderRequested", "OrderProposed"]

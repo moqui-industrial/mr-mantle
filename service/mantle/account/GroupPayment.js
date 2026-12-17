@@ -1,6 +1,7 @@
 // The seller is proved by invoice billing, never by a caller's order or organization parameters.
 const {access, call, denied, errorsError, rows, find, one} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const orders = ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js")
+const {openStatuses} = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
 const PAY = "mantle.account.payment.Payment"
 const service = "mantle.account.PaymentServices."
 const unavailable = () => denied("GROUP_PAYMENT_UNAVAILABLE", "Choose a shared payment for this seller order")
@@ -240,7 +241,7 @@ function applyOffers(orderId, orderPartSeqId, invoiceId, side) {
         let amount = remaining
         if (offer.isGroupPayment === "Y") {
             settle(() => prove(offer, invoice, orderId, orderPartSeqId))
-            if (!["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"].includes(invoice.statusId)) continue
+            if (!openStatuses.includes(invoice.statusId)) continue
             amount = min(amount, offer.applicableAmount)
             if (amount.compare(0) <= 0) continue
             if (["PmntPromised", "PmntAuthorized"].includes(offer.statusId)) {

@@ -160,3 +160,84 @@ feature("a SALES_REPORT_VIEW reader reads their organization's summaries, costs 
         }
     },
 })
+
+// Big-Reviews1 3.4 (R-C1-9, Q11): with no currency named, each summary answers a row a currency, never one adding EUR and
+// USD; a written-off invoice is a sale (the loss is its write-off). A spec-local organization's orders and invoices in two
+// currencies, indexed by the MantleSales feed.
+const CUR = { org: "SRP_CUR_ORG", customer: "SRP_CUR_CUST", product: "SRP_CUR_PROD" }
+function currencySales() {
+    const make = (entity, values) => call("create#" + entity, values)
+    make("mantle.party.Party", { partyId: CUR.org, partyTypeEnumId: "PtyOrganization" })
+    make("mantle.party.Organization", { partyId: CUR.org, organizationName: "Sales currencies" })
+    make("mantle.party.PartyRole", { partyId: CUR.org, roleTypeId: "OrgInternal" })
+    make("mantle.party.Party", { partyId: CUR.customer, partyTypeEnumId: "PtyPerson" })
+    make("mantle.party.Person", { partyId: CUR.customer, firstName: "Currency", lastName: "Buyer" })
+    make("mantle.product.Product", { productId: CUR.product, productName: "Currency item", productTypeEnumId: "PtService", ownerPartyId: CUR.org })
+    const now = ec.user.nowTimestamp
+    for (const [suffix, currencyUomId, unitAmount, writtenOff] of [["USD", "USD", 10, false], ["EUR", "EUR", 7, true]]) {
+        const orderId = "SRP_CUR_O_" + suffix, invoiceId = "SRP_CUR_I_" + suffix
+        make("mantle.order.OrderHeader", { orderId, statusId: "OrderApproved", currencyUomId, entryDate: now, placedDate: now, grandTotal: unitAmount * 2 })
+        make("mantle.order.OrderPart", { orderId, orderPartSeqId: "01", vendorPartyId: CUR.org, customerPartyId: CUR.customer, statusId: "OrderApproved",
+                partTotal: unitAmount * 2 })
+        make("mantle.order.OrderItem", { orderId, orderItemSeqId: "01", orderPartSeqId: "01", itemTypeEnumId: "ItemProduct", productId: CUR.product,
+                quantity: 2, unitAmount })
+        // the EUR invoice written off as one imported from Moqui Java holds it, on its header (its book's status in MR Moqui)
+        const was = writtenOff ? ec.artifactExecution.disableEntityEca() : true
+        try {
+            make("mantle.account.invoice.Invoice", { invoiceId, invoiceTypeEnumId: "InvoiceSales", fromPartyId: CUR.org, toPartyId: CUR.customer,
+                    statusId: writtenOff ? "InvoiceWriteOff" : "InvoiceFinalized", invoiceDate: now, currencyUomId, invoiceTotal: unitAmount * 2 })
+            make("mantle.account.invoice.InvoiceItem", { invoiceId, invoiceItemSeqId: "01", itemTypeEnumId: "ItemProduct", productId: CUR.product,
+                    quantity: 2, amount: unitAmount })
+        } finally {
+            if (!was) ec.artifactExecution.enableEntityEca()
+        }
+    }
+    const indexed = (documentType, id) => Number(String(call("org.moqui.search.SearchServices.search#DataDocuments",
+            { indexName: "mantle_sales", documentType, queryString: id, pageSize: 5 }).documentListCount ?? 0))
+    // the feed delivers on its next pass; a few passes at most (each well under a second here)
+    for (let pass = 0; pass < 5; pass++) {
+        call("org.moqui.EntityServices.process#DataFeedPending", {})
+        if (indexed("MantleSalesOrderItem", "orderId:SRP_CUR_O_EUR") && indexed("MantleSalesInvoiceItem", "invoiceId:SRP_CUR_I_EUR")
+                && indexed("MantleSalesInvoice", "invoiceId:SRP_CUR_I_EUR")) return
+    }
+    throw new Error("The sales feed did not index the spec's orders and invoices in 5 passes")
+}
+// the sum of a field over a currency's period lines (not its average and total lines)
+const currencySum = (list, currencyUomId, field) => Math.round(Array.from(list || [])
+        .filter(line => line.currencyUomId == currencyUomId && !/^Prior /.test(line.dateKey || ""))
+        .reduce((sum, line) => sum + Number(String(line[field] ?? 0)), 0) * 100) / 100
+
+feature("two currencies are a row each in every sales summary, and a written-off invoice counts as a sale", {
+    when() {
+        if (!searchAvailable) skip("Search is not configured: the summaries answer nothing to compare")
+        currencySales()
+        const R = "mantle.sales.SalesReportServices."
+        const window = { interval: "M", intervalCount: 1 }
+        return {
+            orders: call(R + "get#SalesOrderSummary", Object.assign({ vendorPartyIds: [CUR.org] }, window)),
+            invoices: call(R + "get#SalesInvoiceSummary", Object.assign({ fromPartyIds: [CUR.org] }, window)),
+            usd: call(R + "get#SalesInvoiceSummary", Object.assign({ fromPartyIds: [CUR.org], currencyUomIds: ["USD"] }, window)),
+            top: call(R + "get#SalesTopProduct", { interval: "M", poffset: 0, vendorPartyIds: [CUR.org] }),
+            noneTop: call(R + "get#SalesTopProduct", { interval: "M", poffset: 0, vendorPartyIds: [CUR.org], currencyUomIds: ["JPY"] }),
+            classes: call(R + "get#InvoicesByCustomerClass", { interval: "M", poffset: 0, fromPartyIds: [CUR.org] })
+        }
+    },
+    then({ orders, invoices, usd, top, noneTop, classes }) {
+        // the currency with the most sales first; its this, last and prior periods are the ones named
+        Array.from(orders.currencyUomIds) == ["USD", "EUR"]
+        currencySum(orders.salesOrderSummaryList, "USD", "productSaleTotal") == 20
+        currencySum(orders.salesOrderSummaryList, "EUR", "productSaleTotal") == 14
+        orders.ordersThis.currencyUomId == "USD"
+        Array.from(invoices.currencyUomIds) == ["USD", "EUR"]
+        currencySum(invoices.salesInvoiceSummaryList, "USD", "invoiceTotal") == 20
+        currencySum(invoices.salesInvoiceSummaryList, "EUR", "invoiceTotal") == 14
+        currencySum(invoices.salesInvoiceSummaryList, "EUR", "productSaleTotal") == 14
+        // one currency named: its lines alone, as before
+        Array.from(usd.salesInvoiceSummaryList).every(line => line.currencyUomId == "USD")
+        Array.from(top.topProductList).map(line => line.currencyUomId + ":" + Number(String(line.totalSales))) == ["USD:20", "EUR:14"]
+        // a currency named with no sales: answered as that currency, with no line
+        Array.from(noneTop.currencyUomIds) == ["JPY"] && Array.from(noneTop.topProductList).length == 0
+        Array.from(classes.topCustomerClassList).map(line => line.currencyUomId + ":" + Number(String(line.invoiceTotal))) ==
+            ["USD:20", "USD:20", "EUR:14", "EUR:14"]
+    },
+})
