@@ -44,7 +44,7 @@ function context(p, write = false, lock = false, requireParty = true) {
             canRead: true,
             canApply: has(side + "_EDIT"),
             canReadLedger:
-                has("ACCOUNTING_VIEW") || has("ACCOUNTING_GL_POST") || has("ACCOUNTING_ADMIN") || lib.access.systemAdmin()
+                has("ACCOUNTING_VIEW") || has("ACCOUNTING_GL_POST") || has("ACCOUNTING_ADMIN")
         }
     }
 }
@@ -387,10 +387,10 @@ const manualInstruments = [
 // source or target of a trade settlement.
 const ownMoney = ["PtInternalTransfer", "PtOrgSettlement"]
 function broadRead() {
-    return has("PAYMENT_VIEW") || has("ACCOUNTING_VIEW") || has("ACCOUNTING_ADMIN") || lib.access.systemAdmin()
+    return has("PAYMENT_VIEW") || has("ACCOUNTING_VIEW") || has("ACCOUNTING_ADMIN")
 }
 function ledgerRead() {
-    return has("ACCOUNTING_VIEW") || has("ACCOUNTING_GL_POST") || has("ACCOUNTING_ADMIN") || lib.access.systemAdmin()
+    return has("ACCOUNTING_VIEW") || has("ACCOUNTING_GL_POST") || has("ACCOUNTING_ADMIN")
 }
 function paymentContext(p, write = false, lock = false) {
     const organizationPartyId = lib.organization(
@@ -652,7 +652,7 @@ function paymentCapabilities(scope, applicationRows = [], posted = false) {
             ["PmntDelivered", "PmntConfirmed"].includes(r.statusId) &&
             posted
         ),
-        canReadGateway: scope.broad && (has("PAYMENT_EDIT") || has("ACCOUNTING_ADMIN") || lib.access.systemAdmin()),
+        canReadGateway: scope.broad && (has("PAYMENT_EDIT") || has("ACCOUNTING_ADMIN")),
         canReadLedger: ledgerRead(),
         canReadFiles: true,
         canUploadContent: Boolean(canWrite && supported),
@@ -913,7 +913,7 @@ function methodRows(records) {
 }
 // Treasury reads issued checks: payment view and payment edit (or accounting administration).
 function treasury(scope) {
-    return scope.record?.legRole === "outgoing" && scope.broad && (has("PAYMENT_EDIT") || has("ACCOUNTING_ADMIN") || lib.access.systemAdmin())
+    return scope.record?.legRole === "outgoing" && scope.broad && (has("PAYMENT_EDIT") || has("ACCOUNTING_ADMIN"))
 }
 // The payment's content the user may read: check images only with treasury authority.
 function contentQuery(scope) {

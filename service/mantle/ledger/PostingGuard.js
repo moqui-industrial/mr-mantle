@@ -316,7 +316,7 @@ function validate(p, lock = false, known = null) {
         }
         const domain = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
         const orgs =
-            domain.systemAdmin() || domain.has("ACCOUNTING_ALL_ORGANIZATIONS") || portalPayment(tx) || takenPayment(tx) ||
+            domain.has("ACCOUNTING_ALL_ORGANIZATIONS") || portalPayment(tx) || takenPayment(tx) ||
             ec.resource.script("component://mr-mantle/service/mantle/account/GroupPayment.js").shipmentPosting(tx)
                 ? null
                 : lib.call("mantle.party.PartyServices.get#PartyOrganizationInfo").userOrgIds || []

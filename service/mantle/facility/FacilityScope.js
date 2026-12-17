@@ -10,7 +10,7 @@ const access = ec.resource.script("component://mr-mantle/service/mantle/product/
 
 function scope() {
     const systemAdmin = access.systemAdmin()
-    const allOrganizations = systemAdmin || access.has("FACILITY_ALL_ORGANIZATIONS")
+    const allOrganizations = access.has("FACILITY_ALL_ORGANIZATIONS")
     const info = ec.user.userId
         ? ec.service.sync().name("mantle.party.PartyServices.get#PartyOrganizationInfo").disableAuthz().call() || {}
         : {}

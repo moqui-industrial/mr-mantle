@@ -63,9 +63,9 @@ const nowMs = () => ms(ec.user.nowTimestamp)
 
 // ===== scope =====
 function scopeOf() {
-    const all = access.systemAdmin() || access.has("MARKETING_ALL_ORGANIZATIONS")
+    const all = access.has("MARKETING_ALL_ORGANIZATIONS")
     const edit = access.has("MESSAGE_TEMPLATE_EDIT")
-    const read = edit || access.has("MESSAGE_TEMPLATE_VIEW") || access.systemAdmin()
+    const read = edit || access.has("MESSAGE_TEMPLATE_VIEW")
     const organizationPartyIds = !read
         ? []
         : all

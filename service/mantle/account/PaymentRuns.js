@@ -35,7 +35,7 @@ const dayText = value => (value == null || value === "" ? null : lib.policy.cale
 const startOf = (day, organizationPartyId) => lib.policy.dayStartOf(day, organizationPartyId)
 const today = organizationPartyId => lib.policy.todayOf(organizationPartyId)
 function readable() {
-    if (!["PAYABLE_VIEW", "PAYMENT_VIEW", "ACCOUNTING_VIEW", "ACCOUNTING_ADMIN"].some(has) && !lib.access.systemAdmin())
+    if (!["PAYABLE_VIEW", "PAYMENT_VIEW", "ACCOUNTING_VIEW", "ACCOUNTING_ADMIN"].some(has))
         denied("PERMISSION_DENIED", "Payables or payment view authority is required")
 }
 // A run of an organization the user works in, with the permission given (none: a read); locked when asked. The
@@ -793,7 +793,7 @@ function runFile(p) {
 // executed runs on the run's bank account, each at its entry's amount, are returned (one file may cover several runs); an
 // entry naming any other payment is skipped. The import runs as the user, with check#BankAccess; it needs bank
 // reconciliation or payment run approval authority (treasury's or payroll's).
-const returnImporter = () => has("BANK_RECONCILE") || has("PAYMENT_RUN_APPROVE") || lib.access.systemAdmin()
+const returnImporter = () => has("BANK_RECONCILE") || has("PAYMENT_RUN_APPROVE")
 function importReturn(p) {
     const run = runScope(p, "PAYMENT_EDIT")
     if (run.paymentInstrumentEnumId !== "PiAch" || !run.executeOperationKey)

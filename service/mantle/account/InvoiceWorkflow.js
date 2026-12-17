@@ -141,7 +141,7 @@ function capabilities(found, totals) {
     const canChangeExistingState =
         canEdit && totals.appliedPayments.isZero() && !posted && changeableStatuses.includes(record.statusId)
     return {
-        canReadLedger: lib.access.systemAdmin() || ["ACCOUNTING_VIEW", "ACCOUNTING_GL_POST", "ACCOUNTING_ADMIN"].some(has),
+        canReadLedger: ["ACCOUNTING_VIEW", "ACCOUNTING_GL_POST", "ACCOUNTING_ADMIN"].some(has),
         canDraftEdit: canEdit && draft && !posted,
         approvalRequired,
         canApprove: (draft || intercompany) && !approveRefusal,

@@ -409,7 +409,7 @@ function safeConflicts(conflicts) {
 // system administrator or an every-organization holder), so another organization's holder overrides nothing here.
 function overrideCovers(resource) {
     const userScope = maintenanceAccess.scope()
-    if (userScope.allOrganizations || lib.access.systemAdmin()) return true
+    if (userScope.allOrganizations) return true
     const organizations = userScope.capabilities.anyRead
         ? userScope.organizationPartyIds
         : maintenanceAccess.ownOrganizations().organizationPartyIds

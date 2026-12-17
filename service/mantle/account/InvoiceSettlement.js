@@ -53,7 +53,7 @@ function within(key, id, action) {
     }
 }
 // With no user it answers yes: a job's cash is recorded as taken. What posts on its own (an application) asks postsFor.
-const worksFor = organizationPartyId => !ec.user.userId || access.systemAdmin() || access.has("ACCOUNTING_ALL_ORGANIZATIONS") ||
+const worksFor = organizationPartyId => !ec.user.userId || access.has("ACCOUNTING_ALL_ORGANIZATIONS") ||
     Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo").userOrgIds || []).includes(organizationPartyId)
 const postsFor = organizationPartyId => accountingPolicy(organizationPartyId)?.postingGuardEnabled !== "Y" ||
     (!!ec.user.userId && worksFor(organizationPartyId))

@@ -100,6 +100,9 @@
             <sealed-permission name="MARKETING_ALL_ORGANIZATIONS"/>
             <sealed-permission name="PEOPLE_ALL_ORGANIZATIONS"/>
             <sealed-permission name="SALES_ALL_ORGANIZATIONS"/>
+            <!-- every organization's work, and the operator of every public site (Big-Reviews1 2.2) -->
+            <sealed-permission name="PROJECT_ALL_ORGANIZATIONS"/>
+            <sealed-permission name="PUBLIC_SITE_OPERATE"/>
         </authz>
     </user-facade>
     <!-- Marketing P22 (mr-boss impl-marketing P22, F72): Mantle's answer to the framework's sms-consent hook, from its consent

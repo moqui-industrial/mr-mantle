@@ -2,16 +2,35 @@
 // Disabling artifact authz does not bypass these checks. Every Mantle and application check of a permission asks has(), never
 // the ADMIN group beside hasPermission, so what an administrator turned off for agents holds there too (Big-Reviews1 1.5).
 // service/mantle/product/ProductAccess.js, its old place, answers with this.
+// Mantle's sealed every-organization reach (MoquiConf.xml user-facade authz), which a narrow credential's floor withholds
+const REACH = [
+    "ACCOUNTING_ALL_ORGANIZATIONS",
+    "COMMERCE_ALL_ORGANIZATIONS",
+    "FACILITY_ALL_ORGANIZATIONS",
+    "MAINTENANCE_ALL_ORGANIZATIONS",
+    "MARKETING_ALL_ORGANIZATIONS",
+    "PEOPLE_ALL_ORGANIZATIONS",
+    "SALES_ALL_ORGANIZATIONS",
+    "PROJECT_ALL_ORGANIZATIONS",
+    "PUBLIC_SITE_OPERATE"
+]
+const adminMember = () => !!ec.user.userId && ec.user.isInGroup("ADMIN")
+// The system administrator, where a check means the whole system and no permission names it: a member of ADMIN whose
+// every-organization reach this session holds (Big-Reviews1 1.5). A sign-in by a narrow credential (an app password, an
+// access token: its floor withholds every sealed permission) is not one, nor an agent's run of an administrator who turned
+// any of that reach off for agents. A check of every organization in one domain asks that domain's *_ALL_ORGANIZATIONS
+// through has() instead.
 function systemAdmin() {
-    return !!ec.user.userId && ec.user.isInGroup("ADMIN")
+    return adminMember() && !REACH.some(permission => ec.user.isPermissionWithheld(permission))
 }
 // A permission as the domain reads it: an administrator holds every one, except one they turned off for agents in an
-// agent's run (ec.user.isPermissionWithheld, docs/ai/Assist.md), which no one holds then; a project client holds none.
+// agent's run or a narrow credential's floor withholds (ec.user.isPermissionWithheld, docs/ai/Assist.md), which no one
+// holds then; a project client holds none.
 function has(permission) {
     return (
         !!ec.user.userId &&
         !ec.user.isPermissionWithheld(permission) &&
-        (systemAdmin() ||
+        (adminMember() ||
             (!ec.user.hasPermission("PROJECT_CLIENT") && permission !== "ADMIN" && ec.user.hasPermission(permission)))
     )
 }
