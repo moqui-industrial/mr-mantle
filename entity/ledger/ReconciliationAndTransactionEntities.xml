@@ -137,17 +137,17 @@ along with this software (see the LICENSE.md file). If not, see
         <seed-data>
             <moqui.basic.StatusType statusTypeId="AccountingPeriodRun" description="Period run"/>
             <moqui.basic.StatusItem statusId="PrnPreview" description="Preview" sequenceNum="1"
-                    statusTypeId="AccountingPeriodRun"/>
+                    statusTypeId="AccountingPeriodRun" statusColor="primary"/>
             <moqui.basic.StatusItem statusId="PrnPosted" description="Posted" sequenceNum="2"
-                    statusTypeId="AccountingPeriodRun"/>
+                    statusTypeId="AccountingPeriodRun" statusColor="positive"/>
             <moqui.basic.StatusItem statusId="PrnPartial" description="Posted with failures" sequenceNum="3"
-                    statusTypeId="AccountingPeriodRun"/>
+                    statusTypeId="AccountingPeriodRun" statusColor="warning"/>
             <moqui.basic.StatusItem statusId="PrnFailed" description="Failed" sequenceNum="4"
-                    statusTypeId="AccountingPeriodRun"/>
+                    statusTypeId="AccountingPeriodRun" statusColor="negative"/>
             <moqui.basic.StatusItem statusId="PrnSuperseded" description="Recalculated" sequenceNum="5"
-                    statusTypeId="AccountingPeriodRun"/>
+                    statusTypeId="AccountingPeriodRun" statusColor="grey-7"/>
             <moqui.basic.StatusItem statusId="PrnReversed" description="Reversed" sequenceNum="6"
-                    statusTypeId="AccountingPeriodRun"/>
+                    statusTypeId="AccountingPeriodRun" statusColor="grey-7"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PrnPreview" toStatusId="PrnPosted"
                     transitionName="Post"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PrnPreview" toStatusId="PrnPartial"
@@ -185,7 +185,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusItem statusId="PrrReady" description="Ready" sequenceNum="1"
                     statusTypeId="AccountingPeriodRunResult"/>
             <moqui.basic.StatusItem statusId="PrrFailed" description="Failed" sequenceNum="2"
-                    statusTypeId="AccountingPeriodRunResult"/>
+                    statusTypeId="AccountingPeriodRunResult" statusColor="negative"/>
             <moqui.basic.StatusItem statusId="PrrPosted" description="Posted" sequenceNum="3"
                     statusTypeId="AccountingPeriodRunResult"/>
             <moqui.basic.StatusItem statusId="PrrReversed" description="Reversed" sequenceNum="4"

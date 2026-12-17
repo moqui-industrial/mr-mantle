@@ -89,7 +89,7 @@
     <moqui.basic.StatusItem statusId="SmiLinks" statusTypeId="SmithyImport" statusCode="links" sequenceNum="6" description="Numbers and links"/>
     <moqui.basic.StatusItem statusId="SmiDone" statusTypeId="SmithyImport" statusCode="done" sequenceNum="7" description="Done"/>
     <moqui.basic.StatusItem statusId="SmiFailed" statusTypeId="SmithyImport" statusCode="failed" sequenceNum="8" description="Failed"/>
-    <moqui.basic.StatusItem statusId="SmiCancelled" statusTypeId="SmithyImport" statusCode="cancelled" sequenceNum="9" description="Cancelled"/>
+    <moqui.basic.StatusItem statusId="SmiCancelled" statusTypeId="SmithyImport" statusCode="cancelled" sequenceNum="9" description="Cancelled" statusColor="grey-7"/>
     <moqui.basic.StatusType description="Smithy Import Item" statusTypeId="SmithyImportItem"/>
     <moqui.basic.StatusItem statusId="SmmDone" statusTypeId="SmithyImportItem" statusCode="done" sequenceNum="1" description="Done"/>
     <moqui.basic.StatusItem statusId="SmmSkipped" statusTypeId="SmithyImportItem" statusCode="skipped" sequenceNum="2" description="Skipped"/>

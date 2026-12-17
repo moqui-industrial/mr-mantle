@@ -151,25 +151,25 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusItem description="Being Changed" sequenceNum="0" statusId="OrderBeingChanged" statusTypeId="OrderHeader"/>
 
             <!-- An Open Order is like a shopping cart -->
-            <moqui.basic.StatusItem description="Open (Tentative)" sequenceNum="1" statusId="OrderOpen" statusTypeId="OrderHeader"/>
+            <moqui.basic.StatusItem description="Open (Tentative)" sequenceNum="1" statusId="OrderOpen" statusTypeId="OrderHeader" statusColor="grey-7"/>
             <!-- Request Quote done by Customer (or at Customer's request) -->
-            <moqui.basic.StatusItem description="Quote Requested by Customer" sequenceNum="2" statusId="OrderRequested" statusTypeId="OrderHeader"/>
+            <moqui.basic.StatusItem description="Quote Requested by Customer" sequenceNum="2" statusId="OrderRequested" statusTypeId="OrderHeader" statusColor="warning"/>
             <!-- Propose done by Vendor -->
-            <moqui.basic.StatusItem description="Quote Proposed by Vendor" sequenceNum="3" statusId="OrderProposed" statusTypeId="OrderHeader"/>
+            <moqui.basic.StatusItem description="Quote Proposed by Vendor" sequenceNum="3" statusId="OrderProposed" statusTypeId="OrderHeader" statusColor="primary"/>
             <!-- Place done by Customer (or at Customer's request) -->
-            <moqui.basic.StatusItem description="Placed by Customer" sequenceNum="4" statusId="OrderPlaced" statusTypeId="OrderHeader"/>
-            <moqui.basic.StatusItem description="Held" sequenceNum="5" statusId="OrderHold" statusTypeId="OrderHeader"/>
+            <moqui.basic.StatusItem description="Placed by Customer" sequenceNum="4" statusId="OrderPlaced" statusTypeId="OrderHeader" statusColor="warning"/>
+            <moqui.basic.StatusItem description="Held" sequenceNum="5" statusId="OrderHold" statusTypeId="OrderHeader" statusColor="negative"/>
 
-            <moqui.basic.StatusItem description="Processing" sequenceNum="11" statusId="OrderProcessing" statusTypeId="OrderHeader"/>
-            <moqui.basic.StatusItem description="Approved" sequenceNum="12" statusId="OrderApproved" statusTypeId="OrderHeader"/>
-            <moqui.basic.StatusItem description="Sent" sequenceNum="13" statusId="OrderSent" statusTypeId="OrderHeader"/>
+            <moqui.basic.StatusItem description="Processing" sequenceNum="11" statusId="OrderProcessing" statusTypeId="OrderHeader" statusColor="primary"/>
+            <moqui.basic.StatusItem description="Approved" sequenceNum="12" statusId="OrderApproved" statusTypeId="OrderHeader" statusColor="primary"/>
+            <moqui.basic.StatusItem description="Sent" sequenceNum="13" statusId="OrderSent" statusTypeId="OrderHeader" statusColor="positive"/>
 
-            <moqui.basic.StatusItem description="Completed" sequenceNum="21" statusId="OrderCompleted" statusTypeId="OrderHeader"/>
+            <moqui.basic.StatusItem description="Completed" sequenceNum="21" statusId="OrderCompleted" statusTypeId="OrderHeader" statusColor="positive"/>
 
             <!-- Reject done by Vendor -->
-            <moqui.basic.StatusItem description="Rejected by Vendor" sequenceNum="98" statusId="OrderRejected" statusTypeId="OrderHeader"/>
+            <moqui.basic.StatusItem description="Rejected by Vendor" sequenceNum="98" statusId="OrderRejected" statusTypeId="OrderHeader" statusColor="negative"/>
             <!-- Cancel done by Customer (or at Customer's request) -->
-            <moqui.basic.StatusItem description="Cancelled by Customer" sequenceNum="99" statusId="OrderCancelled" statusTypeId="OrderHeader"/>
+            <moqui.basic.StatusItem description="Cancelled by Customer" sequenceNum="99" statusId="OrderCancelled" statusTypeId="OrderHeader" statusColor="grey-7"/>
 
             <moqui.basic.StatusItem description="Wish List" sequenceNum="101" statusId="OrderWishList" statusTypeId="OrderHeader"/>
             <moqui.basic.StatusItem description="Gift Registry" sequenceNum="102" statusId="OrderGiftRegistry" statusTypeId="OrderHeader"/>
@@ -872,7 +872,7 @@ along with this software (see the LICENSE.md file). If not, see
       <moqui.basic.StatusItem description="Placement pending" sequenceNum="5" statusId="ScoPlacementPending" statusTypeId="StoreCheckout"/>
       <moqui.basic.StatusItem description="Completed" sequenceNum="6" statusId="ScoCompleted" statusTypeId="StoreCheckout"/>
       <moqui.basic.StatusItem description="Expired" sequenceNum="7" statusId="ScoExpired" statusTypeId="StoreCheckout"/>
-      <moqui.basic.StatusItem description="Cancelled" sequenceNum="8" statusId="ScoCancelled" statusTypeId="StoreCheckout"/>
+      <moqui.basic.StatusItem description="Cancelled" sequenceNum="8" statusId="ScoCancelled" statusTypeId="StoreCheckout" statusColor="grey-7"/>
       <!-- a submitted checkout returns to Ready only when its attempt resolved without a payment; a placed one never moves -->
       <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ScoEditing" toStatusId="ScoReady" transitionName="Ready"/>
       <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ScoReady" toStatusId="ScoEditing" transitionName="Edit"/>
