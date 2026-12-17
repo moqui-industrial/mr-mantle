@@ -890,6 +890,16 @@ feature("box types, carrier codes and a facility's box types are kept by the fac
             shipmentBoxTypeId: "WPN_BOX_L",
             packagingTypeCode: "02"
         })
+        const bound = one("mantle.shipment.carrier.CarrierShipmentBoxType", {
+            carrierPartyId: "WPN_CARRIER",
+            shipmentBoxTypeId: "WPN_BOX_L"
+        })
+        // remove is a flag: true removes as Y does
+        const unbound = run("wpn_admin", PK + "store#CarrierShipmentBoxType", {
+            carrierPartyId: "WPN_CARRIER",
+            shipmentBoxTypeId: "WPN_BOX_L",
+            remove: true
+        })
         const notCarrier = run("wpn_admin", PK + "store#CarrierShipmentBoxType", {
             carrierPartyId: org,
             shipmentBoxTypeId: "WPN_BOX_L",
@@ -920,7 +930,7 @@ feature("box types, carrier codes and a facility's box types are kept by the fac
         })
         const retired = run("wpn_admin", PK + "store#ShipmentBoxType", {
             shipmentBoxTypeId: "WPN_BOX_L",
-            retire: "Y",
+            retire: true,
             lastUpdatedStamp: boxStamp("WPN_BOX_L")
         })
         const afterRetire = run("wpn_packer", T + "edit#ShipmentPackage", {
@@ -932,7 +942,7 @@ feature("box types, carrier codes and a facility's box types are kept by the fac
         const removed = run("wpn_admin", PK + "store#FacilityBoxType", {
             facilityId: facility,
             shipmentBoxTypeId: "WPN_BOX_L",
-            remove: "Y"
+            remove: true
         })
         const deleted = run("wpn_packer", T + "edit#ShipmentPackage", {
             operationKey: key(),
@@ -946,6 +956,8 @@ feature("box types, carrier codes and a facility's box types are kept by the fac
             again,
             badUnit,
             code,
+            bound,
+            unbound,
             notCarrier,
             used,
             sharedFacility,
@@ -963,6 +975,7 @@ feature("box types, carrier codes and a facility's box types are kept by the fac
                 carrierPartyId: "WPN_CARRIER",
                 shipmentBoxTypeId: "WPN_BOX_L"
             }),
+            facilityBox: one("mantle.facility.FacilityBoxType", {facilityId: facility, shipmentBoxTypeId: "WPN_BOX_L"}),
             packages: packagesOf(shipmentId)
         }
     },
@@ -975,6 +988,8 @@ feature("box types, carrier codes and a facility's box types are kept by the fac
         again,
         badUnit,
         code,
+        bound,
+        unbound,
         notCarrier,
         used,
         outsider,
@@ -986,6 +1001,7 @@ feature("box types, carrier codes and a facility's box types are kept by the fac
         deleted,
         box,
         binding,
+        facilityBox,
         packages
     }) {
         reader.error.includes("PERMISSION_DENIED")
@@ -993,7 +1009,9 @@ feature("box types, carrier codes and a facility's box types are kept by the fac
         again.error.includes("BOX_TYPE_EXISTS")
         badUnit.error.includes("UOM_INVALID")
         code.error === ""
-        binding.packagingTypeCode === "02"
+        bound.packagingTypeCode === "02"
+        unbound.error === ""
+        binding == null
         notCarrier.error.includes("CARRIER_INVALID")
         used.error === ""
         sharedFacility.error.includes("BOX_TYPE_SHARED")
@@ -1007,6 +1025,7 @@ feature("box types, carrier codes and a facility's box types are kept by the fac
         n(box.maxWeight) === 40
         afterRetire.error.includes("BOX_TYPE_UNAVAILABLE")
         removed.error === ""
+        facilityBox == null
         deleted.result.resultCode === "DELETED"
         packages.length === 0
     }
