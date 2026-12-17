@@ -149,7 +149,7 @@ along with this software (see the LICENSE.md file). If not, see
       <moqui.basic.StatusItem statusId="FjrRunning" statusTypeId="ForumJobRun" statusCode="running" sequenceNum="2" description="Running"/>
       <moqui.basic.StatusItem statusId="FjrComplete" statusTypeId="ForumJobRun" statusCode="complete" sequenceNum="3" description="Complete"/>
       <moqui.basic.StatusItem statusId="FjrFailed" statusTypeId="ForumJobRun" statusCode="failed" sequenceNum="4" description="Failed"/>
-      <moqui.basic.StatusItem statusId="FjrCancelled" statusTypeId="ForumJobRun" statusCode="cancelled" sequenceNum="5" description="Cancelled"/>
+      <moqui.basic.StatusItem statusId="FjrCancelled" statusTypeId="ForumJobRun" statusCode="cancelled" sequenceNum="5" description="Cancelled" statusColor="grey-7"/>
       <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjrPending" toStatusId="FjrRunning" transitionName="Running"/>
       <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjrPending" toStatusId="FjrComplete" transitionName="Complete"/>
       <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FjrPending" toStatusId="FjrFailed" transitionName="Failed"/>
@@ -183,7 +183,7 @@ along with this software (see the LICENSE.md file). If not, see
       <moqui.basic.StatusType statusTypeId="ForumTopicTimer" description="Forum topic timer"/>
       <moqui.basic.StatusItem statusId="FttPending" statusTypeId="ForumTopicTimer" statusCode="pending" sequenceNum="1" description="Pending"/>
       <moqui.basic.StatusItem statusId="FttDone" statusTypeId="ForumTopicTimer" statusCode="done" sequenceNum="2" description="Done"/>
-      <moqui.basic.StatusItem statusId="FttCancelled" statusTypeId="ForumTopicTimer" statusCode="cancelled" sequenceNum="3" description="Cancelled"/>
+      <moqui.basic.StatusItem statusId="FttCancelled" statusTypeId="ForumTopicTimer" statusCode="cancelled" sequenceNum="3" description="Cancelled" statusColor="grey-7"/>
       <moqui.basic.StatusItem statusId="FttFailed" statusTypeId="ForumTopicTimer" statusCode="failed" sequenceNum="4" description="Failed"/>
       <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FttPending" toStatusId="FttDone" transitionName="Done"/>
       <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FttPending" toStatusId="FttCancelled" transitionName="Cancelled"/>
@@ -202,7 +202,7 @@ along with this software (see the LICENSE.md file). If not, see
       <moqui.basic.StatusItem statusId="FdrComplete" statusTypeId="ForumDataRequest" statusCode="complete" sequenceNum="3" description="Complete"/>
       <moqui.basic.StatusItem statusId="FdrRejected" statusTypeId="ForumDataRequest" statusCode="rejected" sequenceNum="4" description="Rejected"/>
       <moqui.basic.StatusItem statusId="FdrFailed" statusTypeId="ForumDataRequest" statusCode="failed" sequenceNum="5" description="Failed"/>
-      <moqui.basic.StatusItem statusId="FdrCancelled" statusTypeId="ForumDataRequest" statusCode="cancelled" sequenceNum="6" description="Cancelled"/>
+      <moqui.basic.StatusItem statusId="FdrCancelled" statusTypeId="ForumDataRequest" statusCode="cancelled" sequenceNum="6" description="Cancelled" statusColor="grey-7"/>
       <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdrRequested" toStatusId="FdrRunning" transitionName="Running"/>
       <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdrRequested" toStatusId="FdrRejected" transitionName="Rejected"/>
       <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FdrRequested" toStatusId="FdrComplete" transitionName="Complete"/>
@@ -220,7 +220,7 @@ along with this software (see the LICENSE.md file). If not, see
       <moqui.basic.StatusItem statusId="FirImported" statusTypeId="ForumImportRun" statusCode="imported" sequenceNum="5" description="Imported"/>
       <moqui.basic.StatusItem statusId="FirReconciled" statusTypeId="ForumImportRun" statusCode="reconciled" sequenceNum="6" description="Reconciled"/>
       <moqui.basic.StatusItem statusId="FirActive" statusTypeId="ForumImportRun" statusCode="active" sequenceNum="7" description="Active"/>
-      <moqui.basic.StatusItem statusId="FirCancelled" statusTypeId="ForumImportRun" statusCode="cancelled" sequenceNum="8" description="Cancelled"/>
+      <moqui.basic.StatusItem statusId="FirCancelled" statusTypeId="ForumImportRun" statusCode="cancelled" sequenceNum="8" description="Cancelled" statusColor="grey-7"/>
       <moqui.basic.StatusItem statusId="FirMboxImporting" statusTypeId="ForumImportRun" statusCode="mbox-importing" sequenceNum="9" description="Mbox importing"/>
       <moqui.basic.StatusItem statusId="FirMboxImported" statusTypeId="ForumImportRun" statusCode="mbox-imported" sequenceNum="10" description="Mbox imported"/>
       <moqui.basic.StatusItem statusId="FirMboxFailed" statusTypeId="ForumImportRun" statusCode="mbox-failed" sequenceNum="11" description="Mbox failed"/>

@@ -62,13 +62,13 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a supplier's onboarding (impl-purchasing P2; deciding it is P4's decide#PurchaseApproval) -->
             <moqui.basic.StatusType statusTypeId="SupplierApproval" description="Supplier Approval"/>
             <moqui.basic.StatusItem statusId="SupaPending" statusTypeId="SupplierApproval" sequenceNum="1"
-                    description="Pending approval"/>
+                    description="Pending approval" statusColor="warning"/>
             <moqui.basic.StatusItem statusId="SupaApproved" statusTypeId="SupplierApproval" sequenceNum="2"
-                    description="Approved"/>
+                    description="Approved" statusColor="positive"/>
             <moqui.basic.StatusItem statusId="SupaRejected" statusTypeId="SupplierApproval" sequenceNum="3"
-                    description="Rejected"/>
+                    description="Rejected" statusColor="negative"/>
             <moqui.basic.StatusItem statusId="SupaSuspended" statusTypeId="SupplierApproval" sequenceNum="4"
-                    description="Suspended"/>
+                    description="Suspended" statusColor="negative"/>
         </seed-data>
     </entity>
 

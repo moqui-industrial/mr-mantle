@@ -174,12 +174,12 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="APPR_ACTIVE" unique="true"><index-field name="activeKey"/></index>
         <seed-data>
             <moqui.basic.StatusType description="Approval" statusTypeId="Approval"/>
-            <moqui.basic.StatusItem statusId="ApvPending" description="Waiting" sequenceNum="1" statusTypeId="Approval"/>
-            <moqui.basic.StatusItem statusId="ApvApproved" description="Approved" sequenceNum="2" statusTypeId="Approval"/>
-            <moqui.basic.StatusItem statusId="ApvRefused" description="Refused" sequenceNum="3" statusTypeId="Approval"/>
-            <moqui.basic.StatusItem statusId="ApvReturned" description="Returned for correction" sequenceNum="4" statusTypeId="Approval"/>
-            <moqui.basic.StatusItem statusId="ApvSuperseded" description="Superseded by a change" sequenceNum="5" statusTypeId="Approval"/>
-            <moqui.basic.StatusItem statusId="ApvVoided" description="Voided" sequenceNum="6" statusTypeId="Approval"/>
+            <moqui.basic.StatusItem statusId="ApvPending" description="Waiting" sequenceNum="1" statusTypeId="Approval" statusColor="warning"/>
+            <moqui.basic.StatusItem statusId="ApvApproved" description="Approved" sequenceNum="2" statusTypeId="Approval" statusColor="positive"/>
+            <moqui.basic.StatusItem statusId="ApvRefused" description="Refused" sequenceNum="3" statusTypeId="Approval" statusColor="negative"/>
+            <moqui.basic.StatusItem statusId="ApvReturned" description="Returned for correction" sequenceNum="4" statusTypeId="Approval" statusColor="warning"/>
+            <moqui.basic.StatusItem statusId="ApvSuperseded" description="Superseded by a change" sequenceNum="5" statusTypeId="Approval" statusColor="grey-7"/>
+            <moqui.basic.StatusItem statusId="ApvVoided" description="Voided" sequenceNum="6" statusTypeId="Approval" statusColor="grey-7"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ApvPending" toStatusId="ApvApproved" transitionName="Approve"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ApvPending" toStatusId="ApvRefused" transitionName="Refuse"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ApvPending" toStatusId="ApvReturned" transitionName="Return"/>

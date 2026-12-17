@@ -98,12 +98,12 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="ArOnce" description="Once per person" sequenceNum="1" enumTypeId="AutomationReentry"/>
             <moqui.basic.Enumeration enumId="ArPerEvent" description="Once per new event, after a cooldown" sequenceNum="2" enumTypeId="AutomationReentry"/>
             <moqui.basic.StatusType description="Marketing automation" statusTypeId="MarketingAutomation"/>
-            <moqui.basic.StatusItem statusId="MaDraft" statusTypeId="MarketingAutomation" sequenceNum="1" description="Draft"/>
-            <moqui.basic.StatusItem statusId="MaAwaitingApproval" statusTypeId="MarketingAutomation" sequenceNum="2" description="Awaiting approval"/>
-            <moqui.basic.StatusItem statusId="MaApproved" statusTypeId="MarketingAutomation" sequenceNum="3" description="Approved"/>
-            <moqui.basic.StatusItem statusId="MaActive" statusTypeId="MarketingAutomation" sequenceNum="4" description="Active"/>
-            <moqui.basic.StatusItem statusId="MaPaused" statusTypeId="MarketingAutomation" sequenceNum="5" description="Paused"/>
-            <moqui.basic.StatusItem statusId="MaEnded" statusTypeId="MarketingAutomation" sequenceNum="6" description="Ended"/>
+            <moqui.basic.StatusItem statusId="MaDraft" statusTypeId="MarketingAutomation" sequenceNum="1" description="Draft" statusColor="grey-7"/>
+            <moqui.basic.StatusItem statusId="MaAwaitingApproval" statusTypeId="MarketingAutomation" sequenceNum="2" description="Awaiting approval" statusColor="warning"/>
+            <moqui.basic.StatusItem statusId="MaApproved" statusTypeId="MarketingAutomation" sequenceNum="3" description="Approved" statusColor="info"/>
+            <moqui.basic.StatusItem statusId="MaActive" statusTypeId="MarketingAutomation" sequenceNum="4" description="Active" statusColor="positive"/>
+            <moqui.basic.StatusItem statusId="MaPaused" statusTypeId="MarketingAutomation" sequenceNum="5" description="Paused" statusColor="warning"/>
+            <moqui.basic.StatusItem statusId="MaEnded" statusTypeId="MarketingAutomation" sequenceNum="6" description="Ended" statusColor="grey-7"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MaDraft" toStatusId="MaAwaitingApproval" transitionName="Ask for approval"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MaAwaitingApproval" toStatusId="MaApproved" transitionName="Approve"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MaAwaitingApproval" toStatusId="MaDraft" transitionName="Refuse or change"/>
@@ -237,9 +237,9 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="MKT_AUTO_ENR_DUE"><index-field name="statusId"/><index-field name="nextDueDate"/></index>
         <seed-data>
             <moqui.basic.StatusType description="Automation enrollment" statusTypeId="AutomationEnrollment"/>
-            <moqui.basic.StatusItem statusId="AenActive" statusTypeId="AutomationEnrollment" sequenceNum="1" description="Active"/>
-            <moqui.basic.StatusItem statusId="AenCompleted" statusTypeId="AutomationEnrollment" sequenceNum="2" description="Completed"/>
-            <moqui.basic.StatusItem statusId="AenStopped" statusTypeId="AutomationEnrollment" sequenceNum="3" description="Stopped"/>
+            <moqui.basic.StatusItem statusId="AenActive" statusTypeId="AutomationEnrollment" sequenceNum="1" description="Active" statusColor="positive"/>
+            <moqui.basic.StatusItem statusId="AenCompleted" statusTypeId="AutomationEnrollment" sequenceNum="2" description="Completed" statusColor="info"/>
+            <moqui.basic.StatusItem statusId="AenStopped" statusTypeId="AutomationEnrollment" sequenceNum="3" description="Stopped" statusColor="grey-7"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AenActive" toStatusId="AenCompleted" transitionName="Complete"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AenActive" toStatusId="AenStopped" transitionName="Stop"/>
         </seed-data>

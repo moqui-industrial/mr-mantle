@@ -79,9 +79,9 @@
     <moqui.basic.Enumeration enumId="SotOpportunity" enumTypeId="SalesOpportunityType" description="Opportunity" sequenceNum="2"/>
 
     <moqui.basic.StatusType statusTypeId="SalesOpportunity" description="Sales Opportunity Outcome"/>
-    <moqui.basic.StatusItem statusId="SalesOppOpen" statusTypeId="SalesOpportunity" description="Open" sequenceNum="1"/>
-    <moqui.basic.StatusItem statusId="SalesOppWon" statusTypeId="SalesOpportunity" description="Won" sequenceNum="2"/>
-    <moqui.basic.StatusItem statusId="SalesOppLost" statusTypeId="SalesOpportunity" description="Lost" sequenceNum="3"/>
+    <moqui.basic.StatusItem statusId="SalesOppOpen" statusTypeId="SalesOpportunity" description="Open" sequenceNum="1" statusColor="primary"/>
+    <moqui.basic.StatusItem statusId="SalesOppWon" statusTypeId="SalesOpportunity" description="Won" sequenceNum="2" statusColor="positive"/>
+    <moqui.basic.StatusItem statusId="SalesOppLost" statusTypeId="SalesOpportunity" description="Lost" sequenceNum="3" statusColor="negative"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SalesOppOpen" toStatusId="SalesOppWon" transitionName="Win"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SalesOppOpen" toStatusId="SalesOppLost" transitionName="Lose"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SalesOppWon" toStatusId="SalesOppOpen" transitionName="Reopen"/>

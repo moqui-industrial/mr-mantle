@@ -122,10 +122,10 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="MlcsFormSubmission" description="Form answer" sequenceNum="1" enumTypeId="MarketingLeadCaptureSource"/>
             <!-- a capture's lifecycle (Data-Model-Review #31): pending, then handed off, skipped or failed; a failed one is tried again -->
             <moqui.basic.StatusType description="Marketing lead capture" statusTypeId="MarketingLeadCapture"/>
-            <moqui.basic.StatusItem statusId="MlcPending" description="Waiting for Sales" sequenceNum="1" statusTypeId="MarketingLeadCapture"/>
-            <moqui.basic.StatusItem statusId="MlcHandedOff" description="Handed to Sales" sequenceNum="2" statusTypeId="MarketingLeadCapture"/>
-            <moqui.basic.StatusItem statusId="MlcSkipped" description="Not handed off (condition not met)" sequenceNum="3" statusTypeId="MarketingLeadCapture"/>
-            <moqui.basic.StatusItem statusId="MlcFailed" description="Handoff failed" sequenceNum="4" statusTypeId="MarketingLeadCapture"/>
+            <moqui.basic.StatusItem statusId="MlcPending" description="Waiting for Sales" sequenceNum="1" statusTypeId="MarketingLeadCapture" statusColor="grey-7"/>
+            <moqui.basic.StatusItem statusId="MlcHandedOff" description="Handed to Sales" sequenceNum="2" statusTypeId="MarketingLeadCapture" statusColor="positive"/>
+            <moqui.basic.StatusItem statusId="MlcSkipped" description="Not handed off (condition not met)" sequenceNum="3" statusTypeId="MarketingLeadCapture" statusColor="grey-7"/>
+            <moqui.basic.StatusItem statusId="MlcFailed" description="Handoff failed" sequenceNum="4" statusTypeId="MarketingLeadCapture" statusColor="negative"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MlcPending" toStatusId="MlcHandedOff" transitionName="Hand off"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MlcPending" toStatusId="MlcSkipped" transitionName="Skip"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MlcPending" toStatusId="MlcFailed" transitionName="Fail"/>

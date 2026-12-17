@@ -54,10 +54,10 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- Budget Status -->
             <moqui.basic.StatusType description="Budget" statusTypeId="Budget"/>
-            <moqui.basic.StatusItem statusId="BudgetDraft" statusTypeId="Budget" description="Draft" sequenceNum="1"/>
-            <moqui.basic.StatusItem statusId="BudgetApproved" statusTypeId="Budget" description="Approved" sequenceNum="2"/>
-            <moqui.basic.StatusItem statusId="BudgetClosed" statusTypeId="Budget" description="Closed" sequenceNum="3"/>
-            <moqui.basic.StatusItem statusId="BudgetCancelled" statusTypeId="Budget" description="Cancelled" sequenceNum="4"/>
+            <moqui.basic.StatusItem statusId="BudgetDraft" statusTypeId="Budget" description="Draft" sequenceNum="1" statusColor="grey-7"/>
+            <moqui.basic.StatusItem statusId="BudgetApproved" statusTypeId="Budget" description="Approved" sequenceNum="2" statusColor="positive"/>
+            <moqui.basic.StatusItem statusId="BudgetClosed" statusTypeId="Budget" description="Closed" sequenceNum="3" statusColor="info"/>
+            <moqui.basic.StatusItem statusId="BudgetCancelled" statusTypeId="Budget" description="Cancelled" sequenceNum="4" statusColor="grey-7"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="BudgetDraft" toStatusId="BudgetApproved"
                     transitionName="Approve" userPermissionId="BUDGET_APPROVE"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="BudgetDraft" toStatusId="BudgetCancelled"
@@ -331,15 +331,15 @@ along with this software (see the LICENSE.md file). If not, see
         <seed-data>
             <moqui.basic.StatusType description="Budget Commitment" statusTypeId="BudgetCommitment"/>
             <moqui.basic.StatusItem statusId="BcReserved" statusTypeId="BudgetCommitment" description="Reserved"
-                    sequenceNum="1"/>
+                    sequenceNum="1" statusColor="info"/>
             <moqui.basic.StatusItem statusId="BcConverted" statusTypeId="BudgetCommitment" description="Converted"
-                    sequenceNum="2"/>
+                    sequenceNum="2" statusColor="grey-7"/>
             <moqui.basic.StatusItem statusId="BcActual" statusTypeId="BudgetCommitment" description="Actual"
-                    sequenceNum="3"/>
+                    sequenceNum="3" statusColor="positive"/>
             <moqui.basic.StatusItem statusId="BcReleased" statusTypeId="BudgetCommitment" description="Released"
-                    sequenceNum="4"/>
+                    sequenceNum="4" statusColor="grey-7"/>
             <moqui.basic.StatusItem statusId="BcBlocked" statusTypeId="BudgetCommitment" description="Blocked"
-                    sequenceNum="5"/>
+                    sequenceNum="5" statusColor="negative"/>
             <moqui.basic.StatusItem statusId="BcReversed" statusTypeId="BudgetCommitment" description="Reversed"
                     sequenceNum="6"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="BcReserved" toStatusId="BcConverted"

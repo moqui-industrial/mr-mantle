@@ -226,9 +226,9 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="MNT_SCH_OPKEY_UQ" unique="true"><index-field name="operationKey"/></index>
         <seed-data>
             <moqui.basic.StatusType statusTypeId="MaintenanceSchedule" description="Maintenance Plan Status"/>
-            <moqui.basic.StatusItem statusId="MschDraft" statusTypeId="MaintenanceSchedule" sequenceNum="1" description="Draft"/>
-            <moqui.basic.StatusItem statusId="MschActive" statusTypeId="MaintenanceSchedule" sequenceNum="2" description="Active"/>
-            <moqui.basic.StatusItem statusId="MschEnded" statusTypeId="MaintenanceSchedule" sequenceNum="3" description="Ended"/>
+            <moqui.basic.StatusItem statusId="MschDraft" statusTypeId="MaintenanceSchedule" sequenceNum="1" description="Draft" statusColor="grey-7"/>
+            <moqui.basic.StatusItem statusId="MschActive" statusTypeId="MaintenanceSchedule" sequenceNum="2" description="Active" statusColor="positive"/>
+            <moqui.basic.StatusItem statusId="MschEnded" statusTypeId="MaintenanceSchedule" sequenceNum="3" description="Ended" statusColor="grey-7"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MschDraft" toStatusId="MschActive" transitionName="Activate"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MschDraft" toStatusId="MschEnded" transitionName="End"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MschActive" toStatusId="MschEnded" transitionName="End"/>
@@ -348,10 +348,10 @@ along with this software (see the LICENSE.md file). If not, see
         <seed-data>
             <moqui.basic.StatusType statusTypeId="MaintenanceOccurrence" description="Maintenance Obligation Status"/>
             <moqui.basic.StatusItem statusId="MocOpen" statusTypeId="MaintenanceOccurrence" sequenceNum="1" description="Open"/>
-            <moqui.basic.StatusItem statusId="MocGenerated" statusTypeId="MaintenanceOccurrence" sequenceNum="2" description="Work made"/>
-            <moqui.basic.StatusItem statusId="MocCompleted" statusTypeId="MaintenanceOccurrence" sequenceNum="3" description="Completed"/>
-            <moqui.basic.StatusItem statusId="MocSkipped" statusTypeId="MaintenanceOccurrence" sequenceNum="4" description="Skipped"/>
-            <moqui.basic.StatusItem statusId="MocCoalesced" statusTypeId="MaintenanceOccurrence" sequenceNum="5" description="Coalesced"/>
+            <moqui.basic.StatusItem statusId="MocGenerated" statusTypeId="MaintenanceOccurrence" sequenceNum="2" description="Work made" statusColor="primary"/>
+            <moqui.basic.StatusItem statusId="MocCompleted" statusTypeId="MaintenanceOccurrence" sequenceNum="3" description="Completed" statusColor="positive"/>
+            <moqui.basic.StatusItem statusId="MocSkipped" statusTypeId="MaintenanceOccurrence" sequenceNum="4" description="Skipped" statusColor="grey-7"/>
+            <moqui.basic.StatusItem statusId="MocCoalesced" statusTypeId="MaintenanceOccurrence" sequenceNum="5" description="Coalesced" statusColor="warning"/>
             <!-- generated, skipped or coalesced from open; completed, or open again (cancelled), from generated; open again from
                 completed (a correction) and from coalesced (its catch-up cancelled or corrected) -->
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MocOpen" toStatusId="MocGenerated" transitionName="Generate"/>
@@ -582,9 +582,9 @@ along with this software (see the LICENSE.md file). If not, see
         <seed-data>
             <!-- Timesheet Status -->
             <moqui.basic.StatusType description="Timesheet" statusTypeId="Timesheet"/>
-            <moqui.basic.StatusItem description="In-Process" sequenceNum="1" statusId="TmshInProcess" statusTypeId="Timesheet"/>
-            <moqui.basic.StatusItem description="Completed" sequenceNum="2" statusId="TmshCompleted" statusTypeId="Timesheet"/>
-            <moqui.basic.StatusItem description="Approved" sequenceNum="3" statusId="TmshApproved" statusTypeId="Timesheet"/>
+            <moqui.basic.StatusItem description="In-Process" sequenceNum="1" statusId="TmshInProcess" statusTypeId="Timesheet" statusColor="grey-7"/>
+            <moqui.basic.StatusItem description="Completed" sequenceNum="2" statusId="TmshCompleted" statusTypeId="Timesheet" statusColor="info"/>
+            <moqui.basic.StatusItem description="Approved" sequenceNum="3" statusId="TmshApproved" statusTypeId="Timesheet" statusColor="positive"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="TmshInProcess" toStatusId="TmshCompleted" transitionName="Confirm complete"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="TmshCompleted" toStatusId="TmshApproved" transitionName="Approve"/>
             <!-- IronStone Projects (design-projects.md §8, §15 Timesheet services): an approver returns a submitted timesheet with a

@@ -124,14 +124,14 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- Shipment Status -->
             <moqui.basic.StatusType description="Shipment Status" statusTypeId="Shipment"/>
-            <moqui.basic.StatusItem description="Input" sequenceNum="1" statusId="ShipInput" statusTypeId="Shipment"/>
-            <moqui.basic.StatusItem description="Scheduled" sequenceNum="2" statusId="ShipScheduled" statusTypeId="Shipment"/>
-            <moqui.basic.StatusItem description="Picked" sequenceNum="3" statusId="ShipPicked" statusTypeId="Shipment"/>
-            <moqui.basic.StatusItem description="Packed" sequenceNum="4" statusId="ShipPacked" statusTypeId="Shipment"/>
-            <moqui.basic.StatusItem description="Shipped" sequenceNum="5" statusId="ShipShipped" statusTypeId="Shipment"/>
-            <moqui.basic.StatusItem description="Delivered" sequenceNum="6" statusId="ShipDelivered" statusTypeId="Shipment"/>
+            <moqui.basic.StatusItem description="Input" sequenceNum="1" statusId="ShipInput" statusTypeId="Shipment" statusColor="grey-7"/>
+            <moqui.basic.StatusItem description="Scheduled" sequenceNum="2" statusId="ShipScheduled" statusTypeId="Shipment" statusColor="primary"/>
+            <moqui.basic.StatusItem description="Picked" sequenceNum="3" statusId="ShipPicked" statusTypeId="Shipment" statusColor="info"/>
+            <moqui.basic.StatusItem description="Packed" sequenceNum="4" statusId="ShipPacked" statusTypeId="Shipment" statusColor="info"/>
+            <moqui.basic.StatusItem description="Shipped" sequenceNum="5" statusId="ShipShipped" statusTypeId="Shipment" statusColor="info"/>
+            <moqui.basic.StatusItem description="Delivered" sequenceNum="6" statusId="ShipDelivered" statusTypeId="Shipment" statusColor="positive"/>
             <moqui.basic.StatusItem description="Rejected" sequenceNum="98" statusId="ShipRejected" statusTypeId="Shipment"/><!-- Rejected by receiver -->
-            <moqui.basic.StatusItem description="Cancelled" sequenceNum="99" statusId="ShipCancelled" statusTypeId="Shipment"/><!-- Cancelled by sender -->
+            <moqui.basic.StatusItem description="Cancelled" sequenceNum="99" statusId="ShipCancelled" statusTypeId="Shipment" statusColor="grey-7"/><!-- Cancelled by sender -->
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ShipInput" toStatusId="ShipScheduled" transitionName="Schedule"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ShipInput" toStatusId="ShipPicked" transitionName="Pick"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ShipInput" toStatusId="ShipPacked" transitionName="Pack"/>
@@ -338,7 +338,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusItem description="Picked" sequenceNum="5" statusId="SisPicked" statusTypeId="ShipmentItemSource"/>
             <moqui.basic.StatusItem description="Packed" sequenceNum="9" statusId="SisPacked" statusTypeId="ShipmentItemSource"/>
             <moqui.basic.StatusItem description="Received" sequenceNum="20" statusId="SisReceived" statusTypeId="ShipmentItemSource"/>
-            <moqui.basic.StatusItem description="Cancelled" sequenceNum="99" statusId="SisCancelled" statusTypeId="ShipmentItemSource"/>
+            <moqui.basic.StatusItem description="Cancelled" sequenceNum="99" statusId="SisCancelled" statusTypeId="ShipmentItemSource" statusColor="grey-7"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SisPending" toStatusId="SisPicked" transitionName="Pick"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SisPending" toStatusId="SisPacked" transitionName="Pack"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SisPicked" toStatusId="SisPacked" transitionName="Pack"/>
