@@ -575,6 +575,14 @@ feature("a person's payment between two organizations starts promised, from thei
             transAmount: -12,
             transName: "Withdrawal"
         })
+        call("mantle.account.ReconciliationServices.create#PaymentMethodTrans", {
+            paymentMethodId: f.methodId,
+            fitId: "LIFE_IN1",
+            transType: "PMTT_CREDIT",
+            postedDate: f.timestamp,
+            transAmount: 9,
+            transName: "Sister deposit"
+        })
         const pay = extra =>
             Object.assign(
                 {fromPartyId: f.org, toPartyId: second, amount: "15", amountUomId: "USD", statusId: "PmntPromised"},
@@ -603,10 +611,24 @@ feature("a person's payment between two organizations starts promised, from thei
             paymentInstrumentEnumId: "PiCompanyCheck",
             statusId: "PmntDelivered"
         })
+        // a deposit from the sister organization the treasurer does not work for: the money has moved into their bank
+        const deposit = call("mantle.account.ReconciliationServices.create#TransPayment", {
+            paymentMethodId: f.methodId,
+            fitId: "LIFE_IN1",
+            fromPartyId: second,
+            toPartyId: f.org,
+            amount: "9",
+            amountUomId: "USD",
+            toPaymentMethodId: f.methodId,
+            effectiveDate: f.timestamp,
+            paymentInstrumentEnumId: "PiCompanyCheck",
+            statusId: "PmntDelivered"
+        }).paymentId
         login("john.doe")
-        return {between, promised, notMine, orderPayment, bankLine}
+        return {between, promised, notMine, orderPayment, bankLine, deposit}
     },
-    then({between, promised, notMine, orderPayment, bankLine}) {
+    then({between, promised, notMine, orderPayment, bankLine, deposit}) {
+        deposit != null
         between.includes("STATUS_FLOW")
         promised != null
         notMine.includes("ORGANIZATION_DENIED")

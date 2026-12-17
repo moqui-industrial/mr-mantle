@@ -1088,7 +1088,9 @@ function requirePersonUpdate(payment, p) {
 // Such a payment moves on by the reviewed services, not by an update: a payment draft by change#PaymentState, a bill by a
 // payment run or preview#Settlement and apply#Settlement, a refund by preview#PaymentRefund and refund#ReviewedPayment.
 // A system administrator keeps the legacy status and any organization (ACCOUNTING_ALL_ORGANIZATIONS any organization);
-// the methods are checked for anyone. p: fromPartyId, toPartyId, statusId (none for the methods alone) and the methods.
+// the methods are checked for anyone. p: fromPartyId, toPartyId, statusId (none for the methods alone), the methods, and
+// received: a payment recorded on the payee's side (a deposit's bank line, create#TransPayment), whose payer's staff the
+// user need not be.
 function requirePersonPayment(p) {
     const internal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
     const fromInternal = internal(p.fromPartyId)
@@ -1096,7 +1098,7 @@ function requirePersonPayment(p) {
     const admin = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js").systemAdmin()
     if (!admin && leaves && p.statusId && !["PmntProposed", "PmntPromised"].includes(p.statusId))
         denied("STATUS_FLOW", "A payment from the organization starts proposed or promised, not " + p.statusId)
-    if (!admin && fromInternal && !has("ACCOUNTING_ALL_ORGANIZATIONS")) {
+    if (!admin && fromInternal && !p.received && !has("ACCOUNTING_ALL_ORGANIZATIONS")) {
         const partyId = ec.user.userAccount?.partyId
         const orgIds = partyId
             ? Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo", {partyId}).userOrgIds || [])

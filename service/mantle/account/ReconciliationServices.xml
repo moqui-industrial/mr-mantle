@@ -363,12 +363,15 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <!-- and its methods (PaymentRuns.js requirePersonPayment, no status: the money matches the bank line): the line's
                 bank account is the paying method of a withdrawal; the receiving method the payee's, a supplier's its current
-                bank account; a financial account the payer's -->
+                bank account; a financial account the payer's. A deposit (the line's account the receiving side) is recorded
+                for any payer, a sister organization included: the money has moved, and check#BankAccess checked the bank's
+                organization -->
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()) {
                 const bankOwner = ec.entity.find('mantle.account.method.PaymentMethod').condition('paymentMethodId', paymentMethodId)
                         .disableAuthz().one()?.ownerPartyId
                 ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').requirePersonPayment({fromPartyId,
-                    toPartyId, paymentMethodId: bankOwner === fromPartyId ? paymentMethodId : null, toPaymentMethodId, finAccountId})
+                    toPartyId, paymentMethodId: bankOwner === fromPartyId ? paymentMethodId : null, toPaymentMethodId, finAccountId,
+                    received: bankOwner !== fromPartyId})
             }</script>
             <service-call name="mantle.account.PaymentServices.create#Payment" in-map="context" out-map="context"/>
 
