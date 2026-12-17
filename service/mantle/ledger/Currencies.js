@@ -16,42 +16,23 @@ const APPLICATION_TYPES = ["AttOutgoingPaymentAp", "AttIncomingPaymentAp", "AttP
 function rateOf(value) {
     return toDecimal(value).setScale(12, "HALF_UP")
 }
-// The conversion row of a pair in effect at a time: the latest start at or before it, not ended by then.
-function effective(uomId, toUomId, at) {
-    const cf = ec.entity.conditionFactory
-    return Array.from(
-        find("moqui.basic.UomConversion", {uomId, toUomId})
-            .condition(
-                cf.makeCondition(
-                    [cf.makeCondition("fromDate", "less-equals", at), cf.makeCondition("fromDate", "is-null", null)],
-                    "or"
-                )
-            )
-            .orderBy("-fromDate")
-            .list()
-    ).find(row => row.thruDate == null || ms(row.thruDate) > ms(at))
-}
 // The rate of one fromUomId in toUomId on a calendar day (the last in effect that day, in the user's zone): the pair's own
-// dated rate, else the inverse of the opposite pair's; null when there is none. {rate, rateDate, rateSource}
+// dated rate, else the inverse of the opposite pair's (BasicServices.get#UomConversionFactor, the latest start and then the
+// greater id); null when there is none. {rate, rateDate, rateSource}
 function rateOn(fromUomId, toUomId, day) {
     if (!fromUomId || !toUomId || !day) return null
     if (fromUomId === toUomId) return {rate: toDecimal(1), rateDate: null, rateSource: "Same currency"}
     const at = ec.l10n.parseTimestamp(day + " 23:59:59.999", "yyyy-MM-dd HH:mm:ss.SSS")
-    const direct = effective(fromUomId, toUomId, at)
-    if (direct && direct.conversionFactor != null)
-        return {
-            rate: rateOf(direct.conversionFactor),
-            rateDate: direct.fromDate,
-            rateSource: direct.rateSource || "Manual"
-        }
-    const inverse = effective(toUomId, fromUomId, at)
-    if (inverse && inverse.conversionFactor != null && toDecimal(inverse.conversionFactor).compare(0) > 0)
-        return {
-            rate: rateOf(toDecimal(1).divide(toDecimal(inverse.conversionFactor), 12, "HALF_UP")),
-            rateDate: inverse.fromDate,
-            rateSource: (inverse.rateSource || "Manual") + " (inverse)"
-        }
-    return null
+    const found = call("org.moqui.impl.BasicServices.get#UomConversionFactor", {uomId: fromUomId, toUomId, effectiveDate: at})
+    if (!found.uomConversionId || found.factor == null) return null
+    const source = found.conversion?.rateSource || "Manual"
+    if (!found.reverse) return {rate: rateOf(found.factor), rateDate: found.fromDate, rateSource: source}
+    if (toDecimal(found.factor).compare(0) <= 0) return null
+    return {
+        rate: rateOf(toDecimal(1).divide(toDecimal(found.factor), 12, "HALF_UP")),
+        rateDate: found.fromDate,
+        rateSource: source + " (inverse)"
+    }
 }
 function missingText(fromUomId, toUomId, day) {
     return "No exchange rate from " + fromUomId + " to " + toUomId + " on " + day

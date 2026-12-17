@@ -3755,27 +3755,12 @@ General Order Placement and eCommerce Usage
             <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
                 <field-map field-name="productId" from="orderItem.productId"/></entity-find-one>
             <if condition="!product?.amountUomId || product.amountUomId == orderItem.quantityUomId"><return/></if>
-            <!-- the conversion read here, not through convert#Uom, which fails when there is none -->
-            <entity-find entity-name="moqui.basic.UomConversion" list="forward" cache="true">
-                <date-filter/>
-                <econdition field-name="uomId" from="orderItem.quantityUomId"/>
-                <econdition field-name="toUomId" from="product.amountUomId"/>
-                <order-by field-name="-fromDate"/>
-            </entity-find>
-            <entity-find entity-name="moqui.basic.UomConversion" list="backward" cache="true">
-                <date-filter/>
-                <econdition field-name="uomId" from="product.amountUomId"/>
-                <econdition field-name="toUomId" from="orderItem.quantityUomId"/>
-                <order-by field-name="-fromDate"/>
-            </entity-find>
-            <if condition="forward.length &amp;&amp; forward[0].conversionFactor &amp;&amp; !forward[0].conversionOffset"><then>
-                <set field="stockFactor" from="toDecimal(forward[0].conversionFactor)"/>
-                <set field="converted" from="true"/>
-            </then><else-if condition="backward.length &amp;&amp; backward[0].conversionFactor
-                    &amp;&amp; !backward[0].conversionOffset">
-                <set field="stockFactor" from="toDecimal(1).divide(toDecimal(backward[0].conversionFactor), 12, 'HALF_UP')"/>
-                <set field="converted" from="true"/>
-            </else-if></if>
+            <!-- the conversion in effect, not convert#Uom, which fails when there is none; a linear one only -->
+            <service-call name="org.moqui.impl.BasicServices.get#UomConversionFactor" out-map="found" disable-authz="true"
+                    in-map="{uomId:orderItem.quantityUomId, toUomId:product.amountUomId}"/>
+            <if condition="!found.factor || found.factor.compare(0) &lt;= 0 || (found.offset &amp;&amp; !found.offset.isZero())"><return/></if>
+            <set field="stockFactor" from="found.reverse ? toDecimal(1).divide(toDecimal(found.factor), 12, 'HALF_UP') : toDecimal(found.factor)"/>
+            <set field="converted" from="true"/>
         </actions>
     </service>
 
