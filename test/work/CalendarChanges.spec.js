@@ -524,3 +524,71 @@ feature("a series moved by an instance across a change of clocks keeps its hour 
         key == "2027-01-18 10:00"
     },
 })
+
+// the days and hours of a series as its user sees them, over some weeks from January 2027
+const shownAs = (id, from, thru) => call(`${EV}.get#EventInstances`, { workEffortList: [workEffort(id).getMap()], rangeStart: new Date(Date.parse(from)), rangeEnd: new Date(Date.parse(thru)) })
+        .instanceList.map((item) => item.allDay ? item.startDay : ec.l10n.format(new Date(Number(item.start)), "yyyy-MM-dd HH:mm"))
+// Tara's clock in another zone for a while
+const inZone = (zone, run) => as("Tara", () => {
+    const own = ec.user.timeZone
+    ec.user.setTimeZone(zone)
+    try { return run() } finally { ec.user.setTimeZone(own) }
+})
+
+feature("a series made all day and timed again by a user east or west of its zone stays on the days that user sees", {
+    where: [
+        // Tuesdays 20:00 in New York are Wednesdays 02:00 in Berlin, and 10:00 there is 00:00 in Tokyo and 07:00 in Los Angeles
+        { zone: "Europe/Berlin", hour: "20:00", seen: "2027-01-06 02:00", day: "2027-01-06", days: ["2027-01-06", "2027-01-13", "2027-01-20"], byDay: "WE" },
+        { zone: "America/Los_Angeles", hour: "10:00", seen: "2027-01-05 07:00", day: "2027-01-05", days: ["2027-01-05", "2027-01-12", "2027-01-19"], byDay: "TU" },
+        { zone: "Asia/Tokyo", hour: "10:00", seen: "2027-01-06 00:00", day: "2027-01-06", days: ["2027-01-06", "2027-01-13", "2027-01-20"], byDay: "WE" },
+    ],
+    when({ zone, hour, seen, day }) {
+        const id = as("Tara", () => event("Both sides " + zone, { estimatedStartDate: ec.l10n.parseTimestamp(`2027-01-05 ${hour}`, "yyyy-MM-dd HH:mm", null, "America/New_York"),
+            estimatedCompletionDate: ec.l10n.parseTimestamp(`2027-01-05 ${hour.slice(0, 3)}30`, "yyyy-MM-dd HH:mm", null, "America/New_York"), rrule: "FREQ=WEEKLY;BYDAY=TU", recurrenceTimeZone: "America/New_York" }))
+        return inZone(zone, () => {
+            const change = (fields) => call(`${EV}.update#EventOccurrence`, Object.assign({ workEffortId: id, scope: "all" }, fields))
+            const weeks = () => shownAs(id, "2027-01-04T00:00:00Z", "2027-01-21T12:00:00Z")
+            const before = weeks()
+            change({ instanceStart: seen, start: day, allDay: "Y" })
+            const allDay = { rule: recurrenceOf(id).rrule, days: weeks() }
+            change({ instanceStart: day, start: seen, end: day + " " + seen.slice(11, 14) + "30", allDay: "N" })
+            return { before, allDay, after: weeks(), rule: recurrenceOf(id).rrule }
+        })
+    },
+    then({ before, allDay, after, rule, days, byDay }) {
+        allDay.days == days
+        allDay.rule == "FREQ=WEEKLY;BYDAY=" + byDay
+        after == before
+        rule == "FREQ=WEEKLY;BYDAY=TU"
+    },
+})
+
+feature("a series that moves keeps its cancelled instances cancelled and its last one, by all and by this and following", {
+    when() {
+        return as("Tara", () => {
+            const chicago = (text) => ec.l10n.parseTimestamp(text, "yyyy-MM-dd HH:mm", null, "America/Chicago")
+            const make = (name) => {
+                const id = event(name, { estimatedStartDate: chicago("2027-01-04 10:00"), estimatedCompletionDate: chicago("2027-01-04 11:00"),
+                    rrule: "FREQ=WEEKLY;BYDAY=MO;UNTIL=20270201T160000Z", recurrenceTimeZone: "America/Chicago" })
+                call(`${EV}.cancel#EventOccurrence`, { workEffortId: id, instanceStart: "2027-01-18 10:00", scope: "this" })
+                return id
+            }
+            const shown = (id) => shownAs(id, "2027-01-01T00:00:00Z", "2027-03-01T00:00:00Z")
+            const move = (id, scope, from, start, more) => call(`${EV}.update#EventOccurrence`, Object.assign({ workEffortId: id, instanceStart: from, scope, start }, more)).targetWorkEffortId
+            const all = make("Ends and gaps"), split = make("Ends and gaps, split"), days = make("Ends and gaps, days")
+            const before = shown(all)
+            move(all, "all", "2027-01-04 10:00", "2027-01-05 15:00")
+            const next = move(split, "following", "2027-01-11 10:00", "2027-01-12 15:00")
+            move(days, "all", "2027-01-04 10:00", "2027-01-05", { allDay: "Y" })
+            return { before, all: shown(all), head: shown(split), tail: shown(next), days: shown(days), rule: recurrenceOf(days).rrule }
+        })
+    },
+    then({ before, all, head, tail, days, rule }) {
+        before == ["2027-01-04 10:00", "2027-01-11 10:00", "2027-01-25 10:00", "2027-02-01 10:00"]
+        all == ["2027-01-05 15:00", "2027-01-12 15:00", "2027-01-26 15:00", "2027-02-02 15:00"]
+        head == ["2027-01-04 10:00"]
+        tail == ["2027-01-12 15:00", "2027-01-26 15:00", "2027-02-02 15:00"]
+        days == ["2027-01-05", "2027-01-12", "2027-01-26", "2027-02-02"]
+        rule == "FREQ=WEEKLY;BYDAY=TU;UNTIL=20270202"
+    },
+})

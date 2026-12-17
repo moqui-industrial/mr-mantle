@@ -444,8 +444,8 @@ along with this software (see the LICENSE.md file). If not, see
             - A work effort with a WorkEffortRecurrence is a series: its rule is expanded by the framework's ICalendar tool,
               ec.factory.getTool('ICalendar').expand(rrule, dtstart, timeZone, exdates, rdates, rangeStart, rangeEnd), with
               rrule the RRULE value, dtstart the series' first start (epoch millis; for an all-day series the start of its
-              first day in timeZone), timeZone the recurrence's (else the user's) IANA name, exdates and rdates the lists of
-              the EXDATE and RDATE values as stored (RFC 5545 DATE-TIME or DATE text), and rangeStart and rangeEnd epoch
+              first day in timeZone), timeZone the recurrence's IANA name (the user's for a recurrence without one and for an
+              all-day series, whose days are the same days in every zone), exdates and rdates the lists of the EXDATE and RDATE values as stored (RFC 5545 DATE-TIME or DATE text), and rangeStart and rangeEnd epoch
               millis; it returns the instance starts (epoch millis, ascending, dtstart among them as RFC 5545 counts it)
               from rangeStart to rangeEnd, the rule's COUNT and UNTIL applied, the EXDATEs left out and the RDATEs added.
               Without the tool only the series' first instance is returned (logged once).
@@ -568,7 +568,7 @@ along with this software (see the LICENSE.md file). If not, see
                     const expander = toolOf()
                     if (expander) {
                         try {
-                            starts = Array.from(expander.expand(String(recurrence.rrule), span.startMs, recurrence.timeZone || ec.user.timeZone || null,
+                            starts = Array.from(expander.expand(String(recurrence.rrule), span.startMs, (span.allDay ? null : recurrence.timeZone) || ec.user.timeZone || null,
                                     splitValues(recurrence.exdates), splitValues(recurrence.rdates), rangeStartMs - duration, rangeEndMs) || [])
                                     .map(toMillis).filter((value) => value != null)
                         } catch (err) {
@@ -638,7 +638,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
             <parameter name="workEffortTypeEnumId" default-value="WetEvent"/>
-            <parameter name="workEffortName" required="true"/>
+            <!-- text: each place that shows a title or an answer escapes it, so "a <3" is not refused as HTML -->
+            <parameter name="workEffortName" required="true" allow-html="any"/>
             <parameter name="description"/>
             <parameter name="statusId" default-value="WeInPlanning"/>
             <parameter name="resolutionEnumId" default-value="WerUnresolved"/>
@@ -997,8 +998,9 @@ along with this software (see the LICENSE.md file). If not, see
             - following: the series ends before the instance (UNTIL, its COUNT counted down into the new series) and a new
               series with the same rule, people, calendars, rooms, equipment and reminders starts at the new time, taking
               the instances changed after it (the first instance's following is all);
-            - all (the default): the series moves by the instance's change (BYDAY and BYMONTHDAY follow a change of day),
-              its changed instances keyed again; with no new time the series' own fields change.
+            - all (the default): the series moves by the instance's change (BYDAY and BYMONTHDAY follow a change of day, by the
+              clock of the series' zone, or the user's days for an all-day one; UNTIL, the EXDATEs and the RDATEs move along), its
+              changed instances keyed again; with no new time the series' own fields change.
             A change of time checks the bookings of the event it lands on (check#ResourceBookings): a clash with another
             booking refuses the change unless allowConflicts (for a managed resource, only with its policy's override, the
             permission and overrideReason), an outage or a blackout always refuses it, and a booking of a resource with approvers is
@@ -1006,7 +1008,8 @@ along with this software (see the LICENSE.md file). If not, see
             With notify Y the attendees are told (send#EventInvitations, to the changed ones, of the event changed and, when
             the series was split, of the series that ended to those outside only; one that fails is logged).
             targetWorkEffortId is the work effort the change landed on, seriesWorkEffortId its series (null for a single
-            event).
+            event). toldPartyIdList are the attendees told, and skippedList those who could not be, each with why; the message
+            counts both. eventUrl is the event's as the caller knows it: the notices open the work effort the change landed on.
         </description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
@@ -1029,6 +1032,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="seriesWorkEffortId"/>
             <parameter name="message"/>
             <parameter name="notifiedCount" type="Integer"/>
+            <parameter name="toldPartyIdList" type="List"/>
+            <parameter name="skippedList" type="List"><parameter name="skipped" type="Map"><description>partyId, reason</description></parameter></parameter>
             <parameter name="bookingList" type="List"/>
             <parameter name="conflictList" type="List"/>
         </out-parameters>
@@ -1037,6 +1042,8 @@ along with this software (see the LICENSE.md file). If not, see
             const cf = ec.entity.conditionFactory
             const pattern = 'yyyy-MM-dd HH:mm:ss.SSS'
             notifiedCount = 0
+            toldPartyIdList = []
+            skippedList = []
             bookingList = []
             conflictList = []
             seriesWorkEffortId = null
@@ -1225,27 +1232,47 @@ along with this software (see the LICENSE.md file). If not, see
                     // following or all: the series, by the change of the instance
                     const keyMs = instanceMillis()
                     const fields = fieldsFor(Object.assign(series.getMap(), seriesAllDay ? {allDayStart: userDay(keyMs)} : {estimatedStartDate: new Date(keyMs)}))
+                    // the move by the wall clock, so one across a change of clocks keeps its hour at every instance: the rule's days
+                    // and hours are those of the series' zone, and the days of an all-day series the user's, as they see them
+                    const userZone = ec.user.timeZone || null
+                    const ruleZone = recurrence?.timeZone || userZone
+                    const toAllDay = start ? !!fields.allDayStart : seriesAllDay
+                    const zoneFrom = seriesAllDay ? userZone : ruleZone
+                    const zoneTo = toAllDay ? userZone : ruleZone
+                    const wallMsOf = (millis, zone) => Date.parse(ec.l10n.format(new Date(millis), pattern, null, zone).replace(' ', 'T') + 'Z')
+                    const atWall = (wallMs, zone) => toMillis(ec.l10n.parseTimestamp(new Date(wallMs).toISOString().replace('T', ' ').replace('Z', ''), pattern, null, zone))
                     let dayDelta = 0
-                    // the move by the wall clock of the series' zone, so one across a change of clocks keeps its hour at every instance
-                    const zone = (seriesAllDay ? null : recurrence?.timeZone) || ec.user.timeZone || null
-                    const wallMsOf = (millis) => Date.parse(ec.l10n.format(new Date(millis), pattern, null, zone).replace(' ', 'T') + 'Z')
                     let wallDelta = 0
-                    const moved = (millis) => wallDelta ? toMillis(ec.l10n.parseTimestamp(new Date(wallMsOf(millis) + wallDelta).toISOString()
-                            .replace('T', ' ').replace('Z', ''), pattern, null, zone)) : millis
                     let newDuration = null
                     if (start) {
                         const newStartMs = fields.allDayStart ? millisOf(fields.allDayStart, '00:00') : toMillis(fields.estimatedStartDate)
-                        wallDelta = wallMsOf(newStartMs) - wallMsOf(keyMs)
-                        dayDelta = Math.floor(wallMsOf(newStartMs) / 86400000) - Math.floor(wallMsOf(keyMs) / 86400000)
+                        const wallFrom = wallMsOf(keyMs, zoneFrom), wallTo = wallMsOf(newStartMs, zoneTo)
+                        wallDelta = wallTo - wallFrom
+                        dayDelta = Math.floor(wallTo / 86400000) - Math.floor(wallFrom / 86400000)
                         newDuration = fields.allDayStart ? (fields.allDayEnd ? dayNumber(fields.allDayEnd) - dayNumber(fields.allDayStart) : 0)
                                 : toMillis(fields.estimatedCompletionDate) - toMillis(fields.estimatedStartDate)
                     }
+                    const stays = !start || (!wallDelta && zoneFrom === zoneTo)
+                    const moved = (millis) => stays ? millis : atWall(wallMsOf(millis, zoneFrom) + wallDelta, zoneTo)
+                    // an UNTIL, EXDATE or RDATE value with the move: a day, a time in UTC or one by the series' wall clock
+                    const movedValue = (value) => {
+                        const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(value)
+                        if (!match || (stays && toAllDay === seriesAllDay)) return value
+                        const dayText = match.slice(1, 4).join('-')
+                        if (!match[4] && !seriesAllDay) return addDays(dayText, dayDelta).replace(/-/g, '')
+                        const wallMs = Date.parse(dayText + 'T' + (match[4] ? match.slice(4, 7).join(':') : '00:00:00') + 'Z')
+                        const millis = moved(match[7] ? wallMs : atWall(wallMs, zoneFrom))
+                        return toAllDay ? new Date(wallMsOf(millis, zoneTo)).toISOString().substring(0, 10).replace(/-/g, '')
+                                : new Date(millis).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+                    }
+                    const movedValues = (text) => String(text || '').split(/[,\s]+/).filter((value) => value).map(movedValue).join(',') || null
+                    const movedRule = (rule) => shiftRule(rule, dayDelta).map(([key, value]) => key === 'UNTIL' ? [key, movedValue(value)] : [key, value])
                     const first = scope !== 'following' || keyMs <= seriesStartMs
                     // the series' own fields: the moved first instance
                     const seriesFields = Object.assign({}, fields)
                     if (start) {
                         if (fields.allDayStart) {
-                            const firstDay = addDays(dayTextOf(series.allDayStart) || userDay(seriesStartMs), dayDelta)
+                            const firstDay = userDay(moved(seriesStartMs))
                             Object.assign(seriesFields, {allDayStart: firstDay, allDayEnd: newDuration > 0 ? addDays(firstDay, newDuration) : null})
                         } else {
                             const movedStart = moved(seriesStartMs)
@@ -1256,12 +1283,18 @@ along with this software (see the LICENSE.md file). If not, see
                     const parts = ruleParts(recurrence?.rrule)
                     if (first) {
                         apply(series, seriesFields)
-                        if (dayDelta && recurrence) { recurrence.set('rrule', ruleText(shiftRule(parts, dayDelta))); recurrence.update() }
+                        // the rule with its end, and the instances left out or added, move along
+                        if (start && recurrence) {
+                            recurrence.set('rrule', ruleText(movedRule(parts)))
+                            recurrence.set('exdates', movedValues(recurrence.exdates))
+                            recurrence.set('rdates', movedValues(recurrence.rdates))
+                            recurrence.update()
+                        }
                         // the instances changed on their own stay with their instance: keyed again by the move
-                        if (wallDelta) {
+                        if (!stays) {
                             // Free the destination first when shifting by a whole recurrence interval.
                             const changed = overridesOf(series.workEffortId).sort((a, b) => toMillis(a.recurrenceDate) - toMillis(b.recurrenceDate))
-                            if (wallDelta > 0) changed.reverse()
+                            if (changed.length && moved(toMillis(changed[0].recurrenceDate)) > toMillis(changed[0].recurrenceDate)) changed.reverse()
                             for (const instance of changed)
                                 relink(instance.workEffortId, series.workEffortId, moved(toMillis(instance.recurrenceDate)))
                         }
@@ -1287,10 +1320,10 @@ along with this software (see the LICENSE.md file). If not, see
                             : {estimatedStartDate: new Date(keyMs), estimatedCompletionDate: new Date(keyMs + (toMillis(series.estimatedCompletionDate) != null
                                 ? toMillis(series.estimatedCompletionDate) - seriesStartMs : 3600000))}
                         const nextId = newWorkEffort(series.getMap(), Object.assign({}, instanceBase, fields, {universalId: null}))
-                        const nextParts = shiftRule(parts.filter(([key]) => key !== 'COUNT' && key !== 'UNTIL'), dayDelta)
-                                .concat(countLeft != null ? [['COUNT', String(countLeft)]] : (parts.find(([key]) => key === 'UNTIL') ? [parts.find(([key]) => key === 'UNTIL')] : []))
+                        const nextParts = movedRule(parts.filter(([key]) => key !== 'COUNT' && (key !== 'UNTIL' || countLeft == null)))
+                                .concat(countLeft != null ? [['COUNT', String(countLeft)]] : [])
                         call('create#mantle.work.effort.WorkEffortRecurrence', {workEffortId: nextId, rrule: ruleText(nextParts),
-                            exdates: recurrence.exdates || null, rdates: null, timeZone: recurrence.timeZone || ec.user.timeZone || null})
+                            exdates: movedValues(recurrence.exdates), rdates: null, timeZone: recurrence.timeZone || ec.user.timeZone || null})
                         copyRows(series.workEffortId, nextId, true)
                         // the instances changed after it go with the new series
                         for (const assoc of overridesOf(series.workEffortId)) {
@@ -1320,21 +1353,27 @@ along with this software (see the LICENSE.md file). If not, see
             message = ec.resource.expand('Event changed: ${name}', '', {name: workEffortName || row?.workEffortName || workEffortId})
             if (yes(notify)) {
                 const told = new Set()
+                // an instance's start is by the clock of who moved it, and the one a split begins with is of another series now
+                const noticeUrl = eventUrl ? String(eventUrl).replace(/([?&])instanceStart=[^&#]*&?/, '$1').replace(/[?&](?=#|$)/, '')
+                        .replace('workEffortId=' + encodeURIComponent(workEffortId), 'workEffortId=' + encodeURIComponent(targetWorkEffortId)) : null
                 for (const id of [targetWorkEffortId, splitSeriesId].filter((id) => id)) {
                     ec.message.pushErrors()
                     try {
                         // the series that ended: by email to the attendees outside, whose calendar programs need it; the users
                         // hear of the new series
                         const sent = ec.service.sync().name('mantle.work.EventServices.send#EventInvitations').parameters({workEffortId: id,
-                            eventUrl: eventUrl || null, outsideOnly: id === splitSeriesId}).call()
+                            eventUrl: noticeUrl, outsideOnly: id === splitSeriesId}).call()
                         if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                         for (const partyId of Array.from(sent?.sentPartyIdList ?? [])) told.add(partyId)
+                        if (id === targetWorkEffortId) skippedList = Array.from(sent?.skippedList ?? [])
                     } catch (err) {
                         ec.logger.warn(`Event ${id}: the update was not sent: ${err && err.message ? err.message : err}`)
                     } finally { ec.message.clearErrors(); ec.message.popErrors() }
                 }
+                toldPartyIdList = Array.from(told)
                 notifiedCount = told.size
                 if (notifiedCount) message += ' · ' + ec.resource.expand('${count} attendees told', '', {count: notifiedCount})
+                if (skippedList.length) message += ' · ' + ec.resource.expand('${count} could not be told', '', {count: skippedList.length})
             }
         ]]></script></actions>
     </service>
@@ -1609,12 +1648,13 @@ along with this software (see the LICENSE.md file). If not, see
             comments). The organizer (the event's owner) gets a notification on the topic EventInvitationResponse when the
             organizer is another user; an organizer outside (no user, an email address) gets an iMIP REPLY written by the
             framework's ICalendar tool, which carries the replying attendee only (RFC 5546). A failed notification is
-            logged; the answer stays.
+            logged; the answer stays. notToldReason says why the organizer heard nothing: no email address of the organizer or of
+            the user to send from, or a failed send.
         </description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="response" required="true"><description>accept, tentative or decline</description></parameter>
-            <parameter name="message"/>
+            <parameter name="message" allow-html="any"/>
             <parameter name="eventUrl"><description>The event's screen, for the notification's link</description></parameter>
         </in-parameters>
         <out-parameters>
@@ -1622,11 +1662,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="statusChanged" type="Boolean"/>
             <parameter name="notifiedUserIds" type="List"/>
             <parameter name="replyIcsText"><description>The iMIP REPLY sent to an organizer outside, else null</description></parameter>
+            <parameter name="notToldReason"><description>Why the organizer was not told, else null</description></parameter>
         </out-parameters>
         <actions><script><![CDATA[
             notifiedUserIds = []
             statusChanged = false
             replyIcsText = null
+            notToldReason = null
             const statusOf = {accept: 'WeptAssigned', tentative: 'WeptTentative', decline: 'WeptDeclined'}
             const wordsOf = {accept: 'accepted', tentative: 'tentatively accepted', decline: 'declined'}
             statusId = statusOf[String(response).toLowerCase()]
@@ -1666,6 +1708,8 @@ along with this software (see the LICENSE.md file). If not, see
                     // an organizer outside: the iMIP REPLY
                     const organizerEmail = ec.service.sync().name('mantle.party.ContactServices.get#PrimaryEmailAddress').parameters({partyId: organizerId}).call()?.emailAddress
                     const fromAddress = ec.service.sync().name('mantle.party.ContactServices.get#PrimaryEmailAddress').parameters({partyId: partyId}).call()?.emailAddress
+                    if (!organizerEmail) notToldReason = 'no user and no email address of the organizer'
+                    else if (!fromAddress) notToldReason = 'no email address of yours to send from'
                     if (organizerEmail && fromAddress) {
                         // read as the system (SEC-BOS-88: get#EventIcsMaps gives the user only the addresses they may reach), so the
                         // REPLY keeps its ORGANIZER, the address it is sent to; it names the replier only, not the other attendees
@@ -1682,9 +1726,11 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                 }
             } catch (err) {
+                notToldReason = 'the notice could not be sent'
                 ec.logger.error(`Answer to ${workEffortId} by ${partyId} not sent to the organizer: ${err && err.message ? err.message : err}`)
             }
             if (ec.message.hasError()) {
+                notToldReason = 'the notice could not be sent'
                 ec.logger.error(`Answer to ${workEffortId} by ${partyId} not sent to the organizer: ${ec.message.getErrorsString()}`)
                 ec.message.clearErrors()
             }
