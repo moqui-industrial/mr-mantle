@@ -194,12 +194,13 @@ function currencySales() {
     }
     const indexed = (documentType, id) => Number(String(call("org.moqui.search.SearchServices.search#DataDocuments",
             { indexName: "mantle_sales", documentType, queryString: id, pageSize: 5 }).documentListCount ?? 0))
-    const started = Date.now()
-    while (Date.now() - started < 10000) {
+    // the feed delivers on its next pass; a few passes at most (each well under a second here)
+    for (let pass = 0; pass < 5; pass++) {
         call("org.moqui.EntityServices.process#DataFeedPending", {})
         if (indexed("MantleSalesOrderItem", "orderId:SRP_CUR_O_EUR") && indexed("MantleSalesInvoiceItem", "invoiceId:SRP_CUR_I_EUR")
-                && indexed("MantleSalesInvoice", "invoiceId:SRP_CUR_I_EUR")) break
+                && indexed("MantleSalesInvoice", "invoiceId:SRP_CUR_I_EUR")) return
     }
+    throw new Error("The sales feed did not index the spec's orders and invoices in 5 passes")
 }
 // the sum of a field over a currency's period lines (not its average and total lines)
 const currencySum = (list, currencyUomId, field) => Math.round(Array.from(list || [])
@@ -208,7 +209,7 @@ const currencySum = (list, currencyUomId, field) => Math.round(Array.from(list |
 
 feature("two currencies are a row each in every sales summary, and a written-off invoice counts as a sale", {
     when() {
-        if (!searchAvailable) return {}
+        if (!searchAvailable) skip("Search is not configured: the summaries answer nothing to compare")
         currencySales()
         const R = "mantle.sales.SalesReportServices."
         const window = { interval: "M", intervalCount: 1 }
@@ -217,25 +218,26 @@ feature("two currencies are a row each in every sales summary, and a written-off
             invoices: call(R + "get#SalesInvoiceSummary", Object.assign({ fromPartyIds: [CUR.org] }, window)),
             usd: call(R + "get#SalesInvoiceSummary", Object.assign({ fromPartyIds: [CUR.org], currencyUomIds: ["USD"] }, window)),
             top: call(R + "get#SalesTopProduct", { interval: "M", poffset: 0, vendorPartyIds: [CUR.org] }),
+            noneTop: call(R + "get#SalesTopProduct", { interval: "M", poffset: 0, vendorPartyIds: [CUR.org], currencyUomIds: ["JPY"] }),
             classes: call(R + "get#InvoicesByCustomerClass", { interval: "M", poffset: 0, fromPartyIds: [CUR.org] })
         }
     },
-    then({ orders, invoices, usd, top, classes }) {
-        if (searchAvailable) {
-            // the currency with the most sales first; its this, last and prior periods are the ones named
-            Array.from(orders.currencyUomIds) == ["USD", "EUR"]
-            currencySum(orders.salesOrderSummaryList, "USD", "productSaleTotal") == 20
-            currencySum(orders.salesOrderSummaryList, "EUR", "productSaleTotal") == 14
-            orders.ordersThis.currencyUomId == "USD"
-            Array.from(invoices.currencyUomIds) == ["USD", "EUR"]
-            currencySum(invoices.salesInvoiceSummaryList, "USD", "invoiceTotal") == 20
-            currencySum(invoices.salesInvoiceSummaryList, "EUR", "invoiceTotal") == 14
-            currencySum(invoices.salesInvoiceSummaryList, "EUR", "productSaleTotal") == 14
-            // one currency named: its lines alone, as before
-            Array.from(usd.salesInvoiceSummaryList).every(line => line.currencyUomId == "USD")
-            Array.from(top.topProductList).map(line => line.currencyUomId + ":" + Number(String(line.totalSales))) == ["USD:20", "EUR:14"]
-            Array.from(classes.topCustomerClassList).map(line => line.currencyUomId + ":" + Number(String(line.invoiceTotal))) ==
-                ["USD:20", "USD:20", "EUR:14", "EUR:14"]
-        }
+    then({ orders, invoices, usd, top, noneTop, classes }) {
+        // the currency with the most sales first; its this, last and prior periods are the ones named
+        Array.from(orders.currencyUomIds) == ["USD", "EUR"]
+        currencySum(orders.salesOrderSummaryList, "USD", "productSaleTotal") == 20
+        currencySum(orders.salesOrderSummaryList, "EUR", "productSaleTotal") == 14
+        orders.ordersThis.currencyUomId == "USD"
+        Array.from(invoices.currencyUomIds) == ["USD", "EUR"]
+        currencySum(invoices.salesInvoiceSummaryList, "USD", "invoiceTotal") == 20
+        currencySum(invoices.salesInvoiceSummaryList, "EUR", "invoiceTotal") == 14
+        currencySum(invoices.salesInvoiceSummaryList, "EUR", "productSaleTotal") == 14
+        // one currency named: its lines alone, as before
+        Array.from(usd.salesInvoiceSummaryList).every(line => line.currencyUomId == "USD")
+        Array.from(top.topProductList).map(line => line.currencyUomId + ":" + Number(String(line.totalSales))) == ["USD:20", "EUR:14"]
+        // a currency named with no sales: answered as that currency, with no line
+        Array.from(noneTop.currencyUomIds) == ["JPY"] && Array.from(noneTop.topProductList).length == 0
+        Array.from(classes.topCustomerClassList).map(line => line.currencyUomId + ":" + Number(String(line.invoiceTotal))) ==
+            ["USD:20", "USD:20", "EUR:14", "EUR:14"]
     },
 })

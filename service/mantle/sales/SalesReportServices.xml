@@ -557,7 +557,10 @@ along with this software (see the LICENSE.md file). If not, see
             // the currency with the most sales first, each currency's products in their order
             const currencyBuckets = Array.from(aggregationsMap.Currency.buckets).sort((a, b) => (num(b.totalSales) - num(a.totalSales)) ||
                     String(a.key).localeCompare(String(b.key)))
+            // with none found, the one currency named (or none), as the other summaries answer
+            const namedCurrency = currencyUomIds?.length === 1 ? currencyUomIds[0] : null
             currencyUomIds = currencyBuckets.map((bucket) => bucket.key === '_NA_' ? null : bucket.key).filter((id) => id != null)
+            if (!currencyBuckets.length && namedCurrency) currencyUomIds = [namedCurrency]
             topProductList = currencyBuckets.flatMap((currencyBucket) => currencyBucket.TopTerms.buckets.map((bucket) => {
                 const productIssuedTotal = num(bucket.productIssuedTotal)
                 const productCostTotal = num(bucket.productCostTotal)
