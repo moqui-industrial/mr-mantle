@@ -193,7 +193,8 @@ feature("a buyer's user neither settles the seller's invoice as the seller nor i
             settled: applied(orderPayment), states: books().forInvoice(invoiceId).map(row => row.direction + ":" + row.statusId).sort().join()}
     },
     then({delivered, named, promised, after, promises, entire, taken, settled, states}) {
-        delivered.includes("APPROVAL_REQUIRED") && named.includes("APPROVAL_REQUIRED")
+        // a person's create#Payment starts proposed or promised (STATUS_FLOW) before the bill's approval is asked
+        delivered.includes("APPROVAL_REQUIRED") && named.includes("STATUS_FLOW")
         promised == "" && promises.length == 1 && promises[0].statusId == "PmntPromised"
         after == "InvoiceInProcess"
         entire != "" && taken == 0

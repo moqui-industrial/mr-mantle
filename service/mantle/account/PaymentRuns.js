@@ -1076,4 +1076,24 @@ function requirePersonUpdate(payment, p) {
         p
     )
 }
-;({execute: run, version, supplierBank, requireMethods, requirePersonUpdate})
+// create#Payment's check for a person's call (Marble's createPayment after PAYMENT_EDIT, REST): a payment starts proposed or
+// promised, as PaymentLifecycle makes one, and change#PaymentState moves it on (STATUS_FLOW), so none is made delivered or
+// confirmed past its review; its methods are checked as an update's against its parties (requireMethods: an outgoing
+// payment's receiving method is the payee's current bank account). A system administrator keeps the legacy create at any
+// status; the methods are checked for anyone.
+function requirePersonCreate(p) {
+    const admin = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js").systemAdmin()
+    if (!admin && p.statusId && !["PmntProposed", "PmntPromised"].includes(p.statusId))
+        denied("STATUS_FLOW", "A payment starts proposed or promised; change#PaymentState moves it to " + p.statusId)
+    const internal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+    requireMethods(
+        {
+            payment: null,
+            payers: new Set([p.fromPartyId].filter(Boolean)),
+            payee: p.toPartyId,
+            outgoing: internal(p.fromPartyId) && !internal(p.toPartyId)
+        },
+        p
+    )
+}
+;({execute: run, version, supplierBank, requireMethods, requirePersonUpdate, requirePersonCreate})

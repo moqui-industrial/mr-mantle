@@ -433,3 +433,59 @@ feature("payment method choices search ignoring case before paging, keep selecte
         editOnly.includes("PERMISSION_DENIED") || editOnly.includes("view authority")
     }
 })
+// create#Payment on a person's call (Marble's createPayment after PAYMENT_EDIT, REST): a payment starts proposed or
+// promised, as PaymentLifecycle makes one, and an outgoing payment's receiving method is the payee's current bank account
+// (PaymentRuns.js requirePersonCreate); a system administrator keeps the legacy create at any status
+feature("a person's create#Payment starts proposed or promised and pays only the payee's own current bank", {
+    when() {
+        const h = helper(),
+            other = f.org.slice(0, 20) + "_OTHER_PAYEE"
+        call("create#mantle.party.Party", {partyId: other, partyTypeEnumId: "PtyOrganization"})
+        call("create#mantle.account.method.PaymentMethod", {
+            paymentMethodId: other + "_BANK",
+            ownerPartyId: other,
+            paymentMethodTypeEnumId: "PmtBankAccount",
+            currencyUomId: "USD",
+            fromDate: 0,
+            description: "Another party's account"
+        })
+        call("create#mantle.account.method.BankAccount", {
+            paymentMethodId: other + "_BANK",
+            bankName: "Other fixture bank",
+            typeEnumId: "BatChecking",
+            accountNumber: "555444333",
+            routingNumber: "111000025"
+        })
+        const outgoing = extra =>
+            Object.assign(
+                {
+                    fromPartyId: f.org,
+                    toPartyId: f.customer,
+                    amount: "20",
+                    amountUomId: "USD",
+                    paymentMethodId: f.methodId,
+                    toPaymentMethodId: f.customerMethodId,
+                    statusId: "PmntPromised"
+                },
+                extra
+            )
+        login(f.users.paymentEditOnly)
+        const foreignBank = h.rejected("create#Payment", outgoing({toPaymentMethodId: other + "_BANK"})),
+            delivered = h.rejected("create#Payment", outgoing({statusId: "PmntDelivered", effectiveDate: f.timestamp})),
+            promised = h.native("create#Payment", outgoing()).paymentId
+        login("john.doe")
+        const legacy = h.native("create#Payment", outgoing({statusId: "PmntProposed"})).paymentId
+        return {
+            foreignBank,
+            delivered,
+            promised: ec.entity.find("mantle.account.payment.Payment").condition({paymentId: promised}).disableAuthz().one(),
+            legacy
+        }
+    },
+    then({foreignBank, delivered, promised, legacy}) {
+        delivered.includes("STATUS_FLOW")
+        foreignBank.includes("PAYMENT_METHOD_UNAVAILABLE")
+        promised.statusId == "PmntPromised" && promised.toPaymentMethodId == f.customerMethodId
+        legacy != null
+    }
+})
