@@ -293,7 +293,7 @@
         verify); on verification and on each disposition, to its inspector. No link template: the inspection's screen
         belongs to the app. -->
     <moqui.security.user.NotificationTopic topic="QualityInspectionDecision" description="Inspection decision"
-            typeString="info" showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y"
+            typeString="info" showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="Inspection ${qualityInspectionId}: ${decision}"/>
 
     <!-- Reorder-rule rows as a row kind of Products' catalog import (impl-purchasing P14a, design-purchasing §15, PRD-IMPORT):
