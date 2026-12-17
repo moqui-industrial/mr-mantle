@@ -301,9 +301,10 @@ kit => {
         const batch = 200
         for (let offset = 0; ; offset += batch) {
             const candidates = Array.from(base().condition("repositoryPath", "like", prefix + "%")
-                .selectField("mergeRequestId,repositoryId,repositoryPath,statusId,authorUserId,hiddenDate,createdDate,mergeRequestNum")
+                .selectField("mergeRequestId,repositoryId,repositoryPath,statusId,authorUserId,hiddenDate,createdDate,mergeRequestNum,headCommitId" +
+                    (p.state === "requested" ? ",reviewStatusId,reviewedCommitId" : ""))
                 .orderBy("-createdDate,-mergeRequestNum,-mergeRequestId").offset(offset).limit(batch).list())
-            const rights = new Map()
+            const rights = new Map(), checks = new Map()
             for (const mr of candidates) {
                 // A literal underscore in a group name is a wildcard in LIKE.
                 if (!mr.repositoryPath.startsWith(prefix)) continue
@@ -327,6 +328,18 @@ kit => {
                 else if (mr.statusId === "GmrMerged") counts.merged++
                 else if (mr.statusId === "GmrClosed") counts.closed++
                 if (wanted && !wanted.includes(mr.statusId)) continue
+                if (p.state === "requested" && mr.reviewStatusId !== "GmrrRequested" &&
+                    !(mr.reviewStatusId === "GmrrApproved" && mr.reviewedCommitId && mr.reviewedCommitId !== mr.headCommitId)) continue
+                if (p.state === "pending") {
+                    if (!checks.has(id)) {
+                        const heads = candidates.filter(row => row.repositoryId === id && row.statusId === "GmrOpen" && row.headCommitId)
+                            .map(row => row.headCommitId)
+                        checks.set(id, heads.length ? soft("get#GitCommitStatuses", {
+                            repositoryId: id, commitIdList: [...new Set(heads)], includeHidden: true
+                        }).stateByCommit || {} : {})
+                    }
+                    if (checks.get(id)[mr.headCommitId] !== "pending") continue
+                }
                 if (visible++ < pg.offset || found.length > pg.limit) continue
                 const full = one(GMR, {mergeRequestId: mr.mergeRequestId})
                 if (full && full.repositoryId === id) {
@@ -343,7 +356,11 @@ kit => {
         const repository = p.groupId ? null : reviewed(p)
         const state = p.state || "open"
         const statuses = {open: OPEN, draft: ["GmrDraft"], merged: ["GmrMerged"], closed: ["GmrClosed"], all: null}
-        if (!Object.hasOwn(statuses, state)) invalid("state must be open, draft, merged, closed or all")
+        if (p.groupId) {
+            statuses.pending = ["GmrOpen"]
+            if (p.reviewerHandle) statuses.requested = ["GmrOpen"]
+        }
+        if (!Object.hasOwn(statuses, state)) invalid("Choose a valid review state and select a reviewer for requested reviews.")
         const pg = page(
             p,
             "smithyMergeRequests:" +

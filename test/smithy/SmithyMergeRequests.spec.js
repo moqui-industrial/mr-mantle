@@ -176,6 +176,25 @@ feature("reviewer filters use the same assignments for repository and group page
     }
 })
 
+feature("a group checks the current head and leaves an approved assignment out of requested reviews", {
+    when() {
+        const get = extra => lib.op("SMQ_STRANGER", SITE, "findMergeRequests", {groupId: ids.groupId, ...extra})
+        const change = state => lib.run("org.moqui.git.GitServices.create#GitCommitStatus", {
+            repositoryId: ids.repositoryId, commitId: hosted(1).headCommitId, context: "build/check", state
+        })
+        change("pending")
+        const pending = get({state: "pending"})
+        change("success")
+        return {pending, ready: get({state: "pending"}), approved: get({state: "requested", reviewerHandle: "smqmaint"})}
+    },
+    then({pending, ready, approved}) {
+        pending.mergeRequestList.length == 1
+        pending.mergeRequestList[0].checkState == "pending"
+        ready.mergeRequestList.length == 0
+        approved.mergeRequestList.length == 0
+    }
+})
+
 feature("a line comment is a post with its anchor, read beside the comments Projects wrote before", {
     when() {
         const line = op("SMQ_STRANGER", "createReviewComment", {

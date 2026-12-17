@@ -69,5 +69,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="R" name="siteId"/>
         <alias entity-alias="R" name="repositoryPath"/>
         <alias entity-alias="A" name="reviewerUserId" field="userId"/>
+        <alias entity-alias="A" name="reviewStatusId" field="statusId"/>
+        <alias entity-alias="A" name="reviewedCommitId"/>
     </view-entity>
 </entities>
