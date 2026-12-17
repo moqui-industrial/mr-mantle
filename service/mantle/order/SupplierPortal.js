@@ -244,7 +244,8 @@ function tellBuyers(checked, kind, kindText, detailText) {
                 orderId: checked.recordId,
                 responseKind: kind,
                 kindText,
-                supplierName: partyName(checked.partyId),
+                // told to the organization's buyers: a personal contact by its ID, whoever sends it
+                supplierName: lib.partyName(checked.partyId, {stored: true}),
                 organizationPartyId: checked.organizationPartyId,
                 detailText: detailText ? " (" + detailText + ")" : ""
             })

@@ -1,8 +1,11 @@
 // A party's name where a record names it (EntityLib partyName, R:B1-1): another user's personal contact (privateOwnerUserId)
-// is not named, its owner still sees the name, and a document to that party (an invitation to the person) names it whoever
-// reads it. Two representative readers: the refusal of store#OrganizationMembership (Identity.js) and the summary an
-// invitation's token holder reads (Invitations.js). Standalone: a spec-local organization, operators and personal contact,
-// with authorization on as a screen calls the services. Run: ./moq test mr-mantle --spec PrivateContactNames
+// is not named, its owner still sees the name, a document to that party (an invitation to the person) names it whoever
+// reads it, and text kept for others (partyName's stored form) names no personal contact whoever writes it. Another identity
+// operator may not invite, resend an invitation to, make an account for or add a membership of the personal contact
+// (EntityLib partyVisible): the invitation would name the contact to an address of the operator's choosing. Readers:
+// find#Invitations' rows and get#InvitationSummary (Invitations.js), store#OrganizationMembership's refusal (Identity.js).
+// Standalone: a spec-local organization, operators and personal contact, with authorization on as a screen calls the
+// services. Run: ./moq test mr-mantle --spec PrivateContactNames
 const S = "mantle.party.IdentityServices."
 const run = String(Date.now()).slice(-7)
 const since = Date.now() - 86400000
@@ -11,6 +14,24 @@ const users = {}
 const NAME = "Priya Pcnprivate"
 let orgId
 let contactId
+// the owner's invitation of the contact at an address, its ID and token
+function ownerInvites(key) {
+    return as(users.ownerName, () => {
+        const sent = result(S + "invite#User", {
+            partyId: contactId,
+            emailAddress: "pcn." + key + "." + run + "@example.com",
+            organizationPartyId: orgId,
+            bundleGroupIdList: [ids.bundle]
+        })
+        const shown = sent.invitationId ? result(S + "reveal#InvitationLink", {invitationId: sent.invitationId}) : {}
+        return {invitationId: sent.invitationId, token: String(shown.acceptUrl || "").split("/i/")[1] || ""}
+    })
+}
+// the organization's invitation row of an invitation, as a user
+const listed = (username, invitationId) =>
+    as(username, () => result(S + "find#Invitations", {organizationPartyId: orgId}).invitationList || []).find(
+        row => row.invitationId == invitationId
+    ) || {}
 
 const rows = (entityName, conditions) => Array.from(ec.entity.find(entityName).condition(conditions).disableAuthz().list())
 function result(name, params) {
@@ -95,37 +116,68 @@ spec({
     }
 })
 
-feature("a record naming another user's personal contact shows its ID, not its name; its owner sees the name", {
+feature("an invitation to the personal contact names the person to whoever holds its link; the list names it to its owner only", {
     when() {
-        const membership = {partyId: contactId, organizationPartyId: orgId}
+        const {invitationId, token} = ownerInvites("contact")
         return {
-            other: as(users.otherName, () => result(S + "store#OrganizationMembership", membership)),
-            owner: as(users.ownerName, () => result(S + "store#OrganizationMembership", membership))
+            token,
+            summary: as(null, () => result(S + "get#InvitationSummary", {token})),
+            other: listed(users.otherName, invitationId),
+            owner: listed(users.ownerName, invitationId)
         }
     },
-    then({other, owner}) {
-        other.reasonCode == "MEMBERSHIP_EXISTS" && owner.reasonCode == "MEMBERSHIP_EXISTS"
-        !other.reason.includes(NAME) && other.reason.includes(contactId)
-        owner.reason.includes(NAME)
+    then({token, summary, other, owner}) {
+        token.length > 0
+        summary.step == "invitation" && summary.personName == NAME && summary.organizationName == "Private Names Co"
+        other.personName == contactId
+        owner.personName == NAME
     }
 })
 
-feature("an invitation to the personal contact names the person to whoever holds its link", {
+feature("another operator may not invite, resend to, make an account for or add a membership of the personal contact", {
     when() {
-        const token = as(users.ownerName, () => {
-            const sent = result(S + "invite#User", {
+        const {invitationId} = ownerInvites("resend")
+        const revision = listed(users.ownerName, invitationId).revision
+        const membership = {partyId: contactId, organizationPartyId: orgId}
+        return as(users.otherName, () => ({
+            invite: result(S + "invite#User", {
                 partyId: contactId,
-                emailAddress: "pcn.contact." + run + "@example.com",
+                emailAddress: "pcn.elsewhere." + run + "@example.com",
                 organizationPartyId: orgId,
                 bundleGroupIdList: [ids.bundle]
-            })
-            const shown = sent.invitationId ? result(S + "reveal#InvitationLink", {invitationId: sent.invitationId}) : {}
-            return String(shown.acceptUrl || "").split("/i/")[1] || ""
-        })
-        return {token, summary: as(null, () => result(S + "get#InvitationSummary", {token}))}
+            }),
+            resend: result(S + "resend#Invitation", {invitationId, expectedRevision: revision}),
+            account: result(S + "create#StaffAccount", {
+                partyId: contactId,
+                emailAddress: "pcn.account." + run + "@example.com",
+                organizationPartyId: orgId,
+                bundleGroupIdList: [ids.bundle]
+            }),
+            membership: result(S + "store#OrganizationMembership", membership),
+            owner: as(users.ownerName, () => result(S + "store#OrganizationMembership", membership))
+        }))
     },
-    then({token, summary}) {
-        token.length > 0
-        summary.step == "invitation" && summary.personName == NAME && summary.organizationName == "Private Names Co"
+    then({invite, resend, account, membership, owner}) {
+        invite.error.includes("RECORD_UNAVAILABLE") && !invite.invitationId
+        resend.error.includes("RECORD_UNAVAILABLE") && !resend.applied
+        account.error.includes("RECORD_UNAVAILABLE") && !account.applied
+        membership.error.includes("RECORD_UNAVAILABLE") && !membership.applied
+        !(invite.error + resend.error + account.error + membership.error).includes(NAME)
+        rows("mantle.party.UserInvitation", {emailAddress: "pcn.elsewhere." + run + "@example.com"}).length == 0
+        owner.reasonCode == "MEMBERSHIP_EXISTS" && owner.reason.includes(NAME)
+    }
+})
+
+feature("text kept for others names no personal contact, whoever writes it", {
+    when() {
+        const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+        return as(users.ownerName, () => ({
+            shown: lib.partyName(contactId),
+            stored: lib.partyName(contactId, {stored: true}),
+            organization: lib.partyName(orgId, {stored: true})
+        }))
+    },
+    then({shown, stored, organization}) {
+        shown == NAME && stored == contactId && organization == "Private Names Co"
     }
 })

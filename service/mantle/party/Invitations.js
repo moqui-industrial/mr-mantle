@@ -462,6 +462,8 @@ function invitationProposal(p) {
     if (ids.length > maxBundles) denied("BUNDLES_TOO_MANY", "An invitation proposes at most " + maxBundles + " access bundles")
     let partyId = text(p.partyId) || null
     if (partyId) {
+        // another user's personal contact is not the caller's to invite: the invitation would name it to any address
+        if (!lib.partyVisible(partyId)) denied("RECORD_UNAVAILABLE", "Party " + partyId + " is not available")
         if (!one("mantle.party.Person", {partyId})) throw new Error("Party " + partyId + " is not a person")
         const account = one(ACCOUNT, {partyId})
         if (account && !sameAddress(account.emailAddress, emailAddress))
@@ -700,7 +702,8 @@ function resendInvitation(p) {
     const state = stateOf(row)
     if (state !== "pending" && state !== "expired")
         return refused("INVITATION_CLOSED", "The invitation is " + stateNames[state].toLowerCase() + ": it cannot be resent")
-    // the grant proposal and the identity it reaches are checked again as the one who resends it
+    // the grant proposal and the identity it reaches are checked again as the one who resends it, the person among them
+    if (row.partyId && !lib.partyVisible(row.partyId)) denied("RECORD_UNAVAILABLE", "The invitation is not available")
     const outside = identityRefusal(
         invitedParty(row.partyId, row.emailAddress),
         identityLib.scope().organizationIds,

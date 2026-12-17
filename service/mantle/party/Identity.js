@@ -537,6 +537,8 @@ function storeOrganizationMembership(p) {
     }
     const partyId = text(p.partyId)
     const organizationPartyId = text(p.organizationPartyId)
+    // another user's personal contact is not the caller's to relate
+    if (partyId && !lib.partyVisible(partyId)) denied("RECORD_UNAVAILABLE", "Party " + partyId + " is not available")
     if (!partyId || !one("mantle.party.Person", {partyId})) throw new Error("A membership is of a person")
     if (!organizationPartyId || !isInternal(organizationPartyId) || !userScope.organizationIds.includes(organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Organization " + organizationPartyId + " is not available")
@@ -614,6 +616,8 @@ function createStaffAccount(p) {
     const username = text(p.username) || emailAddress
     let partyId = text(p.partyId)
     if (partyId) {
+        // another user's personal contact is not the caller's to give an account
+        if (!lib.partyVisible(partyId)) denied("RECORD_UNAVAILABLE", "Party " + partyId + " is not available")
         if (!one("mantle.party.Person", {partyId})) throw new Error("Party " + partyId + " is not a person")
         if (one(ACCOUNT, {partyId})) return refused("ACCOUNT_EXISTS", partyName(partyId) + " already has an account")
         const owners = partyOrganizations(partyId)

@@ -231,6 +231,11 @@ function display(row) {
 // Whether a party (a PartyDetail row) is another user's personal contact, whose name the user may not see
 // (MANTLE_PRIVATE_CONTACT's rule, for reads with authorization off).
 const privateToOther = row => !!row.privateOwnerUserId && row.privateOwnerUserId !== ec.user.userId && !access.systemAdmin()
+// Whether the user may name a party and act on it: a party that is not another user's personal contact; a missing one is not.
+function partyVisible(partyId) {
+    const row = partyId ? one("mantle.party.Party", {partyId}) : null
+    return !!row && !privateToOther(row)
+}
 // Names of the parties the user may see, by party ID, read in one query; a party another user keeps private is left out.
 function partyNames(ids) {
     const unique = [...new Set(ids.filter(Boolean))]
@@ -246,10 +251,13 @@ function partyNames(ids) {
 // One party's name where a record names it: the organization's name, else the person's first and last (with options.middle,
 // the middle too), else its ID; "" for none. Another user's personal contact shows its ID. options.own names it anyway, only
 // for a document or page to that party (an EDI document, a supplier's own portal page, an invitation to the person).
+// options.stored, for text kept or sent for others to read (a notification, a history reason): every personal contact shows
+// its ID, whoever writes it.
 function partyName(partyId, options = {}) {
     if (!partyId) return ""
     const row = one("mantle.party.PartyDetail", {partyId})
-    if (!row || (!options.own && privateToOther(row))) return partyId
+    const hidden = options.stored ? !!row?.privateOwnerUserId : !options.own && row && privateToOther(row)
+    if (!row || hidden) return partyId
     const names = [row.firstName, options.middle ? row.middleName : null, row.lastName]
     return row.organizationName || names.filter(Boolean).join(" ") || partyId
 }
@@ -471,6 +479,7 @@ function previous(op) {
     display,
     partyNames,
     partyName,
+    partyVisible,
     page,
     pageList,
     operationEntity,

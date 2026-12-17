@@ -1116,7 +1116,8 @@ function correctRegistration(p) {
         credentialRevision: row.credentialDigest ? Number(row.credentialRevision || 0) + 1 : row.credentialRevision
     })
     record(row, substituted ? "EraSubstituted" : "EraCorrected", {
-        reason: reason + (substituted ? " (was " + partyName(row.attendeePartyId) + ")" : ""),
+        // a history kept for others to read: a personal contact by its ID, whoever writes it
+        reason: reason + (substituted ? " (was " + lib.partyName(row.attendeePartyId, {stored: true}) + ")" : ""),
         credentialRevision: row.credentialDigest ? Number(row.credentialRevision || 0) + 1 : row.credentialRevision
     })
     // the new revision's code in a ticket of its own (a key apart from the first ticket's, which the ledger keeps once)

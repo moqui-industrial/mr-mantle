@@ -1144,7 +1144,8 @@ function notifyOperators(operationId, kind) {
                 operationId,
                 kind,
                 actionText: kind === "provision" ? "An account to set up" : "Access to end",
-                personName: partyName(operation.partyId),
+                // kept for the operators to read: a personal contact by its ID, whoever writes it
+                personName: lib.partyName(operation.partyId, {stored: true}),
                 organizationName: partyName(operation.organizationPartyId),
                 dateText: operation.effectiveDate ? timeText(ms(operation.effectiveDate)) : ""
             })
