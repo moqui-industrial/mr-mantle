@@ -6,16 +6,26 @@ changed here. Each is a candidate to take back upstream. Add one entry per fix, 
 
 ## Order and invoice lines rounded to two decimals in every currency (Dec 17, 2026)
 
-- **Behavior:** `get#OrderItemTotal`, `get#InvoiceTotal`, the invoice's GL item entries and the order's sales tax basis
-  rounded each line to a literal two decimals (the "CurrencyRoundingMarker" notes). A KWD line lost its third decimal,
-  so a KWD order's lines, its part total and its invoice disagreed with the amounts in the currency.
-- **Fixed here:** each rounds by the currency (`ec.l10n.roundCurrency` with the order's or the invoice's currency: two
-  decimals for USD and EUR, three for KWD, none for JPY), so the order, its invoice and its GL entries add the same
-  lines. A new `get#OrderTotals` gives an order's totals by kind over `get#OrderItemTotal`; the shop's checkout asks
-  that total, which a price of three decimals had left a cent from the order's own.
-- **Verification:** Mantle `OrderLifecycle` (a three-decimal price in USD, a KWD order, with their invoices) and
-  `ShopCheckout` (the checkout's due amount and payment equal to the order's total).
-- **Upstream candidate:** round by `ec.l10n.roundCurrency` at the marked sites; no schema change.
+- **Behavior:** an order's and an invoice's line amounts rounded to a literal two decimals in every currency (the
+  "CurrencyRoundingMarker" notes and the other `setScale(2)` sites): `get#OrderItemTotal`, `get#InvoiceTotal`, the
+  invoice's GL item entries, the sales tax basis, the order lines and adjustments an invoice of a shipment bills
+  (`create#SalesShipmentInvoices`), the amount an order line has billed (`get#OrderItemDisplayInfo`), the returnable and
+  returned totals and amounts of a return (`ReturnServices`), a cancelled or rejected line's adjustments and the percent
+  promotions. A KWD line lost its third decimal, so a KWD order's lines, its invoice and its payment disagreed: an order of
+  2 × 5.000 with a discount of 1.235 billed its discount as 1.24 and left 0.005 unapplied. The invoice print added
+  unrounded lines and rounded the sum, so it could differ from the invoice total by a cent.
+- **Fixed here:** each rounds by the currency (`ec.l10n.roundCurrency`: two decimals for USD and EUR, three for KWD, none
+  for JPY), and the print adds the rounded lines as the total does. An invoice posted at two digits before keeps them,
+  so its total stays its posted receivable (`account/InvoiceRounding.js`; docs/Upgrading.md). A new `get#OrderTotals`
+  gives an order's totals by kind over `get#OrderItemTotal`; the shop's checkout asks that total, which a price of three
+  decimals had left a cent from the order's own.
+- **Not changed:** shipping rate markups (`CarrierServices`, `ShipmentInfoServices`), time entry and project billing
+  amounts (`InvoiceServices` time entries, `ProjectServices`) and asset depreciation still round to two.
+- **Verification:** Mantle `OrderLifecycle` (a three-decimal price in USD with its print, a KWD order and invoice, a KWD
+  order with a discount shipped, invoiced and paid, an invoice posted at two digits) and `ShopCheckout` (the checkout's
+  due amount and payment equal to the order's total).
+- **Upstream candidate:** round by `ec.l10n.roundCurrency` at these sites, with the same care for invoices already
+  posted; no schema change.
 
 ## Grouped invoices did not link manual-rate time sources (Nov 9, 2026)
 

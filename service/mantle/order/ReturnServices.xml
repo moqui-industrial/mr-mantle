@@ -291,13 +291,13 @@ along with this software (see the LICENSE.md file). If not, see
                 <iterate list="riqList" entry="riq">
                     <set field="retQuantity" from="toDecimal(riq.returnQuantity ?? 1)"/>
                     <set field="returnedQuantity" from="returnedQuantity.add(retQuantity)"/>
-                    <set field="returnedTotal" from="returnedTotal.add(retQuantity.multiply(riq.responseAmount ?? 0).setScale(2, 'HALF_UP'))"/>
+                    <set field="returnedTotal" from="returnedTotal.add(ec.l10n.roundCurrency(retQuantity.multiply(riq.responseAmount ?? 0), returnHeader?.currencyUomId || null))"/>
                 </iterate>
 
                 <set field="invoiceQuantity" from="toDecimal(item.invoiceQuantity ?? 1)"/>
                 <set field="returnableQuantity" from="invoiceQuantity.subtract(returnedQuantity)"/>
 
-                <set field="invoiceTotal" from="invoiceQuantity.multiply(item.invoiceAmount ?? 0).setScale(2, 'HALF_UP')"/>
+                <set field="invoiceTotal" from="ec.l10n.roundCurrency(invoiceQuantity.multiply(item.invoiceAmount ?? 0), returnHeader?.currencyUomId || null)"/>
                 <set field="returnableTotal" from="invoiceTotal.subtract(returnedTotal)"/>
 
                 <if condition="returnableQuantity.compare(0) &gt; 0 || (!isProductItemType &amp;&amp; returnableTotal.compare(0) &gt; 0)">
@@ -337,9 +337,13 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <if condition="orderItem == null"><entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/></if>
             <if condition="orderItem == null"><return error="true" message="Could not find Order Item ${orderId}:${orderItemSeqId}"/></if>
+            <!-- the order's currency, which each line's total rounds to (mr-moqui plans/Big-Reviews1.md 3.6) -->
+            <entity-find-one entity-name="mantle.order.OrderHeader" value-field="returnOrderHeader" disable-authz="true">
+                <select-field field-name="currencyUomId"/></entity-find-one>
+            <set field="returnCurrencyUomId" from="returnOrderHeader?.currencyUomId || null"/>
 
             <set field="orderQuantity" from="toDecimal(orderItem.quantity ?? 1)"/>
-            <set field="orderTotal" from="orderQuantity.multiply(orderItem.unitAmount ?? 0).setScale(2, 'HALF_UP')"/>
+            <set field="orderTotal" from="ec.l10n.roundCurrency(orderQuantity.multiply(orderItem.unitAmount ?? 0), returnCurrencyUomId)"/>
 
             <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
                 <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>
@@ -364,7 +368,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <field-map field-name="invoiceId" from="oib.invoiceId"/>
                     <field-map field-name="invoiceItemSeqId" from="oib.invoiceItemSeqId"/>
                 </entity-find-one>
-                <set field="invoiceTotal" from="invoiceTotal.add(invQuantity.multiply(invoiceItem?.amount ?? 0).setScale(2, 'HALF_UP'))"/>
+                <set field="invoiceTotal" from="invoiceTotal.add(ec.l10n.roundCurrency(invQuantity.multiply(invoiceItem?.amount ?? 0), returnCurrencyUomId))"/>
             </iterate>
 
             <set field="returnedQuantity" from="toDecimal(0)"/>
@@ -385,7 +389,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- a zero returnPrice falls through to the order item unitAmount, as the Groovy || did -->
                 <set field="retPrice" from="returnItem.returnPrice != null &amp;&amp; !toDecimal(returnItem.returnPrice).isZero() ? returnItem.returnPrice : (orderItem.unitAmount ?? 0)"/>
                 <set field="returnedTotal" from="returnedTotal.add(returnItem.responseAmount != null ? returnItem.responseAmount :
-                        retQuantity.multiply(retPrice).setScale(2, 'HALF_UP'))"/>
+                        ec.l10n.roundCurrency(retQuantity.multiply(retPrice), returnCurrencyUomId))"/>
             </iterate>
 
             <set field="returnableQuantity" from="invoiceQuantity.subtract(returnedQuantity)"/>
@@ -446,7 +450,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.order.ReturnServices.calculate#OrderItemReturnable" in-map="context" out-map="context"/>
             <set field="returnPrice" from="returnPrice != null &amp;&amp; !toDecimal(returnPrice).isZero() ? toDecimal(returnPrice) : toDecimal(orderItem.unitAmount ?? 0)"/>
             <set field="returnTotal" from="responseAmount != null ? toDecimal(responseAmount) :
-                    toDecimal(returnQuantity ?? 1).multiply(returnPrice).setScale(2, 'HALF_UP')"/>
+                    ec.l10n.roundCurrency(toDecimal(returnQuantity ?? 1).multiply(returnPrice), returnHeader?.currencyUomId || null)"/>
 
             <if condition="isProductItemType"><then>
                 <!-- make sure returnQuantity + returnedQuantity is not greater than invoiceQuantity -->
@@ -511,7 +515,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="childRetAmount" from="childOut.returnableTotal"/>
                     </then><else>
                         <set field="parentRatio" from="toDecimal(returnQuantity).divide(invoiceQuantity).setScale(6, 'HALF_UP')"/>
-                        <set field="childRetAmount" from="toDecimal(childOut.invoiceTotal).multiply(parentRatio).setScale(2, 'HALF_UP')"/>
+                        <set field="childRetAmount" from="ec.l10n.roundCurrency(toDecimal(childOut.invoiceTotal).multiply(parentRatio), returnHeader?.currencyUomId || null)"/>
                     </else></if>
                 </then><else>
                     <!-- NOTE that quantities should always be positive but amounts are negative for discounts so totals may be negative -->
@@ -520,7 +524,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="childRetAmount" from="childOut.returnableTotal"/>
                     </then><else>
                         <set field="parentRatio" from="toDecimal(returnTotal).divide(invoiceTotal).setScale(6, 'HALF_UP').abs()"/>
-                        <set field="childRetAmount" from="toDecimal(childOut.invoiceTotal).multiply(parentRatio).setScale(2, 'HALF_UP')"/>
+                        <set field="childRetAmount" from="ec.l10n.roundCurrency(toDecimal(childOut.invoiceTotal).multiply(parentRatio), returnHeader?.currencyUomId || null)"/>
                     </else></if>
                 </else></if>
 
@@ -866,7 +870,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- Groovy || treated a zero as false, so each of these takes the first non-null non-zero value -->
                     <set field="itemQuantity" from="toDecimal([returnItem.receivedQuantity, returnItem.returnQuantity].find((qty) =&gt; qty != null &amp;&amp; !toDecimal(qty).isZero()) ?? 0)"/>
                     <set field="itemAmount" from="toDecimal([returnItem.returnPrice, orderItem?.unitAmount].find((amt) =&gt; amt != null &amp;&amp; !toDecimal(amt).isZero()) ?? 0)"/>
-                    <set field="amountRemaining" from="(returnItem.responseAmount != null &amp;&amp; !toDecimal(returnItem.responseAmount).isZero() ? toDecimal(returnItem.responseAmount) : itemQuantity.multiply(itemAmount)).setScale(2, 'HALF_UP')"/>
+                    <set field="amountRemaining" from="ec.l10n.roundCurrency((returnItem.responseAmount != null &amp;&amp; !toDecimal(returnItem.responseAmount).isZero() ? toDecimal(returnItem.responseAmount) : itemQuantity.multiply(itemAmount)), returnHeader?.currencyUomId || null)"/>
                     <if condition="settlement">
                         <set field="itemQuantity" from="toDecimal(settlement.quantities[returnItem.returnItemSeqId])"/>
                         <if condition="settlement.unitAmounts?.[returnItem.returnItemSeqId] != null">

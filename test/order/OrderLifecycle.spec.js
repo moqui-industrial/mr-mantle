@@ -232,8 +232,12 @@ function pricedOrder(currencyUomId, lines) {
 }
 
 feature("a price of three decimals rounds each line to the cent; the totals, the part and the invoice agree", {
-    when() { return pricedOrder("USD", [["ItemProduct", 3, "0.125"], ["ItemProduct", 3, "0.125"], ["ItemShipping", 1, "1.005"]]) },
-    then({ header, part, totals, invoice }) {
+    when() {
+        const out = pricedOrder("USD", [["ItemProduct", 3, "0.125"], ["ItemProduct", 3, "0.125"], ["ItemShipping", 1, "1.005"]])
+        // the print adds the lines as the invoice total does
+        return Object.assign(out, { print: call("mantle.account.InvoiceServices.get#InvoicePrintInfo", { invoiceId: out.invoice.invoiceId }) })
+    },
+    then({ header, part, totals, invoice, print }) {
         dec(part.partTotal).eq(dec("1.77"))
         dec(header.grandTotal).eq(dec("1.77"))
         dec(totals.grandTotal).eq(dec("1.77"))
@@ -242,6 +246,8 @@ feature("a price of three decimals rounds each line to the cent; the totals, the
         totals.taxTotal == null
         totals.currencyUomId == "USD"
         dec(invoice.invoiceTotal).eq(dec(header.grandTotal))
+        dec(print.noAdjustmentTotal).eq(dec("1.77"))
+        dec(print.invoiceTotal).eq(dec("1.77"))
     },
 })
 
@@ -256,5 +262,63 @@ feature("a KWD order keeps three decimals in its lines, totals and invoice", {
         dec(header.grandTotal).eq(dec("1.612"))
         dec(totals.grandTotal).eq(dec("1.612"))
         dec(invoice.invoiceTotal).eq(dec("1.612"))
+    },
+})
+
+feature("a KWD order with a discount, shipped and invoiced: the order, its invoice and its payment agree to the fils", {
+    when() {
+        call("create#moqui.basic.UomConversion", { uomId: "KWD", toUomId: "USD", conversionFactor: 3.25, conversionOffset: 0, fromDate: effectiveTime - 86400000 })
+        const { orderId, orderPartSeqId } = call("mantle.order.OrderServices.create#Order", { vendorPartyId, customerPartyId, facilityId, currencyUomId: "KWD" })
+        const line = call("mantle.order.OrderServices.add#OrderProductQuantity", { orderId, orderPartSeqId, productId: "DEMO_1_1", quantity: 2, unitAmount: "5.000", requireInventory: false }).orderItemSeqId
+        call("mantle.order.OrderServices.create#OrderItem", { orderId, orderPartSeqId, parentItemSeqId: line, itemTypeEnumId: "ItemDiscount", itemDescription: "Manual discount", quantity: 1, unitAmount: "-1.235" })
+        call("mantle.order.OrderServices.set#OrderBillingShippingInfo", { orderId, orderPartSeqId, shippingPostalContactMechId: "JoeDistAddr", carrierPartyId: "_NA_", shipmentMethodEnumId: "ShMthGround" })
+        const { paymentId } = call("mantle.order.OrderServices.add#OrderPartPayment", { orderId, orderPartSeqId, paymentInstrumentEnumId: "PiCompanyCheck" })
+        call("mantle.order.OrderServices.place#Order", { orderId, requireInventory: false })
+        call("mantle.order.OrderServices.approve#Order", { orderId })
+        const promised = ec.entity.find("mantle.account.payment.Payment").condition("paymentId", paymentId).useCache(false).one()
+        call("update#mantle.account.payment.Payment", { paymentId, statusId: "PmntDelivered", effectiveDate: ec.user.nowTimestamp, lastUpdatedStamp: promised.lastUpdatedStamp })
+        call("mantle.shipment.ShipmentServices.ship#OrderPart", { orderId, orderPartSeqId })
+        const billings = Array.from(ec.entity.find("mantle.order.OrderItemBilling").condition("orderId", orderId).list())
+        const invoiceId = billings[0]?.invoiceId
+        return {
+            header: header(orderId),
+            payment: ec.entity.find("mantle.account.payment.Payment").condition("paymentId", paymentId).one(),
+            invoice: ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", invoiceId).one(),
+            child: billings.find(row => row.orderItemSeqId != line),
+            invoiceCount: new Set(billings.map(row => row.invoiceId)).size,
+        }
+    },
+    then({ header, payment, invoice, child, invoiceCount }) {
+        dec(header.grandTotal).eq(dec("8.765"))
+        dec(payment.amount).eq(dec("8.765"))
+        invoiceCount == 1
+        dec(child.amount).eq(dec("-1.235"))
+        dec(invoice.invoiceTotal).eq(dec("8.765"))
+        dec(invoice.unpaidTotal).eq(dec("0"))
+    },
+})
+
+feature("an invoice posted at two digits before lines rounded by currency keeps its posted total; the review lists it", {
+    when() {
+        // a KWD invoice of 3 at 0.1255 and 1 at 1.2345 posted when every line rounded to two digits: 0.38 + 1.23
+        const { invoiceId } = call("create#mantle.account.invoice.Invoice", { invoiceTypeEnumId: "InvoiceSales", fromPartyId: vendorPartyId, toPartyId: customerPartyId,
+                statusId: "InvoiceInProcess", currencyUomId: "KWD", invoiceDate: effectiveTime })
+        for (const [quantity, amount] of [[3, "0.1255"], [1, "1.2345"]])
+            call("create#mantle.account.invoice.InvoiceItem", { invoiceId, itemTypeEnumId: "ItemProduct", quantity, amount })
+        const unposted = ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", invoiceId).useCache(false).one().invoiceTotal
+        const { acctgTransId } = call("create#mantle.ledger.transaction.AcctgTrans", { acctgTransTypeEnumId: "AttSalesInvoice", organizationPartyId: vendorPartyId,
+                invoiceId, amountUomId: "KWD", transactionDate: effectiveTime, isPosted: "Y" })
+        for (const debitCreditFlag of ["D", "C"])
+            call("create#mantle.ledger.transaction.AcctgTransEntry", { acctgTransId, debitCreditFlag, amount: "1.61" })
+        call("mantle.account.InvoiceServices.update#InvoiceTotals", { invoiceId })
+        const kept = ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", invoiceId).useCache(false).one()
+        const review = call("mantle.ledger.CurrencyServices.find#PrecisionReviewRecords", { organizationPartyId: vendorPartyId })
+        return { invoiceId, unposted, kept, review }
+    },
+    then({ invoiceId, unposted, kept, review }) {
+        dec(unposted).eq(dec("1.612"))
+        dec(kept.invoiceTotal).eq(dec("1.61"))
+        review.currencyUomIds.includes("KWD") && !review.currencyUomIds.includes("USD")
+        review.invoiceRows.some(row => row.invoiceId == invoiceId && row.lineDigits == 2 && row.differs == false)
     },
 })

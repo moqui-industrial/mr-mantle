@@ -253,16 +253,14 @@ along with this software (see the LICENSE.md file). If not, see
                 fields needed but is compatible with the TransactionCache -->
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="totalInvoice">
                 <select-field field-name="currencyUomId"/></entity-find-one>
-            <set field="currencyUomId" from="totalInvoice?.currencyUomId || null"/>
             <entity-find entity-name="mantle.account.invoice.InvoiceItem" list="invoiceItemList">
                 <econdition field-name="invoiceId"/></entity-find>
-            <set field="invoiceTotal" from="toDecimal(0)"/>
-            <iterate list="invoiceItemList" entry="invoiceItem">
-                <!-- each line rounded to the invoice currency's digits, as its order's lines and its GL entries are, so order,
-                    invoice and payment agree (mr-moqui plans/Big-Reviews1.md 3.6) -->
-                <set field="invoiceTotal" from="invoiceTotal.add(ec.l10n.roundCurrency(toDecimal(invoiceItem.quantity != null ? invoiceItem.quantity : 1).multiply(invoiceItem.amount != null ? invoiceItem.amount : 0), currencyUomId))"/>
-            </iterate>
-            <set field="invoiceTotal" from="ec.l10n.roundCurrency(invoiceTotal, currencyUomId)"/>
+            <!-- each line rounded to the invoice currency's digits, as its order's lines and its GL entries are, so order,
+                invoice and payment agree; one posted at two digits before keeps them (InvoiceRounding.js; mr-moqui
+                plans/Big-Reviews1.md 3.6) -->
+            <set field="invoiceTotal" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceRounding.js')
+                    .sumOf(Array.from(invoiceItemList), ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceRounding.js')
+                    .lineDigits(invoiceId, totalInvoice?.currencyUomId, invoiceItemList))"/>
 
             <!-- PaymentApplication by invoiceId (expect either paymentId to toInvoiceId to be populated) -->
             <!-- PaymentApplication by toInvoiceId (expect invoiceId to be populated) -->
@@ -385,15 +383,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <order-by field-name="invoiceItemSeqId"/>
             </entity-find>
 
-            <set field="noAdjustmentTotal" from="toDecimal(0)"/>
-            <iterate list="invoiceItemList" entry="invoiceItem">
-                <set field="noAdjustmentTotal" from="noAdjustmentTotal.add(toDecimal(invoiceItem.quantity != null ? invoiceItem.quantity : 1).multiply(invoiceItem.amount != null ? invoiceItem.amount : 0))"/></iterate>
-            <set field="noAdjustmentTotal" from="ec.l10n.roundCurrency(noAdjustmentTotal, invoice?.currencyUomId || null)"/>
-
-            <set field="adjustmentTotal" from="toDecimal(0)"/>
-            <iterate list="adjustmentItemList" entry="invoiceItem">
-                <set field="adjustmentTotal" from="adjustmentTotal.add(toDecimal(invoiceItem.quantity != null ? invoiceItem.quantity : 1).multiply(invoiceItem.amount != null ? invoiceItem.amount : 0))"/></iterate>
-            <set field="adjustmentTotal" from="ec.l10n.roundCurrency(adjustmentTotal, invoice?.currencyUomId || null)"/>
+            <!-- the rounded lines added, as get#InvoiceTotal adds them, so the print's totals are the invoice's (mr-moqui
+                plans/Big-Reviews1.md 3.6) -->
+            <script>
+                const invoiceRounding = ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceRounding.js')
+                const lineDigits = invoiceRounding.lineDigits(invoiceId, invoice?.currencyUomId, Array.from(invoiceItemList).concat(Array.from(adjustmentItemList)))
+                noAdjustmentTotal = invoiceRounding.sumOf(Array.from(invoiceItemList), lineDigits)
+                adjustmentTotal = invoiceRounding.sumOf(Array.from(adjustmentItemList), lineDigits)
+            </script>
 
             <!-- build itemTypeSummaryMapMap with itemTypeEnumId, amount (only for ItemTimeEntry), quantity, total -->
             <set field="hasProductItems" from="false"/>
@@ -1539,12 +1536,12 @@ along with this software (see the LICENSE.md file). If not, see
                         <iterate list="childItemBillingList" entry="childItemBilling">
                             <set field="childInvQuantity" from="toDecimal(childItemBilling.quantity != null ? childItemBilling.quantity : 1)"/>
                             <set field="childBilledQuantity" from="childBilledQuantity.add(childInvQuantity)"/>
-                            <set field="childBilledTotal" from="childBilledTotal.add(childInvQuantity.multiply(childItemBilling.amount ?? 0).setScale(2, 'HALF_UP'))"/>
+                            <set field="childBilledTotal" from="childBilledTotal.add(ec.l10n.roundCurrency(childInvQuantity.multiply(childItemBilling.amount ?? 0), orderHeader?.currencyUomId || null))"/>
                         </iterate>
 
                         <set field="childQty" from="toDecimal(childOrderItem.quantity != null ? childOrderItem.quantity : 1).multiply(toDecimal(childOrderItem.selectedAmount ?? 0).isZero() ? 1 : childOrderItem.selectedAmount)"/>
                         <set field="childQuantityNotBilled" from="childQty.subtract(childBilledQuantity)"/>
-                        <set field="childTotal" from="childQty.multiply(childOrderItem.unitAmount ?? 0).setScale(2, 'HALF_UP')"/>
+                        <set field="childTotal" from="ec.l10n.roundCurrency(childQty.multiply(childOrderItem.unitAmount ?? 0), orderHeader?.currencyUomId || null)"/>
                         <set field="childTotalNotBilled" from="childTotal.subtract(childBilledTotal)"/>
 
                         <!-- only need to if total not billed != 0.0 (total can be positive or negative because unitAmount can be negative) -->
@@ -1562,7 +1559,7 @@ along with this software (see the LICENSE.md file). If not, see
                                     <set field="childAmountToBill" from="childTotalNotBilled"/>
                                 </then><else>
                                     <set field="parentRatio" from="toDecimal(quantityToBill).divide(orderItemQty).setScale(6, 'HALF_EVEN')"/>
-                                    <set field="childAmountToBill" from="childTotal.multiply(parentRatio).setScale(2, 'HALF_UP')"/>
+                                    <set field="childAmountToBill" from="ec.l10n.roundCurrency(childTotal.multiply(parentRatio), orderHeader?.currencyUomId || null)"/>
                                 </else></if>
                             </else></if>
 
@@ -1603,7 +1600,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <iterate list="otherOrderItemList" entry="otherOrderItem">
                     <set field="parentInvoiceItemSeqId" from="null"/>
                     <set field="otherItemQty" from="toDecimal(otherOrderItem.quantity != null ? otherOrderItem.quantity : 1).multiply(toDecimal(otherOrderItem.selectedAmount ?? 0).isZero() ? 1 : otherOrderItem.selectedAmount)"/>
-                    <set field="otherItemTotal" from="otherItemQty.multiply(otherOrderItem.unitAmount ?? 0).setScale(2, 'HALF_UP')"/>
+                    <set field="otherItemTotal" from="ec.l10n.roundCurrency(otherItemQty.multiply(otherOrderItem.unitAmount ?? 0), orderHeader?.currencyUomId || null)"/>
 
                     <!-- TODO: handle partial quantity billed, bill remaining qty or rather otherTotalToBill needs to be calculated -->
                     <set field="otherTotalToBill" from="otherItemTotal"/>
@@ -1647,12 +1644,12 @@ along with this software (see the LICENSE.md file). If not, see
                         <iterate list="childItemBillingList" entry="childItemBilling">
                             <set field="childInvQuantity" from="toDecimal(childItemBilling.quantity != null ? childItemBilling.quantity : 1)"/>
                             <set field="childBilledQuantity" from="childBilledQuantity.add(childInvQuantity)"/>
-                            <set field="childBilledTotal" from="childBilledTotal.add(childInvQuantity.multiply(childItemBilling.amount ?? 0).setScale(2, 'HALF_UP'))"/>
+                            <set field="childBilledTotal" from="childBilledTotal.add(ec.l10n.roundCurrency(childInvQuantity.multiply(childItemBilling.amount ?? 0), orderHeader?.currencyUomId || null))"/>
                         </iterate>
 
                         <set field="childQty" from="toDecimal(childOrderItem.quantity != null ? childOrderItem.quantity : 1).multiply(toDecimal(childOrderItem.selectedAmount ?? 0).isZero() ? 1 : childOrderItem.selectedAmount)"/>
                         <set field="childQuantityNotBilled" from="childQty.subtract(childBilledQuantity)"/>
-                        <set field="childTotal" from="childQty.multiply(childOrderItem.unitAmount ?? 0).setScale(2, 'HALF_UP')"/>
+                        <set field="childTotal" from="ec.l10n.roundCurrency(childQty.multiply(childOrderItem.unitAmount ?? 0), orderHeader?.currencyUomId || null)"/>
                         <set field="childTotalNotBilled" from="childTotal.subtract(childBilledTotal)"/>
 
                         <!-- only need to if total not billed != 0.0 (total can be positive or negative because unitAmount can be negative) -->
@@ -1671,7 +1668,7 @@ along with this software (see the LICENSE.md file). If not, see
                                 </then><else>
                                     <!-- NOTE: all of this is the same as the code section above for product type parent order items, except the parentRatio right here -->
                                     <set field="parentRatio" from="toDecimal(otherTotalToBill).divide(otherItemTotal).setScale(6, 'HALF_EVEN')"/>
-                                    <set field="childAmountToBill" from="childTotal.multiply(parentRatio).setScale(2, 'HALF_UP')"/>
+                                    <set field="childAmountToBill" from="ec.l10n.roundCurrency(childTotal.multiply(parentRatio), orderHeader?.currencyUomId || null)"/>
                                 </else></if>
                             </else></if>
 
