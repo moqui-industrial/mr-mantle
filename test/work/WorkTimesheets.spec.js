@@ -275,6 +275,8 @@ feature("find#Timesheets: john.doe's lists and counts, joe's own; the missing we
         const managerAll = as("john.doe", () => call(`${TS}.find#Timesheets`, { list: "all", weekDate: "2032-02-18" }))
         const joeMine = as("joe.developer", () => call(`${TS}.find#Timesheets`, { list: "mine", weekDate: "2032-02-18" }))
         const bobsWeek = as("john.doe", () => call(`${TS}.find#Timesheets`, { list: "missing", weekDate: "2032-02-18" }))
+        // a page of one of the missing weeks, with the page keys of rowList (Big-Reviews1 4.8)
+        const paged = as("john.doe", () => call(`${TS}.find#Timesheets`, { list: "missing", weekDate: "2032-02-18", pageSize: 1, withCounts: false }))
         const reminded = as("john.doe", () => call(`${TS}.send#MissingTimeReminders`, { partyIds: ["ORG_ZIZI_BD", "ORG_ZIZI_JD"], weekDate: "2032-02-18" }))
         const outsider = as("bob.developer", () => call(`${TS}.send#MissingTimeReminders`, { partyIds: ["EX_JOHN_DOE"], weekDate: "2032-02-18" }))
         // the job, on the policy's day and hour (Monday 10:00, the week after): once, then not again
@@ -282,10 +284,12 @@ feature("find#Timesheets: john.doe's lists and counts, joe's own; the missing we
         const job = call(`${TS}.send#MissingTimeReminders`, {})
         const jobAgain = call(`${TS}.send#MissingTimeReminders`, {})
         setNow(at(18, 9))
-        return { managerAll, joeMine, bobsWeek, reminded, outsider, job, jobAgain,
+        return { managerAll, joeMine, bobsWeek, paged, reminded, outsider, job, jobAgain,
             bobNotices: all("moqui.security.user.NotificationMessage", { topic: "TimesheetMissing", subTopic: "ORG_ZIZI_BD:2032-02-16" }) }
     },
-    then({ managerAll, joeMine, bobsWeek, reminded, outsider, job, jobAgain, bobNotices }) {
+    then({ managerAll, joeMine, bobsWeek, paged, reminded, outsider, job, jobAgain, bobNotices }) {
+        paged.rowList.length == 1 && paged.rowListCount == bobsWeek.rowList.length && paged.rowListPageMaxIndex == bobsWeek.rowList.length - 1
+        paged.capped == false
         const joeRow = managerAll.rowList.find((row) => row.partyId == "ORG_ZIZI_JD")
         joeRow.statusLabel == "Approved"
         joeRow.hours == 15.5
