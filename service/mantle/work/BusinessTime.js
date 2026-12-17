@@ -302,6 +302,19 @@ function requireHoursAccess(ownerPartyId, calendarId) {
         "You may not change the working hours of " + (lib.partyNames([ownerPartyId])[ownerPartyId] || ownerPartyId)
     )
 }
+// A party's schedule calendar, made on first use: a resource calendar it owns, which scheduleCalendarId then finds.
+function makeScheduleCalendar(ownerPartyId, zone) {
+    const name = lib.partyNames([ownerPartyId])[ownerPartyId] || ownerPartyId
+    const calendarId = lib.call("create#" + CALENDAR, {
+        calendarName: name + " working hours",
+        calendarKindEnumId: "CalkResource",
+        ownerPartyId,
+        timeZone: zone || null,
+        isDefault: "N",
+        createdDate: ec.user.nowTimestamp
+    }).calendarId
+    return one(CALENDAR, {calendarId})
+}
 // store#WorkingHours: the weekly working hours of the user (no party), of a party (its schedule calendar, made on first use)
 // or of a calendar, from a date or in place.
 function storeWorkingHours(p) {
@@ -327,16 +340,7 @@ function storeWorkingHours(p) {
     }
     const zone = p.timeZone || calendar?.timeZone || ec.user.timeZone || null
     if (!own && !calendar) {
-        const name = lib.partyNames([ownerPartyId])[ownerPartyId] || ownerPartyId
-        const calendarId = lib.call("create#" + CALENDAR, {
-            calendarName: name + " working hours",
-            calendarKindEnumId: "CalkResource",
-            ownerPartyId,
-            timeZone: zone,
-            isDefault: "N",
-            createdDate: ec.user.nowTimestamp
-        }).calendarId
-        calendar = one(CALENDAR, {calendarId})
+        calendar = makeScheduleCalendar(ownerPartyId, zone)
     } else if (!own && calendar && zone && calendar.timeZone !== zone) {
         calendar.set("timeZone", zone)
         calendar.update()
@@ -406,15 +410,26 @@ function storeWorkingHours(p) {
 }
 // get#WorkingHours: the working hours in effect of the user, a party or a calendar: the days, from and to (wall clock in its
 // zone), since when, and a text such as "Mon-Fri 09:00-17:00 (America/Chicago)".
-// store#CalendarHolidays: the People holiday calendar a schedule calendar follows (calendarId, else partyId's schedule calendar),
-// or none (empty). The calendar's organization is its owner's owner (a team's), else its owner; the holiday calendar is a shared
-// one or that organization's (Schedules.js checkCalendar). Who may: as for its working hours (requireHoursAccess).
+// store#CalendarHolidays: the People holiday calendar a schedule calendar follows (calendarId, else partyId's schedule calendar,
+// made on first use with no working hours, so a party whose clock runs around the clock keeps it and only the holidays come
+// off), or none (given empty, ""); not given (null), it keeps what is set. The calendar's organization is its owner's owner (a team's),
+// else its owner; the holiday calendar is a shared one or that organization's (Schedules.js checkCalendar). Who may: as for
+// its working hours (requireHoursAccess).
 function storeCalendarHolidays(p) {
-    const calendarId = p.calendarId || (p.partyId ? scheduleCalendarId(p.partyId) : null)
-    const calendar = calendarId ? one(CALENDAR, {calendarId}) : null
-    if (!calendar) denied("RECORD_UNAVAILABLE", "Calendar " + (calendarId || p.partyId || "") + " not found")
-    requireHoursAccess(calendar.ownerPartyId, calendar.calendarId)
+    const partyId = p.calendarId ? null : p.partyId || null
+    const calendarId = p.calendarId || (partyId ? scheduleCalendarId(partyId) : null)
+    let calendar = calendarId ? one(CALENDAR, {calendarId}) : null
+    if (!calendar && !(partyId && one("mantle.party.Party", {partyId})))
+        denied("RECORD_UNAVAILABLE", "Calendar " + (p.calendarId || p.partyId || "") + " not found")
+    requireHoursAccess(calendar ? calendar.ownerPartyId : partyId, calendar?.calendarId)
+    // not given (null) keeps it; given empty ("", which a String parameter keeps) clears it
+    if (p.holidayCategoryId == null)
+        return {calendarId: calendar?.calendarId || null, holidayCategoryId: calendar?.holidayCategoryId || null}
     const holidayCategoryId = blank(p.holidayCategoryId) ? null : String(p.holidayCategoryId).trim()
+    if (!calendar) {
+        if (!holidayCategoryId) return {calendarId: null, holidayCategoryId: null}
+        calendar = makeScheduleCalendar(partyId, null)
+    }
     if (holidayCategoryId) {
         const owner = calendar.ownerPartyId ? one("mantle.party.Party", {partyId: calendar.ownerPartyId}) : null
         const organizationPartyId = owner?.ownerPartyId && owner.ownerPartyId !== "_NA_" ? owner.ownerPartyId : owner?.partyId

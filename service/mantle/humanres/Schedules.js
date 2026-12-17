@@ -791,20 +791,32 @@ function checkDayFree(holidayCategoryId, day, exceptId) {
     ).find(row => row.workEffortId !== exceptId)
     if (taken) denied("DAY_TAKEN", (taken.workEffortName || "A holiday") + " is on that day already")
 }
+// A find of the holidays from the first of days to the last (yyyy-MM-dd): a range, not a value for each day, as business time
+// asks for years of days at once.
+function inDays(query, days) {
+    const sorted = days.slice().sort()
+    return query
+        .condition("allDayStart", "greater-equals", sorted[0])
+        .condition("allDayStart", "less-equals", sorted[sorted.length - 1])
+}
 // The holidays of calendars on days: {holidayCategoryId: {day: name}}.
 function holidaysOf(holidayCategoryIds, days) {
     const ids = unique((holidayCategoryIds || []).filter(Boolean))
     const out = {}
     if (!ids.length || !days.length) return out
+    const wanted = new Set(days)
     for (const row of Array.from(
-        find("mantle.work.effort.WorkEffortAndCategoryAppl")
-            .condition("purposeEnumId", "WepHoliday")
-            .condition("workEffortCategoryId", "in", ids)
-            .condition("allDayStart", "in", days)
-            .list()
+        inDays(
+            find("mantle.work.effort.WorkEffortAndCategoryAppl")
+                .condition("purposeEnumId", "WepHoliday")
+                .condition("workEffortCategoryId", "in", ids),
+            days
+        ).list()
     )) {
+        const day = lib.calendarDateText(row.allDayStart)
+        if (!wanted.has(day)) continue
         if (!out[row.workEffortCategoryId]) out[row.workEffortCategoryId] = {}
-        out[row.workEffortCategoryId][lib.calendarDateText(row.allDayStart)] = row.workEffortName || "Holiday"
+        out[row.workEffortCategoryId][day] = row.workEffortName || "Holiday"
     }
     return out
 }
@@ -823,11 +835,10 @@ function holidaysFor({organizationPartyId = null, holidayCategoryIds = [], calen
     const own = {}
     if (organizationPartyId)
         for (const row of Array.from(
-            find(WORK_EFFORT)
-                .condition("purposeEnumId", "WepHoliday")
-                .condition("ownerPartyId", organizationPartyId)
-                .condition("allDayStart", "in", dayList)
-                .list()
+            inDays(
+                find(WORK_EFFORT).condition("purposeEnumId", "WepHoliday").condition("ownerPartyId", organizationPartyId),
+                dayList
+            ).list()
         ))
             own[lib.calendarDateText(row.allDayStart)] = row.workEffortName || ec.l10n.localize("Holiday")
     for (const day of dayList) {

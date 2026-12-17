@@ -198,7 +198,8 @@ feature(
     "a support calendar that names a People holiday calendar stops on its holiday, as every reader of that day does; one that names none runs as before (Big-Reviews1 3.8)",
     {
         when() {
-            // People's holiday calendar of the organization, with Thursday 26 Nov 2026, and another organization's calendar
+            // People's holiday calendar of the organization, with Thursday 26 Nov 2026 and Monday 9 Nov (the organization's own
+            // holiday too, whose name comes first), and another organization's calendar
             const holidays = prefix + "_HOLIDAYS",
                 foreignHolidays = prefix + "_OTHER_HOLIDAYS"
             for (const [workEffortCategoryId, ownerPartyId] of [
@@ -211,16 +212,22 @@ feature(
                     description: "Spec People holidays",
                     ownerPartyId
                 })
-            const holiday = call("create#mantle.work.effort.WorkEffort", {
-                workEffortTypeEnumId: "WetEvent",
-                purposeEnumId: "WepHoliday",
-                workEffortName: "Spec People day",
-                allDayStart: "2026-11-26"
-            })
-            call("create#mantle.work.effort.WorkEffortCategoryAppl", {
-                workEffortId: holiday.workEffortId,
-                workEffortCategoryId: holidays
-            })
+            state.holidays = holidays
+            for (const [workEffortName, allDayStart] of [
+                ["Spec People day", "2026-11-26"],
+                ["Spec People Monday", "2026-11-09"]
+            ]) {
+                const holiday = call("create#mantle.work.effort.WorkEffort", {
+                    workEffortTypeEnumId: "WetEvent",
+                    purposeEnumId: "WepHoliday",
+                    workEffortName,
+                    allDayStart
+                })
+                call("create#mantle.work.effort.WorkEffortCategoryAppl", {
+                    workEffortId: holiday.workEffortId,
+                    workEffortCategoryId: holidays
+                })
+            }
             // Wednesday 15:30, on the 10:00-16:00 hours from the 16th: half an hour then, the rest the next working day
             const wednesday = chicago("2026-11-25", "15:30")
             const name = (username, holidayCategoryId) =>
@@ -266,6 +273,49 @@ feature(
             people["2026-11-25"] == null
             cleared.error == ""
             at(again.dueDate) == chicago("2026-11-26", "10:30").getTime()
+        }
+    }
+)
+
+feature(
+    "a team with no working hours that names a People holiday calendar still runs around the clock, less its holidays; a save that leaves the holiday calendar out keeps it (Big-Reviews1 3.8)",
+    {
+        when() {
+            const night = prefix + "_NIGHT_TEAM"
+            call("create#mantle.party.Party", {partyId: night, partyTypeEnumId: "PtyOrganization", ownerPartyId: org})
+            call("create#mantle.party.Organization", {partyId: night, organizationName: "Hours Spec Night Team"})
+            call("create#mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: "PrtMember",
+                fromPartyId: state.manager,
+                fromRoleTypeId: "Manager",
+                toPartyId: night,
+                fromDate: since
+            })
+            const named = run(state.manager, C + "store#CalendarHolidays", {partyId: night, holidayCategoryId: state.holidays})
+            const kept = run(state.manager, C + "store#CalendarHolidays", {partyId: night})
+            return {
+                named,
+                kept,
+                hours: call(C + "get#WorkingHours", {partyId: night}),
+                // Wednesday 23:00 and two hours: one that day, Thursday the holiday, one from Friday's start
+                due: call(C + "get#BusinessTimeDue", {
+                    partyId: night,
+                    organizationPartyId: org,
+                    timeZone: zone,
+                    startDate: chicago("2026-11-25", "23:00"),
+                    minutes: 120
+                })
+            }
+        },
+        then({named, kept, hours, due}) {
+            named.error == ""
+            named.calendarId != null
+            kept.error == ""
+            kept.holidayCategoryId == state.holidays
+            hours.configured == false
+            hours.holidayCategoryId == state.holidays
+            due.configured == false
+            at(due.dueDate) == chicago("2026-11-27", "01:00").getTime()
         }
     }
 )
