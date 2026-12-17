@@ -56,18 +56,17 @@ const sourceKinds = [
 ]
 // A package file that may never be removed or renamed.
 const fixedFiles = ["theme.json", "config/settings.json", "config/settings.schema.json"]
-// The images and fonts an asset upload takes, by the leading bytes their type has (a media signature).
-const signatures = {
-    png: [[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]],
-    jpg: [[0xff, 0xd8, 0xff]],
-    jpeg: [[0xff, 0xd8, 0xff]],
-    gif: [
-        [0x47, 0x49, 0x46, 0x38, 0x37, 0x61],
-        [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]
-    ],
-    webp: [[0x52, 0x49, 0x46, 0x46]],
-    woff2: [[0x77, 0x4f, 0x46, 0x32]]
+// The images and fonts an asset upload takes: each extension's type, whose leading bytes it must have (PortalMedia.js media, the
+// table Forum's uploads use too).
+const assetTypes = {
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    gif: "image/gif",
+    webp: "image/webp",
+    woff2: "font/woff2"
 }
+const media = () => ec.resource.script("component://mr-mantle/service/mantle/party/PortalMedia.js")
 // A binary asset's bytes at most (its base64 then fits a package file's bound).
 const maxAssetBytes = Math.floor((themes.packageLimits.maxFileBytes * 3) / 4)
 // The engines an import may name; another (a Liquid package) is refused as unsupported.
@@ -603,30 +602,18 @@ function assetBytes(p, path) {
     }
     if (!bytes.length || bytes.length > maxAssetBytes)
         refuse("ASSET_TOO_LARGE", "An image or font is at most " + Math.floor(maxAssetBytes / 1024) + " KB", "Unprocessable")
+    const type = assetTypes[extension] || null
     const head = Array.from(bytes.slice(0, 12)).map(b => b & 0xff)
-    const matches = (signatures[extension] || []).some(signature => signature.every((b, i) => head[i] === b))
-    const webp = extension !== "webp" || String.fromCharCode(...head.slice(8, 12)) === "WEBP"
-    if (!matches || !webp)
+    if (!type || !media().headMatches(head, type))
         refuse("ASSET_TYPE_MISMATCH", "The file is not the ." + extension + " file its name says", "Unprocessable")
     const scanner = ec.factory.getConfValue("pass@scanner-service")
     if (!scanner) refuse("SCANNER_UNAVAILABLE", "Images cannot be received now (no scanner is configured)", "Unavailable")
     const staged = "runtime://tmp/theme-assets/" + ec.user.randomString(32) + "." + extension
     try {
         ec.resource.getLocationReference(staged).putBytes(bytes)
-        let clean = false
-        try {
-            clean =
-                ec.service
-                    .sync()
-                    .throwOnError(true)
-                    .name(scanner)
-                    .parameters({location: staged, mimeType: ec.resource.contentTypeOf(path.split("/").pop())})
-                    .call().clean === true
-        } catch (error) {
-            ec.message.clearErrors()
-            ec.logger.error("Theme asset " + path + " could not be scanned; refused")
-        }
-        if (!clean) refuse("ASSET_REFUSED", "The file could not be accepted; upload another copy", "Unprocessable")
+        // the scan step (PortalMedia.scan)
+        if (!media().scan(staged, type, "Theme asset " + path + " (refused)"))
+            refuse("ASSET_REFUSED", "The file could not be accepted; upload another copy", "Unprocessable")
     } finally {
         try {
             ec.resource.getLocationReference(staged).delete()

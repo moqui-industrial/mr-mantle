@@ -1565,13 +1565,18 @@
                 ) +
                 '/' +
                 fileId
-            // held to an upload's rules: one of its inert types (anything else is kept as application/octet-stream), its
-            // file name rule, and the size of the file itself, not the dump's
+            // held to an upload's rules: one of its inert types whose bytes it has (PortalMedia.matches; anything else is
+            // kept as application/octet-stream), its file name rule, and the size of the file itself, not the dump's
+            const media = ec.resource.script(
+                'component://mr-mantle/service/mantle/party/PortalMedia.js',
+            )
             const named =
                 ec.resource.contentTypeOf(upload?.original_filename || '') || ''
-            const mimeType = core.ATTACHMENT_TYPES.includes(named)
-                ? named
-                : 'application/octet-stream'
+            const mimeType =
+                core.ATTACHMENT_TYPES.includes(named) &&
+                media.matches(location, named)
+                    ? named
+                    : 'application/octet-stream'
             const attachmentId = id()
             const event = one(E + 'CommunicationEvent', {
                 communicationEventId: postId,
@@ -1590,19 +1595,12 @@
                 ),
                 statusId: 'FasPending',
             })
-            let clean = false
-            const scanner = ec.factory.getConfValue('pass@scanner-service')
-            if (scanner)
-                try {
-                    clean =
-                        ec.service
-                            .sync()
-                            .name(scanner)
-                            .parameters({ location, mimeType })
-                            .call()?.clean === true
-                } catch (error) {
-                    ec.message.clearErrors()
-                }
+            // the scan step (PortalMedia.scan); not clean, or no scanner, is quarantine
+            const clean = media.scan(
+                location,
+                mimeType,
+                'Imported attachment ' + attachmentId + ' (held in quarantine)',
+            )
             update(one(F + 'ForumAttachment', { forumAttachmentId: attachmentId }), {
                 statusId: clean ? 'FasClean' : 'FasQuarantined',
             })

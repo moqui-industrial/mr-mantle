@@ -2879,6 +2879,15 @@ methods.stageAttachment = (p) => {
     const attachmentId = id(),
         location = String(root).replace(/\/$/, '') + '/' + attachmentId
     file.write(location)
+    // its bytes are the type it is given as (PortalMedia.matches: a binary type's leading bytes, the text rule for text/plain),
+    // an avatar's too; one that is not is removed and refused, never kept (R:B2-9). A repository's file is of any type.
+    const media = ec.resource.script(
+        'component://mr-mantle/service/mantle/party/PortalMedia.js',
+    )
+    if (repositoryBytes == null && !media.matches(location, type)) {
+        ec.resource.getLocationReference(location).delete()
+        invalid('The file is not the ' + type + ' file it says it is')
+    }
     create(F + 'ForumAttachment', {
         forumAttachmentId: attachmentId,
         siteId: p.siteId,
@@ -2893,24 +2902,14 @@ methods.stageAttachment = (p) => {
         expireDate: millis(now()) + 7 * 86400000,
         altText: p.altText || '',
     })
-    let result = { clean: false }
-    try {
-        result = ec.service
-            .sync()
-            .throwOnError(true)
-            .name(scanner)
-            .parameters({ location, mimeType: type })
-            .call()
-    } catch (error) {
-        ec.message.clearErrors()
-        ec.logger.error(
-            'Forum attachment ' +
-                attachmentId +
-                ' could not be scanned; held in quarantine',
-        )
-    }
+    // the scan step (PortalMedia.scan); a file it does not find clean is held in quarantine
+    const clean = media.scan(
+        location,
+        type,
+        'Forum attachment ' + attachmentId + ' (held in quarantine)',
+    )
     const att = one(F + 'ForumAttachment', { forumAttachmentId: attachmentId })
-    update(att, { statusId: result.clean === true ? 'FasClean' : 'FasQuarantined' })
+    update(att, { statusId: clean ? 'FasClean' : 'FasQuarantined' })
     return { attachment: attachmentView(att) }
 }
 methods.removeStagedAttachment = (p) => {
