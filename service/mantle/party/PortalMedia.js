@@ -76,8 +76,9 @@ function utf8Window(bytes, last) {
     return {valid: true, cut: 0}
 }
 // Whether a staged file's bytes are the type it is given as: a binary type's leading bytes, or the text rule read a window at
-// a time; false for a type the table does not know.
-function matches(location, type) {
+// a time; false for a type the table does not know. textBytes bounds the text rule to the file's first bytes (an import's
+// files, of any size: the rest is the scanner's); a sequence cut at the bound is not refused.
+function matches(location, type, {textBytes = Infinity} = {}) {
     const known = media[type]
     if (!known) return false
     const stream = ec.resource.getLocationReference(location).openStream()
@@ -85,15 +86,19 @@ function matches(location, type) {
     try {
         if (!known.text) return headMatches(headOf(stream), type)
         const window = 1048576
-        for (let offset = 0; ; ) {
+        for (let offset = 0; offset < textBytes; ) {
+            const asked = Math.min(window, textBytes - offset)
             // a Uint8Array: its values are 0-255
-            const bytes = stream.read(offset, window)
-            const last = bytes.length < window
+            const bytes = stream.read(offset, asked)
+            const last = bytes.length < asked
             const checked = utf8Window(bytes, last)
             if (!checked.valid) return false
             if (last) return true
+            // a window of nothing but a cut sequence (a bound under 4 bytes) ends the check
+            if (bytes.length === checked.cut) return true
             offset += bytes.length - checked.cut
         }
+        return true
     } finally {
         stream.close()
     }

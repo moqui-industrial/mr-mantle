@@ -1565,8 +1565,9 @@
                 ) +
                 '/' +
                 fileId
-            // held to an upload's rules: one of its inert types whose bytes it has (PortalMedia.matches; anything else is
-            // kept as application/octet-stream), its file name rule, and the size of the file itself, not the dump's
+            // held to an upload's rules: one of its inert types whose bytes it has (PortalMedia.matches, the text rule over
+            // the first MiB of a text file, the rest the scanner's; anything else is kept as application/octet-stream), its
+            // file name rule, and the size of the file itself, not the dump's
             const media = ec.resource.script(
                 'component://mr-mantle/service/mantle/party/PortalMedia.js',
             )
@@ -1574,7 +1575,7 @@
                 ec.resource.contentTypeOf(upload?.original_filename || '') || ''
             const mimeType =
                 core.ATTACHMENT_TYPES.includes(named) &&
-                media.matches(location, named)
+                media.matches(location, named, { textBytes: 1048576 })
                     ? named
                     : 'application/octet-stream'
             const attachmentId = id()
