@@ -3,11 +3,12 @@
 // views that read one store, a store that fails, get#InboxUnreadCounts and the mail shell count; send#EmailDraft, which
 // keeps the records with the draft (EmailMessageRecord) until file#SentEmail files the sent email on them, now or after a
 // scheduled send; received mail filed by its account's policy (file#ReceivedEmail from the EmailMessage ECA), personal
-// contacts matching only for their owner; the NewMail alert (notify#NewMail). The Mantle side of IronStone M5. No SMTP
-// server answers in a spec (the framework's mail sink is in its Rust tests only), so a send fails on port 1 (after the commit of the call in which it was claimed) as in
-// the framework's MailClient.spec.js, and a delivery that works later is record#SendResult, the step after one. The mail
-// capture is off for the spec, so a run with moqui_conf__email_client__capture_sends=true (the client walks) still sees the send fail. New
-// spec, no Groovy original.
+// contacts matching only for their owner; the NewMail alert (notify#NewMail). The Mantle side of IronStone M5. The
+// accounts' SMTP server is port 1, where nothing listens, so with the mail capture off a send fails (after the commit of
+// the call in which it was claimed) and waits in the Outbox, as in the framework's MailClient.spec.js. The capture is off
+// for the spec, so a run with moqui_conf__email_client__capture_sends=true (the client walks) still sees that. It is on
+// only inside sent(), around a send that is to go out, which then goes as the app sends it: the Outbox retry (send#Draft)
+// and send#DueDrafts. New spec, no Groovy original.
 const capture = ec.factory.getTool("MailCapture")
 const effectiveTime = Date.now()
 const minute = 60000
@@ -32,7 +33,10 @@ spec({
         ec.user.setEffectiveTime(effectiveTime)
         capture.disable()
     },
-    cleanupSpec() { capture.reset() },
+    cleanupSpec() {
+        capture.clear()
+        capture.reset()
+    },
     setup() { ec.artifactExecution.disableAuthz() },
     cleanup() {
         ec.artifactExecution.enableAuthz()
@@ -56,6 +60,17 @@ const count = (entityName, fields) => ec.entity.find(entityName).condition(field
 const sorted = (list) => Array.from(list || []).sort()
 // the filing and alerts run after the commit, on a service worker
 const settle = () => ec.factory.waitWorkerPoolEmpty(100)
+// run with the mail capture on, so a send goes out (captured) and is recorded as the app records it; the filing settled
+function sent(run) {
+    capture.clear()
+    capture.enable()
+    try {
+        const out = run()
+        settle()
+        return out
+    } finally { capture.disable() }
+}
+const mailOf = (subject) => Array.from(capture.getMessages()).filter((mail) => mail.subject === subject)
 function eventOfEmail(emailMessageId) {
     const list = Array.from(ec.entity.find(CE).condition("emailMessageId", emailMessageId).list())
     return list.length ? list[0] : null
@@ -290,12 +305,13 @@ feature("send#EmailDraft keeps the records with the draft and files the email on
         const failed = ec.entity.find("moqui.basic.email.EmailMessage").condition("emailMessageId", draftId).one()
         const waiting = { pending: count(EMR, { emailMessageId: draftId }), events: count(CE, { emailMessageId: draftId }),
             statusId: failed.statusId, sendError: failed.sendError }
-        // the retry that goes out: record#SendResult is what the framework does after a delivery
-        call(`${MAIL}.record#SendResult`, { emailMessageId: draftId, messageId: "<ibx-quote@ibx.example.com>" })
-        settle()
+        // the retry from the Outbox, which goes out
+        const retry = sent(() => as("Ada", () => call(`${MAIL}.send#Draft`, { emailMessageId: draftId })))
+        const mail = mailOf("IBX quote")
+        const message = ec.entity.find("moqui.basic.email.EmailMessage").condition("emailMessageId", draftId).one()
         const event = eventOfEmail(draftId)
         const eventId = event?.communicationEventId ?? "none"
-        return { draftId, refusedSender, out, waiting, event, pending: count(EMR, { emailMessageId: draftId }),
+        return { draftId, refusedSender, out, waiting, retry, mail, message, event, pending: count(EMR, { emailMessageId: draftId }),
             requestJoin: count("mantle.request.RequestCommEvent", { requestId: "IBX-R1", communicationEventId: eventId }),
             shipmentLink: ec.entity.find("mantle.party.communication.CommunicationEventRecord").condition({ communicationEventId: eventId,
                 recordEntityName: SHIPMENT, recordId: "IBX-S1" }).one(),
@@ -303,7 +319,7 @@ feature("send#EmailDraft keeps the records with the draft and files the email on
             requestTimeline: as("Ada", () => call(`${COMM}.get#RecordTimeline`, { recordEntityName: REQUEST, recordId: "IBX-R1", kinds: "messages" }))
                     .entryList.map((entry) => entry.communicationEventId) }
     },
-    then({ draftId, refusedSender, out, waiting, event, pending, requestJoin, shipmentLink, doraRow, requestTimeline }) {
+    then({ draftId, refusedSender, out, waiting, retry, mail, message, event, pending, requestJoin, shipmentLink, doraRow, requestTimeline }) {
         refusedSender.includes(`You may not send from email account ${account.sales}`)
         // claimed in send#EmailDraft's transaction and sent once it commits: the answer has no result yet
         out.sent == false
@@ -314,6 +330,15 @@ feature("send#EmailDraft keeps the records with the draft and files the email on
         waiting.sendError != null
         waiting.pending == 2
         waiting.events == 0
+        retry.sent == true
+        retry.statusId == "ES_SENT"
+        mail.length == 1
+        mail[0].fromAddress == "sales@ibx.example.com"
+        mail[0].toList == ["\"Carl Ibxdirectory\" <carl.ibx@example.com>"]
+        mail[0].ccList == ["dora.ibx@example.com"]
+        message.statusId == "ES_SENT"
+        message.messageId != null
+        message.messageId == mail[0].messageId
         event != null
         event.communicationEventTypeId == "Email"
         event.statusId == "CeSent"
@@ -327,7 +352,7 @@ feature("send#EmailDraft keeps the records with the draft and files the email on
     },
 })
 
-feature("a scheduled send keeps its records through a cancel until send#DueDrafts sends it", {
+feature("a scheduled send keeps its records through a cancel and a failed send until send#DueDrafts sends it", {
     when() {
         at(140)
         const draftId = as("Ada", () => call(`${MAIL}.save#Draft`, { emailAccountId: account.sales, toAddresses: "carl.ibx@example.com",
@@ -342,16 +367,21 @@ feature("a scheduled send keeps its records through a cancel until send#DueDraft
         // sent again with no record: it keeps the one it has
         const again = as("Ada", () => call(`${COMM}.send#EmailDraft`, { emailMessageId: draftId, scheduledSendDate: sendAt }))
         at(201)
+        // due, and fails (the capture is off): it waits in the Outbox with its records
         const due = call(`${MAIL}.send#DueDrafts`, { emailMessageId: draftId })
         settle()
         const afterDue = { statusId: statusOf(), pending: count(EMR, { emailMessageId: draftId }), events: count(CE, { emailMessageId: draftId }) }
-        call(`${MAIL}.record#SendResult`, { emailMessageId: draftId, messageId: "<ibx-scheduled@ibx.example.com>" })
-        settle()
+        // taken back from the Outbox and scheduled again, and this time send#DueDrafts sends it
+        as("Ada", () => call(`${MAIL}.cancel#ScheduledSend`, { emailMessageId: draftId }))
+        as("Ada", () => call(`${COMM}.send#EmailDraft`, { emailMessageId: draftId, scheduledSendDate: new Date(effectiveTime + 210 * minute) }))
+        at(211)
+        const dueAgain = sent(() => call(`${MAIL}.send#DueDrafts`, { emailMessageId: draftId }))
+        const mail = mailOf("IBX scheduled")
         const event = eventOfEmail(draftId)
-        return { out, scheduled, afterCancel, again, due, afterDue, event, pending: count(EMR, { emailMessageId: draftId }),
+        return { out, scheduled, afterCancel, again, due, afterDue, dueAgain, mail, statusId: statusOf(), event, pending: count(EMR, { emailMessageId: draftId }),
             requestJoin: count("mantle.request.RequestCommEvent", { requestId: "IBX-R1", communicationEventId: event?.communicationEventId ?? "none" }) }
     },
-    then({ out, scheduled, afterCancel, again, due, afterDue, event, pending, requestJoin }) {
+    then({ out, scheduled, afterCancel, again, due, afterDue, dueAgain, mail, statusId, event, pending, requestJoin }) {
         out.statusId == "ES_SCHEDULED"
         out.scheduledSendDate == effectiveTime + 200 * minute
         out.pendingRecordList == [{ recordEntityName: REQUEST, recordId: "IBX-R1" }]
@@ -366,6 +396,11 @@ feature("a scheduled send keeps its records through a cancel until send#DueDraft
         afterDue.statusId == "ES_READY"
         afterDue.pending == 1
         afterDue.events == 0
+        dueAgain.sentCount == 1
+        dueAgain.failedCount == 0
+        mail.length == 1
+        mail[0].toList == ["carl.ibx@example.com"]
+        statusId == "ES_SENT"
         event.toPartyId == party.Carl
         pending == 0
         requestJoin == 1
