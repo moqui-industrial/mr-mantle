@@ -47,13 +47,13 @@ function settled(deploymentId) {
             .useCache(false)
             .disableAuthz()
             .one()?.statusId
-    for (const started = Date.now(); state() === "requested" && Date.now() - started < 5000;);
+    for (const started = Date.now(); state() === "GdpRequested" && Date.now() - started < 5000;);
     return state()
 }
 /* As the engine moves a deployment whose run passed, for an environment that requires approval. */
 function passed(deploymentId) {
     settled(deploymentId)
-    lib.set("moqui.resource.GitDeployment", {deploymentId}, {statusId: "waiting-approval"})
+    lib.set("moqui.resource.GitDeployment", {deploymentId}, {statusId: "GdpWaitingApproval"})
 }
 const notices = userId =>
     Array.from(ec.entity.find("moqui.security.user.NotificationMessageUser").condition({userId}).disableAuthz().list())
@@ -126,7 +126,7 @@ spec({
         for (const run of Array.from(
             ec.entity.find("moqui.resource.GitPipelineRun").condition("repositoryId", ids.repositoryId).disableAuthz().list()
         ))
-            if (["waiting", "queued", "running"].includes(run.statusId)) {
+            if (["GciWaiting", "GciQueued", "GciRunning"].includes(run.statusId)) {
                 ec.service
                     .sync()
                     .name(CI + "cancel#PipelineRun")
@@ -325,7 +325,7 @@ feature("a Developer asks for a deployment and a Reporter is refused; a Maintain
         out.reporter.reason == "accessDenied"
         typeof out.asked.deploymentId == "string"
         out.asked.state == "waiting-pipeline"
-        out.queued == "waiting-pipeline"
+        out.queued == "GdpWaitingPipeline"
         typeof out.asked.runNum == "number"
         out.waiting.requestedByUserId == "SDP_DEV"
         out.waiting.commitId == ids.head
@@ -339,7 +339,7 @@ feature("a Developer asks for a deployment and a Reporter is refused; a Maintain
         out.ownView.capabilities.canDecide == false
         out.refused.state == "refused"
         out.again.kind == "Conflict"
-        out.row.statusId == "refused"
+        out.row.statusId == "GdpRefused"
         out.row.refusedByUserId == "SDP_MAINT"
         // the reason is Smithy's audit's, not the engine's error or the commit's status
         !String(out.row.errorText || "").includes("Not today")
@@ -379,7 +379,7 @@ feature("a Developer cancels their own deployment, a Maintainer any; another Dev
         // deploying, its step not begun (as the engine leaves one until its step claims it): cancelled, as the page says
         const ready = op("SDP_DEV", "requestDeploy", {environment: "demo", operationId: "sdp-deploy-5"}).deploymentId
         settled(ready)
-        lib.set("moqui.resource.GitDeployment", {deploymentId: ready}, {statusId: "deploying"})
+        lib.set("moqui.resource.GitDeployment", {deploymentId: ready}, {statusId: "GdpDeploying"})
         const readyView = op("SDP_OWNER", "getDeployment", {deploymentId: ready}).capabilities
         // in an archived repository nothing is cancelled, as the page offers no Cancel there
         lib.set("moqui.resource.GitRepository", {repositoryId: ids.repositoryId}, {archivedDate: ec.user.nowTimestamp})
@@ -433,7 +433,7 @@ feature("a Developer cancels their own deployment, a Maintainer any; another Dev
         own.state == "cancelled"
         anyByMaintainer.state == "cancelled"
         ended.kind == "Conflict"
-        run.statusId == "cancelled"
+        run.statusId == "GdpCancelled"
     }
 })
 
@@ -459,7 +459,7 @@ feature(
                     repositoryId: ids.repositoryId,
                     environment: "demo",
                     commitId: ids.head,
-                    statusId: "waiting-approval"
+                    statusId: "GdpWaitingApproval"
                 })
                 .persistOnSend(true)
                 .send()
@@ -468,7 +468,7 @@ feature(
                 .topic("GitDeployment")
                 .subTopic(ids.repositoryId)
                 .userId("SDP_DEV")
-                .message({deploymentId: ids.deploymentId, repositoryId: ids.repositoryId, statusId: "waiting-approval"})
+                .message({deploymentId: ids.deploymentId, repositoryId: ids.repositoryId, statusId: "GdpWaitingApproval", statusCode: "waiting-approval"})
                 .persistOnSend(true)
                 .send()
             // Smithy's notice names its values in a fixed title template (SEC-SCR-05): the title still reads in full
@@ -489,7 +489,7 @@ feature(
                 .topic("GitDeployment")
                 .subTopic(ids.repositoryId)
                 .userId("SDP_MAINT")
-                .message({deploymentId: owned, repositoryId: ids.repositoryId, statusId: "waiting-approval"})
+                .message({deploymentId: owned, repositoryId: ids.repositoryId, statusId: "GdpWaitingApproval", statusCode: "waiting-approval"})
                 .persistOnSend(true)
                 .send()
             const toldOwned = {
@@ -582,7 +582,7 @@ feature("a deployment with a lease is approved in the lease dialog by an approve
         approver.state == "waiting-approval"
         approver.leaseId == "SDP_LEASE"
         // nothing is decided until the lease is opened
-        row.statusId == "waiting-approval"
+        row.statusId == "GdpWaitingApproval"
         row.approvedByUserId == null
         open.state == "open"
         open.approvedBy == "sdpowner"
@@ -614,7 +614,7 @@ feature("another repository's deployment and environment are Not Found through t
             environmentName: "elsewhere",
             commitId: ids.head,
             refName: "refs/heads/main",
-            statusId: "waiting-approval",
+            statusId: "GdpWaitingApproval",
             requestedByUserId: "SDP_DEV",
             createdDate: ec.user.nowTimestamp
         })
@@ -635,7 +635,7 @@ feature("another repository's deployment and environment are Not Found through t
         cancel.kind == "NotFound"
         one.kind == "NotFound"
         request.kind == "NotFound"
-        row.statusId == "waiting-approval"
+        row.statusId == "GdpWaitingApproval"
     }
 })
 

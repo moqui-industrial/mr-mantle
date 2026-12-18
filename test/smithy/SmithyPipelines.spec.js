@@ -102,7 +102,7 @@ spec({
         for (const run of Array.from(
             ec.entity.find("moqui.resource.GitPipelineRun").condition("repositoryId", ids.repositoryId).disableAuthz().list()
         ))
-            if (["waiting", "queued", "running"].includes(run.statusId)) {
+            if (["GciWaiting", "GciQueued", "GciRunning"].includes(run.statusId)) {
                 ec.service
                     .sync()
                     .name(CI + "cancel#PipelineRun")
@@ -169,7 +169,7 @@ feature(
                 event: "push",
                 ownerId: accountOwner,
                 trusted: "Y",
-                statusId: "running"
+                statusId: "GciRunning"
             })
             lib.make("moqui.resource.GitJobRun", {
                 gitJobRunId: "SPL_HOLDING_JOB",
@@ -177,11 +177,11 @@ feature(
                 repositoryId: personalId,
                 jobName: "unit",
                 attempt: 1,
-                statusId: "running",
+                statusId: "GciRunning",
                 timeoutMinutes: 45
             })
             const reserved = personal()
-            lib.set("moqui.resource.GitPipelineRun", {pipelineRunId: "SPL_HOLDING"}, {statusId: "success"})
+            lib.set("moqui.resource.GitPipelineRun", {pipelineRunId: "SPL_HOLDING"}, {statusId: "GciSuccess"})
             // pipelines off: no run and no status at all
             lib.set("mantle.smithy.SmithyRepository", {repositoryId: personalId}, {pipelinesEnabled: "N"})
             const off = personal()
@@ -310,7 +310,7 @@ feature("runs through the engine and the page their statuses link to; run, cance
         out.pushed.trusted == "Y"
         out.pushed.ownerId == ids.ownerId
         out.statusUrl.startsWith("https://" + HOST + "/code/splgroup/code/-/pipelines/" + out.pushed.runNum)
-        out.first.statusId == "waiting"
+        out.first.statusId == "GciWaiting"
         out.first.ownerId == ids.ownerId
         out.first.statusMessage.startsWith("Waiting for a Maintainer's approval")
         out.first.trusted == "N"
@@ -430,7 +430,7 @@ feature("each new head of an outside merge request waits for a Maintainer; an ap
             ownerId: ids.ownerId,
             trusted: "N",
             approvalState: "waiting",
-            statusId: "waiting"
+            statusId: "GciWaiting"
         })
         const approved = op("SPL_MAINT", "approvePipelineRun", {runNum: 9100})
         const newHead = "b".repeat(40)

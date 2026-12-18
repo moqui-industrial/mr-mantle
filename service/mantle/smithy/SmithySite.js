@@ -952,7 +952,7 @@ kit => {
         !!run &&
         run.repositoryId === r.repo.repositoryId &&
         !run.mergeRequestId &&
-        run.statusId === "success" &&
+        run.statusId === "GciSuccess" &&
         flag(run.trusted) &&
         !!run.commitId &&
         run.commitId === tagCommit(ref)
@@ -992,7 +992,7 @@ kit => {
         const runs = engine("find#PipelineRuns", {
             repositoryId: r.repo.repositoryId,
             refName: ref.refName,
-            statusId: "success",
+            statusCode: "success",
             pageIndex: 0,
             pageSize: 5,
             includeHidden: true

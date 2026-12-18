@@ -39,7 +39,7 @@ spec({
             refName: "refs/tags/v1.2.0",
             commitId: tag.commitId,
             trusted: "Y",
-            statusId: "success",
+            statusId: "GciSuccess",
             createdDate: at,
             finishedDate: at
         })
@@ -49,7 +49,7 @@ spec({
             repositoryId: ids.repositoryId,
             jobName: "build",
             attempt: 1,
-            statusId: "success",
+            statusId: "GciSuccess",
             queuedDate: at,
             finishedDate: at
         })
@@ -241,7 +241,7 @@ feature("notes keep the site's rules, an artifact of another commit is not a rel
             refName: "refs/tags/v1.2.0",
             commitId: "c".repeat(40),
             trusted: "Y",
-            statusId: "success",
+            statusId: "GciSuccess",
             createdDate: at,
             finishedDate: at
         })
@@ -251,7 +251,7 @@ feature("notes keep the site's rules, an artifact of another commit is not a rel
             repositoryId: ids.repositoryId,
             jobName: "build",
             attempt: 1,
-            statusId: "success"
+            statusId: "GciSuccess"
         })
         lib.make("moqui.resource.GitRunArtifact", {
             gitRunArtifactId: "SST_ARTIFACT_OLD",
