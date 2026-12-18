@@ -202,6 +202,14 @@ feature("only CARD_NUMBER_EDIT can submit a number or security code on an existi
                 authzActionEnumId: "AUTHZA_ALL"
             })
 
+        // Exercise the service guard behind REST, even for a caller delegated the API itself.
+        call("create#moqui.security.ArtifactAuthz", {
+            artifactAuthzId: "PMS_CARD_API",
+            userGroupId: owner,
+            artifactGroupId: "MANTLE_API",
+            authzTypeEnumId: "AUTHZT_ALLOW",
+            authzActionEnumId: "AUTHZA_ALL"
+        })
         const original = "4111111111111111"
         const replacement = "4012888888881881"
         const card = paymentMethodId =>
@@ -232,6 +240,17 @@ feature("only CARD_NUMBER_EDIT can submit a number or security code on an existi
                 errorOf(update, {paymentMethodId, cardSecurityCode: "123"}),
                 errorOf(store, {partyId: owner, paymentMethodId, validateSecurityCode: "123"})
             ]
+            const rest = screenTest("rest")
+            for (const [path, method] of [
+                ["parties/" + owner + "/paymentMethods", "put"],
+                ["parties/paymentMethods/" + paymentMethodId + "/creditCard", "patch"]
+            ]) {
+                const response = rest.render("s1/mantle/" + path, form, method)
+                const refusal = response.errorMessages.join(" ") + " " + response.output
+                if (response.status < 400 || !refusal.includes("CARD_NUMBER_EDIT"))
+                    throw new Error("Expected card edit refusal on " + method + " but received status " + response.status)
+                ec.message.clearErrors()
+            }
             const before = card(paymentMethodId)
             const active =
                 ec.entity
