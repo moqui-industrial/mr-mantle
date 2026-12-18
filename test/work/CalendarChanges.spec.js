@@ -563,6 +563,30 @@ feature("a series made all day and timed again by a user east or west of its zon
     },
 })
 
+feature("an all-day instance changed by a user in one zone is the same instance to a user in another, read, cancelled and restored", {
+    when() {
+        const id = as("Tara", () => event("Day off together", { allDayStart: "2027-02-01", rrule: "FREQ=WEEKLY;BYDAY=MO;COUNT=3" }))
+        const shown = () => shownAs(id, "2027-01-31T00:00:00Z", "2027-02-20T00:00:00Z")
+        const occurrence = (verb, fields) => call(`${EV}.${verb}#EventOccurrence`, Object.assign({ workEffortId: id, instanceStart: "2027-02-08", scope: "this" }, fields))
+        const changed = inZone("Asia/Tokyo", () => occurrence("update", { start: "2027-02-09" }).targetWorkEffortId)
+        const key = millis(ec.entity.find("mantle.work.effort.WorkEffortRecurrenceInstance").condition("workEffortId", changed).one().recurrenceDate)
+        const west = inZone("America/Los_Angeles", shown)
+        // by the series and the day, from the west: the instance changed in the east is the one cancelled, then restored
+        const cancelled = inZone("America/Los_Angeles", () => Array.from(occurrence("cancel").cancelledWorkEffortIds))
+        const east = inZone("Asia/Tokyo", shown)
+        const restored = inZone("Europe/Berlin", () => Array.from(occurrence("restore").restoredWorkEffortIds))
+        return { changed, key, west, cancelled, east, restored, again: inZone("America/Los_Angeles", shown) }
+    },
+    then({ changed, key, west, cancelled, east, restored, again }) {
+        key == Date.UTC(2027, 1, 8)
+        west == ["2027-02-01", "2027-02-09", "2027-02-15"]
+        cancelled == [changed]
+        east == ["2027-02-01", "2027-02-15"]
+        restored == [changed]
+        again == west
+    },
+})
+
 feature("a series that moves keeps its cancelled instances cancelled and its last one, by all and by this and following", {
     when() {
         return as("Tara", () => {

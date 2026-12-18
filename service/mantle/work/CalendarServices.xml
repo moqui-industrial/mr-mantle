@@ -1023,7 +1023,7 @@ along with this software (see the LICENSE.md file). If not, see
             Writes parsed iCalendar events (the event maps of the ICalendar tool's parse, see the file comment) into a
             calendar: a WorkEffort (WetEvent) per UID (universalId) with its WorkEffortRecurrence, and an override instance
             (one with recurrenceId) as its own WorkEffort linked from its series by WorkEffortRecurrenceInstance
-            (recurrenceDate holds the recurrenceId). An override with recurrenceRange THISANDFUTURE (RANGE=THISANDFUTURE) splits its
+            (recurrenceDate holds the recurrenceId; for an all-day series its day, RecurrenceKeys.js). An override with recurrenceRange THISANDFUTURE (RANGE=THISANDFUTURE) splits its
             series, when the series is in the list: the series ends before the instance (UNTIL the second before it, a day
             before for an all-day series, or a COUNT of the instances before it, counted with the ICalendar tool's expand) and
             a new series with the override's fields and start takes the rest of the rule, stored by the UID
@@ -1071,12 +1071,16 @@ along with this software (see the LICENSE.md file). If not, see
             const instanceLinks = existingIds.length ? Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance')
                     .condition(cf.makeCondition('workEffortId', 'in', existingIds)).list()) : []
             const linkOf = new Map(instanceLinks.map((link) => [link.workEffortId, link]))
+            // the keys of the overrides (RecurrenceKeys.js): an instant for a timed series, a day for an all-day one
+            const keys = ec.resource.script('component://mr-mantle/service/mantle/work/RecurrenceKeys.js')
+            const allDayOf = (workEffortId) => keys.isAllDay(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId)
+                    .selectField('workEffortId,actualStartDate,estimatedStartDate,allDayStart').one())
             const seriesByUid = new Map()
             const overrideByKey = new Map()
             for (const row of existing) {
                 if (!row.universalId) continue
                 const link = linkOf.get(row.workEffortId)
-                if (link) overrideByKey.set(`${link.seriesWorkEffortId}|${toMillis(link.recurrenceDate)}`, row.workEffortId)
+                if (link) overrideByKey.set(`${link.seriesWorkEffortId}|${keys.keyMillis(link.recurrenceDate, allDayOf(link.seriesWorkEffortId))}`, row.workEffortId)
                 else seriesByUid.set(row.universalId, row.workEffortId)
             }
             const seenIds = new Set()
@@ -1156,7 +1160,8 @@ along with this software (see the LICENSE.md file). If not, see
                         const until = segment.allDay ? dayBefore(ec.l10n.format(String(cutMs), 'yyyy-MM-dd')).replace(/-/g, '')
                                 : new Date(cutMs - 1000).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
                         segment.rrule = ruleText(rest.concat([countPart ? ['COUNT', String(before)] : ['UNTIL', until]]))
-                        out.push(Object.assign({}, moved, {uid: `${uid}/${originalMs}`, timeZone: split.timeZone || segment.timeZone,
+                        // the new series' UID names the instance by its key, the same whoever reads the feed
+                        out.push(Object.assign({}, moved, {uid: `${uid}/${keys.storedKey(originalMs, !!segment.allDay).getTime()}`, timeZone: split.timeZone || segment.timeZone,
                             rrule: ruleText(rest.concat(countPart ? [['COUNT', String(countLeft)]] : (untilPart ? [untilPart] : []))),
                             exdates: segment.exdates, rdates: null, recurrenceId: null, baseUid: uid, fromMs: originalMs, deltaMs: newStart - originalMs}))
                     } catch (err) {
@@ -1188,8 +1193,17 @@ along with this software (see the LICENSE.md file). If not, see
                 createdCount++
                 return id
             }
+            // the instance an override of an all-day series replaces is a day: as the midnight of that day in the user's zone, as
+            // the series' instances are reckoned here
+            const given = Array.from(eventList || []).filter((event) => event)
+            const listedAllDay = new Map(given.filter((event) => event.recurrenceId == null && event.uid).map((event) => [String(event.uid), !!event.allDay]))
+            const ofAllDaySeries = (event) => {
+                const uid = String(event.uid)
+                return listedAllDay.has(uid) ? listedAllDay.get(uid) : (seriesByUid.has(uid) ? allDayOf(seriesByUid.get(uid)) : false)
+            }
             // the series first, then the overrides, which need their series
-            const events = splitThisAndFuture(Array.from(eventList || []).filter((event) => event))
+            const events = splitThisAndFuture(given.map((event) => event.recurrenceId == null || !event.uid || !ofAllDaySeries(event) ? event
+                    : Object.assign({}, event, {recurrenceId: keys.startOf(new Date(keys.feedKeyMillis(event.recurrenceId, event.timeZone, true)), true)})))
             const ordered = events.filter((event) => event && event.recurrenceId == null).concat(events.filter((event) => event && event.recurrenceId != null))
             for (const event of ordered) {
                 ec.message.pushErrors()
@@ -1208,14 +1222,15 @@ along with this software (see the LICENSE.md file). If not, see
                         if (keptIds.has(seriesId)) throw new Error(`event ${seriesId} is only shown in this calendar or kept by an application; it is changed by its organizer there`)
                         const recurrenceMillis = toMillis(event.recurrenceId)
                         if (!Number.isFinite(recurrenceMillis)) throw new Error('an override without a valid recurrence date')
-                        const key = `${seriesId}|${recurrenceMillis}`
+                        const seriesAllDay = allDayOf(seriesId)
+                        const keyMs = keys.storedKey(recurrenceMillis, seriesAllDay).getTime()
+                        const key = `${seriesId}|${keyMs}`
                         const known = overrideByKey.get(key)
-                        if (!known && ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance')
-                                .condition({seriesWorkEffortId: seriesId, recurrenceDate: new Date(recurrenceMillis)}).count())
+                        if (!known && keys.changedAt(seriesId, recurrenceMillis, seriesAllDay))
                             throw new Error('the occurrence is already changed outside this calendar')
                         const id = upsert(known, fields)
                         if (!known) ec.service.sync().name('create#mantle.work.effort.WorkEffortRecurrenceInstance').parameters({workEffortId: id,
-                            seriesWorkEffortId: seriesId, recurrenceDate: new Date(recurrenceMillis)}).call()
+                            seriesWorkEffortId: seriesId, recurrenceDate: new Date(keyMs)}).call()
                         overrideByKey.set(key, id)
                         seenIds.add(id)
                     }
