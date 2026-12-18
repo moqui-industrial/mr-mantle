@@ -62,6 +62,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="currencyUomId"/>
             <parameter name="responseRequiredDate" type="Timestamp"/>
             <parameter name="changeReason"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp"><description>The RFQ's, as the form read it: a save of one changed
+                since is refused (REVISION_CHANGED). With none there is no check</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="sourceRevision" type="Long"/></out-parameters>
         <actions>
@@ -218,6 +220,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="evidenceText"/>
             <parameter name="contentFile" type="FileItem"/>
             <parameter name="changeReason"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp"><description>The quote's order part's, as the form read it: a save of one changed
+                since is refused (REVISION_CHANGED). With none there is no check</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="orderId"/>

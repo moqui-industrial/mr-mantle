@@ -36,9 +36,12 @@ const hasRole = (partyId, roleTypeId) => !!partyId && !!one("mantle.party.PartyR
 const isInternal = partyId => hasRole(partyId, "OrgInternal")
 // A separate purchase order belongs to its buyer. A shared sale is visible to the buyer too,
 // but does not become a separate purchase commitment or use the supplier portal.
-const isPurchasePart = part => !!part.customerPartyId && !!part.vendorPartyId &&
-    (part.organizationPartyId ? part.organizationPartyId === part.customerPartyId && !part.buyerOrganizationPartyId :
-        isInternal(part.customerPartyId) && !isInternal(part.vendorPartyId))
+const isPurchasePart = part =>
+    !!part.customerPartyId &&
+    !!part.vendorPartyId &&
+    (part.organizationPartyId
+        ? part.organizationPartyId === part.customerPartyId && !part.buyerOrganizationPartyId
+        : isInternal(part.customerPartyId) && !isInternal(part.vendorPartyId))
 const revisionOf = order => Number(order.orderRevision ?? 1)
 const partyName = partyId => lib.partyNames([partyId])[partyId] || partyId || ""
 
@@ -211,6 +214,7 @@ function update(p) {
     requirePermission("PURCHASE_ORDER_EDIT")
     const po = purchaseOrder(p.orderId, true)
     requireDraft(po)
+    lib.asRead(PART, {orderId: po.orderId, orderPartSeqId: po.orderPartSeqId}, p.lastUpdatedStamp, "Purchase order " + po.orderId)
     if (Object.keys(p).includes("orderName") && p.orderName !== undefined)
         call("update#" + ORDER, {orderId: po.orderId, orderName: text(p.orderName)})
     if (!blank(p.facilityId)) {
@@ -247,6 +251,12 @@ function storeItem(p) {
     if (!blank(p.orderItemSeqId)) {
         const item = one(ITEM, {orderId: po.orderId, orderItemSeqId: p.orderItemSeqId})
         if (!item) denied("ITEM_UNAVAILABLE", "Line " + p.orderItemSeqId + " is not on purchase order " + po.orderId)
+        lib.asRead(
+            ITEM,
+            {orderId: po.orderId, orderItemSeqId: item.orderItemSeqId},
+            p.lastUpdatedStamp,
+            "Line " + item.orderItemSeqId + " of purchase order " + po.orderId
+        )
         const changes = {orderId: po.orderId, orderItemSeqId: item.orderItemSeqId}
         if (!blank(p.quantity)) changes.quantity = decimal(p.quantity, "quantity", false)
         if (unitAmount != null) Object.assign(changes, {unitAmount, isModifiedPrice: "Y"})
@@ -360,10 +370,12 @@ function cancel(p) {
     if (one(ORDER, {orderId: po.orderId}).statusId === "OrderCancelled")
         call("mantle.other.BudgetServices.release#ClosedSourceCommitments", {sourceEntityName: ORDER, sourceId: po.orderId})
     approvals().clearNotices(approvals().orderSource(po))
-    ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create("mantle.order.OrderHeader", po.orderId, {
-        audienceEnumId: "RecInternal",
-        body: "Cancelled: " + reason
-    })
+    ec.resource
+        .script("component://mr-mantle/service/mantle/record/RecordNotes.js")
+        .create("mantle.order.OrderHeader", po.orderId, {
+            audienceEnumId: "RecInternal",
+            body: "Cancelled: " + reason
+        })
     return {orderId: po.orderId, statusId: one(ORDER, {orderId: po.orderId}).statusId}
 }
 // clone#PurchaseOrder: a new draft with the order's lines and parties (no payments, files or notes); lines whose product is
@@ -456,8 +468,10 @@ function approvePermissions(part) {
     if (side === "sales")
         return salesOrders().gatedParts([part]).length ? ["SALES_ORDER_APPROVE"] : ["SALES_ORDER_APPROVE", "ORDER_APPROVE"]
     const permissions = ["ORDER_APPROVE"]
-    if (part.vendorPartyId && facilityScope.owns(facilityScope.requestScope(),part.vendorPartyId)) permissions.push("SALES_ORDER_APPROVE")
-    if (part.customerPartyId && facilityScope.owns(facilityScope.requestScope(),part.customerPartyId)) permissions.push("PURCHASE_ORDER_APPROVE")
+    if (part.vendorPartyId && facilityScope.owns(facilityScope.requestScope(), part.vendorPartyId))
+        permissions.push("SALES_ORDER_APPROVE")
+    if (part.customerPartyId && facilityScope.owns(facilityScope.requestScope(), part.customerPartyId))
+        permissions.push("PURCHASE_ORDER_APPROVE")
     return permissions
 }
 // Whether the user approves the part by its permissions (approvePermissions), SALES_ORDER_APPROVE in the seller's sales scope; a
@@ -475,8 +489,11 @@ function sideApprover(part) {
     const side = sideOf(part)
     if (side === "purchase") return ec.user.hasPermission("PURCHASE_ORDER_APPROVE")
     if (side === "sales") return salesApprover(part)
-    return (facilityScope.owns(facilityScope.requestScope(), part.customerPartyId) && ec.user.hasPermission("PURCHASE_ORDER_APPROVE")) ||
+    return (
+        (facilityScope.owns(facilityScope.requestScope(), part.customerPartyId) &&
+            ec.user.hasPermission("PURCHASE_ORDER_APPROVE")) ||
         salesApprover(part)
+    )
 }
 // Whether the user places and releases a Manual hold on the order (or the part): ORDER_APPROVE, or the approver of each part's
 // side

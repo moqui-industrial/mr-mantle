@@ -52,6 +52,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="parties" type="List"><description>Each signer or other party: partyId, roleTypeId (default
                 AgreementSigner), remove</description></parameter>
             <parameter name="changeReason"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp"><description>The agreement's, as the form read it: a save of one changed
+                since is refused (REVISION_CHANGED). With none there is no check</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="agreementId"/>
@@ -90,6 +92,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="itemText"/>
             <parameter name="remove" type="Boolean"/>
             <parameter name="changeReason"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp"><description>The item's, as the form read it: a save of one changed
+                since is refused (REVISION_CHANGED). With none there is no check</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="agreementId"/>

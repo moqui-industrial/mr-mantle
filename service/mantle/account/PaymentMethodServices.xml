@@ -317,8 +317,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="availableBalance" type="BigDecimal"/>
             <parameter name="balanceDate" type="Timestamp"/>
             <parameter name="thruDateSetAuto"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp"><description>The payment method's, as the form read it: a save of one changed
+                since is refused (REVISION_CHANGED). With none there is no check</description></parameter>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.account.method.PaymentMethod',
+                    {paymentMethodId:paymentMethodId}, lastUpdatedStamp, 'Payment method ' + paymentMethodId)</script>
             <service-call name="update#mantle.account.method.PaymentMethod" in-map="context"/>
         </actions>
     </service>

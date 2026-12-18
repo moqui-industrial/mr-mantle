@@ -47,6 +47,11 @@ function lockRevision(entity, key, expected, label, revisionOf = stampRevision) 
         denied("REVISION_CHANGED", label + " changed since you read it; open it again (revision " + revision + ")")
     return row
 }
+// An edit form's save of a row: with the lastUpdatedStamp the form read, the row is locked and one changed since is refused
+// as lockRevision's. With none there is no check: a caller that writes one field, a job or a service of Mantle's own.
+// Check the caller's right to the row first.
+const asRead = (entity, key, stamp, label) =>
+    stamp == null || String(stamp).trim() === "" ? null : lockRevision(entity, key, String(ms(stamp)), label)
 // The parameters of a save that replaces or changes a row, those the caller did not send taken from the row: a setting a form
 // does not show stays as it is, and only one sent empty is cleared. A create (no row) takes them as they are.
 function keepUnsent(p, row, fields) {
@@ -189,7 +194,9 @@ function display(row) {
     for (const field of Object.keys(out)) {
         if (!/(Date|Stamp)$/.test(field) || out[field] == null) continue
         try {
-            out[field + "Text"] = ["accountingDate", "dueDate"].includes(field) ? calendarDateText(out[field]) : dateText(out[field])
+            out[field + "Text"] = ["accountingDate", "dueDate"].includes(field)
+                ? calendarDateText(out[field])
+                : dateText(out[field])
         } catch (error) {
             ec.logger.error("Accounting date " + field + ": " + error.message)
             out[field + "Text"] = ""
@@ -320,7 +327,12 @@ function confirmPosting(op, preview, recalculate, post, errors) {
             recalculate,
             apply() {
                 const answer = post()
-                return {applied: true, resultEntityName: "mantle.ledger.transaction.AcctgTrans", resultId: answer.acctgTransId, answer}
+                return {
+                    applied: true,
+                    resultEntityName: "mantle.ledger.transaction.AcctgTrans",
+                    resultId: answer.acctgTransId,
+                    answer
+                }
             }
         }
     )
@@ -331,10 +343,20 @@ function confirmPosting(op, preview, recalculate, post, errors) {
 // and its request hash (including the capability) until a named capability is a receipt principal.
 // The caller has already checked the capability and the subject before any operation lookup.
 function capabilityPosting(op) {
-    return !ec.user.userId && [
-        "SalesQuotePortalRespond", "SupportCaseIntake", "SupportCaseCreate", "SupportCaseReply", "SupportCaseReopen",
-        "CustomerReturnSubmit", "SupportReturnEvidence", "OrderChangeSave", "InvoicePayStart"
-    ].includes(op.operationType)
+    return (
+        !ec.user.userId &&
+        [
+            "SalesQuotePortalRespond",
+            "SupportCaseIntake",
+            "SupportCaseCreate",
+            "SupportCaseReply",
+            "SupportCaseReopen",
+            "CustomerReturnSubmit",
+            "SupportReturnEvidence",
+            "OrderChangeSave",
+            "InvoicePayStart"
+        ].includes(op.operationType)
+    )
 }
 function beginPosting(op) {
     if (capabilityPosting(op)) return op
@@ -434,6 +456,7 @@ function previous(op) {
     rowInEffect,
     endRow,
     lockRevision,
+    asRead,
     keepUnsent,
     pick,
     selectedOption,
