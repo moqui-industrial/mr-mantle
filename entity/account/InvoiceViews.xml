@@ -313,6 +313,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="INV" name="invPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
+    <!-- Dormant. Do not expose this summary to an application, REST or a report until both nested sales and
+         issuance aggregates are scoped by organization and payroll visibility before aggregation. Filtering a
+         shared product in the outer query cannot isolate its organizations' sales or costs. -->
     <view-entity entity-name="InvoiceProductSalesSummary" package="mantle.account.invoice">
         <description>Like InvoiceItemSalesSummary but Product based instead of InvoiceItem based</description>
         <member-entity entity-alias="PROD" entity-name="mantle.product.Product"/>

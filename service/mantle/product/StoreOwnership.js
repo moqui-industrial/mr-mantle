@@ -82,4 +82,13 @@ function scoped(query, storeIds) {
         cf.makeCondition("organizationPartyId", "equals", org), cf.makeCondition("productStoreId", "in", ids)
     ], "and")), "or"))
 }
-;({owner, checkTransfer, matches, owned, storeOwner, scoped})
+// Store configuration follows its parent. Resolve current owners without recursing into the filters on ProductStore.
+// Transactions use their own stamped organization. StoreStaff is a separate filter on Commerce grants only.
+function configurationMap(organizationIds) {
+    const ids = Array.from(organizationIds || [])
+    if (!ids.length) return {productStoreId: []}
+    const stores = ec.entity.find(STORE).disableAuthz().useCache(false).condition("organizationPartyId", "in", ids)
+        .selectField("productStoreId").list()
+    return {productStoreId: Array.from(stores, row => row.productStoreId)}
+}
+;({owner, checkTransfer, matches, owned, storeOwner, scoped, configurationMap})

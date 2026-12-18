@@ -364,6 +364,10 @@
             filterMap="({_join:'or', _list:[{organizationPartyId:['_NA_'].concat((filterOrgIds || []))}, {organizationPartyId:null}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_ProductPriceList" entityName="mantle.product.ProductPriceList"
             filterMap="({_join:'or', _list:[{organizationPartyId:['_NA_'].concat((filterOrgIds || []))}, {organizationPartyId:null}]})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ServiceLevelPolicy" entityName="mantle.request.support.ServiceLevelPolicy"
+            filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_WorkEffortCategory" entityName="mantle.work.effort.WorkEffortCategory"
+            filterMap="({_join:'or', _list:[{ownerPartyId:['_NA_'].concat((filterOrgIds || []))}, {ownerPartyId:null}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_AssetPool" entityName="mantle.product.asset.AssetPool"
             filterMap="({_join:'or', _list:[{ownerPartyId:['_NA_'].concat((filterOrgIds || []))}, {ownerPartyId:null}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_ProductBom" entityName="mantle.product.bom.ProductBom"
@@ -390,6 +394,47 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_C" entityName="mantle.product.feature.ProductFeature" filterMap="({ownerPartyId: ['_NA_'].concat(filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_FG" entityName="mantle.product.feature.ProductFeatureGroup" filterMap="({_join:'or',_list:[{ownerPartyId:null},{ownerPartyId:['_NA_'].concat(filterOrgIds || [])}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_D" entityName="mantle.product.store.ProductStore" filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+    <!-- Store configuration follows the parent store. -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_AssetPoolStore" entityName="mantle.product.asset.AssetPoolStore"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProductStoreApprove" entityName="mantle.product.store.ProductStoreApprove"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProductStoreCategory" entityName="mantle.product.store.ProductStoreCategory"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProductStoreDataDocument" entityName="mantle.product.store.ProductStoreDataDocument"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProductStoreEmail" entityName="mantle.product.store.ProductStoreEmail"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProductStoreFacility" entityName="mantle.product.store.ProductStoreFacility"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProductStoreFeed" entityName="mantle.product.store.ProductStoreFeed"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProductStoreFeedBuild" entityName="mantle.product.store.ProductStoreFeedBuild"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProductStoreGroupMember" entityName="mantle.product.store.ProductStoreGroupMember"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProductStoreParty" entityName="mantle.product.store.ProductStoreParty"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProductStorePaymentGateway" entityName="mantle.product.store.ProductStorePaymentGateway"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProductStoreProduct" entityName="mantle.product.store.ProductStoreProduct"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProductStorePromotion" entityName="mantle.product.store.ProductStorePromotion"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProductStoreSetting" entityName="mantle.product.store.ProductStoreSetting"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProductStoreShipOption" entityName="mantle.product.store.ProductStoreShipOption"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProductStoreShippingGateway" entityName="mantle.product.store.ProductStoreShippingGateway"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProductStoreShippingRate" entityName="mantle.product.store.ProductStoreShippingRate"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProductStoreWikiContent" entityName="mantle.product.store.ProductStoreWikiContent"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProductStoreWikiSpace" entityName="mantle.product.store.ProductStoreWikiSpace"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_StoreRecurringOffer" entityName="mantle.product.subscription.StoreRecurringOffer"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap(filterOrgIds || [])"/>
     <!-- Trading includes third-party facilities. Stock areas also carry the stricter set below. Both lists use
         the nearest owning ancestor, including for a room or bin with no owner of its own. -->
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_F" entityName="mantle.facility.Facility"
@@ -782,6 +827,10 @@
             filterMap="({_join:'or', _list:[{organizationPartyId:['_NA_'].concat(activeOrgId)}, {organizationPartyId:null}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_ProductPriceList" entityName="mantle.product.ProductPriceList"
             filterMap="({_join:'or', _list:[{organizationPartyId:['_NA_'].concat(activeOrgId)}, {organizationPartyId:null}]})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ServiceLevelPolicy" entityName="mantle.request.support.ServiceLevelPolicy"
+            filterMap="({organizationPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_WorkEffortCategory" entityName="mantle.work.effort.WorkEffortCategory"
+            filterMap="({_join:'or', _list:[{ownerPartyId:['_NA_'].concat(activeOrgId)}, {ownerPartyId:null}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_AssetPool" entityName="mantle.product.asset.AssetPool"
             filterMap="({_join:'or', _list:[{ownerPartyId:['_NA_'].concat(activeOrgId)}, {ownerPartyId:null}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_ProductBom" entityName="mantle.product.bom.ProductBom"
@@ -810,6 +859,47 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_FG" entityName="mantle.product.feature.ProductFeatureGroup" filterMap="({_join:'or',_list:[{ownerPartyId:null},{ownerPartyId:(activeOrgId ? [activeOrgId,'_NA_'] : null)}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_D" entityName="mantle.product.store.ProductStore"
             filterMap="({organizationPartyId: (activeOrgId ? [activeOrgId, '_NA_'] : null)})"/>
+    <!-- Store configuration follows the parent store. -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_AssetPoolStore" entityName="mantle.product.asset.AssetPoolStore"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap([activeOrgId, '_NA_'])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProductStoreApprove" entityName="mantle.product.store.ProductStoreApprove"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap([activeOrgId, '_NA_'])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProductStoreCategory" entityName="mantle.product.store.ProductStoreCategory"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap([activeOrgId, '_NA_'])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProductStoreDataDocument" entityName="mantle.product.store.ProductStoreDataDocument"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap([activeOrgId, '_NA_'])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProductStoreEmail" entityName="mantle.product.store.ProductStoreEmail"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap([activeOrgId, '_NA_'])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProductStoreFacility" entityName="mantle.product.store.ProductStoreFacility"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap([activeOrgId, '_NA_'])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProductStoreFeed" entityName="mantle.product.store.ProductStoreFeed"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap([activeOrgId, '_NA_'])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProductStoreFeedBuild" entityName="mantle.product.store.ProductStoreFeedBuild"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap([activeOrgId, '_NA_'])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProductStoreGroupMember" entityName="mantle.product.store.ProductStoreGroupMember"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap([activeOrgId, '_NA_'])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProductStoreParty" entityName="mantle.product.store.ProductStoreParty"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap([activeOrgId, '_NA_'])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProductStorePaymentGateway" entityName="mantle.product.store.ProductStorePaymentGateway"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap([activeOrgId, '_NA_'])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProductStoreProduct" entityName="mantle.product.store.ProductStoreProduct"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap([activeOrgId, '_NA_'])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProductStorePromotion" entityName="mantle.product.store.ProductStorePromotion"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap([activeOrgId, '_NA_'])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProductStoreSetting" entityName="mantle.product.store.ProductStoreSetting"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap([activeOrgId, '_NA_'])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProductStoreShipOption" entityName="mantle.product.store.ProductStoreShipOption"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap([activeOrgId, '_NA_'])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProductStoreShippingGateway" entityName="mantle.product.store.ProductStoreShippingGateway"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap([activeOrgId, '_NA_'])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProductStoreShippingRate" entityName="mantle.product.store.ProductStoreShippingRate"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap([activeOrgId, '_NA_'])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProductStoreWikiContent" entityName="mantle.product.store.ProductStoreWikiContent"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap([activeOrgId, '_NA_'])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProductStoreWikiSpace" entityName="mantle.product.store.ProductStoreWikiSpace"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap([activeOrgId, '_NA_'])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_StoreRecurringOffer" entityName="mantle.product.subscription.StoreRecurringOffer"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').configurationMap([activeOrgId, '_NA_'])"/>
     <!-- a user account and an internal organization through their organization views (as MANTLE_USER_ORG_UAO): with no
         organization active the set does not apply, so an authorization naming it sees every one -->
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_UAO" entityName="mantle.party.UserAccountOrganization"
