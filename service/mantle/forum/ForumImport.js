@@ -690,7 +690,7 @@
     function revokeGroupGrants(siteId, groupId, fields) {
         for (const g of rows(
             S + 'PublicAccessGrant',
-            { siteId, sourceType: 'manual', sourceId: 'import', ...fields },
+            { siteId, sourceKindCode: 'import', ...fields },
             10000,
         ))
             if (g.reason === 'Imported group ' + groupId && !g.revokedDate)
@@ -1215,7 +1215,7 @@
     const legacy = (ctx, path, targetType, targetId) => {
         const key = { siteId: ctx.siteId, sourcePath: path }
         const old = one(F + 'ForumLegacyUrl', key)
-        const fields = { targetTypeCode: targetType, targetId, forumImportRunId: ctx.imp.forumImportRunId }
+        const fields = { ...core.targetOf(targetType, targetId), forumImportRunId: ctx.imp.forumImportRunId }
         old
             ? update(old, fields)
             : create(F + 'ForumLegacyUrl', { ...key, ...fields })
@@ -1944,10 +1944,8 @@
                     const key = {
                         partyId,
                         siteId,
-                        targetType: 'category',
-                        targetId: contactListId,
-                        sourceType: 'manual',
-                        sourceId: 'import',
+                        ...core.targetOf('category', contactListId),
+                        sourceKindCode: 'import',
                     }
                     if (!one(S + 'PublicAccessGrant', key))
                         create(S + 'PublicAccessGrant', {
@@ -2458,17 +2456,19 @@
             ordinal = Number(post[2])
         }
         if (!found) missing()
-        if (found.targetTypeCode === 'category') {
-            category(found.targetId, p.siteId)
-            return { kind: 'category', contactListId: found.targetId }
+        const kind = core.targetKind(found)
+        const targetId = found.targetRecordId
+        if (kind === 'category') {
+            category(targetId, p.siteId)
+            return { kind: 'category', contactListId: targetId }
         }
         const st =
-            found.targetTypeCode === 'post'
+            kind === 'post'
                 ? one(F + 'ForumPostState', {
-                      communicationEventId: found.targetId,
+                      communicationEventId: targetId,
                   })
                 : null
-        const root = st ? st.rootCommEventId : found.targetId
+        const root = st ? st.rootCommEventId : targetId
         const { t } = topic(root, p.siteId)
         let postId =
             st?.statusId === 'FpsApproved' ? st.communicationEventId : null

@@ -50,23 +50,27 @@
     }
     /* The scope a grant or binding names: the whole site, one of its categories, or an article. */
     function grantTarget(siteId, targetType, contactListId, wikiPageId) {
-        if (targetType === 'site') return { targetType, targetId: siteId }
+        if (targetType === 'site') return core.targetOf('site', siteId)
         if (targetType === 'article') {
             if (
                 !wikiPageId ||
                 !one('moqui.resource.wiki.WikiPage', { wikiPageId })
             )
                 missing()
-            return { targetType, targetId: wikiPageId }
+            return core.targetOf('article', wikiPageId)
         }
         if (targetType !== 'category' || !contactListId)
             invalid('Choose the site or one of its categories')
         const c = one(F + 'ForumCategory', { contactListId })
         if (!c || c.siteId !== siteId) missing()
-        return { targetType, targetId: contactListId }
+        return core.targetOf('category', contactListId)
     }
     const scopeList = (target) =>
-        target.targetType === 'category' ? target.targetId : null
+        core.targetKind(target) === 'category' ? target.targetRecordId : null
+    const targetView = (row) => ({
+        targetType: core.targetKind(row),
+        targetId: core.targetIdOf(row),
+    })
     function partyByHandle(siteId, handle) {
         const profile = handle
             ? one(S + 'PublicSiteProfile', { siteId, handle })
@@ -79,8 +83,10 @@
         grantId: g.publicAccessGrantId,
         ...pick(
             g,
-            'targetType targetId sourceType fromDate thruDate revokedDate reason revision',
+            'fromDate thruDate revokedDate reason revision',
         ),
+        ...targetView(g),
+        sourceType: core.grantSource(g),
         active: grantActive(g),
         handle:
             one(S + 'PublicSiteProfile', {
@@ -108,8 +114,7 @@
                 partyId,
                 siteId: p.siteId,
                 ...target,
-                sourceType: 'manual',
-                sourceId: 'manual',
+                sourceKindCode: 'manual',
             }
             const old = one(S + 'PublicAccessGrant', key, true),
                 before = old ? Number(old.revision || 1) : null
@@ -150,8 +155,8 @@
             true,
         )
         if (!g) missing()
-        staff(p.siteId, g.targetType === 'category' ? g.targetId : null)
-        if ((g.sourceType || 'manual') !== 'manual')
+        staff(p.siteId, scopeList(g))
+        if (core.grantSource(g) !== 'manual')
             fail(
                 'Conflict',
                 'A subscription grant follows its subscription and cannot be ended here',
@@ -162,7 +167,7 @@
         update(g, { thruDate: now(), revision: next })
         audit(
             p.siteId,
-            g.targetType === 'category' ? g.targetId : null,
+            scopeList(g),
             'grant',
             g.publicAccessGrantId,
             'end-grant',
@@ -177,10 +182,8 @@
         site(p.siteId)
         staff(p.siteId, p.contactListId)
         const fields = { siteId: p.siteId }
-        if (p.contactListId) {
-            fields.targetType = 'category'
-            fields.targetId = p.contactListId
-        }
+        if (p.contactListId)
+            Object.assign(fields, core.targetOf('category', p.contactListId))
         if (p.handle) fields.partyId = partyByHandle(p.siteId, p.handle)
         const pg = page(
                 p,
@@ -234,8 +237,8 @@
         if (
             old &&
             (old.siteId !== p.siteId ||
-                old.targetType !== target.targetType ||
-                old.targetId !== target.targetId)
+                old.targetRecordEntityName !== target.targetRecordEntityName ||
+                old.targetRecordId !== target.targetRecordId)
         )
             fail('Conflict', 'A bound subscription resource keeps its scope')
         if (!old)
@@ -267,8 +270,9 @@
             }).map((b) => ({
                 ...pick(
                     b,
-                    'subscriptionResourceId targetType targetId createdDate',
+                    'subscriptionResourceId createdDate',
                 ),
+                ...targetView(b),
                 description:
                     one(SUB + 'SubscriptionResource', {
                         subscriptionResourceId: b.subscriptionResourceId,
@@ -285,12 +289,14 @@
                 .limit(50)
                 .list(),
         ).map((g) => ({
-            ...pick(g, 'targetType targetId sourceType fromDate thruDate'),
+            ...pick(g, 'fromDate thruDate'),
+            ...targetView(g),
+            sourceType: core.grantSource(g),
             active: grantActive(g),
             name:
-                g.targetType === 'category'
+                scopeList(g)
                     ? one('mantle.marketing.contact.ContactList', {
-                          contactListId: g.targetId,
+                          contactListId: scopeList(g),
                       })?.contactListName || ''
                     : one(S + 'PublicSite', { siteId })?.name || '',
         }))
@@ -319,10 +325,10 @@
             const key = {
                 partyId: sub.subscriberPartyId,
                 siteId: binding.siteId,
-                targetType: binding.targetType,
-                targetId: binding.targetId,
-                sourceType: 'subscription',
-                sourceId: subscriptionId,
+                targetRecordEntityName: binding.targetRecordEntityName,
+                targetRecordId: binding.targetRecordId,
+                sourceKindCode: 'subscription',
+                subscriptionId,
             }
             const old = one(S + 'PublicAccessGrant', key, true)
             let g = old
@@ -350,7 +356,7 @@
             if (!g) return
             systemAudit(
                 binding.siteId,
-                binding.targetType === 'category' ? binding.targetId : null,
+                scopeList(binding),
                 'grant',
                 g.publicAccessGrantId,
                 'subscription-' + action,
@@ -437,32 +443,32 @@
             siteId: p.siteId,
             rootCommEventId: p.rootCommEventId,
         })) {
-            if (link.sourceType === 'product') {
+            if (link.sourceKindCode === 'product') {
                 // what is linked is shown only while it is the site's (SEC-PFS-91), to readers only while sold
-                const published = productPublic(p.siteId, link.sourceId)
+                const published = productPublic(p.siteId, link.recordId)
                 if (
                     !published &&
-                    !(a.canModerate && siteProduct(p.siteId, link.sourceId))
+                    !(a.canModerate && siteProduct(p.siteId, link.recordId))
                 )
                     continue
                 cards.push({
                     linkId: link.publicDiscussionLinkId,
                     sourceType: 'product',
-                    sourceId: link.sourceId,
+                    sourceId: link.recordId,
                     title:
                         one('mantle.product.Product', {
-                            productId: link.sourceId,
+                            productId: link.recordId,
                         })?.productName || '',
                     published,
                 })
             } else if (
-                link.sourceType === 'article' ||
-                link.sourceType === 'article-source'
+                link.sourceKindCode === 'article' ||
+                link.sourceKindCode === 'article-source'
             ) {
                 const page = one('moqui.resource.wiki.WikiPage', {
-                    wikiPageId: link.sourceId,
+                    wikiPageId: link.recordId,
                 })
-                const published = articleReadable(p.siteId, link.sourceId, me())
+                const published = articleReadable(p.siteId, link.recordId, me())
                 if (
                     !page ||
                     (!published && !(a.canModerate && siteArticle(p.siteId, page)))
@@ -471,12 +477,12 @@
                 cards.push({
                     linkId: link.publicDiscussionLinkId,
                     sourceType: 'article',
-                    sourceId: link.sourceId,
+                    sourceId: link.recordId,
                     title: page.pagePath || '',
                     published,
                 })
             } else if (
-                ['issue', 'mergeRequest', 'release'].includes(link.sourceType)
+                ['issue', 'mergeRequest', 'release'].includes(link.sourceKindCode)
             ) {
                 // a record of another app that the topic discusses, or became (an issue made from the topic): its
                 // card when the caller may read it, by that app's rule
@@ -484,19 +490,19 @@
                 if (card)
                     cards.push({
                         linkId: link.publicDiscussionLinkId,
-                        sourceType: link.sourceType,
+                        sourceType: link.sourceKindCode,
                         title: card.title,
                         path: card.path,
                     })
-            } else if (link.sourceType === 'case' && staffView) {
+            } else if (link.sourceKindCode === 'case' && staffView) {
                 const request = one('mantle.request.Request', {
-                    requestId: link.sourceId,
+                    requestId: link.recordId,
                 })
                 if (request)
                     cards.push({
                         linkId: link.publicDiscussionLinkId,
                         sourceType: 'case',
-                        sourceId: link.sourceId,
+                        sourceId: link.recordId,
                         title: request.requestName || '',
                         statusId: request.statusId,
                     })
@@ -632,8 +638,7 @@
             create(S + 'PublicDiscussionLink', {
                 publicDiscussionLinkId: linkId,
                 siteId: p.siteId,
-                sourceType: 'case',
-                sourceId: created.requestId,
+                ...core.linkSource('case', created.requestId),
                 rootCommEventId: t.rootCommEventId,
                 gateCode: 'none',
                 createdByPartyId: me(),
@@ -665,8 +670,8 @@
             !activeLinks({
                 siteId: p.siteId,
                 rootCommEventId: t.rootCommEventId,
-                sourceType: 'case',
-                sourceId: p.requestId,
+                sourceKindCode: 'case',
+                recordId: p.requestId,
             }).length
         )
             missing()
@@ -755,8 +760,7 @@
                 p.sourceType === 'article' &&
                 !!one(S + 'PublicSubscriptionBinding', {
                     siteId: p.siteId,
-                    targetType: 'article',
-                    targetId: p.sourceId,
+                    ...core.targetOf('article', p.sourceId),
                 })
             // An article's comments follow the article unless the owner links a free one without a gate.
             const gate =
@@ -772,8 +776,7 @@
                 c.visibilityEnumId === 'FcvPublic' &&
                 one(S + 'PublicSubscriptionBinding', {
                     siteId: p.siteId,
-                    targetType: 'article',
-                    targetId: p.sourceId,
+                    ...core.targetOf('article', p.sourceId),
                 })
             )
                 fail(
@@ -782,8 +785,8 @@
                 )
             const existing = activeLinks({
                 siteId: p.siteId,
-                sourceType: p.sourceType,
-                sourceId: p.sourceId,
+                sourceKindCode: p.sourceType,
+                recordId: p.sourceId,
             })[0]
             if (existing) {
                 if (existing.rootCommEventId !== t.rootCommEventId)
@@ -794,8 +797,7 @@
             create(S + 'PublicDiscussionLink', {
                 publicDiscussionLinkId: linkId,
                 siteId: p.siteId,
-                sourceType: p.sourceType,
-                sourceId: p.sourceId,
+                ...core.linkSource(p.sourceType, p.sourceId),
                 rootCommEventId: t.rootCommEventId,
                 gateCode: gate,
                 createdByPartyId: me(),
@@ -848,7 +850,7 @@
             null,
             'topic',
             link.rootCommEventId,
-            'detach-' + link.sourceType,
+            'detach-' + link.sourceKindCode,
             p.reason,
             null,
             null,
@@ -935,8 +937,7 @@
             create(S + 'PublicDiscussionLink', {
                 publicDiscussionLinkId: linkId,
                 siteId: p.siteId,
-                sourceType: 'article-source',
-                sourceId: page.wikiPageId,
+                ...core.linkSource('article-source', page.wikiPageId),
                 rootCommEventId: t.rootCommEventId,
                 gateCode: 'none',
                 createdByPartyId: me(),
@@ -962,15 +963,15 @@
         rows(S + 'PublicAccessGrant', { siteId, partyId }).some(
             (g) =>
                 grantActive(g) &&
-                (g.targetType === 'site' ||
-                    (g.targetType === 'category' &&
+                (core.targetKind(g) === 'site' ||
+                    (scopeList(g) &&
                         String(
                             one(F + 'ForumCategory', {
-                                contactListId: g.targetId,
+                                contactListId: scopeList(g),
                             })?.qualifyingSources || 'manual',
                         )
                             .split(',')
-                            .includes(g.sourceType || 'manual'))),
+                            .includes(core.grantSource(g)))),
         )
     return { applySubscription, memberEntitlements, hasSiteGrant }
 }

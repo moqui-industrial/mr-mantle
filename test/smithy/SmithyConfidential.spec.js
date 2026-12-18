@@ -169,7 +169,7 @@ feature(
 feature("a held post of a confidential issue is in its Owners' queue only, and is not classified", {
     when() {
         const held = lib.file("SMC_NEW", SITE, ids.repositoryId, "Held and secret", {confidential: true})
-        const item = lib.row("mantle.forum.ForumReviewItem", {siteId: SITE, targetTypeCode: "post", targetId: held.rootCommEventId})
+        const item = lib.row("mantle.forum.ForumReviewItem", {siteId: SITE, targetRecordEntityName: "mantle.party.communication.CommunicationEvent", targetRecordId: held.rootCommEventId})
         const queue = username => (lib.op(username, SITE, "findReviews", {}).reviewList || []).map(row => row.reviewId)
         return {
             held,
@@ -366,8 +366,8 @@ feature("a review item on an Owners only post is its Owners', not the site's mod
             forumReviewItemId: "SMC_STAFF_ITEM",
             siteId: SITE,
             contactListId: topic.contactListId,
-            targetTypeCode: "post",
-            targetId: staff.postId,
+            targetRecordEntityName: "mantle.party.communication.CommunicationEvent",
+            targetRecordId: staff.postId,
             targetRevision: 1,
             reasonEnumId: "FrrFlag",
             statusId: "FriPending",

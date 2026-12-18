@@ -482,7 +482,7 @@ methods.joinSite = (p) => {
     }
     old ? update(old, fields) : create(S + 'PublicSiteParty', fields)
     if (fields.statusId === 'PspPending')
-        review(p.siteId, null, 'account', partyId, fields.revision, 'account')
+        review(p.siteId, null, 'member', partyId, fields.revision, 'account')
     return {
         state: wordOf('memberStatus', fields.statusId),
         revision: fields.revision,
@@ -965,11 +965,11 @@ methods.previewCategoryAccess = (p) => {
             const sources = chosen || ['manual']
             const counts = (fields) =>
                 rows(S + 'PublicAccessGrant', { siteId: p.siteId, ...fields }, 10000).filter(
-                    (g) => grantActive(g) && sources.includes(g.sourceType || 'manual'),
+                    (g) => grantActive(g) && sources.includes(core.grantSource(g)),
                 ).length
             return (
-                counts({ targetType: 'category', targetId: p.contactListId }) +
-                (chosen ? counts({ targetType: 'site' }) : 0)
+                counts(core.targetOf('category', p.contactListId)) +
+                (chosen ? counts(core.targetOf('site', p.siteId)) : 0)
             )
         })(),
         topicCount: find(E + 'CommunicationEvent', {
@@ -5309,7 +5309,7 @@ methods.storeRoute = (p) =>
             : null
         if (p.routeId && (!r || r.siteId !== p.siteId)) missing()
         // a report address is its app's to change (Smithy's storeIssueMailRoute)
-        if (r && r.targetTypeCode && r.targetTypeCode !== 'category')
+        if (r && core.isReport(r))
             invalid('This address is a report address; change it where it was made')
         if (r) revision(r, p.expectedRevision)
         const clash = one(F + 'ForumMailRoute', { address })
@@ -5348,10 +5348,10 @@ methods.findRoutes = (p) => {
             (r) => ({
                 ...pick(
                     r,
-                    'routeId=forumMailRouteId address contactListId revision targetId',
+                    'routeId=forumMailRouteId address contactListId revision targetId=targetRecordId',
                 ),
                 enabled: r.disabled === 'Y' ? 'N' : 'Y',
-                targetType: r.targetTypeCode ?? null,
+                targetType: core.mailKind(r),
             }),
         ),
     }
@@ -5728,8 +5728,7 @@ function processInbound(ctx) {
     if (problem) return record('held', problem)
     // A report address (a security address) files through its app whatever the message names: a reply address's tag
     // and the threads it answers are not read, so a report never becomes a reply in a public conversation.
-    const reportRoute =
-        !!route.targetTypeCode && route.targetTypeCode !== 'category'
+    const reportRoute = core.isReport(route)
     if (reportRoute) tag = null
     // The sender must be a verified account address, and the trusted gateway must have authenticated the domain.
     const account = Array.from(
@@ -5824,7 +5823,7 @@ function processInbound(ctx) {
         if (
             !root &&
             !route.contactListId &&
-            (!route.targetTypeCode || route.targetTypeCode === 'category')
+            !core.isReport(route)
         )
             return record(
                 'rejected',

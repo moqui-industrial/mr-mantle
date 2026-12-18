@@ -11,7 +11,7 @@ const ids = {}
 const operationId = () => "pmr-" + ec.user.randomString(16)
 const reviewsOf = postId =>
     Array.from(
-        ec.entity.find("mantle.forum.ForumReviewItem").condition({siteId: SITE, targetTypeCode: "post", targetId: postId}).disableAuthz().list()
+        ec.entity.find("mantle.forum.ForumReviewItem").condition({siteId: SITE, targetRecordEntityName: "mantle.party.communication.CommunicationEvent", targetRecordId: postId}).disableAuthz().list()
     )
 
 spec({

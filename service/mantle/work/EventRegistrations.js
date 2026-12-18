@@ -433,7 +433,7 @@ function campaignsOf(workEffortIds) {
     const out = {}
     if (!workEffortIds.length) return out
     const links = Array.from(
-        find(ASSOCIATION, {associationKindEnumId: "CakEvent"}).condition("sourceId", "in", workEffortIds).list()
+        find(ASSOCIATION, {associationKindEnumId: "CakEvent"}).condition("recordId", "in", workEffortIds).list()
     ).filter(link => lib.active(link))
     const campaigns = new Map(
         links.length
@@ -451,7 +451,7 @@ function campaignsOf(workEffortIds) {
     for (const link of links) {
         const campaign = campaigns.get(link.marketingCampaignId)
         if (!campaign) continue
-        ;(out[link.sourceId] = out[link.sourceId] || []).push({
+        ;(out[link.recordId] = out[link.recordId] || []).push({
             marketingCampaignId: campaign.marketingCampaignId,
             campaignName: campaign.campaignName || campaign.marketingCampaignId,
             organizationPartyId: campaign.organizationPartyId
@@ -472,7 +472,7 @@ function findEvents(p) {
         const linked = new Set(
             rows(ASSOCIATION, {marketingCampaignId: campaign.marketingCampaignId, associationKindEnumId: "CakEvent"})
                 .filter(link => lib.active(link))
-                .map(link => link.sourceId)
+                .map(link => link.recordId)
         )
         events = events.filter(event => linked.has(event.workEffortId))
     }

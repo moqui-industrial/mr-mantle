@@ -560,8 +560,9 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="forumReviewItemId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
     <field name="contactListId" type="id"/>
-    <field name="targetTypeCode" type="id"/>
-    <field name="targetId" type="id"/>
+    <field name="targetRecordEntityName" type="text-medium"/>
+    <field name="targetRecordId" type="id"/>
+    <field name="targetPartyId" type="id"><description>A member of the site, in place of a record</description></field>
     <field name="targetRevision" type="number-integer"/>
     <field name="reasonEnumId" type="id"/>
     <field name="statusId" type="id"/>
@@ -574,14 +575,17 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="detail" type="text-long"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.marketing.contact.ContactList"/>
+    <relationship type="one" title="Target" related="mantle.party.Party">
+      <key-map field-name="targetPartyId"/>
+    </relationship>
     <index name="FORUM_REVIEW_QUEUE">
       <index-field name="siteId"/>
       <index-field name="statusId"/>
       <index-field name="createdDate"/>
     </index>
     <index name="FORUM_REVIEW_TARGET">
-      <index-field name="targetTypeCode"/>
-      <index-field name="targetId"/>
+      <index-field name="targetRecordId"/>
+      <index-field name="targetRecordEntityName"/>
       <index-field name="reasonEnumId"/>
       <index-field name="statusId"/>
     </index>
@@ -621,8 +625,9 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="siteId" type="id"/>
     <field name="contactListId" type="id"/>
     <field name="staffPartyId" type="id"/>
-    <field name="targetTypeCode" type="id"/>
-    <field name="targetId" type="id"/>
+    <field name="targetRecordEntityName" type="text-medium"/>
+    <field name="targetRecordId" type="id"/>
+    <field name="targetPartyId" type="id"><description>A member of the site, in place of a record</description></field>
     <field name="actionCode" type="id"/>
     <field name="reason" type="text-long"/>
     <field name="beforeRevision" type="number-integer"/>
@@ -630,6 +635,9 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.marketing.contact.ContactList"/>
+    <relationship type="one" title="Target" related="mantle.party.Party">
+      <key-map field-name="targetPartyId"/>
+    </relationship>
     <index name="FORUM_ACTION_LOG">
       <index-field name="siteId"/>
       <index-field name="createdDate"/>
@@ -839,24 +847,25 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="disabled" type="text-indicator"><description>Y: mail to the address is not taken; empty or N: it is</description></field>
     <field name="revision" type="number-integer"/>
     <field name="createdDate" type="date-time"/>
-    <field name="targetTypeCode" type="id"><description>Empty or category: mail to the address is a topic of contactListId (a
-      mailing list's address when that category's mode is list). issue: a report address, whose mail files a confidential
-      issue in the repository targetId; contactListId is then the category of the group the address belongs to.</description></field>
-    <field name="targetId" type="id"/>
+    <field name="targetRecordEntityName" type="text-medium"><description>Empty: mail to the address is a topic of contactListId
+      (a mailing list's address when that category's mode is list). moqui.resource.GitRepository: a report address, whose
+      mail files a confidential issue in the repository targetRecordId; contactListId is then the category of the group
+      the address belongs to.</description></field>
+    <field name="targetRecordId" type="id"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <index name="FORUM_ROUTE_ADDRESS" unique="true">
       <index-field name="address"/>
     </index>
     <index name="FORUM_ROUTE_TARGET">
       <index-field name="siteId"/>
-      <index-field name="targetTypeCode"/>
       <index-field name="contactListId"/>
+      <index-field name="targetRecordEntityName"/>
     </index>
   </entity>
 
   <entity entity-name="ForumHeldMail" package="mantle.forum">
     <description>A message that came by mail from an address that is no account's (Dogfood D17): never posted as it is.
-      It waits, with a ForumReviewItem of the family mail-held (target type mail) in the queue of the scope's moderators,
+      It waits, with a ForumReviewItem of the family mail-held (targetRecordEntityName this entity) in the queue of the scope's moderators,
       until the sender confirms the address with an account and claims it (the token of the one reply the sender got),
       or until expiresAt, when its text is removed. The sender's address is never shown to anyone but those who read
       the review item.</description>
@@ -864,8 +873,9 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="siteId" type="id"/>
     <field name="forumMailRouteId" type="id"/>
     <field name="contactListId" type="id"><description>The scope whose moderators see it</description></field>
-    <field name="targetTypeCode" type="id"><description>category (a list's message) or issue (a report)</description></field>
-    <field name="targetId" type="id"><description>The category, or the repository of the report</description></field>
+    <field name="targetRecordEntityName" type="text-medium"/>
+    <field name="targetRecordId" type="id"><description>The category (ContactList) a list's message is for, or the repository
+      (GitRepository) of a report</description></field>
     <field name="senderAddress" type="text-medium"><description>Lower case</description></field>
     <field name="senderName" type="text-medium"/>
     <field name="subject" type="text-medium"/>
@@ -1181,8 +1191,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="forumLegacyUrlId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.forum.ForumLegacyUrl')"/>
     <field name="siteId" type="id" not-null="true"/>
     <field name="sourcePath" type="text-medium" not-null="true"/>
-    <field name="targetTypeCode" type="id"/>
-    <field name="targetId" type="id"/>
+    <field name="targetRecordEntityName" type="text-medium"/>
+    <field name="targetRecordId" type="id"/>
     <field name="forumImportRunId" type="id"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <index name="FORUM_LEGACY_PATH" unique="true"><index-field name="siteId"/><index-field name="sourcePath"/></index>

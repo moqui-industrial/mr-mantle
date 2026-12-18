@@ -227,13 +227,15 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="PublicAccessGrant" package="mantle.public">
+    <description>A party's access to a site, one of its categories (ContactList) or an article (WikiPage), from one source.</description>
     <field name="publicAccessGrantId" type="id" is-pk="true"/>
     <field name="partyId" type="id"/>
     <field name="siteId" type="id"/>
-    <field name="targetType" type="id"/>
-    <field name="targetId" type="id"/>
-    <field name="sourceType" type="id"/>
-    <field name="sourceId" type="id"/>
+    <field name="targetRecordEntityName" type="text-medium"/>
+    <field name="targetRecordId" type="id"/>
+    <field name="sourceKindCode" type="id"><description>manual (staff), import (a group of an imported community, which staff
+      manage as their own) or subscription</description></field>
+    <field name="subscriptionId" type="id"/>
     <field name="fromDate" type="date-time"/>
     <field name="thruDate" type="date-time"/>
     <field name="revokedDate" type="date-time"/>
@@ -243,31 +245,34 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="revision" type="number-integer"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.party.Party"/>
-    <index name="PASS_GRANT_SOURCE" unique="true">
+    <relationship type="one" related="mantle.product.subscription.Subscription"/>
+    <index name="PASS_GRANT_SOURCE" unique="true" nulls-equal="true">
       <index-field name="partyId"/>
       <index-field name="siteId"/>
-      <index-field name="targetType"/>
-      <index-field name="targetId"/>
-      <index-field name="sourceType"/>
-      <index-field name="sourceId"/>
+      <index-field name="targetRecordId"/>
+      <index-field name="targetRecordEntityName"/>
+      <index-field name="sourceKindCode"/>
+      <index-field name="subscriptionId"/>
     </index>
     <index name="PASS_GRANT_SITE">
       <index-field name="siteId"/>
-      <index-field name="targetType"/>
-      <index-field name="targetId"/>
+      <index-field name="targetRecordId"/>
+      <index-field name="targetRecordEntityName"/>
       <index-field name="thruDate"/>
     </index>
   </entity>
 
   <entity entity-name="PublicDiscussionLink" package="mantle.public">
-    <description>A forum topic linked to a source record: a product, an article, a support case, an issue (sourceType
-      issue, sourceId the issue's task: the discussion an issue names; mr-pass design-smithy §8.2), a merge request
-      (mergeRequest) or a release (release, sourceId the release's work effort: its announcement). A narrowing gate makes
+    <description>A forum topic linked to a source record: a product, an article, a support case, an issue
+      (its task: the discussion an issue names; mr-pass design-smithy §8.2), a merge request or a release (its work
+      effort: its announcement). A narrowing gate makes
       the topic readable only while its source is. Product and article sources have at most one active discussion.</description>
     <field name="publicDiscussionLinkId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
-    <field name="sourceType" type="id"/>
-    <field name="sourceId" type="id"/>
+    <field name="sourceKindCode" type="id"><description>product, article, article-source (the draft made from the topic), case,
+      issue, mergeRequest or release</description></field>
+    <field name="recordEntityName" type="text-medium"/>
+    <field name="recordId" type="id"/>
     <field name="rootCommEventId" type="id"/>
     <field name="gateCode" type="id"><description>none or narrow</description></field>
     <field name="createdByPartyId" type="id"/>
@@ -277,8 +282,8 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" related="mantle.public.PublicSite"/>
     <index name="PASS_LINK_SOURCE">
       <index-field name="siteId"/>
-      <index-field name="sourceType"/>
-      <index-field name="sourceId"/>
+      <index-field name="sourceKindCode"/>
+      <index-field name="recordId"/>
     </index>
     <index name="PASS_LINK_TOPIC">
       <index-field name="rootCommEventId"/>
@@ -287,11 +292,11 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="PublicSubscriptionBinding" package="mantle.public">
-    <description>The site or category scope a subscription resource grants. Its handlers write source-bound PublicAccessGrant rows.</description>
+    <description>The site, category or article a subscription resource grants. Its handlers write source-bound PublicAccessGrant rows.</description>
     <field name="subscriptionResourceId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
-    <field name="targetType" type="id"/>
-    <field name="targetId" type="id"/>
+    <field name="targetRecordEntityName" type="text-medium"/>
+    <field name="targetRecordId" type="id"/>
     <field name="createdDate" type="date-time"/>
     <field name="revision" type="number-integer"/>
     <relationship type="one" related="mantle.public.PublicSite"/>

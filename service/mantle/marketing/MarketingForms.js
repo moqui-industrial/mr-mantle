@@ -117,13 +117,14 @@ function linkCampaign(publicationId, campaign) {
     const existing = rows(ASSOCIATION, {
         marketingCampaignId: campaign.marketingCampaignId,
         associationKindEnumId: "CakForm",
-        sourceId: publicationId
+        recordId: publicationId
     }).find(row => lib.active(row))
     if (existing) return
     call("create#" + ASSOCIATION, {
         marketingCampaignId: campaign.marketingCampaignId,
         associationKindEnumId: "CakForm",
-        sourceId: publicationId,
+        recordEntityName: "mantle.party.FormPublication",
+        recordId: publicationId,
         purpose: "Survey",
         fromDate: ec.user.nowTimestamp,
         createdByUserId: ec.user.userId

@@ -501,7 +501,7 @@
             )
             if (!st || !['FpsDeleted', 'FpsRejected'].includes(st.statusId)) return
             if (
-                find(F + 'ForumReviewItem', { siteId, targetTypeCode: 'post', targetId: key })
+                find(F + 'ForumReviewItem', { siteId, ...core.targetOf('post', key) })
                     .condition('statusId', 'in', ['FriPending', 'FriClaimed'])
                     .count()
             )
@@ -788,7 +788,10 @@
                     { siteId, partyId },
                     200,
                 ).map((g) => ({
-                    ...pick(g, 'targetType targetId sourceType fromDate thruDate'),
+                    ...pick(g, 'fromDate thruDate'),
+                    targetType: core.targetKind(g),
+                    targetId: core.targetIdOf(g),
+                    sourceType: core.grantSource(g),
                     revokedAt: g.revokedDate ?? null,
                 })),
             }
@@ -1673,8 +1676,8 @@
                 .map((v) => [
                     new Date(millis(v.createdDate)).toISOString(),
                     v.actionCode,
-                    v.targetTypeCode,
-                    v.targetId,
+                    core.targetKind(v),
+                    core.targetIdOf(v),
                     handleOf(p.siteId, v.staffPartyId) ||
                         (v.staffPartyId ? 'staff' : 'system'),
                     v.reason,

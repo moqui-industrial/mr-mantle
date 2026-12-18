@@ -399,7 +399,7 @@ function eventIds(organizationPartyIds) {
                 .limit(1000)
                 .list()
         ))
-            if (row.sourceId) ids.add(row.sourceId)
+            if (row.recordId) ids.add(row.recordId)
     return Array.from(ids)
 }
 // The organization each event is Marketing's for: its registration event's, else its campaign's.

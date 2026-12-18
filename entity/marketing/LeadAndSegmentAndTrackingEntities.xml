@@ -29,7 +29,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="ruleName" type="text-medium"/>
         <field name="sourceKindEnumId" type="id"/>
-        <field name="sourceId" type="id"><description>The source record: a FormPublication of the lead purpose (MlsFormPublication)</description></field>
+        <field name="recordEntityName" type="text-medium"/>
+        <field name="recordId" type="id"><description>With recordEntityName, the source: a FormPublication of the lead purpose or an
+            EventRegistrationOffer, as the kind says</description></field>
         <field name="triggerEnumId" type="id"/>
         <field name="marketingCampaignId" type="id"><description>The source's campaign when the rule was made (a lead takes the
             publication's campaign at each handoff)</description></field>
@@ -66,7 +68,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="teamPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" title="Replaces" related="mantle.marketing.lead.MarketingLeadRule" short-alias="replaces">
             <key-map field-name="replacesLeadRuleId" related="marketingLeadRuleId"/></relationship>
-        <index name="MKT_LEAD_RULE_SRC"><index-field name="sourceKindEnumId"/><index-field name="sourceId"/></index>
+        <index name="MKT_LEAD_RULE_SRC"><index-field name="sourceKindEnumId"/><index-field name="recordId"/></index>
         <index name="MKT_LEAD_RULE_ORG"><index-field name="organizationPartyId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Marketing lead source kind" enumTypeId="MarketingLeadSourceKind"/>
@@ -88,7 +90,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="marketingLeadRuleId" type="id"/>
         <field name="organizationPartyId" type="id"/>
         <field name="sourceKindEnumId" type="id"/>
-        <field name="sourceId" type="id"><description>The source event: a FormSubmission (MlcsFormSubmission)</description></field>
+        <field name="recordEntityName" type="text-medium"/>
+        <field name="recordId" type="id"><description>With recordEntityName, the source event: a FormSubmission or an
+            EventRegistration</description></field>
         <field name="formPublicationId" type="id"/>
         <field name="formResponseId" type="id"/>
         <field name="marketingCampaignId" type="id"/>
@@ -113,7 +117,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="formPublicationId"/></relationship>
         <relationship type="one-nofk" related="mantle.sales.opportunity.SalesOpportunity" short-alias="opportunity"/>
         <index name="MKT_LEAD_CAP_EVENT" unique="true"><index-field name="marketingLeadRuleId"/><index-field name="sourceKindEnumId"/>
-            <index-field name="sourceId"/></index>
+            <index-field name="recordId"/></index>
         <index name="MKT_LEAD_CAP_KEY" unique="true"><index-field name="operationKey"/></index>
         <index name="MKT_LEAD_CAP_DUE"><index-field name="statusId"/><index-field name="nextAttemptDate"/></index>
         <index name="MKT_LEAD_CAP_CAMP"><index-field name="marketingCampaignId"/></index>

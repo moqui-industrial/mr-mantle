@@ -89,8 +89,8 @@ feature("a group's Owner names its report address, and the site's staff turn it 
         owner.enabled == true
         owner.repositoryPath == "shrgroup/code"
         stranger == null
-        route.targetTypeCode == "issue"
-        route.targetId == ids.repositoryId
+        route.targetRecordEntityName == "moqui.resource.GitRepository"
+        route.targetRecordId == ids.repositoryId
     }
 })
 
@@ -137,8 +137,8 @@ feature("mail from a confirmed address files a confidential issue as that accoun
             moderator: kind(op("SHR_MOD", "getIssue", {repositoryId: ids.repositoryId, issueNumber: number})),
             family: lib.row("mantle.forum.ForumReviewItem", {
                 siteId: SITE,
-                targetTypeCode: "post",
-                targetId: rows[1].rootCommEventId
+                targetRecordEntityName: "mantle.party.communication.CommunicationEvent",
+                targetRecordId: rows[1].rootCommEventId
             })?.reasonEnumId
         }
     },

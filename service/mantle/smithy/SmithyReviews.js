@@ -1675,11 +1675,11 @@ kit => {
             }
         }
         if (!oldContactListId) return
-        for (const item of find(F + "ForumReviewItem", {siteId: repo.siteId, contactListId: oldContactListId, targetTypeCode: "post"})
+        for (const item of find(F + "ForumReviewItem", {siteId: repo.siteId, contactListId: oldContactListId, targetRecordEntityName: "mantle.party.communication.CommunicationEvent"})
             .condition("statusId", "in", ["FriPending", "FriClaimed"])
             .limit(2000)
             .list()) {
-            const rootCommEventId = one(F + "ForumPostState", {communicationEventId: item.targetId})?.rootCommEventId
+            const rootCommEventId = one(F + "ForumPostState", {communicationEventId: item.targetRecordId})?.rootCommEventId
             const record = rootCommEventId
                 ? one(M + "SmithyIssue", {rootCommEventId}) || one(M + "SmithyMergeRequest", {rootCommEventId})
                 : null

@@ -231,10 +231,10 @@ kit => {
         if (r.rank < RANK.SmrOwner || !group.contactListId) return null
         const route = rows(
             F + "ForumMailRoute",
-            {siteId: group.siteId, targetTypeCode: "issue", contactListId: group.contactListId},
+            {siteId: group.siteId, targetRecordEntityName: "moqui.resource.GitRepository", contactListId: group.contactListId},
             1
         )[0]
-        const repo = route ? one(M + "SmithyRepository", {repositoryId: route.targetId}) : null
+        const repo = route ? one(M + "SmithyRepository", {repositoryId: route.targetRecordId}) : null
         return route
             ? {
                   routeId: route.forumMailRouteId,
@@ -381,8 +381,7 @@ kit => {
             create(S + "PublicDiscussionLink", {
                 publicDiscussionLinkId: seqId(S + "PublicDiscussionLink"),
                 siteId: p.siteId,
-                sourceType: "issue",
-                sourceId: filed.workEffortId,
+                ...forum.linkSource("issue", filed.workEffortId),
                 rootCommEventId: t.rootCommEventId,
                 gateCode: "none",
                 createdByPartyId: partyId,
@@ -420,20 +419,19 @@ kit => {
             invalid("repositoryId names no repository of this group with issues on")
         const address = forum.routeAddress(p.address)
         const contactListId = core.ensureGroupCategory(group.smithyGroupId)
-        const route = rows(F + "ForumMailRoute", {siteId: p.siteId, targetTypeCode: "issue", contactListId}, 1)[0] || null
+        const route = rows(F + "ForumMailRoute", {siteId: p.siteId, targetRecordEntityName: "moqui.resource.GitRepository", contactListId}, 1)[0] || null
         const before = Number(route?.revision || 0)
         fresh(before, given(p.expectedRevision) ? p.expectedRevision : route ? null : 0)
         const taken = one(F + "ForumMailRoute", {address})
         if (taken && taken.forumMailRouteId !== route?.forumMailRouteId) invalid("nameTaken[address]: That address is already routed")
         const enable = flag(p.enabled)
         // an Owner names the address; the site's staff turn it on, and on again when what it does changes
-        const same = route && route.disabled !== "Y" && route.address === address && route.targetId === repositoryId
+        const same = route && route.disabled !== "Y" && route.address === address && route.targetRecordId === repositoryId
         if (enable && !access.staff && !same) denied("The site's staff turn a report address on")
         const fields = {
             address,
             contactListId,
-            targetTypeCode: "issue",
-            targetId: repositoryId,
+            ...forum.targetOf("repository", repositoryId),
             disabled: enable ? "N" : "Y",
             revision: before + 1
         }
@@ -470,14 +468,14 @@ kit => {
     /* file#MailReport (the forum's mail in, for a report address): as the account whose confirmed address sent it. */
     function fileMailReport(p) {
         const route = one(F + "ForumMailRoute", {forumMailRouteId: p.routeId})
-        if (!route || route.targetTypeCode !== "issue" || route.disabled === "Y") invalid("This address takes no reports now")
+        if (!route || !forum.isReport(route) || route.disabled === "Y") invalid("This address takes no reports now")
         // as the sender's account, and then as who was signed in again (a request's own user is never signed out)
         return forum.asUser(p.username, () =>
             receipt(
                 {siteId: route.siteId, routeId: p.routeId, title: p.title, body: p.body, operationId: p.operationId},
                 "fileMailReport",
                 () => {
-                    const filed = fileReport(route.targetId, {
+                    const filed = fileReport(route.targetRecordId, {
                         title: p.title,
                         body: p.body,
                         mailVerdict: p.spam ? {spam: true, reason: text(p.spamReason)} : undefined
@@ -493,9 +491,9 @@ kit => {
         return receipt(p, "claimHeldReport", () => {
             const lists = forumOps().lists
             const held = lists.heldByToken(p.siteId, p.token, true)
-            if (held.targetTypeCode !== "issue") missing()
+            if (!forum.isReport(held)) missing()
             lists.requireSender(held)
-            const filed = fileReport(held.targetId, {title: held.subject, body: held.body})
+            const filed = fileReport(held.targetRecordId, {title: held.subject, body: held.body})
             lists.settle(held, "claimed", filed.rootCommEventId, "Filed by its sender")
             return {repositoryPath: filed.repositoryPath, issueNumber: filed.issueNumber}
         })

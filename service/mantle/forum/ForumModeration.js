@@ -56,6 +56,10 @@
         censor,
         memberStateFor,
         memberBlocks,
+        targetOf,
+        targetKind,
+        targetIdOf,
+        mailKind,
     } = core
     /* The site's forum mail on the delivery ledger in these states (decision R11). */
     const forumMail = (siteId, states) =>
@@ -67,10 +71,12 @@
             .condition('statusId', 'in', states)
     /* What a decision on a held message does: ForumLists.js gives it (Forum.js, once both are made). */
     let heldDecider = null
-    /* A review item as the API answers it: the entity's fields with its target type, reason and state as words. */
+    /* A review item as the API answers it: the entity's fields with its target, reason and state as words. A party under
+       review is an account that asks to join. */
     const reviewView = (r, fields) => ({
         ...pick(r, fields),
-        targetType: r.targetTypeCode ?? null,
+        targetType: r.targetPartyId ? 'account' : targetKind(r),
+        targetId: targetIdOf(r),
         reasonFamily: core.wordOf('reviewReason', r.reasonEnumId),
         state: core.wordOf('reviewStatus', r.statusId),
     })
@@ -247,7 +253,7 @@
             )
         }
         const fields =
-            'reviewId=forumReviewItemId targetId targetRevision revision claimedByPartyId claimExpireDate createdDate linkedReviewId'
+            'reviewId=forumReviewItemId targetRevision revision claimedByPartyId claimExpireDate createdDate linkedReviewId'
         const query = () => {
             let q = find(F + 'ForumReviewItem', {
                 siteId: p.siteId,
@@ -305,16 +311,16 @@
         return {
             review: reviewView(
                 r,
-                'reviewId=forumReviewItemId targetId targetRevision revision claimedByPartyId claimExpireDate createdDate decisionReason linkedReviewId detail',
+                'reviewId=forumReviewItemId targetRevision revision claimedByPartyId claimExpireDate createdDate decisionReason linkedReviewId detail',
             ),
             post:
-                r.targetTypeCode === 'post'
+                targetKind(r) === 'post'
                     ? (() => {
                           const st = one(F + 'ForumPostState', {
-                                  communicationEventId: r.targetId,
+                                  communicationEventId: r.targetRecordId,
                               }),
                               event = one(E + 'CommunicationEvent', {
-                                  communicationEventId: r.targetId,
+                                  communicationEventId: r.targetRecordId,
                               })
                           return st && event
                               ? {
@@ -329,10 +335,10 @@
                       })()
                     : null,
             context:
-                r.targetTypeCode === 'post'
+                targetKind(r) === 'post'
                     ? (() => {
                           const st = one(F + 'ForumPostState', {
-                              communicationEventId: r.targetId,
+                              communicationEventId: r.targetRecordId,
                           })
                           const t = st
                               ? one(F + 'ForumTopic', {
@@ -345,8 +351,8 @@
                       })()
                     : null,
             // a repository or a group (its path, name and whether it is hidden), as its app gives it
-            target: core.TARGET_TYPES.includes(r.targetTypeCode)
-                ? core.scopeAnswer('targetInfo', r.targetTypeCode, r.targetId)
+            target: core.TARGET_TYPES.includes(targetKind(r))
+                ? core.scopeAnswer('targetInfo', targetKind(r), r.targetRecordId)
                 : null,
             // a held message: who sent it and what it waits for; its text is the item's detail
             held: (() => {
@@ -357,7 +363,7 @@
                               held,
                               'senderAddress senderName subject createdDate expireDate',
                           ),
-                          targetType: held.targetTypeCode ?? null,
+                          targetType: mailKind(held),
                           state: core.wordOf('heldMailStatus', held.statusId),
                       }
                     : null
@@ -384,7 +390,7 @@
                 return false
             }
         })()
-        if (!core.TARGET_TYPES.includes(r.targetTypeCode) || siteStaff)
+        if (!core.TARGET_TYPES.includes(targetKind(r)) || siteStaff)
             return list.map((v) =>
                 pick(v, 'reporterPartyId reason evidence createdDate'),
             )
@@ -490,16 +496,16 @@
             millis(r.claimExpireDate) > millis(now())
         )
             fail('Conflict', 'Another moderator holds this review')
-        if (r.targetTypeCode === 'post') {
+        if (targetKind(r) === 'post') {
             const st = one(
                 F + 'ForumPostState',
-                { communicationEventId: r.targetId },
+                { communicationEventId: r.targetRecordId },
                 true,
             )
             if (!st || Number(st.revision) !== Number(r.targetRevision))
                 fail('Conflict', 'Post changed; review current evidence')
             const event = one(E + 'CommunicationEvent', {
-                    communicationEventId: r.targetId,
+                    communicationEventId: r.targetRecordId,
                 }),
                 t = one(
                     F + 'ForumTopic',
@@ -543,14 +549,14 @@
                 // A record's post has no category of its own and no internal mailbox.
                 if (t.kindCode !== 'record')
                     allocateInternal(
-                        r.targetId,
+                        r.targetRecordId,
                         event.contactListId,
                         event.fromPartyId,
                     )
                 create(F + 'ForumOutbox', {
                     forumOutboxId: seqId(F + 'ForumOutbox'),
                     siteId: p.siteId,
-                    communicationEventId: r.targetId,
+                    communicationEventId: r.targetRecordId,
                     eventTypeCode: 'post',
                     statusId: 'FobPending',
                     createdDate: now(),
@@ -568,12 +574,12 @@
                 clearAnswer(
                     t,
                     { category: { contactListId: r.contactListId } },
-                    r.targetId,
+                    r.targetRecordId,
                     p.reason,
                 )
             }
-        } else if (r.targetTypeCode === 'account') {
-            const m = member(p.siteId, r.targetId)
+        } else if (r.targetPartyId) {
+            const m = member(p.siteId, r.targetPartyId)
             if (!m || Number(m.revision) !== Number(r.targetRevision))
                 fail('Conflict', 'Membership changed')
             // Dismissing the review item is not a decision about the membership.
@@ -583,24 +589,24 @@
                     stateSetByPartyId: me(),
                     revision: Number(m.revision) + 1,
                 })
-        } else if (core.TARGET_TYPES.includes(r.targetTypeCode)) {
+        } else if (core.TARGET_TYPES.includes(targetKind(r))) {
             // A report on a repository or a group: rejected hides it (its app's Hide, as the decider), and dismissed or
             // approved leaves it as it is.
             core.scopeAnswer(
                 'decideTarget',
-                r.targetTypeCode,
-                r.targetId,
+                targetKind(r),
+                r.targetRecordId,
                 p.decision,
                 p.reason,
             )
-        } else if (r.targetTypeCode === 'mail') {
+        } else if (targetKind(r) === 'mail') {
             if (heldDecider) heldDecider(r, p.decision)
         }
         audit(
             p.siteId,
             r.contactListId,
-            r.targetTypeCode,
-            r.targetId,
+            targetKind(r),
+            targetIdOf(r),
             p.decision,
             p.reason,
             r.revision,
@@ -712,15 +718,13 @@
                     update(item, { contactListId: p.targetContactListId })
                     find(F + 'ForumReviewItem', {
                         siteId: p.siteId,
-                        targetTypeCode: 'post',
-                        targetId: item.communicationEventId,
+                        ...targetOf('post', item.communicationEventId),
                     }).updateAll({ contactListId: p.targetContactListId })
                     for (const review of rows(
                         F + 'ForumReviewItem',
                         {
                             siteId: p.siteId,
-                            targetTypeCode: 'post',
-                            targetId: item.communicationEventId,
+                            ...targetOf('post', item.communicationEventId),
                         },
                         100,
                     ))
@@ -889,28 +893,28 @@
             actionList: candidates
                 .slice(0, pg.limit)
                 .filter((v) => {
-                    if (!['post', 'topic', 'review'].includes(v.targetTypeCode))
+                    if (!['post', 'topic', 'review'].includes(targetKind(v)))
                         return true
                     try {
                         const review =
-                            v.targetTypeCode === 'review'
+                            targetKind(v) === 'review'
                                 ? one(F + 'ForumReviewItem', {
-                                      forumReviewItemId: v.targetId,
+                                      forumReviewItemId: v.targetRecordId,
                                   })
                                 : null
                         const state =
-                            v.targetTypeCode === 'post'
+                            targetKind(v) === 'post'
                                 ? one(F + 'ForumPostState', {
-                                      communicationEventId: v.targetId,
+                                      communicationEventId: v.targetRecordId,
                                   })
-                                : review?.targetTypeCode === 'post'
+                                : review && targetKind(review) === 'post'
                                   ? one(F + 'ForumPostState', {
-                                        communicationEventId: review.targetId,
+                                        communicationEventId: review.targetRecordId,
                                     })
                                   : null
                         const root =
                             state?.rootCommEventId ||
-                            (v.targetTypeCode === 'topic' ? v.targetId : null)
+                            (targetKind(v) === 'topic' ? v.targetRecordId : null)
                         return (
                             !root ||
                             topic(root, p.siteId, false, true).a.canModerate
@@ -923,9 +927,10 @@
                 .map((v) => ({
                     ...pick(
                         v,
-                        'actionId=forumModerationActionId contactListId staffPartyId targetId reason beforeRevision afterRevision createdDate',
+                        'actionId=forumModerationActionId contactListId staffPartyId reason beforeRevision afterRevision createdDate',
                     ),
-                    targetType: v.targetTypeCode ?? null,
+                    targetType: targetKind(v),
+                    targetId: targetIdOf(v),
                     action: v.actionCode ?? null,
                 })),
         }
@@ -1068,8 +1073,7 @@
                     actionList: Array.from(
                         find(F + 'ForumModerationAction', {
                             siteId: p.siteId,
-                            targetTypeCode: 'member',
-                            targetId: p.targetPartyId,
+                            ...targetOf('member', p.targetPartyId),
                         })
                             .condition('contactListId', 'in', scope)
                             .orderBy('-createdDate')
@@ -1182,7 +1186,7 @@
             audit(
                 p.siteId,
                 null,
-                'policy',
+                'site',
                 p.siteId,
                 'policy',
                 p.reason,
@@ -1264,7 +1268,7 @@
                 statusId: p.action === 'cancel' ? 'FdrCancelled' : 'FdrRunning',
                 revision: Number(r.revision || 1) + 1,
             })
-        audit(p.siteId, null, 'job', p.runId, p.action, p.reason, null, null)
+        audit(p.siteId, null, 'run', p.runId, p.action, p.reason, null, null)
         return { state: core.wordOf('jobRunStatus', run.statusId) }
     }
     methods.previewTopicAction = (p) => {
@@ -1819,9 +1823,9 @@
                 forumReviewItemId: p.reviewId,
                 siteId: p.siteId,
             })
-            if (!r || r.targetTypeCode !== 'post') missing()
+            if (!r || targetKind(r) !== 'post') missing()
             const event = one(E + 'CommunicationEvent', {
-                communicationEventId: r.targetId,
+                communicationEventId: r.targetRecordId,
             })
             if (!event || event.fromPartyId !== me()) missing()
             if (r.statusId !== 'FriRejected')
@@ -1834,7 +1838,7 @@
                 p.siteId,
                 r.contactListId,
                 'post',
-                r.targetId,
+                r.targetRecordId,
                 r.targetRevision,
                 'appeal',
             )
@@ -1862,8 +1866,7 @@
             const decided = Array.from(
                 find(F + 'ForumReviewItem', {
                     siteId: p.siteId,
-                    targetTypeCode: 'post',
-                    targetId: st.communicationEventId,
+                    ...targetOf('post', st.communicationEventId),
                 })
                     .orderBy('-createdDate')
                     .limit(5)
@@ -1969,7 +1972,7 @@
             // Open reviews now sit in the destination audience; a claim made under the old one is released.
             for (const r of rows(
                 F + 'ForumReviewItem',
-                { siteId: dest.siteId, targetTypeCode: 'post', targetId: postId },
+                { siteId: dest.siteId, ...targetOf('post', postId) },
                 100,
             ))
                 update(
@@ -2265,7 +2268,7 @@
             { forumReviewItemId: p.reviewId, siteId: p.siteId },
             true,
         )
-        if (!r || r.targetTypeCode !== 'post') missing()
+        if (!r || targetKind(r) !== 'post') missing()
         core.reviewStaff(p.siteId, r)
         // Escalation shows a private conversation's context to the site's owner: a record has none to show.
         if (core.reviewRecord(r)) core.notForRecord()

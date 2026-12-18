@@ -65,7 +65,7 @@ function team(kind, organizationPartyId) {
     return partyId
 }
 const leadEmail = name => name.toLowerCase() + "@buyer.mkl.example.test"
-const capturesOf = formSubmissionId => rows(CAPTURE, {sourceId: formSubmissionId})
+const capturesOf = formSubmissionId => rows(CAPTURE, {recordId: formSubmissionId})
 const submissionOf = operationId =>
     rows("mantle.party.FormSubmission", {formPublicationId: ids.publication}).filter(
         row => row.requestKey === ec.user.singleUseCodeHash("form-submission:" + ids.publication + ":" + operationId)

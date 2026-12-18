@@ -248,8 +248,8 @@ spec({
             make("mantle.public.PublicSubscriptionBinding", {
                 subscriptionResourceId: ids.resource,
                 siteId: ids.site,
-                targetType: "site",
-                targetId: ids.site,
+                targetRecordEntityName: "mantle.public.PublicSite",
+                targetRecordId: ids.site,
                 createdDate: ec.user.nowTimestamp,
                 revision: 1
             })
@@ -474,7 +474,7 @@ feature(
                 base,
                 guards,
                 subs,
-                grants: list("mantle.public.PublicAccessGrant", {partyId: ids.buyer, sourceType: "subscription"}),
+                grants: list("mantle.public.PublicAccessGrant", {partyId: ids.buyer, sourceKindCode: "subscription"}),
                 basePayments: list("mantle.account.payment.Payment", {orderId: base?.orderId}),
                 baseReservations: list("mantle.product.issuance.AssetReservation", {orderId: base?.orderId}),
                 baseBillings: list("mantle.order.OrderItemBilling", {orderId: base?.orderId}),
@@ -499,7 +499,7 @@ feature(
             r.subs.length == 1
             r.subs[0].orderId == r.row.orderId
             Number(r.contract.paidThroughDate) == Number(r.subs[0].thruDate)
-            r.grants.length == 1 && r.grants[0].sourceId == r.subs[0].subscriptionId
+            r.grants.length == 1 && r.grants[0].subscriptionId == r.subs[0].subscriptionId
             // the base: the next period's template, approved, unpaid, never reserved, invoiced, emailed or counted
             r.base.orderPurposeEnumId == "OrpRecurringTemplate"
             r.base.statusId == "OrderApproved"
@@ -726,10 +726,9 @@ feature("a refund revokes only the term it paid for; a manual grant and the othe
                 publicAccessGrantId: prefix + "_MANUAL",
                 partyId: ids.buyer,
                 siteId: ids.site,
-                targetType: "site",
-                targetId: ids.site,
-                sourceType: "manual",
-                sourceId: prefix + "_STAFF",
+                targetRecordEntityName: "mantle.public.PublicSite",
+                targetRecordId: ids.site,
+                sourceKindCode: "manual",
                 fromDate: ec.user.nowTimestamp,
                 createdDate: ec.user.nowTimestamp,
                 revision: 1
@@ -759,8 +758,8 @@ feature("a refund revokes only the term it paid for; a manual grant and the othe
         r.subs[1].subscriptionId == r.renewal.subscriptionId
         r.subs[1].accessRevokedDate != null
         r.subs[0].accessRevokedDate == null
-        r.grants.find(grant => grant.sourceId == r.subs[1].subscriptionId).revokedDate != null
-        r.grants.find(grant => grant.sourceId == r.subs[0].subscriptionId).revokedDate == null
+        r.grants.find(grant => grant.subscriptionId == r.subs[1].subscriptionId).revokedDate != null
+        r.grants.find(grant => grant.subscriptionId == r.subs[0].subscriptionId).revokedDate == null
         r.grants.find(grant => grant.publicAccessGrantId == prefix + "_MANUAL").revokedDate == null
         Number(r.contract.paidThroughDate) == Number(r.subs[0].thruDate)
     }

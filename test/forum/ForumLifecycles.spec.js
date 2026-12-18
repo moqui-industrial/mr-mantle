@@ -143,8 +143,8 @@ feature("a forum write of a real row refuses a move outside the flow and keeps t
     when() {
         const heldId = lib.make("mantle.forum.ForumHeldMail", {
             siteId: SITE,
-            targetTypeCode: "category",
-            targetId: ids.category,
+            targetRecordEntityName: "mantle.marketing.contact.ContactList",
+            targetRecordId: ids.category,
             senderAddress: "flc@held.test",
             statusId: "FhmDropped",
             createdDate: ec.user.nowTimestamp

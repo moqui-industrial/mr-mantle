@@ -613,7 +613,7 @@ kit => {
         )
     const announcementOf = (siteId, workEffortId) =>
         Array.from(
-            find(S + "PublicDiscussionLink", {siteId, sourceType: "release", sourceId: workEffortId, detachedDate: null})
+            find(S + "PublicDiscussionLink", {siteId, sourceKindCode: "release", recordId: workEffortId, detachedDate: null})
                 .orderBy("createdDate")
                 .limit(1)
                 .list()
@@ -872,8 +872,7 @@ kit => {
         create(S + "PublicDiscussionLink", {
             publicDiscussionLinkId: forum.seqId(S + "PublicDiscussionLink"),
             siteId: r.repo.siteId,
-            sourceType: "release",
-            sourceId: release.workEffortId,
+            ...forum.linkSource("release", release.workEffortId),
             rootCommEventId: posted.rootCommEventId,
             gateCode: "none",
             createdByPartyId: partyId,
@@ -1899,7 +1898,7 @@ kit => {
 
     // ===== a forum topic linked to a release (SmithyScope.linkCard) =====
     function releaseCard(link) {
-        const release = one(WORK + "WorkEffort", {workEffortId: link.sourceId})
+        const release = one(WORK + "WorkEffort", {workEffortId: link.recordId})
         const ref = release
             ? Array.from(
                   find(WORK + "WorkEffortGitRef", {workEffortId: release.workEffortId, refType: "tag"}).conditionDate("linkedDate", "thruDate", null)

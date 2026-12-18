@@ -895,7 +895,8 @@ function collect(automation) {
             if (
                 fileEvent(automation, {
                     sourceKey: "subscription:" + request.subscriptionRequestId,
-                    sourceId: request.subscriptionRequestId,
+                    recordEntityName: "mantle.marketing.contact.SubscriptionRequest",
+                    recordId: request.subscriptionRequestId,
                     partyId: request.partyId,
                     eventDate: request.decidedDate
                 }).created
@@ -934,7 +935,8 @@ function collect(automation) {
             if (!baseline && filed >= limits.eventsPerRun) break
             fileEvent(automation, {
                 sourceKey: "segment:" + partyId,
-                sourceId: automation.triggerSegmentId,
+                recordEntityName: "mantle.marketing.segment.MarketSegment",
+                recordId: automation.triggerSegmentId,
                 partyId,
                 statusId: baseline ? "AseBaseline" : "AseFiled",
                 processedDate: baseline ? ec.user.nowTimestamp : null
@@ -965,7 +967,8 @@ function collect(automation) {
             if (
                 fileEvent(automation, {
                     sourceKey: "form:" + submission.formSubmissionId,
-                    sourceId: submission.formSubmissionId,
+                    recordEntityName: "mantle.party.FormSubmission",
+                    recordId: submission.formSubmissionId,
                     partyId: submission.partyId,
                     eventDate: submission.submittedDate
                 }).created
@@ -992,7 +995,8 @@ function collect(automation) {
             if (
                 fileEvent(automation, {
                     sourceKey: "cart:" + cart.orderId + ":" + cart.windowMs,
-                    sourceId: cart.orderId,
+                    recordEntityName: "mantle.order.OrderHeader",
+                    recordId: cart.orderId,
                     partyId: cart.partyId,
                     eventDate: cart.lastActivityDate
                 }).created
@@ -1041,7 +1045,8 @@ function collectOffer(automation) {
         if (
             fileEvent(automation, {
                 sourceKey: (attended ? "attended:" : "registered:") + row.eventRegistrationId,
-                sourceId: row.eventRegistrationId,
+                recordEntityName: "mantle.work.registration.EventRegistration",
+                recordId: row.eventRegistrationId,
                 partyId: row.attendeePartyId,
                 eventDate: row[dateField]
             }).created
@@ -1211,7 +1216,8 @@ function orderPlaced(p) {
             if (
                 fileEvent(automation, {
                     sourceKey: "order:" + order.orderId,
-                    sourceId: order.orderId,
+                    recordEntityName: "mantle.order.OrderHeader",
+                    recordId: order.orderId,
                     partyId: part.customerPartyId,
                     eventDate: order.placedDate || ec.user.nowTimestamp
                 }).created
@@ -1257,7 +1263,8 @@ function enrollParty(p) {
         denied("RECORD_UNAVAILABLE", "Person " + partyId + " is not available")
     const filed = fileEvent(automation, {
         sourceKey: "staff:" + lib.hash([automation.marketingAutomationId, operationKey]).slice(0, 40),
-        sourceId: partyId,
+        recordEntityName: "mantle.party.Party",
+        recordId: partyId,
         partyId,
         filedByUserId: ec.user.userId,
         evidenceText: evidenceText.slice(0, 2000)

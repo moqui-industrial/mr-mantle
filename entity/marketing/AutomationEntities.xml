@@ -177,7 +177,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="marketingAutomationId" type="id"/>
         <field name="triggerEnumId" type="id"/>
         <field name="sourceKey" type="text-medium"/>
-        <field name="sourceId" type="id"><description>The source record: a subscription request, an order, a cart (its order)</description></field>
+        <field name="recordEntityName" type="text-medium"/>
+        <field name="recordId" type="id"><description>With recordEntityName, the source record: a subscription request, a segment, a form
+            submission, an order or a cart (its order), a registration, or the person staff enrolled</description></field>
         <field name="partyId" type="id"/>
         <field name="eventDate" type="date-time"/>
         <field name="filedDate" type="date-time"/>

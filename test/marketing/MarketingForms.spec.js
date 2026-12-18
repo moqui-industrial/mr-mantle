@@ -231,7 +231,7 @@ feature(
             const association = rows("mantle.marketing.campaign.CampaignAssociation", {
                 marketingCampaignId: ids.campaign,
                 associationKindEnumId: "CakForm",
-                sourceId: made.publicationId
+                recordId: made.publicationId
             })
             const readOther = as(users.authorB, M + "get#Publication", {publicationId: made.publicationId})
             return {byReader, byOther, otherSite, made, beforeOpen, published, page, wrongSite, detail, association, readOther}
