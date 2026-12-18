@@ -281,6 +281,31 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="rateDay" from="refreshed.rateDay"/>
         </actions>
     </service>
+    <service verb="run" noun="RateFetch" authenticate="false" allow-remote="false" transaction="ignore">
+        <description>The fetch_ExchangeRates job (Big-Reviews1 C1-11; paused until an administrator turns it on): the provider
+            the conf names (mantle@rate-provider, an ExchangeRateProvider's service; empty, the job does nothing) is asked
+            once for the day's rates, through its own outbound call (get#EcbRates: the bank's public address, internal
+            addresses refused), and each internal organization whose accounting policy names that provider gets the day's
+            proposals as refresh#Rates makes them, each organization in its own transaction (one that fails is logged and
+            the others go on). Nothing becomes an active rate until a finance user accepts it (accept#RateProposals, through
+            store#Rate). So the job needs no finance administration: with no user it writes only proposals; a signed-in
+            caller needs what writing the rates needs. Refuses a conf provider that is not an ExchangeRateProvider.</description>
+        <in-parameters>
+            <parameter name="sourceText" allow-html="any"><description>The provider's file instead of its fetch (a server with
+                no outbound access, a test)</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="organizationCount" type="Integer"/>
+            <parameter name="proposedCount" type="Integer"/>
+            <parameter name="failedCount" type="Integer"/>
+            <parameter name="rateDay"/>
+            <parameter name="message"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/ledger/Currencies.js')
+                .execute('rateFetch', context))</script>
+        </actions>
+    </service>
     <service verb="propose" noun="Rates" allow-remote="false">
         <description>The proposals of refresh#Rates from a provider's answer, in their own transaction. Refuses a user
             without finance administration and no base currency or base rate.</description>

@@ -21,6 +21,18 @@
             serviceName="mantle.account.RecurringInvoiceServices.run#Schedules" cronExpression="0 0 3 * * ?" paused="N"
             transactionTimeout="1800"/>
 
+    <!-- Big-Reviews1 C1-11: the day's exchange rates from the provider the conf names (mantle@rate-provider), proposed to
+        each organization whose accounting policy names it, for a finance user to accept (run#RateFetch). Paused, and with no
+        provider named it asks nothing: an administrator names the provider and turns it on. After 16:00 in Frankfurt, when
+        the European Central Bank publishes. -->
+    <moqui.service.job.ServiceJob jobName="fetch_ExchangeRates" description="Propose the day's exchange rates from the provider"
+            serviceName="mantle.ledger.CurrencyServices.run#RateFetch" cronExpression="0 30 16 * * ?" paused="Y"
+            errorHistoryOnly="Y" transactionTimeout="600"/>
+    <moqui.server.JobRegistration jobName="fetch_ExchangeRates" ownerApp="Accounting" title="Exchange rate proposals"
+            description="Asks the exchange rate provider named in mantle@rate-provider for the day's rates and proposes them to each organization whose accounting policy names that provider; nothing is active until a finance user accepts it"
+            managePermission="ACCOUNTING_ADMIN" scheduleEditable="Y" minIntervalMinutes="60" pauseEditable="Y"
+            priorityEditable="Y" retryEditable="Y" recipientPermission="ACCOUNTING_ADMIN" sequenceNum="60"/>
+
     <!-- Payments started from a Billing page that are still pending: each is asked of its gateway every ten minutes, so a
         payer who never comes back still gets an answer (mantle.account.PortalServices.resolve#PortalPayments). -->
     <moqui.service.job.ServiceJob jobName="resolve_PortalPayments" description="Resolve pending Billing page payments"

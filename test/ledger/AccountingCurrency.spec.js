@@ -369,6 +369,63 @@ feature("a provider's file proposes cross rates to the base currency, active onl
         r.row.status == "ok"
     }
 })
+// Big-Reviews1 C1-11: the daily job asks the provider the conf names (here its file given, no fetch) and proposes the day's
+// rates to each organization whose policy names that provider, with no user and so no finance administration; nothing is
+// active until accepted. Off with no provider named, refused for a provider that is not one and for a signed-in reader.
+feature("the daily rate fetch proposes the conf's provider's rates to the organizations that name it, and is off by default", {
+    when() {
+        const FETCH = "mantle.ledger.CurrencyServices.run#RateFetch"
+        const file = ecbFile().replace(day(-5), day(-4))
+        const proposals = org =>
+            rows("mantle.ledger.config.CurrencyRateProposal", {organizationPartyId: org})
+                .filter(row => ec.l10n.format(row.rateDate, "yyyy-MM-dd") == day(-4))
+                .map(row => row.uomId + ":" + row.statusId)
+                .sort()
+        const asJob = run => {
+            ec.user.logoutUser()
+            try {
+                return run()
+            } finally {
+                login("john.doe")
+            }
+        }
+        const idle = asJob(() => call(FETCH, {sourceText: file}))
+        const notProvider = withConf("mantle@rate-provider", "mantle.ledger.LedgerServices.post#AcctgTrans", () =>
+            asJob(() => refused(FETCH, {sourceText: file}))
+        )
+        login(f.users.ar)
+        const reader = withConf("mantle@rate-provider", "mantle.ledger.CurrencyServices.get#EcbRates", () =>
+            refused(FETCH, {sourceText: file})
+        )
+        login("john.doe")
+        const ran = withConf("mantle@rate-provider", "mantle.ledger.CurrencyServices.get#EcbRates", () =>
+            asJob(() => call(FETCH, {sourceText: file}))
+        )
+        const job = one("moqui.service.job.ServiceJob", {jobName: "fetch_ExchangeRates"})
+        return {
+            idle,
+            notProvider,
+            reader,
+            ran,
+            job,
+            mine: proposals(f.org),
+            offOrg: proposals(off.org),
+            rate: rows("mantle.ledger.config.CurrencyRateProposal", {organizationPartyId: f.org, uomId: "GBP"}).find(
+                row => ec.l10n.format(row.rateDate, "yyyy-MM-dd") == day(-4)
+            )
+        }
+    },
+    then({idle, notProvider, reader, ran, job, mine, offOrg, rate}) {
+        idle.proposedCount == 0 && idle.message.includes("off")
+        notProvider.includes("RATE_PROVIDER_MISSING")
+        reader.includes("PERMISSION_DENIED")
+        ran.rateDay == day(-4) && ran.failedCount == 0 && ran.proposedCount >= 2
+        mine.join() == "CHF:RateProposed,GBP:RateProposed"
+        offOrg.length == 0
+        rate.conversionFactor.eq("1.294117647059") && rate.fetchedByUserId == null
+        job.paused == "Y"
+    }
+})
 // what an organization's postings of a record left on an account (debit positive), in the base currency
 function accountNet(org, field, id, glAccountId) {
     let net = toDecimal(0)
