@@ -1019,7 +1019,8 @@ along with this software (see the LICENSE.md file). If not, see
             - all (the default): the series moves by the instance's change (BYDAY and BYMONTHDAY follow a change of day, by the
               clock of the series' zone, or the user's days for an all-day one; a monthly rule by a day of the month or a weekday
               of the month, and a yearly one's BYMONTH, take the day the instance lands on, counted from the month's end past the
-              28th or in the last week of a rule that counted so; UNTIL, the EXDATEs and the RDATEs move along), its
+              28th or in the last week of a rule that counted so; UNTIL, the EXDATEs and the RDATEs move along by their place in
+              the series), its
               changed instances keyed again; with no new time the series' own fields change.
             A change of time checks the bookings of the event it lands on (check#ResourceBookings): a clash with another
             booking refuses the change unless allowConflicts (for a managed resource, only with its policy's override, the
@@ -1281,30 +1282,6 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                     const stays = !start || (!wallDelta && zoneFrom === zoneTo)
                     const moved = (millis) => stays ? millis : atWall(wallMsOf(millis, zoneFrom) + wallDelta, zoneTo)
-                    // an UNTIL, EXDATE or RDATE value with the move: a day, a time in UTC or one by the series' wall clock
-                    const movedValue = (value) => {
-                        const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(value)
-                        if (!match || (stays && toAllDay === seriesAllDay)) return value
-                        const dayText = match.slice(1, 4).join('-')
-                        if (!match[4] && !seriesAllDay) return addDays(dayText, dayDelta).replace(/-/g, '')
-                        const wallMs = Date.parse(dayText + 'T' + (match[4] ? match.slice(4, 7).join(':') : '00:00:00') + 'Z')
-                        const millis = moved(match[7] ? wallMs : atWall(wallMs, zoneFrom))
-                        return toAllDay ? new Date(wallMsOf(millis, zoneTo)).toISOString().substring(0, 10).replace(/-/g, '')
-                                : new Date(millis).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
-                    }
-                    // an UNTIL at the end of a day, as a repeat form writes it, and one that is a day stay one: with the hour they
-                    // would end the series on the next day, as a form shows it
-                    const movedUntil = (value) => {
-                        const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(value)
-                        if (!match || (stays && toAllDay === seriesAllDay)) return value
-                        const wallMs = Date.parse(match.slice(1, 4).join('-') + 'T' + (match[4] ? match.slice(4, 7).join(':') : '23:59:59') + 'Z')
-                        const wall = new Date(match[7] ? wallMsOf(wallMs, zoneFrom) : wallMs).toISOString()
-                        if (!wall.startsWith('23:59:59', 11)) return movedValue(value)
-                        const last = addDays(wall.substring(0, 10), dayDelta)
-                        return toAllDay || (!match[4] && !seriesAllDay) ? last.replace(/-/g, '')
-                                : new Date(atWall(Date.parse(last + 'T23:59:59Z'), zoneTo)).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
-                    }
-                    const movedValues = (text) => String(text || '').split(/[,\s]+/).filter((value) => value).map(movedValue).join(',') || null
                     // A monthly rule by a day of the month (BYMONTHDAY=31, -1) or by a weekday of the month (2TU, -1FR), and the month of a
                     // yearly one (BYMONTH), name the day the instance lands on: which week of the month a weekday falls in, and the day
                     // a move over a month's edge reaches, differ from month to month. Counted from the month's end when the day is past the
@@ -1347,8 +1324,7 @@ along with this software (see the LICENSE.md file). If not, see
                     // the series' first instance under the moved rule: its day in the month the move takes it to (or the next
                     // month that has the day; for a yearly rule, the next year), at the moved first instance's time of day
                     const firstUnder = (parts, movedFirstMs) => {
-                        const named = parts.some(([key, value]) => (key === 'BYMONTHDAY' && /^[+-]?\d+$/.test(value)) || (key === 'BYDAY' && /^[+-]?[1-9]\d*[A-Z]{2}$/i.test(value)))
-                        if (!dayDelta || !toDay || !inMonth(parts) || !named) return movedFirstMs
+                        if (!dayDelta || !toDay || !inMonth(parts) || !named(parts)) return movedFirstMs
                         const fromIndex = monthIndex(new Date(wallMsOf(seriesStartMs, zoneFrom)).toISOString().substring(0, 10)) + monthStep
                         const step = freqOf(parts) === 'YEARLY' ? 12 : 1
                         let index = fromIndex
@@ -1364,6 +1340,58 @@ along with this software (see the LICENSE.md file). If not, see
                         }
                         return movedFirstMs
                     }
+                    // A rule by one day of each month moves by position: an instance of a month is that of the month the move takes it
+                    // to under the moved rule, as the days apart differ from month to month (the 28th moved to the 2nd: February's to
+                    // March 2nd). An EXDATE, an instance changed on its own and UNTIL move so; a day the moved rule does not have moves
+                    // by the days the instance moved.
+                    const oldParts = ruleParts(recurrence?.rrule).filter(([key]) => key !== 'UNTIL' && key !== 'COUNT')
+                    const named = (parts) => parts.some(([key, value]) => (key === 'BYMONTHDAY' && /^[+-]?\d+$/.test(value)) || (key === 'BYDAY' && /^[+-]?[1-9]\d*[A-Z]{2}$/i.test(value)))
+                    const newParts = onDay(shiftRule(oldParts, dayDelta))
+                    const byPosition = !!dayDelta && !!toDay && inMonth(oldParts) && named(oldParts) && inMonth(newParts) && named(newParts)
+                    // the day (yyyy-MM-dd) an instance's day takes, null when the moved rule has none for it
+                    const placedDay = (day) => byPosition ? dayIn(newParts, monthIndex(day) + monthStep) : null
+                    const placed = (millis) => {
+                        const day = placedDay(new Date(wallMsOf(millis, zoneFrom)).toISOString().substring(0, 10))
+                        if (!day) return moved(millis)
+                        return atWall(Date.parse(day + 'T' + new Date(wallMsOf(moved(millis), zoneTo)).toISOString().substring(11, 23) + 'Z'), zoneTo)
+                    }
+                    // the last instance of the rule on or before a day, by its day
+                    const lastOldDay = (day) => {
+                        let index = monthIndex(day)
+                        for (let tries = 0; tries < 48; tries++) {
+                            const found = dayIn(oldParts, index)
+                            if (found && found <= day) return found
+                            index -= 1
+                        }
+                        return null
+                    }
+                    // an UNTIL, EXDATE or RDATE value with the move: a day, a time in UTC or one by the series' wall clock
+                    const movedValue = (value) => {
+                        const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(value)
+                        if (!match || (stays && toAllDay === seriesAllDay)) return value
+                        const dayText = match.slice(1, 4).join('-')
+                        if (!match[4] && !seriesAllDay) return (placedDay(dayText) || addDays(dayText, dayDelta)).replace(/-/g, '')
+                        const wallMs = Date.parse(dayText + 'T' + (match[4] ? match.slice(4, 7).join(':') : '00:00:00') + 'Z')
+                        const millis = placed(match[7] ? wallMs : atWall(wallMs, zoneFrom))
+                        return toAllDay ? new Date(wallMsOf(millis, zoneTo)).toISOString().substring(0, 10).replace(/-/g, '')
+                                : new Date(millis).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+                    }
+                    // an UNTIL at the end of a day, as a repeat form writes it, and one that is a day stay one: with the hour they
+                    // would end the series on the next day, as a form shows it
+                    const movedUntil = (value) => {
+                        const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(value)
+                        if (!match || (stays && toAllDay === seriesAllDay)) return value
+                        const wallMs = Date.parse(match.slice(1, 4).join('-') + 'T' + (match[4] ? match.slice(4, 7).join(':') : '23:59:59') + 'Z')
+                        const wall = new Date(match[7] ? wallMsOf(wallMs, zoneFrom) : wallMs).toISOString()
+                        // by position: the end of the day of the moved rule's instance that the last one before it becomes
+                        const lastDay = byPosition ? lastOldDay(wall.substring(0, 10)) : null
+                        const lastPlaced = lastDay ? placedDay(lastDay) : null
+                        if (!lastPlaced && !wall.startsWith('23:59:59', 11)) return movedValue(value)
+                        const last = lastPlaced || addDays(wall.substring(0, 10), dayDelta)
+                        return toAllDay || (!match[4] && !seriesAllDay) ? last.replace(/-/g, '')
+                                : new Date(atWall(Date.parse(last + 'T23:59:59Z'), zoneTo)).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+                    }
+                    const movedValues = (text) => String(text || '').split(/[,\s]+/).filter((value) => value).map(movedValue).join(',') || null
                     const movedRule = (rule) => onDay(shiftRule(rule, dayDelta)).map(([key, value]) => key === 'UNTIL' ? [key, movedUntil(value)] : [key, value])
                     const first = scope !== 'following' || keyMs <= seriesStartMs
                     // the series' own fields: the moved first instance
@@ -1394,9 +1422,9 @@ along with this software (see the LICENSE.md file). If not, see
                             // Free the destination first when shifting by a whole recurrence interval.
                             const keyOf = (instance) => keys.startOf(instance.recurrenceDate, seriesAllDay)
                             const changed = overridesOf(series.workEffortId).sort((a, b) => keyOf(a) - keyOf(b))
-                            if (changed.length && moved(keyOf(changed[0])) > keyOf(changed[0])) changed.reverse()
+                            if (changed.length && placed(keyOf(changed[0])) > keyOf(changed[0])) changed.reverse()
                             for (const instance of changed)
-                                relink(instance.workEffortId, series.workEffortId, moved(keyOf(instance)), toAllDay)
+                                relink(instance.workEffortId, series.workEffortId, placed(keyOf(instance)), toAllDay)
                         }
                         targetWorkEffortId = series.workEffortId
                     } else {
@@ -1427,7 +1455,7 @@ along with this software (see the LICENSE.md file). If not, see
                         // the instances changed after it go with the new series
                         for (const assoc of overridesOf(series.workEffortId)) {
                             const oldKey = keys.startOf(assoc.recurrenceDate, seriesAllDay)
-                            if (oldKey >= keyMs) relink(assoc.workEffortId, nextId, moved(oldKey), toAllDay)
+                            if (oldKey >= keyMs) relink(assoc.workEffortId, nextId, placed(oldKey), toAllDay)
                         }
                         splitSeriesId = series.workEffortId
                         targetWorkEffortId = nextId

@@ -226,6 +226,31 @@ feature("a monthly series moved by an instance names the day it lands on: over a
     },
 })
 
+feature("a monthly series moved takes its cancelled instance, one changed on its own and its end along by their place in the series", {
+    where: [
+        // the 28th to the 2nd: February's cancelled 28th is March's 2nd, April's changed one is May's, and July's last is August's
+        { rule: "FREQ=MONTHLY;BYMONTHDAY=28;UNTIL=20270729T045959Z", first: "2027-01-28", from: "2027-01-28", to: "2027-02-02", cancel: "2027-02-28",
+            change: "2027-04-28", instances: ["2027-02-02 10:00", "2027-04-02 10:00", "2027-04-28 12:00", "2027-06-02 10:00", "2027-07-02 10:00", "2027-08-02 10:00"] },
+        // the second Tuesday to the third Monday: June 2027 starts on a Tuesday, so its last one, the 8th, is the 21st
+        { rule: "FREQ=MONTHLY;BYDAY=2TU;UNTIL=20270609T045959Z", first: "2027-01-12", from: "2027-02-09", to: "2027-02-15", cancel: "2027-03-09",
+            change: "2027-05-11", instances: ["2027-01-18 10:00", "2027-02-15 10:00", "2027-04-19 10:00", "2027-05-11 12:00", "2027-06-21 10:00"] },
+    ],
+    when({ rule, first, from, to, cancel, change }) {
+        return asTess(() => {
+            const chicago = (text) => ec.l10n.parseTimestamp(text, "yyyy-MM-dd HH:mm", null, "America/Chicago")
+            const id = event("Places " + rule, { estimatedStartDate: chicago(first + " 10:00"), estimatedCompletionDate: chicago(first + " 11:00"),
+                rrule: rule, recurrenceTimeZone: "America/Chicago" })
+            call(`${EV}.cancel#EventOccurrence`, { workEffortId: id, instanceStart: cancel + " 10:00", scope: "this" })
+            call(`${EV}.update#EventOccurrence`, { workEffortId: id, instanceStart: change + " 10:00", scope: "this", start: change + " 12:00", end: change + " 13:00" })
+            call(`${EV}.update#EventOccurrence`, { workEffortId: id, instanceStart: from + " 10:00", scope: "all", start: to + " 10:00", end: to + " 11:00" })
+            return { shown: shownAs(id, "2026-12-01T00:00:00Z", "2027-09-01T00:00:00Z") }
+        })
+    },
+    then({ shown, instances }) {
+        shown == instances
+    },
+})
+
 feature("a series that moves keeps its cancelled instances cancelled and its last one, by all and by this and following", {
     when() {
         return asTess(() => {
