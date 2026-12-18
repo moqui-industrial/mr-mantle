@@ -157,34 +157,61 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="check" noun="SalesOrderAddress" allow-remote="false">
         <description>Check a sales order's ship-to with the carrier gateway when the order is taken (Big-Reviews1 E:C1-9): the first
             part's address, sent to the order's own gateway (the store's for the part's carrier, else the seller's
-            DefaultShipmentGatewayConfigId; never one the caller names), through validate#PostalAddress with the order named, so
-            an address the gateway corrects goes to the order's open parts through set#OrderPartAddress and its checks. Needs
-            SALES_ORDER_EDIT on an order the caller may change (RECORD_UNAVAILABLE for another organization's or one out of the
-            caller's sales scope, PERMISSION_DENIED); refuses an order neither a direct draft nor open (ORDER_NOT_OPEN), one with
-            no ship-to (ADDRESS_REQUIRED) and one whose gateway checks no address (GATEWAY_UNAVAILABLE). The gateway's message is
-            its own text, answered as text, and changes nothing but the address's trust and message.</description>
+            DefaultShipmentGatewayConfigId; never one the caller names), through validate#PostalAddress without the order, so
+            nothing of the order changes: the gateway's answer is the address's trust and message, and an address it corrects is
+            the customer's new address, a draft answered as correction that confirm#SalesOrderAddress puts on the order once a
+            person confirms it. Needs SALES_ORDER_EDIT on an order the caller may change (RECORD_UNAVAILABLE for another
+            organization's or one out of the caller's sales scope, PERMISSION_DENIED); refuses an order neither a direct draft
+            nor open (ORDER_NOT_OPEN), one with no ship-to (ADDRESS_REQUIRED) and one whose gateway checks no address
+            (GATEWAY_UNAVAILABLE). The gateway's message is its own text, answered as text.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
         </in-parameters>
         <out-parameters>
             <parameter name="orderId"/>
-            <parameter name="contactMechId"><description>The part's ship-to after the check: a corrected one when the gateway
-                answered another address</description></parameter>
-            <parameter name="corrected" type="Boolean"/>
+            <parameter name="contactMechId"><description>The part's ship-to, as it was</description></parameter>
             <parameter name="text"/>
             <parameter name="trustLevelEnumId"/>
             <parameter name="trustText"/>
             <parameter name="validateMessage"/>
+            <parameter name="correction" type="Map"><description>The gateway's correction waiting to be confirmed
+                (contactMechId, text), or null</description></parameter>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrders.js').execute('checkAddress', context)"/>
             <set field="orderId" from="out.orderId"/>
             <set field="contactMechId" from="out.contactMechId"/>
-            <set field="corrected" from="out.corrected"/>
             <set field="text" from="out.text"/>
             <set field="trustLevelEnumId" from="out.trustLevelEnumId"/>
             <set field="trustText" from="out.trustText"/>
             <set field="validateMessage" from="out.validateMessage"/>
+            <set field="correction" from="out.correction"/>
+        </actions>
+    </service>
+    <service verb="confirm" noun="SalesOrderAddress" allow-remote="false">
+        <description>A person's confirmation of the carrier's correction of a sales order's ship-to (Big-Reviews1 E:C1-9):
+            contactMechId must be the correction check#SalesOrderAddress answered (the newest address of the part's customer
+            replacing its ship-to; else ADDRESS_UNAVAILABLE). It goes to the order's parts that had the old ship-to through
+            set#OrderPartAddress and its checks, and then to each unshipped shipment of the order going there, so the order and
+            its shipment agree; a shipped shipment keeps the address it went to. A part that takes no address change (an approved
+            order's, whose address an order change changes) is PART_NOT_EDITABLE and nothing moves. Needs SALES_ORDER_EDIT on an
+            order the caller may change (RECORD_UNAVAILABLE, PERMISSION_DENIED), open or a direct draft (ORDER_NOT_OPEN).</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="contactMechId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="orderId"/>
+            <parameter name="contactMechId"/>
+            <parameter name="orderPartSeqIds" type="List"/>
+            <parameter name="shipmentIds" type="List"/>
+        </out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrders.js').execute('confirmAddress', context)"/>
+            <set field="orderId" from="out.orderId"/>
+            <set field="contactMechId" from="out.contactMechId"/>
+            <set field="orderPartSeqIds" from="out.orderPartSeqIds"/>
+            <set field="shipmentIds" from="out.shipmentIds"/>
         </actions>
     </service>
     <service verb="approve" noun="SalesOrder" allow-remote="false">

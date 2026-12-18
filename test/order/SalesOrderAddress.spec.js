@@ -3,6 +3,8 @@
 // carrier) checks the part's address through validate#PostalAddress, for one who may change the order; its answer is the
 // address's trust and the gateway's message, which the order's view shows. A reader without SALES_ORDER_EDIT and another
 // organization's seller are refused with the same request, and a seller with no gateway that checks addresses is told so.
+// A correction the gateway answers is a draft: the order keeps its ship-to until the seller confirms it
+// (confirm#SalesOrderAddress), which also moves the order's unshipped shipment going there.
 // Standalone: SalesQuoteIssueFixtures (A and B), spec-local users and addresses.
 // Run: ./moq test mr-mantle --spec SalesOrderAddress
 const fx = ec.resource.script("component://mr-mantle/test/order/SalesQuoteIssueFixtures.js")
@@ -88,11 +90,121 @@ feature("the seller checks the order's ship-to with its gateway; a reader and an
         r.reader.refused.includes("PERMISSION_DENIED")
         r.outsider.refused.includes("RECORD_UNAVAILABLE")
         r.before.order.shipTo.trustText == "Not checked" && r.before.can.checkAddress == true
-        r.checked.refused == "" && r.checked.trustLevelEnumId == "CmtlValid" && r.checked.corrected == false
+        r.checked.refused == "" && r.checked.trustLevelEnumId == "CmtlValid" && r.checked.correction == null
         r.trust == "CmtlValid"
         r.invalid.refused == "" && r.invalid.trustLevelEnumId == "CmtlInvalid" && r.invalid.validateMessage.includes("99903")
         r.after.order.shipTo.text.includes("2 Dock St") && r.after.order.shipTo.trustLevelEnumId == "CmtlValid"
         r.readerView.can.checkAddress == false
         r.noGateway.refused.includes("GATEWAY_UNAVAILABLE")
+    }
+})
+
+// the carrier's correction is the customer's address replacing the ship-to, as a gateway's validate writes it (the test carrier
+// corrects nothing, so the spec writes the correction): shown on the order and kept off it until the seller confirms it, which
+// moves the part of the order under way and its unshipped shipment, and not one already shipped; an approved order's part
+// takes its address by an order change
+feature("a carrier's correction waits for the seller's confirmation, which moves the order and its unshipped shipment", {
+    when() {
+        const orderId = orderTo(users.seller, f.orgA, f.accounts.a, addresses.good)
+        const approved = orderTo(users.seller, f.orgA, f.accounts.a, addresses.good)
+        const corrected = system(() => {
+            const id = make("mantle.party.contact.ContactMech", {
+                contactMechTypeEnumId: "CmtPostalAddress",
+                replacesContactMechId: addresses.good
+            }).contactMechId
+            make("mantle.party.contact.PostalAddress", {
+                contactMechId: id,
+                address1: "2 Dock Street",
+                city: "Salt Lake City",
+                postalCode: "84111",
+                countryGeoId: "USA"
+            })
+            make("mantle.party.contact.PartyContactMech", {
+                partyId: f.accounts.a,
+                contactMechId: id,
+                contactMechPurposeId: "PostalShippingDest",
+                fromDate: ec.user.nowTimestamp
+            })
+            // processing (its shipment under way) and approved, written directly: the rule is the confirmation, not how the
+            // order got there
+            for (const [id, statusId] of [
+                [orderId, "OrderProcessing"],
+                [approved, "OrderApproved"]
+            ])
+                for (const [entity, key] of [
+                    ["mantle.order.OrderHeader", {orderId: id}],
+                    ["mantle.order.OrderPart", {orderId: id, orderPartSeqId: "01"}]
+                ])
+                    ec.entity.find(entity).condition(key).one().set("statusId", statusId).update()
+            for (const [shipmentId, statusId] of [
+                ["SAD_SHIP_OPEN", "ShipInput"],
+                ["SAD_SHIP_GONE", "ShipShipped"]
+            ]) {
+                make("mantle.shipment.Shipment", {
+                    shipmentId,
+                    shipmentTypeEnumId: "ShpTpSales",
+                    statusId,
+                    fromPartyId: f.orgA,
+                    toPartyId: f.accounts.a
+                })
+                make("mantle.shipment.ShipmentRouteSegment", {
+                    shipmentId,
+                    shipmentRouteSegmentSeqId: "01",
+                    destPostalContactMechId: addresses.good
+                })
+                make("mantle.shipment.ShipmentItem", {shipmentId, productId: f.product, quantity: 1})
+                make("mantle.shipment.ShipmentItemSource", {
+                    shipmentItemSourceId: shipmentId + "_SIS",
+                    shipmentId,
+                    orderId,
+                    orderPartSeqId: "01",
+                    productId: f.product,
+                    quantity: 1
+                })
+            }
+            return id
+        })
+        const destination = shipmentId =>
+            one("mantle.shipment.ShipmentRouteSegment", {shipmentId, shipmentRouteSegmentSeqId: "01"}).destPostalContactMechId
+        const view = as(users.seller, orders + "get#SalesOrder", {orderId})
+        const checked = check(users.seller, orderId)
+        const shipToBefore = one("mantle.order.OrderPart", {orderId, orderPartSeqId: "01"}).postalContactMechId
+        const confirm = (username, contactMechId) => as(username, orders + "confirm#SalesOrderAddress", {orderId, contactMechId})
+        const reader = confirm(users.reader, corrected)
+        const notCorrection = confirm(users.seller, addresses.bad)
+        const confirmed = confirm(users.seller, corrected)
+        const approvedConfirm = as(users.seller, orders + "confirm#SalesOrderAddress", {
+            orderId: approved,
+            contactMechId: corrected
+        })
+        return {
+            corrected,
+            view,
+            checked,
+            shipToBefore,
+            reader,
+            notCorrection,
+            confirmed,
+            approvedConfirm,
+            approvedShipTo: one("mantle.order.OrderPart", {orderId: approved, orderPartSeqId: "01"}).postalContactMechId,
+            shipTo: one("mantle.order.OrderPart", {orderId, orderPartSeqId: "01"}).postalContactMechId,
+            open: destination("SAD_SHIP_OPEN"),
+            gone: destination("SAD_SHIP_GONE")
+        }
+    },
+    then(r) {
+        r.view.order.shipTo.correction.contactMechId == r.corrected &&
+            r.view.order.shipTo.correction.text.includes("2 Dock Street")
+        r.view.can.confirmAddress == true
+        r.checked.correction.contactMechId == r.corrected
+        r.shipToBefore == addresses.good
+        r.reader.refused.includes("PERMISSION_DENIED")
+        r.notCorrection.refused.includes("ADDRESS_UNAVAILABLE")
+        r.confirmed.refused == "" && r.confirmed.shipmentIds == ["SAD_SHIP_OPEN"]
+        r.shipTo == r.corrected
+        r.open == r.corrected
+        r.gone == addresses.good
+        // an approved order's address changes by an order change
+        r.approvedConfirm.refused.includes("PART_NOT_EDITABLE") && r.approvedShipTo == addresses.good
     }
 })
