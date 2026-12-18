@@ -593,7 +593,7 @@ function issued(p) {
         .condition(cf.makeCondition("thruDate", "greater", ec.user.nowTimestamp))
         .condition("recordType", "in", kinds)
     if (!p.all) query = query.condition("createdByUserId", ec.user.userId)
-    if (!lib.access.systemAdmin() && !lib.entityLib.access.has("ACCOUNTING_ALL_ORGANIZATIONS")) {
+    if (!lib.access.systemAdmin() && !lib.entityLib.access.areaAdmin("ACCOUNTING")) {
         const partyId = ec.user.userAccount?.partyId
         const orgIds = partyId
             ? Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo", {partyId}).userOrgIds || [])

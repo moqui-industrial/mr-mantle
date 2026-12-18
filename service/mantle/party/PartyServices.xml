@@ -580,7 +580,8 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- get activeOrgId, userOrgIds, filterOrgIds -->
-            <service-call name="mantle.party.PartyServices.get#PartyOrganizationInfo" out-map="context" in-map="{partyId:partyId}"/>
+            <!-- Establish the caller’s membership before applying filters that depend on it. -->
+            <service-call disable-authz="true" name="mantle.party.PartyServices.get#PartyOrganizationInfo" out-map="context" in-map="{partyId:partyId}"/>
 
             <!-- set userOrgIds, filterOrgIds, and activeOrgId in user context -->
             <script><![CDATA[
@@ -700,22 +701,23 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
 
-            <service-call name="mantle.party.PartyServices.get#PartyInternalOrgIds" in-map="{partyId: partyId}" out-map="context"/>
+            <!-- Establish the caller’s membership before applying filters that depend on it. -->
+            <service-call disable-authz="true" name="mantle.party.PartyServices.get#PartyInternalOrgIds" in-map="{partyId: partyId}" out-map="context"/>
 
             <!-- active org -->
             <set field="activeOrgId" from="ec.resource.script('component://mr-mantle/service/mantle/party/QueuedContext.js').selection()"/>
             <if condition="activeOrgId != null &amp;&amp; activeOrgId.length == 0"><set field="activeOrgId" from="null"/></if>
             <!-- if active org is not valid for the user ignore it -->
-            <!-- Accounting in every organization (ACCOUNTING_ALL_ORGANIZATIONS, ADMIN's; never ACCOUNTING_ADMIN alone, SEC-BOS-02) may
-                select another internal organization; this only selects scope and grants no financial operation. -->
-            <set field="financeActiveOrgAllowed" from="false"/>
-            <if condition="activeOrgId &amp;&amp; partyId == ec.user.userAccount?.partyId &amp;&amp; (ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('ACCOUNTING_ALL_ORGANIZATIONS'))">
-                <entity-find-one entity-name="mantle.party.PartyRole" value-field="financeActiveOrgRole" cache="true">
+            <!-- Only a root administrator can keep a selection outside their memberships. Member filters
+                 still use all their own organizations in every other area. -->
+            <set field="outsideOrgAllowed" from="false"/>
+            <if condition="activeOrgId &amp;&amp; partyId == ec.user.userAccount?.partyId &amp;&amp; (ec.resource.script('component://mr-mantle/service/mantle/Access.js').areaAdmin())">
+                <entity-find-one entity-name="mantle.party.PartyRole" value-field="outsideOrgRole" cache="true" disable-authz="true">
                     <field-map field-name="partyId" from="activeOrgId"/><field-map field-name="roleTypeId" value="OrgInternal"/>
                 </entity-find-one>
-                <set field="financeActiveOrgAllowed" from="!!financeActiveOrgRole"/>
+                <set field="outsideOrgAllowed" from="!!outsideOrgRole"/>
             </if>
-            <if condition="activeOrgId &amp;&amp; !userOrgIds.includes(activeOrgId) &amp;&amp; !financeActiveOrgAllowed">
+            <if condition="activeOrgId &amp;&amp; !userOrgIds.includes(activeOrgId) &amp;&amp; !outsideOrgAllowed">
                 <set field="activeOrgId" from="null"/>
                 <if condition="partyId == ec.user.userAccount?.partyId &amp;&amp; ec.user.context.queuedActiveOrgId == null">
                     <script>ec.user.setPreference('ACTIVE_ORGANIZATION', null)</script>
@@ -723,7 +725,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- get org ids to filter by (for queries, etc) -->
-            <set field="filterOrgIds" from="activeOrgId ? [activeOrgId] : userOrgIds"/>
+            <set field="filterOrgIds" from="activeOrgId &amp;&amp; userOrgIds.includes(activeOrgId) ? [activeOrgId] : userOrgIds"/>
         </actions>
     </service>
 

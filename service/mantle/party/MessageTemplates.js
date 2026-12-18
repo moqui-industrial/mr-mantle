@@ -4,7 +4,7 @@
  * MessageTemplateDetail, §14.1; impl-marketing P6, F78; Comms' owner contract, design-drawers-commons' Mailboxes row).
  *
  * - Who: a holder of MESSAGE_TEMPLATE_VIEW or MESSAGE_TEMPLATE_EDIT reads the templates of the organizations they work for (every
- *   internal organization for a system administrator or a holder of MARKETING_ALL_ORGANIZATIONS); MESSAGE_TEMPLATE_EDIT writes them.
+ *   internal organization for a system administrator or a holder of marketing administrator access); MESSAGE_TEMPLATE_EDIT writes them.
  *   Another organization's template answers as missing (RECORD_UNAVAILABLE). The permission is Comms' own, so the same rule holds
  *   under Marketing's mount and, later, Comms'.
  * - Content (F78): the author writes HTML and text with variables as ${name}. Each name must be one the content declares, with its
@@ -62,7 +62,7 @@ const nowMs = () => ms(ec.user.nowTimestamp)
 
 // ===== scope =====
 function scopeOf() {
-    const all = access.has("MARKETING_ALL_ORGANIZATIONS")
+    const all = access.areaAdmin("MARKETING")
     const edit = access.has("MESSAGE_TEMPLATE_EDIT")
     const read = edit || access.has("MESSAGE_TEMPLATE_VIEW")
     const organizationPartyIds = !read

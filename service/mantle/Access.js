@@ -2,18 +2,9 @@
 // Disabling artifact authz does not bypass these checks. Every Mantle and application check of a permission asks has(), never
 // the ADMIN group beside hasPermission, so what an administrator turned off for agents holds there too (Big-Reviews1 1.5).
 // service/mantle/product/ProductAccess.js, its old place, answers with this.
-// The sealed every-organization reach (Mantle's and an application's MoquiConf.xml user-facade authz): each effective sealed
-// *_ALL_ORGANIZATIONS, and PUBLIC_SITE_OPERATE; a narrow credential's floor withholds them all
-const reach = () =>
-    Array.from(UserSecurityChecks.sealedPermissions() || []).filter(
-        permission => permission.endsWith("_ALL_ORGANIZATIONS") || permission === "PUBLIC_SITE_OPERATE"
-    )
+// System-wide authority still requires an unrestricted credential. Area access is attached to the root grant.
+const reach = () => ["PUBLIC_SITE_OPERATE", "INSTANCE_ADMIN"]
 const adminMember = () => !!ec.user.userId && ec.user.isInGroup("ADMIN")
-// The system administrator, where a check means the whole system and no permission names it: a member of ADMIN whose
-// every-organization reach this session holds (Big-Reviews1 1.5). A sign-in by a narrow credential (an app password, an
-// access token: its floor withholds every sealed permission) is not one, nor an agent's run of an administrator who turned
-// any of that reach off for agents. A check of every organization in one domain asks that domain's *_ALL_ORGANIZATIONS
-// through has() instead.
 function systemAdmin() {
     return adminMember() && !ec.user.isPermissionWithheld("INSTANCE_ADMIN") &&
         !Array.from(ec.user.withheldArtifactGroupIds() || []).length && !reach().some(permission => ec.user.isPermissionWithheld(permission))
@@ -87,4 +78,24 @@ function areaAdmin(area = null) {
     }
     return false
 }
-;({systemAdmin, has, managesMoney, heldBy, reach, areaAdmin})
+// Approval candidate selection for another user. Only unconditional always grants of that root qualify.
+// Check the current session instead for the acting user, including credential restrictions.
+function areaAdminFor(userId, area) {
+    if (userId === ec.user.userId) return areaAdmin(area)
+    if (!userId) return false
+    const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+    const groups = lib.rows("moqui.security.UserGroupMember", {userId}).filter(row => lib.active(row)).map(row => row.userGroupId)
+    if (groups.includes("ADMIN")) return true
+    if (lib.rows("moqui.security.UserGroupPermission", {userPermissionId: "PROJECT_CLIENT"})
+            .some(row => groups.includes(row.userGroupId) && lib.active(row))) return false
+    const guard = ec.resource.script("component://framework/service/org/moqui/admin/GrantGuard.js")
+    return guard.protectedRows(groups, area).some(row => !row.authzServiceName && !row.applyCond &&
+        row.authzTypeEnumId === "AUTHZT_ALWAYS" && row.authzActionEnumId === "AUTHZA_ALL" &&
+        lib.rows("moqui.security.ArtifactGroupMember", {artifactGroupId: row.artifactGroupId, artifactTypeEnumId: "AT_XML_SCREEN"})
+            .some(member => member.nameIsPattern !== "Y" && !member.filterMap))
+}
+// The membership input to authorization is always the signed-in user's. Never forward a caller's partyId.
+function organizations() {
+    return ec.service.sync().name("mantle.party.PartyServices.get#PartyOrganizationInfo").disableAuthz().call() || {}
+}
+;({organizations, systemAdmin, has, managesMoney, heldBy, reach, areaAdmin, areaAdminFor})

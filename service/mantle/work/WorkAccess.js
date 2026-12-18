@@ -72,9 +72,9 @@ function orgsOf(partyId) {
           )
         : []
 }
-// every organization's work: PROJECT_ALL_ORGANIZATIONS (ADMIN's by seed), as Mantle's has() reads it
+// every organization's work: projects administrator access (ADMIN's by seed), as Mantle's has() reads it
 const allOrganizations = () =>
-    ec.resource.script("component://mr-mantle/service/mantle/Access.js").has("PROJECT_ALL_ORGANIZATIONS")
+    ec.resource.script("component://mr-mantle/service/mantle/Access.js").areaAdmin("PROJECTS")
 /* the projects rule for a work item of no project, by its organization (organizationPartyId) else its owner: every
  * organization's (allOrganizations), or PROJECT_MANAGE (never a client contact) when that is one of the user's organizations,
  * or none (get#TaskAccess's rule) */

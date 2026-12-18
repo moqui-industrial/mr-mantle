@@ -34,8 +34,8 @@ function capabilities() {
     const out = {
         systemAdmin: domain.systemAdmin(),
         admin,
-        // every internal organization (ACCOUNTING_ALL_ORGANIZATIONS, ADMIN's): reads nothing by itself (SEC-BOS-02)
-        allOrganizations: has("ACCOUNTING_ALL_ORGANIZATIONS"),
+        // every internal organization (accounting administrator access, ADMIN's): reads nothing by itself (SEC-BOS-02)
+        allOrganizations: domain.areaAdmin("ACCOUNTING"),
         glPost: has("ACCOUNTING_GL_POST"),
         reportRead: has("ACCOUNTING_VIEW"),
         arRead: has("RECEIVABLE_VIEW"),
@@ -79,8 +79,7 @@ function capabilities() {
     ].some(Boolean)
     return out
 }
-// A scope's organizations: every internal one for ACCOUNTING_ALL_ORGANIZATIONS, else the user's own, a finance administrator's
-// (ACCOUNTING_ADMIN) too. A narrow capability (bankReconcile) opens only the scope that names it, not every read.
+// Accounting administrators can select any internal organization. A narrow capability opens only its named scope.
 function access(need = "read") {
     const c = capabilities()
     if (!c.read && !(need === "bankReconcile" && c.bankReconcile)) denied("ACCESS_DENIED", "Accounting access is required")
@@ -91,7 +90,7 @@ function access(need = "read") {
         )
         activeId = ec.resource.script("component://mr-mantle/service/mantle/party/QueuedContext.js").selection() || null
     } else {
-        const org = call("mantle.party.PartyServices.get#PartyOrganizationInfo")
+        const org = ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations()
         ids = Array.from(org.userOrgIds || [])
         activeId = org.activeOrgId || null
     }
@@ -158,7 +157,7 @@ function organizationChain(org, date = ec.user.nowTimestamp, visited = []) {
 }
 // SEC-BOS-94: a chart account (GlAccount), its categories and groups and a currency unit are rows of the whole instance; only
 // their assignments are an organization's. Whether the scope's user is finance administration of every internal organization:
-// a system administrator, ACCOUNTING_ALL_ORGANIZATIONS, or ACCOUNTING_ADMIN in each one (the rule of the exchange rates).
+// a system administrator, accounting administrator access, or ACCOUNTING_ADMIN in each one (the rule of the exchange rates).
 function everyOrganizationAdmin(s) {
     const c = s.capabilities
     if (c.systemAdmin || c.allOrganizations) return true

@@ -294,7 +294,7 @@ function centerLoad(ctx, userScope, facility, range, periods) {
 // and load.
 function load(p) {
     if (!lib.access.has("PRODUCTION_VIEW")) denied("PERMISSION_DENIED", "PRODUCTION_VIEW is required")
-    const userScope = facilityScope.scope()
+    const userScope = facilityScope.scope("MANUFACTURING")
     if (!blank(p.facilityId)) {
         const facility = one(FACILITY, {facilityId: p.facilityId})
         if (!facility || !facilityScope.owns(userScope, facility.ownerPartyId) || !one(CENTER, {facilityId: p.facilityId}))

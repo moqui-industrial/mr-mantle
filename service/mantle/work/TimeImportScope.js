@@ -17,9 +17,9 @@ function orgsOf(partyId) {
           )
         : []
 }
-// every organization's for a holder of PROJECT_ALL_ORGANIZATIONS (ADMIN's by seed), as Mantle's has() reads it
+// every organization's for a holder of projects administrator access (ADMIN's by seed), as Mantle's has() reads it
 const importerScope = () =>
-    ec.resource.script("component://mr-mantle/service/mantle/Access.js").has("PROJECT_ALL_ORGANIZATIONS")
+    ec.resource.script("component://mr-mantle/service/mantle/Access.js").areaAdmin("PROJECTS")
         ? ALL
         : orgsOf(ec.user.userAccount?.partyId || null).join(",")
 /* run the file's import with the importer's organizations held for its records, for a person's call (personCall, asked by

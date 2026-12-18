@@ -1049,8 +1049,10 @@ feature("a header editor of a draft is its writer and does not approve it (S3)",
 feature("an all-organizations holder who is not on the organization's staff decides a budget; one without the permission does not", {
     when() {
         login("john.doe")
-        user("allOrgs", ["BUDGET_APPROVE", "ACCOUNTING_ALL_ORGANIZATIONS", "ACCOUNTING_VIEW"], true)
-        user("allOrgsReader", ["ACCOUNTING_ALL_ORGANIZATIONS", "ACCOUNTING_VIEW"], true)
+        user("allOrgs", ["BUDGET_APPROVE", "ACCOUNTING_VIEW"], true)
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(users.allOrgs, "ACCOUNTING")
+        user("allOrgsReader", ["ACCOUNTING_VIEW"], true)
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(users.allOrgsReader, "ACCOUNTING")
         user("outsider", ["BUDGET_APPROVE", "ACCOUNTING_VIEW"], true)
         login(users.gl)
         const id = budgets("create#Budget", {timePeriodId: yearId, description: "All organizations"}).budgetId

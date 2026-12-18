@@ -136,19 +136,7 @@ function scope(need = "view") {
     const canEdit = access.has("COMMERCE_STORE_EDIT")
     if (need === "edit" && !canEdit)
         denied("PERMISSION_DENIED", "Changing a store needs store editing access, which an administrator can grant")
-    const organizations = facilityScope.scope()
-    const systemAdmin = organizations.systemAdmin
-    // FACILITY_ALL_ORGANIZATIONS is Warehouse's: a store is worked in the user's own organizations, unless the user holds
-    // COMMERCE_ALL_ORGANIZATIONS (a Commerce administrator's, as the active organization filter of their authorization):
-    // every organization, or the active one (Commerce P6 review, F-P6-3)
-    const allOrganizations = !systemAdmin && access.has("COMMERCE_ALL_ORGANIZATIONS")
-    const organizationPartyIds = systemAdmin
-        ? null
-        : allOrganizations
-          ? organizations.activeOrganizationPartyId
-              ? [organizations.activeOrganizationPartyId]
-              : null
-          : organizations.organizationPartyIds || organizations.memberPartyIds
+    const {systemAdmin, organizationPartyIds} = facilityScope.scope("COMMERCE")
     const partyId = ec.user.userAccount?.partyId || null
     let storeLimit = null
     if (!systemAdmin && partyId) {

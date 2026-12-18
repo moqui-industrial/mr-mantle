@@ -10,7 +10,7 @@
 //   SALES_TEAM_VIEW or SALES_REPORT_VIEW.
 // - The caller's organizations are their own (get#PartyOrganizationInfo over get#PartyInternalOrgIds), narrowed to the active
 //   one when it is theirs; every organization (organizationPartyIds null) for a system administrator or a holder of
-//   SALES_ALL_ORGANIZATIONS, which reads nothing by itself (the user's call, impl-sales P1 review: the Sales administrator's, as
+//   sales administrator access, which reads nothing by itself (the user's call, impl-sales P1 review: the Sales administrator's, as
 //   People's and Maintenance's); none for a caller who reads nothing. No other Sales permission widens them.
 // - Refusals carry reason codes (EntityLib.js denied): an organization outside the scope ORGANIZATION_DENIED, a missing
 //   permission PERMISSION_DENIED.
@@ -42,9 +42,7 @@ const permissions = {
     customerInvite: "SALES_CUSTOMER_INVITE",
     import: "SALES_IMPORT",
     configure: "SALES_CONFIGURE",
-    ownerChange: "SALES_OWNER_CHANGE",
-    // the scope of a read in every internal organization; no read by itself
-    allOrganizations: "SALES_ALL_ORGANIZATIONS"
+    ownerChange: "SALES_OWNER_CHANGE"
 }
 // The derived reads, each from view permissions only: anything of Sales in an organization (anyRead), the organization's
 // whole pipeline rather than one's own and one's team's (teamRead), and its sales reports (reportRead).
@@ -56,6 +54,7 @@ const reads = {
 function capabilities() {
     const found = {}
     for (const [name, permission] of Object.entries(permissions)) found[name] = access.has(permission)
+    found.allOrganizations = access.areaAdmin("SALES")
     for (const [name, from] of Object.entries(reads)) found[name] = from.some(capability => found[capability])
     return found
 }
@@ -70,6 +69,7 @@ function ownOrganizations() {
     const memberPartyIds = Array.from(info.userOrgIds || [])
     const filtered = Array.from(info.filterOrgIds || []).filter(partyId => memberPartyIds.includes(partyId))
     return {
+        selection: info.activeOrgId || null,
         activeOrganizationPartyId: memberPartyIds.includes(info.activeOrgId) ? info.activeOrgId : null,
         organizationPartyIds: filtered.length ? filtered : memberPartyIds
     }
@@ -83,8 +83,8 @@ function scope() {
         capabilities: caps,
         partyId: ec.user.userAccount?.partyId || null,
         allOrganizations: all,
-        activeOrganizationPartyId: own?.activeOrganizationPartyId || null,
-        organizationPartyIds: own ? (all ? null : own.organizationPartyIds) : []
+        activeOrganizationPartyId: all ? own.selection : own?.activeOrganizationPartyId || null,
+        organizationPartyIds: all ? (own.selection ? [own.selection] : null) : own?.organizationPartyIds || []
     }
 }
 // Whether the scope covers an organization.

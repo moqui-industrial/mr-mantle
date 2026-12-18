@@ -64,8 +64,8 @@ function shipmentPosting(tx) {
 function authority(owner, seller) {
     if (access.systemAdmin()) return
     if (!access.has("PAYMENT_EDIT")) unavailable()
-    if (access.has("ACCOUNTING_ALL_ORGANIZATIONS")) return
-    const orgs = Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo").userOrgIds || [])
+    if (access.areaAdmin("ACCOUNTING")) return
+    const orgs = Array.from(ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations().userOrgIds || [])
     if (!orgs.includes(owner) || !orgs.includes(seller)) unavailable()
 }
 function prove(payment, invoice, orderId, part) {

@@ -151,7 +151,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A new lost reason (a SalesLostReason value: a name no current reason has, DUPLICATE_VALUE; an order from 0 to
             9999, last when empty), or a reason's name, order or end (end, or thruDate now or later), naming its revision. An ended
             reason stays on the records that hold it and is offered for no new one; never deleted. The reasons are the instance's,
-            so a change needs every organization's scope (SALES_ALL_ORGANIZATIONS or a system administrator; ORGANIZATION_DENIED
+            so a change needs every organization's scope (sales administrator access or a system administrator; ORGANIZATION_DENIED
             for a configurer of fewer: the user's call, impl-sales §4 Nov 13, built in P4). Needs SALES_CONFIGURE.</description>
         <in-parameters>
             <parameter name="enumId"/>

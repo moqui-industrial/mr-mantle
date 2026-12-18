@@ -102,7 +102,7 @@ function valueText(field, value) {
 // facility's owner, else the run's, else the active organization, else the user's first. A facility must be the
 // organization's.
 function scopeOf(p) {
-    const userScope = facilityScope.scope()
+    const userScope = facilityScope.scope("MANUFACTURING")
     if (!ec.user.userId || (!userScope.systemAdmin && ec.user.hasPermission("PROJECT_CLIENT")))
         denied("PERMISSION_DENIED", "The production policy is not available")
     const run = blank(p.workEffortId) ? null : one("mantle.work.production.WorkEffortAndProduction", {workEffortId: p.workEffortId})

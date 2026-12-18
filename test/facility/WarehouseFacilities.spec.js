@@ -52,7 +52,8 @@ spec({
         ec.artifactExecution.disableAuthz()
         ensureGroup("WHF_FACILITY_EDITOR", ["FACILITY_EDIT", "STOCK_POLICY_PLAN"])
         ensureGroup("WHF_FACILITY_READER", [])
-        ensureGroup("WHF_FACILITY_ALL", ["FACILITY_EDIT", "FACILITY_ALL_ORGANIZATIONS"])
+        ensureGroup("WHF_FACILITY_ALL", ["FACILITY_EDIT"])
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea("WHF_FACILITY_ALL", "WAREHOUSE")
         for (const partyId of ["WHF_ORG", "WHF_OTHER"]) {
             call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
             call("create#mantle.party.Organization", {partyId, organizationName: partyId})
@@ -578,7 +579,7 @@ feature("a facility with no owner is its nearest owning ancestor's: the editor o
     }
 })
 
-feature("FACILITY_ALL_ORGANIZATIONS works in another organization's facility, and an owner change needs a reason", {
+feature("a Warehouse administrator works in another organization's facility, and an owner change needs a reason", {
     when() {
         return as("whf_all", () => ({
             renamed: invoke(F + "store#Facility", {facilityId: "WHF_OTHER_FAC", facilityName: "Other, renamed"}),

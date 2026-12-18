@@ -262,8 +262,11 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             systemAdmin = ec.resource.script('component://mr-mantle/service/mantle/Access.js').systemAdmin()
             const org = ec.service.sync().name('mantle.party.PartyServices.get#PartyOrganizationInfo').disableAuthz().call() || {}
-            organizationPartyIds = Array.from(org.userOrgIds || [])
-            activeOrganizationPartyId = org.activeOrgId || null
+            const productsAdmin = ec.resource.script('component://mr-mantle/service/mantle/Access.js').areaAdmin('PRODUCTS')
+            organizationPartyIds = productsAdmin ? Array.from(ec.entity.find("mantle.party.PartyRole")
+                .condition("roleTypeId", "OrgInternal").selectField("partyId").disableAuthz().list(), row => row.partyId)
+                : Array.from(org.userOrgIds || [])
+            activeOrganizationPartyId = organizationPartyIds.includes(org.activeOrgId) ? org.activeOrgId : null
             ownerPartyIds = ['_NA_'].concat(activeOrganizationPartyId ? [activeOrganizationPartyId] : organizationPartyIds)
         ]]></script></actions>
     </service>

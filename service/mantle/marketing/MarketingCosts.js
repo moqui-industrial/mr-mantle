@@ -28,7 +28,7 @@ const money = (value, currencyUomId) =>
     value == null ? "" : currencyUomId ? ec.l10n.formatCurrency(value, currencyUomId) || String(value) : String(value)
 
 // Whether Accounting's own scope covers the organization for the user (AccountingPolicy access: the organizations the user works
-// in, every internal one for its administrator), so a Marketing scope wider than the user's books (MARKETING_ALL_ORGANIZATIONS)
+// in, every internal one for its administrator), so a Marketing scope wider than the user's books (marketing administrator access)
 // reads no line Accounting would not show them (P2 review).
 function accountingCovers(organizationPartyId) {
     let ids = []

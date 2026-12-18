@@ -386,10 +386,10 @@ function receipts(p) {
     )
         lib.denied("PERMISSION_DENIED", "Reading delivery receipts needs MESSAGE_DELIVERY_REVIEW")
     const delivery = one(D, {messageDeliveryId: text(p.deliveryId)})
-    // a reader reads the deliveries of the organizations they work for (every internal one with MARKETING_ALL_ORGANIZATIONS); another's
+    // a reader reads the deliveries of the organizations they work for (every internal one with marketing administrator access); another's
     // answers as missing (P6 review). Marketing P9: MESSAGE_DELIVERY_REVIEW, now a dispatcher's too, reads every organization's for a
     // system administrator only
-    const everyOrganization = access.has("MARKETING_ALL_ORGANIZATIONS")
+    const everyOrganization = access.areaAdmin("MARKETING")
     const reachable =
         !!delivery &&
         (everyOrganization ||

@@ -50,7 +50,7 @@ function receiptOf(shipmentId) {
     const item = source ? one(ITEM, {orderId: source.orderId, orderItemSeqId: source.orderItemSeqId}) : null
     const part = item ? one(PART, {orderId: item.orderId, orderPartSeqId: item.orderPartSeqId}) : null
     const organizationPartyId = part?.customerPartyId || null
-    if (!isInternal(organizationPartyId) || !facilityScope.owns(facilityScope.scope(), organizationPartyId)) unavailable()
+    if (!isInternal(organizationPartyId) || !facilityScope.owns(facilityScope.scope("PURCHASING"), organizationPartyId)) unavailable()
     return {shipment, organizationPartyId}
 }
 // The open sales lines a purchase order line was bought for: through its RequirementSupply rows, the requirement's customer

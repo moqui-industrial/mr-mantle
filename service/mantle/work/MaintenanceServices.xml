@@ -26,7 +26,7 @@ along with this software (see the LICENSE.md file). If not, see
             paging: text (id or name), organization, facility (with those inside it), equipment, status (open by default; done; all;
             or one), kind, source, high priority, overdue, blocked (on hold), mine, an assignee, a team, unassigned, and a window
             (fromDate, thruDate). Ordered by priority and due. Each row carries its target, organization, assignees, team, window,
-            due, status and the reason it is held; no cost. A holder of MAINTENANCE_ALL_ORGANIZATIONS with an active organization
+            due, status and the reason it is held; no cost. A holder of maintenance administrator access with an active organization
             lists that organization's work (F83).</description>
         <in-parameters>
             <parameter name="text"/>

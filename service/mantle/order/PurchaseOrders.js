@@ -79,7 +79,7 @@ function requireOrganization(organizationPartyId) {
     if (
         !organizationPartyId ||
         !isInternal(organizationPartyId) ||
-        !facilityScope.owns(facilityScope.scope(), organizationPartyId)
+        !facilityScope.owns(facilityScope.scope("PURCHASING"), organizationPartyId)
     )
         denied("RECORD_UNAVAILABLE", "Organization " + (organizationPartyId || "") + " is not available")
 }
@@ -102,7 +102,7 @@ function purchaseOrder(orderId, lock = false) {
             claim.supplierPartyId !== part.vendorPartyId
         )
             unavailable()
-    } else if (!facilityScope.owns(facilityScope.scope(), part.customerPartyId)) unavailable()
+    } else if (!facilityScope.owns(facilityScope.scope("PURCHASING"), part.customerPartyId)) unavailable()
     return {
         order,
         part,
@@ -580,7 +580,7 @@ function holdScopeRefusal(orderId, orderPartSeqId, holdTypeEnumId) {
     if (holdTypeEnumId === "OhtPurchase" && !(parts.length && parts.every(isPurchasePart)))
         return "HOLD_TYPE_DIRECTION: A Purchase hold is placed on a purchase order only"
     if (!ec.user.userId) return null
-    const userScope = facilityScope.scope()
+    const userScope = facilityScope.scope("PURCHASING")
     if (userScope.systemAdmin || userScope.organizationPartyIds == null) return null
     const member = new Set(userScope.memberPartyIds)
     const allowed = parts.every(part => {

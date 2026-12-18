@@ -1,38 +1,29 @@
-// The organizations whose facilities (and the stock in them) the current user works in, for every Mantle facility and
-// stock guard: the facility and location saves (FacilitySetup.js), the warehouse policy (WarehousePolicy.js) and the
-// stock guards that follow. A system administrator, or a user holding FACILITY_ALL_ORGANIZATIONS, works in every
-// organization (organizationPartyIds null). Anyone else works in their own organizations (get#PartyOrganizationInfo
-// userOrgIds), narrowed to the active one when it is theirs (filterOrgIds); an active organization they do not belong to,
-// which Mantle lets a finance administrator choose, is set aside, and an empty list is no organization. Nothing here
-// reads a request parameter; disabled artifact authorization widens nothing. A facility with no owner of its own is its nearest
-// owning ancestor's (facilityOrganization, ownsFacility).
+// Resolve the calling area's grant before using an outside selection. A null organization list means
+// unrestricted access, an empty list means no access. The default area is Warehouse for stock operations.
+// For a facility without an owner, use the nearest owning ancestor.
 const access = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
 
-function scope() {
+function scope(area = "WAREHOUSE") {
     const systemAdmin = access.systemAdmin()
-    const allOrganizations = access.has("FACILITY_ALL_ORGANIZATIONS")
+    const allOrganizations = access.areaAdmin(area)
     const info = ec.user.userId
         ? ec.service.sync().name("mantle.party.PartyServices.get#PartyOrganizationInfo").disableAuthz().call() || {}
         : {}
     const memberPartyIds = Array.from(info.userOrgIds || [])
     const filtered = Array.from(info.filterOrgIds || []).filter(partyId => memberPartyIds.includes(partyId))
-    const activeOrganizationPartyId = memberPartyIds.includes(info.activeOrgId) ? info.activeOrgId : null
+    const activeOrganizationPartyId = allOrganizations || memberPartyIds.includes(info.activeOrgId) ? info.activeOrgId || null : null
     return {
         systemAdmin,
         allOrganizations,
         memberPartyIds,
         activeOrganizationPartyId,
         ownPartyIds: filtered.length ? filtered : memberPartyIds,
-        organizationPartyIds: allOrganizations ? null : filtered.length ? filtered : memberPartyIds
+        organizationPartyIds: allOrganizations ? (activeOrganizationPartyId ? [activeOrganizationPartyId] : null) : filtered.length ? filtered : memberPartyIds
     }
 }
-// The same scope for the request services (support cases, queues, policies, knowledge, SLAs and case templates): every
-// organization for a system administrator only. FACILITY_ALL_ORGANIZATIONS is facility and stock work and widens no
-// Customer Service reach (SEC-BAP-99).
+// A Warehouse grant cannot confer access to Customer Service.
 function requestScope() {
-    const found = scope()
-    if (!found.allOrganizations || found.systemAdmin) return found
-    return Object.assign({}, found, {allOrganizations: false, organizationPartyIds: found.ownPartyIds})
+    return scope("CUSTOMER_SERVICE")
 }
 // Whether the scope covers an organization (an owner of a facility, stock or product).
 function owns(userScope, partyId) {

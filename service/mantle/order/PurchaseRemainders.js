@@ -186,7 +186,7 @@ function remainders(p) {
 function close(p) {
     if (!access.has("PURCHASE_ORDER_EDIT")) denied("PERMISSION_DENIED", "PURCHASE_ORDER_EDIT is required")
     if (!ec.user.userId) denied("PERMISSION_DENIED", "A signed-in user is required")
-    return remainders(Object.assign({}, p, {userScope: facilityScope.scope()}))
+    return remainders(Object.assign({}, p, {userScope: facilityScope.scope("PURCHASING")}))
 }
 
 ;({

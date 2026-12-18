@@ -295,7 +295,7 @@
     <!-- the template library (MessageTemplates.js): MESSAGE_TEMPLATE_VIEW reads, MESSAGE_TEMPLATE_EDIT writes, by the organizations
         the caller works for -->
     <service verb="find" noun="Templates" allow-remote="false" read-only="true">
-        <description>The templates the caller reads (MESSAGE_TEMPLATE_VIEW or MESSAGE_TEMPLATE_EDIT; the organizations they work for, every internal one for a system administrator or a holder of MARKETING_ALL_ORGANIZATIONS), by name, filtered in the query by organization, channel, purpose, locale, text and state (active, the default; ended; all), a page at a time. Each row: name, organization, channel, purpose, locale, state (draft, scheduled, published, ended) with the date in effect and the subject, whether it has a draft, its revision and whether the caller may edit it. Refuses PERMISSION_DENIED and ORGANIZATION_DENIED.</description>
+        <description>The templates the caller reads (MESSAGE_TEMPLATE_VIEW or MESSAGE_TEMPLATE_EDIT; the organizations they work for, every internal one for a system administrator or a holder of marketing administrator access), by name, filtered in the query by organization, channel, purpose, locale, text and state (active, the default; ended; all), a page at a time. Each row: name, organization, channel, purpose, locale, state (draft, scheduled, published, ended) with the date in effect and the subject, whether it has a draft, its revision and whether the caller may edit it. Refuses PERMISSION_DENIED and ORGANIZATION_DENIED.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="channelEnumId"/>
@@ -568,7 +568,7 @@
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/MessageDeliveryReports.js').execute('handleBounced', context))</script></actions>
     </service>
     <service verb="find" noun="DeliveryReceipts" allow-remote="false" read-only="true">
-        <description>A delivery's receipt facts (delivered, soft bounce, hard bounce, complaint, each once, with its date and detail) and the reports read for it, beside its hand-off state, for MESSAGE_DELIVERY_REVIEW, MESSAGE_SUPPRESSION_REVIEW or a contact administrator (every delivery for a system administrator; else the deliveries of the organizations they work for, every internal one with MARKETING_ALL_ORGANIZATIONS; another's RECORD_UNAVAILABLE); no address (one in a diagnostic shows as [address]).</description>
+        <description>A delivery's receipt facts (delivered, soft bounce, hard bounce, complaint, each once, with its date and detail) and the reports read for it, beside its hand-off state, for MESSAGE_DELIVERY_REVIEW, MESSAGE_SUPPRESSION_REVIEW or a contact administrator (every delivery for a system administrator; else the deliveries of the organizations they work for, every internal one with marketing administrator access; another's RECORD_UNAVAILABLE); no address (one in a diagnostic shows as [address]).</description>
         <in-parameters>
             <parameter name="deliveryId" required="true"/>
         </in-parameters>

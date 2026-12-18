@@ -118,7 +118,7 @@ function requireOrganization(organizationPartyId) {
     if (
         !organizationPartyId ||
         !isInternal(organizationPartyId) ||
-        !facilityScope.owns(facilityScope.scope(), organizationPartyId)
+        !facilityScope.owns(facilityScope.scope("PURCHASING"), organizationPartyId)
     )
         denied("RECORD_UNAVAILABLE", "Organization " + (organizationPartyId || "") + " is not available")
     return String(organizationPartyId)
@@ -130,7 +130,7 @@ function purchaseAgreement(agreementId, lock = false) {
     if (blank(agreementId)) unavailable()
     const agreement = lock ? find(AGREEMENT, {agreementId}).forUpdate(true).one() : one(AGREEMENT, {agreementId})
     if (!agreement || agreement.agreementTypeEnumId !== "AgrPurchase") unavailable()
-    if (!isInternal(agreement.organizationPartyId) || !facilityScope.owns(facilityScope.scope(), agreement.organizationPartyId))
+    if (!isInternal(agreement.organizationPartyId) || !facilityScope.owns(facilityScope.scope("PURCHASING"), agreement.organizationPartyId))
         unavailable()
     return {
         agreement,

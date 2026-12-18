@@ -51,7 +51,7 @@ function addressText(contactMechId) {
 
 // ===== access =====
 // Whether the user's sales scope covers the organization (SalesAccess.js: their own organizations, every one for a holder of
-// SALES_ALL_ORGANIZATIONS or a system administrator); a Sales reader only.
+// sales administrator access or a system administrator); a Sales reader only.
 function salesCovers(organizationPartyId) {
     const userScope = salesAccess.scope()
     return !!userScope.capabilities.anyRead && salesAccess.covers(userScope, organizationPartyId)

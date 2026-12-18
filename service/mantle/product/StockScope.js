@@ -1,6 +1,6 @@
 // The organization scope of stock records for the current user (impl-warehouse §2), on Mantle's one facility and stock
 // scope rule (mantle/facility/FacilityScope.js: the user's organizations by party relationship, narrowed to the active one
-// when it is theirs, every organization for a system administrator or FACILITY_ALL_ORGANIZATIONS). An asset is in scope
+// when it is theirs, every organization for a system administrator or warehouse administrator access). An asset is in scope
 // when its owner or its facility's owner is one of them; a facility when its owner is. Whether they read cost
 // (ACCOUNTING_VIEW). An app narrows this further (Warehouse's facility scope); nothing here widens what an app allows.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")

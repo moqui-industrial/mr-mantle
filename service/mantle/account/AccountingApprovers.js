@@ -2,7 +2,7 @@
 // mantle.approval.ApprovalServices.define#Kind; plans/archive/Data-Model-Review.md M5): as accounting reads its users, not by the
 // organization's staff alone. The approvers of a step are the users of the organization: those whose party is an agent,
 // employee or member of it or of the organization it rolls up to (as get#PartyInternalOrgIds reads a user's organizations). A user not
-// listed may still decide it when they are an administrator (ADMIN) or hold ACCOUNTING_ALL_ORGANIZATIONS, or work for the
+// listed may still decide it when they are an administrator (ADMIN) or hold accounting administrator access, or work for the
 // organization (mayDecide), so the notices and the inbox do not go to every all-organizations holder. The engine keeps of
 // them those with an enabled account holding the kind's permission who are not self, a contributor or separated. A rule
 // naming a user, a group, a person, a manager or a department head is left to the engine's own route (null).
@@ -44,15 +44,11 @@ function usersOf(organizationPartyId) {
         .filter(row => row.disabled !== "Y" && (lib.ms(row.terminateDate) ?? Infinity) > now)
         .map(row => row.userId)
 }
-// Whether a user is in a group (active membership).
-function inGroup(userId, userGroupId) {
-    return rows("moqui.security.UserGroupMember", {userId, userGroupId}).some(row => lib.active(row))
-}
 // Whether a user may decide a step of the organization they were not listed for: an administrator, a holder of
-// ACCOUNTING_ALL_ORGANIZATIONS, or a user of the organization.
+// accounting administrator access, or a user of the organization.
 function mayDecide(userId, organizationPartyId) {
     if (!userId || !organizationPartyId) return false
-    if (inGroup(userId, "ADMIN") || access().heldBy([userId], ["ACCOUNTING_ALL_ORGANIZATIONS"]).length) return true
+    if (access().areaAdminFor(userId, "ACCOUNTING")) return true
     return worksFor(userId, organizationPartyId)
 }
 // Whether the user's party works for the organization now (as usersOf reads it), in two reads: the account, its relationships.

@@ -749,9 +749,10 @@ feature("evidence linked or unlinked on its own moves the claim's revision; a se
     }
 })
 
-feature("FACILITY_ALL_ORGANIZATIONS widens no warranty claim list: another organization's claims are not listed (SEC-BAP-99)", {
+feature("Warehouse administration widens no warranty claim list: another organization's claims are not listed (SEC-BAP-99)", {
     when() {
-        const wide = user("OTHER_WIDE", ["SUPPORT_CASE_EDIT", "FACILITY_ALL_ORGANIZATIONS"], otherOrg)
+        const wide = user("OTHER_WIDE", ["SUPPORT_CASE_EDIT"], otherOrg)
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(wide, "WAREHOUSE")
         const ids = username => (run(username, W + "find#WarrantyClaims", {}).claimList || []).map(row => row.requestId)
         return {own: ids(state.agent), wide: ids(wide)}
     },

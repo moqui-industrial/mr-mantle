@@ -70,8 +70,8 @@ function organization(organizationPartyId, permission, lock = false) {
     if (!organizationPartyId || !one("mantle.party.PartyRole", {partyId: organizationPartyId, roleTypeId: "OrgInternal"}))
         denied("ORGANIZATION_REQUIRED", "Choose an internal organization")
     if (!access.systemAdmin()) {
-        // every internal organization only with ACCOUNTING_ALL_ORGANIZATIONS, never by ACCOUNTING_ADMIN alone (SEC-BOS-02)
-        const financeAdmin = has("ACCOUNTING_ALL_ORGANIZATIONS")
+        // every internal organization only with accounting administrator access, never by ACCOUNTING_ADMIN alone (SEC-BOS-02)
+        const financeAdmin = access.areaAdmin("ACCOUNTING")
         const scope = call("mantle.party.PartyServices.get#PartyOrganizationInfo", {partyId: ec.user.userAccount?.partyId})
         const permitted = Array.from(scope.userOrgIds || [])
         const selected = ec.resource.script("component://mr-mantle/service/mantle/party/QueuedContext.js").selection() || scope.activeOrgId || null
@@ -100,7 +100,7 @@ function invoice(p, permission = null, lock = false) {
     const eligible = candidates.filter(row => (!requested || row.organizationPartyId === requested) &&
         (!direction || row.direction === direction))
     let selected = eligible[0]
-    if (!requested && eligible.length>1 && !access.systemAdmin() && !has("ACCOUNTING_ALL_ORGANIZATIONS")) {
+    if (!requested && eligible.length>1 && !access.systemAdmin() && !access.areaAdmin("ACCOUNTING")) {
         const orgs = Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo",{partyId:ec.user.userAccount?.partyId}).userOrgIds || [])
         selected = eligible.find(row=>orgs.includes(row.organizationPartyId))
     }
