@@ -66,12 +66,12 @@ function list(p) {
     return found
 }
 
-// One file's text to download, with a file name of its type and id; a file of another bank account is not available.
+// One file's text to download, with a file name of its type and id. The bank account given is checked first, so a file id is
+// answered, found or not, only to an approver of that account's organization; a file of another bank account is not available.
 function text(p) {
+    approver(p.paymentMethodId)
     const file = p.paymentMethodFileId ? one(FILE, {paymentMethodFileId: p.paymentMethodFileId}) : null
-    if (!file || (p.paymentMethodId && file.paymentMethodId !== p.paymentMethodId))
-        denied("BANK_FILE_UNAVAILABLE", "The payment file is not available")
-    approver(file.paymentMethodId)
+    if (!file || file.paymentMethodId !== p.paymentMethodId) denied("BANK_FILE_UNAVAILABLE", "The payment file is not available")
     return {fileText: file.fileText || "", fileName: `${file.fileTypeEnumId || "PaymentFile"}-${file.paymentMethodFileId}.txt`}
 }
 

@@ -243,15 +243,22 @@ feature("an approver lists the bank account's files and downloads one; a finance
             ec.artifactExecution.enableAuthz()
             try { return run() } finally { ec.artifactExecution.disableAuthz(); login("john.doe") }
         }
+        // another bank account of the organization, which the approver may read
+        const otherCompanyBankId = call("mantle.account.PaymentMethodServices.create#BankAccount", { ownerPartyId: organizationPartyId,
+                description: "Company savings", bankName: "Test Bank", routingNumber: "021000021", accountNumber: "5550009876",
+                typeEnumId: "BatChecking", currencyUomId: "USD" }).paymentMethodId
+        // the reader is refused before any file is looked up: a missing id is answered as a present one
         const refused = as(readerId, () => ({ list: errorOf(LIST, { paymentMethodId: companyBankId }),
-                text: errorOf(TEXT, { paymentMethodFileId: nachaOut.paymentMethodFileId }) }))
+                text: errorOf(TEXT, { paymentMethodId: companyBankId, paymentMethodFileId: nachaOut.paymentMethodFileId }),
+                missing: errorOf(TEXT, { paymentMethodId: companyBankId, paymentMethodFileId: "NO_SUCH_FILE" }) }))
         return as(approverId, () => ({ refused, list: call(LIST, { paymentMethodId: companyBankId }),
                 text: call(TEXT, { paymentMethodId: companyBankId, paymentMethodFileId: nachaOut.paymentMethodFileId }),
-                otherBank: errorOf(TEXT, { paymentMethodId: payeeBankId, paymentMethodFileId: nachaOut.paymentMethodFileId }) }))
+                otherBank: errorOf(TEXT, { paymentMethodId: otherCompanyBankId, paymentMethodFileId: nachaOut.paymentMethodFileId }) }))
     },
     then({ refused, list, text, otherBank }) {
         refused.list != null && refused.list.includes("runApprove authority is required")
         refused.text != null && refused.text.includes("runApprove authority is required")
+        refused.missing != null && refused.missing.includes("runApprove authority is required")
         list.positivePay == false
         list.fileRows.length >= 3 && list.fileRows.every(row => row.fileText === undefined)
         list.fileRows.find(row => row.paymentMethodFileId == cancelledFileId).stateText == "Cancelled"

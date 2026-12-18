@@ -861,11 +861,11 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="get" noun="PaymentMethodFileText" allow-remote="false">
         <description>A payment file's text to download, with a file name of its type and id (BankFiles.js text). It holds
-            the payees' account numbers, so it needs payment run approval (PAYMENT_RUN_APPROVE) in its bank account's
-            organization; a file of another bank account than the one given is not available.</description>
+            the payees' account numbers, so it needs payment run approval (PAYMENT_RUN_APPROVE) in the given bank account's
+            organization, checked before the file is looked up; a file of another bank account is not available.</description>
         <in-parameters>
             <parameter name="paymentMethodFileId" required="true"/>
-            <parameter name="paymentMethodId"/>
+            <parameter name="paymentMethodId" required="true"/>
         </in-parameters>
         <out-parameters>
             <parameter name="fileText"/>
