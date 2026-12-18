@@ -35,7 +35,8 @@ const limits = {pageSize: 20, maxPageSize: 50, recent: 5, addresses: 50, methods
 const hiddenOrderStatuses = ["OrderOpen", "OrderRequested", "OrderProposed"]
 const cancellableStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"]
 const physicalTypes = ["PtAsset", "PtDigitalAsset", "PtAssetUse", "PtPickAssembly"]
-const taxTypes = ["ItemSalesTax", "ItemVatTax"]
+// the tax line types (OrderItemKinds.js, the one list)
+const taxTypes = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js").taxTypes
 const statusTexts = {
     OrderPlaced: "Received",
     OrderProcessing: "Received",
@@ -48,9 +49,7 @@ const statusTexts = {
 }
 
 // ===== values =====
-const text = value => (value == null ? "" : String(value).trim())
-const dec = value => toDecimal(value == null || value === "" ? 0 : value)
-const yes = value => value === true || value === "true" || value === "Y"
+const {text, dec, yes, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 function refuse(kind, code, message, field) {
     const error = new Error(code + (field ? "[" + field + "]" : "") + ": " + message)
     error.moquiErrorKind = kind
@@ -59,7 +58,6 @@ function refuse(kind, code, message, field) {
 const notAvailable = () => refuse("NotFound", "NOT_AVAILABLE", "This is not available")
 const invalid = (field, message) => refuse("Unprocessable", "VALUE_INVALID", message, field)
 const money = (amount, currencyUomId) => catalog().money(amount, currencyUomId)
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const amountOf = item => dec(item.quantity ?? 1).multiply(dec(item.unitAmount))
 
 // ===== who =====
@@ -246,7 +244,8 @@ function invoicesOf(shop, order, via) {
     return Array.from(
         find("mantle.account.invoice.InvoiceAndOrganization", {direction: "receivable", organizationPartyId: shop.store.organizationPartyId})
             .condition("invoiceId", "in", ids)
-            .condition("statusId", "in", ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoicePmtRecvd"])
+            .condition("statusId", "in", ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
+                .issuedStatuses)
             .orderBy("invoiceDate")
             .list()
     ).map(invoice => {

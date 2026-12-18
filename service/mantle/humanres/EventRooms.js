@@ -27,7 +27,7 @@ const statuses = {
     WefRequested: {roomStatus: "requested", roomStatusText: "Room waiting for its approver"},
     [DENIED]: {roomStatus: "refused", roomStatusText: "Room refused: choose another"}
 }
-const text = value => String(value ?? "").trim()
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 // A bookable meeting room (a Facility of type FcTpRoom, bookable, not closed), {facilityId, roomName}; ROOM_UNAVAILABLE otherwise.
 function roomOf(facilityId) {

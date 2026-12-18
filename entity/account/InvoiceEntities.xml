@@ -172,20 +172,20 @@ along with this software (see the LICENSE.md file). If not, see
 
             <moqui.basic.StatusType description="Invoice Status" statusTypeId="Invoice"/>
             <!-- Outgoing Invoices (Receivable) -->
-            <moqui.basic.StatusItem description="In-Process" sequenceNum="1" statusId="InvoiceInProcess" statusTypeId="Invoice"/>
-            <moqui.basic.StatusItem description="Finalized" sequenceNum="2" statusId="InvoiceFinalized" statusTypeId="Invoice"/>
-            <moqui.basic.StatusItem description="Sent" sequenceNum="3" statusId="InvoiceSent" statusTypeId="Invoice"/>
-            <moqui.basic.StatusItem description="Acknowledged" sequenceNum="4" statusId="InvoiceAcked" statusTypeId="Invoice"/>
-            <moqui.basic.StatusItem description="Payment Received" sequenceNum="5" statusId="InvoicePmtRecvd" statusTypeId="Invoice"/>
-            <moqui.basic.StatusItem description="Write Off" sequenceNum="9" statusId="InvoiceWriteOff" statusTypeId="Invoice"/>
+            <moqui.basic.StatusItem description="In-Process" sequenceNum="1" statusId="InvoiceInProcess" statusTypeId="Invoice" statusColor="grey-7"/>
+            <moqui.basic.StatusItem description="Finalized" sequenceNum="2" statusId="InvoiceFinalized" statusTypeId="Invoice" statusColor="primary"/>
+            <moqui.basic.StatusItem description="Sent" sequenceNum="3" statusId="InvoiceSent" statusTypeId="Invoice" statusColor="info"/>
+            <moqui.basic.StatusItem description="Acknowledged" sequenceNum="4" statusId="InvoiceAcked" statusTypeId="Invoice" statusColor="info"/>
+            <moqui.basic.StatusItem description="Payment Received" sequenceNum="5" statusId="InvoicePmtRecvd" statusTypeId="Invoice" statusColor="positive"/>
+            <moqui.basic.StatusItem description="Write Off" sequenceNum="9" statusId="InvoiceWriteOff" statusTypeId="Invoice" statusColor="negative"/>
             <!-- Incoming Invoices (Payable) -->
-            <moqui.basic.StatusItem description="Incoming" sequenceNum="10" statusId="InvoiceIncoming" statusTypeId="Invoice"/>
-            <moqui.basic.StatusItem description="Received" sequenceNum="11" statusId="InvoiceReceived" statusTypeId="Invoice"/>
-            <moqui.basic.StatusItem description="Approved" sequenceNum="12" statusId="InvoiceApproved" statusTypeId="Invoice"/>
-            <moqui.basic.StatusItem description="Payment Sent" sequenceNum="13" statusId="InvoicePmtSent" statusTypeId="Invoice"/>
+            <moqui.basic.StatusItem description="Incoming" sequenceNum="10" statusId="InvoiceIncoming" statusTypeId="Invoice" statusColor="grey-7"/>
+            <moqui.basic.StatusItem description="Received" sequenceNum="11" statusId="InvoiceReceived" statusTypeId="Invoice" statusColor="warning"/>
+            <moqui.basic.StatusItem description="Approved" sequenceNum="12" statusId="InvoiceApproved" statusTypeId="Invoice" statusColor="primary"/>
+            <moqui.basic.StatusItem description="Payment Sent" sequenceNum="13" statusId="InvoicePmtSent" statusTypeId="Invoice" statusColor="positive"/>
             <moqui.basic.StatusItem description="Billed Through" sequenceNum="15" statusId="InvoiceBilledThrough" statusTypeId="Invoice"/>
             <!-- For Outgoing and Incoming -->
-            <moqui.basic.StatusItem description="Cancelled" sequenceNum="99" statusId="InvoiceCancelled" statusTypeId="Invoice"/>
+            <moqui.basic.StatusItem description="Cancelled" sequenceNum="99" statusId="InvoiceCancelled" statusTypeId="Invoice" statusColor="grey-7"/>
 
             <!-- The basic process is: In Process, Finalized/Approved, Sent (optional), Payment Received or Write Off -->
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="InvoiceInProcess" toStatusId="InvoiceFinalized" transitionName="Finalize"/>
@@ -758,7 +758,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusType description="Collection Promise" statusTypeId="CollectionPromise"/>
             <moqui.basic.StatusItem statusId="CprOpen" statusTypeId="CollectionPromise" sequenceNum="1" description="Open"/>
             <moqui.basic.StatusItem statusId="CprCancelled" statusTypeId="CollectionPromise" sequenceNum="9"
-                    description="Cancelled"/>
+                    description="Cancelled" statusColor="grey-7"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="CprOpen" toStatusId="CprCancelled"
                     transitionName="Cancel"/>
         </seed-data>
@@ -816,10 +816,10 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="DUNNING_RUN_ORG"><index-field name="organizationPartyId"/><index-field name="createdDate"/></index>
         <seed-data>
             <moqui.basic.StatusType description="Dunning Run" statusTypeId="DunningRun"/>
-            <moqui.basic.StatusItem statusId="DrnPreview" statusTypeId="DunningRun" sequenceNum="1" description="Preview"/>
+            <moqui.basic.StatusItem statusId="DrnPreview" statusTypeId="DunningRun" sequenceNum="1" description="Preview" statusColor="primary"/>
             <moqui.basic.StatusItem statusId="DrnPartial" statusTypeId="DunningRun" sequenceNum="2"
-                    description="Partly sent"/>
-            <moqui.basic.StatusItem statusId="DrnSent" statusTypeId="DunningRun" sequenceNum="3" description="Sent"/>
+                    description="Partly sent" statusColor="warning"/>
+            <moqui.basic.StatusItem statusId="DrnSent" statusTypeId="DunningRun" sequenceNum="3" description="Sent" statusColor="positive"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="DrnPreview" toStatusId="DrnPartial"
                     transitionName="Send"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="DrnPreview" toStatusId="DrnSent"
@@ -932,9 +932,9 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="INVOICE_SCHEDULE_ORG"><index-field name="organizationPartyId"/></index>
         <seed-data>
             <moqui.basic.StatusType description="Invoice Schedule" statusTypeId="InvoiceSchedule"/>
-            <moqui.basic.StatusItem statusId="IschActive" statusTypeId="InvoiceSchedule" sequenceNum="1" description="Active"/>
-            <moqui.basic.StatusItem statusId="IschPaused" statusTypeId="InvoiceSchedule" sequenceNum="2" description="Paused"/>
-            <moqui.basic.StatusItem statusId="IschEnded" statusTypeId="InvoiceSchedule" sequenceNum="3" description="Ended"/>
+            <moqui.basic.StatusItem statusId="IschActive" statusTypeId="InvoiceSchedule" sequenceNum="1" description="Active" statusColor="positive"/>
+            <moqui.basic.StatusItem statusId="IschPaused" statusTypeId="InvoiceSchedule" sequenceNum="2" description="Paused" statusColor="warning"/>
+            <moqui.basic.StatusItem statusId="IschEnded" statusTypeId="InvoiceSchedule" sequenceNum="3" description="Ended" statusColor="grey-7"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="IschActive" toStatusId="IschPaused"
                     transitionName="Pause"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="IschPaused" toStatusId="IschActive"

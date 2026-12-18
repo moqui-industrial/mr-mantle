@@ -88,10 +88,9 @@ const ms = value =>
             : Date.parse(String(value))
 const nowMs = () => ms(ec.user.nowTimestamp)
 const iso = value => (value == null ? null : new Date(value).toISOString())
-const text = value => String(value ?? "").trim()
+const {text, refusal: refused} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const stamp = row => String(ms(row?.lastUpdatedStamp) ?? "")
 const openAt = lib.active
-const refused = (reasonCode, reason, extra = {}) => Object.assign({applied: false, reasonCode, reason}, extra)
 const timeText = value => (value == null ? "" : ec.l10n.format(Number(value), "yyyy-MM-dd HH:mm"))
 // An administrator's revocation of another account's access (sessions, keys, tokens, app passwords, SSH keys; the framework's
 // revoke#AccountAccess and revoke#Sessions) needs their own sign-in, or a confirmation, in the last five minutes

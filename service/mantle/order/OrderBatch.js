@@ -15,11 +15,8 @@ const PART = "mantle.order.OrderPart"
 const HOLD = "mantle.order.OrderHoldReason"
 const SERVICES = "mantle.order.OrderServices."
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, enumText, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const revisionOf = order => Number(order?.orderRevision ?? 1)
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 // a refusal's text without its code ("STATUS_INVALID: it is Completed" is "it is Completed")
 // (a probe's error text may start with the error's class, "Error: ")
 const unwrapped = message => String(message ?? "").replace(/^(Error:\s*)+/, "")

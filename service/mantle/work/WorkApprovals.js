@@ -34,8 +34,7 @@ const DECISION = "mantle.approval.ApprovalDecision"
 const CONTRIBUTOR = "mantle.approval.ApprovalContributor"
 const MILESTONE_FACT = "mantle.work.effort.MilestoneApprovalFact"
 const ACCOUNT = "moqui.security.UserAccount"
-const text = value => String(value ?? "").trim()
-const yes = value => value === true || value === "true" || value === "Y"
+const {text, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 // ===== the records =====
 const workOf = id => (id ? one(WORK, {workEffortId: id}) : null)

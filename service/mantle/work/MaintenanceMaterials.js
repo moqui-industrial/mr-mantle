@@ -47,9 +47,7 @@ const closedStatuses = ["WeClosed", "WeCancelled"]
 const stockTypes = ["AstTpInventory", "AstTpSupplies"]
 const stockOptionLimit = 20
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const flag = value => value === true || value === "true" || value === "Y"
+const {blank, textOrNull: text, yes: flag} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const dec = value => toDecimal(value ?? 0)
 const zero = () => toDecimal(0)
 const num = value => (value == null || value === "" ? 0 : Number(String(value)))

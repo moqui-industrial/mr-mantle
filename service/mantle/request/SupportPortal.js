@@ -54,14 +54,12 @@ const POST_LIMIT = 30,
     CODE_ORDER_LIMIT = 5
 const dayMs = 86400000
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const now = () => ec.user.nowTimestamp
 const nowMs = () => Number(ms(now()))
 const L = words => ec.l10n.localize(words)
 const dateText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(Number(ms(value))), "d MMM yyyy HH:mm"))
 const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(Number(ms(value))), "d MMM yyyy"))
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const plain = value =>
     String(value ?? "")
         .replace(/<[^>]*>/g, " ")

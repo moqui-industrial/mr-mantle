@@ -139,10 +139,10 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="QualWorkPermit" description="Work permit" enumTypeId="QualificationType" sequenceNum="6"/>
 
             <moqui.basic.StatusType description="Party Qualification Verification Status" statusTypeId="PartyQualificationVerification"/>
-            <moqui.basic.StatusItem description="Waiting for verification" sequenceNum="1" statusId="QlVerPending" statusTypeId="PartyQualificationVerification"/>
-            <moqui.basic.StatusItem description="Verified" sequenceNum="2" statusId="QlVerVerified" statusTypeId="PartyQualificationVerification"/>
-            <moqui.basic.StatusItem description="Rejected" sequenceNum="3" statusId="QlVerRejected" statusTypeId="PartyQualificationVerification"/>
-            <moqui.basic.StatusItem description="Revoked" sequenceNum="4" statusId="QlVerRevoked" statusTypeId="PartyQualificationVerification"/>
+            <moqui.basic.StatusItem description="Waiting for verification" sequenceNum="1" statusId="QlVerPending" statusTypeId="PartyQualificationVerification" statusColor="warning"/>
+            <moqui.basic.StatusItem description="Verified" sequenceNum="2" statusId="QlVerVerified" statusTypeId="PartyQualificationVerification" statusColor="positive"/>
+            <moqui.basic.StatusItem description="Rejected" sequenceNum="3" statusId="QlVerRejected" statusTypeId="PartyQualificationVerification" statusColor="negative"/>
+            <moqui.basic.StatusItem description="Revoked" sequenceNum="4" statusId="QlVerRevoked" statusTypeId="PartyQualificationVerification" statusColor="grey-7"/>
             <!-- its note and message notices go to their named recipients alone (the user's call of Nov 12, 2026, People follow-up 1) -->
             <mantle.record.ConfidentialRecordType recordEntityName="mantle.humanres.ability.PartyQualification" ownerText="IronStone People: a qualification"/>
         </seed-data>

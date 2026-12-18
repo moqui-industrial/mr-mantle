@@ -702,7 +702,7 @@ function storePaymentGatewayOrganization(p) {
         )
     const now = nowMs()
     const given = name => p[name] !== undefined && p[name] !== null && p[name] !== ""
-    const yes = value => value === true || value === "true" || value === "Y"
+    const {yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
     const ended = !!stored && ms(stored.thruDate) !== null && ms(stored.thruDate) <= now
     let isEnabled = given("isEnabled") ? (yes(p.isEnabled) ? "Y" : "N") : stored ? (stored.isEnabled === "N" ? "N" : "Y") : "Y"
     // a binding that had ended and is enabled again starts a new period now: its earlier one is in the audit log

@@ -21,8 +21,7 @@ const notes = ec.resource.script("component://mr-mantle/service/mantle/record/Re
 const PART = "mantle.order.OrderPart"
 const PART_PARTY = "mantle.order.OrderPartParty"
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unwrapped = message => String(message ?? "").replace(/^[A-Z][A-Z0-9_]+:\s*/, "")
 
 // The order (or its part) of the user's organizations; with edit, also the direction's edit permission.
@@ -338,6 +337,12 @@ function coversParty(orderId, partyId) {
     return !blank(partyId) && partiesOf(parts).has(String(partyId))
 }
 
+// Whether the address is a part's ship-to of an order the user may change.
+function coversAddress(orderId, contactMechId) {
+    const parts = inScope(orderId, null, true)
+    return !blank(contactMechId) && parts.some(part => part.postalContactMechId === String(contactMechId))
+}
+
 const entry = {createNote, updateNote, deleteNote, addPartParty, removePartParty, setPartAddress, storePartAddress}
 ;({
     list,
@@ -345,6 +350,7 @@ const entry = {createNote, updateNote, deleteNote, addPartParty, removePartParty
     editableStatusIds,
     requirePartChange,
     coversParty,
+    coversAddress,
     execute: (op, parameters) => {
         if (!entry[op]) throw new Error("Unknown order note operation " + op)
         return entry[op](parameters)

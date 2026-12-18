@@ -90,16 +90,14 @@ const deadShipmentStatuses = ["ShipCancelled", "ShipRejected"]
 const substituteTypes = ["PatEquivalent", "PatReplacement"]
 const defaultApprovalDays = 7
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, yes: truthy, statusText, enumText} = ec.resource.script(
+    "component://framework/service/org/moqui/ScriptLib.js"
+)
 const number = value => (value == null || value === "" ? 0 : Number(String(value)))
 const quantityText = value => ec.l10n.format(toDecimal(value ?? 0), "#,##0.###")
-const truthy = value => value === true || value === "Y" || value === "true"
 const has = permission => access.has(permission)
 const hasAny = permissions => permissions.some(has)
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 const productText = productId => {
     const product = productId ? one("mantle.product.Product", {productId}) : null
@@ -394,13 +392,24 @@ function resolverPrice(productId, quantity, so, orderPartSeqId) {
         ec.message.popErrors()
     }
 }
-// What is available to promise of a product at the order part's facility (its assets' ATP).
-function availableAt(productId, facilityId) {
-    if (!facilityId) return null
-    return rows("mantle.product.asset.Asset", {productId, facilityId}).reduce(
-        (sum, row) => sum + number(row.availableToPromiseTotal),
-        0
-    )
+// What is available to promise of a product for the order part (get#AvailableForOrder: its facility, store, vendor and
+// customer, so another owner's stock is not counted), or null when the part has no facility or the read fails.
+function availableFor(productId, so, orderPartSeqId) {
+    if (!so.parts.find(part => part.orderPartSeqId === orderPartSeqId)?.facilityId) return null
+    ec.message.pushErrors()
+    try {
+        const out =
+            ec.service
+                .sync()
+                .name("mantle.product.AssetServices.get#AvailableForOrder")
+                .parameters({productId, orderId: so.orderId, orderPartSeqId})
+                .disableAuthz()
+                .call() || {}
+        return ec.message.hasError() || out.availableToPromiseTotal == null ? null : number(out.availableToPromiseTotal)
+    } finally {
+        ec.message.clearErrors()
+        ec.message.popErrors()
+    }
 }
 
 // ===== checking a proposal's lines =====
@@ -1215,7 +1224,6 @@ function lineRowsOf(ch, checked) {
         const f = line.facts
         const sub = line.substitute
         const subPrice = sub && amounts ? resolverPrice(sub.productId, sub.quantity, ch.so, f.item.orderPartSeqId) : null
-        const facilityId = ch.so.parts.find(part => part.orderPartSeqId === f.item.orderPartSeqId)?.facilityId || null
         return {
             requestItemSeqId: line.item.requestItemSeqId,
             orderItemSeqId: line.orderItemSeqId,
@@ -1244,7 +1252,9 @@ function lineRowsOf(ch, checked) {
             substituteProductId: sub?.productId || null,
             substituteText: sub ? productText(sub.productId) : null,
             substitutePriceText: sub ? (amounts ? (subPrice == null ? "No price" : money(subPrice, currency)) : null) : null,
-            substituteAvailableText: sub ? quantityText(availableAt(sub.productId, facilityId) ?? 0) : null,
+            substituteAvailableText: sub
+                ? quantityText(availableFor(sub.productId, ch.so, f.item.orderPartSeqId) ?? 0)
+                : null,
             substituteAssocText: sub ? enumText(substituteAssoc(f.productId, sub.productId)?.productAssocTypeEnumId) : null,
             pickExceptionId: line.item.pickExceptionId || null,
             reopenText: line.reopen

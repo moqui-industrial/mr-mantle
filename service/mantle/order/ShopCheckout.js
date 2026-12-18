@@ -81,7 +81,6 @@ const limits = {
 const openStatuses = ["ScoEditing", "ScoReady", "ScoReviewRequired", "ScoPaymentPending", "ScoPlacementPending"]
 const editableStatuses = ["ScoEditing", "ScoReady", "ScoReviewRequired"]
 const physicalTypes = ["PtAsset", "PtDigitalAsset", "PtAssetUse", "PtPickAssembly"]
-const taxTypes = ["ItemSalesTax", "ItemVatTax"]
 // The state each status shows a page (the result contract's names, design-shop §7.2).
 const stateNames = {
     ScoEditing: "editing",
@@ -106,9 +105,8 @@ const changeTexts = {
 }
 
 // ===== values =====
-const text = value => (value == null ? "" : String(value).trim())
+const {text, dec, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
-const dec = value => toDecimal(value == null || value === "" ? 0 : value)
 const yes = value => value === true || value === "true" || value === "Y" || value === "on"
 const no = value => value === false || value === "false" || value === "N"
 function refuse(kind, code, message, field) {
@@ -120,7 +118,6 @@ const notAvailable = () => refuse("NotFound", "NOT_AVAILABLE", "This checkout is
 const invalid = (field, message) => refuse("Unprocessable", "VALUE_INVALID", message, field)
 const digest = token => externalAccess().tokenDigest(token)
 const call = lib.call
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const money = (amount, currencyUomId) => catalog().money(amount, currencyUomId)
 const moneyText = (amount, currencyUomId) => ec.l10n.formatCurrency(dec(amount), currencyUomId)
 // A step in a transaction of its own (committed or rolled back alone): {result} or {error} with its message.
@@ -319,16 +316,13 @@ function physical(orderId) {
     )
 }
 const amountOf = item => dec(item.quantity ?? 1).multiply(dec(item.unitAmount))
-const shippingTotal = orderId =>
-    itemsOf(orderId)
-        .filter(item => item.itemTypeEnumId === "ItemShipping")
-        .reduce((total, item) => total.add(amountOf(item)), dec(0))
-const taxTotal = orderId =>
-    itemsOf(orderId)
-        .filter(item => taxTypes.includes(item.itemTypeEnumId))
-        .reduce((total, item) => total.add(amountOf(item)), dec(0))
+// the order's totals by kind (get#OrderTotals): each line rounded to the currency as the order's part total is, so what the
+// checkout asks and freezes is what the order records and its invoice bills (Big-Reviews1 3.6)
+const totalsOf = orderId => call("mantle.order.OrderServices.get#OrderTotals", {orderId})
+const shippingTotal = orderId => dec(totalsOf(orderId).shippingTotal)
+const taxTotal = orderId => dec(totalsOf(orderId).taxTotal)
 // every item of the order: its lines, their discounts, the order's promotions, delivery and tax
-const grandTotal = orderId => itemsOf(orderId).reduce((total, item) => total.add(amountOf(item)), dec(0))
+const grandTotal = orderId => dec(totalsOf(orderId).grandTotal)
 // Tax for the order part's address through the store's tax gateway (calculate#OrderSalesTax; none without a gateway).
 function retax(orderId) {
     try {
@@ -426,13 +420,12 @@ const quoteCurrent = (checkout, order) =>
 // ===== the checkout's state =====
 // What is still to do before the checkout is ready: contact, address and delivery (a physical cart), payment (anything
 // due). The status moves between editing and ready with it.
-function missingOf(shop, checkout, order, part) {
+function missingOf(shop, checkout, order, part, due = grandTotal(order.orderId)) {
     const missing = []
     if (!checkout.contactEmail || !checkout.contactName) missing.push("contact")
     const needsDelivery = physical(order.orderId)
     if (needsDelivery && !checkout.shippingContactMechId) missing.push("addresses")
     if (needsDelivery && !quoteCurrent(checkout, order)) missing.push("delivery")
-    const due = grandTotal(order.orderId)
     if (due.compare(0) > 0 && !checkout.paymentInstrumentEnumId) missing.push("payment")
     if (!carts().productLines(order.orderId).length) missing.push("cart")
     return missing
@@ -485,17 +478,18 @@ function view(reached, extra) {
     const order = orderOf(checkout.orderId)
     const part = partOf(checkout.orderId)
     const cartView = carts().view(shop, {row: one(A, {storeCartAccessId: checkout.storeCartAccessId}), order, part}).cart
-    const missing = editableStatuses.includes(checkout.statusId) ? missingOf(shop, checkout, order, part) : []
+    const totals = totalsOf(order.orderId)
+    const due = dec(totals.grandTotal)
+    const missing = editableStatuses.includes(checkout.statusId) ? missingOf(shop, checkout, order, part, due) : []
     const needsDelivery = physical(order.orderId)
     const terms = policyOf(checkout).termsRequired === "false" ? null : termsOf(shop)
-    const due = grandTotal(order.orderId)
     const options = due.compare(0) > 0 ? paymentOptions(shop, checkout.accountCheckout === "Y") : []
     const chosen = options.find(option => option.paymentOptionId === checkout.paymentInstrumentEnumId)
     const payment = checkout.paymentId ? one(P, {paymentId: checkout.paymentId}) : null
     const items = dec(cartView.totals.items.amount)
     const discounts = dec(cartView.totals.discounts.amount)
-    const shipping = shippingTotal(order.orderId)
-    const tax = taxTotal(order.orderId)
+    const shipping = dec(totals.shippingTotal)
+    const tax = dec(totals.taxTotal)
     return Object.assign(
         {
             checkout: {

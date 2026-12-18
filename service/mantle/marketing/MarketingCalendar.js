@@ -31,8 +31,7 @@ const sourceLimit = 200
 const maxRangeDays = 400
 const sendMinutes = 30
 const L = text => ec.l10n.localize(text)
-const text = value => (value == null || String(value).trim() === "" ? null : String(value).trim())
-const truthy = value => value === true || value === "true" || value === "Y"
+const {textOrNull: text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 // The places an item opens, as route keys of the app that shows it (Marketing.js resolves them to its screens).
 const routes = {
@@ -493,7 +492,10 @@ function campaignCalendar(p) {
         startDate: item.allDay ? item.startText : null,
         endDate: item.allDay ? item.endText : null,
         timeZone: ec.user.timeZone || null,
-        lastModified: item.lastModified || null
+        lastModified: item.lastModified || null,
+        // a campaign's window, for an app's link to the campaign's page
+        recordEntityName: item.recordKind === "campaign" ? "mantle.marketing.campaign.MarketingCampaign" : null,
+        recordId: item.recordKind === "campaign" ? item.recordId : null
     }))
     return {admitted, eventList}
 }

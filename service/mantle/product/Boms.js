@@ -289,7 +289,7 @@ function storeItem(p) {
     )
     if (!data.quantityUomId && data.productId) data.quantityUomId = policy().product(data.productId, g.scope).amountUomId
     validateLine(data, g)
-    const bomItemId = target?.productBomItemId || "bmi-" + ec.user.randomString(24),
+    const bomItemId = target?.productBomItemId || ec.entity.sequencedIdPrimary(L, 0, 50),
         remove = p.removeOnRelease === "Y" || p.removeOnRelease === true
     const save = Object.assign(data, {
         productBomItemId: bomItemId,
@@ -455,7 +455,7 @@ function release(p) {
             findings: [],
             valid: true
         })
-    const decisionId = "mrd-" + ec.user.randomString(24),
+    const decisionId = ec.entity.sequencedIdPrimary(D, 0, 50),
         stamped = [],
         pending = drafts(g.bom.productBomId)
     policy().audit(["state", "fromDate", "thruDate", "changeReason"], why)

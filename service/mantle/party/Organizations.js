@@ -35,11 +35,9 @@ const recordDefaults = {
 const ms = lib.ms
 const nowMs = () => ms(ec.user.nowTimestamp)
 const iso = value => (value == null ? null : new Date(value).toISOString())
-const text = value => String(value ?? "").trim()
+const {text, refusal: refused} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const stamp = row => String(ms(row?.lastUpdatedStamp) ?? "")
 const openAt = lib.active
-const refused = (reasonCode, reason, extra = {}) => Object.assign({applied: false, reasonCode, reason}, extra)
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 
 function requirePermission(permission) {
@@ -93,7 +91,7 @@ function findInternalOrganizations(p) {
         query = query.condition(
             factory.makeCondition(
                 ["organizationName", "pseudoId"].map(field =>
-                    factory.makeCondition(field, "like", likeText(text(p.text))).ignoreCase()
+                    factory.makeCondition(field, "contains", text(p.text)).ignoreCase()
                 ),
                 "or"
             )

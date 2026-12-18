@@ -26,6 +26,8 @@ const since = "2000-01-01T00:00:00Z"
 // ---- X12 text as the partner sends it ----
 
 let interchangeSeq = 700
+// the shipment of the first feature's order, which the Un-deliver feature takes back
+const shipped = {}
 const pad = (value, width) => String(value).padEnd(width, " ")
 function isa(control, o = {}) {
     return [
@@ -394,6 +396,7 @@ feature(
             const sent855 = sendAll()
 
             const shipmentId = shipOrder(doc.orderId)
+            shipped.shipmentId = shipmentId
             const invoiceId = rows("mantle.order.OrderItemBilling", {orderId: doc.orderId})[0]?.invoiceId
             const sentOthers = sendAll()
             const docs = [
@@ -494,6 +497,25 @@ feature(
         }
     }
 )
+
+// Big-Reviews1 E:C1-6: the shipment delivered and then taken back to shipped (unship#Shipment's Un-deliver) records no
+// second 856, as its first was sent; the store's email is ShipmentUnship's
+feature("an un-delivered shipment records no second 856", {
+    when() {
+        const shipmentId = shipped.shipmentId
+        call("update#mantle.shipment.Shipment", {shipmentId, statusId: "ShipDelivered"})
+        const undelivered = call("mantle.shipment.WarehouseTaskServices.unship#Shipment", {
+            operationKey: "edi-undeliver",
+            shipmentId,
+            reason: "Not received"
+        })
+        return {undelivered, notices: outbound({shipmentId}).filter(row => row.transactionSetId === "856").length}
+    },
+    then({undelivered, notices}) {
+        undelivered.result.resultCode == "UNDELIVERED"
+        notices == 1
+    }
+})
 
 feature(
     "the same bytes again are one receipt; the same purchase order under new controls is a Duplicate and makes no second order",
@@ -1033,6 +1055,56 @@ feature("retry#Document needs EDI_ADMIN: refused without it, with the parameters
         afterDenied.statusId == "EdocException"
         allowed.statusId == "EdocApplied"
         applied.orderId != null
+    }
+})
+
+// Big-Reviews1 C1-7: the documents sent without an acknowledgment, and those stuck, are answered only for the connections the
+// caller may see: every one for an EDI administrator (or a call with no user, a job's), a store's channel operator's own
+// stores' (StoreChannels.js scope), nobody else's. The clerk holds neither EDI_ADMIN nor Commerce; the operator holds Commerce's
+// channel operation and works in no organization, so has no store.
+feature("overdue acknowledgments are answered only for the connections the caller may see", {
+    when() {
+        call("create#mantle.party.Party", {partyId: "EDI_OPERATOR", partyTypeEnumId: "PtyPerson"})
+        call("create#moqui.security.UserAccount", {
+            userId: "EDI_OPERATOR",
+            username: "edi.operator",
+            partyId: "EDI_OPERATOR",
+            currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+            passwordHashType: "SHA"
+        })
+        call("create#moqui.security.UserGroup", {userGroupId: "EDI_OPERATOR", description: "EDI spec channel operator"})
+        for (const userPermissionId of ["COMMERCE_VIEW", "COMMERCE_CHANNEL_OPERATE"])
+            call("create#moqui.security.UserGroupPermission", {userGroupId: "EDI_OPERATOR", userPermissionId, fromDate: 0})
+        call("create#moqui.security.UserGroupMember", {userGroupId: "EDI_OPERATOR", userId: "EDI_OPERATOR", fromDate: 0})
+        const as = (username, run) => {
+            login(username)
+            ec.artifactExecution.disableAuthz()
+            try {
+                return run()
+            } finally {
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+            }
+        }
+        call("update#mantle.edi.EdiProfile", {ediProfileId: profile, ackOverdueMinutes: 0})
+        try {
+            return {
+                clerk: as("edi.clerk", () => refusal(S + "find#OverdueAcknowledgments", {systemMessageRemoteId: remote})),
+                operatorNamed: as("edi.operator", () =>
+                    refusal(S + "find#OverdueAcknowledgments", {systemMessageRemoteId: remote})
+                ),
+                operatorAll: as("edi.operator", () => call(S + "find#OverdueAcknowledgments", {})),
+                admin: call(S + "find#OverdueAcknowledgments", {systemMessageRemoteId: remote})
+            }
+        } finally {
+            call("update#mantle.edi.EdiProfile", {ediProfileId: profile, ackOverdueMinutes: 1440})
+        }
+    },
+    then({clerk, operatorNamed, operatorAll, admin}) {
+        clerk.includes("PERMISSION_DENIED")
+        operatorNamed.includes("RECORD_UNAVAILABLE")
+        operatorAll.overdueList.length == 0 && operatorAll.stuckList.length == 0
+        admin.overdueList.length > 0 && admin.overdueList.every(row => !!row.sentDateText)
     }
 })
 

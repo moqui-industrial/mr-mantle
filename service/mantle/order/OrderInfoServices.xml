@@ -712,7 +712,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="itemQuantityBilled" from="toDecimal(itemQuantityBilled).add(billedQuantity)"/>
 
                 <set field="curInvoiceItem" from="orderItemBilling.invoiceItem"/>
-                <set field="itemAmountBilled" from="toDecimal(itemAmountBilled).add(billedQuantity.multiply(curInvoiceItem?.amount ?? 0).setScale(2, 'HALF_UP'))"/>
+                <set field="itemAmountBilled" from="toDecimal(itemAmountBilled).add(ec.l10n.roundCurrency(billedQuantity.multiply(curInvoiceItem?.amount ?? 0), orderItem.header?.currencyUomId || null))"/>
             </iterate>
 
             <set field="itemQuantityNotBilled" from="toDecimal(orderItemQuantity ?? 0).subtract(itemQuantityBilled)"/>

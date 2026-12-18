@@ -49,7 +49,7 @@ function cloneBom(p) {
 }
 
 // ===== CSV =====
-const truthy = v => v === true || v === "Y" || v === "true"
+const {yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const decimal = (value, name) => {
     if (value == null || value === "") return null
     const text = String(value).trim()

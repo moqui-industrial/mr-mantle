@@ -72,8 +72,7 @@ const shopSettingTypes = ["PsstCartReminderList", "PsstReviewRequestList"]
 const extensions = ["", ".ftl", ".html", ".md", ".cwiki", ".txt"]
 
 // ===== values =====
-const text = value => (value == null ? "" : String(value).trim())
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
+const {text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const finding = (code, severity, source, message) => ({code, severity, source, text: message})
 
 // ===== sections of the preview =====

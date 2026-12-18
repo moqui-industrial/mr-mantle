@@ -49,9 +49,9 @@ const states = {
 const expiringDays = 30
 const dayMs = 24 * 60 * 60 * 1000
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const flag = value => value === true || value === "true" || value === "Y"
+const {blank, textOrNull: text, yes: flag, enumText, statusText} = ec.resource.script(
+    "component://framework/service/org/moqui/ScriptLib.js"
+)
 // a parameter given: null is not given, an empty text clears the field (dates are passed as text, so an empty one clears too)
 const given = (p, field) => p[field] !== undefined && p[field] !== null
 const L = value => ec.l10n.localize(value)
@@ -59,10 +59,7 @@ const now = () => ms(ec.user.nowTimestamp)
 const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
 const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 
 function decimal(value, label) {
     let number
@@ -317,7 +314,7 @@ function findAgreements(p) {
         const cf = ec.entity.conditionFactory
         query = query.condition(
             cf.makeCondition(
-                ["description", "agreementId"].map(field => cf.makeCondition(field, "like", likeText(p.text)).ignoreCase()),
+                ["description", "agreementId"].map(field => cf.makeCondition(field, "contains", p.text).ignoreCase()),
                 "or"
             )
         )

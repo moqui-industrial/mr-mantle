@@ -197,9 +197,9 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="REG_OFFER_ORG"><index-field name="organizationPartyId"/></index>
         <seed-data>
             <moqui.basic.StatusType description="Event Registration Offer" statusTypeId="EventRegistrationOffer"/>
-            <moqui.basic.StatusItem statusId="EroDraft" description="Draft" sequenceNum="1" statusTypeId="EventRegistrationOffer"/>
-            <moqui.basic.StatusItem statusId="EroPublished" description="Published" sequenceNum="2" statusTypeId="EventRegistrationOffer"/>
-            <moqui.basic.StatusItem statusId="EroClosed" description="Closed" sequenceNum="3" statusTypeId="EventRegistrationOffer"/>
+            <moqui.basic.StatusItem statusId="EroDraft" description="Draft" sequenceNum="1" statusTypeId="EventRegistrationOffer" statusColor="grey-7"/>
+            <moqui.basic.StatusItem statusId="EroPublished" description="Published" sequenceNum="2" statusTypeId="EventRegistrationOffer" statusColor="positive"/>
+            <moqui.basic.StatusItem statusId="EroClosed" description="Closed" sequenceNum="3" statusTypeId="EventRegistrationOffer" statusColor="grey-7"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EroDraft" toStatusId="EroPublished" transitionName="Publish Registration"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EroDraft" toStatusId="EroClosed" transitionName="Close Registration"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EroPublished" toStatusId="EroClosed" transitionName="Close Registration"/>
@@ -342,15 +342,15 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="EVENT_REG_CREDENTIAL"><index-field name="credentialDigest"/></index>
         <seed-data>
             <moqui.basic.StatusType description="Event Registration" statusTypeId="EventRegistration"/>
-            <moqui.basic.StatusItem statusId="EvrHeld" description="Held" sequenceNum="1" statusTypeId="EventRegistration"/>
+            <moqui.basic.StatusItem statusId="EvrHeld" description="Held" sequenceNum="1" statusTypeId="EventRegistration" statusColor="warning"/>
             <moqui.basic.StatusItem statusId="EvrPending" description="Payment received, awaiting confirmation" sequenceNum="2" statusTypeId="EventRegistration"/>
-            <moqui.basic.StatusItem statusId="EvrConfirmed" description="Confirmed" sequenceNum="3" statusTypeId="EventRegistration"/>
+            <moqui.basic.StatusItem statusId="EvrConfirmed" description="Confirmed" sequenceNum="3" statusTypeId="EventRegistration" statusColor="positive"/>
             <moqui.basic.StatusItem statusId="EvrWaitlisted" description="Waitlisted" sequenceNum="4" statusTypeId="EventRegistration"/>
-            <moqui.basic.StatusItem statusId="EvrExpired" description="Hold expired" sequenceNum="5" statusTypeId="EventRegistration"/>
-            <moqui.basic.StatusItem statusId="EvrCancelled" description="Cancelled" sequenceNum="6" statusTypeId="EventRegistration"/>
+            <moqui.basic.StatusItem statusId="EvrExpired" description="Hold expired" sequenceNum="5" statusTypeId="EventRegistration" statusColor="grey-7"/>
+            <moqui.basic.StatusItem statusId="EvrCancelled" description="Cancelled" sequenceNum="6" statusTypeId="EventRegistration" statusColor="grey-7"/>
             <!-- Marketing P17: a payment that succeeded after its hold ended takes no seat: it waits for staff (a refund, or a place given
                 by hand where one is free), never overselling the occurrence -->
-            <moqui.basic.StatusItem statusId="EvrReview" description="Paid after the hold ended: review" sequenceNum="7" statusTypeId="EventRegistration"/>
+            <moqui.basic.StatusItem statusId="EvrReview" description="Paid after the hold ended: review" sequenceNum="7" statusTypeId="EventRegistration" statusColor="negative"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EvrHeld" toStatusId="EvrPending" transitionName="Payment received"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EvrHeld" toStatusId="EvrConfirmed" transitionName="Confirm"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EvrHeld" toStatusId="EvrExpired" transitionName="Hold ended"/>

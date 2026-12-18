@@ -507,7 +507,7 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <iterate list="prodItemList" entry="orderItem">
                 <service-call name="mantle.order.OrderServices.get#OrderItemTotal" out-map-add-to-existing="false"
-                        in-map="{orderItem:orderItem, getChildrenTotals:true}" out-map="orderItemTotalOut"/>
+                        in-map="{orderItem:orderItem, getChildrenTotals:true, currencyUomId:orderHeader?.currencyUomId}" out-map="orderItemTotalOut"/>
                 <if condition="orderItemTotalOut.combinedAmount == null || toDecimal(orderItemTotalOut.combinedAmount).isZero()"><continue/></if>
                 <if condition="itemsWithPromo"><then>
                     <set field="promoQuantity" from="toDecimal(orderItem.quantity ?? 0)"/>
@@ -522,7 +522,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- deduct from useLimit -->
                 <set field="useLimitRemaining" from="useLimitRemaining.subtract(promoQuantity)"/>
                 <!-- create promo item -->
-                <set field="discountAmount" from="toDecimal(orderItemTotalOut.combinedAmount).multiply(toDecimal(discountPercent).divide(100)).setScale(2, 'HALF_UP').multiply(-1)"/>
+                <set field="discountAmount" from="ec.l10n.roundCurrency(toDecimal(orderItemTotalOut.combinedAmount).multiply(toDecimal(discountPercent).divide(100)), orderHeader?.currencyUomId || null).multiply(-1)"/>
                 <service-call name="create#mantle.order.OrderItem" out-map="createItemOut"
                         in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, parentItemSeqId:orderItem.orderItemSeqId,
                                  itemTypeEnumId:'ItemDiscount', quantity:promoQuantity, unitAmount:discountAmount, productId:orderItem.productId,
@@ -554,6 +554,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
+            <set field="promoCurrencyUomId" from="orderPart?.orderHeader?.currencyUomId || null"/>
             <set field="customerPartyId" from="orderPart?.customerPartyId"/>
 
             <!-- does the customer have a classification other than consumer? -->
@@ -598,7 +599,7 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <iterate list="prodItemList" entry="orderItem">
                 <service-call name="mantle.order.OrderServices.get#OrderItemTotal" out-map-add-to-existing="false"
-                        in-map="{orderItem:orderItem, getChildrenTotals:true}" out-map="orderItemTotalOut"/>
+                        in-map="{orderItem:orderItem, getChildrenTotals:true, currencyUomId:promoCurrencyUomId}" out-map="orderItemTotalOut"/>
                 <!-- <log level="warn" message="orderItemTotalOut ${orderItemTotalOut}"/> -->
                 <if condition="orderItemTotalOut.combinedAmount == null || toDecimal(orderItemTotalOut.combinedAmount).isZero()"><continue/></if>
 
@@ -637,7 +638,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="timesToApply.isZero()"><continue/></if>
 
                 <!-- create promo item -->
-                <set field="discountAmount" from="toDecimal(orderItemTotalOut.combinedAmount).multiply(toDecimal(discountPercent).divide(100)).setScale(2, 'HALF_UP').multiply(-1)"/>
+                <set field="discountAmount" from="ec.l10n.roundCurrency(toDecimal(orderItemTotalOut.combinedAmount).multiply(toDecimal(discountPercent).divide(100)), promoCurrencyUomId).multiply(-1)"/>
                 <service-call name="create#mantle.order.OrderItem" out-map="createItemOut"
                         in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, parentItemSeqId:orderItem.orderItemSeqId,
                              itemTypeEnumId:'ItemDiscount', quantity:itemQuantity, unitAmount:discountAmount, productId:orderItem.productId,
@@ -662,6 +663,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
+            <set field="promoCurrencyUomId" from="orderPart?.orderHeader?.currencyUomId || null"/>
             <set field="customerPartyId" from="orderPart?.customerPartyId"/>
 
             <!-- does the customer have a classification other than consumer? -->
@@ -700,7 +702,7 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <iterate list="prodItemList" entry="orderItem">
                 <service-call name="mantle.order.OrderServices.get#OrderItemTotal" out-map-add-to-existing="false"
-                        in-map="{orderItem:orderItem, getChildrenTotals:true}" out-map="orderItemTotalOut"/>
+                        in-map="{orderItem:orderItem, getChildrenTotals:true, currencyUomId:promoCurrencyUomId}" out-map="orderItemTotalOut"/>
                 <!-- <log level="warn" message="orderItemTotalOut ${orderItemTotalOut}"/> -->
                 <if condition="orderItemTotalOut.combinedAmount == null || toDecimal(orderItemTotalOut.combinedAmount).isZero()"><continue/></if>
 

@@ -33,8 +33,7 @@ const MINUTE = 60000
 const LINK_PART = /^[A-Za-z0-9_-]{8,64}$/
 const ENDED_SECRET = "ended"
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = words => ec.l10n.localize(words)
 const encode = value =>
     String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[ch])

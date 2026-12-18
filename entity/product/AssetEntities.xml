@@ -635,20 +635,20 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- Asset Status -->
             <moqui.basic.StatusType description="Asset" statusTypeId="Asset"/>
             <moqui.basic.StatusItem description="Incoming" sequenceNum="1" statusId="AstIncoming" statusTypeId="Asset"/>
-            <moqui.basic.StatusItem description="Available" sequenceNum="2" statusId="AstAvailable" statusTypeId="Asset"/>
+            <moqui.basic.StatusItem description="Available" sequenceNum="2" statusId="AstAvailable" statusTypeId="Asset" statusColor="positive"/>
             <moqui.basic.StatusItem description="Promised" sequenceNum="3" statusId="AstPromised" statusTypeId="Asset"/>
             <moqui.basic.StatusItem description="Delivered" sequenceNum="4" statusId="AstDelivered" statusTypeId="Asset"/>
             <moqui.basic.StatusItem description="Activated" sequenceNum="5" statusId="AstActivated" statusTypeId="Asset"/>
             <moqui.basic.StatusItem description="Deactivated" sequenceNum="6" statusId="AstDeactivated" statusTypeId="Asset"/>
-            <moqui.basic.StatusItem description="On Hold" sequenceNum="7" statusId="AstOnHold" statusTypeId="Asset"/>
+            <moqui.basic.StatusItem description="On Hold" sequenceNum="7" statusId="AstOnHold" statusTypeId="Asset" statusColor="warning"/>
             <moqui.basic.StatusItem description="In Use" sequenceNum="8" statusId="AstInUse" statusTypeId="Asset"/>
             <moqui.basic.StatusItem description="In Storage" sequenceNum="9" statusId="AstInStorage" statusTypeId="Asset"/>
-            <moqui.basic.StatusItem description="In Transfer" sequenceNum="10" statusId="AstInTransfer" statusTypeId="Asset"/>
-            <moqui.basic.StatusItem description="In Transfer (Promised)" sequenceNum="11" statusId="AstInTransferPromise" statusTypeId="Asset"/>
+            <moqui.basic.StatusItem description="In Transfer" sequenceNum="10" statusId="AstInTransfer" statusTypeId="Asset" statusColor="info"/>
+            <moqui.basic.StatusItem description="In Transfer (Promised)" sequenceNum="11" statusId="AstInTransferPromise" statusTypeId="Asset" statusColor="info"/>
             <moqui.basic.StatusItem description="Returned" sequenceNum="20" statusId="AstReturned" statusTypeId="Asset"/>
-            <moqui.basic.StatusItem description="Defective" sequenceNum="21" statusId="AstDefective" statusTypeId="Asset"/>
-            <moqui.basic.StatusItem description="Quarantine" sequenceNum="30" statusId="AstQuarantine" statusTypeId="Asset"/>
-            <moqui.basic.StatusItem description="Morgue" sequenceNum="31" statusId="AstMorgue" statusTypeId="Asset"/>
+            <moqui.basic.StatusItem description="Defective" sequenceNum="21" statusId="AstDefective" statusTypeId="Asset" statusColor="negative"/>
+            <moqui.basic.StatusItem description="Quarantine" sequenceNum="30" statusId="AstQuarantine" statusTypeId="Asset" statusColor="negative"/>
+            <moqui.basic.StatusItem description="Morgue" sequenceNum="31" statusId="AstMorgue" statusTypeId="Asset" statusColor="grey-7"/>
 
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AstIncoming" toStatusId="AstAvailable" transitionName="Arrived"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AstIncoming" toStatusId="AstOnHold" transitionName="Hold"/>
@@ -1049,10 +1049,10 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="AST_PHYS_ORG_DATE"><index-field name="organizationPartyId"/><index-field name="physicalInventoryDate"/></index>
         <seed-data>
             <moqui.basic.StatusType description="Physical Inventory Status" statusTypeId="PhysicalInventory"/>
-            <moqui.basic.StatusItem description="In Planning" sequenceNum="1" statusId="PIInPlanning" statusTypeId="PhysicalInventory"/>
-            <moqui.basic.StatusItem description="In Progress" sequenceNum="2" statusId="PIInProgress" statusTypeId="PhysicalInventory"/>
-            <moqui.basic.StatusItem description="In Validation" sequenceNum="3" statusId="PIInValidation" statusTypeId="PhysicalInventory"/>
-            <moqui.basic.StatusItem description="Complete" sequenceNum="4" statusId="PIComplete" statusTypeId="PhysicalInventory"/>
+            <moqui.basic.StatusItem description="In Planning" sequenceNum="1" statusId="PIInPlanning" statusTypeId="PhysicalInventory" statusColor="grey-7"/>
+            <moqui.basic.StatusItem description="In Progress" sequenceNum="2" statusId="PIInProgress" statusTypeId="PhysicalInventory" statusColor="primary"/>
+            <moqui.basic.StatusItem description="In Validation" sequenceNum="3" statusId="PIInValidation" statusTypeId="PhysicalInventory" statusColor="warning"/>
+            <moqui.basic.StatusItem description="Complete" sequenceNum="4" statusId="PIComplete" statusTypeId="PhysicalInventory" statusColor="positive"/>
         </seed-data>
     </entity>
 

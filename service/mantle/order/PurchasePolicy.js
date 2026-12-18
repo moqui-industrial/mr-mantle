@@ -22,11 +22,10 @@ const readPermissions = [
     "PURCHASE_ORDER_APPROVE",
     "SUPPLIER_PROFILE_EDIT"
 ]
-const blank = value => value == null || String(value).trim() === ""
+const {blank, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const iso = value => new Date(value).toISOString()
 const current = lib.active
 const yesNo = value => (value === "Y" ? "Yes" : value === "N" ? "No" : "")
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 // a party's name, another user's personal contact by its ID (EntityLib partyName)
 const partyName = partyId => lib.partyName(partyId)
 

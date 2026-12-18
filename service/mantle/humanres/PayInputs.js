@@ -112,9 +112,7 @@ const basisTexts = {
 const liveStatuses = ["PinProposed", "PinApproved", "PinFinalized"]
 
 const ms = lib.ms
-const text = value => String(value ?? "").trim()
-const blank = value => value == null || String(value).trim() === ""
-const truthy = value => value === true || value === "true" || value === "Y"
+const {text, blank, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
 const unique = people.unique
 const openAt = lib.active

@@ -23,8 +23,7 @@ const identity = ec.resource.script("component://mr-mantle/service/mantle/party/
 const ACCOUNT = "moqui.security.UserAccount"
 const DEVICE = "moqui.security.DeviceCredential"
 const D = "org.moqui.admin.DeviceServices."
-const text = value => String(value ?? "").trim()
-const refused = (reasonCode, reason, extra = {}) => Object.assign({applied: false, reasonCode, reason}, extra)
+const {text, refusal: refused} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 function requireAny(permissions) {
     if (!ec.user.userId) denied("SIGN_IN", "Sign in to administer devices")

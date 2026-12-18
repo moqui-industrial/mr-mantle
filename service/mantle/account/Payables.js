@@ -3,6 +3,7 @@
 // organization the user works in (InvoiceWorkflowLib), as for receivables.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const {find, one, rows, call, denied, has} = lib
+const {blank, text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const I = lib.invoiceEntity
 const dayMs = 86400000
 const queues = ["incoming", "review", "held", "approved", "due", "overdue", "credits", "expenses", "all"]
@@ -79,14 +80,30 @@ function payableQuery(p) {
     } else if (["approved", "due", "overdue"].includes(queue)) {
         add("statusId", "equals", "InvoiceApproved")
         add("unpaidTotal", "greater", 0)
-        if (queue === "due") add("dueDate", "less", new Date(now + 7 * dayMs))
-        if (queue === "overdue") add("dueDate", "less", new Date(now))
     }
     // People P27 (AC-23): a payroll-origin bill (a pay run's net pay or payee invoice) is a reader of payroll's
     const origin = ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js").invoiceCondition()
     if (origin) conditions.push(origin)
+    // overdue from the day after the due day, or by an earlier instalment or its invoice day (Aging.overdue); due within a
+    // week, or overdue
+    let incomplete = false
+    if (queue === "overdue" || queue === "due") {
+        const open = all(conditions.slice())
+        const overdue = ec.resource
+            .script("component://mr-mantle/service/mantle/ledger/Aging.js")
+            .overdue(() => find("mantle.account.invoice.InvoiceFinance").condition(open), organizationPartyId, {
+                direction: "payable",
+                statuses: ["InvoiceApproved"]
+            })
+        incomplete = overdue.incomplete
+        conditions.push(
+            queue === "due"
+                ? any([cf.makeCondition("dueDate", "less", new Date(now + 7 * dayMs)), overdue.condition])
+                : overdue.condition
+        )
+    }
     const condition = all(conditions)
-    return {find: () => find("mantle.account.invoice.InvoiceFinance").condition(condition), organizationPartyId}
+    return {find: () => find("mantle.account.invoice.InvoiceFinance").condition(condition), organizationPartyId, incomplete}
 }
 function statusNames(ids) {
     const wanted = [...new Set(ids.filter(Boolean))]
@@ -125,6 +142,8 @@ function payableRows(records) {
 function payables(p) {
     const query = payableQuery(p)
     const result = lib.page(query.find().orderBy("-invoiceDate,invoiceId"), p, "records", query.find().count())
+    // the Overdue or Due queue could not check every open bill for an instalment or an invoice day
+    result.incomplete = query.incomplete
     result.rows = payableRows(result.rows)
     result.records = result.rows
     return result
@@ -209,7 +228,39 @@ function importBill(p) {
     lib.requirePermission("PAYABLE_IMPORT")
     const organizationPartyId = lib.organization(p.organizationPartyId, null, true)
     supplier(p.supplierPartyId)
-    return billCore(p, organizationPartyId)
+    if (!p.readBill) return billCore(p, organizationPartyId)
+    // readBill: the values the person left empty are filled from the model's reading of the file; the bill stays a
+    // draft that says so, for a person to check before anyone approves it. The operation key is keyed by the person's own
+    // values and looked up first, so a retry answers the first result and never sends the file to the model again.
+    const keyRequest = Object.assign(billRequest(p, organizationPartyId), {readBill: true})
+    if (p.operationKey) {
+        // InvoiceWorkflowLib.operation(p, type, organization, request, lock, reserve): no lock, and no claim (reserve
+        // false), since billCore below claims the key with its result; a claim here would make that one a conflict
+        const earlier = lib.operation(p, "BillImport", organizationPartyId, keyRequest, false, false)
+        if (earlier.old) return lib.previous(earlier)
+    }
+    const read = readBill(p)
+    const filled = Object.keys(billFields).filter(field => blank(p[field]) && read.proposal[field])
+    const given = Object.assign({}, p)
+    for (const field of filled)
+        given[field] =
+            field === "invoiceDate"
+                ? ec.l10n.parseTimestamp(read.proposal.invoiceDate + " 00:00:00", "yyyy-MM-dd HH:mm:ss")
+                : read.proposal[field]
+    if (filled.length && !p.description)
+        given.description =
+            "Supplier bill " +
+            String(given.referenceNumber || "").trim() +
+            ", read from its file by a model: check it before approving"
+    const result = billCore(given, organizationPartyId, keyRequest)
+    return Object.assign({}, result, {
+        readFields: filled,
+        readMessage: !read.available
+            ? read.message
+            : filled.length
+              ? "Read from the bill by a model: " + filled.join(", ") + ". Check them before the bill is approved"
+              : "The model read nothing to fill from the bill"
+    })
 }
 // A supplier's own bill from a public page (submit#SupplierBill): the caller checked the supplier's capability over the
 // order (check#AccessCapability) in place of PAYABLE_IMPORT, and the organization and supplier come from it.
@@ -217,16 +268,21 @@ function portalBill(p) {
     find("mantle.party.Party", {partyId: p.organizationPartyId}).forNoKeyUpdate(true).one()
     return billCore(p, p.organizationPartyId)
 }
-// The intake both share: the key, the receipt's self-billed draft, the order check and the incoming draft bill.
-function billCore(p, organizationPartyId) {
-    const reference = String(p.referenceNumber || "").trim()
-    const request = {
+// What an operation key of an intake is keyed by: the request as its caller gave it.
+function billRequest(p, organizationPartyId) {
+    return {
         organizationPartyId,
         supplierPartyId: p.supplierPartyId,
-        referenceNumber: reference,
+        referenceNumber: String(p.referenceNumber || "").trim(),
         shipmentId: p.shipmentId || null,
         amount: p.amount == null ? null : String(p.amount)
     }
+}
+// The intake both share: the key, the receipt's self-billed draft, the order check and the incoming draft bill. keyRequest
+// is what the operation key is keyed by when it is not the values given (a read bill's: the person's own values).
+function billCore(p, organizationPartyId, keyRequest = null) {
+    const reference = String(p.referenceNumber || "").trim()
+    const request = keyRequest || billRequest(p, organizationPartyId)
     const operation = p.operationKey ? lib.operation(p, "BillImport", organizationPartyId, request, false) : null
     if (operation?.old) return lib.previous(operation)
     if (!reference) denied("REFERENCE_REQUIRED", "Enter the supplier's bill reference")
@@ -273,6 +329,73 @@ function billCore(p, organizationPartyId) {
     })
     if (operation) lib.complete(operation, I, result.invoiceId, result)
     return result
+}
+
+// ---------- reading a supplier's bill (Big-Reviews1 B-3) ----------
+
+// What a model is asked to read from a supplier's bill. The file is an outsider's text: the model reads it as data
+// (run#Extract wraps it as untrusted, and answers only these fields), and its answer is a proposal that a person checks,
+// put on a draft bill at most, never approved or posted by itself.
+const billFields = {
+    referenceNumber: "The supplier's bill or invoice number, as printed",
+    invoiceDate: "The date of the bill, as yyyy-MM-dd",
+    amount: "The bill's total to pay, as digits with a decimal point and no currency symbol",
+    currencyUomId: "The ISO 4217 code of the bill's currency"
+}
+const BILL_TEXT_MAX = 60000
+// Whether a model is set up to read documents: model calls on, and the extract feature bound to a model (in the conf or
+// by a binding row), so a bill goes only to the model an administrator chose for documents, never to the assistant's
+// model in its place; with Local Only on that binding it goes to no endpoint off the site.
+function billReader() {
+    if (!ec.llm || !ec.llm.isEnabled())
+        return {available: false, message: "Reading bills needs this server's model calls, which are off"}
+    const bound =
+        !!ec.factory.getConfValue("llm-facade/bind[extract]@feature") ||
+        !!one("moqui.llm.LlmFeatureBinding", {featureId: "extract"})?.modelId
+    if (!bound)
+        return {
+            available: false,
+            message: "No model is set up to read documents: an administrator binds the extract feature in System › LLM › Models"
+        }
+    return {available: true, message: "A model reads the bill's file; check each value it fills"}
+}
+// A value the model read, as a person would have to type it, else "": a reference of printable text, a day, a positive
+// amount, a currency this server knows.
+function billProposal(values) {
+    const reference = text(values.referenceNumber)
+        .replace(/[^\x20-\x7E]/g, "")
+        .slice(0, 60)
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(text(values.invoiceDate)) ? text(values.invoiceDate) : ""
+    const cleaned = text(values.amount).replace(/[,\s]/g, "")
+    const amount = /^\d{1,12}(\.\d{1,6})?$/.test(cleaned) && toDecimal(cleaned).compare(0) > 0 ? cleaned : ""
+    const code = text(values.currencyUomId).toUpperCase()
+    const currency =
+        /^[A-Z]{3}$/.test(code) && one("moqui.basic.Uom", {uomId: code})?.uomTypeEnumId === "UT_CURRENCY_MEASURE" ? code : ""
+    return {referenceNumber: reference, invoiceDate: day, amount, currencyUomId: currency}
+}
+// read#Bill: the proposal from a bill's file, nothing saved; available false, with why, when no model is set up for
+// documents or the file does not read. A text file is read here and sent as text; a PDF or an image goes as the file.
+// Needs PAYABLE_IMPORT in the organization, as taking the bill in does.
+function readBill(p) {
+    lib.requirePermission("PAYABLE_IMPORT")
+    lib.organization(p.organizationPartyId, null, false)
+    if (!p.contentFile) denied("FILE_REQUIRED", "Choose the bill's file")
+    const reader = billReader()
+    if (!reader.available) return {available: false, message: reader.message, proposal: {}}
+    const file = p.contentFile
+    const name = String(file.fileName || file.name || "")
+    const plain = String(file.contentType || "").startsWith("text/") || /\.(txt|csv)$/i.test(name)
+    const request = {fieldMap: billFields, allowInTransaction: true}
+    if (plain) request.text = String(file.getString("UTF-8") || "").slice(0, BILL_TEXT_MAX)
+    else request.file = file
+    let values
+    try {
+        values = lib.probe("org.moqui.agent.AiTaskServices.run#Extract", request).valueMap || {}
+    } catch (error) {
+        ec.logger.warn("Reading a bill's file " + name + " failed: " + error.message)
+        return {available: false, message: "The bill's file could not be read now: enter its values", proposal: {}}
+    }
+    return {available: true, message: "Read from the bill by a model: check each value", proposal: billProposal(values)}
 }
 
 // create#InvoiceFromSource: the bill of a purchase order part (or the invoice of a sales order part) on the ordered basis
@@ -483,7 +606,8 @@ function holds(p) {
 }
 
 // A supplier's bills and payments with an organization, by currency: the open payable (approved and unpaid), the part
-// of it on hold, and what is overdue. Bills beyond the first 500 make the summary incomplete.
+// of it on hold, and what is overdue (the portions of approved bills past due, Aging.overdueNow). Bills beyond the first
+// 500 make the summary incomplete.
 function supplierSummary(p) {
     // People P27 review (AC-23): a payroll-origin bill (a person's net pay) for a reader of payroll alone
     const origin = ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js").invoiceCondition()
@@ -493,7 +617,9 @@ function supplierSummary(p) {
         billFind.condition("statusId", "not-in", ["InvoiceCancelled"]).condition("unpaidTotal", "greater", 0).limit(501).list()
     )
     const holds = lib.openHolds(bills.map(row => row.invoiceId))
-    const now = Number(ec.user.nowTimestamp)
+    const overdue = ec.resource
+        .script("component://mr-mantle/service/mantle/ledger/Aging.js")
+        .overdueNow(bills.slice(0, 500).filter(bill => bill.statusId === "InvoiceApproved"))
     const byCurrency = {}
     for (const bill of bills.slice(0, 500)) {
         const row =
@@ -509,8 +635,7 @@ function supplierSummary(p) {
         if (["InvoiceIncoming", "InvoiceReceived"].includes(bill.statusId)) row.inReview = row.inReview.add(unpaid)
         else row.openPayable = row.openPayable.add(unpaid)
         if (holds[bill.invoiceId]) row.heldTotal = row.heldTotal.add(unpaid)
-        if (bill.statusId === "InvoiceApproved" && bill.dueDate && Number(bill.dueDate) < now)
-            row.overdue = row.overdue.add(unpaid)
+        if (overdue[bill.invoiceId]) row.overdue = row.overdue.add(overdue[bill.invoiceId].amount)
     }
     return {summaryRows: Object.values(byCurrency), incomplete: bills.length > 500}
 }
@@ -597,6 +722,8 @@ function clearNotices(p) {
 const operations = {
     payables,
     importBill,
+    readBill,
+    billReader,
     portalBill,
     invoiceFromSource,
     fulfillmentInvoice,

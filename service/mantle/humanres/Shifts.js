@@ -51,8 +51,7 @@ const listCap = 2000
 
 const ms = lib.ms
 const nowMs = () => ms(ec.user.nowTimestamp)
-const text = value => String(value ?? "").trim()
-const truthy = value => value === true || value === "true" || value === "Y"
+const {text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
 const unique = people.unique
 const round = value => Math.round(value * 100) / 100
@@ -241,22 +240,19 @@ function leaveOn(partyId, slots, states) {
         })
     )
 }
-// The holiday on a day of an employment: its schedule's (or assignment's) calendar's, else its employer's own WepHoliday.
+// The holiday on a day of an employment: its employer's own WepHoliday, else its schedule's (or assignment's) calendar's
+// (Schedules.js holidaysFor, as every reader of a working day).
 function holidayOn(employment, day, zone) {
     const assignment = primaryAssignment(employment.partyRelationshipId, instantIn(day, "12:00", zone))
     const schedule = assignment?.workingScheduleId ? one(SCHEDULE, {workingScheduleId: assignment.workingScheduleId}) : null
     const calendarId = assignment?.holidayCategoryId || schedule?.holidayCategoryId || null
-    if (calendarId) {
-        const name = schedules().holidaysOf([calendarId], [day])[calendarId]?.[day]
-        if (name) return name
-    }
-    const own = Array.from(
-        find("mantle.work.effort.WorkEffort")
-            .condition({purposeEnumId: "WepHoliday", ownerPartyId: employment.toPartyId, allDayStart: day})
-            .limit(1)
-            .list()
-    )[0]
-    return own ? own.workEffortName || "Holiday" : null
+    return (
+        schedules().holidaysFor({
+            organizationPartyId: employment.toPartyId,
+            holidayCategoryIds: calendarId ? [calendarId] : [],
+            days: [day]
+        })[day] || null
+    )
 }
 
 // ===== the rules =====

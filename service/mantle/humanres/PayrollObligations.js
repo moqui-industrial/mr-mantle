@@ -63,7 +63,7 @@ const kindTexts = {
 const routeTexts = {PrcPayroll: "Deducted from the next regular runs", PrcReceivable: "A receivable from the person"}
 const finalSlipStatuses = ["PssFinal", "PssIssued"]
 
-const text = value => String(value ?? "").trim()
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = people.unique
 const zero = () => toDecimal(0)
 const decimalOf = value => (value == null || value === "" ? zero() : toDecimal(value))

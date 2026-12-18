@@ -33,7 +33,7 @@ const stockTypes = ["AstTpInventory", "AstTpSupplies"]
 const heldStatuses = ["AstQuarantine"]
 const keyLimit = 200
 
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const number = value => (value == null || value === "" ? null : Number(String(value)))
 const text = value => (blank(value) ? null : String(value))
 

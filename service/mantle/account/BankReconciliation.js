@@ -1315,6 +1315,155 @@ function statementImportRuns(p) {
     }
 }
 
+// ---------- a payment from a bank line ----------
+
+// What a bank line not matched to anything may be recorded as (Big-Reviews1 C1-3): a bank's fee (money out, to the bank,
+// posted to an expense account), interest the bank pays (money in, posted to an income account), or a receipt from a party
+// (money in, posted as the payment type's, to be applied later). The amount and day are the line's, never the caller's.
+const LINE_PAYMENT_KINDS = {
+    fee: {out: true, classes: ["EXPENSE", "NON_OP_EXPENSE"], text: "Bank fee"},
+    interest: {out: false, classes: ["INCOME"], text: "Interest"},
+    receipt: {out: false, classes: null, text: "Receipt"}
+}
+function linePaymentKind(kind) {
+    const found = LINE_PAYMENT_KINDS[kind]
+    if (!found) denied("KIND_INVALID", "Choose a bank fee, interest or a receipt")
+    return found
+}
+// The ledger account classes under the kind's roots, the roots included.
+function classesUnder(roots) {
+    const classes = rows("moqui.basic.Enumeration", {enumTypeId: "GlAccountClass"})
+    const ids = [...roots]
+    for (let size = 0; size !== ids.length; ) {
+        size = ids.length
+        for (const row of classes) if (ids.includes(row.parentEnumId) && !ids.includes(row.enumId)) ids.push(row.enumId)
+    }
+    return ids
+}
+// The accounts of the bank's organization (or a parent's) assigned now and open to posting, of a fee's or interest's classes.
+function linePaymentAccountQuery(organizationPartyId, kind) {
+    const orgPartyIdList = Array.from(
+        lib.call("mantle.ledger.LedgerServices.expand#ParentOrganizationList", {organizationPartyId}).orgPartyIdList || [
+            organizationPartyId
+        ]
+    )
+    return find("mantle.ledger.account.GlAccountAndOrganization", {})
+        .condition("organizationPartyId", "in", orgPartyIdList)
+        .condition("glAccountClassEnumId", "in", classesUnder(linePaymentKind(kind).classes || []))
+        .condition(ec.entity.conditionFactory.makeCondition("disallowPosting", "not-equals", "Y", true))
+        .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+        .selectFields(["glAccountId", "accountCode", "accountName"])
+        .distinct(true)
+}
+const accountRow = row => ({glAccountId: row.glAccountId, label: [row.accountCode, row.accountName].filter(Boolean).join(" · ")})
+// A fee's or interest's account choices: searched by code or name, at most 30, with the selected one.
+function linePaymentAccounts(p) {
+    const scope = bank({paymentMethodId: p.paymentMethodId, need: "reconcile"})
+    if (!linePaymentKind(p.kind).classes) return {accountRows: []}
+    const search = ec.entity.conditionFactory.makeContains(["accountCode", "accountName"], String(p.text || "").slice(0, 200))
+    let query = linePaymentAccountQuery(scope.organizationPartyId, p.kind).orderBy("accountCode,glAccountId").limit(30)
+    if (search) query = query.condition(search)
+    const accountRows = Array.from(query.list()).map(accountRow)
+    if (p.glAccountId && !accountRows.some(row => row.glAccountId === p.glAccountId)) {
+        const chosen = linePaymentAccountQuery(scope.organizationPartyId, p.kind)
+            .condition("glAccountId", p.glAccountId)
+            .list()[0]
+        if (chosen) accountRows.push(accountRow(chosen))
+    }
+    return {accountRows}
+}
+// The payment a bank line would be recorded as, checked: the line's bank account in an organization the user works in
+// with bank reconciliation (BANK_RECONCILE), and for a receipt payment edit too (PAYMENT_EDIT); a line not matched,
+// excluded or deposited (LINE_NOT_OPEN); the kind's direction (KIND_DIRECTION); a party that is not an internal
+// organization (PARTY_INVALID; a fee's or interest's defaults to the bank's own party); a fee's or interest's account of
+// its classes, open to posting (ACCOUNT_INVALID). With record, the line is read for update.
+function linePaymentReview(p, record) {
+    const scope = bank({paymentMethodId: p.paymentMethodId, need: "reconcile"})
+    const kind = linePaymentKind(p.kind)
+    if (p.kind === "receipt") {
+        const c = policy.capabilities()
+        if (!(c.paymentEdit || c.systemAdmin)) denied("PERMISSION_DENIED", "Payment edit authority is required for a receipt")
+    }
+    const query = find(TRANS, {paymentMethodId: p.paymentMethodId, fitId: p.fitId || "_NA_"})
+    const line = record ? query.forUpdate(true).one() : query.one()
+    if (!line) denied("LINE_UNAVAILABLE", "The bank line is not available")
+    if (line.paymentId || line.acctgTransId || line.paymentDepositId || line.noReconcile === "Y")
+        denied("LINE_NOT_OPEN", "The bank line is matched or left unreconciled already")
+    const lineAmount = toDecimal(line.transAmount ?? 0)
+    if (lineAmount.compare(0) === 0) denied("AMOUNT_INVALID", "The bank line has no amount")
+    const out = lineAmount.compare(0) < 0
+    if (out !== kind.out)
+        denied("KIND_DIRECTION", kind.text + (kind.out ? " is money out of the bank" : " is money into the bank"))
+    const currencyUomId = scope.method.currencyUomId
+    if (!currencyUomId) denied("CURRENCY_REQUIRED", "The bank account has no currency")
+    const bankRow = one("mantle.account.method.BankAccount", {paymentMethodId: p.paymentMethodId})
+    const partyId = p.partyId || (kind.classes ? bankRow?.bankPartyId : null)
+    if (!partyId || !one("mantle.party.Party", {partyId}))
+        denied("PARTY_INVALID", p.kind === "receipt" ? "Choose who paid" : "Choose the bank's party, or give the bank its party")
+    if (partyId === scope.organizationPartyId || one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"}))
+        denied("PARTY_INVALID", "A payment between our organizations is an internal transfer or a settlement, not a bank line's")
+    let account = null
+    if (kind.classes) {
+        const chosen = p.glAccountId
+            ? linePaymentAccountQuery(scope.organizationPartyId, p.kind).condition("glAccountId", p.glAccountId).list()[0]
+            : null
+        if (!chosen)
+            denied(
+                "ACCOUNT_INVALID",
+                kind.out ? "Choose an expense account for the fee" : "Choose an income account for the interest"
+            )
+        account = accountRow(chosen)
+    }
+    const amount = ec.l10n.roundCurrency(lineAmount.abs(), currencyUomId)
+    return {
+        line,
+        organizationPartyId: scope.organizationPartyId,
+        kind: p.kind,
+        kindText: kind.text,
+        amount,
+        currencyUomId,
+        effectiveDate: line.postedDate,
+        effectiveDateText: dayText(line.postedDate, scope.organizationPartyId),
+        partyId,
+        partyName: lib.partyNames([partyId])[partyId] || partyId,
+        fromPartyId: out ? scope.organizationPartyId : partyId,
+        toPartyId: out ? partyId : scope.organizationPartyId,
+        glAccountId: account?.glAccountId || null,
+        accountLabel: account?.label || null,
+        lineDescription: [line.transName, line.transMemo].filter(Boolean).join(" · ")
+    }
+}
+function linePaymentPreview(p) {
+    const review = linePaymentReview(p, false)
+    delete review.line
+    return review
+}
+// Record the reviewed payment through create#TransPayment, delivered on the line's day, which creates it, posts it and
+// reconciles the line with it.
+function linePaymentRecord(p) {
+    const review = linePaymentReview(p, true)
+    const out = review.fromPartyId === review.organizationPartyId
+    const created = lib.call("mantle.account.ReconciliationServices.create#TransPayment", {
+        paymentMethodId: p.paymentMethodId,
+        fitId: p.fitId,
+        toPaymentMethodId: out ? null : p.paymentMethodId,
+        fromPartyId: review.fromPartyId,
+        toPartyId: review.toPartyId,
+        organizationPartyId: review.organizationPartyId,
+        amount: review.amount,
+        amountUomId: review.currencyUomId,
+        effectiveDate: review.effectiveDate,
+        statusId: "PmntDelivered",
+        paymentInstrumentEnumId: "PiOther",
+        paymentTypeEnumId: review.kind === "receipt" ? "PtInvoicePayment" : "PtDisbursement",
+        overrideTypeGlAccountId: review.glAccountId,
+        paymentRefNum: review.line.refNumber || review.line.checkNumber || null,
+        comments: (review.kindText + ": " + (review.lineDescription || p.fitId)).slice(0, 255)
+    })
+    delete review.line
+    return Object.assign(review, {paymentId: created.paymentId})
+}
+
 const operations = {
     statementImportRuns,
     bank,
@@ -1330,7 +1479,10 @@ const operations = {
     applyRules,
     bankLines,
     figures,
-    clearable
+    clearable,
+    linePaymentAccounts,
+    linePaymentPreview,
+    linePaymentRecord
 }
 ;({
     lineFields,

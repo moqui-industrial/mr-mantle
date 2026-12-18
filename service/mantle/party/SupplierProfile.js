@@ -21,7 +21,7 @@ const buyingFields = [
 ]
 // the approval decisions (Approved, Rejected) are the purchase approver's (P4's decide#PurchaseApproval goes through here)
 const decidedStatuses = ["SupaApproved", "SupaRejected"]
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const iso = value => new Date(value).toISOString()
 const current = lib.active
 const given = (p, field) => Object.keys(p).includes(field) && p[field] !== undefined
@@ -286,7 +286,6 @@ function setCategory(p) {
 // suppliers looked in are the Supplier-role parties owned by the user's organizations (the one given, else the active one,
 // else all of the user's; every organization for a system administrator) or shared (_NA_), never hidden, an internal
 // organization or another user's private contact. A search before a create, so it needs the create's authority.
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 function supplierOwners(organizationPartyId, permission = "SUPPLIER_PROFILE_EDIT") {
     if (!blank(organizationPartyId)) return [workflowLib.organization(organizationPartyId, permission, false)]
     if (!access.has(permission)) denied("PERMISSION_DENIED", permission + " authority is required")
@@ -316,17 +315,9 @@ function supplierFind(owners, roleTypeIds = ["Supplier"]) {
 }
 // a party's name, another user's personal contact by its ID (EntityLib partyName)
 const partyName = partyId => lib.partyName(partyId)
-// the party's primary email, else its first
+// the party's primary email, else its newest current one (get#PrimaryEmailAddress; Big-Reviews1 3.7)
 function emailOf(partyId) {
-    const at = ms(ec.user.nowTimestamp)
-    const mechs = rows("mantle.party.contact.PartyContactMech", {partyId})
-        .filter(row => current(row, at))
-        .sort((a, b) => (b.contactMechPurposeId === "EmailPrimary") - (a.contactMechPurposeId === "EmailPrimary"))
-    for (const row of mechs) {
-        const mech = one("mantle.party.contact.ContactMech", {contactMechId: row.contactMechId})
-        if (mech?.contactMechTypeEnumId === "CmtEmailAddress") return mech.infoString || ""
-    }
-    return ""
+    return call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId, anyPurpose: true}).emailAddress || ""
 }
 // The parties a new one may duplicate: suppliers (find#SupplierDuplicates, SUPPLIER_PROFILE_EDIT), or with customers set
 // customers and sales accounts (find#CustomerDuplicates, SALES_ACCOUNT_EDIT), by the same matches and scope.
@@ -338,13 +329,13 @@ function duplicates(p) {
     const internal = partyId => !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
     const conditions = []
     const name = String(p.organizationName || "").trim()
-    if (name) conditions.push(factory.makeCondition("organizationName", "like", likeText(name)).ignoreCase())
+    if (name) conditions.push(factory.makeCondition("organizationName", "contains", name).ignoreCase())
     if (!blank(p.firstName) && !blank(p.lastName))
         conditions.push(
             factory.makeCondition(
                 [
-                    factory.makeCondition("firstName", "like", likeText(String(p.firstName).trim())).ignoreCase(),
-                    factory.makeCondition("lastName", "like", likeText(String(p.lastName).trim())).ignoreCase()
+                    factory.makeCondition("firstName", "contains", String(p.firstName).trim()).ignoreCase(),
+                    factory.makeCondition("lastName", "contains", String(p.lastName).trim()).ignoreCase()
                 ],
                 "and"
             )

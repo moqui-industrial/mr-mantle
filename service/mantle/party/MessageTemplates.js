@@ -57,8 +57,7 @@ function decodedForLinks(value) {
         .replace(/&(colon|tab|newline|lpar|rpar|sol|nbsp);/gi, (all, name) => named[name.toLowerCase()])
         .replace(/[\u0000-\u0020\u007f-\u00a0\u200b-\u200d\ufeff]+/g, "")
 }
-const text = value => (value == null ? "" : String(value).trim())
-const blank = value => text(value) === ""
+const {text, blank, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
 
 // ===== scope =====
@@ -102,7 +101,6 @@ function requireRevision(row, expected, what) {
         denied("STALE_RECORD", "The " + what + " changed since you read it (now revision " + current + ")")
 }
 const organizationName = partyId => (partyId ? one("mantle.party.Organization", {partyId})?.organizationName || partyId : "")
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 
 // ===== contents =====
 const contentsOf = messageTemplateId => Array.from(find(C, {messageTemplateId}).orderBy("-contentSeqId").list())

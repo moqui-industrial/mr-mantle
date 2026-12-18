@@ -28,10 +28,9 @@ const methods = {
 // the zone table: a rate's factor by zone (1 to 9)
 const zoneFactors = [1, 1, 1.1, 1.2, 1.3, 1.4, 1.55, 1.7, 1.85, 2]
 
-const blank = value => value == null || String(value).trim() === ""
+const {blank, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const number = value => (value == null || value === "" ? 0 : Number(String(value)))
 const money = value => Math.round(value * 100) / 100
-const truthy = value => value === true || value === "true" || value === "Y"
 
 function postalCodeOf(contactMechId) {
     return blank(contactMechId) ? "" : String(one(POSTAL, {contactMechId})?.postalCode || "")

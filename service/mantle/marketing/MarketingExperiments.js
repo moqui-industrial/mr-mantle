@@ -54,10 +54,8 @@ const releasableStatuses = ["CsSending", "CsSampleSent"]
 const previewLimit = 2000
 const chunk = 500
 
-const text = value => (value == null ? "" : String(value).trim())
-const blank = value => text(value) === ""
+const {text, blank, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const userName = userId => {
     const partyId = userId ? one("moqui.security.UserAccount", {userId})?.partyId : null
     return partyId ? lib.partyNames([partyId])[partyId] || userId : userId || ""

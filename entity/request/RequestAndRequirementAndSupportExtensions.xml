@@ -182,6 +182,15 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="quantityUomId" related="uomId"/></relationship>
     </extend-entity>
 
+    <!-- A work requirement of a project (mantle.request.WorkRequirementServices): the work items that meet it are its
+        WorkRequirementFulfillment links, as a project's requests are Request.rootWorkEffortId. -->
+    <extend-entity entity-name="Requirement" package="mantle.request.requirement">
+        <field name="rootWorkEffortId" type="id"><description>The project the requirement is of (an RqTpWork requirement
+            of a project; empty for one of a piece of equipment or a product)</description></field>
+        <relationship type="one" title="Root" related="mantle.work.effort.WorkEffort" short-alias="rootWorkEffort">
+            <key-map field-name="rootWorkEffortId" related="workEffortId"/></relationship>
+    </extend-entity>
+
     <!-- the separation of a return exception's approval, by the organization's ServicePolicy row (SEC-BAP-112 review) -->
     <extend-entity entity-name="ServicePolicy" package="mantle.request.support">
         <field name="returnExceptionSelfApproval" type="text-indicator" enable-audit-log="true"><description>Y: who asked

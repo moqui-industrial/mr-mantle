@@ -57,10 +57,9 @@ const kinds = {
     refund: {type: "SgrRefund", returnLabels: false}
 }
 
-const blank = value => value == null || String(value).trim() === ""
+const {blank, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const number = value => (value == null || value === "" ? 0 : Number(String(value)))
 const text = value => String(Math.round(number(value) * 1000000) / 1000000)
-const truthy = value => value === true || value === "true" || value === "Y"
 const bySeq = field => (a, b) => String(a[field]).localeCompare(String(b[field]))
 const reasonOf = message => posting.reasonOf(String(message || ""))
 
@@ -1539,6 +1538,61 @@ function finishOne(request) {
     }
 }
 
+// validate#PostalAddress for a person (Big-Reviews1 2.1 and E:C1-9, NEW-1): the address writes its party's or facility's
+// trust and may be corrected, so the caller needs the right to an owner of it: the party or facility named (PERMISSION_DENIED),
+// which must own it (ADDRESS_UNAVAILABLE), covered by the order's or shipment's right when its party is theirs; with neither named, any of
+// its owners (PERMISSION_DENIED; an address with no owner ADDRESS_UNAVAILABLE). A gateway named is one the shipment may use or
+// one an organization of the caller's uses (GATEWAY_INVALID), never another organization's carrier account.
+function requirePersonAddressCheck(p) {
+    const contactMechId = p.contactMechId
+    const partyIds = rows("mantle.party.contact.PartyContactMech", {contactMechId}).map(row => row.partyId)
+    const facilityIds = rows("mantle.facility.FacilityContactMech", {contactMechId}).map(row => row.facilityId)
+    const unavailable = () => denied("ADDRESS_UNAVAILABLE", "Address " + (contactMechId || "") + " is not available")
+    const partyNotes = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
+    const shipments = () => ec.resource.script("component://mr-mantle/service/mantle/shipment/ShipmentRecords.js")
+    const orders = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js")
+    // an order or shipment named covers its own address (a part's ship-to, a segment's origin or destination) and its
+    // party's, for one who may change it
+    let covered = false
+    if (!blank(p.shipmentId))
+        covered =
+            shipments().coversAddress(p.shipmentId, contactMechId) ||
+            (!blank(p.partyId) && shipments().coversParty(p.shipmentId, p.partyId))
+    if (!covered && !blank(p.orderId))
+        covered =
+            orders().coversAddress(p.orderId, contactMechId) || (!blank(p.partyId) && orders().coversParty(p.orderId, p.partyId))
+    if (!covered) {
+        if (!blank(p.partyId) || !blank(p.facilityId)) partyNotes.requireContactEdit(p.partyId, p.facilityId)
+        else {
+            const owners = [...partyIds.map(partyId => [partyId, null]), ...facilityIds.map(facilityId => [null, facilityId])]
+            if (!owners.length) unavailable()
+            const editable = owners.some(([partyId, facilityId]) => {
+                try {
+                    partyNotes.requireContactEdit(partyId, facilityId)
+                    return true
+                } catch (error) {
+                    if (!lib.reasonCode(error)) throw error
+                    return false
+                }
+            })
+            if (!editable) denied("PERMISSION_DENIED", "Address " + contactMechId + " is not one you may change")
+        }
+    }
+    // the party or facility named, once its right is checked, must own the address
+    if (!blank(p.partyId) && !partyIds.includes(p.partyId)) unavailable()
+    if (!blank(p.facilityId) && !facilityIds.includes(p.facilityId)) unavailable()
+    const gatewayId = p.shippingGatewayConfigId
+    if (blank(gatewayId)) return
+    if (!blank(p.shipmentId)) {
+        const shipment = one(SHIPMENT, {shipmentId: p.shipmentId})
+        const segment = rows(SEGMENT, {shipmentId: p.shipmentId}).sort(bySeq("shipmentRouteSegmentSeqId"))[0]
+        if (offeredGateways(shipment, segment).has(gatewayId)) return
+    }
+    const userScope = facilityScope.scope()
+    if (userScope.systemAdmin || gatewayOrganizations(gatewayId).some(partyId => facilityScope.owns(userScope, partyId))) return
+    denied("GATEWAY_INVALID", "Shipping gateway " + gatewayId + " is not one of your organizations")
+}
+
 const operations = {
     finishPending,
     rates,
@@ -1568,6 +1622,7 @@ const operations = {
     },
     servesCarrier,
     testGatewayAllowed,
+    requirePersonAddressCheck,
     gatewayView,
     routeSegOf,
     sendOne,

@@ -19,7 +19,7 @@ const {find, one, oneWith, rows, denied, call} = lib
 const POLICY = "mantle.marketing.campaign.MarketingPolicy"
 const VOCABULARY = "mantle.marketing.campaign.MarketingVocabulary"
 const CAMPAIGN = "mantle.marketing.campaign.MarketingCampaign"
-const text = value => (value == null ? "" : String(value).trim())
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const blank = value => value == null || value === ""
 // The policy's settings: indicators and whole numbers of at least zero.
 const indicatorFields = ["selfApprovalAllowed", "managerRequired", "visitorKeys"]

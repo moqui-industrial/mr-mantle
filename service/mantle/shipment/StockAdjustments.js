@@ -20,8 +20,7 @@ const stockTypes = ["AstTpInventory", "AstTpSupplies"]
 const bucketLimit = 500
 const scopes = ["value", "none", "any"]
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const decimal = value => (value == null || value === "" ? toDecimal(0) : toDecimal(String(value)))
 const ms = value => lib.ms(value)
 

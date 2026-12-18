@@ -57,9 +57,7 @@ const groups = [
     ["statistical", "Other values"]
 ]
 
-const text = value => String(value ?? "").trim()
-const blank = value => value == null || String(value).trim() === ""
-const truthy = value => value === true || value === "true" || value === "Y"
+const {text, blank, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = people.unique
 const zero = () => toDecimal(0)
 const decimalOf = value => (value == null || value === "" ? zero() : toDecimal(value))

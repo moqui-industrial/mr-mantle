@@ -55,7 +55,7 @@ const statusColor = {
 const workerRelationships = ["PrtAgent", "PrtEmployee"]
 const pageCap = 1000
 
-const text = value => (value == null ? "" : String(value).trim())
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const blank = value => value == null || value === ""
 function dateOf(value, label) {
     if (blank(value)) return null

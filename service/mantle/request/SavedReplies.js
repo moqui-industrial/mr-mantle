@@ -22,9 +22,7 @@ const BLOCK = "moqui.basic.email.EmailTextBlock",
 let casesModule = null
 const cases = () =>
     casesModule || (casesModule = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js"))
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
+const {blank, textOrNull: text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 // a name in a reply mailed to the customer: the case's own customer and contact, a personal contact too (EntityLib, own)
 const ownName = partyId => lib.partyName(partyId, {own: true, middle: true})
@@ -116,26 +114,11 @@ function caseFor(requestId, lock) {
     theCase.contactPartyId = reporter && !isStaff(reporter) ? reporter : theCase.customerPartyId
     return theCase
 }
-// The email of a party: its primary one, else any current one.
+// The email of a party: its primary one, else any current one (get#PrimaryEmailAddress; Big-Reviews1 3.7).
 function emailOf(partyId) {
-    if (!partyId) return null
-    const mechs = rows("mantle.party.contact.PartyContactMech", {partyId}).filter(row => lib.active(row))
-    if (!mechs.length) return null
-    const addresses = Array.from(
-        find("mantle.party.contact.ContactMech")
-            .condition(
-                "contactMechId",
-                "in",
-                mechs.map(row => row.contactMechId)
-            )
-            .condition("contactMechTypeEnumId", "CmtEmailAddress")
-            .list()
-    )
-    const primary = mechs.find(
-        row => row.contactMechPurposeId === "EmailPrimary" && addresses.some(mech => mech.contactMechId === row.contactMechId)
-    )
-    const chosen = primary ? addresses.find(mech => mech.contactMechId === primary.contactMechId) : addresses[0]
-    return text(chosen?.infoString)
+    return partyId
+        ? text(call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId, anyPurpose: true}).emailAddress)
+        : null
 }
 // Who the reply goes to: the case's contact, else its customer, by email (one recipient: no address list of other parties).
 function recipientsOf(theCase) {
@@ -230,11 +213,13 @@ function actionCheck(action, theCase, actions = []) {
                 return refuse("REASON_REQUIRED", "This move needs a reason, which the reply does not give")
             return {allowed: true, reasonCode: null, message: ""}
         }
-        case "SraAddTag":
-            if (!recordTags.definition(theCase.organizationPartyId, action.recordTagDefinitionId))
-                return refuse("TAG_UNKNOWN", "Not a case tag")
+        case "SraAddTag": {
+            const tag = recordTags.definition(theCase.organizationPartyId, action.recordTagDefinitionId)
+            if (!tag) return refuse("TAG_UNKNOWN", "Not a case tag")
+            if (tag.retiredDate) return refuse("TAG_RETIRED", "The tag " + tag.description + " is retired")
             if (othersCase) return notYours("The case is another agent's: a service manager changes it")
             return {allowed: true, reasonCode: null, message: ""}
+        }
         case "SraAssign":
         case "SraAssignSelf": {
             const partyId = action.actionEnumId === "SraAssignSelf" ? ec.user.userAccount?.partyId : action.assigneePartyId

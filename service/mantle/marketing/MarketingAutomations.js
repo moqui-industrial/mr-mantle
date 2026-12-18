@@ -147,11 +147,8 @@ const skipTexts = {
     PARTY_UNAVAILABLE: "Not a person an automation sends to"
 }
 
-const text = value => (value == null ? "" : String(value).trim())
-const blank = value => text(value) === ""
+const {text, blank, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 const organizationName = partyId => (partyId ? one("mantle.party.Organization", {partyId})?.organizationName || partyId : "")
 const reasonText = code => (code ? endTexts[code] || skipTexts[code] || eligibility.reasonTexts[code] || code : "")
 const label = row => row.automationName || row.marketingAutomationId

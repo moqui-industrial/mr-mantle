@@ -55,13 +55,11 @@ const limits = {
 }
 // Payment statuses that no longer hold a cart's checkout.
 const settledPaymentStatuses = ["PmntVoid", "PmntCancelled", "PmntDeclined"]
-const taxTypes = ["ItemSalesTax", "ItemVatTax"]
 const DAY_MS = 86400000
 
 // ===== values =====
-const text = value => (value == null ? "" : String(value).trim())
+const {text, dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
-const dec = value => toDecimal(value == null || value === "" ? 0 : value)
 const quantityText = value => String(Number(String(value ?? 0)))
 function refuse(kind, code, message, field) {
     const error = new Error(code + (field ? "[" + field + "]" : "") + ": " + message)
@@ -336,8 +334,6 @@ function view(shop, cart) {
     )
     const childrenOf = parentId => items.filter(item => item.parentItemSeqId === parentId)
     const amountOf = item => dec(item.quantity ?? 1).multiply(dec(item.unitAmount))
-    let itemsTotal = dec(0)
-    let discounts = dec(0)
     let itemCount = 0
     const notices = []
     const views = lines.map((line, index) => {
@@ -348,8 +344,6 @@ function view(shop, cart) {
             amount: money(amountOf(child))
         }))
         const adjusted = childrenOf(line.orderItemSeqId).reduce((total, child) => total.add(amountOf(child)), dec(0))
-        itemsTotal = itemsTotal.add(base)
-        discounts = discounts.add(adjusted)
         itemCount += Number(String(line.quantity))
         const name = offer.card?.name || line.itemDescription || "Item"
         const priceChanged = !!(offer.available && offer.unit && !offer.unit.eq(dec(line.unitAmount)))
@@ -374,14 +368,12 @@ function view(shop, cart) {
             currentPrice: priceChanged ? offer.unitPrice : null
         }
     })
-    // adjustments of the whole order (a promotion with no line, shipping, tax)
-    let shipping = null
-    let tax = null
-    for (const item of items.filter(item => !item.parentItemSeqId && item.itemTypeEnumId !== "ItemProduct")) {
-        if (item.itemTypeEnumId === "ItemShipping") shipping = (shipping || dec(0)).add(amountOf(item))
-        else if (taxTypes.includes(item.itemTypeEnumId)) tax = (tax || dec(0)).add(amountOf(item))
-        else if (item.isPromo === "Y") discounts = discounts.add(amountOf(item))
-    }
+    // the order's totals by kind, each line rounded to the currency as the order's own total (Big-Reviews1 3.6)
+    const totals = lib.call("mantle.order.OrderServices.get#OrderTotals", {orderId: cart.row.orderId})
+    const itemsTotal = dec(totals.productTotal)
+    const discounts = dec(totals.discountTotal)
+    const shipping = totals.shippingTotal == null ? null : dec(totals.shippingTotal)
+    const tax = totals.taxTotal == null ? null : dec(totals.taxTotal)
     const codes = rows("mantle.order.OrderPromoCode", {orderId: cart.row.orderId})
     const codeRows = codes.length
         ? Array.from(
@@ -423,10 +415,7 @@ function view(shop, cart) {
         ec.message.clearErrors()
         ec.logger.warn("Shop cart " + cart.row.storeCartAccessId + " promotion limits not read: " + error.message)
     }
-    const total = itemsTotal
-        .add(discounts)
-        .add(shipping || dec(0))
-        .add(tax || dec(0))
+    const total = dec(totals.grandTotal)
     return {
         cart: {
             revision: String(revisionOf(cart.order)),

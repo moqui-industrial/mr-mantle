@@ -50,8 +50,7 @@ const limits = {
     retryDecide: 200
 }
 const placedStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderSent", "OrderCompleted", "OrderHold"]
-const text = value => (value == null ? "" : String(value).trim())
-const blank = value => text(value) === ""
+const {text, blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 // ===== the order =====
 // The order and its first part when it is a sales order of an internal seller to an outside customer, placed: {order, part}, or null.

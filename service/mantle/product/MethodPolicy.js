@@ -1,7 +1,5 @@
 // Shared Manufacturing method policy. Organization membership and grants are checked even for internal callbacks.
-const find = (n, p = {}) => ec.entity.find(n).condition(p).disableAuthz(),
-    one = (n, p) => find(n, p).one(),
-    rows = (n, p) => Array.from(find(n, p).list())
+const {find, one, rows} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const call = (n, p = {}) => {
     const out = ec.service.sync().name(n).parameters(p).disableAuthz().call() || {}
     if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
@@ -98,25 +96,21 @@ function convert(amount, from, to, date) {
     const a = one("moqui.basic.Uom", {uomId: from}),
         b = one("moqui.basic.Uom", {uomId: to})
     if (a.uomTypeEnumId !== b.uomTypeEnumId) throw new Error("Incompatible units " + from + " and " + to)
-    let reverse = false,
-        r = rows("moqui.basic.UomConversion", {uomId: from, toUomId: to})
-            .filter(r => active(r, date))
-            .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0]
-    if (!r) {
-        reverse = true
-        r = rows("moqui.basic.UomConversion", {uomId: to, toUomId: from})
-            .filter(r => active(r, date))
-            .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0]
-    }
+    // the conversion in effect (BasicServices.get#UomConversionFactor): the direct row, else the inverse
+    const found = call("org.moqui.impl.BasicServices.get#UomConversionFactor", {
+        uomId: from,
+        toUomId: to,
+        effectiveDate: date ?? ec.user.nowTimestamp
+    })
     if (
-        !r ||
-        r.conversionFactor == null ||
-        toDecimal(r.conversionFactor).compare(0) <= 0 ||
-        (r.conversionOffset != null && !toDecimal(r.conversionOffset).isZero())
+        !found.uomConversionId ||
+        found.factor == null ||
+        toDecimal(found.factor).compare(0) <= 0 ||
+        (found.offset != null && !toDecimal(found.offset).isZero())
     )
         throw new Error("Missing linear conversion from " + from + " to " + to)
-    const factor = reverse ? toDecimal(1).divide(r.conversionFactor) : toDecimal(r.conversionFactor)
-    return {quantity: toDecimal(amount).multiply(factor), factor, uomConversionId: r.uomConversionId}
+    const factor = found.reverse ? toDecimal(1).divide(found.factor) : toDecimal(found.factor)
+    return {quantity: toDecimal(amount).multiply(factor), factor, uomConversionId: found.uomConversionId}
 }
 // Approval evidence stores audit IDs, never copies of method values. This also disambiguates changes in the same millisecond.
 function capture(entity, id, fields, secondary) {

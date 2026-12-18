@@ -58,8 +58,7 @@ const POST_LIMIT = 30
 // a send that fails is tried again on the next runs, up to this many times, then left Not delivered
 const MAX_ATTEMPTS = 3
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const now = () => ec.user.nowTimestamp
 const nowMs = () => Number(ms(now()))
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
@@ -352,26 +351,11 @@ function queueInvitation(p) {
     }
     return {queued: true}
 }
-// The email of a party: its primary one, else any current one.
+// The email of a party: its primary one, else any current one (get#PrimaryEmailAddress; Big-Reviews1 3.7).
 function emailOf(partyId) {
-    if (!partyId) return null
-    const mechs = rows("mantle.party.contact.PartyContactMech", {partyId}).filter(row => lib.active(row))
-    if (!mechs.length) return null
-    const addresses = Array.from(
-        find("mantle.party.contact.ContactMech")
-            .condition(
-                "contactMechId",
-                "in",
-                mechs.map(row => row.contactMechId)
-            )
-            .condition("contactMechTypeEnumId", "CmtEmailAddress")
-            .list()
-    )
-    const primary = mechs.find(
-        row => row.contactMechPurposeId === "EmailPrimary" && addresses.some(mech => mech.contactMechId === row.contactMechId)
-    )
-    const chosen = primary ? addresses.find(mech => mech.contactMechId === primary.contactMechId) : addresses[0]
-    return text(chosen?.infoString)
+    return partyId
+        ? text(call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId, anyPurpose: true}).emailAddress)
+        : null
 }
 // Whether a party works for an internal organization (a staff reporter is never the one invited).
 const isStaff = partyId =>

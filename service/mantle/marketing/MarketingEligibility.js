@@ -65,9 +65,8 @@ const reasonTexts = {
 const channelOfList = list => (list.contactMechTypeEnumId === "CmtTelecomNumber" ? "MdcSms" : "MdcEmail")
 const channelTexts = {MdcEmail: "Email", MdcSms: "SMS"}
 
-const text = value => (value == null ? "" : String(value).trim())
+const {text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const blank = value => value == null || value === ""
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const idOrder = (a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0)
 const listOf = value =>
     value == null

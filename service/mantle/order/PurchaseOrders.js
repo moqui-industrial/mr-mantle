@@ -31,8 +31,7 @@ const ORDER = "mantle.order.OrderHeader",
 // the statuses a buyer edits a purchase order's lines and header in; a placed order changes through a revision (P9)
 const draftStatuses = ["OrderOpen"]
 const cancellableStatuses = ["OrderOpen", "OrderPlaced", "OrderProcessing", "OrderApproved", "OrderSent", "OrderHold"]
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const hasRole = (partyId, roleTypeId) => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId})
 const isInternal = partyId => hasRole(partyId, "OrgInternal")
 // A separate purchase order belongs to its buyer. A shared sale is visible to the buyer too,
@@ -574,6 +573,14 @@ function holdScopeRefusal(orderId, orderPartSeqId, holdTypeEnumId) {
     })
     return allowed ? null : "ORDER_UNAVAILABLE: Order " + orderId + " not found"
 }
+// approve#Order's organization check for a person's call (EntityLib.personCall, asked by the service): the order (or the part)
+// is one of the user's organizations' (holdScopeRefusal), else ORDER_UNAVAILABLE as for a missing order; Sales' own approval of
+// an accepted net-terms order as the system (SalesOrders.js systemApproval) is its own. Assist's order_approve tool calls the
+// service as the user (mr-moqui plans/Big-Reviews1.md B-4).
+function approveScopeRefusal(orderId, orderPartSeqId) {
+    if (salesOrders().systemApproval(orderId)) return null
+    return holdScopeRefusal(orderId, orderPartSeqId, null)
+}
 // Whether every part of an order (or the part) is a purchase part, for hold#Order's un-send of a sent purchase order.
 function allPurchase(orderId, orderPartSeqId) {
     const parts = rows(PART, {orderId}).filter(part => blank(orderPartSeqId) || part.orderPartSeqId === orderPartSeqId)
@@ -693,6 +700,7 @@ const operations = {create, update, storeItem, removeItem, place, cancel, clone,
     holdAllowed,
     releaseAllowed,
     holdScopeRefusal,
+    approveScopeRefusal,
     allPurchase,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown purchase order operation " + op)

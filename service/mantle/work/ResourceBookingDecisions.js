@@ -45,12 +45,9 @@ const hourMs = 3600000
 const dayMs = 24 * hourMs
 const scanLimit = 500
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const yes = value => value === true || value === "true" || value === "Y"
+const {blank, textOrNull: text, yes, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 
 // ===== the booking =====
 // The resource key of a call or a notice: exactly one of facilityId and assetId.

@@ -83,13 +83,11 @@ const reminderMinutes = 1440
 
 const ms = lib.ms
 const nowMs = () => ms(ec.user.nowTimestamp)
-const text = value => String(value ?? "").trim()
+const {text, yes: flag} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const given = value => value != null
-const flag = value => value === true || value === "true" || value === "Y"
 const unique = people.unique
 const stampOf = row => String(ms(row?.lastUpdatedStamp) ?? 0)
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 function timeText(value) {
     if (value == null) return ""
     return ec.l10n.format(new Date(ms(value)), "yyyy-MM-dd HH:mm")
@@ -340,7 +338,7 @@ function findTraining(p) {
     if (text(p.term)) {
         const courseIds = Array.from(
             find(COURSE)
-                .condition(factory.makeCondition("title", "like", likeText(text(p.term))).ignoreCase())
+                .condition(factory.makeCondition("title", "contains", text(p.term)).ignoreCase())
                 .selectField("trainingClassId")
                 .list()
         ).map(row => row.trainingClassId)

@@ -46,10 +46,8 @@ const openCampaignStatuses = ["MKTG_CAMP_PLANNED", "MKTG_CAMP_APPROVED", "MKTG_C
 const kinds = {CckBlogPost: "Blog post", CckSitePage: "Landing page", CckWikiPage: "Wiki page", CckFile: "File"}
 const limits = {useText: 255, metaDescription: 160, posts: 10, categoryPosts: 1000, sends: 50}
 
-const text = value => (value == null ? "" : String(value).trim())
-const blank = value => text(value) === ""
+const {text, blank, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 const userText = userId => (userId ? one("moqui.security.UserAccount", {userId})?.userFullName || userId : "")
 // Text for HTML and for the locked renderer: markup escaped, and $ and # too, so a post's words never read as an expression.
 const esc = value =>
@@ -62,7 +60,6 @@ const plain = value =>
         .replace(/<[^>]*>/g, " ")
         .replace(/\s+/g, " ")
         .trim()
-const likeText = term => "%" + String(term).replace(/[\\%_]/g, c => "\\" + c) + "%"
 
 // ===== scope =====
 function readScope() {
@@ -331,7 +328,7 @@ function findContent(p) {
                     "or"
                 )
             )
-        if (!blank(p.term)) query = query.condition(factory.makeCondition("useText", "like", likeText(text(p.term))).ignoreCase())
+        if (!blank(p.term)) query = query.condition(factory.makeCondition("useText", "contains", text(p.term)).ignoreCase())
         return query
     }
     const count = build().count()
@@ -540,9 +537,8 @@ function findPosts(p) {
     const build = () => {
         let query = find(BLOG_VIEW).condition("wikiSpaceId", "in", spaceIds).condition(factory.makeCondition(visible, "or"))
         if (blogIds) query = query.condition("wikiBlogId", "in", blogIds)
-        if (!blank(p.term)) query = query.condition(factory.makeCondition("title", "like", likeText(text(p.term))).ignoreCase())
-        if (!blank(p.author))
-            query = query.condition(factory.makeCondition("author", "like", likeText(text(p.author))).ignoreCase())
+        if (!blank(p.term)) query = query.condition(factory.makeCondition("title", "contains", text(p.term)).ignoreCase())
+        if (!blank(p.author)) query = query.condition(factory.makeCondition("author", "contains", text(p.author)).ignoreCase())
         if (!blank(p.fromDate)) query = query.condition("publishDate", "greater-equals", p.fromDate)
         if (!blank(p.thruDate)) query = query.condition("publishDate", "less", p.thruDate)
         return query

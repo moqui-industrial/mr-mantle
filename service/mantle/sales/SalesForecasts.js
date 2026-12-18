@@ -43,13 +43,11 @@ const types = {lead: "SotLead", opportunity: "SotOpportunity"}
 const won = "SalesOppWon"
 const closedStatuses = [won, "SalesOppLost"]
 const orderStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderSent", "OrderCompleted", "OrderHold"]
-const invoiceStatuses = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoicePmtRecvd", "InvoiceWriteOff"]
+const invoiceStatuses = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").postedStatuses
 const dealLimit = 2000
 const dayMs = 24 * 60 * 60 * 1000
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const flag = value => value === true || value === "true" || value === "Y"
+const {blank, textOrNull: text, yes: flag} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
 const zero = () => toDecimal(0)
 const moneyText = (value, currencyUomId) =>

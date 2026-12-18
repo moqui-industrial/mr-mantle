@@ -401,16 +401,16 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- Work Effort Status -->
             <moqui.basic.StatusType description="Work Effort Status" statusTypeId="WorkEffort"/>
-            <moqui.basic.StatusItem description="In Planning" sequenceNum="1" statusId="WeInPlanning" statusTypeId="WorkEffort"/>
-            <moqui.basic.StatusItem description="Approved" sequenceNum="2" statusId="WeApproved" statusTypeId="WorkEffort"/>
-            <moqui.basic.StatusItem description="In Progress" sequenceNum="3" statusId="WeInProgress" statusTypeId="WorkEffort"/>
-            <moqui.basic.StatusItem description="On Hold" sequenceNum="5" statusId="WeOnHold" statusTypeId="WorkEffort"/>
+            <moqui.basic.StatusItem description="In Planning" sequenceNum="1" statusId="WeInPlanning" statusTypeId="WorkEffort" statusColor="grey-7"/>
+            <moqui.basic.StatusItem description="Approved" sequenceNum="2" statusId="WeApproved" statusTypeId="WorkEffort" statusColor="primary"/>
+            <moqui.basic.StatusItem description="In Progress" sequenceNum="3" statusId="WeInProgress" statusTypeId="WorkEffort" statusColor="primary"/>
+            <moqui.basic.StatusItem description="On Hold" sequenceNum="5" statusId="WeOnHold" statusTypeId="WorkEffort" statusColor="warning"/>
             <!-- the statuses of the WorkEffortDevelopment flow (below) -->
             <moqui.basic.StatusItem description="In Review" sequenceNum="6" statusId="WeInReview" statusTypeId="WorkEffort"/>
             <moqui.basic.StatusItem description="In Testing" sequenceNum="7" statusId="WeInTesting" statusTypeId="WorkEffort"/>
-            <moqui.basic.StatusItem description="Complete" sequenceNum="9" statusId="WeComplete" statusTypeId="WorkEffort"/>
-            <moqui.basic.StatusItem description="Closed" sequenceNum="10" statusId="WeClosed" statusTypeId="WorkEffort"/>
-            <moqui.basic.StatusItem description="Cancelled" sequenceNum="99" statusId="WeCancelled" statusTypeId="WorkEffort"/>
+            <moqui.basic.StatusItem description="Complete" sequenceNum="9" statusId="WeComplete" statusTypeId="WorkEffort" statusColor="positive"/>
+            <moqui.basic.StatusItem description="Closed" sequenceNum="10" statusId="WeClosed" statusTypeId="WorkEffort" statusColor="grey-7"/>
+            <moqui.basic.StatusItem description="Cancelled" sequenceNum="99" statusId="WeCancelled" statusTypeId="WorkEffort" statusColor="grey-7"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="WeInPlanning" toStatusId="WeApproved" transitionName="Approve"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="WeInPlanning" toStatusId="WeInProgress" transitionName="Begin"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="WeInPlanning" toStatusId="WeCancelled" transitionName="Cancel"/>
@@ -953,7 +953,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusType description="Work Effort Product Status" statusTypeId="WorkEffortProduct"/>
             <moqui.basic.StatusItem description="Created" sequenceNum="1" statusId="WepdCreated" statusTypeId="WorkEffortProduct"/>
             <moqui.basic.StatusItem description="Completed" sequenceNum="2" statusId="WepdCompleted" statusTypeId="WorkEffortProduct"/>
-            <moqui.basic.StatusItem description="Cancelled" sequenceNum="3" statusId="WepdCancelled" statusTypeId="WorkEffortProduct"/>
+            <moqui.basic.StatusItem description="Cancelled" sequenceNum="3" statusId="WepdCancelled" statusTypeId="WorkEffortProduct" statusColor="grey-7"/>
         </seed-data>
     </entity>
 
@@ -1258,10 +1258,10 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="WORKEFF_ALLOC_STATUS" unique="false"><index-field name="statusId"/></index>
         <seed-data>
             <moqui.basic.StatusType description="Work Effort Allocation" statusTypeId="WorkEffortAllocation"/>
-            <moqui.basic.StatusItem description="Requested" sequenceNum="1" statusId="WealRequested" statusTypeId="WorkEffortAllocation"/>
-            <moqui.basic.StatusItem description="Allocated" sequenceNum="2" statusId="WealAllocated" statusTypeId="WorkEffortAllocation"/>
-            <moqui.basic.StatusItem description="Rejected" sequenceNum="3" statusId="WealRejected" statusTypeId="WorkEffortAllocation"/>
-            <moqui.basic.StatusItem description="Cancelled" sequenceNum="4" statusId="WealCancelled" statusTypeId="WorkEffortAllocation"/>
+            <moqui.basic.StatusItem description="Requested" sequenceNum="1" statusId="WealRequested" statusTypeId="WorkEffortAllocation" statusColor="grey-7"/>
+            <moqui.basic.StatusItem description="Allocated" sequenceNum="2" statusId="WealAllocated" statusTypeId="WorkEffortAllocation" statusColor="primary"/>
+            <moqui.basic.StatusItem description="Rejected" sequenceNum="3" statusId="WealRejected" statusTypeId="WorkEffortAllocation" statusColor="negative"/>
+            <moqui.basic.StatusItem description="Cancelled" sequenceNum="4" statusId="WealCancelled" statusTypeId="WorkEffortAllocation" statusColor="grey-7"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="WealRequested" toStatusId="WealAllocated" transitionName="Approve"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="WealRequested" toStatusId="WealRejected" transitionName="Reject"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="WealRequested" toStatusId="WealCancelled" transitionName="Cancel"/>

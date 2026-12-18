@@ -194,9 +194,16 @@ feature("an edit of the description drops a key taken out and keeps the branch's
 
 feature("a line comment is anchored and filed on the merge request, replied to and resolved; its record is the repository's viewers'", {
     when() {
-        const made = call("mantle.work.GitServices.create#ReviewComment", { mergeRequestId, body: "Check the passkey first", path: "src/login.js",
-            newLine: 2, lineText: "    return passkey" })
+        // with the form's operationKey, the same comment sent again is answered by the first, not posted twice; the key with
+        // another comment is refused
+        const asked = { mergeRequestId, body: "Check the passkey first", path: "src/login.js", newLine: 2, lineText: "    return passkey",
+            operationKey: "gitr-comment-1" }
+        const made = call("mantle.work.GitServices.create#ReviewComment", asked)
         threadId = made.communicationEventId
+        const again = call("mantle.work.GitServices.create#ReviewComment", asked).communicationEventId
+        ec.service.sync().name("mantle.work.GitServices.create#ReviewComment").parameters({ ...asked, body: "Another comment" }).call()
+        const keyReused = ec.message.getErrorsString()
+        ec.message.clearErrors()
         login("joe.developer")
         try {
             call("mantle.work.GitServices.create#ReviewComment", { mergeRequestId, body: "Done in the next commit", parentCommEventId: threadId })
@@ -227,10 +234,12 @@ feature("a line comment is anchored and filed on the merge request, replied to a
             strangerSees = call("mantle.party.CommunicationServices.get#RecordLinkInfo", { recordEntityName: "moqui.resource.GitMergeRequest",
                 recordId: mergeRequestId, checkOnly: true }).recordVisible
         } finally { login("john.doe"); ec.artifactExecution.disableAuthz() }
-        return { threads, resolved, joeSees, strangerSees, commentSees, commented: notices(userIdOf(JOHN), "MergeRequestUpdate"),
+        return { again, keyReused, threads, resolved, joeSees, strangerSees, commentSees, commented: notices(userIdOf(JOHN), "MergeRequestUpdate"),
             root: ec.entity.find("mantle.party.communication.CommunicationEvent").condition("communicationEventId", threadId).one() }
     },
-    then({ threads, resolved, joeSees, strangerSees, commentSees, commented, root }) {
+    then({ again, keyReused, threads, resolved, joeSees, strangerSees, commentSees, commented, root }) {
+        again == threadId
+        keyReused.includes("OPERATION_KEY_CONFLICT")
         threads.length == 1
         threads[0].path == "src/login.js"
         threads[0].newLine == 2

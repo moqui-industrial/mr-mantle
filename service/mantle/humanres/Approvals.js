@@ -39,7 +39,7 @@ const policyCap = 500
 // the most requests and notices one list reads
 const ownCap = 200
 
-const text = value => String(value ?? "").trim()
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = people.unique
 const nowMs = () => ms(ec.user.nowTimestamp)
 const effective = value => (value == null || value === "" ? nowMs() : ec.user.timestampMillis(value))

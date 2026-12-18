@@ -251,18 +251,16 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- NOTE: the approach used here is less efficient than letting the DB due the multiply/sum/etc or selecting only
                 fields needed but is compatible with the TransactionCache -->
+            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="totalInvoice">
+                <select-field field-name="currencyUomId"/></entity-find-one>
             <entity-find entity-name="mantle.account.invoice.InvoiceItem" list="invoiceItemList">
                 <econdition field-name="invoiceId"/></entity-find>
-            <set field="invoiceTotal" from="toDecimal(0)"/>
-            <iterate list="invoiceItemList" entry="invoiceItem">
-                <!-- NOTE: also a sales/VAT tax calculation concern on item vs invoice level, but using 2 digits so consistent across order, invoice, GL TX entry
-                    (tax should generally be calculated to 3 digits on the item level then summed and rounded to 2 digits to get a tax total) -->
-                <!-- NOTE: CurrencyRoundingMarker scale here may vary by currency, make configurable -->
-                <set field="invoiceTotal" from="invoiceTotal.add(toDecimal(invoiceItem.quantity != null ? invoiceItem.quantity : 1).multiply(invoiceItem.amount != null ? invoiceItem.amount : 0).setScale(2, 'HALF_UP'))"/>
-            </iterate>
-            <!-- round total to 2 decimal places -->
-            <!-- NOTE: CurrencyRoundingMarker scale here may vary by currency, make configurable -->
-            <set field="invoiceTotal" from="invoiceTotal.setScale(2, 'HALF_UP')"/>
+            <!-- each line rounded to the invoice currency's digits, as its order's lines and its GL entries are, so order,
+                invoice and payment agree; one posted at two digits before keeps them (InvoiceRounding.js; mr-moqui
+                plans/Big-Reviews1.md 3.6) -->
+            <set field="invoiceTotal" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceRounding.js')
+                    .sumOf(Array.from(invoiceItemList), ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceRounding.js')
+                    .lineDigits(invoiceId, totalInvoice?.currencyUomId, invoiceItemList))"/>
 
             <!-- PaymentApplication by invoiceId (expect either paymentId to toInvoiceId to be populated) -->
             <!-- PaymentApplication by toInvoiceId (expect invoiceId to be populated) -->
@@ -408,15 +406,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <order-by field-name="invoiceItemSeqId"/>
             </entity-find>
 
-            <set field="noAdjustmentTotal" from="toDecimal(0)"/>
-            <iterate list="invoiceItemList" entry="invoiceItem">
-                <set field="noAdjustmentTotal" from="noAdjustmentTotal.add(toDecimal(invoiceItem.quantity != null ? invoiceItem.quantity : 1).multiply(invoiceItem.amount != null ? invoiceItem.amount : 0))"/></iterate>
-            <set field="noAdjustmentTotal" from="noAdjustmentTotal.setScale(2, 'HALF_UP')"/>
-
-            <set field="adjustmentTotal" from="toDecimal(0)"/>
-            <iterate list="adjustmentItemList" entry="invoiceItem">
-                <set field="adjustmentTotal" from="adjustmentTotal.add(toDecimal(invoiceItem.quantity != null ? invoiceItem.quantity : 1).multiply(invoiceItem.amount != null ? invoiceItem.amount : 0))"/></iterate>
-            <set field="adjustmentTotal" from="adjustmentTotal.setScale(2, 'HALF_UP')"/>
+            <!-- the rounded lines added, as get#InvoiceTotal adds them, so the print's totals are the invoice's (mr-moqui
+                plans/Big-Reviews1.md 3.6) -->
+            <script>
+                const invoiceRounding = ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceRounding.js')
+                const lineDigits = invoiceRounding.lineDigits(invoiceId, invoice?.currencyUomId, Array.from(invoiceItemList).concat(Array.from(adjustmentItemList)))
+                noAdjustmentTotal = invoiceRounding.sumOf(Array.from(invoiceItemList), lineDigits)
+                adjustmentTotal = invoiceRounding.sumOf(Array.from(adjustmentItemList), lineDigits)
+            </script>
 
             <!-- build itemTypeSummaryMapMap with itemTypeEnumId, amount (only for ItemTimeEntry), quantity, total -->
             <set field="hasProductItems" from="false"/>
@@ -1587,12 +1584,12 @@ along with this software (see the LICENSE.md file). If not, see
                         <iterate list="childItemBillingList" entry="childItemBilling">
                             <set field="childInvQuantity" from="toDecimal(childItemBilling.quantity != null ? childItemBilling.quantity : 1)"/>
                             <set field="childBilledQuantity" from="childBilledQuantity.add(childInvQuantity)"/>
-                            <set field="childBilledTotal" from="childBilledTotal.add(childInvQuantity.multiply(childItemBilling.amount ?? 0).setScale(2, 'HALF_UP'))"/>
+                            <set field="childBilledTotal" from="childBilledTotal.add(ec.l10n.roundCurrency(childInvQuantity.multiply(childItemBilling.amount ?? 0), orderHeader?.currencyUomId || null))"/>
                         </iterate>
 
                         <set field="childQty" from="toDecimal(childOrderItem.quantity != null ? childOrderItem.quantity : 1).multiply(toDecimal(childOrderItem.selectedAmount ?? 0).isZero() ? 1 : childOrderItem.selectedAmount)"/>
                         <set field="childQuantityNotBilled" from="childQty.subtract(childBilledQuantity)"/>
-                        <set field="childTotal" from="childQty.multiply(childOrderItem.unitAmount ?? 0).setScale(2, 'HALF_UP')"/>
+                        <set field="childTotal" from="ec.l10n.roundCurrency(childQty.multiply(childOrderItem.unitAmount ?? 0), orderHeader?.currencyUomId || null)"/>
                         <set field="childTotalNotBilled" from="childTotal.subtract(childBilledTotal)"/>
 
                         <!-- only need to if total not billed != 0.0 (total can be positive or negative because unitAmount can be negative) -->
@@ -1610,7 +1607,7 @@ along with this software (see the LICENSE.md file). If not, see
                                     <set field="childAmountToBill" from="childTotalNotBilled"/>
                                 </then><else>
                                     <set field="parentRatio" from="toDecimal(quantityToBill).divide(orderItemQty).setScale(6, 'HALF_EVEN')"/>
-                                    <set field="childAmountToBill" from="childTotal.multiply(parentRatio).setScale(2, 'HALF_UP')"/>
+                                    <set field="childAmountToBill" from="ec.l10n.roundCurrency(childTotal.multiply(parentRatio), orderHeader?.currencyUomId || null)"/>
                                 </else></if>
                             </else></if>
 
@@ -1651,7 +1648,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <iterate list="otherOrderItemList" entry="otherOrderItem">
                     <set field="parentInvoiceItemSeqId" from="null"/>
                     <set field="otherItemQty" from="toDecimal(otherOrderItem.quantity != null ? otherOrderItem.quantity : 1).multiply(toDecimal(otherOrderItem.selectedAmount ?? 0).isZero() ? 1 : otherOrderItem.selectedAmount)"/>
-                    <set field="otherItemTotal" from="otherItemQty.multiply(otherOrderItem.unitAmount ?? 0).setScale(2, 'HALF_UP')"/>
+                    <set field="otherItemTotal" from="ec.l10n.roundCurrency(otherItemQty.multiply(otherOrderItem.unitAmount ?? 0), orderHeader?.currencyUomId || null)"/>
 
                     <!-- TODO: handle partial quantity billed, bill remaining qty or rather otherTotalToBill needs to be calculated -->
                     <set field="otherTotalToBill" from="otherItemTotal"/>
@@ -1695,12 +1692,12 @@ along with this software (see the LICENSE.md file). If not, see
                         <iterate list="childItemBillingList" entry="childItemBilling">
                             <set field="childInvQuantity" from="toDecimal(childItemBilling.quantity != null ? childItemBilling.quantity : 1)"/>
                             <set field="childBilledQuantity" from="childBilledQuantity.add(childInvQuantity)"/>
-                            <set field="childBilledTotal" from="childBilledTotal.add(childInvQuantity.multiply(childItemBilling.amount ?? 0).setScale(2, 'HALF_UP'))"/>
+                            <set field="childBilledTotal" from="childBilledTotal.add(ec.l10n.roundCurrency(childInvQuantity.multiply(childItemBilling.amount ?? 0), orderHeader?.currencyUomId || null))"/>
                         </iterate>
 
                         <set field="childQty" from="toDecimal(childOrderItem.quantity != null ? childOrderItem.quantity : 1).multiply(toDecimal(childOrderItem.selectedAmount ?? 0).isZero() ? 1 : childOrderItem.selectedAmount)"/>
                         <set field="childQuantityNotBilled" from="childQty.subtract(childBilledQuantity)"/>
-                        <set field="childTotal" from="childQty.multiply(childOrderItem.unitAmount ?? 0).setScale(2, 'HALF_UP')"/>
+                        <set field="childTotal" from="ec.l10n.roundCurrency(childQty.multiply(childOrderItem.unitAmount ?? 0), orderHeader?.currencyUomId || null)"/>
                         <set field="childTotalNotBilled" from="childTotal.subtract(childBilledTotal)"/>
 
                         <!-- only need to if total not billed != 0.0 (total can be positive or negative because unitAmount can be negative) -->
@@ -1719,7 +1716,7 @@ along with this software (see the LICENSE.md file). If not, see
                                 </then><else>
                                     <!-- NOTE: all of this is the same as the code section above for product type parent order items, except the parentRatio right here -->
                                     <set field="parentRatio" from="toDecimal(otherTotalToBill).divide(otherItemTotal).setScale(6, 'HALF_EVEN')"/>
-                                    <set field="childAmountToBill" from="childTotal.multiply(parentRatio).setScale(2, 'HALF_UP')"/>
+                                    <set field="childAmountToBill" from="ec.l10n.roundCurrency(childTotal.multiply(parentRatio), orderHeader?.currencyUomId || null)"/>
                                 </else></if>
                             </else></if>
 
@@ -4222,10 +4219,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="recordsPageMaxIndex" type="Integer"/>
             <parameter name="recordsPageRangeLow" type="Integer"/>
             <parameter name="recordsPageRangeHigh" type="Integer"/>
+            <parameter name="incomplete" type="Boolean"><description>The Overdue (or Due) queue could not check every open
+                invoice for an instalment or an invoice day (more than 5,000 of either)</description></parameter>
         </out-parameters>
         <actions>
             <set field="workflow" value="component://mr-mantle/service/mantle/account/InvoiceWorkflow.js"/>
             <set field="found" from="ec.resource.script(workflow).execute('receivables', context)"/>
+            <set field="incomplete" from="!!found.incomplete"/>
             <set field="records" from="found.records"/>
             <set field="recordsCount" from="found.recordsCount"/>
             <set field="recordsPageIndex" from="found.recordsPageIndex"/>
@@ -4470,7 +4470,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!scope.receivable">
                 <return error="true" message="INVOICE_DIRECTION_INVALID: Only a customer invoice is sent here"/></if>
             <set field="draftStatuses" from="['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived']"/>
-            <set field="sendStatuses" from="copyOnly ? ['InvoiceFinalized', 'InvoiceSent', 'InvoicePmtRecvd']
+            <!-- a copy of any invoice the customer has (InvoiceBalances issuedStatuses), an acknowledged one too -->
+            <set field="sendStatuses" from="copyOnly ? ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoiceBalances.js').issuedStatuses
                 : draftStatuses.concat(['InvoiceApproved', 'InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked'])"/>
             <if condition="!sendStatuses.includes(scope.invoice.statusId)">
                 <return error="true" message="INVOICE_SEND_STATE_INVALID: This invoice cannot be sent now"/></if>
@@ -4810,10 +4811,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="recordsPageMaxIndex" type="Integer"/>
             <parameter name="recordsPageRangeLow" type="Integer"/>
             <parameter name="recordsPageRangeHigh" type="Integer"/>
+            <parameter name="incomplete" type="Boolean"><description>The Overdue (or Due) queue could not check every open
+                invoice for an instalment or an invoice day (more than 5,000 of either)</description></parameter>
         </out-parameters>
         <actions>
             <set field="payables" value="component://mr-mantle/service/mantle/account/Payables.js"/>
             <set field="found" from="ec.resource.script(payables).execute('payables', context)"/>
+            <set field="incomplete" from="!!found.incomplete"/>
             <set field="records" from="found.records"/>
             <set field="recordsCount" from="found.recordsCount"/>
             <set field="recordsPageIndex" from="found.recordsPageIndex"/>
@@ -4848,12 +4852,17 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contentFile" type="FileItem"/>
             <parameter name="fileDescription"/>
             <parameter name="operationKey"/>
+            <parameter name="readBill" type="Boolean" default="false"><description>Fill the reference, date, amount and
+                currency the caller left empty from a model's reading of the file (read#Bill); the bill stays a draft
+                that says it was read, for a person to check</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="invoiceId"/>
             <parameter name="attached" type="Boolean"/>
             <parameter name="invoiceContentId"/>
             <parameter name="alreadyApplied" type="Boolean"/>
+            <parameter name="readFields" type="List"><description>With readBill, the fields filled from the reading</description></parameter>
+            <parameter name="readMessage"><description>With readBill, what was read, or why nothing was</description></parameter>
         </out-parameters>
         <actions>
             <set field="payables" value="component://mr-mantle/service/mantle/account/Payables.js"/>
@@ -4862,6 +4871,43 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="attached" from="!!imported.attached"/>
             <set field="invoiceContentId" from="imported.invoiceContentId"/>
             <set field="alreadyApplied" from="!!imported.alreadyApplied"/>
+            <set field="readFields" from="imported.readFields || null"/>
+            <set field="readMessage" from="imported.readMessage || null"/>
+        </actions>
+    </service>
+    <service verb="read" noun="Bill" allow-remote="false">
+        <description>What a supplier's bill file says, proposed by a model and saved nowhere (Payables.js readBill;
+            Big-Reviews1 B-3): the supplier's reference, the bill's date (yyyy-MM-dd), its total and its currency, each
+            checked as a person's typing would be and empty when it does not read. The file is an outsider's: it goes only
+            to the model bound to the extract feature (run#Extract, which reads it as untrusted data and answers only these
+            fields), never to the assistant's model in its place, and to no endpoint off the site when that binding is Local
+            Only. available is false, with why, when no model is bound for documents or the file does not read. Needs
+            PAYABLE_IMPORT in the organization, as import#Bill.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="contentFile" type="FileItem" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="available" type="Boolean"/>
+            <parameter name="message"/>
+            <parameter name="proposal" type="Map"/>
+        </out-parameters>
+        <actions>
+            <set field="read" from="ec.resource.script('component://mr-mantle/service/mantle/account/Payables.js').execute('readBill', context)"/>
+            <script>ec.context.putAll(read)</script>
+        </actions>
+    </service>
+    <service verb="get" noun="BillReader" allow-remote="false">
+        <description>Whether a model is set up to read bills (read#Bill): model calls on and the extract feature bound;
+            with why when not, for a screen to say so in place of the choice. Reads no record.</description>
+        <out-parameters>
+            <parameter name="available" type="Boolean"/>
+            <parameter name="message"/>
+        </out-parameters>
+        <actions>
+            <set field="reader" from="ec.resource.script('component://mr-mantle/service/mantle/account/Payables.js').execute('billReader', {})"/>
+            <set field="available" from="reader.available"/>
+            <set field="message" from="reader.message"/>
         </actions>
     </service>
     <service verb="create" noun="InvoiceFromSource" allow-remote="false">

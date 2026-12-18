@@ -52,16 +52,15 @@ const textLocations = {
 const printLocation = "component://mr-mantle/template/order/SalesQuote.print.html.fancy"
 const emailLocation = "component://mr-mantle/template/order/SalesQuoteEmail.html.fancy"
 const draftStatuses = ["OrderOpen", "OrderBeingChanged"]
-const taxTypes = ["ItemSalesTax", "ItemVatTax"]
+// the tax line types (OrderItemKinds.js, the one list)
+const taxTypes = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js").taxTypes
 const contactRelationships = ["PrtContact", "PrtEmployee", "PrtRepresentative"]
 const addressPurposes = ["PostalShippingDest", "PostalBilling", "PostalPrimary"]
 const responseTypes = {accept: "SqrAccept", decline: "SqrDecline"}
 const ends = {revised: "SqeRevised", withdrawn: "SqeWithdrawn", declined: "SqeDeclined", superseded: "SqeSuperseded"}
 const dayMs = 24 * 60 * 60 * 1000
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const flag = value => value === true || value === "true" || value === "Y"
+const {blank, textOrNull: text, yes: flag, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
 const nowMs = () => ms(ec.user.nowTimestamp)
 const revisionOf = order => Number(order?.orderRevision ?? 1)
@@ -69,10 +68,19 @@ const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || pa
 const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
 const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
+// The order's totals by kind (get#OrderTotals: each line rounded to the currency, as the order's grandTotal); a quote's
+// products take their discounts (Big-Reviews1 3.6)
+function totalsOf(orderId) {
+    const out = call("mantle.order.OrderServices.get#OrderTotals", {orderId})
+    return {
+        products: toDecimal(out.productTotal).add(toDecimal(out.discountTotal)),
+        shipping: toDecimal(out.shippingTotal ?? 0),
+        tax: toDecimal(out.taxTotal ?? 0)
+    }
+}
 const quantityText = value => (value == null ? "" : ec.l10n.format(toDecimal(value), "#,##0.###"))
 // a quote's and its order's status in Sales' words (StatusLabels.js)
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 // A response's result in Sales' words: a decline's quote is Declined; an acceptance's order Awaiting approval, Approved or On hold.
 const resultText = response =>
     response.responseTypeEnumId === responseTypes.decline
@@ -170,26 +178,9 @@ function endIssues(order, reasonEnumId, note) {
 }
 
 // ===== recipients =====
-// The current email of a party: its primary email, else any current email.
+// The current email of a party: its primary email, else any current email (get#PrimaryEmailAddress; Big-Reviews1 3.7).
 function emailOf(partyId) {
-    const mechRows = rows("mantle.party.contact.PartyContactMech", {partyId}).filter(row => lib.active(row))
-    if (!mechRows.length) return null
-    const mechs = Object.fromEntries(
-        Array.from(
-            find("mantle.party.contact.ContactMech")
-                .condition(
-                    "contactMechId",
-                    "in",
-                    mechRows.map(row => row.contactMechId)
-                )
-                .condition("contactMechTypeEnumId", "CmtEmailAddress")
-                .list()
-        ).map(mech => [mech.contactMechId, mech])
-    )
-    const ordered = mechRows
-        .filter(row => mechs[row.contactMechId])
-        .sort((a, b) => (b.contactMechPurposeId === "EmailPrimary" ? 1 : 0) - (a.contactMechPurposeId === "EmailPrimary" ? 1 : 0))
-    return text(mechs[ordered[0]?.contactMechId]?.infoString)
+    return text(call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId, anyPurpose: true}).emailAddress)
 }
 // Who a quote may go to: the customer and its current contacts, employees and representatives, each with its current email.
 function recipientOptions(customerPartyId) {
@@ -329,17 +320,11 @@ function offerOf(order) {
     const items = rows(ITEM, {orderId: order.orderId}).sort((a, b) =>
         String(a.orderItemSeqId).localeCompare(String(b.orderItemSeqId))
     )
-    const totals = {products: toDecimal(0), shipping: toDecimal(0), tax: toDecimal(0)}
+    const totals = totalsOf(order.orderId)
     const lines = []
     for (const item of items) {
         const amount = toDecimal(item.quantity ?? 1).multiply(toDecimal(item.unitAmount ?? 0))
-        if (taxTypes.includes(item.itemTypeEnumId)) {
-            totals.tax = totals.tax.add(amount)
-            continue
-        }
-        if (item.itemTypeEnumId === "ItemShipping") totals.shipping = totals.shipping.add(amount)
-        else totals.products = totals.products.add(amount)
-        if (item.parentItemSeqId) continue
+        if (taxTypes.includes(item.itemTypeEnumId) || item.parentItemSeqId) continue
         const product = item.productId ? one("mantle.product.Product", {productId: item.productId}) : null
         lines.push({
             seq: item.orderItemSeqId,

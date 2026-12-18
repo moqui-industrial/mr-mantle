@@ -1,7 +1,8 @@
 // Durable imports use the catalog operation manifest. Source and store adapters belong to their native domains.
 const policy = () => ec.resource.script("component://mr-mantle/service/mantle/product/CatalogPolicy.js"),
     csv = () => ec.resource.script("component://mr-mantle/service/mantle/product/CatalogCsv.js"),
-    access = () => ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
+    access = () => ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js"),
+    transfer = () => ec.resource.script("component://framework/service/org/moqui/admin/DataTransferLib.js")
 const J = "mantle.product.ProductCatalogOperation",
     I = "mantle.product.ProductCatalogOperationItem",
     K = "mantle.product.ProductCatalogImportKind",
@@ -80,16 +81,22 @@ function stage(p) {
         file = p.importFile
     if (!["create", "update", "upsert"].includes(p.updateMode || "upsert")) throw new Error("Choose Create, Update or Upsert")
     if (file && file.size > 2 * 1024 * 1024) throw new Error("Import files may contain at most 2 MiB")
+    // a CSV in UTF-8, or a workbook's sheet (sheetName, else the first) read as one within the import's bounds
+    let read = {source: String(p.sourceText || ""), sheet: null}
     if (file && file.size > 0) {
-        const stream = file.getInputStream()
-        try {
-            csv().validateUtf8(stream.readAllBytes())
-        } finally {
-            stream.close()
+        read = transfer().uploadedText(file, p.sheetName, {maxBytes: 2 * 1024 * 1024, maxRows: 5000, maxColumns: 100})
+        if (!read.sheet) {
+            const stream = file.getInputStream()
+            try {
+                csv().validateUtf8(stream.readAllBytes())
+            } finally {
+                stream.close()
+            }
         }
     }
-    const text = file && file.size > 0 ? file.getString("UTF-8") : String(p.sourceText || ""),
-        delimiter = p.delimiter === "tab" ? "\t" : p.delimiter || ",",
+    const text = read.source,
+        sheet = read.sheet,
+        delimiter = sheet ? "," : p.delimiter === "tab" ? "\t" : p.delimiter || ",",
         parsed = csv().parse(text, delimiter),
         fileHash = hash({text, delimiter}),
         callerKey =
@@ -101,6 +108,8 @@ function stage(p) {
                 fileHash,
                 salt: p.forceNew ? ec.user.randomString(20) : ""
             }).slice(0, 32)
+    // a row of a workbook is named by its row in the sheet
+    if (sheet) parsed.rows.forEach((row, i) => (row.rowNumber = sheet.rowNumbers[i + 1] ?? row.rowNumber))
     find("mantle.party.Party", {partyId: s.organizationPartyId}).forNoKeyUpdate(true).one()
     // the batch extends the receipt of its stage (M6, #45): the same file staged again answers the same import
     const {operationKey, duplicate} = lib().claimBatch("import", callerKey, s.organizationPartyId, {kindId: cfg.kindId, fileHash})
@@ -112,6 +121,8 @@ function stage(p) {
             .split(/[\\/]/)
             .at(-1)
             .replace(/[\x00-\x1f]/g, "_"),
+        sheetName: sheet?.sheetName || null,
+        sheetNames: sheet?.sheetNames || null,
         headers: parsed.headers,
         delimiter,
         mapping: Object.fromEntries(parsed.headers.map(h => [h, cfg.columns.some(c => c.name === h) ? h : null])),
@@ -510,6 +521,9 @@ function get(p) {
         lastError: g.row.lastError,
         filename: g.request.filename,
         fileHash: g.request.fileHash,
+        sheetName: g.request.sheetName || null,
+        sheetNames: g.request.sheetNames || null,
+        sourceNote: transfer().sourceNote(g.request),
         headers: g.request.headers,
         mapping: g.request.mapping,
         defaults: g.request.defaults,

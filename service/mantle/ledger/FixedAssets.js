@@ -54,7 +54,7 @@ const stampDay = (value, org) => (value == null || value === "" ? null : lib.boo
 // The start of a moment's day in the organization's zone: class versions change by day, so one added this afternoon applies
 // to an asset in service today.
 const dayStart = (value, org) => lib.dayStartOf(lib.bookDay(null, value, org), org)
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
+const {enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const decimal = value => toDecimal(value ?? 0)
 const negate = value => toDecimal(0).subtract(value)
 

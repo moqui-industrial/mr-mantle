@@ -573,3 +573,46 @@ feature("a processor's results wait for a live group, then become a pay run appr
         found.paidDay == ["refused:PAID_HERE", "refused:PAID_HERE"]
     }
 })
+
+// Big-Reviews1's remainder: a processor's workbook is read as its CSV would be, through ec.resource.readSheet (bounded), its
+// sheet named or the first, each row named by its row in the sheet. A preview alone: nothing is recorded.
+feature("a payroll history workbook's sheet is previewed as its CSV would be, each row named by its row in the sheet", {
+    when() {
+        const workbooks = ec.resource.script("component://mr-mantle/test/WorkbookFiles.js")
+        const book = uploadedFile(
+            "history.xlsx",
+            workbooks.xlsx("history.xlsx", [
+                {name: "Cover", rows: [["Old payroll, exported"]]},
+                {
+                    name: "History",
+                    rows: [
+                        ["worker", "payDate", "gross", "net"],
+                        [],
+                        [state.ANN, "2024-06-28", 1000, 800],
+                        [prefix + "_NOBODY", "2024-06-28", 500, 400]
+                    ]
+                }
+            ]),
+            workbooks.xlsxType,
+            true
+        )
+        const previewed = run(state.payroll, X + "preview#Batch", {
+            exchangeKind: "history",
+            organizationPartyId: state.org,
+            cutoverDate: state.month.from,
+            currencyUomId: "USD",
+            sourceSystem: "Old payroll workbook",
+            importFile: book,
+            sheetName: "History"
+        })
+        const lines = rows(ROW, {payrollExchangeBatchId: previewed.payrollExchangeBatchId})
+            .sort((a, b) => a.rowSeqId.localeCompare(b.rowSeqId))
+            .map(row => Number(row.lineNumber))
+        return {previewed, read: outcomes(previewed.payrollExchangeBatchId), lines}
+    },
+    then({previewed, read, lines}) {
+        previewed.error == ""
+        read == ["ready", "refused:WORKER_UNKNOWN"]
+        lines == [3, 4]
+    }
+})

@@ -39,8 +39,7 @@ const RECORD_TYPE = "SalesOrder"
 const POST_LIMIT = 30
 const LIST_CAP = 50
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = words => ec.l10n.localize(words)
 const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(Number(ms(value))), "d MMM yyyy"))
@@ -454,7 +453,7 @@ const cancelledStatus = "OrderCancelled"
 const shownStatuses = orderStatuses.concat([cancelledStatus])
 const excludedPurposes = ["OrpRecurringTemplate", "OrpSalesQuoteTemplate"]
 const cancellableStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"]
-const issuedInvoices = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoicePmtRecvd"]
+const issuedInvoices = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").issuedStatuses
 const shownShipments = ["ShipPacked", "ShipShipped", "ShipDelivered"]
 const openCaseStatuses = ["ReqSubmitted", "ReqReviewed", "ReqWaitingCustomer", "ReqInProgress"]
 const orderStateTexts = {

@@ -246,6 +246,10 @@
         </actions>
     </service>
     <service verb="ensure" noun="CatalogAssignment" allow-remote="false">
+        <description>Give a product a category or feature (kind category or feature, CatalogRecords.js ensureRow): the
+            assignment in effect at fromDate (now when empty) is kept as it is, else a new one starts then and ends at thruDate
+            (open when empty). Several rows in effect, or a feature in effect with another application type, are refused.
+            Catalog edit authority over the product.</description>
         <in-parameters>
             <parameter name="kind"/>
             <parameter name="productId"/>
@@ -253,6 +257,7 @@
             <parameter name="productFeatureId"/>
             <parameter name="applTypeEnumId"/>
             <parameter name="fromDate" type="Timestamp"/>
+            <parameter name="thruDate" type="Timestamp"/>
         </in-parameters>
         <out-parameters>
             <parameter name="productCategoryMemberId"/>
@@ -262,6 +267,31 @@
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogRecords.js').execute('ensureRow',context))</script>
+        </actions>
+    </service>
+    <service verb="end" noun="CatalogAssignment" allow-remote="false">
+        <description>End a product's category or feature (kind category or feature, CatalogRecords.js endRow): the assignment
+            in effect now ends at thruDate (now when empty), with the change in the audit log. A product with none in effect
+            is refused (ASSIGNMENT_UNAVAILABLE), as are an end before now (END_IN_PAST) or not after the row's start, and
+            several rows in effect. One already ending by thruDate is left as it is. Catalog edit authority over the
+            product.</description>
+        <in-parameters>
+            <parameter name="kind" required="true"/>
+            <parameter name="productId" required="true"/>
+            <parameter name="productCategoryId"/>
+            <parameter name="productFeatureId"/>
+            <parameter name="thruDate" type="Timestamp"/>
+            <parameter name="changeReason"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="productCategoryMemberId"/>
+            <parameter name="productFeatureApplId"/>
+            <parameter name="productId"/>
+            <parameter name="fromDate" type="Timestamp"/>
+            <parameter name="thruDate" type="Timestamp"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogRecords.js').execute('endRow',context))</script>
         </actions>
     </service>
 </services>

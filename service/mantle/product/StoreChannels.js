@@ -81,13 +81,8 @@ const ediExceptionStatuses = ["EdocRejected", "EdocConflict", "EdocException", "
 const appliedStatuses = ["SmsgConsumed", "SmsgConfirmed", "SmsgSent"]
 
 // ===== values =====
-const text = value => (value == null ? "" : String(value).trim())
+const {text, enumText, statusText, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = list => Array.from(new Set(list.filter(Boolean)))
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
-const likeText = term => "%" + String(term).replace(/[\\%_]/g, character => "\\" + character) + "%"
-const rowsIn = (entity, field, values, conditions = {}) =>
-    values.length ? Array.from(find(entity, conditions).condition(field, "in", values).list()) : []
 const storeName = productStoreId => one(STORE, {productStoreId})?.storeName || productStoreId || ""
 const indicator = value => value === true || value === "true" || value === "Y"
 // An error as shown: its first line, cut, never a stack or a payload.
@@ -616,7 +611,7 @@ function findStoreMessages(p) {
             q = q.condition(
                 cf.makeCondition(
                     [
-                        cf.makeCondition("messageId", "like", likeText(text(p.term))).ignoreCase(),
+                        cf.makeCondition("messageId", "contains", text(p.term)).ignoreCase(),
                         cf.makeCondition("systemMessageId", "equals", text(p.term))
                     ],
                     "or"

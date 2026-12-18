@@ -1,9 +1,7 @@
 // One resolver for public/base prices, dated list policies and the authorized explanation.
 const P = "mantle.product.",
     E = P + "ProductPrice"
-const find = (name, where = {}) => ec.entity.find(name).condition(where).disableAuthz()
-const one = (name, where) => find(name, where).one()
-const rows = (name, where) => Array.from(find(name, where).list())
+const {find, one, rows} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v)))
 const {active, rowInEffect} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const policy = () => ec.resource.script("component://mr-mantle/service/mantle/product/PriceLists.js")
@@ -161,34 +159,25 @@ function readable(row, c) {
     }
     return true
 }
+// The conversion in effect from one unit to another (BasicServices.get#UomConversionFactor): the direct row, else the inverse.
+const unitFactor = (uomId, toUomId, date) =>
+    call("org.moqui.impl.BasicServices.get#UomConversionFactor", {uomId, toUomId, effectiveDate: date ?? ec.user.nowTimestamp})
 function conversion(amount, from, to, date, c, kind = "currency-conversion") {
     if (!from || !to || from === to) return toDecimal(amount)
     const source = one("moqui.basic.Uom", {uomId: from}),
         target = one("moqui.basic.Uom", {uomId: to})
     if (!source || !target || source.uomTypeEnumId !== target.uomTypeEnumId)
         throw new Error("Missing compatible conversion from " + from + " to " + to)
-    let reverse = false,
-        rate = rows("moqui.basic.UomConversion", {uomId: from, toUomId: to})
-            .filter(r => active(r, date))
-            .sort(
-                (a, b) => ms(b.fromDate) - ms(a.fromDate) || String(b.uomConversionId).localeCompare(String(a.uomConversionId))
-            )[0]
-    if (!rate) {
-        reverse = true
-        rate = rows("moqui.basic.UomConversion", {uomId: to, toUomId: from})
-            .filter(r => active(r, date))
-            .sort(
-                (a, b) => ms(b.fromDate) - ms(a.fromDate) || String(b.uomConversionId).localeCompare(String(a.uomConversionId))
-            )[0]
-    }
+    const rate = unitFactor(from, to, date)
     if (
-        !rate ||
-        rate.conversionFactor == null ||
-        toDecimal(rate.conversionFactor).compare(0) <= 0 ||
-        (rate.conversionOffset != null && !toDecimal(rate.conversionOffset).isZero())
+        !rate.uomConversionId ||
+        rate.factor == null ||
+        toDecimal(rate.factor).compare(0) <= 0 ||
+        (rate.offset != null && !toDecimal(rate.offset).isZero())
     )
         throw new Error("Missing linear conversion from " + from + " to " + to)
-    const result = reverse ? toDecimal(amount).divide(rate.conversionFactor) : toDecimal(amount).multiply(rate.conversionFactor)
+    const reverse = rate.reverse
+    const result = reverse ? toDecimal(amount).divide(rate.factor) : toDecimal(amount).multiply(rate.factor)
     if (c)
         step(c, {
             kind,
@@ -197,7 +186,7 @@ function conversion(amount, from, to, date, c, kind = "currency-conversion") {
             eligible: true,
             validDate: date,
             beforeAmount: amount,
-            operand: rate.conversionFactor,
+            operand: rate.factor,
             operation: reverse ? "divide" : "multiply",
             afterAmount: result,
             reason: from + " to " + to + " at " + new Date(ms(date)).toISOString()

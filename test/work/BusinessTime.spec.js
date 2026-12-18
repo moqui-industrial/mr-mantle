@@ -193,3 +193,199 @@ feature("hours changed from a date leave the days before as they were", {
         now.workStart == "09:00"
     }
 })
+
+feature(
+    "a support calendar that names a People holiday calendar stops on its holiday, as every reader of that day does; one that names none runs as before (Big-Reviews1 3.8)",
+    {
+        when() {
+            // People's holiday calendar of the organization, with Thursday 26 Nov 2026 and Monday 9 Nov (the organization's own
+            // holiday too, whose name comes first), and another organization's calendar
+            const holidays = prefix + "_HOLIDAYS",
+                foreignHolidays = prefix + "_OTHER_HOLIDAYS"
+            for (const [workEffortCategoryId, ownerPartyId] of [
+                [holidays, org],
+                [foreignHolidays, otherOrg]
+            ])
+                call("create#mantle.work.effort.WorkEffortCategory", {
+                    workEffortCategoryId,
+                    categoryTypeEnumId: "WcatHoliday",
+                    description: "Spec People holidays",
+                    ownerPartyId
+                })
+            state.holidays = holidays
+            for (const [workEffortName, allDayStart] of [
+                ["Spec People day", "2026-11-26"],
+                ["Spec People Monday", "2026-11-09"]
+            ]) {
+                const holiday = call("create#mantle.work.effort.WorkEffort", {
+                    workEffortTypeEnumId: "WetEvent",
+                    purposeEnumId: "WepHoliday",
+                    workEffortName,
+                    allDayStart
+                })
+                call("create#mantle.work.effort.WorkEffortCategoryAppl", {
+                    workEffortId: holiday.workEffortId,
+                    workEffortCategoryId: holidays
+                })
+            }
+            // Wednesday 15:30, on the 10:00-16:00 hours from the 16th: half an hour then, the rest the next working day
+            const wednesday = chicago("2026-11-25", "15:30")
+            const name = (username, holidayCategoryId) =>
+                run(username, C + "store#CalendarHolidays", {calendarId: state.calendarId, holidayCategoryId})
+            const out = {before: due(60, wednesday)}
+            out.refused = name(state.outsider, holidays)
+            out.foreign = name(state.manager, foreignHolidays)
+            out.named = name(state.manager, holidays)
+            out.after = due(60, wednesday)
+            out.hours = call(C + "get#WorkingHours", {partyId: team})
+            // the production clock's read (a work center's calendar, ProductionCalendar.js) and People's (leave, shifts, capacity)
+            const time = ec.resource.script("component://mr-mantle/service/mantle/work/BusinessTime.js")
+            const thursday = [chicago("2026-11-26", "00:00").getTime(), chicago("2026-11-27", "00:00").getTime()]
+            const production = time.calendarOf(
+                time.forCall(),
+                {key: "production", calendarId: state.calendarId, timeZone: zone, organizationPartyId: org},
+                thursday[0],
+                thursday[1]
+            )
+            out.productionHolidays = production.holidays.map(row => row.name).join(",")
+            out.productionHours = time.hoursOf(time.intersect(production.work, [thursday]))
+            out.people = ec.resource.script("component://mr-mantle/service/mantle/humanres/Schedules.js").holidaysFor({
+                organizationPartyId: org,
+                holidayCategoryIds: [holidays],
+                days: ["2026-11-09", "2026-11-25", "2026-11-26"]
+            })
+            out.cleared = name(state.manager, "")
+            out.again = due(60, wednesday)
+            return out
+        },
+        then({before, refused, foreign, named, after, hours, productionHolidays, productionHours, people, cleared, again}) {
+            at(before.dueDate) == chicago("2026-11-26", "10:30").getTime()
+            code(refused) == "PERMISSION_DENIED"
+            code(foreign) == "CALENDAR_UNAVAILABLE"
+            named.error == ""
+            at(after.dueDate) == chicago("2026-11-27", "10:30").getTime()
+            hours.holidayCategoryId == prefix + "_HOLIDAYS"
+            productionHolidays == "Spec People day"
+            productionHours == 0
+            // the employer's own holiday first, then the calendar's
+            people["2026-11-09"] == "Spec holiday"
+            people["2026-11-26"] == "Spec People day"
+            people["2026-11-25"] == null
+            cleared.error == ""
+            at(again.dueDate) == chicago("2026-11-26", "10:30").getTime()
+        }
+    }
+)
+
+feature(
+    "a team with no working hours that names a People holiday calendar still runs around the clock, less its holidays; a save that leaves the holiday calendar out keeps it (Big-Reviews1 3.8)",
+    {
+        when() {
+            const night = prefix + "_NIGHT_TEAM"
+            call("create#mantle.party.Party", {partyId: night, partyTypeEnumId: "PtyOrganization", ownerPartyId: org})
+            call("create#mantle.party.Organization", {partyId: night, organizationName: "Hours Spec Night Team"})
+            call("create#mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: "PrtMember",
+                fromPartyId: state.manager,
+                fromRoleTypeId: "Manager",
+                toPartyId: night,
+                fromDate: since
+            })
+            const named = run(state.manager, C + "store#CalendarHolidays", {partyId: night, holidayCategoryId: state.holidays})
+            const kept = run(state.manager, C + "store#CalendarHolidays", {partyId: night})
+            return {
+                named,
+                kept,
+                hours: call(C + "get#WorkingHours", {partyId: night}),
+                // Wednesday 23:00 and two hours: one that day, Thursday the holiday, one from Friday's start
+                due: call(C + "get#BusinessTimeDue", {
+                    partyId: night,
+                    organizationPartyId: org,
+                    timeZone: zone,
+                    startDate: chicago("2026-11-25", "23:00"),
+                    minutes: 120
+                })
+            }
+        },
+        then({named, kept, hours, due}) {
+            named.error == ""
+            named.calendarId != null
+            kept.error == ""
+            kept.holidayCategoryId == state.holidays
+            hours.configured == false
+            hours.holidayCategoryId == state.holidays
+            due.configured == false
+            at(due.dueDate) == chicago("2026-11-27", "01:00").getTime()
+        }
+    }
+)
+
+// a work center's production calendar takes its holiday calendar from Manufacturing's own resource right (METHOD_RESOURCES,
+// for a center of the user's organizations; the owner's call of Dec 17 on 3.8), not only from WORKING_HOURS_EDIT; a user with
+// neither right is refused (Big-Reviews1 small faults 10)
+feature(
+    "a resource administrator of the work center's organization names its calendar's holidays, never the organization's own working-hours calendar; a user with neither right is refused",
+    {
+        when() {
+            // the organization's working-hours calendar (its oldest resource calendar, scheduleCalendarId: its business clock),
+            // which a second line uses as store#WorkCenter allows, and the first line's own calendar
+            const calendar = (calendarName, createdDate) =>
+                call("create#mantle.work.calendar.Calendar", {
+                    calendarName,
+                    calendarKindEnumId: "CalkResource",
+                    ownerPartyId: org,
+                    timeZone: zone,
+                    createdDate
+                }).calendarId
+            const clockId = calendar("Spec organization working hours", since)
+            const calendarId = calendar("Spec line calendar", friday)
+            for (const [facilityId, centerCalendarId] of [
+                [prefix + "_LINE", calendarId],
+                [prefix + "_CLOCK_LINE", clockId]
+            ]) {
+                call("create#mantle.facility.Facility", {facilityId, facilityName: "Spec " + facilityId, ownerPartyId: org})
+                call("create#mantle.work.production.WorkCenter", {facilityId, calendarId: centerCalendarId})
+            }
+            const resources = person(prefix + "_RESOURCES", false)
+            call("create#mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: "PrtEmployee",
+                fromPartyId: resources,
+                fromRoleTypeId: "Employee",
+                toPartyId: org,
+                toRoleTypeId: "OrgInternal",
+                fromDate: since
+            })
+            call("create#moqui.security.UserGroup", {
+                userGroupId: prefix + "_RESOURCES",
+                description: "Spec resource administrators"
+            })
+            call("create#moqui.security.UserGroupPermission", {
+                userGroupId: prefix + "_RESOURCES",
+                userPermissionId: "METHOD_RESOURCES",
+                fromDate: since
+            })
+            call("create#moqui.security.UserGroupMember", {
+                userGroupId: prefix + "_RESOURCES",
+                userId: resources,
+                fromDate: since
+            })
+            const name = (username, id = calendarId) =>
+                run(username, C + "store#CalendarHolidays", {calendarId: id, holidayCategoryId: state.holidays})
+            return {
+                refused: name(state.outsider),
+                named: name(resources),
+                calendar: call(C + "get#WorkingHours", {calendarId}),
+                clock: name(resources, clockId),
+                clockHours: call(C + "get#WorkingHours", {calendarId: clockId})
+            }
+        },
+        then({refused, named, calendar, clock, clockHours}) {
+            code(refused) == "PERMISSION_DENIED"
+            named.error == ""
+            calendar.holidayCategoryId == state.holidays
+            // the organization's business clock stays WORKING_HOURS_EDIT's, though a work center uses it
+            code(clock) == "PERMISSION_DENIED"
+            clockHours.holidayCategoryId == null
+        }
+    }
+)

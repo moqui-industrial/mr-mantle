@@ -21,6 +21,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="tagCode" type="text-short" not-null="true" create-only="true"/>
         <field name="description" type="text-medium" not-null="true" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
+        <field name="retiredDate" type="date-time" enable-audit-log="true"><description>When the tag was retired (Big-Reviews1
+            6.11, C2-5): offered for no new tagging, rule or saved reply, and kept on the records and in the rules that have
+            it, for their history</description></field>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <index name="RECORD_TAG_CODE" unique="true"><index-field name="organizationPartyId"/><index-field name="tagCode"/></index>

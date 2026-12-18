@@ -39,12 +39,10 @@ const customerTexts = {
     ReturnCancelled: "Withdrawn"
 }
 const defaultResponses = ["RrspCredit", "RrspRefund", "RrspReplace"]
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = words => ec.l10n.localize(words)
 const dec = value => toDecimal(value ?? 0)
 const qty = value => (dec(value).compare(0) === 0 ? "0" : ec.l10n.format(dec(value), "#,##0.###"))
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const productText = productId => {
     const product = productId ? one("mantle.product.Product", {productId}) : null
     return product ? [product.pseudoId || product.productId, product.productName].filter(Boolean).join(" · ") : ""

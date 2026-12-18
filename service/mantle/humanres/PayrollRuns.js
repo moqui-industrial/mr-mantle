@@ -133,8 +133,7 @@ const segmentNames = [
 const timeInputNames = ["workedHours", "paidLeaveHours", "unpaidLeaveHours", "pieces"]
 
 const ms = lib.ms
-const text = value => String(value ?? "").trim()
-const blank = value => value == null || String(value).trim() === ""
+const {text, blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
 const unique = people.unique
 const zero = () => toDecimal(0)

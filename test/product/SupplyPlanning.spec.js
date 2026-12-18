@@ -4,7 +4,7 @@
 // the components, a phantom's blown through; a kit's sales demand counts as its components' and a kit assembly run is shown
 // and not netted; held stock is a pending-release line, netted only by the schedule's option within the lead time; an
 // obsolete product and one with no source are exceptions; converting the make suggestion creates a draft run with its lines,
-// its RequirementSupply link (supply planning writes no WorkRequirementFulfillment), a second conversion answers that run, a buy
+// its RequirementSupply link (and no WorkRequirementFulfillment, which is for work requirements, R25 revised), a second conversion answers that run, a buy
 // suggestion is the buyer's (Replenishment.spec), and a
 // superseded plan is refused; a run nets the draft run on its line; a second facility's surplus is a transfer; and the
 // permissions and the organization are checked. The users are in spec-local groups.
@@ -403,10 +403,11 @@ feature("converting the make suggestion creates a draft run with its supply link
         const lines = rows("mantle.work.production.ProductionRunLine", {workEffortId: made.workEffortId})
         const supply = rows("mantle.request.requirement.RequirementSupply", {requirementId: made.requirementId})
         const requirement = one("mantle.request.requirement.Requirement", {requirementId: made.requirementId})
+        const fulfillment = rows("mantle.request.requirement.WorkRequirementFulfillment", {requirementId: made.requirementId})
         state.workEffortId = made.workEffortId
-        return {converted, again, made, buy, runRow, lines, supply, requirement}
+        return {converted, again, made, buy, runRow, lines, supply, requirement, fulfillment}
     },
-    then({converted, again, made, buy, runRow, lines, supply, requirement}) {
+    then({converted, again, made, buy, runRow, lines, supply, requirement, fulfillment}) {
         converted.error == ""
         converted.createdCount == 1
         converted.failedCount == 1
@@ -423,6 +424,8 @@ feature("converting the make suggestion creates a draft run with its supply link
         lines.some(row => row.lineRoleEnumId == "PrlrOutput" && n(row.quantity) == 5)
         lines.some(row => row.productId == "SPL_SUB" && n(row.quantity) == 5)
         supply.length == 1
+        // the run covers the requirement's quantity: its RequirementSupply link alone (R25 revised)
+        fulfillment.length == 0
         supply[0].workEffortId == made.workEffortId
         supply[0].supplyTypeEnumId == "RstProductionRun"
         n(supply[0].quantity) == 5

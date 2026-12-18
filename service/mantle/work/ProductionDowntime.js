@@ -35,10 +35,7 @@ const readPermissions = ["PRODUCTION_VIEW", "PRODUCTION_OPERATE", "PRODUCTION_SU
 const reportPermissions = ["PRODUCTION_OPERATE", "PRODUCTION_SUPERVISE"]
 const statusColors = {PdtOpen: "negative", PdtClosed: "positive", PdtCorrected: "grey-8"}
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
+const {blank, textOrNull: text, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const facilityName = facility => (facility ? facility.facilityName || facility.facilityId : "")
 const nowMs = () => ms(ec.user.nowTimestamp)
 const outages = () => ec.resource.script("component://mr-mantle/service/mantle/work/ResourceOutages.js")

@@ -213,15 +213,13 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <!-- a person's call (Marble's validateAddress) writes the cleansed address for the party or facility: the right to
-                it, or with an order or shipment named whose party it is, that order's or shipment's checks (mr-moqui
-                plans/Big-Reviews1.md 2.1); asked before the gateway call -->
+                an owner of the address (the party or facility named, which must own it, or with an order or shipment named whose
+                party it is, that order's or shipment's checks; with none named, any of its owners), and a gateway named only one
+                of the shipment's or of the caller's organizations (mr-moqui plans/Big-Reviews1.md 2.1, E:C1-9 NEW-1); asked
+                before the gateway call -->
             <script><![CDATA[
-                if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()) {
-                    let covered = false
-                    if (shipmentId) covered = ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').coversParty(shipmentId, partyId)
-                    if (!covered && orderId) covered = ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').coversParty(orderId, partyId)
-                    if (!covered) ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requireContactEdit(partyId, facilityId)
-                }
+                if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                    ec.resource.script('component://mr-mantle/service/mantle/shipment/Shipping.js').requirePersonAddressCheck(context)
             ]]></script>
             <set field="origContactMechId" from="contactMechId"/>
             <entity-find-one entity-name="mantle.party.contact.ContactMech" value-field="contactMech"/>

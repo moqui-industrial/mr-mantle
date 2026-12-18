@@ -485,6 +485,42 @@ function ensureRow(p) {
     }
     return storeRow(p)
 }
+// end#CatalogAssignment: the product's one assignment of the category or feature in effect now ends at thruDate (now when
+// empty), through the same checked and audited write as a correction; none in effect is refused rather than added
+function endRow(p) {
+    if (!["category", "feature"].includes(p.kind)) throw new Error("Choose a category or feature assignment")
+    const product = record(p.productId, "catalogEdit")
+    ec.resource.script("component://mr-mantle/service/mantle/product/ProductPeriods.js").lock(p.productId)
+    const spec = kinds[p.kind],
+        key = p.kind === "category" ? "productCategoryId" : "productFeatureId",
+        now = ec.user.nowTimestamp
+    // the category or feature is the editor's to read before whether the product has it is answered
+    record(p[key], "read", p.kind === "category" ? P + "category.ProductCategory" : P + "feature.ProductFeature")
+    const current = list(spec.entity, {productId: p.productId, [key]: p[key]}).filter(r => policy().active(r, now))
+    if (!current.length)
+        throw new Error("ASSIGNMENT_UNAVAILABLE: Product " + p.productId + " has no " + p.kind + " " + p[key] + " in effect")
+    if (current.length > 1) throw new Error("Several dated assignment rows apply; review them first")
+    const old = current[0],
+        thruDate = p.thruDate ?? now
+    if (ms(thruDate) < ms(now)) throw new Error("END_IN_PAST: Choose an end from now on, or leave it empty to end now")
+    if (old.thruDate != null && ms(old.thruDate) <= ms(thruDate))
+        return {productId: p.productId, [spec.id]: old[spec.id], fromDate: old.fromDate, thruDate: old.thruDate}
+    const changeReason = p.changeReason || "Catalog assignment ended"
+    const ended = assignmentRow(
+        {
+            kind: p.kind,
+            productId: p.productId,
+            [key]: p[key],
+            [spec.id]: old[spec.id],
+            operation: "update",
+            thruDate,
+            changeReason
+        },
+        product,
+        true
+    )
+    return {...ended, thruDate}
+}
 // The product lifecycle (moved from IronStone BOSS, MR-Upgrade §6.14). A product with no status is Active, or Discontinued
 // once its sales discontinuation date has passed; a draft is activated only when the catalog checks find no error.
 const lifecycleMoves = {
@@ -609,7 +645,7 @@ const links = {
     }
 }
 const shared = owner => !owner || owner === "_NA_"
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 function masterRecord(kind, id, s, write) {
     const spec = masters[kind]
     const r = id ? one(spec.entity, {[spec.id]: id}) : null
@@ -706,6 +742,6 @@ function storeMaster(p) {
     return {[spec.period]: call("create#" + spec.entity, data)[spec.period], fromDate}
 }
 function execute(op, p) {
-    return {storeProduct, storeRow, ensureRow, transitionStatus, deleteUnusedDraft, storeMaster}[op](p)
+    return {storeProduct, storeRow, ensureRow, endRow, transitionStatus, deleteUnusedDraft, storeMaster}[op](p)
 }
 ;({execute, settings, masterFields, kinds, prepareProduct, prepareRow, effectiveStatus, rowAssocTypes})

@@ -45,7 +45,7 @@ function refresh(p) {
               : mode)
     if (old && prior === mode && !p.force) return { mode }
     const effectiveDate = now(),
-        runId = ec.user.randomString(32),
+        runId = ec.entity.sequencedIdPrimary(F + 'ForumJobRun', 0, 50),
         changed = prior !== mode || p.force === true
     const fields = {
         partyId,

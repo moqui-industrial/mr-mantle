@@ -4,9 +4,9 @@
 
 // what shows a record of each document type under an organization limit: org fields holding one of the user's
 // organizations, user fields holding the user's party, and party fields holding either; a type that is not here
-// shows nothing, and null is not limited
-// TODO: only current party rows (parties.partyThruDate empty or later than now) once the Postgres backend can
-//     compare a date in a child list (it casts the stored text, which the feed writes as epoch millis)
+// shows nothing, and null is not limited. thru names, for a field of a child list, the list's thru date: only a current
+// row counts (the date empty or later than now), so a party whose time on a record ended no longer finds it by that row
+const partyRowThru = {"parties.partyId": "parties.partyThruDate"}
 const scopes = {
     MantleParty: {org: ["ownerPartyId"]},
     MantleProduct: {org: ["ownerPartyId"]},
@@ -18,10 +18,10 @@ const scopes = {
     MantleAcctgTrans: {org: ["organizationPartyId"]},
     MantleGlAccount: {org: ["organizationPartyIds"]},
     MantleShipment: {org: ["fromPartyId", "toPartyId", "overrideOrgPartyId"]},
-    MantleProject: {party: ["ownerPartyId", "parties.partyId"]},
-    MantleTask: {party: ["ownerPartyId", "parties.partyId"]},
-    MantleEvent: {party: ["ownerPartyId", "parties.partyId"]},
-    MantleRequest: {org: ["organizationPartyId"], user: ["filedByPartyId"], party: ["parties.partyId"]},
+    MantleProject: {party: ["ownerPartyId", "parties.partyId"], thru: partyRowThru},
+    MantleTask: {party: ["ownerPartyId", "parties.partyId"], thru: partyRowThru},
+    MantleEvent: {party: ["ownerPartyId", "parties.partyId"], thru: partyRowThru},
+    MantleRequest: {org: ["organizationPartyId"], user: ["filedByPartyId"], party: ["parties.partyId"], thru: partyRowThru},
     MantleCommunicationEvent: {user: ["fromPartyId", "toPartyId", "parties.partyId"]},
     MantleWikiPage: null
 }
@@ -71,15 +71,33 @@ function findOrganizations(entityName) {
     return activeOrgId && maps.some(map => /\bactiveOrgId\b/.test(map)) ? [activeOrgId] : null
 }
 
+// a scope field's clause, held to the current rows of its child list when the scope names the list's thru date (thru):
+// one row has both the value and a thru date that is empty or later than now (the user's now, as the finds of these
+// rows have it; the index holds the date as a time, compared by epoch millis)
+function currentRowClause(scope, name, clause) {
+    const thruName = scope.thru?.[name]
+    if (!thruName) return clause
+    const current = {
+        bool: {
+            any: [
+                {field: {name: thruName, op: "exists", negate: true}},
+                {field: {name: thruName, op: "range", gt: Number(ec.user.nowTimestamp)}}
+            ]
+        }
+    }
+    return {child: {path: name.slice(0, name.lastIndexOf(".")), query: {bool: {all: [clause, current]}}}}
+}
+
 // the clauses that show a type's records under the limit, any one of them; none leaves the type out. extraClauses: more
 // alternatives the caller has (the mailboxes the user reads, for a communication event)
 function scopeClauses(type, scope, orgIds, userPartyId, extraClauses = []) {
     const orgValues = type === "MantleParty" ? orgIds.concat(["_NA_"]) : orgIds
     const partyValues = userPartyId ? orgIds.concat([userPartyId]) : orgIds
     const any = []
-    if (orgValues.length) for (const name of scope.org || []) any.push({field: {name, op: "in", values: orgValues}})
-    if (userPartyId) for (const name of scope.user || []) any.push({field: {name, op: "eq", value: userPartyId}})
-    if (partyValues.length) for (const name of scope.party || []) any.push({field: {name, op: "in", values: partyValues}})
+    const add = (name, field) => any.push(currentRowClause(scope, name, {field: Object.assign({name}, field)}))
+    if (orgValues.length) for (const name of scope.org || []) add(name, {op: "in", values: orgValues})
+    if (userPartyId) for (const name of scope.user || []) add(name, {op: "eq", value: userPartyId})
+    if (partyValues.length) for (const name of scope.party || []) add(name, {op: "in", values: partyValues})
     return any.concat(extraClauses)
 }
 
@@ -134,6 +152,15 @@ function hitHidden(documentId, current, userPartyId) {
             .call()
         if (smithy?.hidden !== false) return true
         if (script("work/MaintenanceAccess.js").workHidden(current.workEffortId, userPartyId)) return true
+        // a task the user may not name by the record's own rule: sharing the organization does not open a members-only
+        // project's task, nor a restricted or confidential one to more than its parties and its project's managers; so no
+        // count of a search tells that one matches (Big-Reviews1 small faults 2)
+        const access = ec.service
+            .sync()
+            .name("mantle.party.CommunicationServices.get#RecordLinkInfo")
+            .parameters({recordEntityName: "mantle.work.effort.WorkEffort", recordId: current.workEffortId, checkOnly: true})
+            .call()
+        if (access?.recordVisible !== true) return true
     }
     if (
         documentId === "MantleRequest" &&

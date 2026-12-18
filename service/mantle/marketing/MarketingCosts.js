@@ -23,7 +23,7 @@ const {find, one, rows, denied, call} = lib
 const COST = "mantle.marketing.campaign.CampaignCost"
 const CAMPAIGN = "mantle.marketing.campaign.MarketingCampaign"
 const sourceText = {CcsManual: "Manual", CcsInvoiceItem: "Purchase invoice item", CcsLedgerEntry: "Ledger entry"}
-const text = value => (value == null ? "" : String(value).trim())
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const money = (value, currencyUomId) =>
     value == null ? "" : currencyUomId ? ec.l10n.formatCurrency(value, currencyUomId) || String(value) : String(value)
 

@@ -13,7 +13,7 @@ const RELATIONSHIP = "mantle.party.PartyRelationship"
 const ACCOUNT = "moqui.security.UserAccount"
 const WORKS_FOR = ["PrtAgent", "PrtEmployee", "PrtMember"]
 const unique = values => Array.from(new Set(values))
-const text = value => String(value ?? "").trim()
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 // Whether a step is one this module answers: the kind's default step or a rule of the permission's holders.
 const answers = p => p.isDefault === true || p.isDefault === "true" || text(p.approverRoleEnumId) === "AprPermission"

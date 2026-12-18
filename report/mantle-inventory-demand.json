@@ -1,0 +1,71 @@
+{
+  "id": "mantle-inventory-demand",
+  "type": "dataset",
+  "title": "Order item demand",
+  "body": {
+    "folder": "Inventory",
+    "description": "Order items with a product by the date their order was placed: quantity, unit price and line total, the date required, the part's status, facility, vendor and customer, and their reservations (asset, quantity reserved, not available, not issued, reserved and promised dates). Each viewer reads the items their own organizations sell (the part's vendor).",
+    "documentType": "MantleInventoryOrderItem",
+    "timeField": "placedDate",
+    "signal": "business",
+    "rowFilterService": "mantle.party.PartyServices.get#OrganizationRowFilter",
+    "rowFilterParameters": {
+      "organizationField": "ownerPartyId"
+    },
+    "fieldDefaults": {
+      "productId": {
+        "lookup": {
+          "entityName": "mantle.product.Product",
+          "keyField": "productId",
+          "displayField": "productName"
+        }
+      },
+      "facilityId": {
+        "lookup": {
+          "entityName": "mantle.facility.Facility",
+          "keyField": "facilityId",
+          "displayField": "facilityName"
+        }
+      },
+      "ownerPartyId": {
+        "lookup": {
+          "entityName": "mantle.party.Organization",
+          "keyField": "partyId",
+          "displayField": "organizationName"
+        }
+      },
+      "partStatusId": {
+        "statusTypeId": "OrderHeader"
+      },
+      "orderQuantity": {
+        "decimals": 2
+      },
+      "quantityReserved": {
+        "decimals": 2
+      },
+      "quantityNotAvailable": {
+        "decimals": 2
+      },
+      "quantityNotIssued": {
+        "decimals": 2
+      },
+      "unitAmount": {
+        "unit": "USD",
+        "unitField": "currencyUomId",
+        "decimals": 2
+      },
+      "orderItemTotal": {
+        "unit": "USD",
+        "unitField": "currencyUomId",
+        "decimals": 2
+      },
+      "currencyUomId": {
+        "lookup": {
+          "entityName": "moqui.basic.Uom",
+          "keyField": "uomId",
+          "displayField": "description"
+        }
+      }
+    }
+  }
+}

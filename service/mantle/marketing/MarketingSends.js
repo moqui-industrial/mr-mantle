@@ -86,8 +86,7 @@ const openStatuses = ["CsDraft", "CsAwaitingApproval", "CsApproved", "CsSchedule
 const privateLink =
     /(href|src|background)\s*=\s*["']?\s*(\/(qapps|apps|vapps|rest|tools|system|m)\/|[a-z]+:\/\/[^"'\s>]*\/(qapps|apps|vapps|rest)\/|(dbresource|component|file|content):)/i
 
-const text = value => (value == null ? "" : String(value).trim())
-const blank = value => text(value) === ""
+const {text, blank, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
 const listOf = value =>
     value == null || value === ""
@@ -95,8 +94,6 @@ const listOf = value =>
         : Array.from(
               new Set((typeof value === "string" ? value.split(",") : Array.from(value)).map(item => text(item)).filter(Boolean))
           )
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 const organizationName = partyId => (partyId ? one("mantle.party.Organization", {partyId})?.organizationName || partyId : "")
 const userParty = userId => (userId ? one("moqui.security.UserAccount", {userId})?.partyId || null : null)
 

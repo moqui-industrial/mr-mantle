@@ -45,8 +45,9 @@ const facilityLimit = 1000
 const warrantyNoticeDays = 30
 const dayMs = 24 * 60 * 60 * 1000
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, yes: flag, statusText, enumText} = ec.resource.script(
+    "component://framework/service/org/moqui/ScriptLib.js"
+)
 const factory = () => ec.entity.conditionFactory
 const like = (field, term) =>
     factory()
@@ -55,9 +56,6 @@ const like = (field, term) =>
 const anyOf = conditions => factory().makeCondition(conditions, "or")
 const today = () => ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd")
 const dayText = value => (value == null || value === "" ? "" : lib.calendarDateText(value))
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
-const flag = value => value === true || value === "true" || value === "Y"
 
 // ===== scope =====
 // The caller's maintenance scope with a capability required (PERMISSION_DENIED without it).

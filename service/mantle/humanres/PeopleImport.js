@@ -38,7 +38,7 @@ const fields = [
 ]
 // the first salary's fields, the pay change's names (checkPayTerms) and its start
 const salaryFields = ["salaryAmount", "salaryCurrencyUomId", "salaryPeriodTypeId", "salaryFromDate"]
-const text = value => String(value ?? "").trim()
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const mapOf = value => (value?.getMap ? value.getMap() : Object.assign({}, value || {}))
 const messageOf = error => String(error?.message ?? error).replace(/^(Error: )?[A-Z][A-Z0-9_]+: /, "")
 // the importer: an HR editor who also holds PEOPLE_IMPORT, of the batch's employer

@@ -18,9 +18,8 @@ const readPermissions = ["PRODUCTION_VIEW", "METHOD_VIEW", "METHOD_EDIT", "METHO
 const capacityBases = ["WccbRate", "WccbSlots"]
 const timeUnits = ["TF_ms", "TF_s", "TF_min", "TF_hr", "TF_day"]
 
-const blank = value => value == null || String(value).trim() === ""
+const {blank, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const text = value => (value == null ? null : String(value))
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const uomText = uomId => (uomId ? one("moqui.basic.Uom", {uomId})?.abbreviation || uomId : "")
 const facilityName = facility => (facility ? facility.facilityName || facility.facilityId : "")
 const now = () => ec.user.nowTimestamp

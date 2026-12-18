@@ -29,7 +29,7 @@ const openStatuses = ["WeApproved", "WeInProgress", "WeOnHold"]
 const hourMs = 3600000
 const dayMs = 24 * hourMs
 
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const decimal = value => toDecimal(value == null || value === "" ? 0 : value)
 const rounded = value => Math.round(value * 100) / 100
 const wall = millis => ec.l10n.format(new Date(Number(millis)), "yyyy-MM-dd HH:mm")

@@ -86,8 +86,7 @@ const TRANSACTION_PURPOSES = {
     invoice: ["PostalBilling", "PostalPayment"]
 }
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = message => ec.l10n.localize(message)
 const unavailable = () => denied("RECORD_UNAVAILABLE", L("This record's place is not available"))
 const now = () => ec.user.nowTimestamp

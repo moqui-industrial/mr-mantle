@@ -36,10 +36,8 @@ const addressFields = ["address1", "address2", "city", "postalCode", "stateProvi
 // the most rows a directory export (pageNoLimit) answers
 const exportCap = 2000
 
-const likeText = text => "%" + String(text).replace(/[\\%_]/g, character => "\\" + character) + "%"
-const truthy = value => value === true || value === "true" || value === "Y"
+const {yes: truthy, blank, text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const given = value => value != null
-const blank = value => value == null || String(value).trim() === ""
 const nameOf = row => [row?.firstName, row?.lastName].filter(Boolean).join(" ")
 
 // ===== names, contacts, managers and titles, each read for a whole list in one query =====
@@ -310,7 +308,7 @@ function findEmployees(p) {
         query = query.condition(
             factory.makeCondition(
                 ["fromPartyId", "firstName", "lastName", "nickname"].map(field =>
-                    factory.makeCondition(field, "like", likeText(term)).ignoreCase()
+                    factory.makeCondition(field, "contains", term).ignoreCase()
                 ),
                 "or"
             )
@@ -673,7 +671,6 @@ const privateHolder = "_PEOPLE_PRIVATE_"
 const contactPurposes = {phone: "PhonePrimary"}
 // the most current emergency contacts a person keeps
 const emergencyContactCap = 5
-const text = value => String(value ?? "").trim()
 // The person's current emergency contact links. Only a contact party this service made is one (held by privateHolder and owned
 // by the person): a PrtEmergencyContact row another writer made (Commons' relationships take any type) to a directory party or
 // someone's personal contact names no party this service shows or changes.

@@ -484,10 +484,10 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="PitAdvanceRecovery" description="Advance recovery" sequenceNum="7"
                     enumTypeId="PayrollInputType"/>
             <moqui.basic.StatusType description="Payroll Input" statusTypeId="PayrollInput"/>
-            <moqui.basic.StatusItem statusId="PinProposed" description="Waiting for approval" sequenceNum="1" statusTypeId="PayrollInput"/>
-            <moqui.basic.StatusItem statusId="PinApproved" description="Approved" sequenceNum="2" statusTypeId="PayrollInput"/>
-            <moqui.basic.StatusItem statusId="PinRefused" description="Refused" sequenceNum="3" statusTypeId="PayrollInput"/>
-            <moqui.basic.StatusItem statusId="PinVoided" description="Voided" sequenceNum="4" statusTypeId="PayrollInput"/>
+            <moqui.basic.StatusItem statusId="PinProposed" description="Waiting for approval" sequenceNum="1" statusTypeId="PayrollInput" statusColor="primary"/>
+            <moqui.basic.StatusItem statusId="PinApproved" description="Approved" sequenceNum="2" statusTypeId="PayrollInput" statusColor="positive"/>
+            <moqui.basic.StatusItem statusId="PinRefused" description="Refused" sequenceNum="3" statusTypeId="PayrollInput" statusColor="negative"/>
+            <moqui.basic.StatusItem statusId="PinVoided" description="Voided" sequenceNum="4" statusTypeId="PayrollInput" statusColor="grey-7"/>
             <moqui.basic.StatusItem statusId="PinFinalized" description="Finalized" sequenceNum="5" statusTypeId="PayrollInput"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PinProposed" toStatusId="PinApproved" transitionName="Approve"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PinProposed" toStatusId="PinRefused" transitionName="Refuse"/>
@@ -578,13 +578,13 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="PrkOffCycle" description="Off-cycle" sequenceNum="2" enumTypeId="PayrollRunKind"/>
             <moqui.basic.Enumeration enumId="PrkCorrection" description="Correction" sequenceNum="3" enumTypeId="PayrollRunKind"/>
             <moqui.basic.StatusType description="Payroll Run" statusTypeId="PayrollRun"/>
-            <moqui.basic.StatusItem statusId="PrnDraft" description="Draft" sequenceNum="1" statusTypeId="PayrollRun"/>
-            <moqui.basic.StatusItem statusId="PrnCalculating" description="Calculating" sequenceNum="2" statusTypeId="PayrollRun"/>
+            <moqui.basic.StatusItem statusId="PrnDraft" description="Draft" sequenceNum="1" statusTypeId="PayrollRun" statusColor="grey-7"/>
+            <moqui.basic.StatusItem statusId="PrnCalculating" description="Calculating" sequenceNum="2" statusTypeId="PayrollRun" statusColor="primary"/>
             <moqui.basic.StatusItem statusId="PrnReview" description="Review" sequenceNum="3" statusTypeId="PayrollRun"/>
-            <moqui.basic.StatusItem statusId="PrnApproved" description="Approved" sequenceNum="4" statusTypeId="PayrollRun"/>
-            <moqui.basic.StatusItem statusId="PrnFinalizing" description="Finalizing" sequenceNum="5" statusTypeId="PayrollRun"/>
-            <moqui.basic.StatusItem statusId="PrnFinalized" description="Finalized" sequenceNum="6" statusTypeId="PayrollRun"/>
-            <moqui.basic.StatusItem statusId="PrnCancelled" description="Cancelled" sequenceNum="7" statusTypeId="PayrollRun"/>
+            <moqui.basic.StatusItem statusId="PrnApproved" description="Approved" sequenceNum="4" statusTypeId="PayrollRun" statusColor="positive"/>
+            <moqui.basic.StatusItem statusId="PrnFinalizing" description="Finalizing" sequenceNum="5" statusTypeId="PayrollRun" statusColor="primary"/>
+            <moqui.basic.StatusItem statusId="PrnFinalized" description="Finalized" sequenceNum="6" statusTypeId="PayrollRun" statusColor="positive"/>
+            <moqui.basic.StatusItem statusId="PrnCancelled" description="Cancelled" sequenceNum="7" statusTypeId="PayrollRun" statusColor="grey-7"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PrnDraft" toStatusId="PrnCalculating" transitionName="Calculate"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PrnDraft" toStatusId="PrnReview" transitionName="Review"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PrnCalculating" toStatusId="PrnReview" transitionName="Review"/>

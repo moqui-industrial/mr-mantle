@@ -1,0 +1,55 @@
+{
+  "id": "mantle-inventory-consume",
+  "type": "dataset",
+  "title": "Production material use",
+  "body": {
+    "folder": "Inventory",
+    "description": "The materials production runs are estimated to consume, by the run's estimated start: the product, estimated quantity, the run's status and its line and warehouse, and what was issued to it (asset, date, quantity). Each viewer reads their own organizations' runs.",
+    "documentType": "MantleInventoryRunConsume",
+    "timeField": "estimatedStartDate",
+    "signal": "business",
+    "rowFilterService": "mantle.party.PartyServices.get#OrganizationRowFilter",
+    "rowFilterParameters": {
+      "organizationField": "ownerPartyId"
+    },
+    "fieldDefaults": {
+      "productId": {
+        "lookup": {
+          "entityName": "mantle.product.Product",
+          "keyField": "productId",
+          "displayField": "productName"
+        }
+      },
+      "facilityId": {
+        "lookup": {
+          "entityName": "mantle.facility.Facility",
+          "keyField": "facilityId",
+          "displayField": "facilityName"
+        }
+      },
+      "lineFacilityId": {
+        "lookup": {
+          "entityName": "mantle.facility.Facility",
+          "keyField": "facilityId",
+          "displayField": "facilityName"
+        }
+      },
+      "ownerPartyId": {
+        "lookup": {
+          "entityName": "mantle.party.Organization",
+          "keyField": "partyId",
+          "displayField": "organizationName"
+        }
+      },
+      "statusId": {
+        "statusTypeId": "WorkEffort"
+      },
+      "estimatedConsumeQuantity": {
+        "decimals": 2
+      },
+      "consumeQuantity": {
+        "decimals": 2
+      }
+    }
+  }
+}

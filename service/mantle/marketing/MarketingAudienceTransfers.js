@@ -95,11 +95,9 @@ const reasonTexts = {
     FAILED: "Failed: retry it"
 }
 
-const text = value => (value == null ? "" : String(value).trim())
+const {text, yes, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const blank = value => value == null || value === ""
 const nowMs = () => lib.ms(ec.user.nowTimestamp)
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
-const yes = value => value === true || value === "true" || value === "Y"
 const userName = userId =>
     userId
         ? one("moqui.security.UserAccount", {userId})?.userFullName ||

@@ -41,7 +41,6 @@ const SYSTEM_APPROVAL = "SalesSystemApproval"
 const confirmationSource = "MdsrcSalesOrderConfirmation"
 const confirmationTemplate = "MANTLE_SALES_ORDER_CONFIRMATION"
 const confirmationEmailLocation = "component://mr-mantle/template/order/SalesOrderConfirmationEmail.html.fancy"
-const taxTypes = ["ItemSalesTax", "ItemVatTax"]
 const lineTypes = ["ItemProduct", "ItemShipping"]
 const salesHolds = ["OhtManual", "OhtChange"]
 const openStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"]
@@ -58,22 +57,19 @@ const lists = {
     cancelled: ["OrderCancelled"]
 }
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const flag = value => value === true || value === "true" || value === "Y"
+const {blank, textOrNull: text, yes: flag, enumText, statusText} = ec.resource.script(
+    "component://framework/service/org/moqui/ScriptLib.js"
+)
 const L = value => ec.l10n.localize(value)
 const revisionOf = order => Number(order?.orderRevision ?? 1)
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 // an order's status in Sales' words (StatusLabels.js salesOrder): Awaiting approval, On hold or In revision, never "by Customer"
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
 const orderText = (statusId, context) => statusLabels().statusLabel(statusId, "salesOrder", context)
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
 const quantityText = value => (value == null ? "" : String(Number(String(value))))
 const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 
 // ===== the seller's approval setting =====
 const isSalesPart = part =>
@@ -201,6 +197,143 @@ function placeOrder(p) {
     // every placement goes through place#Order (impl-sales §2)
     call("mantle.order.OrderServices.place#Order", {orderId: so.order.orderId})
     return outcomeOf(so.order.orderId)
+}
+
+// ===== check#SalesOrderAddress (Big-Reviews1 E:C1-9) =====
+// The order's carrier gateway, as Mantle's shipment lookup finds it for a part (ShipmentServices create#OrderPartShipment):
+// the store's binding of the part's carrier, else the seller's DefaultShipmentGatewayConfigId; never one the caller names, nor
+// the user's own preference (SEC-BAP-101). Null when there is none.
+function orderGateway(order, part) {
+    let gatewayId = null
+    if (order.productStoreId && part.carrierPartyId)
+        gatewayId = one("mantle.product.store.ProductStoreShippingGateway", {
+            productStoreId: order.productStoreId,
+            carrierPartyId: part.carrierPartyId
+        })?.shippingGatewayConfigId
+    if (!gatewayId && part.vendorPartyId)
+        gatewayId = call("mantle.party.PartyServices.get#PartySettingValue", {
+            partyId: part.vendorPartyId,
+            partySettingTypeId: "DefaultShipmentGatewayConfigId"
+        }).settingValue
+    return gatewayId ? one("mantle.shipment.carrier.ShippingGatewayConfig", {shippingGatewayConfigId: gatewayId}) : null
+}
+const geoName = geoId => (blank(geoId) ? null : one("moqui.basic.Geo", {geoId})?.geoName || geoId)
+// An address in words.
+function addressText(contactMechId) {
+    const address = one("mantle.party.contact.PostalAddress", {contactMechId})
+    if (!address) return contactMechId
+    return [
+        address.toName,
+        address.address1,
+        address.address2,
+        address.city,
+        geoName(address.stateProvinceGeoId),
+        address.postalCode,
+        geoName(address.countryGeoId)
+    ]
+        .filter(value => !blank(value))
+        .join(", ")
+}
+// The carrier's correction of the part's ship-to, waiting for a person to confirm it: the newest postal address of the
+// part's customer that replaces it (ContactMech.replacesContactMechId, as validate#PostalAddress's gateway writes one), or null.
+function correctionOf(part) {
+    const from = part.postalContactMechId
+    if (!from || !part.customerPartyId) return null
+    const owned = new Set(
+        rows("mantle.party.contact.PartyContactMech", {partyId: part.customerPartyId}).map(row => row.contactMechId)
+    )
+    const replacing = rows("mantle.party.contact.ContactMech", {replacesContactMechId: from})
+        .filter(
+            row => owned.has(row.contactMechId) && one("mantle.party.contact.PostalAddress", {contactMechId: row.contactMechId})
+        )
+        .sort((a, b) => String(b.contactMechId).localeCompare(String(a.contactMechId)))
+    return replacing.length ? {contactMechId: replacing[0].contactMechId, text: addressText(replacing[0].contactMechId)} : null
+}
+// The part's ship-to as the order shows it: the address in words, what the last check of it said (the gateway's message
+// is the gateway's own text, shown as text), and the carrier's correction waiting to be confirmed.
+function shipToOf(part) {
+    const contactMechId = part.postalContactMechId
+    if (!contactMechId) return null
+    const mech = one("mantle.party.contact.ContactMech", {contactMechId})
+    return {
+        contactMechId,
+        text: addressText(contactMechId),
+        trustLevelEnumId: mech?.trustLevelEnumId || null,
+        trustText: mech?.trustLevelEnumId ? enumText(mech.trustLevelEnumId) : L("Not checked"),
+        validateMessage: mech?.validateMessage || "",
+        correction: correctionOf(part)
+    }
+}
+// Whether the order's ship-to may be checked or its correction confirmed now: one who may change it, the order a direct draft
+// or open, with an address.
+function addressEditable(so) {
+    return !!so.canEdit && (isDirectDraft(so) || openStatuses.includes(so.order.statusId)) && !!so.part.postalContactMechId
+}
+// Whether the order's ship-to may be checked now: as above, with a gateway that checks addresses.
+function addressCheckable(so) {
+    return addressEditable(so) && !blank(orderGateway(so.order, so.part)?.validateAddressServiceName)
+}
+// The order a ship-to check or its confirmation is for: one the caller may change (SALES_ORDER_EDIT), a direct draft or open,
+// with a ship-to.
+function addressTarget(p) {
+    const userScope = salesAccess.scope()
+    const orderId = text(p.orderId)
+    const target = salesAccess.requireOrder(userScope, orderId, true)
+    if (!isDirectDraft(target) && !openStatuses.includes(target.order.statusId))
+        denied("ORDER_NOT_OPEN", "Order " + orderId + " is " + orderText(target.order.statusId))
+    if (!target.part.postalContactMechId) denied("ADDRESS_REQUIRED", "Order " + orderId + " has no ship-to address to check")
+    return target
+}
+// check#SalesOrderAddress: the ship-to sent to the order's own gateway. The order is not named to validate#PostalAddress, so
+// nothing of the order changes: a corrected address the gateway answers is the customer's, a draft that confirm#SalesOrderAddress
+// puts on the order once a person confirms it (Big-Reviews1 E:C1-9, the coordinator's decision: a provider's answer is a draft).
+function checkAddress(p) {
+    const target = addressTarget(p)
+    const orderId = target.order.orderId
+    const contactMechId = target.part.postalContactMechId
+    const gateway = orderGateway(target.order, target.part)
+    if (blank(gateway?.validateAddressServiceName))
+        denied("GATEWAY_UNAVAILABLE", "No carrier gateway of order " + orderId + " checks addresses")
+    call("mantle.shipment.CarrierServices.validate#PostalAddress", {
+        contactMechId,
+        partyId: target.part.customerPartyId,
+        shippingGatewayConfigId: gateway.shippingGatewayConfigId
+    })
+    const shipTo = shipToOf(one(PART, {orderId, orderPartSeqId: target.part.orderPartSeqId}))
+    return Object.assign({orderId}, shipTo)
+}
+// Whether the order's part takes a ship-to change (OrderNotes.js editableStatusIds: placed, held or processing, not approved,
+// whose address changes by an order change).
+const partEditable = part =>
+    ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js").editableStatusIds.includes(part.statusId)
+// confirm#SalesOrderAddress: the carrier's correction, confirmed, goes to the order's editable parts that had the old ship-to
+// (set#OrderPartAddress and its checks) and then to each unshipped shipment of the order going there (ShipmentRecords.js
+// followOrderAddress), so the order and its shipment agree. A part that takes no change (an approved order's: an order change
+// changes its address) is refused, and nothing moves.
+function confirmAddress(p) {
+    const target = addressTarget(p)
+    const orderId = target.order.orderId
+    const from = target.part.postalContactMechId
+    const correction = correctionOf(target.part)
+    if (!correction || correction.contactMechId !== text(p.contactMechId))
+        denied(
+            "ADDRESS_UNAVAILABLE",
+            "Address " + (p.contactMechId || "") + " is not the carrier's correction of order " + orderId + "'s ship-to"
+        )
+    if (!partEditable(target.part))
+        denied(
+            "PART_NOT_EDITABLE",
+            "Order " + orderId + " is " + orderText(target.order.statusId) + "; change its ship-to by an order change"
+        )
+    const parts = call("mantle.order.OrderServices.set#OrderPartAddress", {
+        orderId,
+        postalContactMechId: correction.contactMechId,
+        replacesContactMechId: from
+    }).orderPartSeqIds
+    const shipmentIds = ec.resource
+        .script("component://mr-mantle/service/mantle/shipment/ShipmentRecords.js")
+        .followOrderAddress(orderId, from, correction.contactMechId)
+    return {orderId, contactMechId: correction.contactMechId, orderPartSeqIds: parts, shipmentIds}
 }
 
 // ===== update#SalesOrderFacility (follow-up 5) =====
@@ -539,7 +672,7 @@ function findOrders(p) {
         conditions.push(
             factory.makeCondition(
                 ["orderId", "orderName", "otherPartyOrderId"].map(field =>
-                    factory.makeCondition(field, "like", likeText(term)).ignoreCase()
+                    factory.makeCondition(field, "contains", term).ignoreCase()
                 ),
                 "or"
             )
@@ -727,9 +860,8 @@ function getOrder(p) {
         if (row.invoiceId && !invoiceIds.includes(row.invoiceId)) invoiceIds.push(row.invoiceId)
     }
     const items = rows(ITEM, {orderId})
-    const taxTotal = items
-        .filter(item => taxTypes.includes(item.itemTypeEnumId))
-        .reduce((sum, item) => sum.add(toDecimal(item.unitAmount ?? 0).multiply(toDecimal(item.quantity ?? 1))), toDecimal(0))
+    // tax as the order totals it (get#OrderTotals, each line rounded to the currency; Big-Reviews1 3.6)
+    const taxTotal = toDecimal(call("mantle.order.OrderServices.get#OrderTotals", {orderId}).taxTotal ?? 0)
     const lines = items
         .filter(item => lineTypes.includes(item.itemTypeEnumId) && !item.parentItemSeqId)
         .sort((a, b) => String(a.orderItemSeqId).localeCompare(String(b.orderItemSeqId)))
@@ -846,6 +978,8 @@ function getOrder(p) {
             // follow-up 5: the facility the part ships from
             facilityId: part.facilityId || null,
             facilityName: part.facilityId ? approvals().facilityName(part.facilityId) : "",
+            // Big-Reviews1 E:C1-9: the ship-to and its last check
+            shipTo: shipToOf(part),
             salesOpportunityId: opportunity ? link.salesOpportunityId : null,
             opportunityName: opportunity ? opportunity.opportunity.opportunityName : "",
             acceptedText: accepted
@@ -878,6 +1012,10 @@ function getOrder(p) {
             holdTypes,
             cancelRemainder:
                 editable && openStatuses.includes(order.statusId) && lines.some(line => line.quantityText !== line.cancelledText),
+            // Big-Reviews1 E:C1-9: the ship-to checked by the order's carrier gateway (check#SalesOrderAddress), and its
+            // correction confirmed (confirm#SalesOrderAddress)
+            checkAddress: addressCheckable(so),
+            confirmAddress: addressEditable(so) && partEditable(part) && !!correctionOf(part),
             clone: editable,
             // follow-up 5: while nothing is reserved or shipped (update#SalesOrderFacility)
             changeFacility:
@@ -928,26 +1066,9 @@ function sendConfirmation(p) {
         return {queued: false}
     }
 }
-// A party's current email, its primary one first.
+// A party's current email, its primary one first (get#PrimaryEmailAddress; Big-Reviews1 3.7).
 function emailOf(partyId) {
-    const mechRows = rows("mantle.party.contact.PartyContactMech", {partyId}).filter(row => lib.active(row))
-    if (!mechRows.length) return null
-    const mechs = Object.fromEntries(
-        Array.from(
-            find("mantle.party.contact.ContactMech")
-                .condition(
-                    "contactMechId",
-                    "in",
-                    mechRows.map(row => row.contactMechId)
-                )
-                .condition("contactMechTypeEnumId", "CmtEmailAddress")
-                .list()
-        ).map(mech => [mech.contactMechId, mech])
-    )
-    const ordered = mechRows
-        .filter(row => mechs[row.contactMechId])
-        .sort((a, b) => (b.contactMechPurposeId === "EmailPrimary" ? 1 : 0) - (a.contactMechPurposeId === "EmailPrimary" ? 1 : 0))
-    return text(mechs[ordered[0]?.contactMechId]?.infoString)
+    return text(call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId, anyPurpose: true}).emailAddress)
 }
 // Sales P17 (impl-sales §4, F42, F48; design-sales §10 CustomerOrder): the recipient's bearer link to the order's PASS Sales page,
 // the SalesOrder kind's OrderView capability (as Shop's checkout issues its own; a storeless order's opens the organization's Sales
@@ -1054,6 +1175,8 @@ const operations = {
     deleteLine,
     placeOrder,
     updateFacility,
+    checkAddress,
+    confirmAddress,
     approveOrder,
     holdOrder,
     releaseHold,

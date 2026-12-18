@@ -1,6 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
-    <service verb="get" noun="CatalogImportKinds" allow-remote="false">
+    <!-- the in-parameters the services below share: each implements this interface and declares its own outs -->
+    <service verb="define" noun="CatalogImportParameters" type="interface">
         <in-parameters>
             <parameter name="operationKey" type="String" />
             <parameter name="kindId" type="String" />
@@ -8,6 +9,7 @@
             <parameter name="sourceText" type="String" />
             <parameter name="filename" type="String" />
             <parameter name="importFile" type="FileItem" />
+            <parameter name="sheetName" type="String" />
             <parameter name="delimiter" type="String" />
             <parameter name="forceNew" type="Boolean" />
             <parameter name="updateMode" type="String" />
@@ -25,75 +27,18 @@
             <parameter name="pageIndex" type="Integer" />
             <parameter name="errorsOnly" type="Boolean" />
         </in-parameters>
+    </service>
+    <service verb="get" noun="CatalogImportKinds" allow-remote="false">
+        <implements service="mantle.product.ProductImportServices.define#CatalogImportParameters"/>
         <out-parameters>
-            <parameter name="operationKey" type="String" />
-            <parameter name="kindId" type="String" />
-            <parameter name="kindDescription" type="String" />
-            <parameter name="organizationPartyId" type="String" />
-            <parameter name="state" type="String" />
-            <parameter name="lastError" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="fileHash" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="inputFingerprint" type="String" />
-            <parameter name="reportCsv" type="String" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="updateMode" type="String" />
-            <parameter name="resultRecordEntityName" type="String" />
-            <parameter name="resultRecordId" type="String" />
-            <parameter name="resultProductId" type="String" />
-            <parameter name="mapping" type="Map" />
-            <parameter name="defaults" type="Map" />
-            <parameter name="valueMappings" type="Map" />
-            <parameter name="numberFormat" type="Map" />
             <parameter name="kindOptions" type="List" />
-            <parameter name="headers" type="List" />
-            <parameter name="clearFields" type="List" />
-            <parameter name="columns" type="List" />
-            <parameter name="importRows" type="List" />
-            <parameter name="rowCount" type="Integer" />
-            <parameter name="validCount" type="Integer" />
-            <parameter name="appliedCount" type="Integer" />
-            <parameter name="errorCount" type="Integer" />
-            <parameter name="pageIndex" type="Integer" />
-            <parameter name="pageSize" type="Integer" />
-            <parameter name="changedRows" type="Integer" />
-            <parameter name="attemptedCount" type="Integer" />
-            <parameter name="canEdit" type="Boolean" />
-            <parameter name="alreadyApplied" type="Boolean" />
-            <parameter name="applied" type="Boolean" />
-            <parameter name="stale" type="Boolean" />
-            <parameter name="recordVisible" type="Boolean" />
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogImport.js').execute('kinds',context))</script>
         </actions>
     </service>
     <service verb="stage" noun="CatalogImport" allow-remote="false">
-        <in-parameters>
-            <parameter name="operationKey" type="String" />
-            <parameter name="kindId" type="String" />
-            <parameter name="organizationPartyId" type="String" />
-            <parameter name="sourceText" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="importFile" type="FileItem" />
-            <parameter name="delimiter" type="String" />
-            <parameter name="forceNew" type="Boolean" />
-            <parameter name="updateMode" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="mapping" type="Map" />
-            <parameter name="defaults" type="Map" />
-            <parameter name="valueMappings" type="Map" />
-            <parameter name="clearFields" type="List" />
-            <parameter name="numberFormat" type="Map" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="inputFingerprint" type="String" />
-            <parameter name="selectedRowIds" type="List" />
-            <parameter name="itemSeqId" type="Integer" />
-            <parameter name="errorMessage" type="String" />
-            <parameter name="pageIndex" type="Integer" />
-            <parameter name="errorsOnly" type="Boolean" />
-        </in-parameters>
+        <implements service="mantle.product.ProductImportServices.define#CatalogImportParameters"/>
         <out-parameters>
             <parameter name="operationKey" type="String" />
             <parameter name="kindId" type="String" />
@@ -103,66 +48,35 @@
             <parameter name="lastError" type="String" />
             <parameter name="filename" type="String" />
             <parameter name="fileHash" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="inputFingerprint" type="String" />
-            <parameter name="reportCsv" type="String" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="updateMode" type="String" />
-            <parameter name="resultRecordEntityName" type="String" />
-            <parameter name="resultRecordId" type="String" />
-            <parameter name="resultProductId" type="String" />
+            <parameter name="sheetName" type="String" />
+            <parameter name="sheetNames" type="List" />
+            <parameter name="sourceNote" type="String" />
+            <parameter name="headers" type="List" />
             <parameter name="mapping" type="Map" />
             <parameter name="defaults" type="Map" />
             <parameter name="valueMappings" type="Map" />
-            <parameter name="numberFormat" type="Map" />
-            <parameter name="kindOptions" type="List" />
-            <parameter name="headers" type="List" />
             <parameter name="clearFields" type="List" />
+            <parameter name="updateMode" type="String" />
+            <parameter name="numberFormat" type="Map" />
+            <parameter name="dateFormat" type="String" />
             <parameter name="columns" type="List" />
-            <parameter name="importRows" type="List" />
+            <parameter name="mappingRevision" type="String" />
+            <parameter name="inputFingerprint" type="String" />
             <parameter name="rowCount" type="Integer" />
             <parameter name="validCount" type="Integer" />
             <parameter name="appliedCount" type="Integer" />
             <parameter name="errorCount" type="Integer" />
             <parameter name="pageIndex" type="Integer" />
             <parameter name="pageSize" type="Integer" />
-            <parameter name="changedRows" type="Integer" />
-            <parameter name="attemptedCount" type="Integer" />
             <parameter name="canEdit" type="Boolean" />
-            <parameter name="alreadyApplied" type="Boolean" />
-            <parameter name="applied" type="Boolean" />
-            <parameter name="stale" type="Boolean" />
-            <parameter name="recordVisible" type="Boolean" />
+            <parameter name="importRows" type="List" />
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogImport.js').execute('stage',context))</script>
         </actions>
     </service>
     <service verb="configure" noun="CatalogImport" allow-remote="false">
-        <in-parameters>
-            <parameter name="operationKey" type="String" />
-            <parameter name="kindId" type="String" />
-            <parameter name="organizationPartyId" type="String" />
-            <parameter name="sourceText" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="importFile" type="FileItem" />
-            <parameter name="delimiter" type="String" />
-            <parameter name="forceNew" type="Boolean" />
-            <parameter name="updateMode" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="mapping" type="Map" />
-            <parameter name="defaults" type="Map" />
-            <parameter name="valueMappings" type="Map" />
-            <parameter name="clearFields" type="List" />
-            <parameter name="numberFormat" type="Map" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="inputFingerprint" type="String" />
-            <parameter name="selectedRowIds" type="List" />
-            <parameter name="itemSeqId" type="Integer" />
-            <parameter name="errorMessage" type="String" />
-            <parameter name="pageIndex" type="Integer" />
-            <parameter name="errorsOnly" type="Boolean" />
-        </in-parameters>
+        <implements service="mantle.product.ProductImportServices.define#CatalogImportParameters"/>
         <out-parameters>
             <parameter name="operationKey" type="String" />
             <parameter name="kindId" type="String" />
@@ -172,66 +86,35 @@
             <parameter name="lastError" type="String" />
             <parameter name="filename" type="String" />
             <parameter name="fileHash" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="inputFingerprint" type="String" />
-            <parameter name="reportCsv" type="String" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="updateMode" type="String" />
-            <parameter name="resultRecordEntityName" type="String" />
-            <parameter name="resultRecordId" type="String" />
-            <parameter name="resultProductId" type="String" />
+            <parameter name="sheetName" type="String" />
+            <parameter name="sheetNames" type="List" />
+            <parameter name="sourceNote" type="String" />
+            <parameter name="headers" type="List" />
             <parameter name="mapping" type="Map" />
             <parameter name="defaults" type="Map" />
             <parameter name="valueMappings" type="Map" />
-            <parameter name="numberFormat" type="Map" />
-            <parameter name="kindOptions" type="List" />
-            <parameter name="headers" type="List" />
             <parameter name="clearFields" type="List" />
+            <parameter name="updateMode" type="String" />
+            <parameter name="numberFormat" type="Map" />
+            <parameter name="dateFormat" type="String" />
             <parameter name="columns" type="List" />
-            <parameter name="importRows" type="List" />
+            <parameter name="mappingRevision" type="String" />
+            <parameter name="inputFingerprint" type="String" />
             <parameter name="rowCount" type="Integer" />
             <parameter name="validCount" type="Integer" />
             <parameter name="appliedCount" type="Integer" />
             <parameter name="errorCount" type="Integer" />
             <parameter name="pageIndex" type="Integer" />
             <parameter name="pageSize" type="Integer" />
-            <parameter name="changedRows" type="Integer" />
-            <parameter name="attemptedCount" type="Integer" />
             <parameter name="canEdit" type="Boolean" />
-            <parameter name="alreadyApplied" type="Boolean" />
-            <parameter name="applied" type="Boolean" />
-            <parameter name="stale" type="Boolean" />
-            <parameter name="recordVisible" type="Boolean" />
+            <parameter name="importRows" type="List" />
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogImport.js').execute('configure',context))</script>
         </actions>
     </service>
     <service verb="validate" noun="CatalogImport" allow-remote="false">
-        <in-parameters>
-            <parameter name="operationKey" type="String" />
-            <parameter name="kindId" type="String" />
-            <parameter name="organizationPartyId" type="String" />
-            <parameter name="sourceText" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="importFile" type="FileItem" />
-            <parameter name="delimiter" type="String" />
-            <parameter name="forceNew" type="Boolean" />
-            <parameter name="updateMode" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="mapping" type="Map" />
-            <parameter name="defaults" type="Map" />
-            <parameter name="valueMappings" type="Map" />
-            <parameter name="clearFields" type="List" />
-            <parameter name="numberFormat" type="Map" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="inputFingerprint" type="String" />
-            <parameter name="selectedRowIds" type="List" />
-            <parameter name="itemSeqId" type="Integer" />
-            <parameter name="errorMessage" type="String" />
-            <parameter name="pageIndex" type="Integer" />
-            <parameter name="errorsOnly" type="Boolean" />
-        </in-parameters>
+        <implements service="mantle.product.ProductImportServices.define#CatalogImportParameters"/>
         <out-parameters>
             <parameter name="operationKey" type="String" />
             <parameter name="kindId" type="String" />
@@ -241,66 +124,35 @@
             <parameter name="lastError" type="String" />
             <parameter name="filename" type="String" />
             <parameter name="fileHash" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="inputFingerprint" type="String" />
-            <parameter name="reportCsv" type="String" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="updateMode" type="String" />
-            <parameter name="resultRecordEntityName" type="String" />
-            <parameter name="resultRecordId" type="String" />
-            <parameter name="resultProductId" type="String" />
+            <parameter name="sheetName" type="String" />
+            <parameter name="sheetNames" type="List" />
+            <parameter name="sourceNote" type="String" />
+            <parameter name="headers" type="List" />
             <parameter name="mapping" type="Map" />
             <parameter name="defaults" type="Map" />
             <parameter name="valueMappings" type="Map" />
-            <parameter name="numberFormat" type="Map" />
-            <parameter name="kindOptions" type="List" />
-            <parameter name="headers" type="List" />
             <parameter name="clearFields" type="List" />
+            <parameter name="updateMode" type="String" />
+            <parameter name="numberFormat" type="Map" />
+            <parameter name="dateFormat" type="String" />
             <parameter name="columns" type="List" />
-            <parameter name="importRows" type="List" />
+            <parameter name="mappingRevision" type="String" />
+            <parameter name="inputFingerprint" type="String" />
             <parameter name="rowCount" type="Integer" />
             <parameter name="validCount" type="Integer" />
             <parameter name="appliedCount" type="Integer" />
             <parameter name="errorCount" type="Integer" />
             <parameter name="pageIndex" type="Integer" />
             <parameter name="pageSize" type="Integer" />
-            <parameter name="changedRows" type="Integer" />
-            <parameter name="attemptedCount" type="Integer" />
             <parameter name="canEdit" type="Boolean" />
-            <parameter name="alreadyApplied" type="Boolean" />
-            <parameter name="applied" type="Boolean" />
-            <parameter name="stale" type="Boolean" />
-            <parameter name="recordVisible" type="Boolean" />
+            <parameter name="importRows" type="List" />
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogImport.js').execute('validate',context))</script>
         </actions>
     </service>
     <service verb="apply" noun="CatalogImport" allow-remote="false" transaction="ignore">
-        <in-parameters>
-            <parameter name="operationKey" type="String" />
-            <parameter name="kindId" type="String" />
-            <parameter name="organizationPartyId" type="String" />
-            <parameter name="sourceText" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="importFile" type="FileItem" />
-            <parameter name="delimiter" type="String" />
-            <parameter name="forceNew" type="Boolean" />
-            <parameter name="updateMode" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="mapping" type="Map" />
-            <parameter name="defaults" type="Map" />
-            <parameter name="valueMappings" type="Map" />
-            <parameter name="clearFields" type="List" />
-            <parameter name="numberFormat" type="Map" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="inputFingerprint" type="String" />
-            <parameter name="selectedRowIds" type="List" />
-            <parameter name="itemSeqId" type="Integer" />
-            <parameter name="errorMessage" type="String" />
-            <parameter name="pageIndex" type="Integer" />
-            <parameter name="errorsOnly" type="Boolean" />
-        </in-parameters>
+        <implements service="mantle.product.ProductImportServices.define#CatalogImportParameters"/>
         <out-parameters>
             <parameter name="operationKey" type="String" />
             <parameter name="kindId" type="String" />
@@ -310,204 +162,57 @@
             <parameter name="lastError" type="String" />
             <parameter name="filename" type="String" />
             <parameter name="fileHash" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="inputFingerprint" type="String" />
-            <parameter name="reportCsv" type="String" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="updateMode" type="String" />
-            <parameter name="resultRecordEntityName" type="String" />
-            <parameter name="resultRecordId" type="String" />
-            <parameter name="resultProductId" type="String" />
+            <parameter name="sheetName" type="String" />
+            <parameter name="sheetNames" type="List" />
+            <parameter name="sourceNote" type="String" />
+            <parameter name="headers" type="List" />
             <parameter name="mapping" type="Map" />
             <parameter name="defaults" type="Map" />
             <parameter name="valueMappings" type="Map" />
-            <parameter name="numberFormat" type="Map" />
-            <parameter name="kindOptions" type="List" />
-            <parameter name="headers" type="List" />
             <parameter name="clearFields" type="List" />
+            <parameter name="updateMode" type="String" />
+            <parameter name="numberFormat" type="Map" />
+            <parameter name="dateFormat" type="String" />
             <parameter name="columns" type="List" />
-            <parameter name="importRows" type="List" />
+            <parameter name="mappingRevision" type="String" />
+            <parameter name="inputFingerprint" type="String" />
             <parameter name="rowCount" type="Integer" />
             <parameter name="validCount" type="Integer" />
             <parameter name="appliedCount" type="Integer" />
             <parameter name="errorCount" type="Integer" />
             <parameter name="pageIndex" type="Integer" />
             <parameter name="pageSize" type="Integer" />
+            <parameter name="canEdit" type="Boolean" />
+            <parameter name="importRows" type="List" />
             <parameter name="changedRows" type="Integer" />
             <parameter name="attemptedCount" type="Integer" />
-            <parameter name="canEdit" type="Boolean" />
-            <parameter name="alreadyApplied" type="Boolean" />
-            <parameter name="applied" type="Boolean" />
-            <parameter name="stale" type="Boolean" />
-            <parameter name="recordVisible" type="Boolean" />
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogImport.js').execute('apply',context))</script>
         </actions>
     </service>
     <service verb="apply" noun="CatalogImportItem" allow-remote="false">
-        <in-parameters>
-            <parameter name="operationKey" type="String" />
-            <parameter name="kindId" type="String" />
-            <parameter name="organizationPartyId" type="String" />
-            <parameter name="sourceText" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="importFile" type="FileItem" />
-            <parameter name="delimiter" type="String" />
-            <parameter name="forceNew" type="Boolean" />
-            <parameter name="updateMode" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="mapping" type="Map" />
-            <parameter name="defaults" type="Map" />
-            <parameter name="valueMappings" type="Map" />
-            <parameter name="clearFields" type="List" />
-            <parameter name="numberFormat" type="Map" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="inputFingerprint" type="String" />
-            <parameter name="selectedRowIds" type="List" />
-            <parameter name="itemSeqId" type="Integer" />
-            <parameter name="errorMessage" type="String" />
-            <parameter name="pageIndex" type="Integer" />
-            <parameter name="errorsOnly" type="Boolean" />
-        </in-parameters>
+        <implements service="mantle.product.ProductImportServices.define#CatalogImportParameters"/>
         <out-parameters>
-            <parameter name="operationKey" type="String" />
-            <parameter name="kindId" type="String" />
-            <parameter name="kindDescription" type="String" />
-            <parameter name="organizationPartyId" type="String" />
-            <parameter name="state" type="String" />
-            <parameter name="lastError" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="fileHash" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="inputFingerprint" type="String" />
-            <parameter name="reportCsv" type="String" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="updateMode" type="String" />
+            <parameter name="alreadyApplied" type="Boolean" />
+            <parameter name="stale" type="Boolean" />
+            <parameter name="applied" type="Boolean" />
+            <parameter name="resultProductId" type="String" />
             <parameter name="resultRecordEntityName" type="String" />
             <parameter name="resultRecordId" type="String" />
-            <parameter name="resultProductId" type="String" />
-            <parameter name="mapping" type="Map" />
-            <parameter name="defaults" type="Map" />
-            <parameter name="valueMappings" type="Map" />
-            <parameter name="numberFormat" type="Map" />
-            <parameter name="kindOptions" type="List" />
-            <parameter name="headers" type="List" />
-            <parameter name="clearFields" type="List" />
-            <parameter name="columns" type="List" />
-            <parameter name="importRows" type="List" />
-            <parameter name="rowCount" type="Integer" />
-            <parameter name="validCount" type="Integer" />
-            <parameter name="appliedCount" type="Integer" />
-            <parameter name="errorCount" type="Integer" />
-            <parameter name="pageIndex" type="Integer" />
-            <parameter name="pageSize" type="Integer" />
-            <parameter name="changedRows" type="Integer" />
-            <parameter name="attemptedCount" type="Integer" />
-            <parameter name="canEdit" type="Boolean" />
-            <parameter name="alreadyApplied" type="Boolean" />
-            <parameter name="applied" type="Boolean" />
-            <parameter name="stale" type="Boolean" />
-            <parameter name="recordVisible" type="Boolean" />
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogImport.js').execute('applyItem',context))</script>
         </actions>
     </service>
     <service verb="record" noun="CatalogImportFailure" allow-remote="false">
-        <in-parameters>
-            <parameter name="operationKey" type="String" />
-            <parameter name="kindId" type="String" />
-            <parameter name="organizationPartyId" type="String" />
-            <parameter name="sourceText" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="importFile" type="FileItem" />
-            <parameter name="delimiter" type="String" />
-            <parameter name="forceNew" type="Boolean" />
-            <parameter name="updateMode" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="mapping" type="Map" />
-            <parameter name="defaults" type="Map" />
-            <parameter name="valueMappings" type="Map" />
-            <parameter name="clearFields" type="List" />
-            <parameter name="numberFormat" type="Map" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="inputFingerprint" type="String" />
-            <parameter name="selectedRowIds" type="List" />
-            <parameter name="itemSeqId" type="Integer" />
-            <parameter name="errorMessage" type="String" />
-            <parameter name="pageIndex" type="Integer" />
-            <parameter name="errorsOnly" type="Boolean" />
-        </in-parameters>
-        <out-parameters>
-            <parameter name="operationKey" type="String" />
-            <parameter name="kindId" type="String" />
-            <parameter name="kindDescription" type="String" />
-            <parameter name="organizationPartyId" type="String" />
-            <parameter name="state" type="String" />
-            <parameter name="lastError" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="fileHash" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="inputFingerprint" type="String" />
-            <parameter name="reportCsv" type="String" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="updateMode" type="String" />
-            <parameter name="resultRecordEntityName" type="String" />
-            <parameter name="resultRecordId" type="String" />
-            <parameter name="resultProductId" type="String" />
-            <parameter name="mapping" type="Map" />
-            <parameter name="defaults" type="Map" />
-            <parameter name="valueMappings" type="Map" />
-            <parameter name="numberFormat" type="Map" />
-            <parameter name="kindOptions" type="List" />
-            <parameter name="headers" type="List" />
-            <parameter name="clearFields" type="List" />
-            <parameter name="columns" type="List" />
-            <parameter name="importRows" type="List" />
-            <parameter name="rowCount" type="Integer" />
-            <parameter name="validCount" type="Integer" />
-            <parameter name="appliedCount" type="Integer" />
-            <parameter name="errorCount" type="Integer" />
-            <parameter name="pageIndex" type="Integer" />
-            <parameter name="pageSize" type="Integer" />
-            <parameter name="changedRows" type="Integer" />
-            <parameter name="attemptedCount" type="Integer" />
-            <parameter name="canEdit" type="Boolean" />
-            <parameter name="alreadyApplied" type="Boolean" />
-            <parameter name="applied" type="Boolean" />
-            <parameter name="stale" type="Boolean" />
-            <parameter name="recordVisible" type="Boolean" />
-        </out-parameters>
+        <implements service="mantle.product.ProductImportServices.define#CatalogImportParameters"/>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogImport.js').execute('failedItem',context))</script>
         </actions>
     </service>
     <service verb="get" noun="CatalogImport" allow-remote="false">
-        <in-parameters>
-            <parameter name="operationKey" type="String" />
-            <parameter name="kindId" type="String" />
-            <parameter name="organizationPartyId" type="String" />
-            <parameter name="sourceText" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="importFile" type="FileItem" />
-            <parameter name="delimiter" type="String" />
-            <parameter name="forceNew" type="Boolean" />
-            <parameter name="updateMode" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="mapping" type="Map" />
-            <parameter name="defaults" type="Map" />
-            <parameter name="valueMappings" type="Map" />
-            <parameter name="clearFields" type="List" />
-            <parameter name="numberFormat" type="Map" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="inputFingerprint" type="String" />
-            <parameter name="selectedRowIds" type="List" />
-            <parameter name="itemSeqId" type="Integer" />
-            <parameter name="errorMessage" type="String" />
-            <parameter name="pageIndex" type="Integer" />
-            <parameter name="errorsOnly" type="Boolean" />
-        </in-parameters>
+        <implements service="mantle.product.ProductImportServices.define#CatalogImportParameters"/>
         <out-parameters>
             <parameter name="operationKey" type="String" />
             <parameter name="kindId" type="String" />
@@ -517,242 +222,56 @@
             <parameter name="lastError" type="String" />
             <parameter name="filename" type="String" />
             <parameter name="fileHash" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="inputFingerprint" type="String" />
-            <parameter name="reportCsv" type="String" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="updateMode" type="String" />
-            <parameter name="resultRecordEntityName" type="String" />
-            <parameter name="resultRecordId" type="String" />
-            <parameter name="resultProductId" type="String" />
+            <parameter name="sheetName" type="String" />
+            <parameter name="sheetNames" type="List" />
+            <parameter name="sourceNote" type="String" />
+            <parameter name="headers" type="List" />
             <parameter name="mapping" type="Map" />
             <parameter name="defaults" type="Map" />
             <parameter name="valueMappings" type="Map" />
-            <parameter name="numberFormat" type="Map" />
-            <parameter name="kindOptions" type="List" />
-            <parameter name="headers" type="List" />
             <parameter name="clearFields" type="List" />
+            <parameter name="updateMode" type="String" />
+            <parameter name="numberFormat" type="Map" />
+            <parameter name="dateFormat" type="String" />
             <parameter name="columns" type="List" />
-            <parameter name="importRows" type="List" />
+            <parameter name="mappingRevision" type="String" />
+            <parameter name="inputFingerprint" type="String" />
             <parameter name="rowCount" type="Integer" />
             <parameter name="validCount" type="Integer" />
             <parameter name="appliedCount" type="Integer" />
             <parameter name="errorCount" type="Integer" />
             <parameter name="pageIndex" type="Integer" />
             <parameter name="pageSize" type="Integer" />
-            <parameter name="changedRows" type="Integer" />
-            <parameter name="attemptedCount" type="Integer" />
             <parameter name="canEdit" type="Boolean" />
-            <parameter name="alreadyApplied" type="Boolean" />
-            <parameter name="applied" type="Boolean" />
-            <parameter name="stale" type="Boolean" />
-            <parameter name="recordVisible" type="Boolean" />
+            <parameter name="importRows" type="List" />
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogImport.js').execute('get',context))</script>
         </actions>
     </service>
     <service verb="get" noun="CatalogImportReport" allow-remote="false">
-        <in-parameters>
-            <parameter name="operationKey" type="String" />
-            <parameter name="kindId" type="String" />
-            <parameter name="organizationPartyId" type="String" />
-            <parameter name="sourceText" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="importFile" type="FileItem" />
-            <parameter name="delimiter" type="String" />
-            <parameter name="forceNew" type="Boolean" />
-            <parameter name="updateMode" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="mapping" type="Map" />
-            <parameter name="defaults" type="Map" />
-            <parameter name="valueMappings" type="Map" />
-            <parameter name="clearFields" type="List" />
-            <parameter name="numberFormat" type="Map" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="inputFingerprint" type="String" />
-            <parameter name="selectedRowIds" type="List" />
-            <parameter name="itemSeqId" type="Integer" />
-            <parameter name="errorMessage" type="String" />
-            <parameter name="pageIndex" type="Integer" />
-            <parameter name="errorsOnly" type="Boolean" />
-        </in-parameters>
+        <implements service="mantle.product.ProductImportServices.define#CatalogImportParameters"/>
         <out-parameters>
-            <parameter name="operationKey" type="String" />
-            <parameter name="kindId" type="String" />
-            <parameter name="kindDescription" type="String" />
-            <parameter name="organizationPartyId" type="String" />
-            <parameter name="state" type="String" />
-            <parameter name="lastError" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="fileHash" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="inputFingerprint" type="String" />
             <parameter name="reportCsv" type="String" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="updateMode" type="String" />
-            <parameter name="resultRecordEntityName" type="String" />
-            <parameter name="resultRecordId" type="String" />
-            <parameter name="resultProductId" type="String" />
-            <parameter name="mapping" type="Map" />
-            <parameter name="defaults" type="Map" />
-            <parameter name="valueMappings" type="Map" />
-            <parameter name="numberFormat" type="Map" />
-            <parameter name="kindOptions" type="List" />
-            <parameter name="headers" type="List" />
-            <parameter name="clearFields" type="List" />
-            <parameter name="columns" type="List" />
-            <parameter name="importRows" type="List" />
-            <parameter name="rowCount" type="Integer" />
-            <parameter name="validCount" type="Integer" />
-            <parameter name="appliedCount" type="Integer" />
-            <parameter name="errorCount" type="Integer" />
-            <parameter name="pageIndex" type="Integer" />
-            <parameter name="pageSize" type="Integer" />
-            <parameter name="changedRows" type="Integer" />
-            <parameter name="attemptedCount" type="Integer" />
-            <parameter name="canEdit" type="Boolean" />
-            <parameter name="alreadyApplied" type="Boolean" />
-            <parameter name="applied" type="Boolean" />
-            <parameter name="stale" type="Boolean" />
-            <parameter name="recordVisible" type="Boolean" />
+            <parameter name="filename" type="String" />
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogImport.js').execute('report',context))</script>
         </actions>
     </service>
     <service verb="get" noun="CatalogImportSample" allow-remote="false">
-        <in-parameters>
-            <parameter name="operationKey" type="String" />
-            <parameter name="kindId" type="String" />
-            <parameter name="organizationPartyId" type="String" />
-            <parameter name="sourceText" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="importFile" type="FileItem" />
-            <parameter name="delimiter" type="String" />
-            <parameter name="forceNew" type="Boolean" />
-            <parameter name="updateMode" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="mapping" type="Map" />
-            <parameter name="defaults" type="Map" />
-            <parameter name="valueMappings" type="Map" />
-            <parameter name="clearFields" type="List" />
-            <parameter name="numberFormat" type="Map" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="inputFingerprint" type="String" />
-            <parameter name="selectedRowIds" type="List" />
-            <parameter name="itemSeqId" type="Integer" />
-            <parameter name="errorMessage" type="String" />
-            <parameter name="pageIndex" type="Integer" />
-            <parameter name="errorsOnly" type="Boolean" />
-        </in-parameters>
+        <implements service="mantle.product.ProductImportServices.define#CatalogImportParameters"/>
         <out-parameters>
-            <parameter name="operationKey" type="String" />
-            <parameter name="kindId" type="String" />
-            <parameter name="kindDescription" type="String" />
-            <parameter name="organizationPartyId" type="String" />
-            <parameter name="state" type="String" />
-            <parameter name="lastError" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="fileHash" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="inputFingerprint" type="String" />
             <parameter name="reportCsv" type="String" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="updateMode" type="String" />
-            <parameter name="resultRecordEntityName" type="String" />
-            <parameter name="resultRecordId" type="String" />
-            <parameter name="resultProductId" type="String" />
-            <parameter name="mapping" type="Map" />
-            <parameter name="defaults" type="Map" />
-            <parameter name="valueMappings" type="Map" />
-            <parameter name="numberFormat" type="Map" />
-            <parameter name="kindOptions" type="List" />
-            <parameter name="headers" type="List" />
-            <parameter name="clearFields" type="List" />
-            <parameter name="columns" type="List" />
-            <parameter name="importRows" type="List" />
-            <parameter name="rowCount" type="Integer" />
-            <parameter name="validCount" type="Integer" />
-            <parameter name="appliedCount" type="Integer" />
-            <parameter name="errorCount" type="Integer" />
-            <parameter name="pageIndex" type="Integer" />
-            <parameter name="pageSize" type="Integer" />
-            <parameter name="changedRows" type="Integer" />
-            <parameter name="attemptedCount" type="Integer" />
-            <parameter name="canEdit" type="Boolean" />
-            <parameter name="alreadyApplied" type="Boolean" />
-            <parameter name="applied" type="Boolean" />
-            <parameter name="stale" type="Boolean" />
-            <parameter name="recordVisible" type="Boolean" />
+            <parameter name="filename" type="String" />
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogImport.js').execute('sample',context))</script>
         </actions>
     </service>
     <service verb="get" noun="CatalogImportAccess" allow-remote="false">
-        <in-parameters>
-            <parameter name="operationKey" type="String" />
-            <parameter name="kindId" type="String" />
-            <parameter name="organizationPartyId" type="String" />
-            <parameter name="sourceText" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="importFile" type="FileItem" />
-            <parameter name="delimiter" type="String" />
-            <parameter name="forceNew" type="Boolean" />
-            <parameter name="updateMode" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="mapping" type="Map" />
-            <parameter name="defaults" type="Map" />
-            <parameter name="valueMappings" type="Map" />
-            <parameter name="clearFields" type="List" />
-            <parameter name="numberFormat" type="Map" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="inputFingerprint" type="String" />
-            <parameter name="selectedRowIds" type="List" />
-            <parameter name="itemSeqId" type="Integer" />
-            <parameter name="errorMessage" type="String" />
-            <parameter name="pageIndex" type="Integer" />
-            <parameter name="errorsOnly" type="Boolean" />
-        </in-parameters>
+        <implements service="mantle.product.ProductImportServices.define#CatalogImportParameters"/>
         <out-parameters>
-            <parameter name="operationKey" type="String" />
-            <parameter name="kindId" type="String" />
-            <parameter name="kindDescription" type="String" />
-            <parameter name="organizationPartyId" type="String" />
-            <parameter name="state" type="String" />
-            <parameter name="lastError" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="fileHash" type="String" />
-            <parameter name="mappingRevision" type="String" />
-            <parameter name="inputFingerprint" type="String" />
-            <parameter name="reportCsv" type="String" />
-            <parameter name="dateFormat" type="String" />
-            <parameter name="updateMode" type="String" />
-            <parameter name="resultRecordEntityName" type="String" />
-            <parameter name="resultRecordId" type="String" />
-            <parameter name="resultProductId" type="String" />
-            <parameter name="mapping" type="Map" />
-            <parameter name="defaults" type="Map" />
-            <parameter name="valueMappings" type="Map" />
-            <parameter name="numberFormat" type="Map" />
-            <parameter name="kindOptions" type="List" />
-            <parameter name="headers" type="List" />
-            <parameter name="clearFields" type="List" />
-            <parameter name="columns" type="List" />
-            <parameter name="importRows" type="List" />
-            <parameter name="rowCount" type="Integer" />
-            <parameter name="validCount" type="Integer" />
-            <parameter name="appliedCount" type="Integer" />
-            <parameter name="errorCount" type="Integer" />
-            <parameter name="pageIndex" type="Integer" />
-            <parameter name="pageSize" type="Integer" />
-            <parameter name="changedRows" type="Integer" />
-            <parameter name="attemptedCount" type="Integer" />
-            <parameter name="canEdit" type="Boolean" />
-            <parameter name="alreadyApplied" type="Boolean" />
-            <parameter name="applied" type="Boolean" />
-            <parameter name="stale" type="Boolean" />
             <parameter name="recordVisible" type="Boolean" />
         </out-parameters>
         <actions>

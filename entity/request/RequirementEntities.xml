@@ -66,17 +66,21 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- Requirement Status -->
             <moqui.basic.StatusType description="Requirement Status" statusTypeId="Requirement"/>
-            <moqui.basic.StatusItem description="Proposed" sequenceNum="1" statusId="RqmtStProposed" statusTypeId="Requirement"/>
-            <moqui.basic.StatusItem description="Created" sequenceNum="2" statusId="RqmtStCreated" statusTypeId="Requirement"/>
-            <moqui.basic.StatusItem description="Approved" sequenceNum="3" statusId="RqmtStApproved" statusTypeId="Requirement"/>
-            <moqui.basic.StatusItem description="Ordered" sequenceNum="4" statusId="RqmtStOrdered" statusTypeId="Requirement"/>
-            <moqui.basic.StatusItem description="Rejected" sequenceNum="9" statusId="RqmtStRejected" statusTypeId="Requirement"/>
+            <moqui.basic.StatusItem description="Proposed" sequenceNum="1" statusId="RqmtStProposed" statusTypeId="Requirement" statusColor="warning"/>
+            <moqui.basic.StatusItem description="Created" sequenceNum="2" statusId="RqmtStCreated" statusTypeId="Requirement" statusColor="warning"/>
+            <moqui.basic.StatusItem description="Approved" sequenceNum="3" statusId="RqmtStApproved" statusTypeId="Requirement" statusColor="primary"/>
+            <moqui.basic.StatusItem description="Ordered" sequenceNum="4" statusId="RqmtStOrdered" statusTypeId="Requirement" statusColor="info"/>
+            <moqui.basic.StatusItem description="Fulfilled" sequenceNum="5" statusId="RqmtStFulfilled" statusTypeId="Requirement" statusColor="positive"/>
+            <moqui.basic.StatusItem description="Rejected" sequenceNum="9" statusId="RqmtStRejected" statusTypeId="Requirement" statusColor="grey-7"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="RqmtStProposed" toStatusId="RqmtStApproved" transitionName="Accept"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="RqmtStProposed" toStatusId="RqmtStRejected" transitionName="Reject"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="RqmtStCreated" toStatusId="RqmtStApproved" transitionName="Accept"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="RqmtStCreated" toStatusId="RqmtStRejected" transitionName="Reject"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="RqmtStApproved" toStatusId="RqmtStOrdered" transitionName="Order"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="RqmtStApproved" toStatusId="RqmtStRejected" transitionName="Reject"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="RqmtStApproved" toStatusId="RqmtStFulfilled" transitionName="Fulfill"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="RqmtStOrdered" toStatusId="RqmtStFulfilled" transitionName="Fulfill"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="RqmtStFulfilled" toStatusId="RqmtStApproved" transitionName="Reopen"/>
         </seed-data>
     </entity>
 
@@ -138,26 +142,33 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.request.requirement.Requirement" short-alias="requirement"/>
     </entity>
 
-    <!-- The work efforts that fulfil a requirement, many to many, typed: a production run that produces it
-         (create#ProductionRun, WrfProduces), the tasks of a norm project that implement or test it (mantle-compliance,
-         WrfImplements and WrfTests). Retired under Data-Model-Review R25 as written and never read, and restored because
-         mantle-compliance reads it; covered quantities stay in RequirementSupply. -->
     <entity entity-name="WorkRequirementFulfillment" package="mantle.request.requirement" cache="never">
+        <description>The work that meets a requirement: a work effort that implements, fixes, tests, deploys or delivers
+            what the requirement asks for (a periodic test of a piece of equipment to a standard, a product's certification
+            test, a project's feature). The requirement records the need and the work effort the doing of it. Written for
+            RqTpWork requirements by mantle.request.WorkRequirementServices (Maintenance's work orders, Projects' work items,
+            Manufacturing's production runs); a requirement whose linked work is all done is Fulfilled (update#RequirementFromWork).
+            Supply planning does not write it: a production run that covers a requirement's quantity is its RequirementSupply
+            link (Data-Model-Review R25, revised).</description>
         <field name="requirementId" type="id" is-pk="true"/>
         <field name="workEffortId" type="id" is-pk="true"/>
-        <field name="fulfillmentTypeEnumId" type="id"/>
+        <field name="fulfillmentTypeEnumId" type="id" not-null="true"/>
+        <field name="linkedByUserId" type="id"/>
+        <field name="linkedDate" type="date-time"/>
         <relationship type="one" related="mantle.request.requirement.Requirement" short-alias="requirement"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" title="WorkRequirementFulfillmentType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="fulfillmentTypeEnumId"/></relationship>
+        <relationship type="one" title="LinkedBy" related="moqui.security.UserAccount" short-alias="linkedByUser">
+            <key-map field-name="linkedByUserId" related="userId"/></relationship>
         <seed-data>
             <moqui.basic.EnumerationType description="Work Requirement Fulfillment Type" enumTypeId="WorkRequirementFulfillmentType"/>
-            <moqui.basic.Enumeration description="Implements" enumId="WrfImplements" enumTypeId="WorkRequirementFulfillmentType"/>
-            <moqui.basic.Enumeration description="Fixes" enumId="WrfFixes" enumTypeId="WorkRequirementFulfillmentType"/>
-            <moqui.basic.Enumeration description="Deploys" enumId="WrfDeploys" enumTypeId="WorkRequirementFulfillmentType"/>
-            <moqui.basic.Enumeration description="Tests" enumId="WrfTests" enumTypeId="WorkRequirementFulfillmentType"/>
-            <moqui.basic.Enumeration description="Delivers" enumId="WrfDelivers" enumTypeId="WorkRequirementFulfillmentType"/>
-            <moqui.basic.Enumeration description="Produces" enumId="WrfProduces" enumTypeId="WorkRequirementFulfillmentType"/>
+            <moqui.basic.Enumeration description="Implements" enumId="WrfImplements" sequenceNum="1" enumTypeId="WorkRequirementFulfillmentType"/>
+            <moqui.basic.Enumeration description="Fixes" enumId="WrfFixes" sequenceNum="2" enumTypeId="WorkRequirementFulfillmentType"/>
+            <moqui.basic.Enumeration description="Tests" enumId="WrfTests" sequenceNum="3" enumTypeId="WorkRequirementFulfillmentType"/>
+            <moqui.basic.Enumeration description="Deploys" enumId="WrfDeploys" sequenceNum="4" enumTypeId="WorkRequirementFulfillmentType"/>
+            <moqui.basic.Enumeration description="Delivers" enumId="WrfDelivers" sequenceNum="5" enumTypeId="WorkRequirementFulfillmentType"/>
+            <moqui.basic.Enumeration description="Produces" enumId="WrfProduces" sequenceNum="6" enumTypeId="WorkRequirementFulfillmentType"/>
         </seed-data>
     </entity>
 

@@ -31,8 +31,7 @@ const OLD_PURPOSE = "RaprProductionCost"
 const readPermissions = ["ACCOUNTING_ADMIN", "ACCOUNTING_VIEW", "PAYROLL_VIEW", "TIME_ENTRY_RATE"]
 const policy = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 
-const blank = value => value == null || String(value).trim() === ""
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
+const {blank, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const stamp = value => (value == null ? null : new Date(lib.ms(value)))
 
 // The person's position class at a date: the class of their position in effect then.

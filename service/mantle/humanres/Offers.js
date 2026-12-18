@@ -78,8 +78,7 @@ const actions = ["submit", "approve", "refuse", "withdraw", "issue", "accept", "
 const sendTexts = {sent: "Emailed to the applicant", queued: "Waiting in the mail queue", failed: "Not emailed"}
 const listCap = 500
 
-const text = value => String(value ?? "").trim()
-const blank = value => text(value) === ""
+const {text, blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = people.unique
 const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0

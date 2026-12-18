@@ -26,7 +26,7 @@ const L = text => ec.l10n.localize(text)
 const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
 const money = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
-const likeText = text => "%" + String(text).replace(/[\\%_]/g, character => "\\" + character) + "%"
+const {statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const factory = () => ec.entity.conditionFactory
 const now = () => ec.user.nowTimestamp
 // the revision a write names (§2 "Revisions and operations"; P4, F99): a row's lastUpdatedStamp in milliseconds, "0" for none
@@ -49,16 +49,6 @@ function nameOf(row) {
 }
 // a party's name with its middle name, another user's personal contact by its ID (EntityLib partyName)
 const partyName = partyId => lib.partyName(partyId, {middle: true})
-function enumText(enumId) {
-    if (!enumId) return ""
-    const row = one("moqui.basic.Enumeration", {enumId})
-    return row?.description || enumId
-}
-function statusText(statusId) {
-    if (!statusId) return ""
-    const row = one("moqui.basic.StatusItem", {statusId})
-    return row?.description || statusId
-}
 // a current, dated relationship: from on or before now, no end or an end after now
 function currentCondition() {
     const cf = factory()
@@ -100,7 +90,7 @@ function notPrivate(field = "privateOwnerUserId") {
 function textCondition(text, fields) {
     const cf = factory()
     return cf.makeCondition(
-        fields.map(field => cf.makeCondition(field, "like", likeText(text)).ignoreCase()),
+        fields.map(field => cf.makeCondition(field, "contains", text).ignoreCase()),
         "or"
     )
 }
@@ -117,15 +107,10 @@ function currentTo(relationshipTypeEnumId, partyIds) {
         (out[row.toPartyId] = out[row.toPartyId] || []).push(row)
     return out
 }
+// A party's email as its quotes and orders go to it: its primary one, else its newest current one (get#PrimaryEmailAddress;
+// Big-Reviews1 3.7)
 function emailOf(partyId) {
-    const row = find("mantle.party.contact.PartyContactMechInfo")
-        .condition("partyId", partyId)
-        .condition("contactMechTypeEnumId", "CmtEmailAddress")
-        .condition(currentCondition())
-        .orderBy("-fromDate")
-        .limit(1)
-        .one()
-    return row?.infoString || ""
+    return lib.call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId, anyPurpose: true}).emailAddress || ""
 }
 function phoneOf(partyId) {
     const row = find("mantle.party.contact.PartyContactMechTelecomNumber")
@@ -736,11 +721,18 @@ function startContact(partyId, accountPartyId, relationshipName) {
 function endContact(p) {
     const userScope = salesAccess.scope()
     salesAccess.requireCapability(userScope, "accountEdit")
-    const row = one("mantle.party.PartyRelationship", {partyRelationshipId: p.partyRelationshipId})
-    if (!row || row.relationshipTypeEnumId !== "PrtContact" || !salesAccess.accountOf(userScope, row.toPartyId))
+    const unavailable = () =>
         denied("RECORD_UNAVAILABLE", "Contact relationship " + (p.partyRelationshipId || "") + " is not available")
-    // the relationship read (P4, F99)
-    requireRevision(revisionOf(row), p.expectedRevision, "This contact")
+    const seen = one("mantle.party.PartyRelationship", {partyRelationshipId: p.partyRelationshipId})
+    if (!seen || seen.relationshipTypeEnumId !== "PrtContact" || !salesAccess.accountOf(userScope, seen.toPartyId)) unavailable()
+    // the relationship read (P4, F99), locked as it is compared; the rest reads the locked row
+    const row = lib.lockRevision(
+        "mantle.party.PartyRelationship",
+        {partyRelationshipId: seen.partyRelationshipId},
+        p.expectedRevision,
+        "This contact"
+    )
+    if (!row) unavailable()
     if (row.thruDate && ms(row.thruDate) <= ms(now())) return {partyRelationshipId: row.partyRelationshipId}
     lib.call("update#mantle.party.PartyRelationship", {partyRelationshipId: row.partyRelationshipId, thruDate: now()})
     return {partyRelationshipId: row.partyRelationshipId}

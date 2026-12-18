@@ -43,9 +43,7 @@ const editableRoles = [roles.owner, roles.team, roles.contact]
 const minuteMs = 60 * 1000
 const dayMs = 24 * 60 * minuteMs
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const flag = value => value === true || value === "true" || value === "Y"
+const {blank, textOrNull: text, yes: flag} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
 const L = value => ec.l10n.localize(value)
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
@@ -53,7 +51,6 @@ const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(ne
 const amountText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
 const percentText = value => (value == null ? "" : Number(String(value)) + " %")
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const isOpen = row => !closedStatuses.includes(row.statusId)
 const current = lib.active
 
@@ -813,7 +810,7 @@ function findOpportunities(p) {
         conditions.push(
             factory.makeCondition(
                 ["salesOpportunityId", "opportunityName"].map(field =>
-                    factory.makeCondition(field, "like", likeText(term)).ignoreCase()
+                    factory.makeCondition(field, "contains", term).ignoreCase()
                 ),
                 "or"
             )

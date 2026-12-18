@@ -361,11 +361,11 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="EckSchedule" description="Working schedule" sequenceNum="8" enumTypeId="EmploymentChangeKind"/>
             <moqui.basic.Enumeration enumId="EckPayChange" description="Pay change" sequenceNum="9" enumTypeId="EmploymentChangeKind"/>
             <moqui.basic.StatusType description="Employment Change" statusTypeId="EmploymentChange"/>
-            <moqui.basic.StatusItem statusId="EchRequested" description="Waiting for approval" sequenceNum="1" statusTypeId="EmploymentChange"/>
-            <moqui.basic.StatusItem statusId="EchApplied" description="Applied" sequenceNum="2" statusTypeId="EmploymentChange"/>
-            <moqui.basic.StatusItem statusId="EchRefused" description="Refused" sequenceNum="3" statusTypeId="EmploymentChange"/>
-            <moqui.basic.StatusItem statusId="EchSuperseded" description="Superseded" sequenceNum="4" statusTypeId="EmploymentChange"/>
-            <moqui.basic.StatusItem statusId="EchWithdrawn" description="Withdrawn" sequenceNum="5" statusTypeId="EmploymentChange"/>
+            <moqui.basic.StatusItem statusId="EchRequested" description="Waiting for approval" sequenceNum="1" statusTypeId="EmploymentChange" statusColor="warning"/>
+            <moqui.basic.StatusItem statusId="EchApplied" description="Applied" sequenceNum="2" statusTypeId="EmploymentChange" statusColor="positive"/>
+            <moqui.basic.StatusItem statusId="EchRefused" description="Refused" sequenceNum="3" statusTypeId="EmploymentChange" statusColor="negative"/>
+            <moqui.basic.StatusItem statusId="EchSuperseded" description="Superseded" sequenceNum="4" statusTypeId="EmploymentChange" statusColor="grey-7"/>
+            <moqui.basic.StatusItem statusId="EchWithdrawn" description="Withdrawn" sequenceNum="5" statusTypeId="EmploymentChange" statusColor="grey-7"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EchRequested" toStatusId="EchApplied" transitionName="Apply"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EchRequested" toStatusId="EchRefused" transitionName="Refuse"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EchRequested" toStatusId="EchSuperseded" transitionName="Supersede"/>
@@ -437,6 +437,14 @@ along with this software (see the LICENSE.md file). If not, see
         <seed-data>
             <!-- Employment Application Status -->
             <moqui.basic.StatusType description="Employment Application Status" statusTypeId="EmploymentApplication"/>
+            <!-- an application's stages (impl-people P16), seed with their colors, so a database loaded before has them -->
+            <moqui.basic.StatusItem statusId="EaReceived" statusTypeId="EmploymentApplication" sequenceNum="1" description="Received" statusColor="info"/>
+            <moqui.basic.StatusItem statusId="EaScreening" statusTypeId="EmploymentApplication" sequenceNum="2" description="Screening" statusColor="info"/>
+            <moqui.basic.StatusItem statusId="EaInterview" statusTypeId="EmploymentApplication" sequenceNum="3" description="Interview" statusColor="primary"/>
+            <moqui.basic.StatusItem statusId="EaOffer" statusTypeId="EmploymentApplication" sequenceNum="4" description="Offer" statusColor="warning"/>
+            <moqui.basic.StatusItem statusId="EaHired" statusTypeId="EmploymentApplication" sequenceNum="5" description="Hired" statusColor="positive"/>
+            <moqui.basic.StatusItem statusId="EaRefused" statusTypeId="EmploymentApplication" sequenceNum="8" description="Refused" statusColor="negative"/>
+            <moqui.basic.StatusItem statusId="EaWithdrawn" statusTypeId="EmploymentApplication" sequenceNum="9" description="Withdrawn" statusColor="grey-7"/>
 
             <!-- Employment Application Referred By -->
             <moqui.basic.EnumerationType description="Employment Application Referred By" enumTypeId="EmploymentApplicationReferredBy"/>

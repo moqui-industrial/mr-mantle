@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- Work requirements and the work that meets them (WorkRequirementFulfillment, over WorkRequirements.js): an RqTpWork
+    Requirement of a piece of equipment, a product or a project, and the maintenance work orders, production runs or work
+    items linked to it as the work that implements, fixes, tests, deploys or delivers it. The module's header has the rules
+    of each subject; Maintenance, Manufacturing's quality and Projects show them. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="store" noun="WorkRequirement" allow-remote="false">
+        <description>Creates a work requirement (RqTpWork, Approved) of one subject, a piece of equipment (assetId), a product
+            (productId) or a project (rootWorkEffortId), with its description, the reason or standard it comes from, its use
+            case and the date it is required by; or changes those of one (requirementId), or withdraws it (statusId
+            RqmtStRejected). Its organization is the equipment's or the project's; a product's is its owner when that is the
+            user's, else the organization given, else the user's own one. Requires the subject's change right: a
+            maintenance planner or supervisor of the equipment's organization, PRODUCTION_SUPERVISE, QUALITY_INSPECT or
+            QUALITY_VERIFY in the product's organization, one who works in the project (PERMISSION_DENIED; RECORD_UNAVAILABLE
+            for a subject or requirement out of reach). Refuses no subject or more than one (SUBJECT_REQUIRED), no
+            description (DESCRIPTION_REQUIRED), an organization not the user's (ORGANIZATION_DENIED) and any other status
+            change (STATUS_INVALID): the work decides when it is fulfilled.</description>
+        <in-parameters>
+            <parameter name="requirementId"/>
+            <parameter name="assetId"/>
+            <parameter name="productId"/>
+            <parameter name="rootWorkEffortId"/>
+            <parameter name="organizationPartyId"><description>A product requirement's organization, when the product has
+                no owner of the user's</description></parameter>
+            <parameter name="description"/>
+            <parameter name="reason"><description>The standard, rule or request it comes from</description></parameter>
+            <parameter name="useCase"/>
+            <parameter name="requiredByDate" type="Timestamp"/>
+            <parameter name="statusId"><description>RqmtStRejected to withdraw it</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="requirementId"/>
+            <parameter name="statusId"/>
+        </out-parameters>
+        <actions>
+            <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/request/WorkRequirements.js')
+                    .execute('store', context)"/>
+            <script>ec.context.putAll(answer)</script>
+        </actions>
+    </service>
+
+    <service verb="link" noun="WorkRequirementFulfillment" allow-remote="false">
+        <description>Links a work effort to a work requirement as the work that meets it, typed Implements, Fixes, Tests,
+            Deploys or Delivers (WorkRequirementFulfillmentType); a second link changes the type. The work is a maintenance
+            work order of the equipment requirement's organization, a production run of the product requirement's
+            organization, or a work item of the project requirement's project. The requirement's status then follows its
+            work: Fulfilled when all of it is done, Approved again when a Fulfilled one gains work not done. Requires the
+            change right of the requirement's subject and of the work (PERMISSION_DENIED, RECORD_UNAVAILABLE); refuses a
+            withdrawn requirement (REQUIREMENT_REJECTED), another type (TYPE_INVALID), work of another kind (WORK_INVALID)
+            and work of another organization or project (WORK_OTHER_ORGANIZATION).</description>
+        <in-parameters>
+            <parameter name="requirementId" required="true"/>
+            <parameter name="workEffortId" required="true"/>
+            <parameter name="fulfillmentTypeEnumId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="requirementId"/>
+            <parameter name="workEffortId"/>
+            <parameter name="statusId"><description>The requirement's status after the link</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/request/WorkRequirements.js')
+                    .execute('link', context)"/>
+            <script>ec.context.putAll(answer)</script>
+        </actions>
+    </service>
+
+    <service verb="unlink" noun="WorkRequirementFulfillment" allow-remote="false">
+        <description>Removes a work effort's link to a work requirement, then settles the requirement's status from the work
+            left. Requires what link# requires; refuses a link that does not exist (RECORD_UNAVAILABLE).</description>
+        <in-parameters>
+            <parameter name="requirementId" required="true"/>
+            <parameter name="workEffortId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="requirementId"/>
+            <parameter name="workEffortId"/>
+            <parameter name="statusId"/>
+        </out-parameters>
+        <actions>
+            <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/request/WorkRequirements.js')
+                    .execute('unlink', context)"/>
+            <script>ec.context.putAll(answer)</script>
+        </actions>
+    </service>
+
+    <service verb="find" noun="WorkRequirements" allow-remote="false">
+        <description>The work requirements of one subject (assetId, productId or rootWorkEffortId; a product's in the user's
+            organizations), or those a work effort meets (workEffortId: a maintenance work order, a production run or a
+            project's work item), at most 200, each with its status, its subject's name and its linked work (name, status,
+            done, how it meets it). For a work effort also the requirements it may still be linked to (candidateList: of
+            the work order's equipment first, then of its organization; of the run's output products; of the item's project)
+            and how it meets one by default, and the subjects a new requirement may be of. maySave and mayLink tell
+            whether the user may add requirements and link work.
+            Requires the subject's or the work's read right (PERMISSION_DENIED, RECORD_UNAVAILABLE).</description>
+        <in-parameters>
+            <parameter name="assetId"/>
+            <parameter name="productId"/>
+            <parameter name="rootWorkEffortId"/>
+            <parameter name="workEffortId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="subjectKind"><description>equipment, product or project</description></parameter>
+            <parameter name="requirementList" type="List"/>
+            <parameter name="candidateList" type="List"><description>Each requirementId and label</description></parameter>
+            <parameter name="defaultTypeEnumId"/>
+            <parameter name="typeOptions" type="List"/>
+            <parameter name="subjectOptions" type="List"><description>The subjects a new requirement may be of (each key
+                assetId:, productId: or rootWorkEffortId: and the id, and text): the subject, or the work's equipment, output
+                products or project; empty when the user may add none</description></parameter>
+            <parameter name="maySave" type="Boolean"/>
+            <parameter name="mayLink" type="Boolean"/>
+        </out-parameters>
+        <actions>
+            <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/request/WorkRequirements.js')
+                    .execute('findRequirements', context)"/>
+            <script>ec.context.putAll(answer)</script>
+        </actions>
+    </service>
+
+    <service verb="update" noun="RequirementFromWork" authenticate="anonymous-all" allow-remote="false">
+        <description>A work requirement follows its work, run by the WorkEffort status rule of entity/Work.eecas.xml for the
+            work effort whose status changed: each RqTpWork requirement it meets is Fulfilled when every linked work effort
+            not cancelled is done (Complete or Closed; at least one), and a Fulfilled one whose work is no longer all done is
+            Approved again. Each requirement on its own, a failure logged; a requirement of another type is left
+            alone.</description>
+        <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
+        <out-parameters><parameter name="changedList" type="List"/></out-parameters>
+        <actions>
+            <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/request/WorkRequirements.js')
+                    .execute('fromWork', context)"/>
+            <script>ec.context.putAll(answer)</script>
+        </actions>
+    </service>
+</services>

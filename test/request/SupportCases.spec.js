@@ -652,7 +652,25 @@ feature("update#Case, its moves and tags: another agent's case a manager's only;
             requestCategoryId: state.billing,
             caseRevision: toAgent2.revision
         })
+        // Big-Reviews1 6.11 (B-8): a type the organization service-enables, and not another (then put back)
+        const typeBefore = one(REQUEST, {requestId: state.case}).requestTypeEnumId
+        const offType = run(state.admin, S + "update#Case", {requestId: state.case, requestTypeEnumId: "RqtMaintenance"})
+        const newType = run(state.admin, S + "update#Case", {requestId: state.case, requestTypeEnumId: "RqtPrivacy"})
+        const typeAfter = one(REQUEST, {requestId: state.case}).requestTypeEnumId
+        // a warranty claim is a claim by its type (its evidence first), so no case is retyped into or out of one; a queue that
+        // takes one type alone (the Privacy queue) takes no other
+        const toWarranty = run(state.admin, S + "update#Case", {requestId: state.case, requestTypeEnumId: "RqtWarranty"})
+        const rules = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
+        const fromWarranty = rules.retypeRefusal(org, null, "RqtWarranty", "RqtSupport")
+        const notOffered = rules.retypeRefusal(org, rules.queueOf(state.privacy).queue, "RqtPrivacy", "RqtSupport")
+        run(state.admin, S + "update#Case", {requestId: state.case, requestTypeEnumId: typeBefore})
         return {
+            toWarranty,
+            fromWarranty,
+            notOffered,
+            offType,
+            newType,
+            typeAfter,
             outsideTeam,
             toAgent2,
             notMine,
@@ -677,6 +695,11 @@ feature("update#Case, its moves and tags: another agent's case a manager's only;
         r.request.priority == 2
         r.request.requestCategoryId == state.billing
         r.assignee.partyId == state.agent2
+        code(r.offType) == "TYPE_UNAVAILABLE"
+        r.newType.error == "" && r.typeAfter == "RqtPrivacy"
+        code(r.toWarranty) == "TYPE_OWNED"
+        r.fromWarranty?.code == "TYPE_OWNED"
+        r.notOffered?.code == "TYPE_NOT_OFFERED"
     }
 })
 
@@ -920,6 +943,50 @@ feature("tags on a case: added, replaced (the old one ended), an unknown tag ref
         new Set(r.rows.map(row => row.recordTagId)).size == 4
         r.rows.filter(row => row.recordTagDefinitionId === state.tags.RtgBilling && row.thruDate).length == 2
         r.rows.filter(row => !row.thruDate).length == 1
+    }
+})
+
+// Big-Reviews1 6.11 (Easy-Wins C2-5): a policy editor retires a tag; it leaves the choices and is put on no case again, a case
+// that has it keeps it, and an agent or another organization's editor may not retire it
+feature("a retired tag is offered no more and put on no case again; a case keeps it; its policy editor retires it", {
+    when() {
+        const tags = ec.resource.script("component://mr-mantle/service/mantle/record/RecordTags.js")
+        const made = run(state.admin, S + "save#CaseTagDefinition", {
+            organizationPartyId: org,
+            tagCode: "Retiring",
+            description: "Retiring"
+        })
+        const tagId = made.recordTagDefinitionId
+        const retire = (username, restore = false) =>
+            run(username, S + "retire#CaseTagDefinition", {organizationPartyId: org, recordTagDefinitionId: tagId, restore})
+        const added = run(state.agent2, S + "set#CaseTags", {requestId: state.case, recordTagDefinitionIds: [tagId]})
+        const byAgent = retire(state.agent)
+        const byOther = retire(state.otherAdmin)
+        const retired = retire(state.admin)
+        login(state.admin)
+        const offered = tags.choices(org).some(row => row.recordTagDefinitionId === tagId)
+        const listed = tags.definitions(org).find(row => row.recordTagDefinitionId === tagId)
+        login("john.doe")
+        const setTags = (mode, username = state.agent2) =>
+            run(username, S + "set#CaseTags", {requestId: state.case, recordTagDefinitionIds: [tagId], mode})
+        const kept = setTags("replace")
+        setTags("remove")
+        const again = setTags("add")
+        const restored = retire(state.admin, true)
+        const afterRestore = setTags("add")
+        setTags("remove")
+        return {made, added, byAgent, byOther, retired, offered, listed, kept, again, restored, afterRestore, tagId}
+    },
+    then(r) {
+        r.made.error == "" && r.added.error == ""
+        code(r.byAgent) == "PERMISSION_DENIED"
+        code(r.byOther) == "PERMISSION_DENIED"
+        r.retired.error == ""
+        !r.offered
+        !!r.listed?.retiredDate
+        r.kept.recordTagDefinitionIds.includes(r.tagId)
+        code(r.again) == "TAG_RETIRED"
+        r.restored.error == "" && r.afterRestore.error == ""
     }
 })
 

@@ -13,7 +13,7 @@
         backordered), to the receiving organization's users holding STOCK_POLICY_MANAGE. No link template: the receipt's
         screen belongs to the app. -->
     <moqui.security.user.NotificationTopic topic="WarehouseReceiptException" description="Receipt exception" typeString="warning"
-            showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y"
+            showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="Receipt ${shipmentId}: ${kind == 'REJECTED' ? 'units rejected'
                 : 'short, remainder ' + kind.toLowerCase()}"/>
 

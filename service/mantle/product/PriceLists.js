@@ -5,10 +5,7 @@ const P = "mantle.product.",
     R = P + "ProductPriceRule",
     A = P + "ProductPriceListParty",
     S = P + "ProductPricingSetting"
-const find = (name, where = {}) => ec.entity.find(name).condition(where).disableAuthz()
-const one = (name, where) => find(name, where).one()
-const rows = (name, where) => Array.from(find(name, where).list())
-const map = r => (r?.getMap ? r.getMap() : Object.assign({}, r))
+const {find, one, rows, map} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v)))
 const {active: at, rowInEffect, denied, endRow} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const iso = v => new Date(ms(v)).toISOString()

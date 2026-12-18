@@ -125,13 +125,18 @@
             <parameter name="newLine" type="Integer"/>
             <parameter name="lineText" allow-html="any"/>
             <parameter name="parentCommEventId"/>
+            <parameter name="operationKey"><description>The form's key: the same comment sent again with it is answered by the
+                first post, not posted twice; a key is 1 to 57 letters, numbers, underscores or hyphens.</description></parameter>
         </in-parameters>
-        <out-parameters><parameter name="communicationEventId"/><parameter name="handled" type="Boolean"/><parameter name="held" type="Boolean"/></out-parameters>
+        <out-parameters><parameter name="communicationEventId"/><parameter name="handled" type="Boolean"/><parameter name="held" type="Boolean"/>
+            <parameter name="repeated" type="Boolean"><description>The same comment sent again with its operationKey, answered by
+                the first post: nothing was posted, and no one is told again</description></parameter></out-parameters>
         <actions><script><![CDATA[
-            const posted = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").reviewCommentPost({mergeRequestId, body, path, oldLine, newLine, lineText, parentCommEventId})
+            const posted = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").reviewCommentPost({mergeRequestId, body, path, oldLine, newLine, lineText, parentCommEventId, operationKey})
             handled = !!posted
             communicationEventId = posted?.communicationEventId || null
             held = !!posted?.held
+            repeated = !!posted?.repeated
         ]]></script></actions>
     </service>
 </services>

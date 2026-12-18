@@ -44,11 +44,9 @@ const ms = value =>
             : Date.parse(String(value))
 const nowMs = () => ms(ec.user.nowTimestamp)
 const iso = value => (value == null ? null : new Date(value).toISOString())
-const text = value => String(value ?? "").trim()
+const {text, refusal: refused} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const stamp = row => String(ms(row?.lastUpdatedStamp) ?? "")
 const openAt = lib.active
-const refused = (reasonCode, reason, extra = {}) => Object.assign({applied: false, reasonCode, reason}, extra)
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 // a framework service called with authorization on, so the EECAs of the security records decide each write
 function callAuthorized(name, parameters) {
     const out = ec.service.sync().name(name).parameters(parameters).call() || {}
@@ -228,7 +226,7 @@ function findUsers(p) {
     const textCondition = term
         ? factory.makeCondition(
               ["username", "userFullName", "emailAddress"].map(field =>
-                  factory.makeCondition(field, "like", likeText(term)).ignoreCase()
+                  factory.makeCondition(field, "contains", term).ignoreCase()
               ),
               "or"
           )

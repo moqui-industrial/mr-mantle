@@ -33,8 +33,7 @@ const readPermissions = ["PURCHASE_ORDER_EDIT", "STOCK_RECEIVE"]
 const reservable = ["AstAvailable", "AstOnHold"]
 const openSalesStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderSent", "OrderHold"]
 
-const blank = value => value == null || String(value).trim() === ""
-const dec = value => toDecimal(value == null || value === "" ? 0 : value)
+const {blank, dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const zero = () => toDecimal(0)
 const text = value => (dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})

@@ -385,3 +385,55 @@ feature("reorder-rule rows import through store#ProductFacilityPolicy with a row
         report.reportCsv.includes("Maximum stock must be at least minimum stock")
     }
 })
+
+feature("a rule is below minimum by available to promise, with on hand beside it; held and another owner's stock do not count", {
+    when() {
+        // Big-Reviews1 3.5: the facility owner's available stock, net of reservations, decides; on hand is all its statuses
+        call("create#mantle.party.Party", {partyId: "RPL_OTHER_OWNER", partyTypeEnumId: "PtyOrganization"})
+        const stock = (productId, ownerPartyId, statusId, onHand, available) =>
+            call("create#mantle.product.asset.Asset", {
+                productId,
+                facilityId: warehouse,
+                ownerPartyId,
+                assetTypeEnumId: "AstTpInventory",
+                statusId,
+                hasQuantity: "Y",
+                quantityOnHandTotal: onHand,
+                availableToPromiseTotal: available
+            })
+        const products = ["RPL_RESERVED", "RPL_HELD", "RPL_SHARED", "RPL_COVERED"]
+        for (const productId of products) {
+            call("create#mantle.product.Product", {productId, productTypeEnumId: "PtAsset", ownerPartyId: org})
+            call("create#mantle.facility.ProductFacility", {productId, facilityId: warehouse, minimumStock: 10})
+        }
+        stock("RPL_RESERVED", org, "AstAvailable", 12, 4)
+        stock("RPL_HELD", org, "AstAvailable", 2, 2)
+        stock("RPL_HELD", org, "AstQuarantine", 15, 15)
+        stock("RPL_SHARED", org, "AstAvailable", 3, 3)
+        stock("RPL_SHARED", "RPL_OTHER_OWNER", "AstAvailable", 20, 20)
+        stock("RPL_COVERED", org, "AstAvailable", 11, 11)
+        const rules = products.map(productId => ({productId, facilityId: warehouse, minimumStock: 10}))
+        rules.push({productId: "RPL_COVERED", facilityId: warehouse})
+        const out = run("RPL_PLANNER", R + "get#ReorderStates", {rules})
+        const of = productId => (out.stateRows || []).find(row => row.productId === productId) || {}
+        return {
+            out,
+            reserved: of("RPL_RESERVED"),
+            held: of("RPL_HELD"),
+            shared: of("RPL_SHARED"),
+            covered: of("RPL_COVERED"),
+            none: (out.stateRows || [])[4] || {}
+        }
+    },
+    then({out, reserved, held, shared, covered, none}) {
+        out.error == ""
+        out.stateRows.length == 5
+        reserved.belowMinimum == true && dec(reserved.availableToPromise).eq(dec(4)) && dec(reserved.quantityOnHand).eq(dec(12))
+        held.belowMinimum == true && dec(held.availableToPromise).eq(dec(2)) && dec(held.quantityOnHand).eq(dec(17))
+        shared.belowMinimum == true && dec(shared.availableToPromise).eq(dec(3)) && dec(shared.quantityOnHand).eq(dec(3))
+        shared.ownerPartyId == org
+        covered.belowMinimum == false && dec(covered.availableToPromise).eq(dec(11))
+        // a rule without a minimum is never below it
+        none.belowMinimum == null && dec(none.availableToPromise).eq(dec(11))
+    }
+})

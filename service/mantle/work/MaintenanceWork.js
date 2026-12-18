@@ -87,9 +87,7 @@ const facilityDepth = 12
 const homeLimit = 2000
 const minuteMs = 60 * 1000
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const flag = value => value === true || value === "true" || value === "Y"
+const {blank, textOrNull: text, yes: flag, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const factory = () => ec.entity.conditionFactory
 const like = (field, term) =>
     factory()
@@ -100,7 +98,6 @@ const nowMs = () => ms(ec.user.nowTimestamp)
 const stamp = millis => (millis == null ? null : new Date(millis))
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
 const number = value => (value == null || value === "" ? null : Number(String(value)))
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 // a status in Maintenance's words (MaintenanceAccess.js workStatusText: In planning, On hold)
 const statusText = statusId => maintenanceAccess.workStatusText(statusId)
 const ids = list => Array.from(new Set(list.filter(Boolean)))

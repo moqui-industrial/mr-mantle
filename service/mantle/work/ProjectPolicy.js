@@ -82,7 +82,7 @@ function sys(run) {
         if (!wasDisabled) ec.artifactExecution.enableAuthz()
     }
 }
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 function keysOf(settingTypeId) {
     const keys = SETTINGS[settingTypeId]
     if (!keys) throw new Error("Not a Projects setting: " + settingTypeId)

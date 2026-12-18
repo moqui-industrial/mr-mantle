@@ -70,8 +70,7 @@ const listOf = value =>
     (value == null ? [] : typeof value === "string" ? value.split(",") : Array.from(value))
         .map(id => String(id ?? "").trim())
         .filter(Boolean)
-const text = value => (value == null ? "" : String(value).trim())
-const truthy = value => value === true || value === "true" || value === "Y"
+const {text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const now = () => ec.user.nowTimestamp
 const currentOf = query => query.conditionDate("fromDate", "thruDate", now())
 const myPartyId = () => (ec.user.userId ? ec.user.userAccount?.partyId || null : null)

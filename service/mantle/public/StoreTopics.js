@@ -78,7 +78,7 @@ const limits = {confirmDays: 60}
 const subscribedStatuses = ["CLPT_ACCEPTED", "CLPT_IN_USE"]
 
 // ===== values =====
-const text = value => (value == null ? "" : String(value).trim())
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nameOf = store => store?.storeName || store?.productStoreId || "this store"
 const settingOf = (productStoreId, settingTypeEnumId) =>
     rows(SETTING, {productStoreId, settingTypeEnumId}).find(row => active(row)) || null

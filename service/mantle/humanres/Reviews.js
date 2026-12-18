@@ -87,13 +87,11 @@ const listCap = 2000
 
 const ms = lib.ms
 const nowMs = () => ms(ec.user.nowTimestamp)
-const text = value => String(value ?? "").trim()
+const {text, yes: flag} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const given = value => value != null
-const flag = value => value === true || value === "true" || value === "Y"
 const unique = people.unique
 const stampOf = row => String(ms(row?.lastUpdatedStamp) ?? 0)
 const dayText = value => (value == null || value === "" ? "" : lib.calendarDateText(value))
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 function enumNames(enumIds) {
     const ids = unique(enumIds.filter(Boolean))
     if (!ids.length) return {}
@@ -445,9 +443,7 @@ function findCycles(p) {
     if (show === "open") query = query.condition("statusEnumId", "in", [DRAFT, ACTIVE])
     if (show === "closed") query = query.condition("statusEnumId", CLOSED)
     if (text(p.term))
-        query = query.condition(
-            ec.entity.conditionFactory.makeCondition("cycleName", "like", likeText(text(p.term))).ignoreCase()
-        )
+        query = query.condition(ec.entity.conditionFactory.makeCondition("cycleName", "contains", text(p.term)).ignoreCase())
     const cycles = Array.from(query.orderBy("-periodThruDay").orderBy("cycleName").limit(listCap).list())
     return Object.assign(lib.pageList(cycleLines(userScope, cycles), p, "cycles"), extra)
 }

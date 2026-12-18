@@ -49,8 +49,7 @@ const closedStatuses = ["ReqCompleted", "ReqCancelled"]
 const channelTexts = {ScEmail: "Mail", ScChat: "Chat", ScPhone: "Phone", ScWeb: "Web"}
 const repairLimit = 200
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, yes: flag} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
 const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
 const moneyText = (value, currencyUomId) =>
@@ -58,7 +57,6 @@ const moneyText = (value, currencyUomId) =>
         ? ""
         : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
 const quantityText = value => (value == null ? "" : String(Number(String(value))))
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 // an RFQ's and a quote's status in Sales' words (StatusLabels.js): Received, Quoted, Declined; Draft, Proposed, Accepted
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
 const statusText = statusId => statusLabels().statusLabel(statusId, "salesRfq")
@@ -70,7 +68,6 @@ const productName = productId => {
     const product = productId ? one("mantle.product.Product", {productId}) : null
     return product ? product.productName || product.productId : ""
 }
-const flag = value => value === true || value === "true" || value === "Y"
 
 function decimal(value, label) {
     let number
@@ -560,26 +557,9 @@ function acknowledge(requestId, organizationPartyId, parties, message) {
         ec.message.popErrors()
     }
 }
-// An organization's own email, the primary one first (never a person's).
+// An organization's own email, the primary one first (never a person's; get#PrimaryEmailAddress, Big-Reviews1 3.7).
 function organizationEmail(partyId) {
-    const mechRows = rows("mantle.party.contact.PartyContactMech", {partyId}).filter(row => lib.active(row))
-    if (!mechRows.length) return null
-    const mechs = Object.fromEntries(
-        Array.from(
-            find("mantle.party.contact.ContactMech")
-                .condition(
-                    "contactMechId",
-                    "in",
-                    mechRows.map(row => row.contactMechId)
-                )
-                .condition("contactMechTypeEnumId", "CmtEmailAddress")
-                .list()
-        ).map(mech => [mech.contactMechId, mech])
-    )
-    const ordered = mechRows
-        .filter(row => mechs[row.contactMechId])
-        .sort((a, b) => (b.contactMechPurposeId === "EmailPrimary" ? 1 : 0) - (a.contactMechPurposeId === "EmailPrimary" ? 1 : 0))
-    return text(mechs[ordered[0]?.contactMechId]?.infoString)
+    return text(call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId, anyPurpose: true}).emailAddress)
 }
 // build#QuoteRequestAcknowledgement (each attempt): suppressed once the request is gone or no longer an RFQ, or the organization has
 // turned the acknowledgement off; else the address queued (the mail's sender), the organization as sender (none fails the delivery,
@@ -1112,7 +1092,7 @@ function findQuoteRequests(p) {
         query = query.condition(
             factory.makeCondition(
                 (kind === "repair" ? ["requestId"] : ["requestId", "requestName"]).map(field =>
-                    factory.makeCondition(field, "like", likeText(term)).ignoreCase()
+                    factory.makeCondition(field, "contains", term).ignoreCase()
                 ),
                 "or"
             )

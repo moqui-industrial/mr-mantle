@@ -150,7 +150,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (!values || !Object.keys(values).length) return
             const repo = ec.entity.find('moqui.resource.GitRepository').condition('repositoryId', repositoryId).disableAuthz().one()
             if (repo == null) return
-            const yes = (value) => value === true || value === 'Y' || value === 'true'
+            const {yes} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const part = (name, run) => {
                 ec.message.pushErrors()
                 try {
@@ -1038,6 +1038,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="newLine" type="Integer"/>
             <parameter name="lineText"/>
             <parameter name="parentCommEventId"/>
+            <parameter name="operationKey"><description>The form's key, 1 to 57 letters, numbers, underscores or hyphens: the same
+                comment sent again is answered by the first (for a merge request with a conversation its post, post#ReviewComment;
+                for another, the user's operation receipt), not posted twice and told no one again; the key with another comment
+                is refused (OPERATION_KEY_CONFLICT)</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="communicationEventId"/>
@@ -1053,15 +1057,19 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.message.addError(ec.resource.expand('Merge request ${mergeRequestId} not found', '', {mergeRequestId})); return }
             const text = String(body || '').trim()
             if (!text) { ec.message.addError(ec.l10n.localize('A comment needs some text')); return }
+            if (operationKey && !/^[A-Za-z0-9_-]{1,57}$/.test(operationKey)) {
+                ec.message.addError(ec.l10n.localize('An operation key is 1 to 57 letters, numbers, underscores or hyphens')); return }
             // a merge request of a repository Smithy keeps has a conversation (mr-pass design-smithy §9.1): the comment is a post of
             // it, through the post gate, with its anchor, so Projects' Code and Smithy show the same threads
             const posted = ec.service.sync().name('mantle.smithy.SmithyReviewServices.post#ReviewComment').parameters({mergeRequestId, body: text,
                 path: path || null, oldLine: oldLine ?? null, newLine: newLine ?? null, lineText: lineText || null,
-                parentCommEventId: parentCommEventId || null}).disableAuthz().call()
+                parentCommEventId: parentCommEventId || null, operationKey: operationKey || null}).disableAuthz().call()
             if (ec.message.hasError()) return
             if (posted?.handled) {
                 communicationEventId = posted.communicationEventId
                 held = !!posted.held
+                // the same comment sent again was answered by its first post, whose notice is sent
+                if (posted.repeated) return
                 ec.message.pushErrors()
                 try {
                     ec.service.sync().name('mantle.work.GitServices.notify#MergeRequest').parameters({mergeRequestId, kind: 'update', change: 'commented'}).disableAuthz().call()
@@ -1069,6 +1077,13 @@ along with this software (see the LICENSE.md file). If not, see
                 finally { ec.message.clearErrors(); ec.message.popErrors() }
                 return
             }
+            // the same key as Smithy's post (its forum receipt): a comment sent again with it is answered by the first, which was
+            // told; the key with another comment is refused (KeyedCreates.js)
+            const keyed = ec.resource.script('component://mr-mantle/service/mantle/ledger/KeyedCreates.js')
+            const claimed = operationKey ? keyed.claim({receiptKind: 'git', operationType: 'reviewComment', callerKey: operationKey,
+                scopeKey: mergeRequestId, requestHash: ec.resource.digestText(JSON.stringify([text, path || null, oldLine ?? null,
+                    newLine ?? null, lineText || null, parentCommEventId || null]), 'sha256')}) : null
+            if (claimed?.earlier) { communicationEventId = claimed.earlier.resultRecordId; return }
             let parent = null
             if (parentCommEventId) {
                 parent = ec.entity.find('mantle.party.communication.CommunicationEvent').condition('communicationEventId', parentCommEventId).disableAuthz().one()
@@ -1094,6 +1109,7 @@ along with this software (see the LICENSE.md file). If not, see
                     oldLine: oldLine ?? null, newLine: newLine ?? null, lineText: lineText || null}).call()
                 if (ec.message.hasError()) return
             }
+            keyed.complete(claimed, 'mantle.party.communication.CommunicationEvent', communicationEventId, {communicationEventId})
             ec.message.pushErrors()
             try {
                 ec.service.sync().name('mantle.work.GitServices.notify#MergeRequest').parameters({mergeRequestId, kind: 'update', change: 'commented'}).disableAuthz().call()

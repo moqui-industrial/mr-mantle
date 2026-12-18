@@ -1,6 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
-    <service verb="find" noun="CatalogContents" allow-remote="false">
+    <!-- the in-parameters the services below share: each implements this interface and declares its own outs -->
+    <service verb="define" noun="CatalogContentParameters" type="interface">
         <in-parameters>
             <parameter name="recordKind" type="String" />
             <parameter name="productId" type="String" />
@@ -47,632 +48,167 @@
             <parameter name="reviewedByUserId" type="String" />
             <parameter name="reviewedDate" type="Timestamp" />
         </in-parameters>
+    </service>
+    <service verb="find" noun="CatalogContents" allow-remote="false">
+        <implements service="mantle.product.ContentServices.define#CatalogContentParameters"/>
         <out-parameters>
             <parameter name="contentRows" type="List" />
-            <parameter name="document" type="Map" />
-            <parameter name="contentText" type="String" />
-            <parameter name="expectedRevision" type="String" />
-            <parameter name="currentRevision" type="String" />
-            <parameter name="versionRows" type="List" />
-            <parameter name="conflictRows" type="List" />
             <parameter name="canEdit" type="Boolean" />
-            <parameter name="diff" type="Map" />
-            <parameter name="conflict" type="Boolean" />
-            <parameter name="contentEditConflictId" type="String" />
-            <parameter name="contentId" type="String" />
-            <parameter name="productContentId" type="String" />
-            <parameter name="productCategoryContentId" type="String" />
-            <parameter name="uploadResults" type="List" />
-            <parameter name="contentLocation" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="sourceDriveId"/><parameter name="sourcePath"/>
-            <parameter name="inlineAllowed" type="Boolean" />
-            <parameter name="translationRows" type="List" />
-            <parameter name="directLocalizationRows" type="List" />
-            <parameter name="printHtml" type="String" />
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').execute('list',context))</script>
         </actions>
     </service>
     <service verb="get" noun="CatalogContent" allow-remote="false">
-        <in-parameters>
-            <parameter name="recordKind" type="String" />
-            <parameter name="productId" type="String" />
-            <parameter name="productCategoryId" type="String" />
-            <parameter name="contentId" type="String" />
-            <parameter name="productContentId" type="String" />
-            <parameter name="productCategoryContentId" type="String" />
-            <parameter name="contentType" type="String" />
-            <parameter name="productContentTypeEnumId" type="String" />
-            <parameter name="categoryContentTypeEnumId" type="String" />
-            <parameter name="locale" type="String" />
-            <parameter name="productFeatureId" type="String" />
-            <parameter name="productStoreId" type="String" />
-            <parameter name="fromDate" type="Timestamp" />
-            <parameter name="thruDate" type="Timestamp" />
-            <parameter name="asOfDate" type="Timestamp" />
-            <parameter name="description" type="String" />
-            <parameter name="sequenceNum" type="Long" />
-            <parameter name="contentLocation" type="String" />
-            <parameter name="contentText" type="String" allow-html="any" />
-            <parameter name="contentFile" type="FileItem" />
-            <parameter name="contentFiles" type="List" />
-            <parameter name="filename" type="String" />
-            <parameter name="sourceDriveId"/><parameter name="sourcePath"/>
-            <parameter name="expectedRevision" type="String" />
-            <parameter name="includeHistory" type="Boolean" />
-            <parameter name="includeInherited" type="Boolean" />
-            <parameter name="fromVersion" type="String" />
-            <parameter name="toVersion" type="String" />
-            <parameter name="versionName" type="String" />
-            <parameter name="contentEditConflictId" type="String" />
-            <parameter name="sourceLocale" type="String" />
-            <parameter name="targetLocale" type="String" />
-            <parameter name="missingOnly" type="Boolean" />
-            <parameter name="sourceContentId" type="String" />
-            <parameter name="sourceRevision" type="String" />
-            <parameter name="targetContentId" type="String" />
-            <parameter name="targetRevision" type="String" />
-            <parameter name="targetText" type="String" allow-html="any" />
-            <parameter name="markReviewed" type="Boolean" />
-            <parameter name="sourceProductContentId" type="String" />
-            <parameter name="sourceProductCategoryContentId" type="String" />
-            <parameter name="reviewedSourceRevision" type="String" />
-            <parameter name="reviewedByUserId" type="String" />
-            <parameter name="reviewedDate" type="Timestamp" />
-        </in-parameters>
+        <implements service="mantle.product.ContentServices.define#CatalogContentParameters"/>
         <out-parameters>
-            <parameter name="contentRows" type="List" />
             <parameter name="document" type="Map" />
             <parameter name="contentText" type="String" />
             <parameter name="expectedRevision" type="String" />
-            <parameter name="currentRevision" type="String" />
             <parameter name="versionRows" type="List" />
             <parameter name="conflictRows" type="List" />
             <parameter name="canEdit" type="Boolean" />
             <parameter name="diff" type="Map" />
-            <parameter name="conflict" type="Boolean" />
-            <parameter name="contentEditConflictId" type="String" />
-            <parameter name="contentId" type="String" />
-            <parameter name="productContentId" type="String" />
-            <parameter name="productCategoryContentId" type="String" />
-            <parameter name="uploadResults" type="List" />
-            <parameter name="contentLocation" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="sourceDriveId"/><parameter name="sourcePath"/>
-            <parameter name="inlineAllowed" type="Boolean" />
-            <parameter name="translationRows" type="List" />
-            <parameter name="directLocalizationRows" type="List" />
-            <parameter name="printHtml" type="String" />
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').execute('detail',context))</script>
         </actions>
     </service>
     <service verb="store" noun="CatalogContent" allow-remote="false">
-        <in-parameters>
-            <parameter name="recordKind" type="String" />
-            <parameter name="productId" type="String" />
-            <parameter name="productCategoryId" type="String" />
-            <parameter name="contentId" type="String" />
-            <parameter name="productContentId" type="String" />
-            <parameter name="productCategoryContentId" type="String" />
-            <parameter name="contentType" type="String" />
-            <parameter name="productContentTypeEnumId" type="String" />
-            <parameter name="categoryContentTypeEnumId" type="String" />
-            <parameter name="locale" type="String" />
-            <parameter name="productFeatureId" type="String" />
-            <parameter name="productStoreId" type="String" />
-            <parameter name="fromDate" type="Timestamp" />
-            <parameter name="thruDate" type="Timestamp" />
-            <parameter name="asOfDate" type="Timestamp" />
-            <parameter name="description" type="String" />
-            <parameter name="sequenceNum" type="Long" />
-            <parameter name="contentLocation" type="String" />
-            <parameter name="contentText" type="String" allow-html="any" />
-            <parameter name="contentFile" type="FileItem" />
-            <parameter name="contentFiles" type="List" />
-            <parameter name="filename" type="String" />
-            <parameter name="sourceDriveId"/><parameter name="sourcePath"/>
-            <parameter name="expectedRevision" type="String" />
-            <parameter name="includeHistory" type="Boolean" />
-            <parameter name="includeInherited" type="Boolean" />
-            <parameter name="fromVersion" type="String" />
-            <parameter name="toVersion" type="String" />
-            <parameter name="versionName" type="String" />
-            <parameter name="contentEditConflictId" type="String" />
-            <parameter name="sourceLocale" type="String" />
-            <parameter name="targetLocale" type="String" />
-            <parameter name="missingOnly" type="Boolean" />
-            <parameter name="sourceContentId" type="String" />
-            <parameter name="sourceRevision" type="String" />
-            <parameter name="targetContentId" type="String" />
-            <parameter name="targetRevision" type="String" />
-            <parameter name="targetText" type="String" allow-html="any" />
-            <parameter name="markReviewed" type="Boolean" />
-            <parameter name="sourceProductContentId" type="String" />
-            <parameter name="sourceProductCategoryContentId" type="String" />
-            <parameter name="reviewedSourceRevision" type="String" />
-            <parameter name="reviewedByUserId" type="String" />
-            <parameter name="reviewedDate" type="Timestamp" />
-        </in-parameters>
+        <implements service="mantle.product.ContentServices.define#CatalogContentParameters"/>
         <out-parameters>
-            <parameter name="contentRows" type="List" />
-            <parameter name="document" type="Map" />
-            <parameter name="contentText" type="String" />
-            <parameter name="expectedRevision" type="String" />
-            <parameter name="currentRevision" type="String" />
-            <parameter name="versionRows" type="List" />
-            <parameter name="conflictRows" type="List" />
-            <parameter name="canEdit" type="Boolean" />
-            <parameter name="diff" type="Map" />
             <parameter name="conflict" type="Boolean" />
             <parameter name="contentEditConflictId" type="String" />
+            <parameter name="currentRevision" type="String" />
             <parameter name="contentId" type="String" />
             <parameter name="productContentId" type="String" />
             <parameter name="productCategoryContentId" type="String" />
-            <parameter name="uploadResults" type="List" />
-            <parameter name="contentLocation" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="sourceDriveId"/><parameter name="sourcePath"/>
-            <parameter name="inlineAllowed" type="Boolean" />
-            <parameter name="translationRows" type="List" />
-            <parameter name="directLocalizationRows" type="List" />
-            <parameter name="printHtml" type="String" />
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').execute('store',context))</script>
         </actions>
     </service>
     <service verb="upload" noun="CatalogContents" allow-remote="false">
-        <in-parameters>
-            <parameter name="recordKind" type="String" />
-            <parameter name="productId" type="String" />
-            <parameter name="productCategoryId" type="String" />
-            <parameter name="contentId" type="String" />
-            <parameter name="productContentId" type="String" />
-            <parameter name="productCategoryContentId" type="String" />
-            <parameter name="contentType" type="String" />
-            <parameter name="productContentTypeEnumId" type="String" />
-            <parameter name="categoryContentTypeEnumId" type="String" />
-            <parameter name="locale" type="String" />
-            <parameter name="productFeatureId" type="String" />
-            <parameter name="productStoreId" type="String" />
-            <parameter name="fromDate" type="Timestamp" />
-            <parameter name="thruDate" type="Timestamp" />
-            <parameter name="asOfDate" type="Timestamp" />
-            <parameter name="description" type="String" />
-            <parameter name="sequenceNum" type="Long" />
-            <parameter name="contentLocation" type="String" />
-            <parameter name="contentText" type="String" allow-html="any" />
-            <parameter name="contentFile" type="FileItem" />
-            <parameter name="contentFiles" type="List" />
-            <parameter name="filename" type="String" />
-            <parameter name="sourceDriveId"/><parameter name="sourcePath"/>
-            <parameter name="expectedRevision" type="String" />
-            <parameter name="includeHistory" type="Boolean" />
-            <parameter name="includeInherited" type="Boolean" />
-            <parameter name="fromVersion" type="String" />
-            <parameter name="toVersion" type="String" />
-            <parameter name="versionName" type="String" />
-            <parameter name="contentEditConflictId" type="String" />
-            <parameter name="sourceLocale" type="String" />
-            <parameter name="targetLocale" type="String" />
-            <parameter name="missingOnly" type="Boolean" />
-            <parameter name="sourceContentId" type="String" />
-            <parameter name="sourceRevision" type="String" />
-            <parameter name="targetContentId" type="String" />
-            <parameter name="targetRevision" type="String" />
-            <parameter name="targetText" type="String" allow-html="any" />
-            <parameter name="markReviewed" type="Boolean" />
-            <parameter name="sourceProductContentId" type="String" />
-            <parameter name="sourceProductCategoryContentId" type="String" />
-            <parameter name="reviewedSourceRevision" type="String" />
-            <parameter name="reviewedByUserId" type="String" />
-            <parameter name="reviewedDate" type="Timestamp" />
-        </in-parameters>
+        <description>Store each of contentFiles through store#CatalogContent in a transaction of its own, with a result per
+            file in uploadResults (success, contentId, or error): an empty or refused file fails alone, and a file over a
+            document that changed since expectedRevision is kept as a draft beside it (conflict on its row and on the result,
+            with contentEditConflictId when there is one).</description>
+        <implements service="mantle.product.ContentServices.define#CatalogContentParameters"/>
         <out-parameters>
-            <parameter name="contentRows" type="List" />
-            <parameter name="document" type="Map" />
-            <parameter name="contentText" type="String" />
-            <parameter name="expectedRevision" type="String" />
-            <parameter name="currentRevision" type="String" />
-            <parameter name="versionRows" type="List" />
-            <parameter name="conflictRows" type="List" />
-            <parameter name="canEdit" type="Boolean" />
-            <parameter name="diff" type="Map" />
+            <parameter name="uploadResults" type="List" />
             <parameter name="conflict" type="Boolean" />
             <parameter name="contentEditConflictId" type="String" />
-            <parameter name="contentId" type="String" />
-            <parameter name="productContentId" type="String" />
-            <parameter name="productCategoryContentId" type="String" />
-            <parameter name="uploadResults" type="List" />
-            <parameter name="contentLocation" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="sourceDriveId"/><parameter name="sourcePath"/>
-            <parameter name="inlineAllowed" type="Boolean" />
-            <parameter name="translationRows" type="List" />
-            <parameter name="directLocalizationRows" type="List" />
-            <parameter name="printHtml" type="String" />
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').execute('upload',context))</script>
         </actions>
     </service>
     <service verb="get" noun="CatalogContentResource" allow-remote="false">
-        <in-parameters>
-            <parameter name="recordKind" type="String" />
-            <parameter name="productId" type="String" />
-            <parameter name="productCategoryId" type="String" />
-            <parameter name="contentId" type="String" />
-            <parameter name="productContentId" type="String" />
-            <parameter name="productCategoryContentId" type="String" />
-            <parameter name="contentType" type="String" />
-            <parameter name="productContentTypeEnumId" type="String" />
-            <parameter name="categoryContentTypeEnumId" type="String" />
-            <parameter name="locale" type="String" />
-            <parameter name="productFeatureId" type="String" />
-            <parameter name="productStoreId" type="String" />
-            <parameter name="fromDate" type="Timestamp" />
-            <parameter name="thruDate" type="Timestamp" />
-            <parameter name="asOfDate" type="Timestamp" />
-            <parameter name="description" type="String" />
-            <parameter name="sequenceNum" type="Long" />
-            <parameter name="contentLocation" type="String" />
-            <parameter name="contentText" type="String" allow-html="any" />
-            <parameter name="contentFile" type="FileItem" />
-            <parameter name="contentFiles" type="List" />
-            <parameter name="filename" type="String" />
-            <parameter name="sourceDriveId"/><parameter name="sourcePath"/>
-            <parameter name="expectedRevision" type="String" />
-            <parameter name="includeHistory" type="Boolean" />
-            <parameter name="includeInherited" type="Boolean" />
-            <parameter name="fromVersion" type="String" />
-            <parameter name="toVersion" type="String" />
-            <parameter name="versionName" type="String" />
-            <parameter name="contentEditConflictId" type="String" />
-            <parameter name="sourceLocale" type="String" />
-            <parameter name="targetLocale" type="String" />
-            <parameter name="missingOnly" type="Boolean" />
-            <parameter name="sourceContentId" type="String" />
-            <parameter name="sourceRevision" type="String" />
-            <parameter name="targetContentId" type="String" />
-            <parameter name="targetRevision" type="String" />
-            <parameter name="targetText" type="String" allow-html="any" />
-            <parameter name="markReviewed" type="Boolean" />
-            <parameter name="sourceProductContentId" type="String" />
-            <parameter name="sourceProductCategoryContentId" type="String" />
-            <parameter name="reviewedSourceRevision" type="String" />
-            <parameter name="reviewedByUserId" type="String" />
-            <parameter name="reviewedDate" type="Timestamp" />
-        </in-parameters>
+        <implements service="mantle.product.ContentServices.define#CatalogContentParameters"/>
         <out-parameters>
-            <parameter name="contentRows" type="List" />
-            <parameter name="document" type="Map" />
-            <parameter name="contentText" type="String" />
-            <parameter name="expectedRevision" type="String" />
-            <parameter name="currentRevision" type="String" />
-            <parameter name="versionRows" type="List" />
-            <parameter name="conflictRows" type="List" />
-            <parameter name="canEdit" type="Boolean" />
-            <parameter name="diff" type="Map" />
-            <parameter name="conflict" type="Boolean" />
-            <parameter name="contentEditConflictId" type="String" />
-            <parameter name="contentId" type="String" />
-            <parameter name="productContentId" type="String" />
-            <parameter name="productCategoryContentId" type="String" />
-            <parameter name="uploadResults" type="List" />
             <parameter name="contentLocation" type="String" />
             <parameter name="filename" type="String" />
-            <parameter name="sourceDriveId"/><parameter name="sourcePath"/>
             <parameter name="inlineAllowed" type="Boolean" />
-            <parameter name="translationRows" type="List" />
-            <parameter name="directLocalizationRows" type="List" />
-            <parameter name="printHtml" type="String" />
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').execute('resource',context))</script>
         </actions>
     </service>
     <service verb="restore" noun="CatalogContent" allow-remote="false">
-        <in-parameters>
-            <parameter name="recordKind" type="String" />
-            <parameter name="productId" type="String" />
-            <parameter name="productCategoryId" type="String" />
-            <parameter name="contentId" type="String" />
-            <parameter name="productContentId" type="String" />
-            <parameter name="productCategoryContentId" type="String" />
-            <parameter name="contentType" type="String" />
-            <parameter name="productContentTypeEnumId" type="String" />
-            <parameter name="categoryContentTypeEnumId" type="String" />
-            <parameter name="locale" type="String" />
-            <parameter name="productFeatureId" type="String" />
-            <parameter name="productStoreId" type="String" />
-            <parameter name="fromDate" type="Timestamp" />
-            <parameter name="thruDate" type="Timestamp" />
-            <parameter name="asOfDate" type="Timestamp" />
-            <parameter name="description" type="String" />
-            <parameter name="sequenceNum" type="Long" />
-            <parameter name="contentLocation" type="String" />
-            <parameter name="contentText" type="String" allow-html="any" />
-            <parameter name="contentFile" type="FileItem" />
-            <parameter name="contentFiles" type="List" />
-            <parameter name="filename" type="String" />
-            <parameter name="sourceDriveId"/><parameter name="sourcePath"/>
-            <parameter name="expectedRevision" type="String" />
-            <parameter name="includeHistory" type="Boolean" />
-            <parameter name="includeInherited" type="Boolean" />
-            <parameter name="fromVersion" type="String" />
-            <parameter name="toVersion" type="String" />
-            <parameter name="versionName" type="String" />
-            <parameter name="contentEditConflictId" type="String" />
-            <parameter name="sourceLocale" type="String" />
-            <parameter name="targetLocale" type="String" />
-            <parameter name="missingOnly" type="Boolean" />
-            <parameter name="sourceContentId" type="String" />
-            <parameter name="sourceRevision" type="String" />
-            <parameter name="targetContentId" type="String" />
-            <parameter name="targetRevision" type="String" />
-            <parameter name="targetText" type="String" allow-html="any" />
-            <parameter name="markReviewed" type="Boolean" />
-            <parameter name="sourceProductContentId" type="String" />
-            <parameter name="sourceProductCategoryContentId" type="String" />
-            <parameter name="reviewedSourceRevision" type="String" />
-            <parameter name="reviewedByUserId" type="String" />
-            <parameter name="reviewedDate" type="Timestamp" />
-        </in-parameters>
+        <implements service="mantle.product.ContentServices.define#CatalogContentParameters"/>
         <out-parameters>
-            <parameter name="contentRows" type="List" />
-            <parameter name="document" type="Map" />
-            <parameter name="contentText" type="String" />
-            <parameter name="expectedRevision" type="String" />
-            <parameter name="currentRevision" type="String" />
-            <parameter name="versionRows" type="List" />
-            <parameter name="conflictRows" type="List" />
-            <parameter name="canEdit" type="Boolean" />
-            <parameter name="diff" type="Map" />
-            <parameter name="conflict" type="Boolean" />
-            <parameter name="contentEditConflictId" type="String" />
             <parameter name="contentId" type="String" />
             <parameter name="productContentId" type="String" />
             <parameter name="productCategoryContentId" type="String" />
-            <parameter name="uploadResults" type="List" />
-            <parameter name="contentLocation" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="sourceDriveId"/><parameter name="sourcePath"/>
-            <parameter name="inlineAllowed" type="Boolean" />
-            <parameter name="translationRows" type="List" />
-            <parameter name="directLocalizationRows" type="List" />
-            <parameter name="printHtml" type="String" />
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').execute('restore',context))</script>
         </actions>
     </service>
     <service verb="find" noun="CatalogTranslations" allow-remote="false">
-        <in-parameters>
-            <parameter name="recordKind" type="String" />
-            <parameter name="productId" type="String" />
-            <parameter name="productCategoryId" type="String" />
-            <parameter name="contentId" type="String" />
-            <parameter name="productContentId" type="String" />
-            <parameter name="productCategoryContentId" type="String" />
-            <parameter name="contentType" type="String" />
-            <parameter name="productContentTypeEnumId" type="String" />
-            <parameter name="categoryContentTypeEnumId" type="String" />
-            <parameter name="locale" type="String" />
-            <parameter name="productFeatureId" type="String" />
-            <parameter name="productStoreId" type="String" />
-            <parameter name="fromDate" type="Timestamp" />
-            <parameter name="thruDate" type="Timestamp" />
-            <parameter name="asOfDate" type="Timestamp" />
-            <parameter name="description" type="String" />
-            <parameter name="sequenceNum" type="Long" />
-            <parameter name="contentLocation" type="String" />
-            <parameter name="contentText" type="String" allow-html="any" />
-            <parameter name="contentFile" type="FileItem" />
-            <parameter name="contentFiles" type="List" />
-            <parameter name="filename" type="String" />
-            <parameter name="sourceDriveId"/><parameter name="sourcePath"/>
-            <parameter name="expectedRevision" type="String" />
-            <parameter name="includeHistory" type="Boolean" />
-            <parameter name="includeInherited" type="Boolean" />
-            <parameter name="fromVersion" type="String" />
-            <parameter name="toVersion" type="String" />
-            <parameter name="versionName" type="String" />
-            <parameter name="contentEditConflictId" type="String" />
-            <parameter name="sourceLocale" type="String" />
-            <parameter name="targetLocale" type="String" />
-            <parameter name="missingOnly" type="Boolean" />
-            <parameter name="sourceContentId" type="String" />
-            <parameter name="sourceRevision" type="String" />
-            <parameter name="targetContentId" type="String" />
-            <parameter name="targetRevision" type="String" />
-            <parameter name="targetText" type="String" allow-html="any" />
-            <parameter name="markReviewed" type="Boolean" />
-            <parameter name="sourceProductContentId" type="String" />
-            <parameter name="sourceProductCategoryContentId" type="String" />
-            <parameter name="reviewedSourceRevision" type="String" />
-            <parameter name="reviewedByUserId" type="String" />
-            <parameter name="reviewedDate" type="Timestamp" />
-        </in-parameters>
+        <implements service="mantle.product.ContentServices.define#CatalogContentParameters"/>
         <out-parameters>
-            <parameter name="contentRows" type="List" />
-            <parameter name="document" type="Map" />
-            <parameter name="contentText" type="String" />
-            <parameter name="expectedRevision" type="String" />
-            <parameter name="currentRevision" type="String" />
-            <parameter name="versionRows" type="List" />
-            <parameter name="conflictRows" type="List" />
-            <parameter name="canEdit" type="Boolean" />
-            <parameter name="diff" type="Map" />
-            <parameter name="conflict" type="Boolean" />
-            <parameter name="contentEditConflictId" type="String" />
-            <parameter name="contentId" type="String" />
-            <parameter name="productContentId" type="String" />
-            <parameter name="productCategoryContentId" type="String" />
-            <parameter name="uploadResults" type="List" />
-            <parameter name="contentLocation" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="sourceDriveId"/><parameter name="sourcePath"/>
-            <parameter name="inlineAllowed" type="Boolean" />
             <parameter name="translationRows" type="List" />
             <parameter name="directLocalizationRows" type="List" />
-            <parameter name="printHtml" type="String" />
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').execute('translations',context))</script>
         </actions>
     </service>
     <service verb="store" noun="CatalogTranslation" allow-remote="false">
-        <in-parameters>
-            <parameter name="recordKind" type="String" />
-            <parameter name="productId" type="String" />
-            <parameter name="productCategoryId" type="String" />
-            <parameter name="contentId" type="String" />
-            <parameter name="productContentId" type="String" />
-            <parameter name="productCategoryContentId" type="String" />
-            <parameter name="contentType" type="String" />
-            <parameter name="productContentTypeEnumId" type="String" />
-            <parameter name="categoryContentTypeEnumId" type="String" />
-            <parameter name="locale" type="String" />
-            <parameter name="productFeatureId" type="String" />
-            <parameter name="productStoreId" type="String" />
-            <parameter name="fromDate" type="Timestamp" />
-            <parameter name="thruDate" type="Timestamp" />
-            <parameter name="asOfDate" type="Timestamp" />
-            <parameter name="description" type="String" />
-            <parameter name="sequenceNum" type="Long" />
-            <parameter name="contentLocation" type="String" />
-            <parameter name="contentText" type="String" allow-html="any" />
-            <parameter name="contentFile" type="FileItem" />
-            <parameter name="contentFiles" type="List" />
-            <parameter name="filename" type="String" />
-            <parameter name="sourceDriveId"/><parameter name="sourcePath"/>
-            <parameter name="expectedRevision" type="String" />
-            <parameter name="includeHistory" type="Boolean" />
-            <parameter name="includeInherited" type="Boolean" />
-            <parameter name="fromVersion" type="String" />
-            <parameter name="toVersion" type="String" />
-            <parameter name="versionName" type="String" />
-            <parameter name="contentEditConflictId" type="String" />
-            <parameter name="sourceLocale" type="String" />
-            <parameter name="targetLocale" type="String" />
-            <parameter name="missingOnly" type="Boolean" />
-            <parameter name="sourceContentId" type="String" />
-            <parameter name="sourceRevision" type="String" />
-            <parameter name="targetContentId" type="String" />
-            <parameter name="targetRevision" type="String" />
-            <parameter name="targetText" type="String" allow-html="any" />
-            <parameter name="markReviewed" type="Boolean" />
-            <parameter name="sourceProductContentId" type="String" />
-            <parameter name="sourceProductCategoryContentId" type="String" />
-            <parameter name="reviewedSourceRevision" type="String" />
-            <parameter name="reviewedByUserId" type="String" />
-            <parameter name="reviewedDate" type="Timestamp" />
-        </in-parameters>
+        <implements service="mantle.product.ContentServices.define#CatalogContentParameters"/>
         <out-parameters>
-            <parameter name="contentRows" type="List" />
-            <parameter name="document" type="Map" />
-            <parameter name="contentText" type="String" />
-            <parameter name="expectedRevision" type="String" />
-            <parameter name="currentRevision" type="String" />
-            <parameter name="versionRows" type="List" />
-            <parameter name="conflictRows" type="List" />
-            <parameter name="canEdit" type="Boolean" />
-            <parameter name="diff" type="Map" />
             <parameter name="conflict" type="Boolean" />
             <parameter name="contentEditConflictId" type="String" />
+            <parameter name="currentRevision" type="String" />
             <parameter name="contentId" type="String" />
             <parameter name="productContentId" type="String" />
             <parameter name="productCategoryContentId" type="String" />
-            <parameter name="uploadResults" type="List" />
-            <parameter name="contentLocation" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="sourceDriveId"/><parameter name="sourcePath"/>
-            <parameter name="inlineAllowed" type="Boolean" />
-            <parameter name="translationRows" type="List" />
-            <parameter name="directLocalizationRows" type="List" />
-            <parameter name="printHtml" type="String" />
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').execute('translate',context))</script>
         </actions>
     </service>
     <service verb="get" noun="ProductDatasheet" allow-remote="false">
-        <in-parameters>
-            <parameter name="recordKind" type="String" />
-            <parameter name="productId" type="String" />
-            <parameter name="productCategoryId" type="String" />
-            <parameter name="contentId" type="String" />
-            <parameter name="productContentId" type="String" />
-            <parameter name="productCategoryContentId" type="String" />
-            <parameter name="contentType" type="String" />
-            <parameter name="productContentTypeEnumId" type="String" />
-            <parameter name="categoryContentTypeEnumId" type="String" />
-            <parameter name="locale" type="String" />
-            <parameter name="productFeatureId" type="String" />
-            <parameter name="productStoreId" type="String" />
-            <parameter name="fromDate" type="Timestamp" />
-            <parameter name="thruDate" type="Timestamp" />
-            <parameter name="asOfDate" type="Timestamp" />
-            <parameter name="description" type="String" />
-            <parameter name="sequenceNum" type="Long" />
-            <parameter name="contentLocation" type="String" />
-            <parameter name="contentText" type="String" allow-html="any" />
-            <parameter name="contentFile" type="FileItem" />
-            <parameter name="contentFiles" type="List" />
-            <parameter name="filename" type="String" />
-            <parameter name="sourceDriveId"/><parameter name="sourcePath"/>
-            <parameter name="expectedRevision" type="String" />
-            <parameter name="includeHistory" type="Boolean" />
-            <parameter name="includeInherited" type="Boolean" />
-            <parameter name="fromVersion" type="String" />
-            <parameter name="toVersion" type="String" />
-            <parameter name="versionName" type="String" />
-            <parameter name="contentEditConflictId" type="String" />
-            <parameter name="sourceLocale" type="String" />
-            <parameter name="targetLocale" type="String" />
-            <parameter name="missingOnly" type="Boolean" />
-            <parameter name="sourceContentId" type="String" />
-            <parameter name="sourceRevision" type="String" />
-            <parameter name="targetContentId" type="String" />
-            <parameter name="targetRevision" type="String" />
-            <parameter name="targetText" type="String" allow-html="any" />
-            <parameter name="markReviewed" type="Boolean" />
-            <parameter name="sourceProductContentId" type="String" />
-            <parameter name="sourceProductCategoryContentId" type="String" />
-            <parameter name="reviewedSourceRevision" type="String" />
-            <parameter name="reviewedByUserId" type="String" />
-            <parameter name="reviewedDate" type="Timestamp" />
-        </in-parameters>
+        <implements service="mantle.product.ContentServices.define#CatalogContentParameters"/>
         <out-parameters>
-            <parameter name="contentRows" type="List" />
-            <parameter name="document" type="Map" />
-            <parameter name="contentText" type="String" />
-            <parameter name="expectedRevision" type="String" />
-            <parameter name="currentRevision" type="String" />
-            <parameter name="versionRows" type="List" />
-            <parameter name="conflictRows" type="List" />
-            <parameter name="canEdit" type="Boolean" />
-            <parameter name="diff" type="Map" />
-            <parameter name="conflict" type="Boolean" />
-            <parameter name="contentEditConflictId" type="String" />
-            <parameter name="contentId" type="String" />
-            <parameter name="productContentId" type="String" />
-            <parameter name="productCategoryContentId" type="String" />
-            <parameter name="uploadResults" type="List" />
-            <parameter name="contentLocation" type="String" />
-            <parameter name="filename" type="String" />
-            <parameter name="sourceDriveId"/><parameter name="sourcePath"/>
-            <parameter name="inlineAllowed" type="Boolean" />
-            <parameter name="translationRows" type="List" />
-            <parameter name="directLocalizationRows" type="List" />
             <parameter name="printHtml" type="String" />
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').execute('datasheet',context))</script>
+        </actions>
+    </service>
+    <!-- Big-Reviews1 (Easy-Wins A2-05): a product image's sized copies -->
+    <service verb="create" noun="ProductImageSizes" allow-remote="false">
+        <description>A product image's sized copies for where they show, made by org.moqui.impl.ImageServices.convert#Image
+            from the image's own file at the widths given (16 to 4,096 pixels, the aspect kept): a ProductContent row of
+            PcntImageLarge, PcntImageMedium and PcntImageSmall for each width given, in the product's content folder, with
+            the image's store, feature, locale, dates, sequence and description, and sourceProductContentId naming it. A
+            catalog editor's (PRODUCT_CATALOG_EDIT) of a product their organizations own; a category's content, a file that is
+            not a served image, no width and a width out of bounds are refused. The public shop serves the rows by their
+            type, a fixed set of sizes; no request names a width.</description>
+        <in-parameters>
+            <parameter name="productContentId" required="true"/>
+            <parameter name="pixelWidthLarge" type="Integer"/>
+            <parameter name="pixelWidthMedium" type="Integer"/>
+            <parameter name="pixelWidthSmall" type="Integer"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="productContentIds" type="List"/>
+        </out-parameters>
+        <actions>
+            <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').execute('sizeImages', context)"/>
+            <set field="productContentIds" from="found.productContentIds"/>
+        </actions>
+    </service>
+    <!-- Big-Reviews1 (Easy-Wins B-9): a draft of a product's copy by the installation's model -->
+    <service verb="draft" noun="ProductCopy" allow-remote="false" transaction="ignore">
+        <description>A product's name or description (PcntProductName, PcntDescription, PcntDescriptionLong) drafted by the
+            installation's model (org.moqui.agent.AiTaskServices.run#Generate, the generate feature's model, else assist's)
+            from the product's own record: its name, description, features in effect and categories. Saves nothing: the
+            caller checks the draft and saves it as any edit. A catalog editor's (PRODUCT_CATALOG_EDIT) of a product their
+            organizations own; another content type, another organization's product and an installation with no model set
+            up for it are refused. No transaction: a model call is never made in one.</description>
+        <in-parameters>
+            <parameter name="productContentId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="draftText"/>
+        </out-parameters>
+        <actions>
+            <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').execute('draftCopy', context)"/>
+            <set field="draftText" from="found.draftText"/>
+        </actions>
+    </service>
+    <service verb="get" noun="ProductCopyDraftReady" allow-remote="false" transaction="ignore">
+        <description>Whether the installation has a model set up to draft product copy (draft#ProductCopy): the generate
+            feature's model, else assist's, usable now. A screen leaves the action out when it is not.</description>
+        <out-parameters>
+            <parameter name="ready" type="Boolean"/>
+        </out-parameters>
+        <actions>
+            <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').execute('copyDraftReady', context)"/>
+            <set field="ready" from="found.ready"/>
         </actions>
     </service>
 </services>

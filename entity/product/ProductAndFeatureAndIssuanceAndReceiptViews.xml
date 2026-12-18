@@ -296,6 +296,30 @@ along with this software (see the LICENSE.md file). If not, see
         </complex-alias></alias>
     </view-entity>
 
+    <view-entity entity-name="AssetIssuanceAndOrderPart" package="mantle.product.issuance">
+        <description>An issuance of an asset on a sales order, with the order part's customer and vendor and the asset's
+            product name: a customer's delivered serials and lots in one find, with no list of the customer's orders.</description>
+        <member-entity entity-alias="ASI" entity-name="mantle.product.issuance.AssetIssuance"/>
+        <member-entity entity-alias="AST" entity-name="mantle.product.asset.Asset" join-from-alias="ASI">
+            <key-map field-name="assetId"/></member-entity>
+        <member-entity entity-alias="OITM" entity-name="mantle.order.OrderItem" join-from-alias="ASI">
+            <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
+        <member-entity entity-alias="OPRT" entity-name="mantle.order.OrderPart" join-from-alias="OITM">
+            <key-map field-name="orderId"/><key-map field-name="orderPartSeqId"/></member-entity>
+        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="AST" join-optional="true">
+            <key-map field-name="productId"/></member-entity>
+        <alias entity-alias="ASI" name="assetIssuanceId"/>
+        <alias entity-alias="ASI" name="assetId"/>
+        <alias entity-alias="ASI" name="orderId"/>
+        <alias entity-alias="ASI" name="issuedDate"/>
+        <alias entity-alias="AST" name="serialNumber"/>
+        <alias entity-alias="AST" name="lotId"/>
+        <alias entity-alias="AST" name="productId"/>
+        <alias entity-alias="PROD" name="productName"/>
+        <alias entity-alias="OPRT" name="customerPartyId"/>
+        <alias entity-alias="OPRT" name="vendorPartyId"/>
+    </view-entity>
+
     <view-entity entity-name="AssetIssuanceDetail" package="mantle.product.issuance">
         <member-entity entity-alias="ASI" entity-name="mantle.product.issuance.AssetIssuance"/>
         <member-entity entity-alias="AST" entity-name="mantle.product.asset.Asset" join-from-alias="ASI">

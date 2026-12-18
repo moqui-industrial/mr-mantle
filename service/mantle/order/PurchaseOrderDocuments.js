@@ -28,9 +28,8 @@ const partFields = [
 ]
 const readPermissions = ["PURCHASE_ORDER_EDIT", "PURCHASE_APPROVE", "PURCHASE_ORDER_APPROVE"]
 const sendStatuses = ["OrderApproved", "OrderSent"]
-const blank = value => value == null || String(value).trim() === ""
+const {blank, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const partyName = partyId => lib.partyNames([partyId])[partyId] || partyId || ""
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 const uomText = uomId => (uomId ? one("moqui.basic.Uom", {uomId})?.abbreviation || uomId : "")
 const quantityText = value => (value == null ? "" : ec.l10n.format(toDecimal(value), "#,##0.###"))
 

@@ -60,18 +60,14 @@ const frequencies = ["PayrollMonth", "PayrollSemiMonth", "PayrollBiWeek", "Payro
 const reserved = new Set(["and", "or", "not", "if", "min", "max", "abs", "round", "floor", "ceil"])
 const identifier = /^[A-Za-z_][A-Za-z0-9_]*$/
 
-const text = value => String(value ?? "").trim()
+const {text, blank, nowMillis: nowMs, yes: flag} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const given = value => value != null
-const blank = value => value == null || String(value).trim() === ""
 const when = value => (blank(value) ? null : ec.user.timestampMillis(value))
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
 const ms = lib.ms
-const nowMs = () => ec.user.timestampMillis(ec.user.nowTimestamp)
-const flag = value => value === true || value === "true" || value === "Y"
 const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0
 const revisionOf = list => String(Math.max(0, ...list.filter(Boolean).map(stampOf)))
 const openAt = lib.active
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const listText = list => (list.length ? list.join(", ") : "")
 const splitNames = value =>
     blank(value)
@@ -374,7 +370,7 @@ function findComponents(p) {
         query = query.condition(
             factory.makeCondition(
                 ["componentCode", "componentName"].map(field =>
-                    factory.makeCondition(field, "like", likeText(text(p.term))).ignoreCase()
+                    factory.makeCondition(field, "contains", text(p.term)).ignoreCase()
                 ),
                 "or"
             )
@@ -1203,9 +1199,7 @@ function findStructures(p) {
     if (!organizationPartyIds.length) return Object.assign(out, lib.pageList([], p, "structures"))
     let query = find(STRUCTURE).condition("organizationPartyId", "in", organizationPartyIds)
     if (text(p.term))
-        query = query.condition(
-            ec.entity.conditionFactory.makeCondition("structureName", "like", likeText(text(p.term))).ignoreCase()
-        )
+        query = query.condition(ec.entity.conditionFactory.makeCondition("structureName", "contains", text(p.term)).ignoreCase())
     const structures = Array.from(query.orderBy("^structureName").limit(listCap).list())
     const linesOf = {}
     if (structures.length)
@@ -1943,9 +1937,7 @@ function findGroups(p) {
     if (!organizationPartyIds.length) return Object.assign(out, lib.pageList([], p, "groups"))
     let query = find(GROUP).condition("organizationPartyId", "in", organizationPartyIds)
     if (text(p.term))
-        query = query.condition(
-            ec.entity.conditionFactory.makeCondition("groupName", "like", likeText(text(p.term))).ignoreCase()
-        )
+        query = query.condition(ec.entity.conditionFactory.makeCondition("groupName", "contains", text(p.term)).ignoreCase())
     const groups = Array.from(query.orderBy("^groupName").limit(listCap).list())
     const names = people.organizationNames(people.unique(groups.map(row => row.organizationPartyId)))
     const localizations = Object.fromEntries(rows(LOCALIZATION, {}).map(row => [row.payrollLocalizationId, row]))

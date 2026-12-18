@@ -39,7 +39,7 @@ const isNull = field => cf().makeCondition(field, "is-null", null)
 const compare = (field, operator, value) => cf().makeCondition(field, operator, value)
 
 // ===== values =====
-const text = value => (value == null ? "" : String(value).trim())
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const percentText = value => (value == null ? "–" : (Math.round(value * 10) / 10).toFixed(1) + "%")
 const moneyText = (value, currencyUomId) =>
     currencyUomId ? ec.l10n.formatCurrency(lib.money(value, currencyUomId), currencyUomId) : String(lib.money(value, null))

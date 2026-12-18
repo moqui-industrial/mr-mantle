@@ -76,9 +76,7 @@ const openingColors = {JoDraft: "warning", JoOpen: "positive", JoClosed: "grey"}
 const listCap = 2000
 const hourMs = 60 * 60 * 1000
 
-const text = value => String(value ?? "").trim()
-const blank = value => text(value) === ""
-const truthy = value => value === true || value === "true" || value === "Y"
+const {text, blank, yes: truthy, likeText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
 const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0
@@ -94,7 +92,6 @@ const listOf = value =>
     )
         .map(part => String(part).trim())
         .filter(Boolean)
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const whenText = (startMs, endMs) =>
     startMs == null
         ? ""
@@ -273,7 +270,7 @@ function findOpenings(p) {
     if (!blank(p.statusId)) query = query.condition("statusId", text(p.statusId))
     else if (!truthy(p.includeClosed)) query = query.condition("statusId", "in", ["JoDraft", "JoOpen"])
     if (!blank(p.term))
-        query = query.condition(ec.entity.conditionFactory.makeCondition("title", "like", likeText(text(p.term))).ignoreCase())
+        query = query.condition(ec.entity.conditionFactory.makeCondition("title", "contains", text(p.term)).ignoreCase())
     const found = openingRows(userScope, Array.from(query.orderBy("title").limit(listCap).list()))
     return lib.pageList(found, p, "openings", {noLimitCap: listCap})
 }

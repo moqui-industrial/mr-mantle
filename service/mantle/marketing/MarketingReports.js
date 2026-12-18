@@ -70,16 +70,13 @@ const releasedStatuses = [
     "CsCancelled"
 ]
 const engagementKinds = ["MteClick", "MteVisit"]
-const text = value => (value == null ? "" : String(value).trim())
-const blank = value => text(value) === ""
+const {text, blank, enumText, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const slices = (list, size = 500) => {
     const parts = []
     for (let at = 0; at < list.length; at += size) parts.push(list.slice(at, at + size))
     return parts
 }
 const unique = list => Array.from(new Set(list.filter(value => value != null && value !== "")))
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const organizationName = partyId => (partyId ? one("mantle.party.Organization", {partyId})?.organizationName || partyId : "")
 const num = value => (value == null || value === "" ? 0 : Number(value.toNumber ? value.toNumber() : value))
 const percentOf = (part, whole) => (whole ? Math.round((part / whole) * 1000) / 10 : null)

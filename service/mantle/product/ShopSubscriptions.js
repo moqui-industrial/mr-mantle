@@ -66,9 +66,8 @@ const stateTexts = {
 }
 
 // ===== values =====
-const text = value => (value == null ? "" : String(value).trim())
+const {text, dec, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
-const dec = value => toDecimal(value == null || value === "" ? 0 : value)
 const yes = value => value === true || value === "true" || value === "Y" || value === "on"
 function refuse(kind, code, message, field) {
     const error = new Error(code + ": " + message)
@@ -84,7 +83,6 @@ const firstLine = value =>
         .split("\n")[0]
         .replace(/^(?:Error: )+/, "")
         .slice(0, 255)
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const productName = productId => one("mantle.product.Product", {productId})?.productName || productId
 // A step in a transaction of its own: {result} or {error}.
 function step(name, input) {
@@ -810,11 +808,8 @@ function prepareStep(p) {
     call("update#" + OCC, {storeRenewalOccurrenceId: occurrence.storeRenewalOccurrenceId, orderId})
     return {orderId}
 }
-const orderTotal = orderId =>
-    rows("mantle.order.OrderItem", {orderId}).reduce(
-        (total, item) => total.add(dec(item.quantity ?? 1).multiply(dec(item.unitAmount))),
-        toDecimal(0)
-    )
+// what a renewal charges: the order's total as it records it, each line rounded to the currency (Big-Reviews1 3.6)
+const orderTotal = orderId => dec(call("mantle.order.OrderServices.get#OrderTotals", {orderId}).grandTotal)
 // pay: a new renewal payment and its attempt (purpose shopRenewal) when none is in flight and the consent holds; without it,
 // no charge: the occurrence waits for the customer (CONSENT_REQUIRED). An attempt whose outcome is pending or unknown is
 // kept, never replaced.
@@ -1377,12 +1372,9 @@ function revokeLine(orderId, orderItemSeqId) {
 }
 
 // ===== notices =====
+// the customer's primary email, else its account's unless disabled (get#PrimaryEmailAddress; Big-Reviews1 3.7)
 const emailOf = partyId =>
-    partyId
-        ? rows("moqui.security.UserAccount", {partyId})
-              .map(row => row.emailAddress)
-              .find(Boolean) || null
-        : null
+    partyId ? call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId}).emailAddress || null : null
 // A renewal notice through the delivery ledger (CX-DELIVERY), once per event: a failed attempt's (PsetPaymentRetry, keyed by
 // its payment), a renewal waiting for the customer's (keyed by the occurrence) and a renewal's (PsetSubscriptionRenewal).
 // A store with no such email sends none; a failure is logged and never stops the renewal.

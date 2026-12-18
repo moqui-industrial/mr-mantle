@@ -27,7 +27,7 @@ const printPermissions = [
     "FACILITY_EDIT"
 ]
 const unavailableText = "not installed"
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const number = value => (value == null || value === "" ? 0 : Number(String(value)))
 const inEffect = lib.active
 

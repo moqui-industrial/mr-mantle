@@ -26,6 +26,7 @@
 const x = ec.resource.script("component://mr-mantle/service/mantle/edi/X12Lib.js")
 const {lib, E, IN, OUT, SERVICES, ISA_VERSION, find, one, rows, denied, blank, el} = x
 const {call, probe} = lib
+const {statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 const SYSTEM_MESSAGE = "org.moqui.impl.SystemMessageServices."
 // X12 4010 functional identifier (GS01) of each transaction set (ST01) taken or sent.
@@ -1413,11 +1414,26 @@ function minutesAgo(minutes) {
 // find#OverdueAcknowledgments: per connection whose profile expects 997s, the documents sent (not 997s) longer ago than
 // its ackOverdueMinutes with no acknowledgment, found in the query; and the documents sent that are stuck: Pending or
 // Produced longer than stuckMinutes (a crash after the commit, a send that failed, a message in error) or Refused.
+// The connections whose documents the caller may see (Big-Reviews1 C1-7): every one for a call with no user (a job's), an EDI
+// administrator (EDI_ADMIN) or a system administrator; for a store's channel operator (StoreChannels.js scope: COMMERCE_VIEW,
+// COMMERCE_CHANNEL_OPERATE and the user's own stores) the connections of those stores; anyone else is refused. One named outside
+// them is refused as a missing one.
+function visibleConnections(systemMessageRemoteId) {
+    const all = systemMessageRemoteId ? rows(E.CONNECTION, {systemMessageRemoteId}) : rows(E.CONNECTION, {})
+    const admin =
+        !ec.user.userId ||
+        ec.user.hasPermission("EDI_ADMIN") ||
+        ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js").systemAdmin()
+    if (admin) return all
+    const storeIds = new Set(ec.resource.script("component://mr-mantle/service/mantle/product/StoreChannels.js").scope().storeIds)
+    const seen = all.filter(conn => conn.productStoreId && storeIds.has(conn.productStoreId))
+    if (systemMessageRemoteId && !seen.length)
+        denied("RECORD_UNAVAILABLE", "The EDI connection " + systemMessageRemoteId + " is not available")
+    return seen
+}
 function overdue(p) {
     const stuckMinutes = p.stuckMinutes == null ? 60 : Number(p.stuckMinutes)
-    const connections = p.systemMessageRemoteId
-        ? rows(E.CONNECTION, {systemMessageRemoteId: p.systemMessageRemoteId})
-        : rows(E.CONNECTION, {})
+    const connections = visibleConnections(p.systemMessageRemoteId)
     const overdueList = []
     const stuckList = []
     for (const conn of connections) {
@@ -1439,7 +1455,8 @@ function overdue(p) {
                     ediDocumentId: doc.ediDocumentId,
                     transactionSetId: doc.transactionSetId,
                     businessKey: doc.businessKey,
-                    sentDate: doc.sentDate
+                    sentDate: doc.sentDate,
+                    sentDateText: lib.dateText(doc.sentDate)
                 })
         }
         const stuck = find(E.DOCUMENT, {directionEnumId: OUT, systemMessageRemoteId: conn.systemMessageRemoteId})
@@ -1458,7 +1475,9 @@ function overdue(p) {
                 statusId: doc.statusId,
                 messageStatusId: message?.statusId || null,
                 reasonCode: doc.reasonCode,
-                businessKey: doc.businessKey
+                businessKey: doc.businessKey,
+                statusText: statusText(doc.statusId),
+                eventDateText: lib.dateText(doc.eventDate)
             })
         }
     }

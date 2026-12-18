@@ -53,12 +53,10 @@ const dimensionTypes = {
 const candidateLimit = 25
 const typeLocationLimit = 50
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const dec = value => toDecimal(value ?? 0)
 const num = value => (value == null ? "0" : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const iso = value => new Date(ms(value)).toISOString()
-const yes = value => value === true || value === "true" || value === "Y"
 const inEffect = lib.active
 const closed = (location, now) => location.thruDate != null && ms(location.thruDate) <= now
 

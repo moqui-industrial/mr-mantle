@@ -26,8 +26,7 @@ const fields = [
 // The schedule's row names its blind setting isBlind (Data-Model-Review Q9, as PhysicalInventory's); the services' parameter and
 // answer stay blindIndicator.
 const asParameters = row => Object.assign(lib.map(row), {blindIndicator: row.isBlind ?? null})
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const whole = value => (blank(value) ? null : Number(String(value)))
 const iso = value => new Date(ms(value)).toISOString()
 const inEffect = lib.active

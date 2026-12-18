@@ -44,9 +44,8 @@ const filterLimits = {depth: 3, conditions: 20, values: 50}
 const placedStatuses = ["OrderPlaced", "OrderApproved", "OrderProcessing", "OrderSent", "OrderCompleted"]
 const dayMs = 24 * 60 * 60 * 1000
 
-const text = value => (value == null ? "" : String(value).trim())
+const {text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const blank = value => value == null || value === ""
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const organizationName = partyId => (partyId ? one("mantle.party.Organization", {partyId})?.organizationName || partyId : "")
 const idOrder = (a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0)
 const unique = values => Array.from(new Set(Array.from(values || []).filter(Boolean)))
@@ -709,16 +708,28 @@ function universe(ctx, extraPartyIds, filterTree) {
         )
     return Array.from(inScopeParties(Array.from(ids)).keys())
 }
-// Unit conversion of a dimension's value to the rule's unit (UomConversion either way), or null when they do not convert.
-function converted(value, fromUomId, toUomId, asOf) {
+// Unit conversion of a dimension's value to the rule's unit, by the conversion in effect (BasicServices.get#UomConversionFactor,
+// either way), or null when they do not convert. A JavaScript number, as the rule compares it. factors keeps each pair's
+// conversion for the call.
+function converted(value, fromUomId, toUomId, asOf, factors = new Map()) {
     if (value == null) return null
     const number = num(value)
     if (!fromUomId || !toUomId || fromUomId === toUomId) return number
-    const forward = rows("moqui.basic.UomConversion", {uomId: fromUomId, toUomId}).find(row => lib.active(row, asOf))
-    if (forward) return number * (num(forward.conversionFactor) || 1) + (num(forward.conversionOffset) || 0)
-    const reverse = rows("moqui.basic.UomConversion", {uomId: toUomId, toUomId: fromUomId}).find(row => lib.active(row, asOf))
-    if (reverse) return (number - (num(reverse.conversionOffset) || 0)) / (num(reverse.conversionFactor) || 1)
-    return null
+    const key = fromUomId + "|" + toUomId
+    if (!factors.has(key))
+        factors.set(
+            key,
+            call("org.moqui.impl.BasicServices.get#UomConversionFactor", {
+                uomId: fromUomId,
+                toUomId,
+                effectiveDate: asOf || ec.user.nowTimestamp
+            })
+        )
+    const found = factors.get(key)
+    if (!found.uomConversionId) return null
+    const factor = num(found.factor) || 1,
+        offset = num(found.offset) || 0
+    return found.reverse ? (number - offset) / factor : number * factor + offset
 }
 // The native families a segment populates and the parties of a set each matches: {families: [{key, label, matched: Set}]}.
 function nativeMatches(ctx, segment, partyIds) {
@@ -767,11 +778,12 @@ function nativeMatches(ctx, segment, partyIds) {
             if (!values.has(key)) values.set(key, row)
         }
         const matched = new Set()
+        const factors = new Map()
         for (const partyId of partyIds)
             if (
                 dimensions.every(rule => {
                     const row = values.get(partyId + "|" + rule.uomDimensionTypeId)
-                    const value = row ? converted(row.value, row.uomId, rule.uomId || row.uomId, ctx.asOf) : null
+                    const value = row ? converted(row.value, row.uomId, rule.uomId || row.uomId, ctx.asOf, factors) : null
                     if (value == null || !Number.isFinite(value)) return false
                     if (rule.minValue != null && value < num(rule.minValue)) return false
                     if (rule.maxValue != null && value > num(rule.maxValue)) return false

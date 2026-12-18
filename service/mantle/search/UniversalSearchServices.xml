@@ -25,7 +25,8 @@ along with this software (see the LICENSE.md file). If not, see
             fields: the user's organizations (filterOrgIds) for MANTLE_USER_ORG, and for MANTLE_ACTIVE_ORG the active
             organization, or all of the user's organizations when none is active (the set's applyCond leaves it off then,
             but the user still has the filter here); and to records that name the user: a project, task, event or request
-            the user's party owns, filed or is a party to (or one of those organizations is), and a communication event the
+            the user's party owns, filed or is a party to now (or one of those organizations is; a party row whose thru date
+            has passed does not count), and a communication event the
             user's party is from, to or a party to, or a post of a mailbox the user may read. A type with neither is left out
             under the limit, except wiki pages. A party that is a personal contact (privateOwnerUserId) shows only to its
             owner, with or without a limit. A mailbox post (contactListId of a MAILBOX list) shows, with or without a
@@ -64,9 +65,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="results" type="List"><parameter name="result" type="Map"/></parameter>
             <parameter name="facetCounts" type="Map"/>
             <parameter name="capabilities" type="List"/>
+            <parameter name="noteMatchesTruncated" type="Boolean"><description>More staff notes or their parties matched
+                than the party results took in (PartyNoteSearch.js: the newest 500 notes, 200 parties)</description></parameter>
         </out-parameters>
         <actions><script><![CDATA[
             query = q || ''
+            noteMatchesTruncated = false
             total = 0
             totalRelation = 'eq'
             results = []
@@ -187,7 +191,9 @@ along with this software (see the LICENSE.md file). If not, see
             }
             let lexicalQuery = query.trim() ? ec.search.parseQuery(elasticQueryAutoWildcard(query, false)) : 'match_all'
             if (types.includes('MantleParty') && query.trim() && mode !== 'autocomplete' && !near) {
-                const ids = ec.resource.script('component://mr-mantle/service/mantle/party/PartyNoteSearch.js').matches(query)
+                const matched = ec.resource.script('component://mr-mantle/service/mantle/party/PartyNoteSearch.js').notesMatched(query)
+                const ids = matched.partyIds
+                noteMatchesTruncated = matched.truncated
                 if (ids.length) lexicalQuery = {bool:{any:[lexicalQuery, {bool:{all:[
                     {field:{name:'_document', op:'eq', value:'MantleParty'}},
                     {field:{name:'partyId', op:'in', values:ids}}

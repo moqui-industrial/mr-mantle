@@ -80,10 +80,9 @@ const revisionMax = 255
 // the hook answers of a kind that do not change during a run (its permissions and texts), by kind
 const kindCache = {}
 
-const text = value => String(value ?? "").trim()
+const {text, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = values => Array.from(new Set(values))
 const nowMs = () => ms(ec.user.nowTimestamp)
-const yes = value => value === "Y" || value === true || value === "true"
 const effective = value => (value == null || value === "" ? nowMs() : ec.user.timestampMillis(value))
 const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0
 const plain = row => (row?.getMap ? row.getMap() : Object.assign({}, row || {}))

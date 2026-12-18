@@ -24,11 +24,10 @@ const gradeCap = 2000
 
 const ms = lib.ms
 const nowMs = () => ms(ec.user.nowTimestamp)
-const text = value => String(value ?? "").trim()
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // a parameter given: null (as an unpassed one) leaves a field as it is, an empty text clears it
 const given = value => value != null
 const effective = value => (value == null || value === "" ? nowMs() : ec.user.timestampMillis(value))
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0
 const openAt = lib.active
 
@@ -120,9 +119,7 @@ function findPayGrades(p) {
         const factory = ec.entity.conditionFactory
         query = query.condition(
             factory.makeCondition(
-                ["payGradeId", "description"].map(field =>
-                    factory.makeCondition(field, "like", likeText(text(p.term))).ignoreCase()
-                ),
+                ["payGradeId", "description"].map(field => factory.makeCondition(field, "contains", text(p.term)).ignoreCase()),
                 "or"
             )
         )

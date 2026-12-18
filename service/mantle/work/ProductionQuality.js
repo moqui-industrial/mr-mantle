@@ -45,15 +45,13 @@ const stateText = {required: "Inspection required", pending: "Pending", failed: 
 
 const zero = () => toDecimal(0)
 const dec = value => toDecimal(value ?? 0)
-const blank = value => value == null || String(value).trim() === ""
+const {blank, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const str = value => (blank(value) ? null : String(value).trim())
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const production = () => ec.resource.script("component://mr-mantle/service/mantle/work/Production.js")
 const quality = () => ec.resource.script("component://mr-mantle/service/mantle/product/Quality.js")
 const quantities = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionQuantities.js")
 const payables = () => ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js")
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 // a work order's status in Manufacturing's words (StatusLabels.js productionRun)
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
 const runText = statusId => statusLabels().statusLabel(statusId, "productionRun")

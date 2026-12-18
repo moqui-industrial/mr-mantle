@@ -53,8 +53,7 @@ const queueLimit = 50
 const choiceLimit = 20
 const plusTagSetting = "MntIntakePlusTag"
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const factory = () => ec.entity.conditionFactory
 const like = (field, term) =>
     factory()
@@ -62,7 +61,6 @@ const like = (field, term) =>
         .ignoreCase()
 const anyOf = conditions => factory().makeCondition(conditions, "or")
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 // a status in Maintenance's words (MaintenanceAccess.js workStatusText: In planning, On hold)
 const statusText = statusId => maintenanceAccess.workStatusText(statusId)
 const ids = list => Array.from(new Set(list.filter(Boolean)))

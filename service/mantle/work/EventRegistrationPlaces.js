@@ -67,8 +67,7 @@ const stateColors = {
 const limits = {places: 10, name: 100, address: 254, reason: 255, find: 500, batch: 200}
 const MINUTE = 60000
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const L = words => ec.l10n.localize(words)
 const emailPattern =
@@ -76,7 +75,6 @@ const emailPattern =
 // a party's name, another user's personal contact by its ID (EntityLib partyName)
 const partyName = partyId => lib.partyName(partyId)
 const userText = userId => (userId ? one("moqui.security.UserAccount", {userId})?.userFullName || userId : "")
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const holdLive = row => row.statusId === "EvrHeld" && (row.holdExpireDate == null || ms(row.holdExpireDate) > nowMs())
 const occupies = row => holdLive(row) || row.statusId === "EvrPending" || row.statusId === "EvrConfirmed"
 

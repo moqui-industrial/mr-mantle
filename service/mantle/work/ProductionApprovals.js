@@ -29,7 +29,7 @@ const engine = () => ec.resource.script("component://mr-mantle/service/mantle/ap
 const approvers = () => ec.resource.script("component://mr-mantle/service/mantle/account/AccountingApprovers.js")
 const productionPolicy = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionPolicy.js")
 const access = () => ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
-const text = value => String(value ?? "").trim()
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 // The module of each kind's form; its approvalKinds[kind] gives the kind's facts.
 const modules = {

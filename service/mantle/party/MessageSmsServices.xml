@@ -17,6 +17,34 @@
         <out-parameters><parameter name="consent" type="Boolean"/></out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/MessageSms.js').execute('consent', context))</script></actions>
     </service>
+    <service verb="queue" noun="NoticeText" allow-remote="false">
+        <description>A transactional notice as a text (Big-Reviews1 6.11, Easy-Wins D-11), a delivery of the ledger on the channel
+            MdcSms (source MdsrcNoticeText, the text in its parameters) beside the notice's email, for its source to call with the
+            event, the recipient, the organization it is from and the words. Off unless the install can text (the framework's
+            check#SystemSender: SMS_UNAVAILABLE, nothing queued); only to the recipient's current mobile number that allows
+            solicitation (NO_NUMBER), with their recorded consent to texts with the organization (PcpSms granted and not
+            withdrawn, of the organization else global: NO_CONSENT), to a number not suppressed for it (SUPPRESSED). The ledger
+            checks the consent again at the hand-off and sends it as a non-promotional text. Internal: no permission is asked,
+            so only Mantle sources call it. Unwired on purpose: no notice calls it yet, as which notices go by text and how they are
+            throttled is the owner's decision (Big-Reviews1 6.11).</description>
+        <in-parameters>
+            <parameter name="eventKey" required="true"/>
+            <parameter name="recipientPartyId" required="true"/>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="smsText" required="true"/>
+            <parameter name="noticeKey"><description>The notice's key, one text a notice and event (the delivery's templateKey)</description></parameter>
+            <parameter name="recordEntityName"/>
+            <parameter name="recordId"/>
+            <parameter name="sendNow" type="Boolean" default="false"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="queued" type="Boolean"/>
+            <parameter name="reasonCode"/>
+            <parameter name="deliveryId"/>
+            <parameter name="stateEnumId"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/MessageSms.js').execute('queueNotice', context))</script></actions>
+    </service>
     <service verb="note" noun="SmsKeyword" allow-remote="false">
         <description>A STOP the framework kept (moqui.call.SmsOptOut optedOut Y, lastKeyword STOP): for each internal organization that
             owns ourNumber, each party holding theirNumber gets a PcpSms withdrawal with it (source PcsSmsReply; once: one already

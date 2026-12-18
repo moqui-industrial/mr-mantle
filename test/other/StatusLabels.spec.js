@@ -285,3 +285,35 @@ feature("the labels are localized in the user's language", {
         r.untranslated == "Running"
     }
 })
+
+// The statusColor seed (Big-Reviews1 5.1, Q8; plans/big-reviews1/status-colors.tsv): a status the maps agreed on keeps its
+// color where the framework's word guess differs, the ones the maps disagreed on take the rule, and cancelled is grey.
+feature("Mantle's statuses carry the seeded colors, which win over the word guess", {
+    when() {
+        const statusIdList = [
+            "OrderPlaced",
+            "AstQuarantine",
+            "ApvApproved",
+            "ReqSubmitted",
+            "ShipShipped",
+            "InvoiceWriteOff",
+            "InvoiceCancelled",
+            "PmntCancelled"
+        ]
+        return ec.service
+            .sync()
+            .name("org.moqui.ui.StatusServices.get#StatusColors")
+            .parameter("statusIdList", statusIdList)
+            .call().colors
+    },
+    then(r) {
+        r.OrderPlaced == "warning"
+        r.AstQuarantine == "negative"
+        r.ApvApproved == "positive"
+        r.ReqSubmitted == "warning"
+        r.ShipShipped == "info"
+        r.InvoiceWriteOff == "negative"
+        r.InvoiceCancelled == "grey-7"
+        r.PmntCancelled == "grey-7"
+    }
+})

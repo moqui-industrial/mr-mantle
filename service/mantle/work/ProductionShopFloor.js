@@ -74,11 +74,10 @@ const groups = [
 
 const zero = () => toDecimal(0)
 const dec = value => toDecimal(value ?? 0)
-const blank = value => value == null || String(value).trim() === ""
+const {blank, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const str = value => (blank(value) ? null : String(value).trim())
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const when = value => lib.dateText(value)
-const yes = value => value === true || value === "true" || value === "Y"
 const production = () => ec.resource.script("component://mr-mantle/service/mantle/work/Production.js")
 const orders = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionOrders.js")
 const quantities = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionQuantities.js")

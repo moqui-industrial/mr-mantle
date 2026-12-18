@@ -17,7 +17,7 @@ const {call, dateText, ms} = lib
 const ADMIN = "mantle.product.StoreAdminServices."
 
 // ===== values =====
-const text = value => (value == null ? "" : String(value).trim())
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const REDACTED = "[redacted]"
 const credentialName =
     /pass(word|phrase)?|secret|token|credential|account.?(number|no)|signature|(^|[^a-z])(key|pin)([^a-z]|$)|cvv/i

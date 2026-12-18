@@ -84,9 +84,8 @@ const demandSupplyType = "RstOperationDemand"
 const productLimit = 500
 const facilityDepth = 4
 
-const blank = value => value == null || String(value).trim() === ""
+const {blank, dec, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const str = value => (blank(value) ? null : String(value))
-const dec = value => toDecimal(value == null || value === "" ? 0 : value)
 const zero = () => toDecimal(0)
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const listOf = value =>
@@ -98,7 +97,6 @@ const listOf = value =>
                 .split(",")
                 .map(each => each.trim())
                 .filter(Boolean)
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const facilityName = facility => (facility ? facility.facilityName || facility.facilityId : "")
 const productionPolicy = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionPolicy.js")
 const methodPolicy = () => ec.resource.script("component://mr-mantle/service/mantle/product/MethodPolicy.js")

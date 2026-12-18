@@ -209,15 +209,9 @@
 
     <!-- impl-people P16 (design-people §5; F9, F11): an applicant is a Person with the Applicant role, separate from employee roles
         and user accounts; an application's stages, the flow mantle.humanres.RecruitingServices.change#ApplicationStage follows
-        (Hired is never a stage change: P17 hires from an accepted offer; Offer needs its offer, P17) -->
+        (Hired is never a stage change: P17 hires from an accepted offer; Offer needs its offer, P17); the stages themselves, with
+        their colors, are seed (EmploymentEntities.xml's EmploymentApplication), so a database loaded before has them too -->
     <mantle.party.RoleType roleTypeId="Applicant" description="Applicant"/>
-    <moqui.basic.StatusItem statusId="EaReceived" statusTypeId="EmploymentApplication" sequenceNum="1" description="Received"/>
-    <moqui.basic.StatusItem statusId="EaScreening" statusTypeId="EmploymentApplication" sequenceNum="2" description="Screening"/>
-    <moqui.basic.StatusItem statusId="EaInterview" statusTypeId="EmploymentApplication" sequenceNum="3" description="Interview"/>
-    <moqui.basic.StatusItem statusId="EaOffer" statusTypeId="EmploymentApplication" sequenceNum="4" description="Offer"/>
-    <moqui.basic.StatusItem statusId="EaHired" statusTypeId="EmploymentApplication" sequenceNum="5" description="Hired"/>
-    <moqui.basic.StatusItem statusId="EaRefused" statusTypeId="EmploymentApplication" sequenceNum="8" description="Refused"/>
-    <moqui.basic.StatusItem statusId="EaWithdrawn" statusTypeId="EmploymentApplication" sequenceNum="9" description="Withdrawn"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EaReceived" toStatusId="EaScreening" transitionName="Screen"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EaReceived" toStatusId="EaInterview" transitionName="Interview"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EaScreening" toStatusId="EaReceived" transitionName="Back to received"/>

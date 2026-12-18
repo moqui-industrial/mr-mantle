@@ -44,7 +44,7 @@ const pageCap = 2000
 
 const ms = lib.ms
 const nowMs = () => ms(ec.user.nowTimestamp)
-const text = value => String(value ?? "").trim()
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = people.unique
 const openAt = lib.active
 const stateOf = (row, at) =>
@@ -56,7 +56,6 @@ const stateOf = (row, at) =>
 // a row's revision: its id and last change, what a change of it names
 const revisionOf = row => (row ? row.partyRelationshipId + ":" + (ms(row.lastUpdatedStamp) ?? "") : "")
 const nameOf = row => [row?.firstName, row?.lastName].filter(Boolean).join(" ")
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 // an effective date (now when empty): the start of a date alone, in the user's zone
 const effective = value => (value == null || value === "" ? nowMs() : ec.user.timestampMillis(value))
 
@@ -266,7 +265,7 @@ function findUnits(p) {
                       .condition(
                           factory.makeCondition(
                               ["partyId", "organizationName"].map(field =>
-                                  factory.makeCondition(field, "like", likeText(text(p.term))).ignoreCase()
+                                  factory.makeCondition(field, "contains", text(p.term)).ignoreCase()
                               ),
                               "or"
                           )
@@ -558,14 +557,18 @@ function storeMembership(p) {
         )
     const reason = text(p.changeReason)
     if (text(p.partyRelationshipId)) {
-        const row = one(RELATIONSHIP, {partyRelationshipId: text(p.partyRelationshipId)})
-        if (!row || row.relationshipTypeEnumId !== MEMBER || row.toPartyId !== unit.partyId)
-            denied("RECORD_UNAVAILABLE", "Membership " + text(p.partyRelationshipId) + " is not available")
-        if (text(p.expectedRevision) !== revisionOf(row))
-            denied(
-                "REVISION_CHANGED",
-                "This membership changed since you read it; open it again (revision " + revisionOf(row) + ")"
-            )
+        const unavailable = () => denied("RECORD_UNAVAILABLE", "Membership " + text(p.partyRelationshipId) + " is not available")
+        const seen = one(RELATIONSHIP, {partyRelationshipId: text(p.partyRelationshipId)})
+        if (!seen || seen.relationshipTypeEnumId !== MEMBER || seen.toPartyId !== unit.partyId) unavailable()
+        // locked as its revision is compared; the rest reads the locked row
+        const row = lib.lockRevision(
+            RELATIONSHIP,
+            {partyRelationshipId: seen.partyRelationshipId},
+            text(p.expectedRevision),
+            "This membership",
+            revisionOf
+        )
+        if (!row) unavailable()
         const thruMs = effective(p.thruDate)
         if ((ms(row.thruDate) ?? Infinity) <= nowMs()) denied("MEMBERSHIP_ENDED", "This membership has ended")
         if (thruMs < (ms(row.fromDate) ?? -Infinity)) denied("DATE_STALE", "A membership ends on or after it starts")
@@ -690,7 +693,7 @@ function reportingTree(p) {
                           .condition(
                               factory.makeCondition(
                                   ["partyId", "firstName", "lastName", "nickname"].map(field =>
-                                      factory.makeCondition(field, "like", likeText(text(p.term))).ignoreCase()
+                                      factory.makeCondition(field, "contains", text(p.term)).ignoreCase()
                                   ),
                                   "or"
                               )

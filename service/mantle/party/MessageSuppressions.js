@@ -32,7 +32,7 @@ const S = "mantle.party.MessageSuppression"
 const channels = {MdcEmail: "Email", MdcSms: "Text message"}
 // the reasons that stop every delivery, transactional notices too (the user's call, Nov 14); any other stops promotional ones only
 const blocksEveryDelivery = ["MsrHardBounce"]
-const text = value => (value == null ? "" : String(value).trim())
+const {text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 // The normalized destination of a channel, or null when it is not one.
 function normalize(channelEnumId, destination) {
@@ -75,7 +75,6 @@ function scopeOf() {
 const covers = (scope, organizationPartyId) =>
     scope.all || !organizationPartyId || scope.organizationPartyIds.includes(organizationPartyId)
 const active = (row, at = ec.user.nowTimestamp) => lib.active(row, at)
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const organizationName = partyId => (partyId ? one("mantle.party.Organization", {partyId})?.organizationName || partyId : "")
 
 function display(row, scope) {

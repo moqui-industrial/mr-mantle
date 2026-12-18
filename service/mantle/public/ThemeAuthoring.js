@@ -73,7 +73,7 @@ const maxAssetBytes = Math.floor((themes.packageLimits.maxFileBytes * 3) / 4)
 const unsupportedEngines = /liquid|shopify/i
 
 // ===== values =====
-const text = value => (value == null ? "" : String(value).trim())
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 function refuse(code, message, kind) {
     const error = new Error(code + ": " + message)
     error.reason = code

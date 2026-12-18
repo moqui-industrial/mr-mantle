@@ -45,9 +45,9 @@ const intakeScope = "CaseIntake"
 const formHourlyLimit = 30
 const addressHourlyLimit = 5
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const truthy = value => value === true || value === "Y" || value === "true"
+const {blank, textOrNull: text, yes: truthy, enumText} = ec.resource.script(
+    "component://framework/service/org/moqui/ScriptLib.js"
+)
 const now = () => ec.user.nowTimestamp
 const L = words => ec.l10n.localize(words)
 const listOf = value =>
@@ -818,7 +818,6 @@ function previewRoute(p) {
         }
     }
 }
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 function routeText(route) {
     const parts = [enumText(route.channelEnumId)]
     if (route.emailAccountId)

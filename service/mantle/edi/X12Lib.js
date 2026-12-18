@@ -41,7 +41,7 @@ const NO_ESCAPE = "\u0000"
 // The interchange control version (ISA12) of the X12 4010 envelope, the only one taken.
 const ISA_VERSION = "00401"
 
-const blank = value => value == null || String(value).trim() === ""
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const text = value => (value == null ? "" : Array.isArray(value) ? value.join(":") : String(value))
 
 // The connection a remote is, with its remote, profile, product store and scope; null when the remote has none.

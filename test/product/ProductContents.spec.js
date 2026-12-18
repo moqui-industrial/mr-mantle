@@ -221,21 +221,213 @@ feature("native content permissions and ownership hold without application group
         forged.error.includes("authorized drive")
     }
 })
-feature("multi-file uploads retain successful independent files and name each failed file", {
+// Big-Reviews1 (Easy-Wins A2-05): an editor makes a product image's medium and small sizes at the widths they pick, each a
+// row of its fixed type naming the image, in the product's folder; a reader with the same parameters, a width out of bounds
+// and another organization's product's image are refused
+feature("an editor makes sized copies of a product image; a reader, a bad width and another organization's image are refused", {
     when() {
-        return as("cnd_editor", () =>
-            call(S + "upload#CatalogContents", {
+        // the framework's icon, copied into the product's own folder as an upload would put it
+        const source = productId =>
+            as("john.doe", () => {
+                const location = "dbresource://mantle/content/product/" + productId + "/spec/pwa-icon-192.png"
+                const stream = ec.resource
+                    .getLocationReference("component://webroot/screen/webroot/images/pwa-icon-192.png")
+                    .openStream()
+                try {
+                    ec.resource.getLocationReference(location).putStream(stream)
+                } finally {
+                    stream.close()
+                }
+                return call(L + "create#ProductContent", {
+                    productId,
+                    productContentTypeEnumId: "PcntImageOriginal",
+                    contentLocation: location
+                }).productContentId
+            })
+        const own = source("CND_PROD"),
+            hidden = source("CND_HIDDEN")
+        const sizes = {productContentId: own, pixelWidthMedium: 128, pixelWidthSmall: 64}
+        const made = as("cnd_editor", () => invoke(S + "create#ProductImageSizes", sizes))
+        const rows = (made.productContentIds || []).map(productContentId =>
+            one("mantle.product.ProductContent", {productContentId})
+        )
+        // made again at another width: the same rows, each with its new file, and no more rows
+        const again = as("cnd_editor", () =>
+            invoke(S + "create#ProductImageSizes", Object.assign({}, sizes, {pixelWidthSmall: 48}))
+        )
+        const copies = ec.entity
+            .find("mantle.product.ProductContent")
+            .condition({sourceProductContentId: own})
+            .disableAuthz()
+            .count()
+        return {
+            made,
+            again,
+            copies,
+            moved: (again.productContentIds || []).map(
+                productContentId => one("mantle.product.ProductContent", {productContentId}).contentLocation
+            ),
+            first: rows.map(row => row.contentLocation),
+            types: rows.map(row => row.productContentTypeEnumId),
+            sources: rows.map(row => row.sourceProductContentId),
+            folders: rows.map(row =>
+                /\/product\/CND_PROD\/sized_[^/]+\/pwa-icon-192-(medium|small)\.png$/.test(row.contentLocation)
+            ),
+            // the files now: the second run's, the first run's removed
+            sizes: (again.productContentIds || []).map(
+                productContentId =>
+                    ec.resource
+                        .getLocationReference(one("mantle.product.ProductContent", {productContentId}).contentLocation)
+                        .getSize() > 0
+            ),
+            firstGone: rows.map(row => ec.resource.getLocationReference(row.contentLocation).getExists()),
+            own,
+            reader: as("cnd_reader", () => invoke(S + "create#ProductImageSizes", sizes)),
+            wide: as("cnd_editor", () => invoke(S + "create#ProductImageSizes", {productContentId: own, pixelWidthLarge: 5000})),
+            hidden: as("cnd_editor", () =>
+                invoke(S + "create#ProductImageSizes", {productContentId: hidden, pixelWidthSmall: 64})
+            )
+        }
+    },
+    then(r) {
+        r.made.error == ""
+        r.types == ["PcntImageMedium", "PcntImageSmall"]
+        r.again.productContentIds == r.made.productContentIds
+        r.copies == 2
+        r.moved[0] != r.first[0]
+        r.firstGone == [false, false]
+        r.sources == [r.own, r.own]
+        r.folders == [true, true]
+        r.sizes == [true, true]
+        r.reader.error.includes("authority")
+        r.wide.error.includes("4,096")
+        r.hidden.error.includes("not available")
+    }
+})
+// Big-Reviews1 (Easy-Wins B-9): a product description drafted by the installation's model (the fake engine's chat bound to the
+// generate feature here), saving nothing; with no model set up the action is not ready and refused; a reader is refused
+feature("an editor gets a model's draft of a product description, saving nothing; no model and a reader are refused", {
+    when() {
+        const D = "mantle.product.ContentServices."
+        const contentId = as("john.doe", () =>
+            call(L + "create#ProductContent", {
+                productId: "CND_PROD",
+                productContentTypeEnumId: "PcntDescription",
+                description: "Shop description"
+            })
+        ).productContentId
+        const bind = on =>
+            as("john.doe", () => {
+                ec.entity.find("moqui.llm.LlmFeatureBinding").condition("featureId", "generate").deleteAll()
+                ec.entity.find("moqui.llm.LlmModel").condition("modelId", "CND_COPY_FAKE").deleteAll()
+                if (!on) return
+                call("create#moqui.llm.LlmModel", {
+                    modelId: "CND_COPY_FAKE",
+                    llmEndpointId: "local",
+                    providerModel: "fake:chat",
+                    tier: "fast"
+                })
+                call("create#moqui.llm.LlmFeatureBinding", {
+                    featureId: "generate",
+                    modelId: "CND_COPY_FAKE",
+                    reasoningLevel: "none"
+                })
+            })
+        // the description's stored text, which a draft leaves as it was
+        const stored = () => {
+            const row = one("mantle.product.ProductContent", {productContentId: contentId})
+            return [
+                row.lastUpdatedStamp,
+                row.contentLocation ? ec.resource.getLocationText(row.contentLocation, false) : ""
+            ].join("|")
+        }
+        const before = stored()
+        const ready = () => as("cnd_editor", () => invoke(D + "get#ProductCopyDraftReady", {}).ready)
+        const draft = user => as(user, () => invoke(D + "draft#ProductCopy", {productContentId: contentId}))
+        const unboundReady = ready()
+        const unbound = draft("cnd_editor")
+        bind(true)
+        try {
+            return {
+                unboundReady,
+                unbound,
+                boundReady: ready(),
+                drafted: draft("cnd_editor"),
+                // the bound model disabled: not ready, so the action is hidden, and a call refused
+                disabledReady: (() => {
+                    as("john.doe", () => call("update#moqui.llm.LlmModel", {modelId: "CND_COPY_FAKE", disabled: "Y"}))
+                    return ready()
+                })(),
+                disabledDraft: draft("cnd_editor"),
+                reader: draft("cnd_reader"),
+                kept: stored() == before
+            }
+        } finally {
+            bind(false)
+        }
+    },
+    then(r) {
+        r.unboundReady == false
+        r.unbound.error.includes("No model is set up")
+        r.boundReady == true
+        r.drafted.error == ""
+        r.drafted.draftText.length > 0
+        r.disabledReady == false
+        r.disabledDraft.error.includes("No model is set up")
+        r.reader.error.includes("authority")
+        r.kept == true
+    }
+})
+feature("recordKind decides a call's kind and refuses the other kind's id; without it, ids of both kinds are refused (G:B2-3)", {
+    when() {
+        const get = p => as("cnd_editor", () => invoke(S + "get#CatalogContent", p))
+        return {
+            // a product's call does not reach a category's content
+            productKind: get({recordKind: "product", productCategoryContentId: categoryId}),
+            both: get({productContentId: textId, productCategoryContentId: categoryId}),
+            ownerBoth: as("cnd_editor", () =>
+                invoke(S + "find#CatalogContents", {productId: "CND_PROD", productCategoryId: "CND_CAT"})
+            ),
+            unknown: get({recordKind: "store", productContentId: textId}),
+            category: get({recordKind: "category", productCategoryContentId: categoryId}),
+            guessed: get({productContentId: textId})
+        }
+    },
+    then({productKind, both, ownerBoth, unknown, category, guessed}) {
+        productKind.error.includes("name the one record")
+        both.error.includes("name the one record")
+        ownerBoth.error.includes("name the one record")
+        unknown.error.includes("Choose a product or a category")
+        category.document.contentId == categoryId
+        guessed.document.contentId == textId
+    }
+})
+feature("multi-file uploads retain successful independent files, name each failed file and report a conflict", {
+    when() {
+        return as("cnd_editor", () => {
+            const {uploadResults} = call(S + "upload#CatalogContents", {
                 productId: "CND_PROD",
                 productContentTypeEnumId: "PcntDescription",
                 contentFiles: [uploadedFile("ok.txt", "One"), uploadedFile("empty.txt", ""), uploadedFile("also.txt", "Two")]
             })
-        )
+            // a file over a document that changed since its revision is kept as a draft, not reported uploaded
+            const stale = call(S + "upload#CatalogContents", {
+                productId: "CND_PROD",
+                productContentId: uploadResults[0].contentId,
+                expectedRevision: "stale",
+                contentFiles: [uploadedFile("ok.txt", "Changed")]
+            })
+            return {uploadResults, stale}
+        })
     },
-    then({uploadResults}) {
+    then({uploadResults, stale}) {
         uploadResults.length == 3
         uploadResults.filter(r => r.success).length == 2
         uploadResults.find(r => r.filename === "empty.txt").success == false
         uploadResults.filter(r => r.success).every(r => r.contentId != null)
+        stale.conflict == true
+        stale.uploadResults[0].success == false
+        stale.uploadResults[0].conflict == true
     }
 })
 feature("source changes flag translations for review, preserve target text and refuse stale source approvals", {

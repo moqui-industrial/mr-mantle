@@ -43,7 +43,8 @@ const states = {
     cancelled: ["OrderCancelled"],
     all: null
 }
-const taxTypes = ["ItemSalesTax", "ItemVatTax"]
+// the tax line types (OrderItemKinds.js, the one list)
+const taxTypes = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js").taxTypes
 const kinds = {product: "ItemProduct", shipping: "ItemShipping"}
 const sourceTexts = {
     "product-price": "Price",
@@ -56,15 +57,22 @@ const addressPurposes = ["PostalShippingDest", "PostalBilling", "PostalPrimary"]
 const dayMs = 24 * 60 * 60 * 1000
 const expiringDays = 7
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
-const flag = value => value === true || value === "true" || value === "Y"
+const {blank, textOrNull: text, yes: flag} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
 const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
 const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
+// The order's totals by kind (get#OrderTotals: each line rounded to the currency, as the order's grandTotal); a quote's
+// products take their discounts (Big-Reviews1 3.6)
+function totalsOf(orderId) {
+    const out = call("mantle.order.OrderServices.get#OrderTotals", {orderId})
+    return {
+        products: toDecimal(out.productTotal).add(toDecimal(out.discountTotal)),
+        shipping: toDecimal(out.shippingTotal ?? 0),
+        tax: toDecimal(out.taxTotal ?? 0)
+    }
+}
 const quantityText = value => (value == null ? "" : String(Number(String(value))))
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 // a quote's status in Sales' words (StatusLabels.js salesQuote): Draft, Requested, Proposed, Accepted, Declined or Withdrawn
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
@@ -215,7 +223,7 @@ function findQuotes(p) {
     if (term)
         conditions.push(
             factory.makeCondition(
-                ["orderId", "orderName"].map(field => factory.makeCondition(field, "like", likeText(term)).ignoreCase()),
+                ["orderId", "orderName"].map(field => factory.makeCondition(field, "contains", term).ignoreCase()),
                 "or"
             )
         )
@@ -757,17 +765,11 @@ function getQuote(p) {
         const account = one("moqui.security.UserAccount", {userId})
         overrideUsers[userId] = account?.userFullName || account?.username || userId
     }
-    const totals = {products: toDecimal(0), shipping: toDecimal(0), tax: toDecimal(0)}
+    const totals = totalsOf(order.orderId)
     const lines = []
     for (const item of items) {
         const amount = toDecimal(item.quantity ?? 1).multiply(toDecimal(item.unitAmount ?? 0))
-        if (taxTypes.includes(item.itemTypeEnumId)) {
-            totals.tax = totals.tax.add(amount)
-            continue
-        }
-        if (item.itemTypeEnumId === kinds.shipping) totals.shipping = totals.shipping.add(amount)
-        else totals.products = totals.products.add(amount)
-        if (item.parentItemSeqId) continue
+        if (taxTypes.includes(item.itemTypeEnumId) || item.parentItemSeqId) continue
         const product = item.productId ? products[item.productId] : null
         const tax = taxOf(item.orderItemSeqId)
         const overridden = ["manual", "free"].includes(item.priceSource) && !!item.productId

@@ -83,13 +83,13 @@ function product(productId) {
         ownerPartyId: org
     })
 }
-const receive = (productId, quantity) =>
+const receive = (productId, quantity, ownerPartyId = org) =>
     call("mantle.product.AssetServices.receive#Asset", {
         productId,
         quantity,
         facilityId: facility,
         locationSeqId: "PICK1",
-        ownerPartyId: org,
+        ownerPartyId,
         assetTypeEnumId: "AstTpInventory",
         statusId: "AstAvailable",
         acquireCost: 2,
@@ -362,6 +362,13 @@ feature("a short pick's substitute: proposed with consent, approved by another p
             message: {sourceRevision: saved.sourceRevision}
         })
         const approved = run(state.approver, S + "decide#OrderChange", {requestId, sourceRevision: requesterAgain.sourceRevision})
+        // another owner's stock of the substitute at the facility is not the organization's to promise
+        receive("OCH_B", 1000, otherOrg)
+        const ownAvailable = rows("mantle.product.asset.Asset", {
+            productId: "OCH_B",
+            facilityId: facility,
+            ownerPartyId: org
+        }).reduce((sum, row) => sum + n(row.availableToPromiseTotal), 0)
         const preview = run(state.desk, S + "preview#OrderChange", {requestId}).preview
         const approverApplies = run(state.approver, S + "apply#OrderChange", {
             requestId,
@@ -406,6 +413,7 @@ feature("a short pick's substitute: proposed with consent, approved by another p
             staleTopic,
             noRevision,
             approved,
+            ownAvailable,
             preview,
             approverApplies,
             unconfirmed,
@@ -438,6 +446,7 @@ feature("a short pick's substitute: proposed with consent, approved by another p
         r.approved.decisionEnumId === "AdrApproved"
         r.preview.blocked === false
         r.preview.lines[0].substitutePriceText != null
+        n(r.preview.lines[0].substituteAvailableText.replace(/,/g, "")) === r.ownAvailable
         code(r.approverApplies) === "PERMISSION_DENIED"
         code(r.unconfirmed) === "CONFIRMATION_REQUIRED"
         r.applied.error === ""

@@ -63,7 +63,8 @@
         P6). The buyer resolves the source or asks for the hold's release on the bill; the notice has no approve service. -->
     <moqui.security.user.NotificationTopic topic="PurchaseMatchException" inboxEnumId="NinNotifications"
             description="Supplier bill held on its match" typeString="warning" showAlert="Y" persistOnSend="Y"
-            receiveNotifications="Y" isPrivate="Y" titleTemplate="Bill ${invoiceId} is held on its match"/>
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="Bill ${invoiceId} is held on its match"/>
 
     <!-- A purchase order sent to its supplier (mantle.order.OrderServices.send#PurchaseOrder, impl-purchasing P3): from the
         buying organization's order or primary address, with the PDF attached; the service passes subject, fromAddress and
@@ -77,7 +78,7 @@
         buyers (PURCHASE_ORDER_EDIT). No link template: the order's screen belongs to the app. -->
     <moqui.security.user.NotificationTopic topic="PurchaseLateReceipt" inboxEnumId="NinNotifications"
             description="Late purchase receipt" typeString="warning" showAlert="N" persistOnSend="Y"
-            receiveNotifications="Y" isPrivate="Y"
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="Order ${orderId} from ${supplierName} is late: due ${dueDay}"/>
     <moqui.service.job.ServiceJob jobName="notify_LateReceipts" description="Tell buyers of late purchase receipts"
             serviceName="mantle.order.PurchaseReceiptServices.notify#LateReceipts" cronExpression="0 15 6 * * ?" paused="N"
@@ -154,7 +155,7 @@
         and detailText (the revision, and late when it is). The app that shows them sets the link (IronStone Purchasing: BossSetupData05PurchasingAndCustomerService.xml). -->
     <moqui.security.user.NotificationTopic topic="PurchaseSupplierResponse" inboxEnumId="NinNotifications"
             description="Supplier response to review" typeString="info" showAlert="Y" persistOnSend="Y"
-            receiveNotifications="Y" isPrivate="Y"
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="${supplierName}: ${kindText} for ${orderId}${detailText}"/>
 
     <!-- The plan schedule (crosscut CX-PLANNING, D20; impl-manufacturing P13): every 15 minutes, the active PlanSchedule rows

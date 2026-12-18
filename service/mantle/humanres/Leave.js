@@ -62,9 +62,8 @@ const accrualLookBackMs = 366 * dayMs
 
 const ms = lib.ms
 const nowMs = () => ms(ec.user.nowTimestamp)
-const text = value => String(value ?? "").trim()
+const {text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const given = value => value != null
-const truthy = value => value === true || value === "true" || value === "Y"
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
 const unique = people.unique
 const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0
@@ -72,7 +71,6 @@ const voided = row => row.thruDate != null && ms(row.thruDate) <= (ms(row.fromDa
 const openAt = lib.active
 const stateOf = (row, at) =>
     (ms(row.fromDate) ?? -Infinity) > at ? "future" : (ms(row.thruDate) ?? Infinity) <= at ? "ended" : "current"
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 // a decimal of an entity or a parameter as a number (a BigDecimal's valueOf throws), null when empty
 function num(value) {
     if (value == null || value === "") return null
@@ -342,7 +340,7 @@ function findPolicies(p) {
     if (term)
         query = query.condition(
             factory.makeCondition(
-                ["leavePolicyId", "policyName"].map(field => factory.makeCondition(field, "like", likeText(term)).ignoreCase()),
+                ["leavePolicyId", "policyName"].map(field => factory.makeCondition(field, "contains", term).ignoreCase()),
                 "or"
             )
         )
@@ -1741,32 +1739,16 @@ function chargedDays(employment, segments, unitEnumId) {
     } catch (error) {
         ec.logger.error("Leave of " + partyId + ": the working schedule was not read, a standard week counts: " + error.message)
     }
-    let calendarHolidays = {}
-    if (planned) {
-        const calendarIds = unique(Object.values(planned).flatMap(entry => entry.holidayCategoryIds || []))
-        if (calendarIds.length) calendarHolidays = schedules().holidaysOf(calendarIds, allDays)
-    }
-    const employerHolidays = {}
-    if (allDays.length)
-        for (const row of Array.from(
-            find(WORK_EFFORT)
-                .condition("purposeEnumId", "WepHoliday")
-                .condition("ownerPartyId", organizationPartyId)
-                .condition("allDayStart", "in", allDays)
-                .list()
-        ))
-            employerHolidays[lib.calendarDateText(row.allDayStart)] = row.workEffortName || "Holiday"
+    // the employer's own holidays, then those of each planned day's calendars (Schedules.js holidaysFor)
+    const calendarsByDay = {}
+    if (planned) for (const [day, entry] of Object.entries(planned)) calendarsByDay[day] = entry.holidayCategoryIds || []
+    const holidays = schedules().holidaysFor({organizationPartyId, calendarsByDay, days: allDays})
     const out = []
     for (const segment of segments)
         for (const day of daysFrom(segment.fromDay, segment.thruDay)) {
             const plannedDay = planned ? planned[day] : null
             const hours = plannedDay ? r4(plannedDay.hours) : isoDayOfText(day) <= 5 ? standardDayHours : 0
-            const holiday =
-                employerHolidays[day] ||
-                (plannedDay
-                    ? (plannedDay.holidayCategoryIds || []).map(id => calendarHolidays[id]?.[day]).find(name => name)
-                    : null) ||
-                null
+            const holiday = holidays[day] || null
             const share = segment.dayPartEnumId === "LdpFull" ? 1 : 0.5
             const working = hours > 0 && !holiday
             const charged = !working ? 0 : unitEnumId === "LuHours" ? r4(hours * share) : share

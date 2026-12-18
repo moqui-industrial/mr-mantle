@@ -42,13 +42,11 @@ const limits = {rows: 200, stats: 5000, invitationDays: 30}
 const accessTexts = {FpaInvited: "Invited recipients", FpaAnonymous: "Anyone with the link", FpaAccount: "Signed-in accounts"}
 const repeatTexts = {FprOnce: "Once", FprMany: "Several times"}
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const L = words => ec.l10n.localize(words)
 // a party's name, another user's personal contact by its ID (EntityLib partyName)
 const partyName = partyId => lib.partyName(partyId)
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 
 // ===== scope =====
 // get#FormScope (the purposes' scope service, FormDefinitions.js): the organizations of the caller's Marketing scope; none for a

@@ -66,12 +66,10 @@ const sorts = {
 const roles = {browse: "PsctBrowseRoot", featured: "PsctFeatured", newProducts: "PsctNewProducts", home: "PsctHomePage"}
 
 // ===== values =====
-const text = value => (value == null ? "" : String(value).trim())
+const {text, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = list => Array.from(new Set(list.filter(Boolean)))
 const nowMs = () => ms(ec.user.nowTimestamp)
 const activeAt = lib.active
-const rowsIn = (entity, field, values, conditions = {}) =>
-    values.length ? Array.from(find(entity, conditions).condition(field, "in", values).list()) : []
 // The decorative slug of a name (the same as SitePages.js destinations, so menu links and canonical URLs agree).
 const slug = name =>
     String(name || "item")
@@ -363,6 +361,22 @@ function imagesOf(shop, productIds) {
     return out
 }
 const imageView = (shop, row, name) => ({url: urls.image(shop, row.productContentId), alt: text(row.description) || name})
+// Big-Reviews1 (Easy-Wins A2-05): a product page shows each image once, in its largest fixed size: the sizes staff made of one
+// image (create#ProductImageSizes, sourceProductContentId) are one image, and a page never asks for a width of its own
+const pageImageTypes = ["PcntImageLarge", "PcntImageDetail", "PcntImageMedium", "PcntImageOriginal", "PcntImageSmall"]
+function pageImages(rows) {
+    const kept = new Map()
+    for (const row of rows) {
+        const key = row.sourceProductContentId || row.productContentId
+        const other = kept.get(key)
+        if (
+            !other ||
+            pageImageTypes.indexOf(row.productContentTypeEnumId) < pageImageTypes.indexOf(other.productContentTypeEnumId)
+        )
+            kept.set(key, row)
+    }
+    return Array.from(kept.values())
+}
 // Product cards of resolved public answers, in their order: id, name, url, sku, price (a virtual's lowest variant price as
 // "From"), availability band and purchasable.
 function cards(shop, answers) {
@@ -675,7 +689,9 @@ function getProduct(p) {
         availability: variant.availability
     }))
     const quote = quoteOf(shop, card, variants, p.variantId, p.quantity)
-    const productImages = (imagesOf(shop, [productId])[productId] || []).slice(0, 12).map(row => imageView(shop, row, card.name))
+    const productImages = pageImages(imagesOf(shop, [productId])[productId] || [])
+        .slice(0, 12)
+        .map(row => imageView(shop, row, card.name))
     return answer(shop, {
         product: Object.assign({}, card, {
             images: productImages,

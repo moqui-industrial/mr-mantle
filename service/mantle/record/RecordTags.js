@@ -49,7 +49,12 @@ function options(organizationPartyId) {
     }
     return rows.sort((a, b) => (a.sequenceNum ?? 99) - (b.sequenceNum ?? 99) || a.description.localeCompare(b.description))
 }
+// The tags offered for new tagging, a rule or a saved reply: the organization's, less those retired (Big-Reviews1 6.11, C2-5).
 function choices(organizationPartyId) {
+    return owned(organizationPartyId) ? options(organizationPartyId).filter(row => !row.retiredDate) : []
+}
+// Every tag of the organization, the retired ones too, for its settings; none for an organization not the user's.
+function definitions(organizationPartyId) {
     return owned(organizationPartyId) ? options(organizationPartyId) : []
 }
 function seed(organizationPartyId) {
@@ -90,6 +95,20 @@ function save(params) {
     call("update#" + TYPE, {recordTagDefinitionId, description, sequenceNum: sequenceNum ?? current.sequenceNum})
     return recordTagDefinitionId
 }
+// Retire a tag (Big-Reviews1 6.11, C2-5), or with restore put it back: a retired tag is offered for no new tagging, rule or
+// saved reply and cannot be put on a record again (TAG_RETIRED); the records, rules and replies that have it keep it. A
+// definition is never deleted (TAG_HISTORY). The same authority as a save.
+function retire(params) {
+    const {organizationPartyId, recordTagDefinitionId} = params
+    if (!owned(organizationPartyId) || !access.has("SUPPORT_POLICY_EDIT"))
+        denied("PERMISSION_DENIED", "Tag definitions need policy authority for this organization")
+    const current = forWrite(organizationPartyId, recordTagDefinitionId)
+    if (!current) unknown()
+    const restore = params.restore === true || params.restore === "true"
+    if (!!current.retiredDate !== restore) return recordTagDefinitionId
+    call("update#" + TYPE, {recordTagDefinitionId, retiredDate: restore ? null : ec.user.nowTimestamp})
+    return recordTagDefinitionId
+}
 function guard(row, original, operation) {
     if (operation === "delete") denied("TAG_HISTORY", "End a tag to preserve its history")
     const {recordEntityName, recordId, recordTagDefinitionId, recordTagId, fromDate, thruDate} = row
@@ -111,7 +130,10 @@ function guard(row, original, operation) {
         if (!editable) denied("TAG_EDIT_DENIED", "This record's tags are changed by those who may change it")
     }
     const owner = parent?.[registration.organizationField || "organizationPartyId"]
-    if (!definition(owner, recordTagDefinitionId) || (row.organizationPartyId && row.organizationPartyId !== owner)) unknown()
+    const tagDefinition = definition(owner, recordTagDefinitionId)
+    if (!tagDefinition || (row.organizationPartyId && row.organizationPartyId !== owner)) unknown()
+    // a retired tag stays where it is, and is put on no record again (Big-Reviews1 6.11, C2-5)
+    if (!original && tagDefinition.retiredDate) denied("TAG_RETIRED", "This tag is retired")
     if (ec.user.userId && !owned(owner)) unknown()
     if (ec.user.userId && !original) {
         if (row.userId && row.userId !== ec.user.userId) denied("TAG_AUTHOR", "A tag records its actual author")
@@ -172,8 +194,10 @@ const active = (recordEntityName, fields = {}) =>
     definition,
     guardDefinition,
     choices,
+    definitions,
     seed,
     save,
+    retire,
     forWrite,
     guard,
     guardReference,

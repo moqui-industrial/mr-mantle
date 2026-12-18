@@ -79,8 +79,8 @@ function run(username, service, parameters = {}) {
 }
 const code = out => (/([A-Z][A-Z0-9_]+):/.exec(out.error || "") || [])[1] || (out.error ? "ERROR" : "")
 const num = value => (value == null ? 0 : Number(String(value)))
-// the period lines of a summary (its buckets, without the average and total lines at the end)
-const periods = list => (list || []).slice(0, Math.max(0, (list || []).length - 2))
+// the period lines of a summary (its buckets, without each currency's average and total lines)
+const periods = list => Array.from(list || []).filter(line => !/^Prior /.test(line.dateKey || ""))
 const total = (list, field) => Math.round(periods(list).reduce((sum, line) => sum + num(line[field]), 0) * 100) / 100
 const costs = list => periods(list).map(line => line.productCostTotal)
 // this month and the one before, so the orders placed now are in the summaries

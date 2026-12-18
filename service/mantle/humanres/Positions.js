@@ -48,14 +48,13 @@ const maxDepth = 50
 
 const ms = lib.ms
 const nowMs = () => ms(ec.user.nowTimestamp)
-const text = value => String(value ?? "").trim()
+const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = people.unique
 // a parameter given: null (as an undeclared or unpassed one) leaves a field as it is, an empty text clears it
 const given = value => value != null
 const flag = value => (value === true || value === "true" || value === "Y" ? "Y" : value == null || value === "" ? null : "N")
 // an effective date (now when empty): the start of a date alone, in the user's zone
 const effective = value => (value == null || value === "" ? nowMs() : ec.user.timestampMillis(value))
-const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const openAt = (row, at) => (row.fromMs ?? -Infinity) <= at && (row.thruMs ?? Infinity) > at
 const overlaps = (a, b) => (a.fromMs ?? -Infinity) < (b.thruMs ?? Infinity) && (b.fromMs ?? -Infinity) < (a.thruMs ?? Infinity)
 const periodText = row =>
@@ -65,7 +64,7 @@ const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0
 function searchCondition(fields, term) {
     const factory = ec.entity.conditionFactory
     return factory.makeCondition(
-        fields.map(field => factory.makeCondition(field, "like", likeText(term)).ignoreCase()),
+        fields.map(field => factory.makeCondition(field, "contains", term).ignoreCase()),
         "or"
     )
 }

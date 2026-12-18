@@ -45,16 +45,13 @@ const dayMs = 86400000
 const maxSources = 10
 const runningStates = ["SlsRunning", "SlsPaused"]
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const now = () => ec.user.nowTimestamp
 const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
 const msOf = value => (value == null || value === "" ? null : Number(ms(value)))
 const L = words => ec.l10n.localize(words)
 const dateText = value => (value == null ? "" : ec.l10n.format(new Date(msOf(value)), "d MMM yyyy HH:mm"))
-const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
 const first = (entity, conditions, order) => {
     let query = find(entity, conditions)
     if (order) query = query.orderBy(order)

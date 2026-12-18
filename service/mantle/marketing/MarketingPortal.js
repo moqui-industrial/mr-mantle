@@ -78,8 +78,7 @@ const RECEIPT =
     "Thank you. If this address can receive our email, a message is on its way to it: open the link in that message to confirm. " +
     "Nothing is sent to you before you confirm."
 
-const blank = value => value == null || String(value).trim() === ""
-const text = value => (blank(value) ? null : String(value).trim())
+const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const httpsUrl = lib.httpsUrl
 const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const L = words => ec.l10n.localize(words)
