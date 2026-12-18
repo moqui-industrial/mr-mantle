@@ -26,6 +26,9 @@
     <moqui.basic.Enumeration enumId="MsrSmsStop" description="Replied STOP" sequenceNum="5" enumTypeId="MessageSuppressionReason"/>
     <moqui.basic.Enumeration enumId="MssSmsReply" description="Text message reply" sequenceNum="4" enumTypeId="MessageSuppressionSource"/>
     <moqui.basic.Enumeration enumId="AskSendSms" description="Send SMS" sequenceNum="4" enumTypeId="AutomationStepKind"/>
+    <!-- Big-Reviews1 6.11 (D-11): a transactional notice's text (MessageSmsServices queue#NoticeText), its words in the delivery's
+        parameters, so it has no build service -->
+    <moqui.basic.Enumeration enumId="MdsrcNoticeText" description="Notice by text" sequenceNum="90" enumTypeId="MessageDeliverySource"/>
 
     <!-- Smithy (mr-pass plan/design-smithy.md §14.3): the visibility, role, agreement and creation policy enumerations, whose
         enumCode is the word an operation takes and returns, and a group's statuses. No site, group or repository is made by

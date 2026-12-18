@@ -258,6 +258,61 @@ function consent(p) {
     return {consent: false}
 }
 
+// ===== Big-Reviews1 6.11 (Easy-Wins D-11): texts for transactional notices =====
+// Whether this install can text at all: the framework's system sender is set up (a number with a messaging bridge that is on).
+function textingAvailable() {
+    try {
+        return call("org.moqui.SmsServices.check#SystemSender", {}).available === true
+    } catch (error) {
+        ec.message.clearErrors()
+        return false
+    }
+}
+// The number a party's notices are texted to: their current mobile number (PhoneMobile) that does not refuse solicitation, as
+// E.164; null without one.
+function noticeNumberOf(partyId) {
+    const rows = Array.from(
+        find("mantle.party.contact.PartyContactMechTelecomNumber", {partyId, contactMechPurposeId: "PhoneMobile"})
+            .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+            .orderBy("-fromDate")
+            .list()
+    )
+    for (const row of rows) if (row.allowSolicitation !== "N" && e164Of(row)) return e164Of(row)
+    return null
+}
+// queue#NoticeText: a transactional notice (a party's own order, invoice or case) as a text through the delivery ledger, beside its
+// email, only when the install can text (else SMS_UNAVAILABLE, nothing queued), the recipient has a mobile number (NO_NUMBER) and
+// has recorded consent to texts with the organization (PcpSms granted, not withdrawn; NO_CONSENT), and the number is not suppressed
+// for it (SUPPRESSED). The ledger checks the consent again when it hands the text off. {queued, reasonCode, deliveryId, stateEnumId}
+function queueNotice(p) {
+    const recipientPartyId = text(p.recipientPartyId)
+    const organizationPartyId = text(p.organizationPartyId)
+    const smsText = text(p.smsText)
+    if (!text(p.eventKey) || !recipientPartyId || !organizationPartyId || !smsText)
+        throw new Error("A notice's text needs its event, recipient, organization and text")
+    if (!textingAvailable()) return {queued: false, reasonCode: "SMS_UNAVAILABLE"}
+    const number = noticeNumberOf(recipientPartyId)
+    if (!number) return {queued: false, reasonCode: "NO_NUMBER"}
+    if (!smsConsentWith(recipientPartyId, organizationPartyId).granted) return {queued: false, reasonCode: "NO_CONSENT"}
+    if (suppressions.suppressedOf("MdcSms", [number], organizationPartyId, false).suppressed.length)
+        return {queued: false, reasonCode: "SUPPRESSED"}
+    const out = call("mantle.party.MessageServices.queue#Delivery", {
+        eventKey: text(p.eventKey),
+        sourceEnumId: "MdsrcNoticeText",
+        recipientPartyId,
+        toAddress: number,
+        channelEnumId: "MdcSms",
+        templateKey: text(p.noticeKey) || "notice",
+        organizationPartyId,
+        transactional: true,
+        bodyParameters: {smsText},
+        recordEntityName: text(p.recordEntityName) || null,
+        recordId: text(p.recordId) || null,
+        sendNow: p.sendNow === true || p.sendNow === "true"
+    })
+    return {queued: true, reasonCode: null, deliveryId: out.deliveryId, stateEnumId: out.stateEnumId}
+}
+
 // ===== STOP =====
 // note#SmsKeyword: a STOP to ourNumber from theirNumber (the framework's SmsOptOut row) withdraws PcpSms with each organization that
 // owns ourNumber for each party holding theirNumber, once, and suppresses theirNumber for it. {withdrawnCount, suppressedCount}.
@@ -309,8 +364,9 @@ function noteKeyword(p) {
     withOptOut,
     consent,
     noteKeyword,
+    smsConsentWith,
     execute: (op, parameters) => {
-        const operations = {consent, noteKeyword, estimate: p => estimate(p.body, null, null)}
+        const operations = {consent, noteKeyword, queueNotice, estimate: p => estimate(p.body, null, null)}
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown text message operation " + op)
         return operations[op](parameters || {})
     }

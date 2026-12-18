@@ -436,7 +436,16 @@ function prepareStep(deliveryId) {
     // user's call, Nov 14); a subscription never ends one
     if (suppressedFor(delivery, toAddress)) return record("MdsSuppressed", "suppressed", {lastError: "The address is suppressed"})
     if (delivery.channelEnumId === "MdcSms") {
-        const message = text(built.smsText || built.bodyText || built.body)
+        // Big-Reviews1 6.11 (D-11): a transactional text goes only with the recipient's recorded consent to texts with the
+        // organization, checked again at the hand-off (a promotional one is the sms-consent hook's, in send#SmsMessage)
+        if (
+            delivery.transactional !== "N" &&
+            !ec.resource
+                .script("component://mr-mantle/service/mantle/party/MessageSms.js")
+                .smsConsentWith(delivery.recipientPartyId, delivery.organizationPartyId).granted
+        )
+            return record("MdsSuppressed", "suppressed", {lastError: "No recorded consent to texts"})
+        const message = text(built.smsText || built.bodyText || built.body || built.bodyParameters?.smsText)
         if (!message) return record("MdsFailed", "permanent", {lastError: "The text is empty"})
         built = {smsText: message}
     }
