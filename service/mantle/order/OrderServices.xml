@@ -1454,7 +1454,8 @@ General Order Placement and eCommerce Usage
             warnings never refuse a person's
             approval (this service does not call check#OrderPreApprove). Refuses an order (or the part given) in a status the
             Default flow does not approve from (STATUS_INVALID: Open, Proposed, Being changed, Cancelled...); one approved
-            already passes as before.</description>
+            already passes as before. A person's call approves an order of the user's organizations only (ORDER_UNAVAILABLE
+            otherwise, as for a missing order; PurchaseOrders.js approveScopeRefusal).</description>
         <implements service="mantle.order.OrderServices.change#OrderStatusInterface"/>
         <in-parameters>
             <parameter name="approvedDate" type="Timestamp" default="ec.user.nowTimestamp"/>
@@ -1487,6 +1488,12 @@ General Order Placement and eCommerce Usage
             <set field="approveRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseOrders.js')
                 .approveRefusal(orderId, orderPartSeqId)"/>
             <if condition="approveRefusal"><return error="true" message="${approveRefusal}"/></if>
+            <!-- a person approves an order of their own organizations only, after the permission's own refusal
+                (PurchaseOrders.js approveScopeRefusal; mr-moqui plans/Big-Reviews1.md B-4) -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <set field="approveScope" from="ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseOrders.js')
+                    .approveScopeRefusal(orderId, orderPartSeqId)"/>
+                <if condition="approveScope"><return error="true" message="${approveScope}"/></if></if>
             <set field="creditHeld" from="false"/>
             <entity-find entity-name="mantle.order.OrderHoldReason" list="openHolds" disable-authz="true">
                 <econdition field-name="orderId"/>
@@ -1639,9 +1646,10 @@ General Order Placement and eCommerce Usage
             part), or for a Change reason a person placed on a purchase part PURCHASE_HOLD_RELEASE (not a purchase revision's,
             which its approval or cancel releases); refuses a released reason (HOLD_ALREADY_RELEASED)
             and a release without a comment. The order's organization (impl-sales P11, Customer Service F78, F12): a Manual,
-            Change or Purchase reason is released only by a user who works for the order's organization (HOLD_UNAVAILABLE
-            otherwise, as for a missing reason); a Credit or Payment reason's owner service checks it (release#CreditHold does), and
-            a call with no user is its caller's to check.</description>
+            Change, Purchase or Payment reason is released only by a user who works for the order's organization (HOLD_UNAVAILABLE
+            otherwise, as for a missing reason); a Credit reason only through its owner, release#CreditHold, which records the
+            approval and checks the approver and the organization: a person's call of this service is refused one
+            (HOLD_TYPE_DENIED; mr-moqui plans/Big-Reviews1.md B-4). A call with no user is its caller's to check.</description>
         <in-parameters>
             <parameter name="orderHoldReasonId" required="true"/>
             <parameter name="releaseComment" required="true"/>
@@ -1661,8 +1669,13 @@ General Order Placement and eCommerce Usage
                 <return error="true" message="PERMISSION_DENIED: ${holdType.enumCode} authority is required"/></if>
             <set field="orderId" from="reason.orderId"/>
             <set field="orderPartSeqId" from="reason.orderPartSeqId || null"/>
-            <!-- Sales P11 (Customer Service F78, F12): the order's organization for a user's release -->
-            <if condition="!['OhtCredit', 'OhtPayment'].includes(reason.holdTypeEnumId) &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseOrders.js')
+            <!-- a Credit hold is its owner's to release (release#CreditHold: the approval, NOT_APPROVER, SELF_APPROVAL and the
+                organization), never a person's call here (Big-Reviews1 B-4) -->
+            <if condition="reason.holdTypeEnumId == 'OhtCredit' &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <return error="true" message="HOLD_TYPE_DENIED: A Credit hold is released through the credit release, not here"/></if>
+            <!-- Sales P11 (Customer Service F78, F12): the order's organization for a user's release; a Payment hold's too, which has
+                no owner service of its own (Big-Reviews1 B-4) -->
+            <if condition="reason.holdTypeEnumId != 'OhtCredit' &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseOrders.js')
                     .holdScopeRefusal(orderId, orderPartSeqId, null)">
                 <return error="true" message="HOLD_UNAVAILABLE: The hold is not available"/></if>
             <!-- Warehouse's lock order (F294, Packing.js lockOrders): the order parts (the reason's, else all), then the
@@ -1714,6 +1727,35 @@ General Order Placement and eCommerce Usage
     <!-- The generic twin of SalesOrderServices.apply#SalesOrderBatch (mr-marble plan/MR-Upgrade.md §6.14; OrderBatch.js):
         a status change of each order part chosen, for any order (a sales order with or without a purpose, a purchase order,
         one between two internal organizations), each in its own transaction with its result. -->
+    <service verb="release" noun="PersonOrderHold" allow-remote="false">
+        <description>Release one hold reason a person places, Manual, Change or Purchase, through release#OrderHold and its checks
+            (the type's permission, the order's organization, the comment); a Credit or Payment hold is refused (HOLD_TYPE_DENIED),
+            as apply#OrderBatch's release refuses it: Credit is release#CreditHold's, Payment the order page's. Assist's
+            order_release_hold tool (mr-moqui plans/Big-Reviews1.md B-4).</description>
+        <in-parameters>
+            <parameter name="orderHoldReasonId" required="true"/>
+            <parameter name="releaseComment" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="orderId"/>
+            <parameter name="orderPartSeqId"/>
+            <parameter name="stillHeld" type="Boolean"/>
+            <parameter name="statusId"/>
+        </out-parameters>
+        <actions>
+            <entity-find-one entity-name="mantle.order.OrderHoldReason" value-field="personReason" disable-authz="true"/>
+            <if condition="personReason == null"><return error="true" message="HOLD_UNAVAILABLE: The hold is not available"/></if>
+            <if condition="!['OhtManual', 'OhtChange', 'OhtPurchase'].includes(personReason.holdTypeEnumId)">
+                <return error="true" message="HOLD_TYPE_DENIED: Only a Manual, Change or Purchase hold is released here"/></if>
+            <service-call name="mantle.order.OrderServices.release#OrderHold" out-map="released"
+                    in-map="{orderHoldReasonId:orderHoldReasonId, releaseComment:releaseComment}"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <set field="orderId" from="released.orderId"/>
+            <set field="orderPartSeqId" from="released.orderPartSeqId"/>
+            <set field="stillHeld" from="released.stillHeld"/>
+            <set field="statusId" from="released.statusId"/>
+        </actions>
+    </service>
     <service verb="apply" noun="OrderBatch" allow-remote="false">
         <description>Apply one status operation to each order part chosen (orderKeys: "orderId", "orderId:orderPartSeqId",
             either with "@orderRevision" for the stale guard), each on its own through apply#OrderBatchItem in a transaction
