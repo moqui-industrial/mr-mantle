@@ -40,7 +40,7 @@ const check = (username, orderId) => as(username, orders + "check#SalesOrderAddr
 
 spec({
     setupSpec() {
-        f = fx.setup("SOA")
+        f = fx.setup("SAD")
         system(() => {
             users.seller = fx.addUser(f, "seller", [f.orgA], ["SALES_VIEW", "SALES_TEAM_VIEW", "SALES_ORDER_EDIT"])
             users.reader = fx.addUser(f, "reader", [f.orgA], ["SALES_VIEW", "SALES_TEAM_VIEW"])
