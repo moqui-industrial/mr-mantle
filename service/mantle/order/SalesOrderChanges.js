@@ -25,7 +25,6 @@ const {find, one, rows, call, denied, access} = lib
 const ORDER = "mantle.order.OrderHeader",
     PART = "mantle.order.OrderPart",
     ORDER_ITEM = "mantle.order.OrderItem",
-    REQUEST = "mantle.request.Request",
     SOURCE = "mantle.shipment.ShipmentItemSource",
     SHIPMENT = "mantle.shipment.Shipment"
 const partKinds = ["OckAddress", "OckShipMethod", "OckCarrier"]
@@ -621,17 +620,18 @@ function apply(ch, p, revision, tools) {
     } else stillHeld = true
     // 7. the order's revision moved: the approvals of its other open proposals no longer hold
     const ended = []
-    for (const other of rows(REQUEST, {requestTypeEnumId: "RqtOrderChange", orderId: so.orderId}).filter(
-        row => row.requestId !== ch.requestId && openStatuses.includes(row.statusId)
-    ))
+    for (const other of rows("mantle.order.RequestAndOrderChange", {
+        requestTypeEnumId: "RqtOrderChange",
+        orderId: so.orderId
+    }).filter(row => row.requestId !== ch.requestId && openStatuses.includes(row.statusId)))
         if (tools.voidApproval(other.requestId, "Order " + so.orderId + " changed by order change " + ch.requestId) > 0)
             ended.push(other.requestId)
     // 8. the proposal applied, the changed document's PDF stored
-    call("update#" + REQUEST, {
+    ec.resource.script("component://mr-mantle/service/mantle/order/OrderChangeRecords.js").update({
         requestId: ch.requestId,
         statusId: "ReqCompleted",
         requestResolutionEnumId: "RrCompleted",
-        changeAppliedDate: ec.user.nowTimestamp
+        appliedDate: ec.user.nowTimestamp
     })
     const printLines = checked.lines.map((line, index) => ({
         seq: index + 1,

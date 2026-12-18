@@ -27,7 +27,9 @@ const posting = ec.resource.script("component://mr-mantle/service/mantle/shipmen
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {find, one, rows, call, denied, access} = lib
 
+const records = () => ec.resource.script("component://mr-mantle/service/mantle/work/RunRecords.js")
 const WORK = "mantle.work.effort.WorkEffort",
+    RUN_WORK = "mantle.work.production.WorkEffortAndProduction",
     LINE = "mantle.work.production.ProductionRunLine",
     ISSUANCE = "mantle.product.issuance.AssetIssuance",
     RECEIPT = "mantle.product.receipt.AssetReceipt",
@@ -94,7 +96,7 @@ function requireRevision(run, expectedRevision) {
 }
 const outputOf = lines => lines.find(line => line.lineRoleEnumId === "PrlrOutput") || null
 const operationsOfRun = workEffortId =>
-    rows(WORK, {parentWorkEffortId: workEffortId})
+    rows(RUN_WORK, {parentWorkEffortId: workEffortId})
         .filter(op => op.statusId !== "WeCancelled")
         .sort((a, b) => Number(a.sequenceNum || 0) - Number(b.sequenceNum || 0))
 
@@ -178,7 +180,7 @@ function stagedBlock(run, line) {
 // What makes a run more than a plan: its stock movements and the time on it or its operations (quantity and cost events
 // come with impl-manufacturing P6 and P7).
 function factsOf(run) {
-    const workEffortIds = [run.workEffortId, ...rows(WORK, {parentWorkEffortId: run.workEffortId}).map(op => op.workEffortId)]
+    const workEffortIds = [run.workEffortId, ...rows(RUN_WORK, {parentWorkEffortId: run.workEffortId}).map(op => op.workEffortId)]
     const issuances = find(ISSUANCE, {workEffortId: run.workEffortId}).count()
     const receipts = find(RECEIPT, {workEffortId: run.workEffortId}).count()
     const timeEntries = find(TIME).condition("workEffortId", "in", workEffortIds).count()
@@ -460,8 +462,7 @@ function check(run, action, p, lines = production().linesOf(run.workEffortId)) {
 function setStatus(run, statusId, reason, fields = {}) {
     const changeReason = reason || null
     if (changeReason) ec.context.putAll({statusId_changeReason: changeReason})
-    call(
-        "update#" + WORK,
+    records().update(
         Object.assign({workEffortId: run.workEffortId, statusId, statusId_changeReason: changeReason}, fields, {
             productionRevision: revisionOf(run) + 1
         })
@@ -479,7 +480,7 @@ function reasonOf(run, p) {
 }
 const cancelOperations = (run, why) => {
     for (const op of operationsOfRun(run.workEffortId))
-        call("update#" + WORK, {workEffortId: op.workEffortId, statusId: "WeCancelled", statusId_changeReason: why})
+        records().update({workEffortId: op.workEffortId, statusId: "WeCancelled", statusId_changeReason: why})
 }
 function notifySupervisors(topic, run, message) {
     try {
@@ -612,7 +613,7 @@ function apply(run, action, p, key, gate) {
             notified: !!summary.waiting && !summary.unresolved
         })
     }
-    const after = one(WORK, {workEffortId: run.workEffortId})
+    const after = one(RUN_WORK, {workEffortId: run.workEffortId})
     return Object.assign(answer, {
         resultCode: {
             unrelease: "UNRELEASED",
@@ -660,20 +661,20 @@ function updateLegacy(p) {
             denied("STATUS_FLOW", "Run " + run.workEffortId + " cannot go from " + run.statusId + " to " + p.statusId)
         fields.statusId = p.statusId
     }
-    call("update#" + WORK, fields)
+    records().update(fields)
     return {workEffortId: run.workEffortId, statusId: fields.statusId || run.statusId}
 }
 // get#RunKind: whether a production run is a legacy run, by the rule above, for the apps that show the two kinds apart (Marble's
 // Run screens); null for a missing record or one that is not a production run. Reads one run and counts its lines.
 function kind(p) {
-    const run = blank(p.workEffortId) ? null : one(WORK, {workEffortId: p.workEffortId})
+    const run = blank(p.workEffortId) ? null : one(RUN_WORK, {workEffortId: p.workEffortId})
     return {legacyRun: run && run.purposeEnumId === "WepProductionRun" ? isLegacyRun(run) : null}
 }
 // The run of the equipment and people services, with the organization they act in: a production order's owner; a legacy
 // run's owner, or with none (one made before runs took their facility's organization) its facility's organization
 // (FacilityScope.facilityOrganization). Refused as not available outside the user's organizations.
 function resourceRunOf(userScope, workEffortId, lock = false) {
-    const run = blank(workEffortId) ? null : find(WORK, {workEffortId}).forUpdate(lock).one()
+    const run = blank(workEffortId) ? null : records().read(workEffortId, lock)
     if (run && run.purposeEnumId === "WepProductionRun" && !run.ownerPartyId && isLegacyRun(run)) {
         const organizationPartyId = run.organizationPartyId
         if (!facilityScope.owns(userScope, organizationPartyId))
@@ -756,7 +757,7 @@ function batch(p) {
                 revisions[id] != null
                     ? revisions[id]
                     : (() => {
-                          const run = one(WORK, {workEffortId: id})
+                          const run = one(RUN_WORK, {workEffortId: id})
                           return run ? revisionOf(run) : 0
                       })()
         })
@@ -915,7 +916,7 @@ function runIdsOfParty(partyId) {
     ).map(row => row.workEffortId)
     if (!assigned.length) return []
     const parents = Array.from(
-        find(WORK)
+        find(RUN_WORK)
             .condition("workEffortId", "in", assigned)
             .condition("parentWorkEffortId", "is-not-null", null)
             .selectField("parentWorkEffortId")
@@ -1009,7 +1010,7 @@ function findOrders(p) {
     }
     const build = () =>
         conditions
-            .reduce((found, args) => found.condition(...args), find(WORK, {purposeEnumId: "WepProductionRun"}))
+            .reduce((found, args) => found.condition(...args), find(RUN_WORK, {purposeEnumId: "WepProductionRun"}))
             .orderBy(orderBy[p.orderByField] || "estimatedCompletionDate")
             .orderBy("workEffortId")
     const count = build().count()
@@ -1149,7 +1150,7 @@ function storeOrder(p) {
             denied("FACILITY_OWNER", "Facility " + facility.facilityId + " is not " + run.ownerPartyId + "'s")
         fields.facilityId = facility.facilityId
     }
-    call("update#" + WORK, fields)
+    records().update(fields)
     return posting.complete(begun.op, run.ownerPartyId, WORK, run.workEffortId, {
         resultCode: "STORED",
         workEffortId: run.workEffortId,
@@ -1234,7 +1235,7 @@ function storeEquipment(p) {
             if (row.statusId === "WeaaRequestDenied" || (row.thruDate != null && lib.ms(row.fromDate) >= lib.ms(row.thruDate)))
                 return false
             if (row.workEffortId === run.workEffortId || !overlaps(fromDate, thruDate, row.fromDate, row.thruDate)) return false
-            const other = one(WORK, {workEffortId: row.workEffortId})
+            const other = one(RUN_WORK, {workEffortId: row.workEffortId})
             return other?.purposeEnumId === "WepProductionRun" && openStatuses.includes(other.statusId)
         })
         if (clash)
@@ -1253,7 +1254,7 @@ function storeEquipment(p) {
         workEffortAssetAssignId = created.workEffortAssetAssignId
         resultCode = "ASSIGNED"
     }
-    call("update#" + WORK, {workEffortId: run.workEffortId, productionRevision: revisionOf(run) + 1})
+    records().update({workEffortId: run.workEffortId, productionRevision: revisionOf(run) + 1})
     return posting.complete(begun.op, organizationPartyId, WORK, run.workEffortId, {
         resultCode,
         workEffortAssetAssignId,
@@ -1271,7 +1272,7 @@ function missingSkills(run, partyId) {
     const templateIds = operations.map(op => op.routingOperationWorkEffortId).filter(Boolean)
     if (!templateIds.length) return []
     const methods = ec.resource.script("component://mr-mantle/service/mantle/work/WorkMethods.js")
-    const sources = methods.read(find(WORK).condition("workEffortId", "in", templateIds).list())
+    const sources = methods.read(find(RUN_WORK).condition("workEffortId", "in", templateIds).list())
     const standardIds = Array.from(new Set([...templateIds, ...sources.map(row => row.methodSourceWorkEffortId).filter(Boolean)]))
     const required = Array.from(
         new Set(
@@ -1335,7 +1336,7 @@ function storeParty(p) {
                 skill => "Not qualified in " + skill + " (required by an operation)"
             )
     }
-    call("update#" + WORK, {workEffortId: run.workEffortId, productionRevision: revisionOf(run) + 1})
+    records().update({workEffortId: run.workEffortId, productionRevision: revisionOf(run) + 1})
     return posting.complete(begun.op, organizationPartyId, WORK, run.workEffortId, {
         resultCode: yes(p.remove) ? "REMOVED" : "ASSIGNED",
         workEffortPartyId,
@@ -1505,7 +1506,7 @@ function pickList(p) {
         .linesOf(run.workEffortId)
         .filter(line => line.lineRoleEnumId === "PrlrMaterial")
     const facilityIds = stockFacilityIds(run)
-    const ops = new Map(rows(WORK, {parentWorkEffortId: run.workEffortId}).map(op => [op.workEffortId, op]))
+    const ops = new Map(rows(RUN_WORK, {parentWorkEffortId: run.workEffortId}).map(op => [op.workEffortId, op]))
     const taken = new Map()
     const pickRows = lines.map(line => {
         const product = one(PRODUCT, {productId: line.productId})
@@ -1576,10 +1577,10 @@ const operationsTable = {
 // of the draft asks for it again), in the words of a work order.
 const approvalKinds = {
     WakStagedRelease: {
-        run: recordId => one(WORK, {workEffortId: recordId}),
-        revision: recordId => String(revisionOf(one(WORK, {workEffortId: recordId}) || {})),
+        run: recordId => one(RUN_WORK, {workEffortId: recordId}),
+        revision: recordId => String(revisionOf(one(RUN_WORK, {workEffortId: recordId}) || {})),
         describe: recordId => {
-            const run = one(WORK, {workEffortId: recordId})
+            const run = one(RUN_WORK, {workEffortId: recordId})
             return {
                 label: "staged release of work order " + (run?.workEffortName || recordId),
                 message: {

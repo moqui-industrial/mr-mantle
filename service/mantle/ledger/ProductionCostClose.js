@@ -26,7 +26,9 @@ const REVIEW_KIND = "WakCostReview"
 const reviewRequired = run =>
     ec.resource.script("component://mr-mantle/service/mantle/work/ProductionPolicy.js").runPolicy(run).closeApproval === "Y"
 
+const records = () => ec.resource.script("component://mr-mantle/service/mantle/work/RunRecords.js")
 const WORK = "mantle.work.effort.WorkEffort",
+    RUN_WORK = "mantle.work.production.WorkEffortAndProduction",
     EVENT = "mantle.work.production.ProductionCostEvent",
     ALLOCATION = "mantle.work.production.ProductionCostAllocation",
     POLICY = "mantle.work.production.ProductionAllocationPolicy",
@@ -110,7 +112,7 @@ function organizationOf(p) {
 }
 // A production run of the user's organizations (the organization given, when one is), locked when asked.
 function runOf(p, lock = false) {
-    const run = blank(p.workEffortId) ? null : find(WORK, {workEffortId: p.workEffortId}).forUpdate(lock).one()
+    const run = blank(p.workEffortId) ? null : records().read(p.workEffortId, lock)
     if (
         !run ||
         run.purposeEnumId !== "WepProductionRun" ||
@@ -312,7 +314,7 @@ function ledgerWip(events, allocations) {
 function unapprovedTime(run) {
     const workEffortIds = [
         run.workEffortId,
-        ...rows(WORK, {parentWorkEffortId: run.workEffortId}).map(operation => operation.workEffortId)
+        ...rows(RUN_WORK, {parentWorkEffortId: run.workEffortId}).map(operation => operation.workEffortId)
     ]
     const entries = Array.from(find(TIME).condition("workEffortId", "in", workEffortIds).limit(2000).list())
     const sheets = new Map()
@@ -380,7 +382,7 @@ function overheadOf(run, absorbed, allEvents, policy, currency, warnings) {
         if (!carries) continue
         const hours = hoursOf(line.event)
         if (hours == null || hours.isZero()) continue
-        const operation = line.operationWorkEffortId ? one(WORK, {workEffortId: line.operationWorkEffortId}) : null
+        const operation = line.operationWorkEffortId ? one(RUN_WORK, {workEffortId: line.operationWorkEffortId}) : null
         const facilityId = operation?.facilityId || run.facilityId
         const rate = facilityId ? centerRate(facilityId, line.event.eventDate || ec.user.nowTimestamp) : null
         const rateAmount = rate ? dec(rate.rateAmount) : policy.overheadRate != null ? dec(policy.overheadRate) : null
@@ -988,7 +990,7 @@ function post(p) {
         })
     let transition = null
     if (out.mode === "close") {
-        call("update#" + WORK, {
+        records().update({
             workEffortId: run.workEffortId,
             productionCostClosedDate: now,
             productionCostCloseTransId: acctgTransId,
@@ -1012,7 +1014,7 @@ function post(p) {
     } catch (error) {
         ec.logger.error("Work order " + run.workEffortId + " cost review notices were not cleared: " + error.message)
     }
-    const after = one(WORK, {workEffortId: run.workEffortId})
+    const after = one(RUN_WORK, {workEffortId: run.workEffortId})
     const result = {
         resultCode: out.mode === "adjustment" ? "ADJUSTED" : "CLOSED",
         workEffortId: run.workEffortId,
@@ -1101,7 +1103,7 @@ function returnReview(p) {
             () => approvals().decide(REVIEW_KIND, run.workEffortId, run, "return", note.slice(0, 255)),
             "this cost review"
         )
-    call("update#" + WORK, {
+    records().update({
         workEffortId: run.workEffortId,
         productionCostReviewStatusId: "PcrReturned",
         productionCostReviewNote: note.slice(0, 255)
@@ -1124,7 +1126,7 @@ function closeCheck(p) {
     const afterMs = ms(c.afterStamp)
     const runsOf = statuses =>
         Array.from(
-            find(WORK, {purposeEnumId: "WepProductionRun"})
+            find(RUN_WORK, {purposeEnumId: "WepProductionRun"})
                 .condition("ownerPartyId", "in", c.organizations)
                 .condition("statusId", "in", statuses)
                 .orderBy("workEffortId")
@@ -1164,7 +1166,10 @@ function closeCheck(p) {
         const valuation = ec.resource.script("component://mr-mantle/service/mantle/product/InventoryValuation.js")
         for (const org of c.organizations) {
             const runs = Array.from(
-                find(WORK, {purposeEnumId: "WepProductionRun", ownerPartyId: org}).selectField("workEffortId").limit(5000).list()
+                find(RUN_WORK, {purposeEnumId: "WepProductionRun", ownerPartyId: org})
+                    .selectField("workEffortId")
+                    .limit(5000)
+                    .list()
             ).map(row => row.workEffortId)
             let runWip = zero()
             const open = []
@@ -1196,7 +1201,7 @@ function closeCheck(p) {
                     recordKind: "productionCostClose",
                     recordId: row.workEffortId,
                     text: "Work order " + row.workEffortId + " holds " + ec.l10n.formatCurrency(row.wip, currency) + " of WIP",
-                    detail: statusText(one(WORK, {workEffortId: row.workEffortId})?.statusId)
+                    detail: statusText(one(RUN_WORK, {workEffortId: row.workEffortId})?.statusId)
                 })
         }
         return {count: items.length, items: items.slice(0, 20)}

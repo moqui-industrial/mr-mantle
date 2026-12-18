@@ -75,7 +75,7 @@ function user(partyId, permissions, organizationPartyId = org) {
         fromDate: since
     })
 }
-const runOf = workEffortId => one("mantle.work.effort.WorkEffort", {workEffortId})
+const runOf = workEffortId => one("mantle.work.production.WorkEffortAndProduction", {workEffortId})
 const linesOf = workEffortId => rows("mantle.work.production.ProductionRunLine", {workEffortId})
 const lineOf = (workEffortId, productId) => linesOf(workEffortId).find(row => row.productId === productId)
 const revisionOf = workEffortId => n(runOf(workEffortId).productionRevision)
@@ -341,7 +341,7 @@ feature("a planner releases a covered draft through the transition, and the run 
         released.result.resultCode == "RELEASED"
         released.result.staged == false
         runOf(workEffortId).statusId == "WeApproved"
-        rows("mantle.work.effort.WorkEffort", {parentWorkEffortId: workEffortId}).length == 2
+        rows("mantle.work.production.WorkEffortAndProduction", {parentWorkEffortId: workEffortId}).length == 2
         // a retry under the same key answers the first result; a planner cannot start it
         retry.error == ""
         retry.result.alreadyApplied == true
@@ -441,7 +441,7 @@ feature("a staged release names who asked, refuses the supervisor's own, and hol
         const named = act("po5_super", changed, "approveStaged", {requestedByUserId: "PO5_PLANNER"})
         const namedApproval = approvalOf(changed)
         // a change of the draft after the approval: the release finds it no longer holds
-        call("update#mantle.work.effort.WorkEffort", {workEffortId: changed, productionRevision: revisionOf(changed) + 1})
+        call("update#mantle.work.production.ProductionRun", {workEffortId: changed, revision: revisionOf(changed) + 1})
         const changedRelease = act("po5_planner", changed, "release")
         // a rule added after the approval at the same revision asks for two supervisors: not met at the release
         const ruled = draft(500)
@@ -645,7 +645,7 @@ feature("an unposted draft is cancelled and an unposted release unreleased; comp
         act("po5_planner", released, "release")
         const unrelease = act("po5_planner", released, "unrelease")
         const afterUnrelease = runOf(released)
-        const operations = rows("mantle.work.effort.WorkEffort", {parentWorkEffortId: released})
+        const operations = rows("mantle.work.production.WorkEffortAndProduction", {parentWorkEffortId: released})
         const generic = draft(1, "PO5_ALT")
         const toComplete = act("po5_super", generic, null, {toStatusId: "WeComplete"})
         const toClosed = act("po5_super", generic, "close")

@@ -39,7 +39,9 @@ function overrideApplies(op, run) {
     return !decision || decision.decidedByUserId !== ec.user.userId
 }
 
+const records = () => ec.resource.script("component://mr-mantle/service/mantle/work/RunRecords.js")
 const WORK = "mantle.work.effort.WorkEffort",
+    RUN_WORK = "mantle.work.production.WorkEffortAndProduction",
     LINE = "mantle.work.production.ProductionRunLine",
     PARTY = "mantle.work.effort.WorkEffortParty",
     ASSIGN = "mantle.work.effort.WorkEffortAssetAssign",
@@ -107,7 +109,7 @@ function requireAny(permissions) {
 // An operation child of a production run of the user's organizations; a missing one and one outside the scope are refused
 // alike, naming the operation only.
 function operationOf(userScope, operationWorkEffortId, lock = false) {
-    const op = blank(operationWorkEffortId) ? null : find(WORK, {workEffortId: operationWorkEffortId}).forUpdate(lock).one()
+    const op = blank(operationWorkEffortId) ? null : records().read(operationWorkEffortId, lock)
     let run = null
     if (op?.parentWorkEffortId && op.workEffortTypeEnumId === "WetTask")
         try {
@@ -120,14 +122,14 @@ function operationOf(userScope, operationWorkEffortId, lock = false) {
 }
 // The run a time entry's work effort belongs to (the run itself, or an operation's run), or null.
 function runOfWork(workEffortId) {
-    const work = workEffortId ? one(WORK, {workEffortId}) : null
+    const work = workEffortId ? one(RUN_WORK, {workEffortId}) : null
     if (!work) return null
     if (work.purposeEnumId === "WepProductionRun") return work
-    const parent = work.parentWorkEffortId ? one(WORK, {workEffortId: work.parentWorkEffortId}) : null
+    const parent = work.parentWorkEffortId ? one(RUN_WORK, {workEffortId: work.parentWorkEffortId}) : null
     return parent?.purposeEnumId === "WepProductionRun" ? parent : null
 }
 const operationsOfRun = workEffortId =>
-    rows(WORK, {parentWorkEffortId: workEffortId})
+    rows(RUN_WORK, {parentWorkEffortId: workEffortId})
         .filter(op => op.statusId !== "WeCancelled")
         .sort(
             (a, b) => Number(a.operationSequenceNum ?? a.sequenceNum ?? 0) - Number(b.operationSequenceNum ?? b.sequenceNum ?? 0)
@@ -143,7 +145,7 @@ function methodOf(op) {
 function predecessorsOf(run, op, operations = operationsOfRun(run.workEffortId)) {
     if (!op.routingOperationWorkEffortId) return []
     const methodDate = run.productionMethodDate || ec.user.nowTimestamp
-    const routingOp = one(WORK, {workEffortId: op.routingOperationWorkEffortId})
+    const routingOp = one(RUN_WORK, {workEffortId: op.routingOperationWorkEffortId})
     const ids = standards.forOperation(routingOp, methodDate)?.predecessorIds || []
     return operations.filter(other => ids.includes(other.routingOperationWorkEffortId))
 }
@@ -362,7 +364,7 @@ function queue(p) {
     requireAny(["PRODUCTION_VIEW", "PRODUCTION_OPERATE", "PRODUCTION_SUPERVISE"])
     const userScope = posting.scope()
     const facilityIds = facilityIdsOf(userScope, p.facilityId)
-    let runFind = find(WORK, {purposeEnumId: "WepProductionRun"}).condition("statusId", "in", runStatuses)
+    let runFind = find(RUN_WORK, {purposeEnumId: "WepProductionRun"}).condition("statusId", "in", runStatuses)
     if (userScope.organizationPartyIds) runFind = runFind.condition("organizationPartyId", "in", userScope.organizationPartyIds)
     if (facilityIds) runFind = runFind.condition("facilityId", "in", facilityIds)
     if (!blank(p.workEffortId)) runFind = runFind.condition("workEffortId", p.workEffortId)
@@ -375,7 +377,7 @@ function queue(p) {
             .map(row => row.workEffortId)
         const parentIds = mineIds.length
             ? Array.from(
-                  find(WORK)
+                  find(RUN_WORK)
                       .condition("workEffortId", "in", mineIds)
                       .condition("parentWorkEffortId", "is-not-null", null)
                       .selectField("parentWorkEffortId")
@@ -401,7 +403,7 @@ function queue(p) {
             .find(line => line.lineRoleEnumId === "PrlrOutput")
         for (const row of read.operationRows) {
             if (!row.workEffortId) continue
-            const op = one(WORK, {workEffortId: row.workEffortId})
+            const op = one(RUN_WORK, {workEffortId: row.workEffortId})
             const center = row.workCenterFacilityId || run.facilityId
             if (!blank(p.workCenterFacilityId) && center !== p.workCenterFacilityId) continue
             const state = stateOf(run, op, row)
@@ -759,7 +761,7 @@ function overrideStart(p) {
         denied("OPERATION_CLOSED", "Operation " + opName(op) + " is " + opText(op.statusId))
     const reason = str(p.reason)
     if (!reason) denied("REASON_REQUIRED", "Give the reason the operation may start without the skills or acknowledgment")
-    call("update#" + WORK, {
+    records().update({
         workEffortId: op.workEffortId,
         productionStartOverride: reason.slice(0, 255),
         productionStartOverrideChecks: yes(p.acknowledgment) ? "SKILL_MISSING,ACKNOWLEDGMENT_REQUIRED" : "SKILL_MISSING"
@@ -831,7 +833,7 @@ function start(p) {
     })
     const resultCode = op.statusId === "WeInProgress" ? "JOINED" : op.statusId === "WeOnHold" ? "RESUMED" : "STARTED"
     if (op.statusId !== "WeInProgress")
-        call("update#" + WORK, {
+        records().update({
             workEffortId: op.workEffortId,
             statusId: "WeInProgress",
             actualStartDate: op.actualStartDate || ec.user.nowTimestamp
@@ -876,7 +878,7 @@ function pause(p) {
     if (yes(p.stopTimer) && timer?.workEffortId === op.workEffortId)
         stopped = call("mantle.work.TimesheetServices.stop#Timer", {timeEntryId: timer.timeEntryId})
     ec.context.putAll({statusId_changeReason: why})
-    call("update#" + WORK, {workEffortId: op.workEffortId, statusId: "WeOnHold", statusId_changeReason: why})
+    records().update({workEffortId: op.workEffortId, statusId: "WeOnHold", statusId_changeReason: why})
     return posting.complete(begun.op, run.ownerPartyId, WORK, op.workEffortId, {
         resultCode: "PAUSED",
         operationWorkEffortId: op.workEffortId,
@@ -999,7 +1001,7 @@ function completeOperation(p) {
             pieceEntryId = latest.timeEntryId
         }
     }
-    call("update#" + WORK, {
+    records().update({
         workEffortId: op.workEffortId,
         statusId: "WeComplete",
         actualCompletionDate: ec.user.nowTimestamp,
@@ -1176,7 +1178,7 @@ function machineRuntime(p) {
 function machineEvent(machineRuntimeEventId) {
     const row = one(RUNTIME, {machineRuntimeEventId})
     if (!row || row.thruDate == null) denied("SOURCE_INVALID", "Machine runtime " + machineRuntimeEventId + " is not closed")
-    const run = one(WORK, {workEffortId: row.workEffortId})
+    const run = one(RUN_WORK, {workEffortId: row.workEffortId})
     if (!run || run.purposeEnumId !== "WepProductionRun") denied("SOURCE_INVALID", "Machine runtime is not a production run's")
     const valued = row.valuationStatusEnumId === "PcvValued"
     return {
@@ -1316,7 +1318,7 @@ function laborEvent(timeEntryId, removed = false) {
                 : lib.money(delta.multiply(rate), currency)
     }
     // a reversal is the recording's own run and operation; a new recording or delta the entry's
-    const eventRun = basis && !fits ? one(WORK, {workEffortId: basis.workEffortId}) : run
+    const eventRun = basis && !fits ? one(RUN_WORK, {workEffortId: basis.workEffortId}) : run
     return {
         run: eventRun,
         costEventTypeEnumId: "PcetLabor",
@@ -1498,12 +1500,12 @@ const operationsTable = {
 const approvalKinds = {
     [OVERRIDE_KIND]: {
         run: recordId => {
-            const op = one(WORK, {workEffortId: recordId})
-            return op?.parentWorkEffortId ? one(WORK, {workEffortId: op.parentWorkEffortId}) : null
+            const op = one(RUN_WORK, {workEffortId: recordId})
+            return op?.parentWorkEffortId ? one(RUN_WORK, {workEffortId: op.parentWorkEffortId}) : null
         },
-        revision: recordId => overrideRevision(one(WORK, {workEffortId: recordId}) || {}),
+        revision: recordId => overrideRevision(one(RUN_WORK, {workEffortId: recordId}) || {}),
         describe: recordId => {
-            const op = one(WORK, {workEffortId: recordId})
+            const op = one(RUN_WORK, {workEffortId: recordId})
             return {
                 label: "start override of operation " + (op?.workEffortName || recordId),
                 message: {operationWorkEffortId: recordId, workEffortId: op?.parentWorkEffortId || null}

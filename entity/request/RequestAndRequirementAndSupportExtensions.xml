@@ -35,17 +35,6 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="costCenterId" related="partyId"/></relationship>
     </extend-entity>
 
-<!-- Sales' commercial order changes (IronStone Sales design §6 OrderChangeDetail, §17 SAL-CHANGE; impl-sales P14): the commercial
-    kinds of Customer Service's proposal (entity/request/SupportEntities.xml) are applied by the order's owner under SALES_ORDER_CHANGE
-    (mantle.order.OrderChangeServices over OrderChanges.js and SalesOrderChanges.js). An address, ship method or carrier change
-    applies to one part of the order, named on the proposal, so it never reaches a part the proposal did not show; the field is
-    audit-logged and so counts in the proposal's revision. No change or application record of Sales' own. -->
-    <extend-entity entity-name="Request" package="mantle.request">
-        <field name="orderPartSeqId" type="id" enable-audit-log="true"><description>An order change of an address, ship method or
-            carrier (OckAddress, OckShipMethod, OckCarrier): the part of the order it changes; empty on another kind (its lines
-            name their order lines) and on every other request.</description></field>
-    </extend-entity>
-
 <!-- Requests for quotation and supplier quotes (design-purchasing §5 QuoteRequests, QuoteRequestDetail, Quotes, QuoteDetail;
     impl-purchasing P11, §4, F19, F35, F41, F57): no RFQ, invitation or quote entity. An RFQ is a Request of type
     RqtPurchaseRfq, its organization its organizationPartyId, its items RequestItems; its published PDF is RequestContent
@@ -97,63 +86,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="ownerPartyId" related="partyId"/></relationship>
     </extend-entity>
 
-<!-- Order changes (design-customer-service §4 OrderChanges and OrderChangeDetail, crosscut CX-ORDER-CHANGE; impl-customer-service
-    §4, P10; mantle.order.OrderChangeServices, OrderChanges.js). A proposed change of a sales order is its Request of type
-    RqtOrderChange (the order, the kind, the order revision it was made against, the customer's consent), its lines
-    RequestItems linked to the order's lines by RequestItemOrder (product, quantity, unit, ship date as requiredByDate, and
-    here the line action and the proposed unit price); the key fields are audit-logged on create and update, so the
-    proposal's revision is the time of the last change to them. Its approval is the one approval model's (mantle.approval,
-    kind OakOrderChange on the Request, with OrderChangeApprovalFact), and who filed or re-saved it are its
-    ApprovalContributor rows. There is no OrderChange, OrderChangeLine or application record: an applied
-    change is the Request completed with its PDF stored as the order's OrderContent (OctOrderChangeApplied). Also: the
-    organization's flag that narrows a sales order's revision to commercial changes (X2, F55), and ServicePolicy's
-    separation and expiry of an order-change approval. -->
-    <extend-entity entity-name="Request" package="mantle.request">
-        <field name="orderId" type="id" enable-audit-log="true"><description>An order change (RqtOrderChange): the sales
-            order it changes.</description></field>
-        <field name="orderChangeKindEnumId" type="id" enable-audit-log="true"><description>An order change: what it changes
-            (OrderChangeKind). Cancel and substitute are applied by OrderChangeServices; the commercial kinds are filed and
-            routed to the order's owner.</description></field>
-        <field name="expectedOrderRevision" type="number-integer" enable-audit-log="true"><description>An order change: the
-            order's revision (OrderHeader.orderRevision) the proposal was made against; apply refuses another
-            (STALE_ORDER).</description></field>
-        <field name="customerConsentRef" type="text-medium" enable-audit-log="true"><description>An order change: the
-            customer's consent (a message, a call, a reference), required for a substitute.</description></field>
-        <field name="cancellationReason" type="text-medium" enable-audit-log="true"/>
-        <field name="addressContactMechId" type="id" enable-audit-log="true"><description>An address change: the proposed
-            ship-to address.</description></field>
-        <field name="shipmentMethodEnumId" type="id" enable-audit-log="true"/>
-        <field name="carrierPartyId" type="id" enable-audit-log="true"/>
-        <field name="caseRequestId" type="id"><description>An order change: the case it was asked for from, when
-            any.</description></field>
-        <field name="changeAppliedDate" type="date-time"/>
-        <relationship type="one-nofk" title="OrderChange" related="mantle.order.OrderHeader" short-alias="changeOrder">
-            <key-map field-name="orderId"/></relationship>
-        <relationship type="one-nofk" title="OrderChangeKind" related="moqui.basic.Enumeration" short-alias="orderChangeKind">
-            <key-map field-name="orderChangeKindEnumId" related="enumId"/></relationship>
-        <relationship type="one-nofk" title="Case" related="mantle.request.Request" short-alias="caseRequest">
-            <key-map field-name="caseRequestId" related="requestId"/></relationship>
-        <index name="REQUEST_CHANGE_ORDER"><index-field name="orderId"/></index>
-        <index name="REQUEST_CHANGE_CASE"><index-field name="caseRequestId"/></index>
-    </extend-entity>
-
-    <extend-entity entity-name="RequestItem" package="mantle.request">
-        <field name="changeActionEnumId" type="id" enable-audit-log="true"><description>An order change's line: what it does
-            to the order line its RequestItemOrder names (OrderChangeAction).</description></field>
-        <field name="proposedUnitAmount" type="currency-precise" enable-audit-log="true"><description>An order change's line:
-            the proposed unit price (a price change), in the request's currency.</description></field>
-        <field name="pickExceptionId" type="id"><description>A substitute line: the short pick it answers
-            (ShipmentPickException).</description></field>
-        <relationship type="one-nofk" title="OrderChangeAction" related="moqui.basic.Enumeration" short-alias="changeAction">
-            <key-map field-name="changeActionEnumId" related="enumId"/></relationship>
-        <relationship type="one-nofk" related="mantle.shipment.ShipmentPickException" short-alias="pickException">
-            <key-map field-name="pickExceptionId" related="shipmentPickExceptionId"/></relationship>
-    </extend-entity>
-
 <!-- Warranty claims (CS-WARRANTY; design-customer-service §5 WarrantyClaims and WarrantyAssessment, crosscut §3.2
     DeliveredItems; impl-customer-service §4, P11; mantle.request.WarrantyServices, Warranty.js). A claim is its case, a Request
     of type RqtWarranty: its product a RequestItem, its asset (the sold serial), order, invoice and agreement RequestRecord
-    links; there is no WarrantyClaim record. The claim's revision (claimRevision, audit-logged) counts each change of that
+    links. The claim's revision (WarrantyClaim.revision, audit-logged) counts each change of that
     evidence, so a decision made before it no longer counts. Its coverage is read, never stored: an AgrService agreement of the
     organization with the customer that has a warranty term (TtWarranty) for the product first, then the product's warranty
     at sale (the serial or lot traced through AssetIssuance to its order, customer and ship date, the term from the product's
@@ -163,11 +99,14 @@ along with this software (see the LICENSE.md file). If not, see
     (F67), linked to the case by RequestRecord; its completion tells the case's agent (WarrantyRepairFinished) and resolves
     nothing (SupportWarranty.eecas.xml). Named to load after RequestEntities, ProductAssetEntities, PartyEntities and
     AccountingAccountEntities, whose enumeration types its seeds use (F150). -->
-    <extend-entity entity-name="Request" package="mantle.request">
-        <field name="claimRevision" type="number-integer" enable-audit-log="true"><description>A warranty claim (RqtWarranty):
-            its evidence's revision, counted once by each change of its product, asset, order, invoice or agreement
-            (WarrantyServices.save#WarrantyClaim). A WarrantyDecision is bound to it.</description></field>
-    </extend-entity>
+    <entity entity-name="WarrantyClaim" package="mantle.request.support" cache="never">
+        <description>What only a warranty claim has: its evidence's revision, written by WarrantyServices with the claim's first
+            evidence. A claim without it is at revision 0.</description>
+        <field name="requestId" type="id" is-pk="true"/>
+        <field name="revision" type="number-integer" enable-audit-log="true"><description>Counted once by each change of its
+            product, asset, order, invoice or agreement (save#WarrantyClaim). A WarrantyDecision is bound to it.</description></field>
+        <relationship type="one" related="mantle.request.Request" short-alias="request"/>
+    </entity>
 
 <!-- The shared supply plan (design-crosscut CX-PLANNING, §3.20 and §4.2; design-manufacturing §7 SupplyPlanning;
     impl-manufacturing P13): a planning run's snapshot (PlanningRun), its buy, make and transfer suggestions with their

@@ -22,7 +22,9 @@ const {find, one, rows, call, denied} = lib
 const runText = statusId =>
     ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js").statusLabel(statusId, "productionRun")
 
+const records = () => ec.resource.script("component://mr-mantle/service/mantle/work/RunRecords.js")
 const WORK = "mantle.work.effort.WorkEffort",
+    RUN_WORK = "mantle.work.production.WorkEffortAndProduction",
     WEP = "mantle.work.effort.WorkEffortProduct",
     LINE = "mantle.work.production.ProductionRunLine",
     ISSUANCE = "mantle.product.issuance.AssetIssuance",
@@ -50,7 +52,7 @@ const productionPolicy = () => ec.resource.script("component://mr-mantle/service
 // A production run of the user's organizations (its owner, and its facility's owner): a missing one and one outside the
 // scope are refused alike.
 function runOf(userScope, workEffortId, lock = false) {
-    const run = blank(workEffortId) ? null : find(WORK, {workEffortId}).forUpdate(lock).one()
+    const run = blank(workEffortId) ? null : records().read(workEffortId, lock)
     const facility = run?.facilityId ? one(FACILITY, {facilityId: run.facilityId}) : null
     if (
         !run ||
@@ -88,7 +90,7 @@ function outputLineOf(run, productionRunLineId, lock = false) {
 // An operation child of the run (operations never carry stock; the movement names it), or none.
 function operationOf(run, operationWorkEffortId) {
     if (blank(operationWorkEffortId)) return null
-    const op = one(WORK, {workEffortId: operationWorkEffortId})
+    const op = one(RUN_WORK, {workEffortId: operationWorkEffortId})
     if (!op || op.parentWorkEffortId !== run.workEffortId)
         denied("OPERATION_INVALID", "Operation " + operationWorkEffortId + " is not an operation of run " + run.workEffortId)
     return op.workEffortId
@@ -243,7 +245,7 @@ function method(organizationPartyId, product, quantity, quantityUomId, date, pro
     // the methods the run was read from: its BOM and the phantoms' (each checked for a later release), and its routings in
     // order, the phantoms' first (the operation children come from these, whether or not a line names an operation)
     const bomIds = [bom.productBomId, ...phantoms.map(row => row.componentProductBomId).filter(Boolean)]
-    const refs = JSON.stringify({bomIds: [...new Set(bomIds)], routingIds})
+    const refs = {bomIds: [...new Set(bomIds)], routingIds}
     return {bom, header, routingWorkEffortId, routingIds, operations, lines, refs}
 }
 // The run's lines written (draft): a stable id each, in sequence.
@@ -296,7 +298,7 @@ function laterReleases(run, lines, now) {
             ...lines.map(
                 line =>
                     line.routingOperationWorkEffortId &&
-                    one(WORK, {
+                    one(RUN_WORK, {
                         workEffortId: line.routingOperationWorkEffortId
                     })?.parentWorkEffortId
             ),
@@ -318,7 +320,7 @@ function laterReleases(run, lines, now) {
 }
 // The methods a run was read from (create#ProductionOrder or a re-explosion): {bomIds, routingIds}, else null.
 function refsOf(run) {
-    return run.productionMethodRefs ? lib.json(run.productionMethodRefs, null) : null
+    return records().methodRefs(run.workEffortId)
 }
 // The routings of a run, the phantoms' first and the run's own last: those it was read from (P16 review B3: a phantom's
 // routing counts though no line names its operation), else, for a run made before that, its lines' and its own.
@@ -327,7 +329,7 @@ function routingsOfRun(run, lines) {
     if (refs?.routingIds) return Array.from(refs.routingIds)
     const ids = []
     for (const line of lines) {
-        const op = line.routingOperationWorkEffortId ? one(WORK, {workEffortId: line.routingOperationWorkEffortId}) : null
+        const op = line.routingOperationWorkEffortId ? one(RUN_WORK, {workEffortId: line.routingOperationWorkEffortId}) : null
         if (op?.parentWorkEffortId && op.parentWorkEffortId !== run.productionRoutingId && !ids.includes(op.parentWorkEffortId))
             ids.push(op.parentWorkEffortId)
     }
@@ -357,7 +359,7 @@ function create(userScope, p) {
     const date = p.methodDate || ec.user.nowTimestamp
     const plan = method(organizationPartyId, product, quantity, str(p.quantityUomId), date, p.productBomId, p.routingWorkEffortId)
     // Mantle's run, without the legacy consume and produce products (D15)
-    const created = call("mantle.work.ManufacturingServices.create#ProductionRun", {
+    const created = records().createRun({
         facilityId: facility.facilityId,
         originFacilityId: str(p.originFacilityId),
         ownerPartyId: organizationPartyId,
@@ -450,7 +452,7 @@ function release(userScope, run, p) {
         writeProducts(run.workEffortId, plan.lines.concat(manual))
         // the rewritten draft goes back for review: it stays WeInPlanning at the next revision, and a release follows with
         // that revision (P16 review B7; design WorkOrderDetail "returns a finding and offers a re-explosion")
-        call("update#" + WORK, {
+        records().update({
             workEffortId: run.workEffortId,
             productionMethodDate: now,
             productionRoutingId: plan.routingWorkEffortId,
@@ -476,7 +478,7 @@ function release(userScope, run, p) {
     const operations = operationsOf(routingsOfRun(Object.assign({}, run, {productionRoutingId: routingId}), lines), methodDate)
     const children = {}
     operations.forEach((op, index) => {
-        const child = call("create#" + WORK, {
+        const child = records().create({
             parentWorkEffortId: run.workEffortId,
             rootWorkEffortId: run.workEffortId,
             workEffortTypeEnumId: "WetTask",
@@ -509,7 +511,7 @@ function release(userScope, run, p) {
     // the frozen standard: the approved estimate in effect now for the organization and facility (Products P9)
     const costs = ec.resource.script("component://mr-mantle/service/mantle/product/Costs.js")
     const standard = costs.effective(output.productId, run.ownerPartyId, now, run.facilityId)
-    call("update#" + WORK, {
+    records().update({
         workEffortId: run.workEffortId,
         statusId: "WeApproved",
         productionReleaseDate: now,
@@ -580,7 +582,7 @@ function read(userScope, workEffortId) {
         }
         return answer
     })
-    const operations = rows(WORK, {parentWorkEffortId: run.workEffortId})
+    const operations = rows(RUN_WORK, {parentWorkEffortId: run.workEffortId})
         .sort((a, b) => Number(a.sequenceNum || 0) - Number(b.sequenceNum || 0))
         .map(op => ({
             workEffortId: op.workEffortId,
@@ -1024,7 +1026,7 @@ function subcontractPlan(userScope, p) {
     const vendorFacility = posting.facility(userScope, vendorFacilityId)
     const custodian = transfers.custodianOf(vendorFacility.facilityId)
     if (!custodian) denied("NOT_CUSTODY", "Facility " + vendorFacility.facilityId + " is not a vendor-custody facility")
-    const work = one(WORK, {workEffortId: shipment.subcontractWorkEffortId})
+    const work = one(RUN_WORK, {workEffortId: shipment.subcontractWorkEffortId})
     const runId = work?.purposeEnumId === "WepProductionRun" ? work.workEffortId : work?.parentWorkEffortId
     const run = runOf(userScope, runId)
     requireReleased(run)

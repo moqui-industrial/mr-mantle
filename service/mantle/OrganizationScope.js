@@ -1,5 +1,5 @@
 // Membership, assignments and later changes at a facility never transfer an existing record.
-const {find, one, denied, personCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, one, call, denied, personCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const WORK = "mantle.work.effort.WorkEffort"
 const REQUEST = "mantle.request.Request"
 const REQUIREMENT = "mantle.request.requirement.Requirement"
@@ -61,10 +61,16 @@ function request(row, original) {
         row.productStoreId && changed("productStoreId")
             ? internal(one("mantle.product.store.ProductStore", {productStoreId: row.productStoreId})?.organizationPartyId)
             : null
-    // a request about an order (an order change) is its seller's
-    const order =
-        row.orderId && changed("orderId") ? one("mantle.order.OrderHeader", {orderId: row.orderId})?.organizationPartyId : null
-    assign(row, original, REQUEST, "requestId", category, project, facility, store, order)
+    assign(row, original, REQUEST, "requestId", category, project, facility, store)
+}
+// An order change is its order's seller's: its request takes that organization, or is refused when it has another.
+function orderChange(row, original) {
+    if (!row.orderId || original?.orderId === row.orderId) return
+    const owner = one("mantle.order.OrderHeader", {orderId: row.orderId})?.organizationPartyId
+    const current = one(REQUEST, {requestId: row.requestId})?.organizationPartyId
+    if (!owner || owner === current) return
+    if (current) refused()
+    call("update#" + REQUEST, {requestId: row.requestId, organizationPartyId: owner})
 }
 function requirement(row, original) {
     const facility =
@@ -164,4 +170,4 @@ function inherit(row, original, parent, key) {
     if (owner) row.organizationPartyId = owner
 }
 
-;({request, requirement, work, newWorkOrganization, registration, inherit, internal, checkRequestOwner})
+;({request, orderChange, requirement, work, newWorkOrganization, registration, inherit, internal, checkRequestOwner})

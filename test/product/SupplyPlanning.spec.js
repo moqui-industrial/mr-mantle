@@ -399,7 +399,7 @@ feature("converting the make suggestion creates a draft run with its supply link
         })
         const made = (converted.results || []).find(row => row.planningSuggestionId === state.finSuggestionId) || {}
         const buy = (converted.results || []).find(row => row.planningSuggestionId === state.buySuggestionId) || {}
-        const runRow = one("mantle.work.effort.WorkEffort", {workEffortId: made.workEffortId})
+        const runRow = one("mantle.work.production.WorkEffortAndProduction", {workEffortId: made.workEffortId})
         const lines = rows("mantle.work.production.ProductionRunLine", {workEffortId: made.workEffortId})
         const supply = rows("mantle.request.requirement.RequirementSupply", {requirementId: made.requirementId})
         const requirement = one("mantle.request.requirement.Requirement", {requirementId: made.requirementId})

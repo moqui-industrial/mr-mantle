@@ -29,7 +29,9 @@ const posting = ec.resource.script("component://mr-mantle/service/mantle/shipmen
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {find, one, rows, call, denied, access} = lib
 
+const records = () => ec.resource.script("component://mr-mantle/service/mantle/work/RunRecords.js")
 const WORK = "mantle.work.effort.WorkEffort",
+    RUN_WORK = "mantle.work.production.WorkEffortAndProduction",
     LINE = "mantle.work.production.ProductionRunLine",
     QEVENT = "mantle.work.production.ProductionQuantityEvent",
     LOSS = "mantle.work.production.ProductionLoss",
@@ -104,7 +106,7 @@ function quantityOf(value, label) {
 // an operation child of the run, or none
 function operationOf(run, operationWorkEffortId) {
     if (blank(operationWorkEffortId)) return null
-    const op = one(WORK, {workEffortId: operationWorkEffortId})
+    const op = one(RUN_WORK, {workEffortId: operationWorkEffortId})
     if (!op || op.parentWorkEffortId !== run.workEffortId)
         denied(
             "OPERATION_INVALID",
@@ -308,7 +310,7 @@ function completeCheck(run, p = {}, lines = production().linesOf(run.workEffortI
         return {allowed: false, reasonCode: "NOTHING_REMAINING", message: "Nothing is left to finish as a loss"}
     if (finish && blank(p.reason) && blank(p.reasonCode))
         return {allowed: false, reasonCode: "REASON_REQUIRED", message: "Give the reason for the loss of the remainder"}
-    const operations = rows(WORK, {parentWorkEffortId: run.workEffortId}).filter(op => op.statusId !== "WeCancelled")
+    const operations = rows(RUN_WORK, {parentWorkEffortId: run.workEffortId}).filter(op => op.statusId !== "WeCancelled")
     const running = operations.filter(op => ["WeInProgress", "WeOnHold"].includes(op.statusId))
     if (running.length)
         return {
@@ -395,19 +397,19 @@ function complete(run, p, why) {
             })
         }
     }
-    for (const op of rows(WORK, {parentWorkEffortId: run.workEffortId}).filter(
+    for (const op of rows(RUN_WORK, {parentWorkEffortId: run.workEffortId}).filter(
         row => !["WeComplete", "WeCancelled"].includes(row.statusId)
     ))
-        call("update#" + WORK, {
+        records().update({
             workEffortId: op.workEffortId,
             statusId: "WeComplete",
             statusId_changeReason: "Completed with work order " + run.workEffortId,
             actualCompletionDate: ec.user.nowTimestamp
         })
-    const current = one(WORK, {workEffortId: run.workEffortId})
+    const current = one(RUN_WORK, {workEffortId: run.workEffortId})
     const reason = why || null
     if (reason) ec.context.putAll({statusId_changeReason: reason})
-    call("update#" + WORK, {
+    records().update({
         workEffortId: run.workEffortId,
         statusId: "WeComplete",
         statusId_changeReason: reason,
@@ -419,7 +421,7 @@ function complete(run, p, why) {
 // running run that now reconciles completes in the same transaction with the same evidence (§4). Answers whether it did,
 // and why not when the flag is on.
 function afterReceipt(runId) {
-    const run = one(WORK, {workEffortId: runId})
+    const run = one(RUN_WORK, {workEffortId: runId})
     if (!run || productionPolicy().runPolicy(run).completeOnFinalReceipt !== "Y") return {completed: false, blockCode: null}
     if (run.statusId !== "WeInProgress") return {completed: false, blockCode: "STATUS_INVALID"}
     // the opt-in flag is the acceptance of closing the operations not reported with the final receipt
@@ -440,7 +442,7 @@ function quantityEvent(run, line, type, quantity, fields = {}) {
                 quantityEventTypeEnumId: type,
                 quantity,
                 quantityUomId: line.stockUomId || null,
-                runRevision: revisionOf(one(WORK, {workEffortId: run.workEffortId})),
+                runRevision: revisionOf(one(RUN_WORK, {workEffortId: run.workEffortId})),
                 eventDate: ec.user.nowTimestamp,
                 createdByUserId: ec.user.userId || null
             },
@@ -451,7 +453,7 @@ function quantityEvent(run, line, type, quantity, fields = {}) {
 }
 // ===== the approvals (ProductionApprovals.js: kinds WakProductionLoss and WakOverproduction) =====
 // The run of a loss or of a quantity event.
-const runOfRecord = row => (row ? one(WORK, {workEffortId: row.workEffortId}) : null)
+const runOfRecord = row => (row ? one(RUN_WORK, {workEffortId: row.workEffortId}) : null)
 // The words of a loss's or an overproduction request's notice: its work order, product and quantity (never an amount).
 function lossWords(productionLossId) {
     const loss = one(LOSS, {productionLossId})
@@ -716,7 +718,7 @@ function lossCostEvent(productionLossId) {
     const loss = one(LOSS, {productionLossId})
     if (!loss || loss.lossTypeEnumId !== "PltComponentScrap")
         denied("SOURCE_INVALID", "Loss " + productionLossId + " is not a scrap of issued material")
-    const run = one(WORK, {workEffortId: loss.workEffortId})
+    const run = one(RUN_WORK, {workEffortId: loss.workEffortId})
     if (!run || run.purposeEnumId !== "WepProductionRun")
         denied("SOURCE_INVALID", "Loss " + productionLossId + " is not a production run's")
     let cost = null,
@@ -948,7 +950,7 @@ function recordQuantity(p) {
         )
     }
     const after = outputFigures(
-        one(WORK, {workEffortId: run.workEffortId}),
+        one(RUN_WORK, {workEffortId: run.workEffortId}),
         one(LINE, {productionRunLineId: line.productionRunLineId})
     )
     return posting.complete(
@@ -1169,7 +1171,7 @@ function changeQuantity(p) {
     }
     production().writeProducts(run.workEffortId, production().linesOf(run.workEffortId))
     const revision = revisionOf(run) + 1
-    call("update#" + WORK, {workEffortId: run.workEffortId, productionRevision: revision})
+    records().update({workEffortId: run.workEffortId, productionRevision: revision})
     const delta = target.subtract(previous)
     const eventId = quantityEvent(run, line, "PqetTargetChange", delta, {
         previousTargetQuantity: previous,
@@ -1250,7 +1252,7 @@ function storeOutput(p) {
         let routingOperationWorkEffortId = str(p.routingOperationWorkEffortId) || existing?.routingOperationWorkEffortId || null
         if (routingOperationWorkEffortId) {
             const routings = production().routingsOf(run, lines)
-            const op = one(WORK, {workEffortId: routingOperationWorkEffortId})
+            const op = one(RUN_WORK, {workEffortId: routingOperationWorkEffortId})
             if (!op || !routings.includes(op.parentWorkEffortId))
                 denied("OPERATION_INVALID", "Operation " + routingOperationWorkEffortId + " is not in the work order's routing")
         }
@@ -1280,7 +1282,7 @@ function storeOutput(p) {
     }
     production().writeProducts(run.workEffortId, production().linesOf(run.workEffortId))
     const revision = revisionOf(run) + 1
-    call("update#" + WORK, {workEffortId: run.workEffortId, productionRevision: revision})
+    records().update({workEffortId: run.workEffortId, productionRevision: revision})
     return posting.complete(begun.op, run.ownerPartyId, WORK, run.workEffortId, {
         resultCode,
         workEffortId: run.workEffortId,
@@ -1521,15 +1523,15 @@ function findLosses(p) {
     if (!blank(p.fromDate)) query = query.condition("lossDate", "greater-equals", p.fromDate)
     if (!blank(p.thruDate)) query = query.condition("lossDate", "less-than", p.thruDate)
     if (!blank(p.workCenterFacilityId)) {
-        const ops = Array.from(find(WORK, {workCenterFacilityId: p.workCenterFacilityId}).selectField("workEffortId").list()).map(
-            row => row.workEffortId
-        )
+        const ops = Array.from(
+            find(RUN_WORK, {workCenterFacilityId: p.workCenterFacilityId}).selectField("workEffortId").list()
+        ).map(row => row.workEffortId)
         query = query.condition("operationWorkEffortId", "in", ops.length ? ops : ["_NA_"])
     }
     const financial = access.has("ACCOUNTING_VIEW")
     // each loss's run checked again: its owner and facility the user's (F3)
     const visible = Array.from(query.orderBy("-lossDate").orderBy("-productionLossId").limit(2000).list()).filter(loss => {
-        const run = one(WORK, {workEffortId: loss.workEffortId})
+        const run = one(RUN_WORK, {workEffortId: loss.workEffortId})
         const facility = run?.facilityId ? one(FACILITY, {facilityId: run.facilityId}) : null
         return (
             run &&
@@ -1544,7 +1546,7 @@ function findLosses(p) {
     return {
         lossRows: pageRows.map(loss => {
             const row = lossRow(loss, financial)
-            const run = one(WORK, {workEffortId: loss.workEffortId})
+            const run = one(RUN_WORK, {workEffortId: loss.workEffortId})
             row.workEffortName = run?.workEffortName || null
             return row
         }),
@@ -1624,7 +1626,7 @@ function labels(p) {
         })
     }
     if (!kind || kind === "wip") {
-        const operations = rows(WORK, {parentWorkEffortId: run.workEffortId})
+        const operations = rows(RUN_WORK, {parentWorkEffortId: run.workEffortId})
             .filter(op => op.statusId !== "WeCancelled")
             .sort((a, b) => Number(a.sequenceNum || 0) - Number(b.sequenceNum || 0))
         const targets = operations.length ? operations : [null]

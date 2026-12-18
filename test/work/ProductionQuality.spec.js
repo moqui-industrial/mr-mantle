@@ -82,7 +82,8 @@ function user(partyId, permissions, organizationPartyId = org) {
         fromDate: since
     })
 }
-const revision = workEffortId => Number(one(WORK, {workEffortId}).productionRevision || 0)
+const revision = workEffortId =>
+    Number(one("mantle.work.production.WorkEffortAndProduction", {workEffortId}).productionRevision || 0)
 const act = (username, workEffortId, action, extra = {}) =>
     run(
         username,
@@ -129,7 +130,7 @@ function runningRun(productId, quantity, extra = {}) {
         quantity
     })
     if (issued.error) throw new Error("Issue failed: " + issued.error)
-    const operations = rows(WORK, {parentWorkEffortId: workEffortId}).sort(
+    const operations = rows("mantle.work.production.WorkEffortAndProduction", {parentWorkEffortId: workEffortId}).sort(
         (a, b) => Number(a.operationSequenceNum || 0) - Number(b.operationSequenceNum || 0)
     )
     const gates = rows(GATE, {workEffortId})
@@ -413,7 +414,7 @@ feature("output of a run whose final template applies is received held, and comp
         r.finalGate.productionRunLineId == r.output
         r.finalGate.inspectionTemplateId == state.finTemplate
         n(r.finalGate.sampleSize) == 2
-        one(WORK, {workEffortId: r.workEffortId}).productionGatesDate != null
+        one("mantle.work.production.WorkEffortAndProduction", {workEffortId: r.workEffortId}).productionGatesDate != null
         received.error == ""
         received.result.inspected == true
         received.result.statusId == "AstQuarantine"
@@ -544,7 +545,7 @@ feature("a disposition releases five, reserved first to the pegged order item, a
         n(after.heldQuantity) == 0
         runStatus.gateStatus == "passed"
         completed.error == ""
-        one(WORK, {workEffortId: r.workEffortId}).statusId == "WeComplete"
+        one("mantle.work.production.WorkEffortAndProduction", {workEffortId: r.workEffortId}).statusId == "WeComplete"
     }
 })
 
@@ -721,7 +722,7 @@ feature("an operation naming a template that is not published blocks the release
         created.error == ""
         released.error.includes("TEMPLATE_UNAVAILABLE")
         gates.length == 0
-        one(WORK, {workEffortId: created.workEffortId}).statusId == "WeInPlanning"
+        one("mantle.work.production.WorkEffortAndProduction", {workEffortId: created.workEffortId}).statusId == "WeInPlanning"
     }
 })
 
@@ -729,7 +730,9 @@ feature("a run released before its gates were kept keeps P16's rule; a gated run
     when() {
         // released before P8 (no productionGatesDate): a production template that applies now holds the output
         const legacy = runningRun("PQG_FIN", 2)
-        as("john.doe", () => call("update#" + WORK, {workEffortId: legacy.workEffortId, productionGatesDate: null}))
+        as("john.doe", () =>
+            call("update#mantle.work.production.ProductionRun", {workEffortId: legacy.workEffortId, gatesDate: null})
+        )
         const legacyReceived = receive(legacy.workEffortId, 2)
         // a gated run whose final gate is gone: the template that applies by product adds no gate after the release
         const gated = runningRun("PQG_FIN", 2)
@@ -789,7 +792,7 @@ feature("an unrelease counts the gates' inspections as facts, and ends the gates
         unreleased.error == ""
         gates.length == 2
         gates.every(row => row.thruDate != null)
-        one(WORK, {workEffortId}).productionGatesDate == null
-        one(WORK, {workEffortId}).statusId == "WeInPlanning"
+        one("mantle.work.production.WorkEffortAndProduction", {workEffortId}).productionGatesDate == null
+        one("mantle.work.production.WorkEffortAndProduction", {workEffortId}).statusId == "WeInPlanning"
     }
 })

@@ -12,8 +12,10 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const {find, one, rows, call, denied, access} = lib
 
+const records = () => ec.resource.script("component://mr-mantle/service/mantle/work/RunRecords.js")
 const EVENT = "mantle.work.production.ProductionCostEvent",
     WORK = "mantle.work.effort.WorkEffort",
+    RUN_WORK = "mantle.work.production.WorkEffortAndProduction",
     LINE = "mantle.work.production.ProductionRunLine",
     ISSUANCE = "mantle.product.issuance.AssetIssuance",
     RECEIPT = "mantle.product.receipt.AssetReceipt",
@@ -56,7 +58,7 @@ const runText = statusId => statusLabels().statusLabel(statusId, "productionRun"
 // ===== record#ProductionCostEvent =====
 // The production run a movement carries (its workEffortId, never an operation's), refused when it is none.
 function runOfSource(workEffortId, what) {
-    const run = workEffortId ? one(WORK, {workEffortId}) : null
+    const run = workEffortId ? one(RUN_WORK, {workEffortId}) : null
     if (!run || run.purposeEnumId !== "WepProductionRun") denied("SOURCE_INVALID", what + " is not a production run's")
     return run
 }
@@ -513,7 +515,7 @@ function review(run, p) {
         : lib.calendarDateText(p.accountingDate)
     const revision = Number(run.productionRevision || 0)
     const note = blank(p.note) ? null : String(p.note).trim().slice(0, 255)
-    call("update#" + WORK, {
+    records().update({
         workEffortId: run.workEffortId,
         productionCostReviewStatusId: "PcrRequested",
         productionCostAccountingDate: accountingDate,
@@ -544,10 +546,10 @@ function review(run, p) {
 // run, its organization and the proposed accounting date, and counts the events still to value or post.
 const approvalKinds = {
     [REVIEW_KIND]: {
-        run: recordId => one(WORK, {workEffortId: recordId}),
-        revision: recordId => String(Number(one(WORK, {workEffortId: recordId})?.productionRevision || 0)),
+        run: recordId => one(RUN_WORK, {workEffortId: recordId}),
+        revision: recordId => String(Number(one(RUN_WORK, {workEffortId: recordId})?.productionRevision || 0)),
         describe: recordId => {
-            const run = one(WORK, {workEffortId: recordId})
+            const run = one(RUN_WORK, {workEffortId: recordId})
             const exceptions = run ? exceptionsOf(Array.from(find(EVENT, {workEffortId: recordId}).list())) : {}
             return {
                 label: "cost review of work order " + (run?.workEffortName || recordId),

@@ -294,7 +294,7 @@ feature("a price change and a quantity increase with a new line are applied by t
         const confirms = {own: confirm(state.salesChange), other: confirm(state.otherChange), approver: confirm(state.sales)}
         const priced = {
             item: itemOf(orderId, "01"),
-            request: one("mantle.request.Request", {requestId: price.requestId}),
+            request: one("mantle.order.RequestAndOrderChange", {requestId: price.requestId}),
             holds: openHolds(orderId),
             pdf: rows("mantle.order.OrderContent", {orderId, orderContentTypeEnumId: "OctOrderChangeApplied"}),
             revision: revisionOfOrder(orderId)
@@ -511,7 +511,7 @@ feature(
             const after = {
                 item: itemOf(failOrder, "01"),
                 holds: openHolds(failOrder),
-                request: one("mantle.request.Request", {requestId: failing.requestId}),
+                request: one("mantle.order.RequestAndOrderChange", {requestId: failing.requestId}),
                 pdf: rows("mantle.order.OrderContent", {orderId: failOrder, orderContentTypeEnumId: "OctOrderChangeApplied"}),
                 revision: revisionOfOrder(failOrder),
                 status: one("mantle.order.OrderHeader", {orderId: failOrder}).statusId

@@ -444,11 +444,11 @@ feature("a review request sets the run's review status and notifies Accounting w
             expectedRevision: 1
         })
         const after = costs("ppc_estimator", state.reviewRun)
-        const workEffort = one("mantle.work.effort.WorkEffort", {workEffortId: state.reviewRun})
+        const workEffort = one("mantle.work.production.WorkEffortAndProduction", {workEffortId: state.reviewRun})
         const audited = rows("moqui.entity.EntityAuditLog", {
-            changedEntityName: "mantle.work.effort.WorkEffort",
+            changedEntityName: "mantle.work.production.ProductionRun",
             pkPrimaryValue: state.reviewRun,
-            changedFieldName: "productionCostReviewStatusId"
+            changedFieldName: "costReviewStatusId"
         })
         // the review is an approval of the run at its revision (the one approval model, kind WakCostReview)
         const approval = Array.from(

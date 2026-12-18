@@ -1,5 +1,5 @@
 // Order changes (CS-ORDER-CHANGE, CX-ORDER-CHANGE; design-customer-service §4 OrderChanges and OrderChangeDetail, D9, D7;
-// impl-customer-service §4, P10; OrderChangeServices.xml, entity/request/RequestAndRequirementAndSupportExtensions.xml). A proposal is the RqtOrderChange Request
+// impl-customer-service §4, P10; OrderChangeServices.xml, OrderChangeRecords.js, entity/order/OrderChangeEntities.xml). A proposal is the RqtOrderChange Request
 // of a sales order: its organization the order's seller, its customer a Customer RequestParty,
 // its lines RequestItems linked to the order's lines by RequestItemOrder. Its revision is the time of the last change to its
 // audit-logged key fields (the kind, the consent, the order revision it binds, the commercial fields, and each line's action,
@@ -19,6 +19,7 @@ const confirmations = () => ec.resource.script("component://mr-mantle/service/ma
 // impl-sales P14: the order owner's part of the commercial kinds
 const sales = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderChanges.js")
 const engine = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
+const records = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderChangeRecords.js")
 const {find, one, rows, call, denied, access, ms} = lib
 
 const REQUEST = "mantle.request.Request",
@@ -34,7 +35,10 @@ const REQUEST = "mantle.request.Request",
     CONTENT = "mantle.order.OrderContent",
     EXCEPTION = "mantle.shipment.ShipmentPickException",
     SOURCE = "mantle.shipment.ShipmentItemSource",
-    SHIPMENT = "mantle.shipment.Shipment"
+    SHIPMENT = "mantle.shipment.Shipment",
+    CHANGE = "mantle.order.OrderChangeRequest",
+    CHANGE_ITEM = "mantle.order.OrderChangeRequestItem",
+    CHANGE_VIEW = "mantle.order.RequestAndOrderChange"
 const changeType = "RqtOrderChange"
 const kindId = "OakOrderChange"
 const topic = "OrderChangeApproval"
@@ -64,13 +68,12 @@ const requestRevisionFields = [
 ]
 const itemRevisionFields = [
     "statusId",
-    "changeActionEnumId",
     "productId",
     "quantity",
     "quantityUomId",
-    "requiredByDate",
-    "proposedUnitAmount"
+    "requiredByDate"
 ]
+const changeItemRevisionFields = ["changeActionEnumId", "proposedUnitAmount"]
 const readPermissions = [
     "ORDER_CHANGE_REQUEST",
     "ORDER_CHANGE_APPROVE",
@@ -174,7 +177,7 @@ function customerSide(so) {
 function changeOf(requestId, options = {}) {
     const unavailable = () => denied("RECORD_UNAVAILABLE", "Order change " + (requestId || "") + " is not available")
     if (blank(requestId)) unavailable()
-    const request = options.lock ? find(REQUEST, {requestId}).forUpdate(true).one() : one(REQUEST, {requestId})
+    const request = records().read(requestId, options.lock)
     if (!request || request.requestTypeEnumId !== changeType || blank(request.orderId)) unavailable()
     let so
     try {
@@ -201,7 +204,8 @@ function requireRead(ch) {
 // The permission that decides a kind: ORDER_CHANGE_APPROVE for cancel and substitute, Sales' SALES_APPROVE for the rest.
 const approvePermission = kind => (appliedKinds.includes(kind) ? "ORDER_CHANGE_APPROVE" : "SALES_APPROVE")
 const linesOf = requestId =>
-    rows(ITEM, {requestId})
+    records()
+        .itemsOf(requestId)
         .filter(item => item.statusId !== "ReqCancelled")
         .sort((a, b) => String(a.requestItemSeqId).localeCompare(String(b.requestItemSeqId)))
         .map(item => {
@@ -212,8 +216,9 @@ const linesOf = requestId =>
 function revisionOf(requestId) {
     let latest = 0
     for (const [entity, fields] of [
-        [REQUEST, requestRevisionFields],
-        [ITEM, itemRevisionFields]
+        [CHANGE, requestRevisionFields],
+        [ITEM, itemRevisionFields],
+        [CHANGE_ITEM, changeItemRevisionFields]
     ]) {
         const row = Array.from(
             find("moqui.entity.EntityAuditLog", {changedEntityName: entity, pkPrimaryValue: requestId})
@@ -651,14 +656,13 @@ function save(p) {
     let requestId
     if (existing) {
         requestId = existing.requestId
-        call("update#" + REQUEST, Object.assign({requestId}, values))
+        records().update(Object.assign({requestId}, values))
         for (const old of rows(ITEM, {requestId}).filter(row => row.statusId !== "ReqCancelled"))
             call("update#" + ITEM, {requestId, requestItemSeqId: old.requestItemSeqId, statusId: "ReqCancelled"})
     } else {
         if (!blank(p.caseRequestId) && !one(REQUEST, {requestId: p.caseRequestId}))
             denied("RECORD_UNAVAILABLE", "Case " + p.caseRequestId + " is not available")
-        requestId = call(
-            "create#" + REQUEST,
+        requestId = records().create(
             Object.assign(values, {
                 requestTypeEnumId: changeType,
                 organizationPartyId: so.organizationPartyId,
@@ -671,7 +675,7 @@ function save(p) {
                 filedByPartyId: filer,
                 caseRequestId: text(p.caseRequestId)
             })
-        ).requestId
+        )
         const since = ec.user.nowTimestamp
         for (const customerPartyId of so.customerPartyIds)
             call("create#" + REQUEST_PARTY, {requestId, partyId: customerPartyId, roleTypeId: "Customer", fromDate: since})
@@ -683,7 +687,7 @@ function save(p) {
         // impl-sales P14: a new line (a quantity increase with a product and no order line), linked to no order line yet
         if (!orderItem && line.changeActionEnumId === "OclQuantity" && !line.orderItemSeqId && line.productId) {
             const requestItemSeqId = String(seqStart + index + 1).padStart(2, "0")
-            call("create#" + ITEM, {
+            records().createItem({
                 requestId,
                 requestItemSeqId,
                 statusId: "ReqSubmitted",
@@ -700,7 +704,7 @@ function save(p) {
         if (line.changeActionEnumId === "OclSubstitute" && !product)
             denied("SUBSTITUTE_INVALID", "Choose the substitute product for line " + line.orderItemSeqId)
         const requestItemSeqId = String(seqStart + index + 1).padStart(2, "0")
-        call("create#" + ITEM, {
+        records().createItem({
             requestId,
             requestItemSeqId,
             statusId: "ReqSubmitted",
@@ -1059,11 +1063,11 @@ function applyChange(ch, p, options) {
             })
     }
     // 6. the proposal applied, its PDF stored
-    call("update#" + REQUEST, {
+    records().update({
         requestId: ch.requestId,
         statusId: "ReqCompleted",
         requestResolutionEnumId: "RrCompleted",
-        changeAppliedDate: ec.user.nowTimestamp
+        appliedDate: ec.user.nowTimestamp
     })
     const orderContentId = storeApplied(ch, checked.lines, revision)
     clearNotices(ch.requestId)
@@ -1348,7 +1352,7 @@ function get(p) {
             caseRequestId: r.caseRequestId || null,
             requestedByName: partyName(r.filedByPartyId),
             requestedText: lib.dateText(r.requestDate),
-            appliedText: r.changeAppliedDate ? lib.dateText(r.changeAppliedDate) : "",
+            appliedText: r.appliedDate ? lib.dateText(r.appliedDate) : "",
             sourceRevision: revision,
             revisionText: revisionText(revision),
             expectedOrderRevision: number(r.expectedOrderRevision),
@@ -1433,9 +1437,8 @@ function findChanges(p) {
         )
     const userScope = facilityScope.scope()
     let query = ec.entity
-        .find(REQUEST)
+        .find(CHANGE_VIEW)
         .condition("requestTypeEnumId", changeType)
-        .condition("orderId", "is-not-null", null)
         .disableAuthz()
     if (!blank(p.orderId)) query = query.condition("orderId", p.orderId)
     if (!blank(p.caseRequestId)) query = query.condition("caseRequestId", p.caseRequestId)
@@ -1538,7 +1541,7 @@ function findChanges(p) {
 // SALES_APPROVE for the commercial kinds). Who filed or re-saved it are the record's contributors (ApprovalContributor).
 function answerKind(p) {
     const requestId = p.recordId == null ? null : String(p.recordId)
-    const request = requestId ? one(REQUEST, {requestId}) : null
+    const request = records().read(requestId)
     switch (p.hookOperation) {
         case "kind":
             return {

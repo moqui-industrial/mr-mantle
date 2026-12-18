@@ -131,15 +131,17 @@ along with this software (see the LICENSE.md file). If not, see
         <description>An order change request (Customer Service's, F37) with its order's store (Commerce P11, F114), so a
             store's open cancel requests are found in the query rather than among every store's.</description>
         <member-entity entity-alias="RQST" entity-name="mantle.request.Request"/>
-        <member-entity entity-alias="OHDR" entity-name="mantle.order.OrderHeader" join-from-alias="RQST">
+        <member-entity entity-alias="OCR" entity-name="mantle.order.OrderChangeRequest" join-from-alias="RQST">
+            <key-map field-name="requestId"/></member-entity>
+        <member-entity entity-alias="OHDR" entity-name="mantle.order.OrderHeader" join-from-alias="OCR">
             <key-map field-name="orderId"/></member-entity>
         <alias entity-alias="OHDR" name="ohdrOrganizationPartyId" field="organizationPartyId"/>
         <alias entity-alias="OHDR" name="ohdrBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
         <alias name="requestId" entity-alias="RQST"/>
         <alias name="requestTypeEnumId" entity-alias="RQST"/>
-        <alias name="orderChangeKindEnumId" entity-alias="RQST"/>
+        <alias name="orderChangeKindEnumId" entity-alias="OCR"/>
         <alias name="statusId" entity-alias="RQST"/>
-        <alias name="changeAppliedDate" entity-alias="RQST"/>
+        <alias name="appliedDate" entity-alias="OCR"/>
         <alias name="orderId" entity-alias="OHDR"/>
         <alias name="productStoreId" entity-alias="OHDR"/>
     </view-entity>

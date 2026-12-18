@@ -105,7 +105,7 @@ function scopeOf(p) {
     const userScope = facilityScope.scope()
     if (!ec.user.userId || (!userScope.systemAdmin && ec.user.hasPermission("PROJECT_CLIENT")))
         denied("PERMISSION_DENIED", "The production policy is not available")
-    const run = blank(p.workEffortId) ? null : one("mantle.work.effort.WorkEffort", {workEffortId: p.workEffortId})
+    const run = blank(p.workEffortId) ? null : one("mantle.work.production.WorkEffortAndProduction", {workEffortId: p.workEffortId})
     if (!blank(p.workEffortId) && (!run || run.purposeEnumId !== "WepProductionRun"))
         denied("RECORD_UNAVAILABLE", "Production run " + p.workEffortId + " is not available")
     const facilityId = !blank(p.facilityId) ? p.facilityId : run?.facilityId || null

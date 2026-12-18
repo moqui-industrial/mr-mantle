@@ -95,7 +95,8 @@ function stock(productId, quantity, acquireCost) {
     call("update#mantle.product.asset.Asset", {assetId, acquireCostUomId: "USD"})
     return assetId
 }
-const revision = workEffortId => Number(one(WORK, {workEffortId}).productionRevision || 0)
+const revision = workEffortId =>
+    Number(one("mantle.work.production.WorkEffortAndProduction", {workEffortId}).productionRevision || 0)
 const act = (username, workEffortId, action, extra = {}) =>
     run(
         username,
@@ -129,7 +130,7 @@ function runningRun() {
     if (issued.error) throw new Error("Issue failed: " + issued.error)
     const output = run("pcc_issuer", P + "receive#ProductionOutput", {operationKey: key(), workEffortId, quantity: 10})
     if (output.error) throw new Error("Output failed: " + output.error)
-    const operation = rows(WORK, {parentWorkEffortId: workEffortId})[0]
+    const operation = rows("mantle.work.production.WorkEffortAndProduction", {parentWorkEffortId: workEffortId})[0]
     return {workEffortId, operationWorkEffortId: operation?.workEffortId || null}
 }
 // a cost event as the labor of approved production time (P10's TimeEntry source, its sync behind laborCostSync) and the
@@ -520,7 +521,13 @@ feature("a closed period is refused, and the close is not posted outside the cos
         // the run's close itself waits for the cost close: the poster's own transition is refused, and a supervisor's
         const direct = act("pcc_poster", r.workEffortId, "close")
         const supervisor = act("pcc_super", r.workEffortId, "close")
-        return {closedPreview, closedPost, direct, supervisor, status: one(WORK, {workEffortId: r.workEffortId}).statusId}
+        return {
+            closedPreview,
+            closedPost,
+            direct,
+            supervisor,
+            status: one("mantle.work.production.WorkEffortAndProduction", {workEffortId: r.workEffortId}).statusId
+        }
     },
     then({closedPreview, closedPost, direct, supervisor, status}) {
         codes(closedPreview).includes("PERIOD_CLOSED")
@@ -562,7 +569,7 @@ feature("the close posts once, closing the run in the same transaction, and a re
         const operationKey = key()
         const posted = post("pcc_poster", previewed, {operationKey, changeReason: "Month end"})
         const retried = post("pcc_poster", previewed, {operationKey, changeReason: "Month end"})
-        const after = one(WORK, {workEffortId: r.workEffortId})
+        const after = one("mantle.work.production.WorkEffortAndProduction", {workEffortId: r.workEffortId})
         const events = rows(EVENT, {workEffortId: r.workEffortId})
         const allocations = rows(ALLOCATION, {workEffortId: r.workEffortId})
         const transactions = rows("mantle.ledger.transaction.AcctgTrans", {
@@ -631,7 +638,7 @@ feature("the cost report reads a posted close: closed, the output allocation, th
             allocations
                 .filter(row => destinations.includes(row.destinationEnumId))
                 .reduce((sum, row) => sum + Number(row.allocatedAmount.toNumber()), 0)
-        const after = one(WORK, {workEffortId: r.workEffortId})
+        const after = one("mantle.work.production.WorkEffortAndProduction", {workEffortId: r.workEffortId})
         return {out, row: (out.costRows || [])[0] || {}, sumOf, after}
     },
     then({out, row, sumOf, after}) {
@@ -650,11 +657,17 @@ feature("a labor event after the close is previewed and posted as an adjustment"
         const r = state.byRun
         const late = labor(r, 0.5, 5, {afterClose: "Y"})
         // the review's proposed day is the close's; an adjustment is dated today, an open period
-        call("update#" + WORK, {workEffortId: r.workEffortId, productionCostAccountingDate: "2020-01-15"})
+        call("update#mantle.work.production.ProductionRun", {workEffortId: r.workEffortId, costAccountingDate: "2020-01-15"})
         const previewed = preview("pcc_poster", r.workEffortId)
         const posted = post("pcc_poster", previewed)
         const again = preview("pcc_poster", r.workEffortId)
-        return {late, previewed, posted, again, after: one(WORK, {workEffortId: r.workEffortId})}
+        return {
+            late,
+            previewed,
+            posted,
+            again,
+            after: one("mantle.work.production.WorkEffortAndProduction", {workEffortId: r.workEffortId})
+        }
     },
     then({late, previewed, posted, again, after}) {
         previewed.error == ""
@@ -898,7 +911,7 @@ feature("a review two approvers decide: the first poster's approval stands, the 
             afterFirst,
             second,
             review,
-            closed: one(WORK, {workEffortId: r.workEffortId}).productionCostClosedDate
+            closed: one("mantle.work.production.WorkEffortAndProduction", {workEffortId: r.workEffortId}).productionCostClosedDate
         }
     },
     then(x) {

@@ -38,6 +38,7 @@ const CART = "mantle.order.StoreCartAccess"
 const CHECKOUT = "mantle.order.StoreCheckout"
 const PAYMENT = "mantle.account.payment.Payment"
 const REQUEST = "mantle.request.Request"
+const ORDER_CHANGE = "mantle.order.RequestAndOrderChange"
 const DELIVERY = "mantle.party.MessageDelivery"
 const STORE = "mantle.product.store.ProductStore"
 
@@ -175,8 +176,8 @@ function heldOrderIds(storeIds, holdTypeEnumId) {
 }
 // open order changes that cancel (Customer Service's proposals, F37), by order
 function cancelRequests(orderIds) {
-    return rowsIn(REQUEST, "orderId", orderIds, {requestTypeEnumId: "RqtOrderChange", orderChangeKindEnumId: "OckCancel"}).filter(
-        row => !closedRequestStatuses.includes(row.statusId) && !row.changeAppliedDate
+    return rowsIn(ORDER_CHANGE, "orderId", orderIds, {requestTypeEnumId: "RqtOrderChange", orderChangeKindEnumId: "OckCancel"}).filter(
+        row => !closedRequestStatuses.includes(row.statusId) && !row.appliedDate
     )
 }
 function cancelRequestOrderIds(storeIds) {
@@ -186,7 +187,7 @@ function cancelRequestOrderIds(storeIds) {
         Array.from(
             find("mantle.request.StoreOrderChangeView", {requestTypeEnumId: "RqtOrderChange", orderChangeKindEnumId: "OckCancel"})
                 .condition("statusId", "not-in", closedRequestStatuses)
-                .condition("changeAppliedDate", "is-null", null)
+                .condition("appliedDate", "is-null", null)
                 .condition("productStoreId", "in", storeIds)
                 .selectField("orderId")
                 .distinct(true)
@@ -466,8 +467,8 @@ function getStoreOrder(p) {
         totalText: moneyText(invoice.invoiceTotal ?? 0, invoice.currencyUomId || currencyUomId),
         dateText: dateText(invoice.invoiceDate)
     }))
-    const changes = rows(REQUEST, {requestTypeEnumId: "RqtOrderChange", orderId})
-        .filter(row => !closedRequestStatuses.includes(row.statusId) && !row.changeAppliedDate)
+    const changes = rows(ORDER_CHANGE, {requestTypeEnumId: "RqtOrderChange", orderId})
+        .filter(row => !closedRequestStatuses.includes(row.statusId) && !row.appliedDate)
         .map(row => ({
             requestId: row.requestId,
             kindText: enumText(row.orderChangeKindEnumId),

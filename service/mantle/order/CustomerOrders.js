@@ -14,7 +14,7 @@ const {one, rows, call} = lib
 const ORDER = "mantle.order.OrderHeader",
     PART = "mantle.order.OrderPart",
     ITEM = "mantle.order.OrderItem",
-    REQUEST = "mantle.request.Request"
+    CHANGE = "mantle.order.RequestAndOrderChange"
 const SUPPORT_CLAIM = "SupportCustomerClaim"
 const cancellableStatuses = ["OrderOpen", "OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"]
 // a recurring base (impl-sales P16) and a quote template are templates, never the customer's orders
@@ -80,7 +80,7 @@ function openLines(orderId) {
 }
 // The customer's cancel requests of an order, newest first.
 function requestsOf(orderId) {
-    return rows(REQUEST, {orderId, requestTypeEnumId: "RqtOrderChange", orderChangeKindEnumId: "OckCancel"}).sort(
+    return rows(CHANGE, {orderId, requestTypeEnumId: "RqtOrderChange", orderChangeKindEnumId: "OckCancel"}).sort(
         (a, b) => Number(lib.ms(b.requestDate) || 0) - Number(lib.ms(a.requestDate) || 0)
     )
 }
@@ -172,7 +172,7 @@ function getCustomerCancel(p) {
     const s = portal()
     const organizationPartyId = s.served(p.siteId)
     if (!ec.user.userId) s.signInRequired()
-    const request = blank(p.requestId) ? null : one(REQUEST, {requestId: p.requestId})
+    const request = blank(p.requestId) ? null : one(CHANGE, {requestId: p.requestId})
     if (!request || request.requestTypeEnumId !== "RqtOrderChange" || request.orderChangeKindEnumId !== "OckCancel")
         s.unavailable()
     orderFor(request.orderId, organizationPartyId, s.actingFor(organizationPartyId))
@@ -184,7 +184,7 @@ function withdrawCustomerCancel(p) {
     const s = portal()
     const organizationPartyId = s.served(p.siteId)
     if (!ec.user.userId) s.signInRequired()
-    const request = blank(p.requestId) ? null : one(REQUEST, {requestId: p.requestId})
+    const request = blank(p.requestId) ? null : one(CHANGE, {requestId: p.requestId})
     if (!request || request.requestTypeEnumId !== "RqtOrderChange" || request.orderChangeKindEnumId !== "OckCancel")
         s.unavailable()
     orderFor(request.orderId, organizationPartyId, s.actingFor(organizationPartyId))

@@ -20,7 +20,8 @@ const {merge, subtract, intersect, length, hoursOf, dayStartIn} = businessTime
 const FACILITY = "mantle.facility.Facility"
 const CENTER = "mantle.work.production.WorkCenter"
 const CAPACITY = "mantle.work.production.WorkCenterCapacity"
-const WORK = "mantle.work.effort.WorkEffort"
+const WORK = "mantle.work.effort.WorkEffort",
+    RUN_WORK = "mantle.work.production.WorkEffortAndProduction"
 const LINE = "mantle.work.production.ProductionRunLine"
 const DOWNTIME = "mantle.work.production.ProductionDowntime"
 const OUTAGE = "mantle.work.effort.ResourceUnavailability"
@@ -192,7 +193,7 @@ function freeOf(ctx, center, fromMs, thruMs) {
 // ===== operations =====
 const runOf = (ctx, workEffortId) => {
     if (!workEffortId) return null
-    if (!ctx.runs.has(workEffortId)) ctx.runs.set(workEffortId, one(WORK, {workEffortId}))
+    if (!ctx.runs.has(workEffortId)) ctx.runs.set(workEffortId, one(RUN_WORK, {workEffortId}))
     return ctx.runs.get(workEffortId)
 }
 // A released run's operation: its run is a production run with a release date.
@@ -205,7 +206,7 @@ const runOfOperation = (ctx, operation) => {
 // output quantity in the operation's batch unit; machine time where it has any, else labor time.
 function operationHours(ctx, operation, run) {
     const date = run.productionMethodDate || run.productionReleaseDate
-    const routingOperation = one(WORK, {workEffortId: operation.routingOperationWorkEffortId || "_NA_"})
+    const routingOperation = one(RUN_WORK, {workEffortId: operation.routingOperationWorkEffortId || "_NA_"})
     if (!routingOperation) throw new Error("its routing operation is not found")
     const standard = standards.forOperation(routingOperation, date, ctx.standards)
     if (!standard) throw new Error("its routing operation has no released standards on " + dateText(date))
@@ -248,7 +249,7 @@ function openOperations(ctx, centerIds, fromMs, thruMs, unscheduled = false) {
         ? factory.makeCondition([dated, factory.makeCondition("estimatedStartDate", "is-null", null)], "or")
         : dated
     return Array.from(
-        find(WORK)
+        find(RUN_WORK)
             .condition("workCenterFacilityId", "in", centerIds)
             .condition("workEffortTypeEnumId", "WetTask")
             .condition("statusId", "in", openStatuses)

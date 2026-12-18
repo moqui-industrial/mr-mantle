@@ -1109,7 +1109,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="warrantyDecisionId" type="id" is-pk="true"/>
         <field name="requestId" type="id" not-null="true"/>
         <field name="sourceRevision" type="number-integer"><description>The claim's revision decided
-            (Request.claimRevision)</description></field>
+            (WarrantyClaim.revision)</description></field>
         <field name="organizationPartyId" type="id"/>
         <field name="decisionEnumId" type="id"/>
         <field name="coverageBasisEnumId" type="id"><description>What the coverage was read from (WarrantyCoverageBasis):
