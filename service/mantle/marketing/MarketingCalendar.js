@@ -492,7 +492,10 @@ function campaignCalendar(p) {
         startDate: item.allDay ? item.startText : null,
         endDate: item.allDay ? item.endText : null,
         timeZone: ec.user.timeZone || null,
-        lastModified: item.lastModified || null
+        lastModified: item.lastModified || null,
+        // a campaign's window, for an app's link to the campaign's page
+        recordEntityName: item.recordKind === "campaign" ? "mantle.marketing.campaign.MarketingCampaign" : null,
+        recordId: item.recordKind === "campaign" ? item.recordId : null
     }))
     return {admitted, eventList}
 }

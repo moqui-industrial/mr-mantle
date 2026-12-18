@@ -163,8 +163,10 @@ along with this software (see the LICENSE.md file). If not, see
         <description>What a projected collection's owner service answers (CalendarProjection.ownerServiceName), as the user:
             admitted, whether the user sees the collection at all; and without checkOnly its events from start to end (epoch
             millis; the owner's own window when none) as the ICalendar tool's event maps (uid, sequence, summary, status, allDay,
-            start and end in millis, or startDate and endDate days for an all-day event, timeZone, lastModified). The owner decides
-            what each user sees; the projection kind adds nothing to it.</description>
+            start and end in millis, or startDate and endDate days for an all-day event, timeZone, lastModified), and where an
+            event shows one record of the owner's, recordEntityName and recordId, which an app's calendar turns into the link of
+            its page for a user who may open it (CalDAV leaves them out). The owner decides what each user sees; the projection
+            kind adds nothing to it.</description>
         <in-parameters>
             <parameter name="checkOnly" type="Boolean"/>
             <parameter name="start" type="Long"/>
