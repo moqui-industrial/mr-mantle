@@ -99,7 +99,7 @@
             it (an app's administrator group) or invites into one, so an access administrator of one organization does not widen
             anyone's scope, their own included; ADMIN holds them all. Added to the framework's list as elements, never by the
             sealed-permissions attribute, which would replace it. -->
-        <authz>
+        <authz queued-context-service="mantle.party.PartyServices.setup#QueuedContext">
             <sealed-permission name="ACCOUNTING_ALL_ORGANIZATIONS"/>
             <sealed-permission name="COMMERCE_ALL_ORGANIZATIONS"/>
             <sealed-permission name="FACILITY_ALL_ORGANIZATIONS"/>

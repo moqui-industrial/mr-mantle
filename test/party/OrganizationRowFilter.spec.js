@@ -113,6 +113,45 @@ feature("the user's organizations and the child on the dataset's field, or organ
     }
 })
 
+feature("a queued operation retains its selection, including none, and rejects an inaccessible one", {
+    when() {
+        login("orf.both", "moqui1!!")
+        ec.artifactExecution.disableAuthz()
+        const worker = ec.resource.script("component://mr-mantle/service/mantle/party/QueuedContext.js")
+        const restore = scope => worker.restore("mantle.party.PartyServices.get#OrganizationRowFilter", {}, null, scope)
+        try {
+            const all = restore(null)
+            ec.user.setPreference("ACTIVE_ORGANIZATION", "ORF_B")
+            const original = restore(all)
+            const noSelection = worker.selection()
+            delete ec.user.context.queuedActiveOrgId
+            const selected = restore(null)
+            ec.user.setPreference("ACTIVE_ORGANIZATION", "ORF_A")
+            restore(selected)
+            const pinned = worker.selection()
+            const ids = Array.from(ec.user.context.filterOrgIds)
+            let rejected = false
+            try {
+                restore({...selected, activeOrgId: "ORF_LOST"})
+            } catch (error) {
+                rejected = String(error).includes("no longer available")
+            }
+            return {original, noSelection, pinned, ids, rejected, preference: ec.user.getPreference("ACTIVE_ORGANIZATION")}
+        } finally {
+            delete ec.user.context.queuedActiveOrgId
+            ec.user.setPreference("ACTIVE_ORGANIZATION", null)
+        }
+    },
+    then({original, noSelection, pinned, ids, rejected, preference}) {
+        original.members == ["ORF_A", "ORF_B", "ORF_C"]
+        noSelection == null
+        pinned == "ORF_B"
+        ids == ["ORF_B"]
+        rejected
+        preference == "ORF_A"
+    }
+})
+
 feature("the active organization alone when the user has set one", {
     when() {
         login("orf.both", "moqui1!!")

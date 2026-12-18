@@ -74,7 +74,7 @@ function organization(organizationPartyId, permission, lock = false) {
         const financeAdmin = has("ACCOUNTING_ALL_ORGANIZATIONS")
         const scope = call("mantle.party.PartyServices.get#PartyOrganizationInfo", {partyId: ec.user.userAccount?.partyId})
         const permitted = Array.from(scope.userOrgIds || [])
-        const selected = ec.user.getPreference("ACTIVE_ORGANIZATION") || scope.activeOrgId || null
+        const selected = ec.resource.script("component://mr-mantle/service/mantle/party/QueuedContext.js").selection() || scope.activeOrgId || null
         const activeOrgId =
             selected &&
             (financeAdmin || permitted.includes(selected)) &&
@@ -95,7 +95,7 @@ function invoice(p, permission = null, lock = false) {
     ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js").requireInvoice(record.invoiceId)
     const candidates = books.forInvoice(record.invoiceId)
     const direction = ["receivable","payable"].includes(p.direction) ? p.direction : null
-    const active = ec.user.getPreference("ACTIVE_ORGANIZATION") || ec.user.context.activeOrgId || null
+    const active = ec.resource.script("component://mr-mantle/service/mantle/party/QueuedContext.js").selection() || ec.user.context.activeOrgId || null
     const requested = p.organizationPartyId || (candidates.some(row => row.organizationPartyId===active) ? active : null)
     const eligible = candidates.filter(row => (!requested || row.organizationPartyId === requested) &&
         (!direction || row.direction === direction))

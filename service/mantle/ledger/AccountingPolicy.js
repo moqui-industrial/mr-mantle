@@ -89,7 +89,7 @@ function access(need = "read") {
         ids = Array.from(find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).selectField("partyId").list()).map(
             r => r.partyId
         )
-        activeId = ec.user.getPreference("ACTIVE_ORGANIZATION") || null
+        activeId = ec.resource.script("component://mr-mantle/service/mantle/party/QueuedContext.js").selection() || null
     } else {
         const org = call("mantle.party.PartyServices.get#PartyOrganizationInfo")
         ids = Array.from(org.userOrgIds || [])
