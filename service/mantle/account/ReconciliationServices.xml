@@ -379,6 +379,76 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- Big-Reviews1 C1-3: a bank fee, interest or a receipt recorded from a bank line that matches nothing -->
+    <service verb="define" noun="BankLinePayment" type="interface">
+        <description>A bank line recorded as a payment: what kind, from or to whom, and for a fee or interest the ledger
+            account. Its amount and day are the line's.</description>
+        <in-parameters>
+            <parameter name="paymentMethodId" required="true"/>
+            <parameter name="fitId" required="true"/>
+            <parameter name="kind" required="true"><description>fee (money out to the bank, posted to an expense
+                account), interest (money in from the bank, posted to an income account) or receipt (money in from a
+                party, to be applied)</description></parameter>
+            <parameter name="partyId"><description>Who paid, or whom the fee is paid to; for a fee or interest, the bank's
+                own party (BankAccount.bankPartyId) when empty</description></parameter>
+            <parameter name="glAccountId"><description>A fee's expense account or interest's income account</description></parameter>
+        </in-parameters>
+    </service>
+    <service verb="preview" noun="BankLinePayment" allow-remote="false">
+        <description>What recording a bank line as a payment would record, checked as record#BankLinePayment checks it,
+            changing nothing (BankReconciliation.js linePaymentReview). Refuses a user without bank reconciliation
+            (BANK_RECONCILE) in the bank account's organization, and for a receipt without payment edit (PAYMENT_EDIT); a
+            line matched, deposited or left unreconciled (LINE_NOT_OPEN); a fee on money in or interest or a receipt on money
+            out (KIND_DIRECTION); a party that is one of our organizations or none (PARTY_INVALID); and an account not of
+            the kind's classes or not open to posting (ACCOUNT_INVALID).</description>
+        <implements service="mantle.account.ReconciliationServices.define#BankLinePayment"/>
+        <out-parameters>
+            <parameter name="kindText"/>
+            <parameter name="amount" type="BigDecimal"/>
+            <parameter name="currencyUomId"/>
+            <parameter name="effectiveDateText"/>
+            <parameter name="partyId"/>
+            <parameter name="partyName"/>
+            <parameter name="fromPartyId"/>
+            <parameter name="toPartyId"/>
+            <parameter name="glAccountId"/>
+            <parameter name="accountLabel"/>
+            <parameter name="lineDescription"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/BankReconciliation.js')
+            .execute('linePaymentPreview', context))</script></actions>
+    </service>
+    <service verb="record" noun="BankLinePayment" allow-remote="false">
+        <description>Record a bank line that matches nothing as a delivered payment of its amount on its day, through
+            create#TransPayment, which posts it and reconciles the line with it: a bank fee to the bank posted to the
+            expense account chosen, interest from the bank posted to the income account chosen, or a receipt from a party
+            posted as an unapplied payment. Checked as preview#BankLinePayment, with the line locked, so a line is recorded
+            once (a second call is LINE_NOT_OPEN).</description>
+        <implements service="mantle.account.ReconciliationServices.define#BankLinePayment"/>
+        <out-parameters>
+            <parameter name="paymentId"/>
+            <parameter name="kindText"/>
+            <parameter name="amount" type="BigDecimal"/>
+            <parameter name="currencyUomId"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/BankReconciliation.js')
+            .execute('linePaymentRecord', context))</script></actions>
+    </service>
+    <service verb="find" noun="BankLinePaymentAccounts" allow-remote="false">
+        <description>The ledger accounts a bank fee (expense classes) or interest (income classes) from a bank line may
+            post to: the bank account's organization's or a parent's, open to posting, searched by code or name, at most 30,
+            with the one selected. Needs bank reconciliation in the bank account's organization.</description>
+        <in-parameters>
+            <parameter name="paymentMethodId" required="true"/>
+            <parameter name="kind" required="true"/>
+            <parameter name="text"/>
+            <parameter name="glAccountId"/>
+        </in-parameters>
+        <out-parameters><parameter name="accountRows" type="List"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/BankReconciliation.js')
+            .execute('linePaymentAccounts', context))</script></actions>
+    </service>
+
     <service verb="reconcile" noun="PaymentMethodTrans">
         <description>Record reconciliation for a PaymentMethodTrans record against Payment and/or AcctgTransEntry. Called
             by match#PaymentMethodTransUnmatched or can be called directly for manual match. As the candidate rules
@@ -741,6 +811,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="depositRows" type="List"/>
             <parameter name="canReconcile" type="Boolean"/>
             <parameter name="canDeposit" type="Boolean"/>
+            <parameter name="canRunApprove" type="Boolean"><description>Payment run approval, which the account's payment
+                files need (find#PaymentMethodFiles)</description></parameter>
         </out-parameters>
         <actions>
             <service-call name="mantle.account.ReconciliationServices.check#BankAccess" out-map="access"
@@ -774,6 +846,7 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
             <set field="canReconcile" from="access.canReconcile"/>
             <set field="canDeposit" from="access.canDeposit"/>
+            <set field="canRunApprove" from="access.canRunApprove"/>
         </actions>
     </service>
     <service verb="find" noun="BankLines" allow-remote="false">

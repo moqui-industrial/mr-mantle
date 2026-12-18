@@ -1036,6 +1036,56 @@ feature("retry#Document needs EDI_ADMIN: refused without it, with the parameters
     }
 })
 
+// Big-Reviews1 C1-7: the documents sent without an acknowledgment, and those stuck, are answered only for the connections the
+// caller may see: every one for an EDI administrator (or a call with no user, a job's), a store's channel operator's own
+// stores' (StoreChannels.js scope), nobody else's. The clerk holds neither EDI_ADMIN nor Commerce; the operator holds Commerce's
+// channel operation and works in no organization, so has no store.
+feature("overdue acknowledgments are answered only for the connections the caller may see", {
+    when() {
+        call("create#mantle.party.Party", {partyId: "EDI_OPERATOR", partyTypeEnumId: "PtyPerson"})
+        call("create#moqui.security.UserAccount", {
+            userId: "EDI_OPERATOR",
+            username: "edi.operator",
+            partyId: "EDI_OPERATOR",
+            currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+            passwordHashType: "SHA"
+        })
+        call("create#moqui.security.UserGroup", {userGroupId: "EDI_OPERATOR", description: "EDI spec channel operator"})
+        for (const userPermissionId of ["COMMERCE_VIEW", "COMMERCE_CHANNEL_OPERATE"])
+            call("create#moqui.security.UserGroupPermission", {userGroupId: "EDI_OPERATOR", userPermissionId, fromDate: 0})
+        call("create#moqui.security.UserGroupMember", {userGroupId: "EDI_OPERATOR", userId: "EDI_OPERATOR", fromDate: 0})
+        const as = (username, run) => {
+            login(username)
+            ec.artifactExecution.disableAuthz()
+            try {
+                return run()
+            } finally {
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+            }
+        }
+        call("update#mantle.edi.EdiProfile", {ediProfileId: profile, ackOverdueMinutes: 0})
+        try {
+            return {
+                clerk: as("edi.clerk", () => refusal(S + "find#OverdueAcknowledgments", {systemMessageRemoteId: remote})),
+                operatorNamed: as("edi.operator", () =>
+                    refusal(S + "find#OverdueAcknowledgments", {systemMessageRemoteId: remote})
+                ),
+                operatorAll: as("edi.operator", () => call(S + "find#OverdueAcknowledgments", {})),
+                admin: call(S + "find#OverdueAcknowledgments", {systemMessageRemoteId: remote})
+            }
+        } finally {
+            call("update#mantle.edi.EdiProfile", {ediProfileId: profile, ackOverdueMinutes: 1440})
+        }
+    },
+    then({clerk, operatorNamed, operatorAll, admin}) {
+        clerk.includes("PERMISSION_DENIED")
+        operatorNamed.includes("RECORD_UNAVAILABLE")
+        operatorAll.overdueList.length == 0 && operatorAll.stuckList.length == 0
+        admin.overdueList.length > 0 && admin.overdueList.every(row => !!row.sentDateText)
+    }
+})
+
 feature("two deliveries of one purchase order at once make one order and a Duplicate", {
     when() {
         const texts = [

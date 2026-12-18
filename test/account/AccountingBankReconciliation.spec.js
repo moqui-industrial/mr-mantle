@@ -955,3 +955,134 @@ feature("a person adds a bank line or matches the lines only with bank reconcili
         lines == 0
     }
 })
+// Big-Reviews1 C1-3: a bank line that matches nothing is recorded as a fee (to the bank's own party, by default, posted to an
+// expense account), interest (posted to an income account) or a receipt (payment edit too), always at the line's amount and
+// day, by bank reconciliation in the bank's organization; and once only
+feature(
+    "a bank line that matches nothing is recorded as a fee, interest or a receipt at its amount and day, by a reconciler of its organization",
+    {
+        when() {
+            const h = settlementFixtures()
+            const bankParty = "SPEC_LINE_PAY_BANK"
+            h.call("create#mantle.party.Party", {partyId: bankParty, partyTypeEnumId: "PtyOrganization"})
+            h.call("create#mantle.party.Organization", {partyId: bankParty, organizationName: "Spec line payment bank"})
+            h.call("update#mantle.account.method.BankAccount", {paymentMethodId: f.bankId, bankPartyId: bankParty})
+            // the organization keeps bank service charges and interest income (the chart's, not in the default assignments)
+            for (const glAccountId of ["712000000", "840000000"])
+                h.call("create#mantle.ledger.account.GlAccountOrganization", {
+                    glAccountId,
+                    organizationPartyId: f.org,
+                    fromDate: 0
+                })
+            const reconciler = h.user(f, "LINE_RECONCILER", ["BANK_RECONCILE"])
+            const fee = bankLine("LP-FEE", "-12.50", {transType: "PMTT_DEBIT", transName: "Monthly fee"})
+            const interest = bankLine("LP-INT", "3.21", {transName: "Interest"})
+            const received = bankLine("LP-RCPT", "250.00", {transName: "Customer wire"})
+            const as = (userId, run) => {
+                login(userId)
+                try {
+                    return run()
+                } finally {
+                    login("john.doe")
+                }
+            }
+            const feeOf = (extra = {}) =>
+                Object.assign({paymentMethodId: f.bankId, fitId: fee, kind: "fee", glAccountId: "712000000"}, extra)
+            const refused = {
+                reader: as(f.users.reader, () => rejected("record#BankLinePayment", feeOf())),
+                receiptWithoutEdit: as(reconciler, () =>
+                    rejected("record#BankLinePayment", {
+                        paymentMethodId: f.bankId,
+                        fitId: received,
+                        kind: "receipt",
+                        partyId: f.customer
+                    })
+                ),
+                direction: as(reconciler, () => rejected("record#BankLinePayment", feeOf({fitId: interest}))),
+                revenueAccount: as(reconciler, () => rejected("record#BankLinePayment", feeOf({glAccountId: "412000000"}))),
+                ourOrganization: as(f.users.treasury, () =>
+                    rejected("record#BankLinePayment", {
+                        paymentMethodId: f.bankId,
+                        fitId: received,
+                        kind: "receipt",
+                        partyId: f.org
+                    })
+                )
+            }
+            const accounts = as(reconciler, () =>
+                native("find#BankLinePaymentAccounts", {paymentMethodId: f.bankId, kind: "fee", text: "bank service"})
+            )
+            const preview = as(reconciler, () => native("preview#BankLinePayment", feeOf()))
+            const recorded = {
+                fee: as(reconciler, () => native("record#BankLinePayment", feeOf())),
+                interest: as(reconciler, () =>
+                    native("record#BankLinePayment", {
+                        paymentMethodId: f.bankId,
+                        fitId: interest,
+                        kind: "interest",
+                        glAccountId: "840000000"
+                    })
+                ),
+                receipt: as(f.users.treasury, () =>
+                    native("record#BankLinePayment", {
+                        paymentMethodId: f.bankId,
+                        fitId: received,
+                        kind: "receipt",
+                        partyId: f.customer
+                    })
+                )
+            }
+            const again = as(reconciler, () => rejected("record#BankLinePayment", feeOf()))
+            const entries = paymentId =>
+                Array.from(
+                    ec.entity
+                        .find("mantle.ledger.transaction.AcctgTransAndEntry")
+                        .condition({paymentId, isPosted: "Y"})
+                        .disableAuthz()
+                        .list()
+                ).map(row => row.glAccountId + ":" + row.debitCreditFlag + ":" + toDecimal(row.amount).toNumber().toFixed(2))
+            const payments = Object.fromEntries(
+                Object.entries(recorded).map(([kind, out]) => [
+                    kind,
+                    ec.entity.find("mantle.account.payment.Payment").condition("paymentId", out.paymentId).disableAuthz().one()
+                ])
+            )
+            return {
+                refused,
+                accounts: accounts.accountRows,
+                preview,
+                recorded,
+                again,
+                payments,
+                lines: [fee, interest, received].map(fitId => line(f.bankId, fitId)),
+                feeEntries: entries(recorded.fee.paymentId).sort(),
+                interestEntries: entries(recorded.interest.paymentId).sort(),
+                bankParty
+            }
+        },
+        then({refused, accounts, preview, recorded, again, payments, lines, feeEntries, interestEntries, bankParty}) {
+            refused.reader.includes("Bank reconciliation authority is required")
+            refused.receiptWithoutEdit.includes("Payment edit authority is required for a receipt")
+            refused.direction.includes("KIND_DIRECTION")
+            refused.revenueAccount.includes("ACCOUNT_INVALID")
+            refused.ourOrganization.includes("PARTY_INVALID")
+            accounts.length == 1 && accounts[0].glAccountId == "712000000"
+            preview.kindText == "Bank fee" && toDecimal(preview.amount).eq(12.5) && preview.partyId == bankParty
+            preview.fromPartyId == f.org && preview.toPartyId == bankParty && preview.glAccountId == "712000000"
+            payments.fee.statusId == "PmntDelivered" &&
+                toDecimal(payments.fee.amount).eq(12.5) &&
+                payments.fee.toPartyId == bankParty
+            payments.fee.effectiveDate == lines[0].postedDate && payments.fee.paymentTypeEnumId == "PtDisbursement"
+            feeEntries.join() == "111100000:C:12.50,712000000:D:12.50"
+            payments.interest.fromPartyId == bankParty && toDecimal(payments.interest.amount).eq(3.21)
+            interestEntries.join() == "111100000:D:3.21,840000000:C:3.21"
+            payments.receipt.fromPartyId == f.customer &&
+                payments.receipt.toPartyId == f.org &&
+                toDecimal(payments.receipt.amount).eq(250)
+            payments.receipt.paymentTypeEnumId == "PtInvoicePayment" && payments.receipt.statusId == "PmntDelivered"
+            lines.map(row => row.paymentId).join() ==
+                [recorded.fee, recorded.interest, recorded.receipt].map(out => out.paymentId).join()
+            again.includes("LINE_NOT_OPEN")
+        }
+    }
+)

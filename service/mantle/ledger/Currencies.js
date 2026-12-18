@@ -537,7 +537,9 @@ const ECB_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
 function ecbRates(p) {
     let text = p.sourceText
     if (!text) {
-        const response = ec.service.rest().method("GET").uri(ECB_URL).timeout(20).call()
+        // the bank's public address only: an internal address is refused, a redirect to one included. Such a request goes
+        // direct, never through HTTPS_PROXY (the client does not do both): behind a proxy only, the file is uploaded instead
+        const response = ec.service.rest().method("GET").uri(ECB_URL).timeout(20).denyInternal().call()
         const status = Number(response.getStatusCode())
         if (status < 200 || status >= 300) denied("RATE_PROVIDER_FAILED", "The European Central Bank answered HTTP " + status)
         text = response.text()
@@ -598,7 +600,11 @@ function refreshRates(p) {
 // propose#Rates: a provider's rates as proposals to the base currency, cross rates through the provider's currency.
 function proposeRates(p) {
     const scope = lib.organization(p, "admin")
-    const org = scope.organizationPartyId
+    return proposalsFor(scope.organizationPartyId, p)
+}
+// The proposals of one organization from a provider's answer (fromUomId, rateDay, rates, rateSource, providerServiceName,
+// uomIdList), for propose#Rates after its check and for the daily fetch job (rateFetch).
+function proposalsFor(org, p) {
     const base = lib.preference(org).baseCurrencyUomId
     if (!base) denied("BASE_CURRENCY_REQUIRED", "Choose the organization's base currency")
     const fetched = p,
@@ -752,11 +758,78 @@ function decideProposal(p) {
     })
     return {uomConversionId}
 }
+
+// ---- the daily rate fetch (Big-Reviews1 C1-11) ----
+// run#RateFetch, the fetch_ExchangeRates job (paused until an administrator turns it on): the provider the conf names
+// (mantle@rate-provider, an ExchangeRateProvider's service; empty is off) is asked once for the day's rates, through its
+// own outbound call (get#EcbRates: the bank's public address, internal addresses refused), and each internal organization
+// whose accounting policy names that same provider gets that day's proposals, in its own transaction, as refresh#Rates
+// makes them. Nothing becomes an active rate: a finance user accepts a proposal, which store#Rate then writes. So the job
+// needs no finance administration: with no user (the job runner's call) it writes only proposals; a signed-in caller
+// needs what writing the rates needs (ratesAdmin). An organization that fails is logged and the others go on.
+function rateFetch(p) {
+    if (ec.user.userId) ratesAdmin()
+    const providerService = String(ec.factory.getConfValue("mantle@rate-provider") || "").trim()
+    if (!providerService)
+        return {
+            organizationCount: 0,
+            proposedCount: 0,
+            failedCount: 0,
+            rateDay: null,
+            message: "The rate fetch is off: mantle@rate-provider names no provider"
+        }
+    if (!one("moqui.basic.Enumeration", {enumTypeId: "ExchangeRateProvider", enumCode: providerService}))
+        denied(
+            "RATE_PROVIDER_MISSING",
+            "mantle@rate-provider names " + providerService + ", which is not an exchange rate provider"
+        )
+    const orgs = rows("mantle.party.PartyRole", {roleTypeId: "OrgInternal"})
+        .map(row => row.partyId)
+        .filter(org => lib.accountingPolicy(org).rateProviderServiceName === providerService)
+        .sort()
+    if (!orgs.length)
+        return {
+            organizationCount: 0,
+            proposedCount: 0,
+            failedCount: 0,
+            rateDay: null,
+            message: "No organization's accounting policy names " + providerService
+        }
+    // the provider is asked once, outside any transaction (run#RateFetch has none)
+    const fetched = call(providerService, {sourceText: p.sourceText || null})
+    const answer = {
+        fromUomId: fetched.fromUomId,
+        rateDay: fetched.rateDay,
+        rates: fetched.rates || [],
+        rateSource: fetched.rateSource,
+        providerServiceName: providerService
+    }
+    let proposedCount = 0,
+        failedCount = 0
+    for (const org of orgs) {
+        try {
+            const made = ec.transaction.runRequireNew(null, "Rate proposals of " + org, () => proposalsFor(org, answer))
+            proposedCount += made.proposals.filter(row => row.statusId === "RateProposed").length
+        } catch (error) {
+            failedCount++
+            ec.logger.error("Rate fetch: the proposals of organization " + org + " failed: " + error.message)
+        }
+    }
+    return {
+        organizationCount: orgs.length,
+        proposedCount,
+        failedCount,
+        rateDay: fetched.rateDay,
+        message: proposedCount + " rates proposed for " + (orgs.length - failedCount) + " organizations"
+    }
+}
+
 const operations = {
     importRates,
     ecbRates,
     refreshRates,
     proposeRates,
+    rateFetch,
     getProposals,
     rateAccess,
     acceptProposals: p => decideProposals(p, true),

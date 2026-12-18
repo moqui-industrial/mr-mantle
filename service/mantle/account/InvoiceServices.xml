@@ -4740,12 +4740,17 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contentFile" type="FileItem"/>
             <parameter name="fileDescription"/>
             <parameter name="operationKey"/>
+            <parameter name="readBill" type="Boolean" default="false"><description>Fill the reference, date, amount and
+                currency the caller left empty from a model's reading of the file (read#Bill); the bill stays a draft
+                that says it was read, for a person to check</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="invoiceId"/>
             <parameter name="attached" type="Boolean"/>
             <parameter name="invoiceContentId"/>
             <parameter name="alreadyApplied" type="Boolean"/>
+            <parameter name="readFields" type="List"><description>With readBill, the fields filled from the reading</description></parameter>
+            <parameter name="readMessage"><description>With readBill, what was read, or why nothing was</description></parameter>
         </out-parameters>
         <actions>
             <set field="payables" value="component://mr-mantle/service/mantle/account/Payables.js"/>
@@ -4754,6 +4759,43 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="attached" from="!!imported.attached"/>
             <set field="invoiceContentId" from="imported.invoiceContentId"/>
             <set field="alreadyApplied" from="!!imported.alreadyApplied"/>
+            <set field="readFields" from="imported.readFields || null"/>
+            <set field="readMessage" from="imported.readMessage || null"/>
+        </actions>
+    </service>
+    <service verb="read" noun="Bill" allow-remote="false">
+        <description>What a supplier's bill file says, proposed by a model and saved nowhere (Payables.js readBill;
+            Big-Reviews1 B-3): the supplier's reference, the bill's date (yyyy-MM-dd), its total and its currency, each
+            checked as a person's typing would be and empty when it does not read. The file is an outsider's: it goes only
+            to the model bound to the extract feature (run#Extract, which reads it as untrusted data and answers only these
+            fields), never to the assistant's model in its place, and to no endpoint off the site when that binding is Local
+            Only. available is false, with why, when no model is bound for documents or the file does not read. Needs
+            PAYABLE_IMPORT in the organization, as import#Bill.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="contentFile" type="FileItem" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="available" type="Boolean"/>
+            <parameter name="message"/>
+            <parameter name="proposal" type="Map"/>
+        </out-parameters>
+        <actions>
+            <set field="read" from="ec.resource.script('component://mr-mantle/service/mantle/account/Payables.js').execute('readBill', context)"/>
+            <script>ec.context.putAll(read)</script>
+        </actions>
+    </service>
+    <service verb="get" noun="BillReader" allow-remote="false">
+        <description>Whether a model is set up to read bills (read#Bill): model calls on and the extract feature bound;
+            with why when not, for a screen to say so in place of the choice. Reads no record.</description>
+        <out-parameters>
+            <parameter name="available" type="Boolean"/>
+            <parameter name="message"/>
+        </out-parameters>
+        <actions>
+            <set field="reader" from="ec.resource.script('component://mr-mantle/service/mantle/account/Payables.js').execute('billReader', {})"/>
+            <set field="available" from="reader.available"/>
+            <set field="message" from="reader.message"/>
         </actions>
     </service>
     <service verb="create" noun="InvoiceFromSource" allow-remote="false">

@@ -1,0 +1,93 @@
+{
+  "id": "mantle-sales-invoices-due",
+  "type": "dataset",
+  "title": "Sales invoices by due date",
+  "body": {
+    "folder": "Accounting",
+    "description": "The open sales invoices (issued, not yet paid or written off: InvoiceBalances.js openStatuses) by due date, with what is unpaid in each one's currency, so a time range up to the start of today finds those past due (the overdue alert; Aging.js counts an invoice due today as not overdue, and an instalment schedule's earlier portion it reads only in the Aging report). Each viewer reads the invoices of their own organizations. Never a draft, a credit memo or a pay run's invoice.",
+    "documentType": "MantleSalesInvoice",
+    "timeField": "dueDate",
+    "signal": "business",
+    "rowFilterService": "mantle.party.PartyServices.get#OrganizationRowFilter",
+    "rowFilterParameters": {
+      "organizationField": "fromPartyId"
+    },
+    "rowFilter": {
+      "bool": {
+        "all": [
+          {
+            "field": {
+              "name": "statusId",
+              "op": "in",
+              "values": [
+                "InvoiceFinalized",
+                "InvoiceSent",
+                "InvoiceAcked"
+              ]
+            }
+          },
+          {
+            "field": {
+              "name": "invoiceTypeEnumId",
+              "op": "eq",
+              "value": "InvoiceCreditMemo",
+              "negate": true
+            }
+          },
+          {
+            "field": {
+              "name": "payrollOrigin",
+              "op": "eq",
+              "value": "Y",
+              "negate": true
+            }
+          }
+        ]
+      }
+    },
+    "fieldDefaults": {
+      "currencyUomId": {
+        "lookup": {
+          "entityName": "moqui.basic.Uom",
+          "keyField": "uomId",
+          "displayField": "description"
+        }
+      },
+      "fromPartyId": {
+        "lookup": {
+          "entityName": "mantle.party.Organization",
+          "keyField": "partyId",
+          "displayField": "organizationName"
+        }
+      },
+      "invoiceTotal": {
+        "unit": "USD",
+        "unitField": "currencyUomId",
+        "decimals": 2
+      },
+      "appliedPaymentsTotal": {
+        "unit": "USD",
+        "unitField": "currencyUomId",
+        "decimals": 2
+      },
+      "unpaidTotal": {
+        "unit": "USD",
+        "unitField": "currencyUomId",
+        "decimals": 2
+      },
+      "statusId": {
+        "statusTypeId": "Invoice"
+      },
+      "invoiceTypeEnumId": {
+        "enumTypeId": "InvoiceType"
+      },
+      "productStoreId": {
+        "lookup": {
+          "entityName": "mantle.product.store.ProductStore",
+          "keyField": "productStoreId",
+          "displayField": "storeName"
+        }
+      }
+    }
+  }
+}
