@@ -121,13 +121,14 @@ feature("tasks, an event, a project, a request and messages, some naming the fir
     },
 })
 
-// USS-T2 shows too: any party row counts until the search can compare partyThruDate (the TODO in search#Universal)
+// USS-T2 matches in the index (any party row counts there, as it cannot compare partyThruDate), and is left out by the
+// task's own rule, as the first employee's assignment ended yesterday
 feature("with the organization filter on, the first employee finds what names them and the organization's records", {
     when() { return searchAs("uss.avery") },
     then({ orgIds, found }) {
         orgIds.includes("ORG_ZIZI_RETAIL")
         found == ["MantleCommunicationEvent:USS-C1", "MantleEvent:USS-E1", "MantleProject:USSP1", "MantleRequest:USS-R1",
-            "MantleTask:USS-T1", "MantleTask:USS-T2", "MantleTask:USS-T3"]
+            "MantleTask:USS-T1", "MantleTask:USS-T3"]
     },
 })
 
@@ -283,5 +284,36 @@ feature("no page of a partly hidden match counts the hidden record", {
         totals.every((total) => total <= 2)
         relations.every((relation) => relation == "gte")
         facetCounts.every((count) => count <= 2)
+    },
+})
+
+// a task the user may not name (get#TaskAccess, as IronStone's Commons Search asks it for each hit) is no hit, and is counted
+// in neither the total nor the type facet, on any page: here a confidential task of the organization's project, which only
+// its own parties and the project's managers see (Big-Reviews1 small faults 2)
+feature("a task the user may not name is no hit and no count", {
+    when() {
+        call("mantle.work.ProjectServices.create#Project", { workEffortId: "USSP2", workEffortName: "Rtyuiop project", vendorPartyId: "ORG_ZIZI_RETAIL",
+                visibilityEnumId: "WevGeneral" })
+        call("mantle.work.TaskServices.create#Task", { workEffortId: "USS-T5", rootWorkEffortId: "USSP2", workEffortName: "Rtyuiop confidential task",
+                ownerPartyId: "ORG_ZIZI_RETAIL", visibilityEnumId: "WevConfidential" })
+        indexRecords("MantleTask", "workEffortId", ["USS-T5"])
+        login("uss.blake", "moqui1!!")
+        call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
+        ec.artifactExecution.enableAuthz()
+        try {
+            const out = call("mantle.search.UniversalSearchServices.search#Universal", { q: "rtyuiop", entityType: "MantleTask", limit: 20,
+                    highlight: false, facets: ["entityType"] })
+            return { ids: out.results.map((result) => result.id), total: num(out.total),
+                facet: (out.facetCounts.entityType || []).reduce((acc, facet) => acc + num(facet.count), 0) }
+        } finally {
+            ec.artifactExecution.disableAuthz()
+            for (const name of ["userOrgIds", "filterOrgIds", "activeOrgId"]) delete ec.user.context[name]
+            login("john.doe")
+        }
+    },
+    then({ ids, total, facet }) {
+        ids == []
+        total == 0
+        facet == 0
     },
 })

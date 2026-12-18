@@ -1425,7 +1425,9 @@ along with this software (see the LICENSE.md file). If not, see
             beside its organization's own; given empty it follows none, as before, and not given it keeps what is set. The
             calendar is calendarId, else partyId's schedule calendar, made on first use with no working hours (a party whose
             clock runs around the clock keeps it, less the holidays). Who may is as for its working hours (store#WorkingHours: an editor of the calendar, the party's manager,
-            or WORKING_HOURS_EDIT for a party of the user's organizations; PERMISSION_DENIED); refuses a holiday calendar that
+            or WORKING_HOURS_EDIT for a party of the user's organizations; PERMISSION_DENIED), and for a work center's production
+            calendar also a holder of METHOD_RESOURCES with a work center on it in a facility of their organizations that the
+            calendar's owner owns, never for a party's own working-hours calendar (its business clock); refuses a holiday calendar that
             is not shared or of the calendar's organization (CALENDAR_UNAVAILABLE) and a missing calendar
             (RECORD_UNAVAILABLE).</description>
         <in-parameters>

@@ -263,7 +263,10 @@ function workProjection(p) {
             start: startMs,
             end: dueMs != null && dueMs > startMs ? dueMs : startMs + hour,
             timeZone: ec.user.timeZone || null,
-            lastModified: null
+            lastModified: null,
+            // the work order, for an app's link to its page
+            recordEntityName: "mantle.work.effort.WorkEffort",
+            recordId: row.workEffortId
         })
     }
     return {admitted, eventList}

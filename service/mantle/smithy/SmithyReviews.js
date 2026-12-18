@@ -1058,7 +1058,7 @@ kit => {
     /* A comment Projects' Code writes on a merge request that has a conversation (mantle.work.GitServices
        create#ReviewComment): the same post, by the same rule, so both pages show one set of threads. Null for a merge
        request Smithy does not keep. With the form's operationKey a comment sent again is answered by the first post (the
-       forum's receipt), not posted twice. */
+       forum's receipt), not posted twice, and repeated says so, so the caller tells no one again. */
     function reviewCommentPost(c) {
         const mr = c.mergeRequestId ? one(GMR, {mergeRequestId: c.mergeRequestId}) : null
         const repo = mr ? one(M + "SmithyRepository", {repositoryId: mr.repositoryId}) : null
@@ -1113,7 +1113,12 @@ kit => {
             newLine: c.newLine ?? null,
             parentCommEventId: c.parentCommEventId || null
         }
-        return receipt(asked, "reviewCommentPost", () => work(operationId))
+        let posted = false
+        const answer = receipt(asked, "reviewCommentPost", () => {
+            posted = true
+            return work(operationId)
+        })
+        return {...answer, repeated: !posted}
     }
 
     // ===== merging =====

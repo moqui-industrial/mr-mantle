@@ -319,3 +319,73 @@ feature(
         }
     }
 )
+
+// a work center's production calendar takes its holiday calendar from Manufacturing's own resource right (METHOD_RESOURCES,
+// for a center of the user's organizations; the owner's call of Dec 17 on 3.8), not only from WORKING_HOURS_EDIT; a user with
+// neither right is refused (Big-Reviews1 small faults 10)
+feature(
+    "a resource administrator of the work center's organization names its calendar's holidays, never the organization's own working-hours calendar; a user with neither right is refused",
+    {
+        when() {
+            // the organization's working-hours calendar (its oldest resource calendar, scheduleCalendarId: its business clock),
+            // which a second line uses as store#WorkCenter allows, and the first line's own calendar
+            const calendar = (calendarName, createdDate) =>
+                call("create#mantle.work.calendar.Calendar", {
+                    calendarName,
+                    calendarKindEnumId: "CalkResource",
+                    ownerPartyId: org,
+                    timeZone: zone,
+                    createdDate
+                }).calendarId
+            const clockId = calendar("Spec organization working hours", since)
+            const calendarId = calendar("Spec line calendar", friday)
+            for (const [facilityId, centerCalendarId] of [
+                [prefix + "_LINE", calendarId],
+                [prefix + "_CLOCK_LINE", clockId]
+            ]) {
+                call("create#mantle.facility.Facility", {facilityId, facilityName: "Spec " + facilityId, ownerPartyId: org})
+                call("create#mantle.work.production.WorkCenter", {facilityId, calendarId: centerCalendarId})
+            }
+            const resources = person(prefix + "_RESOURCES", false)
+            call("create#mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: "PrtEmployee",
+                fromPartyId: resources,
+                fromRoleTypeId: "Employee",
+                toPartyId: org,
+                toRoleTypeId: "OrgInternal",
+                fromDate: since
+            })
+            call("create#moqui.security.UserGroup", {
+                userGroupId: prefix + "_RESOURCES",
+                description: "Spec resource administrators"
+            })
+            call("create#moqui.security.UserGroupPermission", {
+                userGroupId: prefix + "_RESOURCES",
+                userPermissionId: "METHOD_RESOURCES",
+                fromDate: since
+            })
+            call("create#moqui.security.UserGroupMember", {
+                userGroupId: prefix + "_RESOURCES",
+                userId: resources,
+                fromDate: since
+            })
+            const name = (username, id = calendarId) =>
+                run(username, C + "store#CalendarHolidays", {calendarId: id, holidayCategoryId: state.holidays})
+            return {
+                refused: name(state.outsider),
+                named: name(resources),
+                calendar: call(C + "get#WorkingHours", {calendarId}),
+                clock: name(resources, clockId),
+                clockHours: call(C + "get#WorkingHours", {calendarId: clockId})
+            }
+        },
+        then({refused, named, calendar, clock, clockHours}) {
+            code(refused) == "PERMISSION_DENIED"
+            named.error == ""
+            calendar.holidayCategoryId == state.holidays
+            // the organization's business clock stays WORKING_HOURS_EDIT's, though a work center uses it
+            code(clock) == "PERMISSION_DENIED"
+            clockHours.holidayCategoryId == null
+        }
+    }
+)

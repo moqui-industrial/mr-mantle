@@ -212,9 +212,23 @@ feature("a line comment is a post with its anchor, read beside the comments Proj
             newLine: 3,
             operationKey: "smq-projects-comment-1"
         }
+        // the merge request's "commented" notices, which its author gets
+        const commented = () =>
+            Array.from(
+                ec.entity
+                    .find("moqui.security.user.NotificationMessage")
+                    .condition("topic", "MergeRequestUpdate")
+                    .disableAuthz()
+                    .list()
+            ).filter(notice => {
+                const message = JSON.parse(notice.messageJson || "{}")
+                return message.mergeRequestId == mergeRequestId && message.change == "commented"
+            }).length
         const fromProjects = lib.service("SMQ_MAINT", "mantle.work.GitServices.create#ReviewComment", fromProjectsInput)
-        // the same form sent again is answered by the first post, not posted twice
+        const noticesOnce = commented()
+        // the same form sent again is answered by the first post, not posted twice, and tells no one again
         const fromProjectsAgain = lib.service("SMQ_MAINT", "mantle.work.GitServices.create#ReviewComment", fromProjectsInput)
+        const noticesAgain = commented()
         const threads = username => op(username, "getMergeRequestChanges", {mergeRequestNum: 1, withDiffs: true})
         const resolved = op("SMQ_DEV", "resolveReviewThread", {mergeRequestNum: 1, threadId: line.threadId, resolved: true})
         return {
@@ -224,6 +238,8 @@ feature("a line comment is a post with its anchor, read beside the comments Proj
             old,
             fromProjects,
             fromProjectsAgain,
+            noticesOnce,
+            noticesAgain,
             resolved,
             anchor: lib.row("mantle.party.communication.CommunicationEventGitAnchor", {communicationEventId: line.postId}),
             post: lib.row("mantle.forum.ForumPostState", {communicationEventId: line.postId}),
@@ -253,6 +269,8 @@ feature("a line comment is a post with its anchor, read beside the comments Proj
         old,
         fromProjects,
         fromProjectsAgain,
+        noticesOnce,
+        noticesAgain,
         resolved,
         anchor,
         post,
@@ -263,6 +281,8 @@ feature("a line comment is a post with its anchor, read beside the comments Proj
         rest
     }) {
         fromProjectsAgain.communicationEventId == fromProjects.communicationEventId
+        noticesOnce > 0
+        noticesAgain == noticesOnce
         // the REST names authors as Smithy's pages do: the profile's handle, never a party id (SEC-PFS-01)
         rest.length == 3
         rest.every(thread => thread.commentList.every(comment => !("fromPartyId" in comment)))
