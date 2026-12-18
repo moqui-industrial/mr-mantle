@@ -199,6 +199,85 @@ function placeOrder(p) {
     return outcomeOf(so.order.orderId)
 }
 
+// ===== check#SalesOrderAddress (Big-Reviews1 E:C1-9) =====
+// The order's carrier gateway, as Mantle's shipment lookup finds it for a part (ShipmentServices create#OrderPartShipment):
+// the store's binding of the part's carrier, else the seller's DefaultShipmentGatewayConfigId; never one the caller names, nor
+// the user's own preference (SEC-BAP-101). Null when there is none.
+function orderGateway(order, part) {
+    let gatewayId = null
+    if (order.productStoreId && part.carrierPartyId)
+        gatewayId = one("mantle.product.store.ProductStoreShippingGateway", {
+            productStoreId: order.productStoreId,
+            carrierPartyId: part.carrierPartyId
+        })?.shippingGatewayConfigId
+    if (!gatewayId && part.vendorPartyId)
+        gatewayId = call("mantle.party.PartyServices.get#PartySettingValue", {
+            partyId: part.vendorPartyId,
+            partySettingTypeId: "DefaultShipmentGatewayConfigId"
+        }).settingValue
+    return gatewayId ? one("mantle.shipment.carrier.ShippingGatewayConfig", {shippingGatewayConfigId: gatewayId}) : null
+}
+const geoName = geoId => (blank(geoId) ? null : one("moqui.basic.Geo", {geoId})?.geoName || geoId)
+// The part's ship-to as the order shows it: the address in words, and what the last check of it said (the gateway's message
+// is the gateway's own text, shown as text).
+function shipToOf(part) {
+    const contactMechId = part.postalContactMechId
+    if (!contactMechId) return null
+    const address = one("mantle.party.contact.PostalAddress", {contactMechId})
+    const mech = one("mantle.party.contact.ContactMech", {contactMechId})
+    return {
+        contactMechId,
+        text: address
+            ? [
+                  address.toName,
+                  address.address1,
+                  address.address2,
+                  address.city,
+                  geoName(address.stateProvinceGeoId),
+                  address.postalCode,
+                  geoName(address.countryGeoId)
+              ]
+                  .filter(value => !blank(value))
+                  .join(", ")
+            : contactMechId,
+        trustLevelEnumId: mech?.trustLevelEnumId || null,
+        trustText: mech?.trustLevelEnumId ? enumText(mech.trustLevelEnumId) : L("Not checked"),
+        validateMessage: mech?.validateMessage || ""
+    }
+}
+// Whether the order's ship-to may be checked now: one who may change it, the order a direct draft or open, with an address
+// and a gateway that checks addresses.
+function addressCheckable(so) {
+    return (
+        !!so.canEdit &&
+        (isDirectDraft(so) || openStatuses.includes(so.order.statusId)) &&
+        !!so.part.postalContactMechId &&
+        !blank(orderGateway(so.order, so.part)?.validateAddressServiceName)
+    )
+}
+function checkAddress(p) {
+    const userScope = salesAccess.scope()
+    const orderId = text(p.orderId)
+    const target = salesAccess.requireOrder(userScope, orderId, true)
+    if (!isDirectDraft(target) && !openStatuses.includes(target.order.statusId))
+        denied("ORDER_NOT_OPEN", "Order " + orderId + " is " + orderText(target.order.statusId))
+    const contactMechId = target.part.postalContactMechId
+    if (!contactMechId) denied("ADDRESS_REQUIRED", "Order " + orderId + " has no ship-to address to check")
+    const gateway = orderGateway(target.order, target.part)
+    if (blank(gateway?.validateAddressServiceName))
+        denied("GATEWAY_UNAVAILABLE", "No carrier gateway of order " + orderId + " checks addresses")
+    // the order named, so a corrected address goes to its open parts through set#OrderPartAddress and its checks
+    call("mantle.shipment.CarrierServices.validate#PostalAddress", {
+        contactMechId,
+        partyId: target.part.customerPartyId,
+        orderId,
+        shippingGatewayConfigId: gateway.shippingGatewayConfigId
+    })
+    const part = one(PART, {orderId, orderPartSeqId: target.part.orderPartSeqId})
+    const shipTo = shipToOf(part)
+    return Object.assign({orderId, corrected: part.postalContactMechId !== contactMechId}, shipTo)
+}
+
 // ===== update#SalesOrderFacility (follow-up 5) =====
 // The facility a Sales order part ships from, changed at the revision read by one who may change the order (a direct draft, or
 // placed, approved or held while nothing of it is reserved or shipped: a reservation is Warehouse's to move) or the quote (a
@@ -841,6 +920,8 @@ function getOrder(p) {
             // follow-up 5: the facility the part ships from
             facilityId: part.facilityId || null,
             facilityName: part.facilityId ? approvals().facilityName(part.facilityId) : "",
+            // Big-Reviews1 E:C1-9: the ship-to and its last check
+            shipTo: shipToOf(part),
             salesOpportunityId: opportunity ? link.salesOpportunityId : null,
             opportunityName: opportunity ? opportunity.opportunity.opportunityName : "",
             acceptedText: accepted
@@ -873,6 +954,8 @@ function getOrder(p) {
             holdTypes,
             cancelRemainder:
                 editable && openStatuses.includes(order.statusId) && lines.some(line => line.quantityText !== line.cancelledText),
+            // Big-Reviews1 E:C1-9: the ship-to checked by the order's carrier gateway (check#SalesOrderAddress)
+            checkAddress: addressCheckable(so),
             clone: editable,
             // follow-up 5: while nothing is reserved or shipped (update#SalesOrderFacility)
             changeFacility:
@@ -1032,6 +1115,7 @@ const operations = {
     deleteLine,
     placeOrder,
     updateFacility,
+    checkAddress,
     approveOrder,
     holdOrder,
     releaseHold,
