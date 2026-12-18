@@ -26,6 +26,8 @@ const since = "2000-01-01T00:00:00Z"
 // ---- X12 text as the partner sends it ----
 
 let interchangeSeq = 700
+// the shipment of the first feature's order, which the Un-deliver feature takes back
+const shipped = {}
 const pad = (value, width) => String(value).padEnd(width, " ")
 function isa(control, o = {}) {
     return [
@@ -394,6 +396,7 @@ feature(
             const sent855 = sendAll()
 
             const shipmentId = shipOrder(doc.orderId)
+            shipped.shipmentId = shipmentId
             const invoiceId = rows("mantle.order.OrderItemBilling", {orderId: doc.orderId})[0]?.invoiceId
             const sentOthers = sendAll()
             const docs = [
@@ -494,6 +497,25 @@ feature(
         }
     }
 )
+
+// Big-Reviews1 E:C1-6: the shipment delivered and then taken back to shipped (unship#Shipment's Un-deliver) records no
+// second 856, as its first was sent; the store's email is ShipmentUnship's
+feature("an un-delivered shipment records no second 856", {
+    when() {
+        const shipmentId = shipped.shipmentId
+        call("update#mantle.shipment.Shipment", {shipmentId, statusId: "ShipDelivered"})
+        const undelivered = call("mantle.shipment.WarehouseTaskServices.unship#Shipment", {
+            operationKey: "edi-undeliver",
+            shipmentId,
+            reason: "Not received"
+        })
+        return {undelivered, notices: outbound({shipmentId}).filter(row => row.transactionSetId === "856").length}
+    },
+    then({undelivered, notices}) {
+        undelivered.result.resultCode == "UNDELIVERED"
+        notices == 1
+    }
+})
 
 feature(
     "the same bytes again are one receipt; the same purchase order under new controls is a Duplicate and makes no second order",

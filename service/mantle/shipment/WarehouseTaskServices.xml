@@ -3531,13 +3531,15 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="unship" noun="Shipment" allow-remote="false">
         <description>Un-Ship (Marble ERP's ShipmentDetail): a shipment's status taken one step back by its status flow, Shipped
             to Packed (Un-ship) or Delivered to Shipped (Un-deliver), with the reason kept on the operation. It undoes
-            nothing else: what shipping or delivering did (the store's email, a finalized invoice, the carrier's label) stays,
-            and the shipment ships or is delivered again through the usual services. A retry with the same operation key
+            nothing else: what shipping or delivering did (the store's emails, the EDI ship notice, a finalized invoice, the
+            carrier's label, review requests) stays, and the shipment ships or is delivered again through the usual services.
+            Un-deliver sends no Shipped email and records no 856 (the rules skip a change from ShipDelivered), and the
+            delivery after it sends no Delivered email and queues no review request (ShipmentRecords.js wasUndelivered). A retry with the same operation key
             answers the first. Requires SHIPMENT_UNSHIP (PERMISSION_DENIED); refuses a shipment outside the user's
             facilities (its origin, else its destination: RECORD_UNAVAILABLE), one neither shipped nor delivered
             (NOT_SHIPPED), the delivery of an incoming shipment, a return either way or a shipment with a billed receipt,
-            whose stock or bill the delivery made (DELIVERY_FINAL), and no reason (REASON_REQUIRED). Shipping it again
-            sends the store's Shipped email and the EDI ship notice again.</description>
+            whose stock or bill the delivery made (DELIVERY_FINAL), and no reason (REASON_REQUIRED). After an Un-ship,
+            shipping it again sends the store's Shipped email (unless one was sent already) and the EDI ship notice again.</description>
         <in-parameters>
             <parameter name="operationKey" required="true"/>
             <parameter name="shipmentId" required="true"/>

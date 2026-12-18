@@ -297,8 +297,20 @@ function requirePersonCancel(shipmentId) {
     if (shipment.statusId === "ShipShipped") posting.requirePermission("SHIPMENT_UNSHIP")
     if (["ShipPacked", "ShipShipped"].includes(shipment.statusId)) posting.requirePermission(["SHIPMENT_PACK", "SHIPMENT_SHIP"])
 }
+// Whether the shipment was taken back from delivered (unship#Shipment's UNDELIVERED): a delivery after that is the same
+// delivery again, so the Delivered rules (the store's email, the review requests) do not run twice (Big-Reviews1 E:C1-6).
+function wasUndelivered(shipmentId) {
+    if (blank(shipmentId)) return false
+    return rows("mantle.ledger.transaction.PostingOperation", {resultRecordId: shipmentId, operationType: "ShipmentUnship"}).some(
+        row =>
+            row.resultRecordEntityName === "mantle.shipment.Shipment" &&
+            JSON.parse(row.resultJson || "{}").resultCode === "UNDELIVERED"
+    )
+}
+
 ;({
     schedule,
+    wasUndelivered,
     storeParty,
     setAddress,
     storeAddress,

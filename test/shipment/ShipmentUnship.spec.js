@@ -34,6 +34,75 @@ function invoke(service, parameters) {
     }
 }
 const unship = (username, parameters) => as(username, () => invoke(T + "unship#Shipment", parameters))
+const capture = ec.factory.getTool("MailCapture")
+const drain = () => assert(ec.factory.waitWorkerPoolEmpty(50), "Shipment email worker pool did not drain")
+// a store order's shipment to a customer with an email, whose store sends the Shipped and Delivered emails
+function emailedShipment(shipmentId, statusId) {
+    const orderId = shipmentId + "_SO"
+    call("create#mantle.order.OrderHeader", {
+        orderId,
+        statusId: "OrderApproved",
+        currencyUomId: "USD",
+        productStoreId: "WUS_STORE"
+    })
+    call("create#mantle.order.OrderPart", {
+        orderId,
+        orderPartSeqId: "01",
+        vendorPartyId: org,
+        customerPartyId: "WUS_CUST",
+        statusId: "OrderApproved"
+    })
+    shipment(shipmentId, statusId)
+    call("update#mantle.shipment.Shipment", {shipmentId, toPartyId: "WUS_CUST"})
+    call("create#mantle.shipment.ShipmentItem", {shipmentId, productId: "DEMO_1_1", quantity: 1})
+    call("create#mantle.shipment.ShipmentItemSource", {
+        shipmentItemSourceId: shipmentId + "_SIS",
+        shipmentId,
+        productId: "DEMO_1_1",
+        quantity: 1,
+        orderId
+    })
+}
+function storeEmails() {
+    call("create#mantle.party.Party", {partyId: "WUS_CUST", partyTypeEnumId: "PtyPerson"})
+    call("create#mantle.party.Person", {partyId: "WUS_CUST", firstName: "Unship", lastName: "Customer"})
+    const contactMechId = call("create#mantle.party.contact.ContactMech", {
+        contactMechTypeEnumId: "CmtEmailAddress",
+        infoString: "customer@unship.example"
+    }).contactMechId
+    call("create#mantle.party.contact.PartyContactMech", {
+        partyId: "WUS_CUST",
+        contactMechId,
+        contactMechPurposeId: "EmailPrimary",
+        fromDate: since
+    })
+    call("create#moqui.basic.email.EmailServer", {
+        emailServerId: "WUS_SMTP",
+        smtpHost: "127.0.0.1",
+        smtpPort: 9,
+        smtpStartTls: "N",
+        smtpSsl: "N"
+    })
+    call("create#moqui.basic.email.EmailTemplate", {
+        emailTemplateId: "WUS_SHIPMENT",
+        emailServerId: "WUS_SMTP",
+        fromAddress: "store@unship.example",
+        subject: "WUS shipment",
+        bodyScreenLocation: "component://framework/screen/ScreenRenderEmail.xml"
+    })
+    call("create#mantle.product.store.ProductStore", {
+        productStoreId: "WUS_STORE",
+        storeName: "Unship store",
+        organizationPartyId: org
+    })
+    for (const emailTypeEnumId of ["PsetShipmentShipped", "PsetShipmentDelivered"])
+        call("create#mantle.product.store.ProductStoreEmail", {
+            productStoreId: "WUS_STORE",
+            emailTypeEnumId,
+            fromDate: 0,
+            emailTemplateId: "WUS_SHIPMENT"
+        })
+}
 function organization(partyId) {
     call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
     call("create#mantle.party.Organization", {partyId, organizationName: partyId})
@@ -99,6 +168,11 @@ spec({
         shipment("WUS_IN_SHIPPED", "ShipShipped", org, "ShpTpPurchase")
         shipment("WUS_IN_DELIVERED", "ShipDelivered", org, "ShpTpPurchase")
         shipment("WUS_IN_OTHERS", "ShipShipped", other, "ShpTpPurchase")
+        // Big-Reviews1 E:C1-6: a delivered and a packed shipment of a store that sends the Shipped and Delivered emails
+        capture.enable()
+        storeEmails()
+        emailedShipment("WUS_MAIL_DELIVERED", "ShipDelivered")
+        emailedShipment("WUS_MAIL_PACKED", "ShipPacked")
         // the shipped sales shipment's invoice, which an un-ship leaves as it is
         call("create#mantle.account.invoice.Invoice", {
             invoiceId: "WUS_INV",
@@ -116,6 +190,9 @@ spec({
             quantity: 1,
             invoiceId: "WUS_INV"
         })
+    },
+    cleanupSpec() {
+        capture.reset()
     }
 })
 
@@ -195,5 +272,33 @@ feature("a shipper without SHIPMENT_UNSHIP is refused, and another organization'
         shipper.error.includes("PERMISSION_DENIED")
         others.error.includes("RECORD_UNAVAILABLE")
         status == "ShipShipped"
+    }
+})
+
+// Big-Reviews1 E:C1-6: Un-deliver takes the shipment back to shipped without the Shipped rules (the store's email, the EDI
+// 856: EdiX12), and its delivery after that without the Delivered ones (the email, the review requests); the same store's
+// first shipping of another shipment sends its email, so the setup does send
+feature("an un-delivered shipment sends no Shipped email, nor a Delivered one when it is delivered again", {
+    when() {
+        capture.clear()
+        const undelivered = unship("wus_supervisor", {
+            operationKey: "wus-10",
+            shipmentId: "WUS_MAIL_DELIVERED",
+            reason: "Not received"
+        })
+        drain()
+        const afterUndeliver = capture.count()
+        call("update#mantle.shipment.Shipment", {shipmentId: "WUS_MAIL_DELIVERED", statusId: "ShipDelivered"})
+        drain()
+        const afterRedeliver = capture.count()
+        call("update#mantle.shipment.Shipment", {shipmentId: "WUS_MAIL_PACKED", statusId: "ShipShipped"})
+        drain()
+        return {undelivered, afterUndeliver, afterRedeliver, firstShipped: capture.count()}
+    },
+    then(r) {
+        r.undelivered.result.resultCode == "UNDELIVERED"
+        r.afterUndeliver == 0
+        r.afterRedeliver == 0
+        r.firstShipped == 1
     }
 })
