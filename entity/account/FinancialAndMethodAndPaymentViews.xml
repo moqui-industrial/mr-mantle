@@ -31,6 +31,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="OORG" name="organizationName"/>
         <alias entity-alias="OPER" name="firstName"/>
         <alias entity-alias="OPER" name="lastName"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="OPTY" name="optyOwnerPartyId" field="ownerPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="FinancialAccountAndTrans" package="mantle.account.financial">

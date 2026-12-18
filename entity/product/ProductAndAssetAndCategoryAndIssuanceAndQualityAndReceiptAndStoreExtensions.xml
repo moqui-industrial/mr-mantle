@@ -214,6 +214,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PIC" name="statusId"/>
         <alias entity-alias="PIC" name="lastCountDate" field="countDate" function="max"/>
         <alias entity-alias="PIC" name="lastPostedDate" field="postedDate" function="max"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="PIC" name="picOrganizationPartyId" field="organizationPartyId" default-select="false"/>
     </view-entity>
 
     <extend-entity entity-name="PhysicalInventoryCount" package="mantle.product.asset">

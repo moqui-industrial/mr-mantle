@@ -30,6 +30,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="REQ"/>
         <alias entity-alias="FAC" name="facilityName"/>
         <alias entity-alias="STTS" name="statusDescription" field="description"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="FAC" name="facOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="FAC" name="facFacilityId" field="facilityId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="RequestItemAndProduct" package="mantle.request">
@@ -38,6 +41,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="productId"/></member-entity>
         <alias-all entity-alias="RQIT"/>
         <alias entity-alias="PROD" name="productName"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="PROD" name="prodOwnerPartyId" field="ownerPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="RequestAndParty" package="mantle.request">

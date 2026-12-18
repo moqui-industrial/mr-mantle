@@ -34,6 +34,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="itemAmount" entity-alias="BIT" field="amount"/>
         <alias name="itemProductId" entity-alias="BIT" field="productId"/>
         <alias name="itemQuantity" entity-alias="BIT" field="quantity"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="BIDET" name="bidetOrganizationPartyId" field="organizationPartyId" default-select="false"/>
     </view-entity>
 
     <!-- ========================================================= -->

@@ -7,6 +7,13 @@
 
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_Requirement" entityName="mantle.request.requirement.Requirement"
             filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+    <!-- A lot or container with no assets has a null joined key. An existing asset always needs its owner or its
+         facility in scope, including stock of a product shared between organizations. -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_AST" entityName="mantle.product.asset.Asset"
+            filterMap="({_join:'or', _list:[{ownerPartyId:filterOrgIds || []}, {facilityId:filterFacilityIds || []}, {assetId:null}]})"/>
+    <!-- An empty container still belongs to its facility. A mover with a destination may place a new one. -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_CNTR" entityName="mantle.product.asset.Container"
+            filterMap="(filterFacilityIds?.length &amp;&amp; ec.user.hasPermission('STOCK_MOVE') ? {_join:'or', _list:[{facilityId:filterFacilityIds}, {facilityId:null}]} : {facilityId:filterFacilityIds || []})"/>
     <!-- Optional joins may have no receipt or issuance. Only a null primary key means the member is absent. -->
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_AssetReceipt" entityName="mantle.product.receipt.AssetReceipt"
             filterMap="({_join:'or', _list:[{organizationPartyId:(filterOrgIds || [])}, {assetReceiptId:null}]})"/>
@@ -234,7 +241,18 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_C" entityName="mantle.product.feature.ProductFeature" filterMap="({ownerPartyId: ['_NA_'].concat(filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_FG" entityName="mantle.product.feature.ProductFeatureGroup" filterMap="({_join:'or',_list:[{ownerPartyId:null},{ownerPartyId:['_NA_'].concat(filterOrgIds || [])}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_D" entityName="mantle.product.store.ProductStore" filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_F" entityName="mantle.facility.Facility" filterMap="({ownerPartyId: (filterOrgIds || [])})"/>
+    <!-- Trading includes third-party facilities. Stock areas also carry the stricter set below. Both lists use
+        the nearest owning ancestor, including for a room or bin with no owner of its own. -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_F" entityName="mantle.facility.Facility"
+            filterMap="({_join:'or', _list:[{facilityId:filterFacilityIds || []}, {facilityId:thirdPartyFacilityIds || []}]})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_STOCK_FACILITY" entityFilterId="MANTLE_STOCK_FACILITY_F" entityName="mantle.facility.Facility"
+            filterMap="({facilityId:filterFacilityIds || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_STOCK_FACILITY" entityFilterId="MANTLE_STOCK_FACILITY_LOC" entityName="mantle.facility.FacilityLocation"
+            filterMap="({facilityId:filterFacilityIds || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_STOCK_FACILITY" entityFilterId="MANTLE_STOCK_FACILITY_BOX" entityName="mantle.facility.FacilityBoxType"
+            filterMap="({facilityId:filterFacilityIds || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_STOCK_FACILITY" entityFilterId="MANTLE_STOCK_FACILITY_CONTACT" entityName="mantle.facility.FacilityContactMech"
+            filterMap="({facilityId:filterFacilityIds || []})"/>
     <!-- Records of no organization of their own, through views joining them back to their internal organizations
         (PartyViewEntities; mr-boss impl-admin §4): a user account by the organizations its party works for, and the internal
         organizations themselves (Mantle's identity scope, mantle.party.IdentityServices) -->

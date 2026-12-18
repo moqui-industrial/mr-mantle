@@ -88,6 +88,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="AST"><exclude field="statusId"/><exclude field="comments"/></alias-all>
         <alias name="assetStatusId" entity-alias="AST" field="statusId"/>
         <relationship type="one-nofk" title="WorkEffortAssetAssign" related="moqui.basic.StatusItem"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortAssocAndTo" package="mantle.work.effort">
@@ -136,6 +138,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="FAC"/>
         <!-- statusId stays the facility's status; the booking's is bookingStatusId -->
         <alias name="bookingStatusId" entity-alias="WEF" field="statusId"/>
+        <alias entity-alias="FAC" name="facFacilityId" field="facilityId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortAndFacilityAndOwnerDetail" package="mantle.work.effort">
@@ -160,6 +163,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="ownerPersonPartyId" entity-alias="PER" field="partyId"/>
         <alias name="facilityDescription" field="description" entity-alias="FAC"/>
         <alias name="facilityStatusId" field="statusId" entity-alias="FAC"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="FAC" name="facOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="FAC" name="facFacilityId" field="facilityId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortFacilityAndOwnerDetail" package="mantle.work.effort">
@@ -180,6 +186,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="ORG" prefix="owner"/>
         <!-- the key of PER's encrypted mothersMaidenName, which an alias-all above takes the name of -->
         <alias name="ownerPersonPartyId" entity-alias="PER" field="partyId"/>
+        <alias entity-alias="FAC" name="facFacilityId" field="facilityId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortAndParty" package="mantle.work.effort">
@@ -218,6 +225,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="PER"/>
         <alias-all entity-alias="ORG"/>
         <alias name="partyStatusId" entity-alias="WEP" field="statusId"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="PTY" name="ptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortAndPartyDetail" package="mantle.work.effort">
@@ -413,6 +422,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="facilityName" entity-alias="FAC"/>
         <!-- included to for user org and active org filter on Facility owner where ShipmentLoad (picklist) takes place, make sure at least one field on FAC selected -->
         <alias name="facilityOwnerPartyId" entity-alias="FAC" field="ownerPartyId"/>
+        <alias entity-alias="FAC" name="facFacilityId" field="facilityId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortProductionRunFind" package="mantle.work.effort">
@@ -498,6 +508,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="otherFacilityOwnerOrganizationName" entity-alias="WEFAORG" field="organizationName"/>
         <alias name="otherFacilityOwnerFirstName" entity-alias="WEFAPER" field="firstName"/>
         <alias name="otherFacilityOwnerLastName" entity-alias="WEFAPER" field="lastName"/>
+        <alias entity-alias="WEFFFAC" name="wefffacFacilityId" field="facilityId" default-select="false"/>
+        <alias entity-alias="WEFAFAC" name="wefafacFacilityId" field="facilityId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortProductMeasurementAndType" package="mantle.work.effort">

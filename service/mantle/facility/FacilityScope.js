@@ -40,22 +40,60 @@ function owns(userScope, partyId) {
 }
 // a facility tree deeper than this is taken to be a cycle
 const facilityDepth = 12
+// Only an ownerless root is known to be unowned. Missing parents, cycles and overly deep paths cannot grant access.
+function nearestOwner(row, lookup) {
+    for (let depth = 0; row && depth < facilityDepth; depth++) {
+        if (row.ownerPartyId) return row.ownerPartyId
+        if (!row.parentFacilityId) return null
+        row = lookup(row.parentFacilityId)
+    }
+    return undefined
+}
+// Stock work uses only the user's organizations. Trading also needs suppliers' and unowned facilities. Compute both
+// lists from the same tree and keep the second list positive so an unset context grants no facilities.
+function setupFacilityFilters(filterOrgIds) {
+    const own = new Set(Array.from(filterOrgIds || []))
+    const internal = new Set(
+        Array.from(
+            ec.entity
+                .find("mantle.party.PartyRole")
+                .condition("roleTypeId", "OrgInternal")
+                .selectField("partyId")
+                .disableAuthz()
+                .list(),
+            row => row.partyId
+        )
+    )
+    const facilities = new Map(
+        Array.from(
+            ec.entity
+                .find("mantle.facility.Facility")
+                .selectField("facilityId,parentFacilityId,ownerPartyId")
+                .disableAuthz()
+                .list(),
+            row => [row.facilityId, row]
+        )
+    )
+    const filterFacilityIds = []
+    const thirdPartyFacilityIds = []
+    for (const [id, row] of facilities) {
+        const owner = nearestOwner(row, parent => facilities.get(parent))
+        if (own.has(owner)) filterFacilityIds.push(id)
+        else if (owner !== undefined && !internal.has(owner)) thirdPartyFacilityIds.push(id)
+    }
+    ec.user.context.thirdPartyFacilityIds = thirdPartyFacilityIds.sort()
+    ec.user.context.filterFacilityIds = filterFacilityIds.sort()
+    return filterFacilityIds
+}
 // A facility's organization (the facility row or its id): its owner, else its nearest owning ancestor's (a room loaded without
 // an owner of its own belongs to its building's organization, as Maintenance reads it; impl-maintenance P2, the user's call R8);
 // null for a missing facility or one no ancestor owns. An owned facility is its owner's, as before.
 function facilityOrganization(facility) {
-    const seen = new Set()
     // read with authorization off: a scope is computed for a caller already checked, and a service granted without inheritance
     // (the map adapters', mantle/other/MapPlaces.js) has no entity grant of its own
     const facilityRow = facilityId =>
         ec.entity.find("mantle.facility.Facility").condition("facilityId", facilityId).disableAuthz().one()
-    let row = typeof facility === "string" ? facilityRow(facility) : facility
-    for (let depth = 0; row && !seen.has(row.facilityId) && depth < facilityDepth; depth++) {
-        if (row.ownerPartyId) return row.ownerPartyId
-        seen.add(row.facilityId)
-        row = row.parentFacilityId ? facilityRow(row.parentFacilityId) : null
-    }
-    return null
+    return nearestOwner(typeof facility === "string" ? facilityRow(facility) : facility, facilityRow) ?? null
 }
 // Whether the scope covers a facility (the row or its id) by its organization (facilityOrganization).
 function ownsFacility(userScope, facility) {
@@ -89,4 +127,4 @@ function defaultOrganization(userScope) {
     )
     return own.length === 1 ? own[0] : null
 }
-;({scope, requestScope, owns, facilityOrganization, ownsFacility, defaultOrganization})
+;({scope, requestScope, owns, facilityOrganization, setupFacilityFilters, ownsFacility, defaultOrganization})

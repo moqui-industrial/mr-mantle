@@ -189,6 +189,10 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="INV"><exclude field="description"/></alias-all>
         <alias name="itemQuantity" entity-alias="IITM" field="quantity"/>
         <alias name="itemAssetId" entity-alias="IITM" field="assetId"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="IITM" name="iitmInvoiceFromPartyId" field="invoiceFromPartyId" default-select="false"/>
+        <alias entity-alias="IITM" name="iitmInvoiceToPartyId" field="invoiceToPartyId" default-select="false"/>
+        <alias entity-alias="IITM" name="iitmInvoiceOverrideOrgPartyId" field="invoiceOverrideOrgPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceItemAndType" package="mantle.account.invoice">
@@ -336,6 +340,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="IIS" name="avgAmount"/>
         <alias entity-alias="IIS" name="invoiceStatusId" field="statusId"/>
         <alias entity-alias="IIS" name="invoiceDate"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="PROD" name="prodOwnerPartyId" field="ownerPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceItemIssuanceSummary" package="mantle.account.invoice">
@@ -387,6 +393,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="minUnitAmount" entity-alias="IITM" field="amount" function="min"/>
         <alias name="maxUnitAmount" entity-alias="IITM" field="amount" function="max"/>
         <alias name="invoiceStatusId" entity-alias="INV" field="statusId"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceAgingSummary" package="mantle.account.invoice">
@@ -718,6 +726,10 @@ along with this software (see the LICENSE.md file). If not, see
                 </complex-alias>
             </complex-alias>
         </alias>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="IVC" name="ivcFromPartyId" field="fromPartyId" default-select="false"/>
+        <alias entity-alias="IVC" name="ivcToPartyId" field="toPartyId" default-select="false"/>
+        <alias entity-alias="IVC" name="ivcOverrideOrgPartyId" field="overrideOrgPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceGlImpactSummary" package="mantle.account.invoice">
@@ -892,6 +904,10 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="INV" name="unpaidTotal"/>
         <alias entity-alias="INV" name="dueDate"/>
         <alias entity-alias="DS" name="portionDueDate" field="dueDate"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="DS" name="dsInvoiceFromPartyId" field="invoiceFromPartyId" default-select="false"/>
+        <alias entity-alias="DS" name="dsInvoiceToPartyId" field="invoiceToPartyId" default-select="false"/>
+        <alias entity-alias="DS" name="dsInvoiceOverrideOrgPartyId" field="invoiceOverrideOrgPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="CollectionOverdueSummary" package="mantle.account.invoice">
