@@ -415,13 +415,24 @@ function storeWorkingHours(p) {
 // off), or none (given empty, ""); not given (null), it keeps what is set. The calendar's organization is its owner's owner (a team's),
 // else its owner; the holiday calendar is a shared one or that organization's (Schedules.js checkCalendar). Who may: as for
 // its working hours (requireHoursAccess).
+// Whether the user sets a work center's production calendar's holidays by Manufacturing's own resource right: METHOD_RESOURCES,
+// with a work center on the calendar in a facility of the user's organizations (Big-Reviews1 3.8, the owner's call of Dec 17);
+// WORKING_HOURS_EDIT stays the right for a support calendar.
+function workCenterCalendarWriter(calendarId) {
+    if (!calendarId || !lib.access.has("METHOD_RESOURCES")) return false
+    const userScope = facilityScope.scope()
+    return Array.from(find("mantle.work.production.WorkCenter", {calendarId}).list()).some(center =>
+        facilityScope.ownsFacility(userScope, one("mantle.facility.Facility", {facilityId: center.facilityId}))
+    )
+}
 function storeCalendarHolidays(p) {
     const partyId = p.calendarId ? null : p.partyId || null
     const calendarId = p.calendarId || (partyId ? scheduleCalendarId(partyId) : null)
     let calendar = calendarId ? one(CALENDAR, {calendarId}) : null
     if (!calendar && !(partyId && one("mantle.party.Party", {partyId})))
         denied("RECORD_UNAVAILABLE", "Calendar " + (p.calendarId || p.partyId || "") + " not found")
-    requireHoursAccess(calendar ? calendar.ownerPartyId : partyId, calendar?.calendarId)
+    if (!workCenterCalendarWriter(calendar?.calendarId))
+        requireHoursAccess(calendar ? calendar.ownerPartyId : partyId, calendar?.calendarId)
     // not given (null) keeps it; given empty ("", which a String parameter keeps) clears it
     if (p.holidayCategoryId == null)
         return {calendarId: calendar?.calendarId || null, holidayCategoryId: calendar?.holidayCategoryId || null}

@@ -319,3 +319,52 @@ feature(
         }
     }
 )
+
+// a work center's production calendar takes its holiday calendar from Manufacturing's own resource right (METHOD_RESOURCES,
+// for a center of the user's organizations; the owner's call of Dec 17 on 3.8), not only from WORKING_HOURS_EDIT; a user with
+// neither right is refused (Big-Reviews1 small faults 10)
+feature(
+    "a resource administrator of the work center's organization names its calendar's holidays; a user with neither right is refused",
+    {
+        when() {
+            const calendarId = call("create#mantle.work.calendar.Calendar", {
+                calendarName: "Spec line calendar",
+                calendarKindEnumId: "CalkResource",
+                ownerPartyId: org,
+                timeZone: zone
+            }).calendarId
+            call("create#mantle.facility.Facility", {facilityId: prefix + "_LINE", facilityName: "Spec line", ownerPartyId: org})
+            call("create#mantle.work.production.WorkCenter", {facilityId: prefix + "_LINE", calendarId})
+            const resources = person(prefix + "_RESOURCES", false)
+            call("create#mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: "PrtEmployee",
+                fromPartyId: resources,
+                fromRoleTypeId: "Employee",
+                toPartyId: org,
+                toRoleTypeId: "OrgInternal",
+                fromDate: since
+            })
+            call("create#moqui.security.UserGroup", {
+                userGroupId: prefix + "_RESOURCES",
+                description: "Spec resource administrators"
+            })
+            call("create#moqui.security.UserGroupPermission", {
+                userGroupId: prefix + "_RESOURCES",
+                userPermissionId: "METHOD_RESOURCES",
+                fromDate: since
+            })
+            call("create#moqui.security.UserGroupMember", {
+                userGroupId: prefix + "_RESOURCES",
+                userId: resources,
+                fromDate: since
+            })
+            const name = username => run(username, C + "store#CalendarHolidays", {calendarId, holidayCategoryId: state.holidays})
+            return {refused: name(state.outsider), named: name(resources), calendar: call(C + "get#WorkingHours", {calendarId})}
+        },
+        then({refused, named, calendar}) {
+            code(refused) == "PERMISSION_DENIED"
+            named.error == ""
+            calendar.holidayCategoryId == state.holidays
+        }
+    }
+)
