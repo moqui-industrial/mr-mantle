@@ -221,6 +221,63 @@ feature("native content permissions and ownership hold without application group
         forged.error.includes("authorized drive")
     }
 })
+// Big-Reviews1 (Easy-Wins A2-05): an editor makes a product image's medium and small sizes at the widths they pick, each a
+// row of its fixed type naming the image, in the product's folder; a reader with the same parameters, a width out of bounds
+// and another organization's product's image are refused
+feature("an editor makes sized copies of a product image; a reader, a bad width and another organization's image are refused", {
+    when() {
+        // the framework's icon, copied into the product's own folder as an upload would put it
+        const source = productId =>
+            as("john.doe", () => {
+                const location = "dbresource://mantle/content/product/" + productId + "/spec/pwa-icon-192.png"
+                const stream = ec.resource
+                    .getLocationReference("component://webroot/screen/webroot/images/pwa-icon-192.png")
+                    .openStream()
+                try {
+                    ec.resource.getLocationReference(location).putStream(stream)
+                } finally {
+                    stream.close()
+                }
+                return call(L + "create#ProductContent", {
+                    productId,
+                    productContentTypeEnumId: "PcntImageOriginal",
+                    contentLocation: location
+                }).productContentId
+            })
+        const own = source("CND_PROD"),
+            hidden = source("CND_HIDDEN")
+        const sizes = {productContentId: own, pixelWidthMedium: 128, pixelWidthSmall: 64}
+        const made = as("cnd_editor", () => invoke(S + "create#ProductImageSizes", sizes))
+        const rows = (made.productContentIds || []).map(productContentId =>
+            one("mantle.product.ProductContent", {productContentId})
+        )
+        return {
+            made,
+            types: rows.map(row => row.productContentTypeEnumId),
+            sources: rows.map(row => row.sourceProductContentId),
+            folders: rows.map(row =>
+                /\/product\/CND_PROD\/sized_[^/]+\/pwa-icon-192-(medium|small)\.png$/.test(row.contentLocation)
+            ),
+            sizes: rows.map(row => ec.resource.getLocationReference(row.contentLocation).getSize() > 0),
+            own,
+            reader: as("cnd_reader", () => invoke(S + "create#ProductImageSizes", sizes)),
+            wide: as("cnd_editor", () => invoke(S + "create#ProductImageSizes", {productContentId: own, pixelWidthLarge: 5000})),
+            hidden: as("cnd_editor", () =>
+                invoke(S + "create#ProductImageSizes", {productContentId: hidden, pixelWidthSmall: 64})
+            )
+        }
+    },
+    then(r) {
+        r.made.error == ""
+        r.types == ["PcntImageMedium", "PcntImageSmall"]
+        r.sources == [r.own, r.own]
+        r.folders == [true, true]
+        r.sizes == [true, true]
+        r.reader.error.includes("authority")
+        r.wide.error.includes("4,096")
+        r.hidden.error.includes("not available")
+    }
+})
 feature("recordKind decides a call's kind and refuses the other kind's id; without it, ids of both kinds are refused (G:B2-3)", {
     when() {
         const get = p => as("cnd_editor", () => invoke(S + "get#CatalogContent", p))

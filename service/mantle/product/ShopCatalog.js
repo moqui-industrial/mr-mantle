@@ -361,6 +361,22 @@ function imagesOf(shop, productIds) {
     return out
 }
 const imageView = (shop, row, name) => ({url: urls.image(shop, row.productContentId), alt: text(row.description) || name})
+// Big-Reviews1 (Easy-Wins A2-05): a product page shows each image once, in its largest fixed size: the sizes staff made of one
+// image (create#ProductImageSizes, sourceProductContentId) are one image, and a page never asks for a width of its own
+const pageImageTypes = ["PcntImageLarge", "PcntImageDetail", "PcntImageMedium", "PcntImageOriginal", "PcntImageSmall"]
+function pageImages(rows) {
+    const kept = new Map()
+    for (const row of rows) {
+        const key = row.sourceProductContentId || row.productContentId
+        const other = kept.get(key)
+        if (
+            !other ||
+            pageImageTypes.indexOf(row.productContentTypeEnumId) < pageImageTypes.indexOf(other.productContentTypeEnumId)
+        )
+            kept.set(key, row)
+    }
+    return Array.from(kept.values())
+}
 // Product cards of resolved public answers, in their order: id, name, url, sku, price (a virtual's lowest variant price as
 // "From"), availability band and purchasable.
 function cards(shop, answers) {
@@ -673,7 +689,9 @@ function getProduct(p) {
         availability: variant.availability
     }))
     const quote = quoteOf(shop, card, variants, p.variantId, p.quantity)
-    const productImages = (imagesOf(shop, [productId])[productId] || []).slice(0, 12).map(row => imageView(shop, row, card.name))
+    const productImages = pageImages(imagesOf(shop, [productId])[productId] || [])
+        .slice(0, 12)
+        .map(row => imageView(shop, row, card.name))
     return answer(shop, {
         product: Object.assign({}, card, {
             images: productImages,

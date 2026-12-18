@@ -650,11 +650,67 @@ function datasheet(p) {
             "</body></html>"
     }
 }
+// ===== Big-Reviews1 (Easy-Wins A2-05): sized product images =====
+// A product image's sized copies for where they show, each made by the framework's convert#Image (the image crate) from the
+// image's own file at the width the staff member picks (16 to 4,096 pixels, the aspect kept): one ProductContent row for
+// each of Large, Medium and Small asked for, in the product's content folder, with the image's store, feature, locale,
+// dates, sequence and description, and sourceProductContentId naming the image. Checked as every content write: a catalog
+// editor (PRODUCT_CATALOG_EDIT) of a product their organizations own (access). A category's content, a file that is not an
+// image a staff screen serves, and a width outside the bounds are refused. The public shop serves these rows by their type,
+// a fixed set of sizes, and never a width a request names.
+const sizeTypes = {Large: "PcntImageLarge", Medium: "PcntImageMedium", Small: "PcntImageSmall"}
+const imageFile = /\.(png|jpe?g|gif|webp)$/i
+function sizeImages(p) {
+    const {row, c, a} = get(p, true)
+    if (c.kind !== "product") throw new Error("Choose an image of a product")
+    if (!a.canEdit) throw new Error("Catalog content edit authority is required")
+    if (!served(row, c) || !imageFile.test(String(row.contentLocation || ""))) throw new Error("Choose an image of the product")
+    const asked = Object.keys(sizeTypes).filter(size => p["pixelWidth" + size] != null && p["pixelWidth" + size] !== "")
+    if (!asked.length) throw new Error("Choose at least one size")
+    for (const size of asked) {
+        const width = Number(p["pixelWidth" + size])
+        if (!Number.isInteger(width) || width < 16 || width > 4096) throw new Error("A width is from 16 to 4,096 pixels")
+    }
+    const format = imageFile.exec(row.contentLocation)[1].toLowerCase().replace("jpeg", "jpg")
+    const folder =
+        (ec.factory.getConfValue("mantle@content-root") || "dbresource://mantle/content") +
+        "/product/" +
+        row.productId +
+        "/sized_" +
+        ec.user.randomString(12) +
+        "/"
+    const base = safeName(String(row.contentLocation).split("/").at(-1)).replace(/\.[^.]*$/, "")
+    const productContentIds = []
+    for (const size of asked) {
+        const location = folder + base + "-" + size.toLowerCase() + "." + format
+        call("org.moqui.impl.ImageServices.convert#Image", {
+            inputLocation: row.contentLocation,
+            outputImageFormat: format,
+            ["outputResourceReference" + size]: location,
+            ["pixelWidth" + size]: Number(p["pixelWidth" + size])
+        })
+        const created = call("mantle.product.ProductServices.create#ProductContent", {
+            productId: row.productId,
+            contentLocation: location,
+            productContentTypeEnumId: sizeTypes[size],
+            description: row.description,
+            locale: row.locale,
+            productStoreId: row.productStoreId,
+            productFeatureId: row.productFeatureId,
+            fromDate: row.fromDate,
+            thruDate: row.thruDate,
+            sequenceNum: row.sequenceNum,
+            sourceProductContentId: row.productContentId
+        })
+        productContentIds.push(created.productContentId)
+    }
+    return {productContentIds}
+}
 function execute(op, p) {
     p = Object.assign({}, p)
     const c = config(p)
     if (!p[c.id] && p.contentId) p[c.id] = p.contentId
-    return {list, detail, store, upload, resource, restore, translations, translate, datasheet}[op](p)
+    return {list, detail, store, upload, resource, restore, translations, translate, datasheet, sizeImages}[op](p)
 }
 ;({
     execute,
