@@ -471,7 +471,7 @@ function recordFeedback(p) {
         wikiPageId: page.wikiPageId,
         versionName: text(p.versionName) || page.publishedVersionName || null,
         helpful: yn(p.helpful),
-        comment: text(plain(p.comment))?.substring(0, 4000) || null,
+        comments: text(plain(p.comment))?.substring(0, 4000) || null,
         requestId: theCase?.requestId || null,
         organizationPartyId: source.organizationPartyId,
         serviceKnowledgeSourceId: source.serviceKnowledgeSourceId,
@@ -594,8 +594,8 @@ function reviewFeedbackItem(p) {
             const source = page ? articleSource(page, [feedback.organizationPartyId]) : null
             const batch = listOf(p.articleFeedbackIds)
             const comments = rows(FEEDBACK, {wikiPageId: feedback.wikiPageId, statusId: "AfbSubmitted"})
-                .filter(row => batch.includes(row.articleFeedbackId) && row.comment)
-                .map(row => "- " + (row.helpful === "Y" ? "Helpful: " : "Not helpful: ") + row.comment)
+                .filter(row => batch.includes(row.articleFeedbackId) && row.comments)
+                .map(row => "- " + (row.helpful === "Y" ? "Helpful: " : "Not helpful: ") + row.comments)
             workEffortId = makeTask({
                 wikiPageId: feedback.wikiPageId,
                 workEffortName: "Improve article: " + pageTitle(page),

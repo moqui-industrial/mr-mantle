@@ -224,7 +224,7 @@ along with this software (see the LICENSE.md file). If not, see
             override a blocked day and why; or a change of them (leaveBlockedIntervalId) at their revision (expectedRevision), or with
             cancel their cancellation (kept). Approved leave is not cancelled: overlappingRequests lists the requests waiting or
             approved on the days (of the leave type and department, when named) for review: leaveRequestId, personName, fromDay,
-            thruDay, statusEnumId; no reason. Needs PEOPLE_HR_VIEW and PEOPLE_HR_EDIT of the employer
+            thruDay, statusId; no reason. Needs PEOPLE_HR_VIEW and PEOPLE_HR_EDIT of the employer
             (PERMISSION_DENIED; RECORD_UNAVAILABLE outside the scope). Refuses: DATE_REQUIRED, DATES_INVALID, KIND_INVALID,
             DEPARTMENT_INVALID, TYPE_INVALID, REVISION_CHANGED, BLOCK_CANCELLED.</description>
         <in-parameters>
@@ -565,7 +565,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="leaveRequestId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="statusText"/>
             <parameter name="chargedAmount" type="BigDecimal"/>
             <parameter name="repeated" type="Boolean"/>
@@ -573,7 +573,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Leave.js').execute('submitRequest', context)"/>
             <set field="leaveRequestId" from="out.leaveRequestId"/>
-            <set field="statusEnumId" from="out.statusEnumId"/>
+            <set field="statusId" from="out.statusId"/>
             <set field="statusText" from="out.statusText"/>
             <set field="chargedAmount" from="out.chargedAmount"/>
             <set field="repeated" from="out.repeated"/>
@@ -645,14 +645,14 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="leaveRequestId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="statusText"/>
             <parameter name="repeated" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Leave.js').execute('decideRequest', context)"/>
             <set field="leaveRequestId" from="out.leaveRequestId"/>
-            <set field="statusEnumId" from="out.statusEnumId"/>
+            <set field="statusId" from="out.statusId"/>
             <set field="statusText" from="out.statusText"/>
             <set field="repeated" from="out.repeated"/>
         </actions>
@@ -667,10 +667,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="message" type="Map"/>
             <parameter name="notificationMessageId"/>
         </in-parameters>
-        <out-parameters><parameter name="statusEnumId"/><parameter name="repeated" type="Boolean"/></out-parameters>
+        <out-parameters><parameter name="statusId"/><parameter name="repeated" type="Boolean"/></out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Leave.js').execute('approveNotice', context)"/>
-            <set field="statusEnumId" from="out.statusEnumId"/>
+            <set field="statusId" from="out.statusId"/>
             <set field="repeated" from="out.repeated"/>
         </actions>
     </service>
@@ -684,17 +684,17 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="notificationMessageId"/>
             <parameter name="reason"/>
         </in-parameters>
-        <out-parameters><parameter name="statusEnumId"/><parameter name="repeated" type="Boolean"/></out-parameters>
+        <out-parameters><parameter name="statusId"/><parameter name="repeated" type="Boolean"/></out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Leave.js').execute('refuseNotice', context)"/>
-            <set field="statusEnumId" from="out.statusEnumId"/>
+            <set field="statusId" from="out.statusId"/>
             <set field="repeated" from="out.repeated"/>
         </actions>
     </service>
     <service verb="find" noun="Requests" allow-remote="false">
         <description>The leave requests the caller reads: their own (PEOPLE_SELF_SERVICE; mine for those alone), their live
             reports' at the line's employers (PEOPLE_TEAM_VIEW), those whose step waiting they decide (PEOPLE_REQUEST_APPROVE) and an
-            HR reader's employers' (PEOPLE_HR_VIEW); narrowed to a person, an employer, states (statusEnumId, a comma list), a leave
+            HR reader's employers' (PEOPLE_HR_VIEW); narrowed to a person, an employer, states (statusId, a comma list), a leave
             type, days from fromDate through thruDate, and toDecide (those the caller decides now). Newest first, paged; each with
             the person, employer, leave type, days, part, what it charges, state, whether the caller decides it and whether it is
             their own; never the reason. Refuses a caller with none of the four permissions (PERMISSION_DENIED).</description>
@@ -703,7 +703,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="toDecide" type="Boolean"/>
             <parameter name="partyId"/>
             <parameter name="organizationPartyId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="leaveTypeEnumId"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="thruDate" type="Timestamp"/>
@@ -713,7 +713,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="requests" type="List"><description>leaveRequestId, partyId, personName, organizationPartyId,
                 organizationName, leaveTypeEnumId, leaveTypeText, fromDay, thruDay, datesText, partText, chargedAmount, chargedText,
-                statusEnumId, statusText, toDecide, own, requestedDateText</description></parameter>
+                statusId, statusText, toDecide, own, requestedDateText</description></parameter>
             <parameter name="requestsCount" type="Integer"/>
             <parameter name="requestsPageIndex" type="Integer"/>
             <parameter name="requestsPageSize" type="Integer"/>

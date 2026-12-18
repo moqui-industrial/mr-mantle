@@ -100,7 +100,7 @@ function postLanded(review, key) {
         call(
             BOOK + "post#LandedCost",
             Object.assign({}, review.p, {
-                inputFingerprint: review.preview.inputFingerprint,
+                inputHash: review.preview.inputHash,
                 operationKey: key,
                 changeReason: "Landed cost spec"
             })
@@ -199,7 +199,7 @@ feature("a freight line allocated by weight raises the on-hand cost and sends th
         const sources = asUser(f.users.gl, () => call(BOOK + "get#LandedCostSources", {invoiceId: f.billId}))
         preview = asUser(f.users.gl, () => call(BOOK + "preview#LandedCost", p))
         const post = Object.assign({}, p, {
-            inputFingerprint: preview.inputFingerprint,
+            inputHash: preview.inputHash,
             operationKey: "P13-LANDED-1",
             changeReason: "Freight in on the October receipts"
         })
@@ -269,7 +269,7 @@ feature("a revaluation is refused with the flag off; on, it sets the forward cos
             productStandardCostId: "P13_GADGET_STD",
             productId: "P13_GADGET",
             organizationPartyId: f.org,
-            state: "approved",
+            statusId: "PscApproved",
             fromDate: "2000-01-01T00:00:00Z",
             quantity: 1,
             quantityUomId: "OTH_ea",
@@ -287,7 +287,7 @@ feature("a revaluation is refused with the flag off; on, it sets the forward cos
             const p = call(BOOK + "preview#Revaluation", args)
             return rejected(BOOK + "post#Revaluation", {
                 previewId: p.previewId,
-                inputFingerprint: p.inputFingerprint,
+                inputHash: p.inputHash,
                 operationKey: "P13-REVAL-" + "K".repeat(40)
             })
         })
@@ -295,7 +295,7 @@ feature("a revaluation is refused with the flag off; on, it sets the forward cos
             const p = call(BOOK + "preview#Revaluation", args)
             return call(BOOK + "post#Revaluation", {
                 previewId: p.previewId,
-                inputFingerprint: p.inputFingerprint,
+                inputHash: p.inputHash,
                 operationKey: "P13-REVAL-1"
             })
         })
@@ -462,7 +462,7 @@ feature("a sale between the preview and the post makes the landed cost stale (F2
             rejected(
                 BOOK + "post#LandedCost",
                 Object.assign({}, review.p, {
-                    inputFingerprint: review.preview.inputFingerprint,
+                    inputHash: review.preview.inputHash,
                     operationKey: "P13-STALE",
                     changeReason: "Stale"
                 })
@@ -701,7 +701,7 @@ feature("a day before a revaluation is valued at that day's cost, today at the n
             productStandardCostId: "P13_PAST_STD",
             productId: "P13_PAST",
             organizationPartyId: f.org,
-            state: "approved",
+            statusId: "PscApproved",
             fromDate: "2000-01-01T00:00:00Z",
             quantity: 1,
             quantityUomId: "OTH_ea",
@@ -718,7 +718,7 @@ feature("a day before a revaluation is valued at that day's cost, today at the n
             })
             return call(BOOK + "post#Revaluation", {
                 previewId: p.previewId,
-                inputFingerprint: p.inputFingerprint,
+                inputHash: p.inputHash,
                 operationKey: "P13-REVAL-PAST"
             })
         })

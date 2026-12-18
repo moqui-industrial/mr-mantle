@@ -776,7 +776,7 @@ feature(
                         .name(R + "change#Interview")
                         .parameters({workEffortId, location: "Room 7"})
                         .call()
-                    inside = {error: ec.message.hasError() ? ec.message.getErrorsString() : "", digest: anaRow().invitationDigest}
+                    inside = {error: ec.message.hasError() ? ec.message.getErrorsString() : "", digest: anaRow().invitationHash}
                 } finally {
                     login("john.doe")
                     ec.artifactExecution.disableAuthz()
@@ -815,12 +815,12 @@ feature(
         },
         then(r) {
             r.scheduled.error == ""
-            r.invited.invitationSentDate != null && r.invited.invitationDigest.length > 0
+            r.invited.invitationSentDate != null && r.invited.invitationHash.length > 0
             r.failed.invitationSendStatus == "failed" && r.failed.invitationSendError.includes("Cara Candidate")
             r.failed.invitationSendError.includes("no email address of the organizer to send from")
-            r.inside.error == "" && r.inside.digest == r.invited.invitationDigest
+            r.inside.error == "" && r.inside.digest == r.invited.invitationHash
             r.changed.location == "Room 7"
-            r.told.invitationDigest != r.invited.invitationDigest
+            r.told.invitationHash != r.invited.invitationHash
             r.recruiterView.invitationsFailed == true && r.recruiterView.invitationProblemText.includes("Cara Candidate")
             r.panelView.invitationsFailed == false && r.panelView.invitationProblemText == ""
             r.other == "RECORD_UNAVAILABLE"

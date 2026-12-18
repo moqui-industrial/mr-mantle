@@ -205,7 +205,7 @@ spec({
                 appMountId: "shop",
                 appCode: "shop",
                 pathPrefix: "/shop",
-                enabled: "Y",
+                disabled: "N",
                 targetId: ids.store
             })
             const T = "mantle.account.PaymentTestServices."
@@ -229,7 +229,7 @@ spec({
                     organizationPartyId: ids.org,
                     paymentGatewayConfigId,
                     fromDate: 0,
-                    isEnabled: "Y"
+                    disabled: "N"
                 })
             make(S + "ProductStorePaymentGateway", {
                 productStoreId: ids.store,
@@ -248,8 +248,8 @@ spec({
             make("mantle.public.PublicSubscriptionBinding", {
                 subscriptionResourceId: ids.resource,
                 siteId: ids.site,
-                targetType: "site",
-                targetId: ids.site,
+                targetRecordEntityName: "mantle.public.PublicSite",
+                targetRecordId: ids.site,
                 createdDate: ec.user.nowTimestamp,
                 revision: 1
             })
@@ -474,7 +474,7 @@ feature(
                 base,
                 guards,
                 subs,
-                grants: list("mantle.public.PublicAccessGrant", {partyId: ids.buyer, sourceType: "subscription"}),
+                grants: list("mantle.public.PublicAccessGrant", {partyId: ids.buyer, sourceKindCode: "subscription"}),
                 basePayments: list("mantle.account.payment.Payment", {orderId: base?.orderId}),
                 baseReservations: list("mantle.product.issuance.AssetReservation", {orderId: base?.orderId}),
                 baseBillings: list("mantle.order.OrderItemBilling", {orderId: base?.orderId}),
@@ -492,14 +492,14 @@ feature(
             r.row.statusId == "ScoCompleted"
             r.row.recurringConsentDate != null
             // the contract: active, its consent for the card kept at the checkout, paid through the first term
-            r.contract?.stateEnumId == "ScsActive"
+            r.contract?.statusId == "ScsActive"
             r.contract.consentDate != null
             r.contract.paymentMethodId != null && r.contract.consentMethodId == r.contract.paymentMethodId
             r.contract.consentPaymentId == r.row.paymentId
             r.subs.length == 1
             r.subs[0].orderId == r.row.orderId
             Number(r.contract.paidThroughDate) == Number(r.subs[0].thruDate)
-            r.grants.length == 1 && r.grants[0].sourceId == r.subs[0].subscriptionId
+            r.grants.length == 1 && r.grants[0].subscriptionId == r.subs[0].subscriptionId
             // the base: the next period's template, approved, unpaid, never reserved, invoiced, emailed or counted
             r.base.orderPurposeEnumId == "OrpRecurringTemplate"
             r.base.statusId == "OrderApproved"
@@ -583,7 +583,7 @@ feature("two concurrent renewal jobs make one occurrence, one order and one char
     },
     then(r) {
         r.found.length == 1
-        r.found[0].stateEnumId == "SrsActivated"
+        r.found[0].statusId == "SrsActivated"
         r.renewalOrders.length == 1
         r.order.orderPurposeEnumId == null
         r.order.statusId == "OrderApproved" || r.order.statusId == "OrderCompleted"
@@ -596,7 +596,7 @@ feature("two concurrent renewal jobs make one occurrence, one order and one char
         r.subs.length == 2
         Number(r.subs[1].fromDate) == Number(r.subs[0].thruDate)
         Number(r.after.paidThroughDate) == Number(r.subs[1].thruDate)
-        r.after.stateEnumId == "ScsActive"
+        r.after.statusId == "ScsActive"
         r.notices.length == 1
     }
 })
@@ -616,7 +616,7 @@ feature("a declined renewal is retried after a day with one notice and no extens
         system(() => call(R + "dispatch#Renewal", {baseOrderId: contract.baseOrderId}))
         // the job again before the retry is due: nothing more is charged
         system(() => call(R + "run#Renewals", {}))
-        const declined = occurrences(contractId).find(row => row.stateEnumId !== "SrsActivated")
+        const declined = occurrences(contractId).find(row => row.statusId !== "SrsActivated")
         const paymentsAfterDecline = list("mantle.account.payment.Payment", {orderId: declined?.orderId})
         const retryNotices = list("mantle.party.MessageDelivery", {
             eventKey: "shopRenewal:retry:" + paymentsAfterDecline[0]?.paymentId
@@ -645,7 +645,7 @@ feature("a declined renewal is retried after a day with one notice and no extens
         }
     },
     then(r) {
-        r.declined.stateEnumId == "SrsRetry"
+        r.declined.statusId == "SrsRetry"
         r.declined.attemptCount == 1
         // the first retry one day after the failure
         Math.round((Number(r.declined.nextRetryDate) - Number(r.declined.firstFailureDate)) / 3600000) == 24
@@ -653,10 +653,10 @@ feature("a declined renewal is retried after a day with one notice and no extens
         r.paymentsAfterDecline[0].statusId == "PmntDeclined" || r.paymentsAfterDecline[0].statusId == "PmntCancelled"
         r.retryNotices.length == 1
         // no extension on a failed payment
-        r.pastDue.stateEnumId == "ScsPastDue"
+        r.pastDue.statusId == "ScsPastDue"
         Number(r.pastDue.paidThroughDate) == Number(r.contract.paidThroughDate)
         // no consent, no charge
-        r.waiting.stateEnumId == "SrsActionRequired"
+        r.waiting.statusId == "SrsActionRequired"
         r.waiting.failureCode == "CONSENT_REQUIRED"
         r.paymentsAfterWait.length == 1
         r.actionNotices.length == 1
@@ -670,11 +670,11 @@ feature("cancelling keeps the paid term and stops renewals; a renewal in flight 
         // a renewal payment in flight refuses the cancellation
         const waitingRow = one(SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: state.waitingId})
         system(() =>
-            call("update#" + SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: state.waitingId, stateEnumId: "SrsCharging"})
+            call("update#" + SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: state.waitingId, statusId: "SrsCharging"})
         )
         const inFlight = op(ids.buyer, R + "cancel#Subscription", {contractId, expectedRevision: contract.revision})
         system(() =>
-            call("update#" + SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: state.waitingId, stateEnumId: waitingRow.stateEnumId})
+            call("update#" + SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: state.waitingId, statusId: waitingRow.statusId})
         )
         const stale = op(ids.buyer, R + "cancel#Subscription", {contractId, expectedRevision: "0"})
         const subsBefore = list(SUB + "Subscription", {resourceInstanceId: contractId})
@@ -703,9 +703,9 @@ feature("cancelling keeps the paid term and stops renewals; a renewal in flight 
         code(r.stale) == "STALE_REVISION"
         r.cancelled.result?.subscription?.billingState == "ScsCancelled"
         r.cancelled.result.subscription.hasAccess == true
-        r.after.stateEnumId == "ScsCancelled"
+        r.after.statusId == "ScsCancelled"
         Number(r.after.cancelAtDate) == Number(r.contract.paidThroughDate)
-        r.waiting.stateEnumId == "SrsCancelled"
+        r.waiting.statusId == "SrsCancelled"
         r.base.recurCronExpression == null
         // the paid terms stay as they were, and nothing renews
         r.subsAfter.length == r.subsBefore.length
@@ -719,17 +719,16 @@ feature("cancelling keeps the paid term and stops renewals; a renewal in flight 
 feature("a refund revokes only the term it paid for; a manual grant and the other term stay", {
     when() {
         const contractId = state.contractId
-        const renewal = occurrences(contractId).find(row => row.stateEnumId === "SrsActivated")
+        const renewal = occurrences(contractId).find(row => row.statusId === "SrsActivated")
         const line = list("mantle.order.OrderItem", {orderId: renewal.orderId}).find(item => item.productId === ids.product)
         system(() =>
             make("mantle.public.PublicAccessGrant", {
                 publicAccessGrantId: prefix + "_MANUAL",
                 partyId: ids.buyer,
                 siteId: ids.site,
-                targetType: "site",
-                targetId: ids.site,
-                sourceType: "manual",
-                sourceId: prefix + "_STAFF",
+                targetRecordEntityName: "mantle.public.PublicSite",
+                targetRecordId: ids.site,
+                sourceKindCode: "manual",
                 fromDate: ec.user.nowTimestamp,
                 createdDate: ec.user.nowTimestamp,
                 revision: 1
@@ -759,8 +758,8 @@ feature("a refund revokes only the term it paid for; a manual grant and the othe
         r.subs[1].subscriptionId == r.renewal.subscriptionId
         r.subs[1].accessRevokedDate != null
         r.subs[0].accessRevokedDate == null
-        r.grants.find(grant => grant.sourceId == r.subs[1].subscriptionId).revokedDate != null
-        r.grants.find(grant => grant.sourceId == r.subs[0].subscriptionId).revokedDate == null
+        r.grants.find(grant => grant.subscriptionId == r.subs[1].subscriptionId).revokedDate != null
+        r.grants.find(grant => grant.subscriptionId == r.subs[0].subscriptionId).revokedDate == null
         r.grants.find(grant => grant.publicAccessGrantId == prefix + "_MANUAL").revokedDate == null
         Number(r.contract.paidThroughDate) == Number(r.subs[0].thruDate)
     }
@@ -816,7 +815,7 @@ feature("another recurring order keeps today's behaviour; a merge carries a cont
                 customerPartyId: ids.guest,
                 productId: ids.product,
                 autoRenew: "Y",
-                stateEnumId: "ScsActive",
+                statusId: "ScsActive",
                 consentDate: ec.user.nowTimestamp,
                 consentMethodId: prefix + "_CARD",
                 paymentMethodId: prefix + "_CARD",
@@ -913,15 +912,15 @@ feature("review: retries run out, then a changed card's consent charges the rene
         }
     },
     then(r) {
-        r.exhausted.stateEnumId == "SrsFailed"
+        r.exhausted.statusId == "SrsFailed"
         r.listed.subscription.actionNeeded == true
         r.paymentsExhausted.length == 2
         code(r.stale) == "STALE_REVISION"
         r.changed.error == null
         r.resumed.error == null
         r.after.consentDate != null && r.after.consentMethodId == r.contract.paymentMethodId
-        r.after.stateEnumId == "ScsActive"
-        r.occurrence.stateEnumId == "SrsActivated"
+        r.after.statusId == "ScsActive"
+        r.occurrence.statusId == "SrsActivated"
         r.payments.length == 3
         r.payments.filter(payment => ["PmntAuthorized", "PmntDelivered"].includes(payment.statusId)).length == 1
         r.subs.length == 2
@@ -1007,7 +1006,7 @@ feature("SEC-PSS-86: a customer has a renewal charged again a bounded number of 
         r.changed.error == null
         r.changed.result.notice.reasonCode == "RENEWAL_LATER"
         r.afterChange == r.afterSecond
-        r.waiting.stateEnumId == "SrsRetry"
+        r.waiting.statusId == "SrsRetry"
         Number(r.waiting.nextRetryDate) > Date.now() + 23 * 3600000
         r.afterJob == r.afterChange + 1
     }
@@ -1017,7 +1016,7 @@ feature(
     "P12: the hourly job starts a due renewal, one occurrence with the nightly hand-off (F113); staff retry it once per operation, refused while a payment is unresolved",
     {
         when() {
-            state.second = list(SUB + "StoreRecurringContract", {customerPartyId: ids.buyer, stateEnumId: "ScsActive"}).find(
+            state.second = list(SUB + "StoreRecurringContract", {customerPartyId: ids.buyer, statusId: "ScsActive"}).find(
                 row => !!row.baseOrderId
             )?.storeRecurringContractId
             const contract = second()
@@ -1046,7 +1045,7 @@ feature(
             const declinedPayments = list("mantle.account.payment.Payment", {orderId: failing.orderId}).length
             // a payment in flight: the retry is refused, nothing is charged again
             system(() =>
-                call("update#" + SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: failing.storeRenewalOccurrenceId, stateEnumId: "SrsCharging"})
+                call("update#" + SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: failing.storeRenewalOccurrenceId, statusId: "SrsCharging"})
             )
             const unresolved = asStaff(staffIds.operator, R + "retry#Renewal", {
                 contractId: state.second,
@@ -1055,7 +1054,7 @@ feature(
             system(() =>
                 call("update#" + SUB + "StoreRenewalOccurrence", {
                     storeRenewalOccurrenceId: failing.storeRenewalOccurrenceId,
-                    stateEnumId: failing.stateEnumId
+                    statusId: failing.statusId
                 })
             )
             const reader = asStaff(staffIds.reader, R + "retry#Renewal", {contractId: state.second, operationKey: prefix + "-R1"})
@@ -1100,7 +1099,7 @@ feature(
             r.claimed != null && r.claimed.storeRenewalOccurrenceId == r.failing.storeRenewalOccurrenceId
             r.claimedCount == r.occurrencesBefore + 1
             r.declinedPayments == 1
-            r.failing.stateEnumId == "SrsRetry"
+            r.failing.statusId == "SrsRetry"
             code(r.unresolved) == "PAYMENT_UNRESOLVED"
             code(r.reader) == "PERMISSION_DENIED"
             r.detail.subscription.canRetry == true
@@ -1108,7 +1107,7 @@ feature(
             r.retried.error == null && r.retried.occurrenceId == r.failing.storeRenewalOccurrenceId
             r.again.alreadyApplied == true && r.again.occurrenceId == r.failing.storeRenewalOccurrenceId
             code(r.nothing) == "NOTHING_TO_RETRY"
-            r.occurrence.stateEnumId == "SrsActivated"
+            r.occurrence.statusId == "SrsActivated"
             // the declined attempt and one approved charge, nothing more
             r.payments.length == 2
             r.payments.filter(payment => ["PmntAuthorized", "PmntDelivered"].includes(payment.statusId)).length == 1
@@ -1120,7 +1119,7 @@ feature("P12 (F112): refunding an automatic contract's latest term ends its rene
     when() {
         const before = second()
         const latest = occurrences(state.second)
-            .filter(row => row.stateEnumId === "SrsActivated")
+            .filter(row => row.statusId === "SrsActivated")
             .sort((a, b) => Number(b.periodStartDate) - Number(a.periodStartDate))[0]
         const line = list("mantle.order.OrderItem", {orderId: latest.orderId}).find(item => item.productId === ids.product)
         system(() =>
@@ -1153,7 +1152,7 @@ feature("P12 (F112): refunding an automatic contract's latest term ends its rene
     },
     then(r) {
         Number(r.after.paidThroughDate) == Number(r.latest.periodStartDate)
-        r.after.stateEnumId == "ScsCancelled"
+        r.after.statusId == "ScsCancelled"
         r.after.nextRenewalDate == null
         Number(r.after.cancelAtDate) == Number(r.after.paidThroughDate)
         r.base.recurCronExpression == null
@@ -1202,7 +1201,7 @@ feature(
                     priceAmount: "12.00",
                     currencyUomId: "USD",
                     autoRenew: "Y",
-                    stateEnumId: "ScsActive",
+                    statusId: "ScsActive",
                     baseOrderId: prefix + "_DBASE",
                     paymentMethodId: prefix + "_CARD2",
                     consentDate: ec.user.nowTimestamp,
@@ -1286,7 +1285,7 @@ feature(
             code(r.reader) == "PERMISSION_DENIED"
             r.cancelled.subscription.billingState == "ScsCancelled"
             r.cancelled.subscription.hasAccess == true
-            r.after.stateEnumId == "ScsCancelled" && r.after.cancelReason == "Asked by phone"
+            r.after.statusId == "ScsCancelled" && r.after.cancelReason == "Asked by phone"
             Number(r.after.cancelAtDate) == Number(r.paidThrough)
             r.base.recurCronExpression == null
             Number(r.sub.thruDate) == Number(r.paidThrough) && r.sub.accessRevokedDate == null
@@ -1414,7 +1413,7 @@ feature("P12 review: refunding a past-due contract's only term ends its renewal;
                 priceAmount: "12.00",
                 currencyUomId: "USD",
                 autoRenew: "Y",
-                stateEnumId: "ScsPastDue",
+                statusId: "ScsPastDue",
                 baseOrderId: prefix + "_PBASE",
                 paidThroughDate: ended,
                 nextRenewalDate: ended,
@@ -1436,7 +1435,7 @@ feature("P12 review: refunding a past-due contract's only term ends its renewal;
                 storeRenewalOccurrenceId: prefix + "_POCC",
                 storeRecurringContractId: contractId,
                 periodStartDate: ended,
-                stateEnumId: "SrsRetry",
+                statusId: "SrsRetry",
                 attemptCount: 1,
                 nextRetryDate: new Date(Number(ec.user.nowTimestamp) + 86400000),
                 createdDate: ec.user.nowTimestamp
@@ -1466,8 +1465,8 @@ feature("P12 review: refunding a past-due contract's only term ends its renewal;
     },
     then(r) {
         r.sub.accessRevokedDate != null
-        r.contract.stateEnumId == "ScsCancelled" && r.contract.nextRenewalDate == null
-        r.occurrences.length == 1 && r.occurrences[0].stateEnumId == "SrsCancelled"
+        r.contract.statusId == "ScsCancelled" && r.contract.nextRenewalDate == null
+        r.occurrences.length == 1 && r.occurrences[0].statusId == "SrsCancelled"
     }
 })
 
@@ -1543,7 +1542,7 @@ feature("Shop P9 (F126): the fulfillment job finds a renewal order whose approva
                 storeRenewalOccurrenceId: prefix + "_BOCC",
                 storeRecurringContractId: prefix + "_PASTDUE",
                 periodStartDate: new Date(Number(ec.user.nowTimestamp) + 100 * 86400000),
-                stateEnumId: "SrsCharging",
+                statusId: "SrsCharging",
                 orderId,
                 paymentId: prefix + "_BPAY",
                 attemptCount: 1,
@@ -1566,7 +1565,7 @@ feature("Shop P9 (F126): the fulfillment job finds a renewal order whose approva
         r.job.orders >= 1
         r.after.length == 1
         r.after[0].productStoreId == ids.store && r.after[0].recipientPartyId == ids.buyer
-        r.after[0].stepEnumId == "SifHeld" && r.after[0].failureCode == "CAPTURE_DECLINED"
+        r.after[0].statusId == "SifHeld" && r.after[0].failureCode == "CAPTURE_DECLINED"
     }
 })
 
@@ -1585,7 +1584,7 @@ feature("P15 (F148): an in-flight renewal does not hold a newly due contract out
                     storeRecurringContractId: prefix + "_DUE_" + suffix,
                     productStoreId: ids.store,
                     autoRenew: "Y",
-                    stateEnumId: "ScsActive",
+                    statusId: "ScsActive",
                     baseOrderId: prefix + "_DUE_BASE",
                     paidThroughDate: new Date(dueMs),
                     nextRenewalDate: new Date(dueMs)
@@ -1597,7 +1596,7 @@ feature("P15 (F148): an in-flight renewal does not hold a newly due contract out
             call("create#" + SUB + "StoreRenewalOccurrence", {
                 storeRecurringContractId: prefix + "_DUE_FLIGHT",
                 periodStartDate: new Date(at),
-                stateEnumId: "SrsCharging",
+                statusId: "SrsCharging",
                 attemptCount: 1,
                 createdDate: ec.user.nowTimestamp
             })

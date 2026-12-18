@@ -7,7 +7,9 @@
 // new copies only. Each service checks METHOD_VIEW or METHOD_EDIT and the organization through MethodPolicy.js.
 const policy = () => ec.resource.script("component://mr-mantle/service/mantle/product/MethodPolicy.js")
 const routings = () => ec.resource.script("component://mr-mantle/service/mantle/work/Routings.js")
+const methods = () => ec.resource.script("component://mr-mantle/service/mantle/work/WorkMethods.js")
 const W = "mantle.work.effort.WorkEffort",
+    TEMPLATE = "mantle.work.method.WorkEffortAndMethod",
     CONTENT = "mantle.work.effort.WorkEffortContent",
     INSTRUCTION = "WectInstruction"
 const one = (n, p) => policy().one(n, p),
@@ -38,10 +40,10 @@ const timeFields = ["estimatedSetupTime", "estimatedWorkTime", "methodMachineSet
 
 // A template of the user's method organizations, with the scope the need asks for.
 function template(id, need = "read") {
-    const row = id ? one(W, {workEffortId: id}) : null
+    const row = methods().one(id)
     if (!row || row.purposeEnumId !== "WepRoutingTask" || row.parentWorkEffortId)
         throw new Error("Operation template is not available")
-    return {template: map(row), scope: policy().scope({organizationPartyId: row.organizationPartyId}, need)}
+    return {template: row, scope: policy().scope({organizationPartyId: row.organizationPartyId}, need)}
 }
 function instructions(id) {
     return rows(CONTENT, {workEffortId: id, contentTypeEnumId: INSTRUCTION})
@@ -54,7 +56,7 @@ function instructionAt(id, date) {
 }
 function revision(row) {
     return policy().fingerprint({
-        template: pick(row, ["workEffortId", ...templateFields, "lastUpdatedStamp"]),
+        template: pick(row, ["workEffortId", ...templateFields, "lastUpdatedStamp", "methodStamp"]),
         instructions: instructions(row.workEffortId).map(r => [r.workEffortContentId, r.fromDate, r.thruDate])
     })
 }
@@ -69,7 +71,7 @@ function instructionRow(row) {
               "workEffortContentId",
               "description",
               "contentLocation",
-              "contentChecksum",
+              "contentHash",
               "fromDate",
               "thruDate",
               "userId"
@@ -105,7 +107,7 @@ function findTemplates(p) {
     const factory = ec.entity.conditionFactory
     // a find runs once: one for the count and one for the page
     const templates = () => {
-        let query = find(W, {organizationPartyId: scope.organizationPartyId, purposeEnumId: "WepRoutingTask"}).condition(
+        let query = find(TEMPLATE, {organizationPartyId: scope.organizationPartyId, purposeEnumId: "WepRoutingTask"}).condition(
             "parentWorkEffortId",
             "is-null",
             null
@@ -114,8 +116,8 @@ function findTemplates(p) {
             query = query.condition(
                 factory.makeCondition(
                     [
-                        factory.makeCondition("methodArchived", "is-null", null),
-                        factory.makeCondition("methodArchived", "equals", "N")
+                        factory.makeCondition("archived", "is-null", null),
+                        factory.makeCondition("archived", "equals", "N")
                     ],
                     "or"
                 )
@@ -135,18 +137,27 @@ function findTemplates(p) {
     const count = templates().count()
     const pageSize = Math.max(1, Math.min(200, Number(p.pageSize || 50))),
         pageIndex = Math.max(0, Number(p.pageIndex || 0))
-    const found = Array.from(
+    const pageIds = Array.from(
         templates()
+            .selectField("workEffortId,workEffortName")
             .orderBy("workEffortName")
             .orderBy("workEffortId")
             .offset(pageIndex * pageSize)
             .limit(pageSize)
             .list()
+    ).map(row => row.workEffortId)
+    const byId = new Map(
+        pageIds.length
+            ? methods()
+                  .read(find(W).condition("workEffortId", "in", pageIds).list())
+                  .map(row => [row.workEffortId, row])
+            : []
     )
+    const found = pageIds.map(id => byId.get(id)).filter(Boolean)
     const templateRows = []
     for (const row of found)
         try {
-            templateRows.push(templateRow(map(row), scope, date))
+            templateRows.push(templateRow(row, scope, date))
         } catch (error) {
             ec.logger.error("Operation template " + row.workEffortId + " omitted: " + error)
         }
@@ -178,7 +189,7 @@ function storeTemplate(p) {
     const scope = old?.scope || policy().scope(p, "edit"),
         why = policy().reason(p)
     if (old) {
-        old.template = map(find(W, {workEffortId: old.template.workEffortId}).forUpdate(true).one())
+        old.template = methods().withMethod(find(W, {workEffortId: old.template.workEffortId}).forUpdate(true).one())
         if (p.expectedRevision && revision(old.template) !== p.expectedRevision)
             throw new Error("Operation template changed; reload and review")
     }
@@ -197,9 +208,9 @@ function storeTemplate(p) {
     )
     if (data.methodArchived === true) data.methodArchived = "Y"
     validateTemplate(data, scope)
-    policy().audit([...templateFields, "methodChangeReason"], why)
-    const out = call(
-        (old ? "update#" : "create#") + W,
+    policy().audit(templateFields, why)
+    const id = methods().store(
+        !old,
         Object.assign({}, data, {
             workEffortId: old?.template.workEffortId,
             workEffortTypeEnumId: "WetTask",
@@ -207,9 +218,9 @@ function storeTemplate(p) {
             ownerPartyId: scope.organizationPartyId,
             isTemplate: "Y",
             methodChangeReason: why
-        })
+        }),
+        why
     )
-    const id = old?.template.workEffortId || out.workEffortId
     // the names have no audit log of their own (WorkEffort's legacy policy): the method writes them, as Routings.js does
     policy().recordAudit(W, {workEffortId: id}, names, old?.template || {}, map(one(W, {workEffortId: id})), why)
     return findTemplates({workEffortId: id})
@@ -258,7 +269,7 @@ function storeInstruction(p) {
         workEffortId: g.template.workEffortId,
         contentTypeEnumId: INSTRUCTION,
         contentLocation: location,
-        contentChecksum: checksum,
+        contentHash: checksum,
         description: String(p.description || name).slice(0, 4000),
         fromDate: iso(date),
         contentDate: now,
@@ -270,14 +281,14 @@ function storeInstruction(p) {
 // The operations to copy: templates (not archived) or operations of another routing, all of the target's organization.
 function sources(ids, scope, targetId) {
     return ids.map(id => {
-        const row = one(W, {workEffortId: id})
+        const row = methods().one(id)
         if (!row || row.purposeEnumId !== "WepRoutingTask" || row.organizationPartyId !== scope.organizationPartyId)
             throw new Error("Operation " + id + " is not available")
         if (!row.parentWorkEffortId && row.methodArchived === "Y")
             throw new Error("Operation template " + id + " is archived and blocks new use")
         if (row.parentWorkEffortId === targetId) throw new Error("Operation " + id + " is already in this routing")
         if (row.methodRemoved === "Y") throw new Error("Operation " + id + " is removed")
-        return map(row)
+        return row
     })
 }
 // copy#RoutingOperations: draft copies, in order after the routing's operations, of templates or another routing's
@@ -297,10 +308,14 @@ function copyOperations(p) {
         .ops(targetId)
         .filter(row => row.methodRemoved !== "Y")
     const replace = p.replaceExisting === true || p.replaceExisting === "Y"
-    policy().audit([...routings().opFields, ...qualityFields, "methodSourceWorkEffortId", "methodChangeReason"], why)
+    policy().audit(routings().opFields, why)
     if (replace)
         for (const row of existing)
-            call("update#" + W, {workEffortId: row.workEffortId, methodRemoved: "Y", methodDraft: "Y", methodChangeReason: why})
+            methods().store(
+                false,
+                {workEffortId: row.workEffortId, methodRemoved: "Y", methodDraft: "Y", methodChangeReason: why},
+                why
+            )
     let sequence = replace ? 0 : Math.max(0, ...existing.map(row => Number(row.sequenceNum || 0)))
     const copied = new Map()
     for (const source of found) {
@@ -318,7 +333,7 @@ function copyOperations(p) {
             methodChangeReason: why
         })
         if (!data.methodQuantityUomId) delete data.methodQuantityUomId
-        const workEffortId = call("create#" + W, data).workEffortId
+        const workEffortId = methods().store(true, data, why)
         copied.set(source.workEffortId, workEffortId)
         policy().recordAudit(W, {workEffortId}, names, {}, map(one(W, {workEffortId})), why)
         for (const [entity, keyField, fields] of [
@@ -327,25 +342,29 @@ function copyOperations(p) {
         ])
             for (const row of rows(entity, {workEffortId: source.workEffortId})) {
                 const key = {workEffortId, [keyField]: row[keyField]}
-                policy().audit([...fields, "methodChangeReason"], why)
+                policy().audit(fields, why)
                 call("create#" + entity, Object.assign({}, key, pick(map(row), fields)))
                 policy().recordAudit(entity, key, fields, {}, map(one(entity, key)), why)
             }
     }
     // predecessors within the copied set follow the copies; others are left out
     for (const source of found) {
-        const predecessors = String(source.methodPredecessorIds || "")
-            .split(",")
+        const predecessors = methods()
+            .idsOf(source.methodPredecessorIds)
             .filter(id => copied.has(id))
             .map(id => copied.get(id))
         if (predecessors.length)
-            call("update#" + W, {
-                workEffortId: copied.get(source.workEffortId),
-                methodPredecessorIds: predecessors.sort().join(","),
-                methodChangeReason: why
-            })
+            methods().store(
+                false,
+                {
+                    workEffortId: copied.get(source.workEffortId),
+                    methodPredecessorIds: predecessors.join(","),
+                    methodChangeReason: why
+                },
+                why
+            )
     }
-    call("update#" + W, {workEffortId: targetId, methodDraft: "Y", methodChangeReason: why})
+    methods().store(false, {workEffortId: targetId, methodDraft: "Y", methodChangeReason: why}, why)
     // the copier wrote the routing's draft: they do not release it (WakRoutingRelease)
     ec.resource.script("component://mr-mantle/service/mantle/work/WorkApprovals.js").contribute(W, targetId)
     return Object.assign(routings().execute("detail", {workEffortId: targetId}), {
@@ -362,14 +381,14 @@ function guardInstruction(p) {
     if (p.eecaOperation === "delete") throw new Error("A published instruction cannot be removed; publish the next one")
     if (p.eecaOperation === "create") {
         if (
-            !candidate.contentChecksum ||
+            !candidate.contentHash ||
             !String(candidate.contentLocation || "").startsWith("dbresource://mantle/content/workEffort/") ||
             !candidate.fromDate
         )
             throw new Error("An instruction is published with store#OperationInstruction")
         return {}
     }
-    for (const field of ["workEffortId", "contentTypeEnumId", "contentLocation", "contentChecksum", "fromDate"]) {
+    for (const field of ["workEffortId", "contentTypeEnumId", "contentLocation", "contentHash", "fromDate"]) {
         const before = original?.[field],
             after = candidate[field]
         if (field === "fromDate" ? ms(before) !== ms(after) : String(before ?? "") !== String(after ?? ""))

@@ -140,7 +140,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="audienceImportId" type="id" is-pk="true"/>
         <field name="contactListId" type="id"/>
         <field name="organizationPartyId" type="id"><description>The list's organization when it was staged</description></field>
-        <field name="importKey" type="text-medium"><description>A digest of the user, the list and the file's hash</description></field>
+        <field name="importKey" type="text-medium"><description>A digest of the user, the list and the file's hash. Not
+            unique: the same file may be staged again</description></field>
         <field name="fileName" type="text-medium"/>
         <field name="fileLocation" type="text-medium"><description>The staged file; emptied when it is purged</description></field>
         <field name="fileHash" type="text-medium"><description>The sha256 of the staged file's text</description></field>
@@ -236,13 +237,13 @@ along with this software (see the LICENSE.md file). If not, see
         message only and its digest here; any of a request's links confirms it until the request expires. -->
     <entity entity-name="SubscriptionRequestToken" package="mantle.marketing.contact" cache="never">
         <field name="subscriptionRequestTokenId" type="id" is-pk="true"/>
-        <field name="tokenDigest" type="text-medium"/>
+        <field name="tokenHash" type="text-medium"/>
         <field name="requestGroupId" type="id"/>
         <field name="createdDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>
         <relationship type="one" title="RequestGroup" related="mantle.marketing.contact.SubscriptionRequest">
             <key-map field-name="requestGroupId" related="subscriptionRequestId"/></relationship>
-        <index name="SUBSCR_TOKEN_DIGEST" unique="true"><index-field name="tokenDigest"/></index>
+        <index name="SUBSCR_TOKEN_DIGEST" unique="true"><index-field name="tokenHash"/></index>
         <index name="SUBSCR_TOKEN_GROUP"><index-field name="requestGroupId"/></index>
     </entity>
 

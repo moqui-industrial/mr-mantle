@@ -523,7 +523,8 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="WarehousePolicy" package="mantle.facility" cache="never">
-        <description>Dated Warehouse policy by organization and optional facility/product scope. _NA_ is the all-scope key.
+        <description>Dated Warehouse policy by organization and optional facility and product scope: an empty one is for every
+            facility or product.
             The policy families (policyType): tracking (organization, facility and product scope), operation (receipt and
             delivery steps, default locations, tolerances, the backorder choice, blind counts and auto-print; organization
             and facility scope) and reservation (the facility reservation default where a store leaves it unset). A dated change
@@ -531,8 +532,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="warehousePolicyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.facility.WarehousePolicy')"/>
         <field name="organizationPartyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="policyType" type="text-short" not-null="true" create-only="true" audit-identity="true" default="'tracking'"/>
-        <field name="facilityId" type="id" not-null="true" create-only="true" audit-identity="true" default="'_NA_'"/>
-        <field name="productId" type="id" not-null="true" create-only="true" audit-identity="true" default="'_NA_'"/>
+        <field name="facilityId" type="id" create-only="true" audit-identity="true"/>
+        <field name="productId" type="id" create-only="true" audit-identity="true"/>
         <field name="fromDate" type="date-time" not-null="true" audit-identity="true" default="ec.user.nowTimestamp" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="lotRequired" type="text-indicator" enable-audit-log="true"/>
@@ -570,8 +571,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/></relationship>
-        <relationship type="one-nofk" related="mantle.facility.Facility"/>
-        <relationship type="one-nofk" related="mantle.product.Product"/>
+        <relationship type="one" related="mantle.facility.Facility"/>
+        <relationship type="one" related="mantle.product.Product"/>
         <relationship type="one" title="WarehouseBackorder" related="moqui.basic.Enumeration" short-alias="backorderEnum">
             <key-map field-name="backorderEnumId"/></relationship>
         <relationship type="one" title="AssetReservationOrder" related="moqui.basic.Enumeration"

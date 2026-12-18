@@ -48,7 +48,7 @@ spec({
                 })
             make("mantle.marketing.contact.SubscriptionRequestToken", {
                 subscriptionRequestTokenId: prefix + "_TOK1",
-                tokenDigest: prefix + "digest1",
+                tokenHash: prefix + "digest1",
                 requestGroupId: prefix + "_SR_P1",
                 createdDate: ago(12)
             })

@@ -220,7 +220,7 @@ spec({
         call("create#mantle.facility.WarehousePolicy", {
             organizationPartyId: org,
             policyType: "tracking",
-            facilityId: "_NA_",
+            facilityId: null,
             productId: "WPD_FIN",
             fromDate: since,
             serialRequired: "Y",
@@ -230,7 +230,7 @@ spec({
             organizationPartyId: org,
             policyType: "operation",
             facilityId: facility,
-            productId: "_NA_",
+            productId: null,
             fromDate: since,
             receiptSteps: 1,
             quarantineLocationSeqId: "QUAR1"
@@ -240,7 +240,7 @@ spec({
             productStandardCostId: "WPD_STD",
             productId: "WPD_FIN",
             organizationPartyId: org,
-            state: "approved",
+            statusId: "PscApproved",
             fromDate: since,
             quantity: 1,
             quantityUomId: "OTH_ea",
@@ -339,7 +339,7 @@ feature("a run is created from the released BOM with its own lines; no PatMfgBom
         issuer.error.includes("PERMISSION_DENIED")
         outsider.error.includes("RECORD_UNAVAILABLE")
         noMethod.error.includes("METHOD_REQUIRED")
-        const effort = one("mantle.work.effort.WorkEffort", {workEffortId: created.workEffortId})
+        const effort = one("mantle.work.production.WorkEffortAndProduction", {workEffortId: created.workEffortId})
         effort.purposeEnumId == "WepProductionRun"
         effort.statusId == "WeInPlanning"
         effort.ownerPartyId == org
@@ -403,7 +403,7 @@ feature("release freezes the lines on their operations with the standard; a late
             workEffortId: state.run2,
             reexplode: true
         })
-        const draftState = one("mantle.work.effort.WorkEffort", {workEffortId: state.run2}).statusId
+        const draftState = one("mantle.work.production.WorkEffortAndProduction", {workEffortId: state.run2}).statusId
         const staleRevision = run("wpd_planner", P + "release#ProductionOrder", {
             operationKey: key(),
             workEffortId: state.run2,
@@ -422,13 +422,13 @@ feature("release freezes the lines on their operations with the standard; a late
         released.result.productStandardCostId == "WPD_STD"
         released.result.operationWorkEffortIds.length == 3
         again.error.includes("RUN_NOT_DRAFT")
-        const effort = one("mantle.work.effort.WorkEffort", {workEffortId: state.run1})
+        const effort = one("mantle.work.production.WorkEffortAndProduction", {workEffortId: state.run1})
         effort.statusId == "WeApproved"
         effort.productStandardCostId == "WPD_STD"
         !!effort.productionReleaseDate
         n(effort.productionRevision) == 2
         // the operation children: the phantom's first, each with its routing operation, owner and work center
-        const ops = rows("mantle.work.effort.WorkEffort", {parentWorkEffortId: state.run1})
+        const ops = rows("mantle.work.production.WorkEffortAndProduction", {parentWorkEffortId: state.run1})
         ops.length == 3
         ops.every(op => op.ownerPartyId === org && op.workCenterFacilityId === facility)
         const opOf = routingOp => ops.find(op => op.routingOperationWorkEffortId === routingOp)
@@ -449,7 +449,7 @@ feature("release freezes the lines on their operations with the standard; a late
         reviewed.error == ""
         reviewed.result.resultCode == "RELEASED"
         n(lineOf(state.run2, "WPD_RM_A").stockQuantity) == 3
-        n(one("mantle.work.effort.WorkEffort", {workEffortId: state.run2}).productionRevision) == 3
+        n(one("mantle.work.production.WorkEffortAndProduction", {workEffortId: state.run2}).productionRevision) == 3
         // no unrelease transition is seeded until Manufacturing's guard (P16 review B4)
         !one("moqui.basic.StatusFlowTransition", {statusFlowId: "Default", statusId: "WeApproved", toStatusId: "WeInPlanning"})
     }
@@ -750,12 +750,12 @@ feature("subcontract output is received from the vendor facility: components iss
         costEvents.filter(row => row.costEventTypeEnumId === "PcetOutputReceipt").length == output.assetReceiptIds.length
         costEvents
             .filter(row => row.costComponentEnumId !== "PrcOutside")
-            .every(row => row.acctgTransId != null && row.ledgerStatusEnumId === "PclPosted")
+            .every(row => row.acctgTransId != null && row.ledgerStatusId === "PclPosted")
         // and the service's accrual once, at the order line's price, awaiting the cost close (impl-manufacturing P14)
         const accruals = costEvents.filter(row => row.costEventTypeEnumId === "PcetOutsideAccrual")
         accruals.length == 1
         n(accruals[0].amount) == 12
-        accruals[0].ledgerStatusEnumId == "PclAwaitingClose"
+        accruals[0].ledgerStatusId == "PclAwaitingClose"
         retry.result.alreadyApplied == true
         more.error.includes("OVER_RECEIPT")
         extra.error.includes("QUANTITY_EXCEEDS_ORDERED")

@@ -112,8 +112,8 @@ function returned(reference, key) {
     return checkout("get#CheckoutPaymentResult", {reference, key})
 }
 const checkoutRow = token => {
-    const digest = ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js").tokenDigest(token)
-    const access = one("mantle.order.StoreCartAccess", {capabilityDigest: digest})
+    const digest = ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js").tokenHash(token)
+    const access = one("mantle.order.StoreCartAccess", {capabilityHash: digest})
     return access ? list("mantle.order.StoreCheckout", {storeCartAccessId: access.storeCartAccessId})[0] : null
 }
 
@@ -197,7 +197,7 @@ spec({
                 appMountId: "shop",
                 appCode: "shop",
                 pathPrefix: "/shop",
-                enabled: "Y",
+                disabled: "N",
                 targetId: ids.store
             })
             // the hosted test gateway (its page returns the payer; its lookup approves), and one whose answer is lost
@@ -231,7 +231,7 @@ spec({
                     organizationPartyId: ids.org,
                     paymentGatewayConfigId,
                     fromDate: 0,
-                    isEnabled: "Y"
+                    disabled: "N"
                 })
             make(S + "ProductStorePaymentGateway", {
                 productStoreId: ids.store,
@@ -740,7 +740,7 @@ feature("the store's opt-ins are offered unchecked; a guest's choice waits until
                 appMountId: "account",
                 appCode: "account",
                 pathPrefix: "/account",
-                enabled: "Y"
+                disabled: "N"
             })
         )
         const placeFree = (email, optIns) => {

@@ -450,7 +450,8 @@ along with this software (see the LICENSE.md file). If not, see
               from rangeStart to rangeEnd, the rule's COUNT and UNTIL applied, the EXDATEs left out and the RDATEs added.
               Without the tool only the series' first instance is returned (logged once).
             - An instance changed on its own is a WorkEffort linked from the series by WorkEffortRecurrenceInstance
-              whose recurrenceDate is the start of the instance it replaces: the generated instance gives
+              whose recurrenceDate is the start of the instance it replaces (for an all-day series its day, the same for
+              every viewer: RecurrenceKeys.js; its recurrenceStart is that day's midnight in the user's zone): the generated instance gives
               way to it, and it is returned with its own dates (a cancelled one, WeCancelled, removes the instance).
             - The older recurStartCron: the cron's fire times after the start's day, at most recurLimit of them and none
               after recurEndDate, each as long as the first instance.
@@ -541,9 +542,17 @@ along with this software (see the LICENSE.md file). If not, see
             const links = Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance')
                     .condition(cf.makeCondition(seriesIds.length ? [cf.makeCondition('seriesWorkEffortId', 'in', seriesIds),
                         cf.makeCondition('workEffortId', 'in', ids)] : [cf.makeCondition('workEffortId', 'in', ids)], 'or')).list())
+            // an instance's key is its series' (RecurrenceKeys.js): the series' days for an all-day series, given here as the
+            // user's midnights as the rule's instances are
+            const keys = ec.resource.script('component://mr-mantle/service/mantle/work/RecurrenceKeys.js')
+            const otherSeriesIds = Array.from(new Set(links.map((link) => link.seriesWorkEffortId).filter((id) => !inputById.has(id))))
+            const seriesAllDay = new Map(list.map((row) => [row.workEffortId, keys.isAllDay(row)]))
+            if (otherSeriesIds.length) for (const row of Array.from(ec.entity.find('mantle.work.effort.WorkEffort')
+                    .condition(cf.makeCondition('workEffortId', 'in', otherSeriesIds)).selectField('workEffortId,actualStartDate,estimatedStartDate,allDayStart')
+                    .disableAuthz().list())) seriesAllDay.set(row.workEffortId, keys.isAllDay(row))
             const overrides = new Map()
             for (const link of links) if (!overrides.has(link.workEffortId)) overrides.set(link.workEffortId,
-                    {seriesId: link.seriesWorkEffortId, recurrenceStart: toMillis(link.recurrenceDate)})
+                    {seriesId: link.seriesWorkEffortId, recurrenceStart: keys.startOf(link.recurrenceDate, !!seriesAllDay.get(link.seriesWorkEffortId))})
             const replacedBySeries = new Map()
             for (const [, override] of overrides) {
                 if (!replacedBySeries.has(override.seriesId)) replacedBySeries.set(override.seriesId, new Set())
@@ -871,10 +880,19 @@ along with this software (see the LICENSE.md file). If not, see
             const splitValues = (text) => text ? String(text).split(/[,\s]+/).filter((part) => part) : []
             const links = Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance')
                     .condition(cf.makeCondition([cf.makeCondition('seriesWorkEffortId', 'in', ids), cf.makeCondition('workEffortId', 'in', ids)], 'or')).list())
-            const recurrenceIdOf = new Map(links.map((link) => [link.workEffortId, {seriesId: link.seriesWorkEffortId, at: toMillis(link.recurrenceDate)}]))
             const allIds = Array.from(new Set(ids.concat(links.map((link) => link.workEffortId))))
             const rows = Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition(cf.makeCondition('workEffortId', 'in', allIds)).list())
             const byId = new Map(rows.map((row) => [row.workEffortId, row]))
+            // the RECURRENCE-ID: the instance's start, for an all-day series the midnight of its day in the user's zone, which the
+            // ICalendar tool writes as that day (the event's zone is the user's)
+            const keys = ec.resource.script('component://mr-mantle/service/mantle/work/RecurrenceKeys.js')
+            const otherSeriesIds = Array.from(new Set(links.map((link) => link.seriesWorkEffortId).filter((id) => !byId.has(id))))
+            const seriesAllDay = new Map(rows.map((row) => [row.workEffortId, keys.isAllDay(row)]))
+            if (otherSeriesIds.length) for (const row of Array.from(ec.entity.find('mantle.work.effort.WorkEffort')
+                    .condition(cf.makeCondition('workEffortId', 'in', otherSeriesIds)).selectField('workEffortId,actualStartDate,estimatedStartDate,allDayStart')
+                    .disableAuthz().list())) seriesAllDay.set(row.workEffortId, keys.isAllDay(row))
+            const recurrenceIdOf = new Map(links.map((link) => [link.workEffortId, {seriesId: link.seriesWorkEffortId,
+                at: keys.startOf(link.recurrenceDate, !!seriesAllDay.get(link.seriesWorkEffortId))}]))
             const recurrences = new Map(Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrence')
                     .condition(cf.makeCondition('workEffortId', 'in', allIds)).list()).map((row) => [row.workEffortId, row]))
             const people = new Map()
@@ -993,13 +1011,16 @@ along with this software (see the LICENSE.md file). If not, see
             instance that starts at instanceStart (its start as the rule gives it, yyyy-MM-dd HH:mm or a day; the series'
             first without it):
             - this: that instance alone, as an instance WorkEffort linked from the series (WorkEffortRecurrenceInstance
-              with recurrenceDate set to the rule's start) with the series' people, calendars, rooms and equipment; an
+              with recurrenceDate set to the rule's start, a day for an all-day series: RecurrenceKeys.js) with the series' people, calendars, rooms and equipment; an
               instance already changed (its own workEffortId, or the series' with its instanceStart) is changed;
             - following: the series ends before the instance (UNTIL, its COUNT counted down into the new series) and a new
               series with the same rule, people, calendars, rooms, equipment and reminders starts at the new time, taking
               the instances changed after it (the first instance's following is all);
             - all (the default): the series moves by the instance's change (BYDAY and BYMONTHDAY follow a change of day, by the
-              clock of the series' zone, or the user's days for an all-day one; UNTIL, the EXDATEs and the RDATEs move along), its
+              clock of the series' zone, or the user's days for an all-day one; a monthly rule by a day of the month or a weekday
+              of the month, and a yearly one's BYMONTH, take the day the instance lands on, counted from the month's end past the
+              28th or in the last week of a rule that counted so; UNTIL, the EXDATEs and the RDATEs move along by their place in
+              the series), its
               changed instances keyed again; with no new time the series' own fields change.
             A change of time checks the bookings of the event it lands on (check#ResourceBookings): a clash with another
             booking refuses the change unless allowConflicts (for a managed resource, only with its policy's override, the
@@ -1074,6 +1095,8 @@ along with this software (see the LICENSE.md file). If not, see
             const dayNumber = (text) => { const [y, m, d] = text.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000 }
             const addDays = (text, days) => { const [y, m, d] = text.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + days)).toISOString().substring(0, 10) }
             const userDay = (millis) => ec.l10n.format(String(millis), 'yyyy-MM-dd')
+            // the keys of the instances changed on their own: here the starts the rule gives them, stored by the series' kind
+            const keys = ec.resource.script('component://mr-mantle/service/mantle/work/RecurrenceKeys.js')
 
             const row = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
             const link = ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('workEffortId', workEffortId).one()
@@ -1119,7 +1142,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
             // the instance's start as the rule gives it; without instanceStart the series' first (the series itself)
             const instanceMillis = () => {
-                if (link) return toMillis(link.recurrenceDate)
+                if (link) return keys.startOf(link.recurrenceDate, seriesAllDay)
                 const instanceWall = wall(instanceStart)
                 if (!instanceWall) {
                     if (seriesStartMs == null) throw new Error(L('Which instance of the recurring event: instanceStart is missing'))
@@ -1188,9 +1211,9 @@ along with this software (see the LICENSE.md file). If not, see
                     if (base[field] != null) copy[field] = base[field]
                 return call('create#mantle.work.effort.WorkEffort', Object.assign(copy, fields))?.workEffortId
             }
-            const relink = (overrideId, toSeriesId, newKeyMs) =>
+            const relink = (overrideId, toSeriesId, newKeyMs, allDay) =>
                 call('update#mantle.work.effort.WorkEffortRecurrenceInstance', {workEffortId: overrideId,
-                    seriesWorkEffortId: toSeriesId, recurrenceDate: new Date(newKeyMs)})
+                    seriesWorkEffortId: toSeriesId, recurrenceDate: keys.storedKey(newKeyMs, allDay)})
             const overridesOf = (seriesId) => Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('seriesWorkEffortId', seriesId).list())
 
             let splitSeriesId = null
@@ -1201,7 +1224,7 @@ along with this software (see the LICENSE.md file). If not, see
                 } else if (scope === 'this') {
                     // the instance already changed: by its own id, or the series' with the instance's start
                     const keyMs = instanceMillis()
-                    const changed = link ? null : overridesOf(series.workEffortId).find((assoc) => toMillis(assoc.recurrenceDate) === keyMs)
+                    const changed = link ? null : keys.changedAt(series.workEffortId, keyMs, seriesAllDay)
                     if (link || changed) {
                         const target = link ? row : ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', changed.workEffortId).one()
                         apply(target, fieldsFor(target))
@@ -1221,7 +1244,7 @@ along with this software (see the LICENSE.md file). If not, see
                         const base = Object.assign(series.getMap(), instanceFields)
                         const overrideId = newWorkEffort(series.getMap(), Object.assign(instanceFields, fieldsFor(base)))
                         call('create#mantle.work.effort.WorkEffortRecurrenceInstance', {workEffortId: overrideId,
-                            seriesWorkEffortId: series.workEffortId, recurrenceDate: new Date(keyMs)})
+                            seriesWorkEffortId: series.workEffortId, recurrenceDate: keys.storedKey(keyMs, seriesAllDay)})
                         copyRows(series.workEffortId, overrideId, false)
                         targetWorkEffortId = overrideId
                     }
@@ -1245,9 +1268,13 @@ along with this software (see the LICENSE.md file). If not, see
                     let dayDelta = 0
                     let wallDelta = 0
                     let newDuration = null
+                    // the instance's day before and after the move (yyyy-MM-dd), by the wall clocks above
+                    let fromDay = null, toDay = null
                     if (start) {
                         const newStartMs = fields.allDayStart ? millisOf(fields.allDayStart, '00:00') : toMillis(fields.estimatedStartDate)
                         const wallFrom = wallMsOf(keyMs, zoneFrom), wallTo = wallMsOf(newStartMs, zoneTo)
+                        fromDay = new Date(wallFrom).toISOString().substring(0, 10)
+                        toDay = new Date(wallTo).toISOString().substring(0, 10)
                         wallDelta = wallTo - wallFrom
                         dayDelta = Math.floor(wallTo / 86400000) - Math.floor(wallFrom / 86400000)
                         newDuration = fields.allDayStart ? (fields.allDayEnd ? dayNumber(fields.allDayEnd) - dayNumber(fields.allDayStart) : 0)
@@ -1255,14 +1282,97 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                     const stays = !start || (!wallDelta && zoneFrom === zoneTo)
                     const moved = (millis) => stays ? millis : atWall(wallMsOf(millis, zoneFrom) + wallDelta, zoneTo)
+                    // A monthly rule by a day of the month (BYMONTHDAY=31, -1) or by a weekday of the month (2TU, -1FR), and the month of a
+                    // yearly one (BYMONTH), name the day the instance lands on: which week of the month a weekday falls in, and the day
+                    // a move over a month's edge reaches, differ from month to month. Counted from the month's end when the day is past the
+                    // 28th (the 31st is the last day, and February has one too), or when the rule counted from the end and the day is in
+                    // the month's last week; else from its start. monthStep is the months the instance moved.
+                    const monthIndex = (day) => Number(day.substring(0, 4)) * 12 + Number(day.substring(5, 7)) - 1
+                    const daysInMonth = (index) => new Date(Date.UTC(Math.floor(index / 12), index % 12 + 1, 0)).getUTCDate()
+                    const monthStep = toDay && fromDay ? monthIndex(toDay) - monthIndex(fromDay) : 0
+                    const freqOf = (parts) => String((parts.find(([key]) => key === 'FREQ') || [])[1] || '').toUpperCase()
+                    const byMonthOf = (parts) => parts.some(([key, value]) => key === 'BYMONTH' && /^\d+$/.test(value))
+                    const inMonth = (parts) => freqOf(parts) === 'MONTHLY' || (freqOf(parts) === 'YEARLY' && byMonthOf(parts))
+                    const onDay = (parts) => {
+                        if (!dayDelta || !toDay || !inMonth(parts)) return parts
+                        const day = Number(toDay.substring(8, 10)), last = daysInMonth(monthIndex(toDay))
+                        const fromEnd = (old) => day > 28 || (/^-/.test(old) && day > last - 7)
+                        return parts.map(([key, value]) => {
+                            if (key === 'BYMONTHDAY' && /^[+-]?\d+$/.test(value)) return [key, String(fromEnd(value) ? day - last - 1 : day)]
+                            const nth = /^([+-]?\d+)([A-Z]{2})$/.exec(value.toUpperCase())
+                            if (key === 'BYDAY' && nth && Number(nth[1])) return [key, (fromEnd(nth[1]) ? -Math.ceil((last - day + 1) / 7) : Math.ceil(day / 7))
+                                    + codes[new Date(Date.parse(toDay + 'T00:00:00Z')).getUTCDay()]]
+                            if (key === 'BYMONTH' && /^\d+$/.test(value)) return [key, String(Number(toDay.substring(5, 7)))]
+                            return [key, value]
+                        })
+                    }
+                    // the day of a month (its index) that the rule's day names, null when that month has none
+                    const dayIn = (parts, index) => {
+                        const last = daysInMonth(index)
+                        const dayText = (day) => day >= 1 && day <= last ? `${Math.floor(index / 12)}-${String(index % 12 + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}` : null
+                        const monthDay = parts.find(([key, value]) => key === 'BYMONTHDAY' && /^[+-]?\d+$/.test(value))
+                        if (monthDay) { const n = Number(monthDay[1]); return dayText(n < 0 ? last + n + 1 : n) }
+                        const nthPart = parts.find(([key, value]) => key === 'BYDAY' && /^[+-]?\d+[A-Z]{2}$/i.test(value))
+                        const nth = nthPart ? /^([+-]?\d+)([A-Z]{2})$/.exec(nthPart[1].toUpperCase()) : null
+                        if (!nth || !Number(nth[1])) return null
+                        const firstWeekday = (codes.indexOf(nth[2]) - new Date(Date.UTC(Math.floor(index / 12), index % 12, 1)).getUTCDay() + 7) % 7 + 1
+                        const n = Number(nth[1])
+                        if (n > 0) return dayText(firstWeekday + (n - 1) * 7)
+                        const lastWeekday = firstWeekday + Math.floor((last - firstWeekday) / 7) * 7
+                        return dayText(lastWeekday + (n + 1) * 7)
+                    }
+                    // the series' first instance under the moved rule: its day in the month the move takes it to (or the next
+                    // month that has the day; for a yearly rule, the next year), at the moved first instance's time of day
+                    const firstUnder = (parts, movedFirstMs) => {
+                        if (!dayDelta || !toDay || !inMonth(parts) || !named(parts)) return movedFirstMs
+                        const fromIndex = monthIndex(new Date(wallMsOf(seriesStartMs, zoneFrom)).toISOString().substring(0, 10)) + monthStep
+                        const step = freqOf(parts) === 'YEARLY' ? 12 : 1
+                        let index = fromIndex
+                        if (step === 12) {
+                            index = fromIndex - fromIndex % 12 + Number(parts.find(([key]) => key === 'BYMONTH')[1]) - 1
+                            if (index < fromIndex) index += 12
+                        }
+                        const time = new Date(wallMsOf(movedFirstMs, zoneTo)).toISOString().substring(11, 23)
+                        for (let tries = 0; tries < 48; tries++) {
+                            const day = dayIn(parts, index)
+                            if (day) return atWall(Date.parse(day + 'T' + time + 'Z'), zoneTo)
+                            index += step
+                        }
+                        return movedFirstMs
+                    }
+                    // A rule by one day of each month moves by position: an instance of a month is that of the month the move takes it
+                    // to under the moved rule, as the days apart differ from month to month (the 28th moved to the 2nd: February's to
+                    // March 2nd). An EXDATE, an instance changed on its own and UNTIL move so; a day the moved rule does not have moves
+                    // by the days the instance moved.
+                    const oldParts = ruleParts(recurrence?.rrule).filter(([key]) => key !== 'UNTIL' && key !== 'COUNT')
+                    const named = (parts) => parts.some(([key, value]) => (key === 'BYMONTHDAY' && /^[+-]?\d+$/.test(value)) || (key === 'BYDAY' && /^[+-]?[1-9]\d*[A-Z]{2}$/i.test(value)))
+                    const newParts = onDay(shiftRule(oldParts, dayDelta))
+                    const byPosition = !!dayDelta && !!toDay && inMonth(oldParts) && named(oldParts) && inMonth(newParts) && named(newParts)
+                    // the day (yyyy-MM-dd) an instance's day takes, null when the moved rule has none for it
+                    const placedDay = (day) => byPosition ? dayIn(newParts, monthIndex(day) + monthStep) : null
+                    const placed = (millis) => {
+                        const day = placedDay(new Date(wallMsOf(millis, zoneFrom)).toISOString().substring(0, 10))
+                        if (!day) return moved(millis)
+                        return atWall(Date.parse(day + 'T' + new Date(wallMsOf(moved(millis), zoneTo)).toISOString().substring(11, 23) + 'Z'), zoneTo)
+                    }
+                    // the last instance of the rule on or before a day, by its day
+                    const lastOldDay = (day) => {
+                        let index = monthIndex(day)
+                        for (let tries = 0; tries < 48; tries++) {
+                            const found = dayIn(oldParts, index)
+                            if (found && found <= day) return found
+                            index -= 1
+                        }
+                        return null
+                    }
                     // an UNTIL, EXDATE or RDATE value with the move: a day, a time in UTC or one by the series' wall clock
                     const movedValue = (value) => {
                         const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(value)
                         if (!match || (stays && toAllDay === seriesAllDay)) return value
                         const dayText = match.slice(1, 4).join('-')
-                        if (!match[4] && !seriesAllDay) return addDays(dayText, dayDelta).replace(/-/g, '')
+                        if (!match[4] && !seriesAllDay) return (placedDay(dayText) || addDays(dayText, dayDelta)).replace(/-/g, '')
                         const wallMs = Date.parse(dayText + 'T' + (match[4] ? match.slice(4, 7).join(':') : '00:00:00') + 'Z')
-                        const millis = moved(match[7] ? wallMs : atWall(wallMs, zoneFrom))
+                        const millis = placed(match[7] ? wallMs : atWall(wallMs, zoneFrom))
                         return toAllDay ? new Date(wallMsOf(millis, zoneTo)).toISOString().substring(0, 10).replace(/-/g, '')
                                 : new Date(millis).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
                     }
@@ -1273,22 +1383,25 @@ along with this software (see the LICENSE.md file). If not, see
                         if (!match || (stays && toAllDay === seriesAllDay)) return value
                         const wallMs = Date.parse(match.slice(1, 4).join('-') + 'T' + (match[4] ? match.slice(4, 7).join(':') : '23:59:59') + 'Z')
                         const wall = new Date(match[7] ? wallMsOf(wallMs, zoneFrom) : wallMs).toISOString()
-                        if (!wall.startsWith('23:59:59', 11)) return movedValue(value)
-                        const last = addDays(wall.substring(0, 10), dayDelta)
+                        // by position: the end of the day of the moved rule's instance that the last one before it becomes
+                        const lastDay = byPosition ? lastOldDay(wall.substring(0, 10)) : null
+                        const lastPlaced = lastDay ? placedDay(lastDay) : null
+                        if (!lastPlaced && !wall.startsWith('23:59:59', 11)) return movedValue(value)
+                        const last = lastPlaced || addDays(wall.substring(0, 10), dayDelta)
                         return toAllDay || (!match[4] && !seriesAllDay) ? last.replace(/-/g, '')
                                 : new Date(atWall(Date.parse(last + 'T23:59:59Z'), zoneTo)).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
                     }
                     const movedValues = (text) => String(text || '').split(/[,\s]+/).filter((value) => value).map(movedValue).join(',') || null
-                    const movedRule = (rule) => shiftRule(rule, dayDelta).map(([key, value]) => key === 'UNTIL' ? [key, movedUntil(value)] : [key, value])
+                    const movedRule = (rule) => onDay(shiftRule(rule, dayDelta)).map(([key, value]) => key === 'UNTIL' ? [key, movedUntil(value)] : [key, value])
                     const first = scope !== 'following' || keyMs <= seriesStartMs
                     // the series' own fields: the moved first instance
                     const seriesFields = Object.assign({}, fields)
                     if (start) {
                         if (fields.allDayStart) {
-                            const firstDay = userDay(moved(seriesStartMs))
+                            const firstDay = userDay(firstUnder(movedRule(ruleParts(recurrence?.rrule)), moved(seriesStartMs)))
                             Object.assign(seriesFields, {allDayStart: firstDay, allDayEnd: newDuration > 0 ? addDays(firstDay, newDuration) : null})
                         } else {
-                            const movedStart = moved(seriesStartMs)
+                            const movedStart = firstUnder(movedRule(ruleParts(recurrence?.rrule)), moved(seriesStartMs))
                             Object.assign(seriesFields, {estimatedStartDate: new Date(movedStart), estimatedCompletionDate: new Date(movedStart + newDuration),
                                 estimatedWorkDuration: newDuration / 3600000})
                         }
@@ -1303,13 +1416,15 @@ along with this software (see the LICENSE.md file). If not, see
                             recurrence.set('rdates', movedValues(recurrence.rdates))
                             recurrence.update()
                         }
-                        // the instances changed on their own stay with their instance: keyed again by the move
-                        if (!stays) {
+                        // the instances changed on their own stay with their instance: keyed again by the move, and by the
+                        // series' new kind
+                        if (!stays || toAllDay !== seriesAllDay) {
                             // Free the destination first when shifting by a whole recurrence interval.
-                            const changed = overridesOf(series.workEffortId).sort((a, b) => toMillis(a.recurrenceDate) - toMillis(b.recurrenceDate))
-                            if (changed.length && moved(toMillis(changed[0].recurrenceDate)) > toMillis(changed[0].recurrenceDate)) changed.reverse()
+                            const keyOf = (instance) => keys.startOf(instance.recurrenceDate, seriesAllDay)
+                            const changed = overridesOf(series.workEffortId).sort((a, b) => keyOf(a) - keyOf(b))
+                            if (changed.length && placed(keyOf(changed[0])) > keyOf(changed[0])) changed.reverse()
                             for (const instance of changed)
-                                relink(instance.workEffortId, series.workEffortId, moved(toMillis(instance.recurrenceDate)))
+                                relink(instance.workEffortId, series.workEffortId, placed(keyOf(instance)), toAllDay)
                         }
                         targetWorkEffortId = series.workEffortId
                     } else {
@@ -1339,8 +1454,8 @@ along with this software (see the LICENSE.md file). If not, see
                         copyRows(series.workEffortId, nextId, true)
                         // the instances changed after it go with the new series
                         for (const assoc of overridesOf(series.workEffortId)) {
-                            const oldKey = toMillis(assoc.recurrenceDate)
-                            if (oldKey >= keyMs) relink(assoc.workEffortId, nextId, moved(oldKey))
+                            const oldKey = keys.startOf(assoc.recurrenceDate, seriesAllDay)
+                            if (oldKey >= keyMs) relink(assoc.workEffortId, nextId, placed(oldKey), toAllDay)
                         }
                         splitSeriesId = series.workEffortId
                         targetWorkEffortId = nextId
@@ -1448,9 +1563,13 @@ along with this software (see the LICENSE.md file). If not, see
             const seriesAllDay = toMillis(series.actualStartDate || series.estimatedStartDate) == null && series.allDayStart != null
             const seriesStartMs = seriesAllDay ? toMillis(ec.l10n.parseTimestamp(String(series.allDayStart).substring(0, 10) + ' 00:00:00.000', pattern))
                     : toMillis(series.actualStartDate || series.estimatedStartDate)
-            // the instance's start as the rule gives it, and its day
+            // the instance's start as the rule gives it, and its day (the keys of the instances changed on their own: RecurrenceKeys.js)
+            const keys = ec.resource.script('component://mr-mantle/service/mantle/work/RecurrenceKeys.js')
             const instanceKey = () => {
-                if (link) return {keyMs: toMillis(link.recurrenceDate), day: ec.l10n.format(String(toMillis(link.recurrenceDate)), 'yyyy-MM-dd')}
+                if (link) {
+                    const keyMs = keys.startOf(link.recurrenceDate, seriesAllDay)
+                    return {keyMs: keyMs, day: ec.l10n.format(String(keyMs), 'yyyy-MM-dd')}
+                }
                 const match = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(String(instanceStart || ''))
                 if (!match) return null
                 return {keyMs: toMillis(ec.l10n.parseTimestamp(match[1] + ' ' + (match[2] ? match[2] + ':' + match[3] : '00:00') + ':00.000', pattern)), day: match[1]}
@@ -1465,7 +1584,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!key) { ec.message.addError(L('Which instance of the recurring event: instanceStart is missing')); return }
                 seriesWorkEffortId = seriesId
                 // the instance changed on its own, if it is one, is cancelled; the series leaves the instance out (EXDATE)
-                const changed = link ? link : overrides().find((assoc) => toMillis(assoc.recurrenceDate) === key.keyMs)
+                const changed = link ? link : keys.changedAt(seriesId, key.keyMs, seriesAllDay)
                 if (changed) { const target = workEffortOf(changed.workEffortId); if (target) cancel(target) }
                 if (recurrence) {
                     exdate = seriesAllDay ? key.day.replace(/-/g, '') : new Date(key.keyMs).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
@@ -1488,7 +1607,7 @@ along with this software (see the LICENSE.md file). If not, see
                     recurrence.set('rrule', parts.concat(['UNTIL=' + until]).join(';'))
                     recurrence.update()
                     for (const assoc of overrides()) {
-                        if (toMillis(assoc.recurrenceDate) < key.keyMs) continue
+                        if (keys.startOf(assoc.recurrenceDate, seriesAllDay) < key.keyMs) continue
                         const target = workEffortOf(assoc.workEffortId)
                         if (target) cancel(target)
                     }
@@ -1579,7 +1698,12 @@ along with this software (see the LICENSE.md file). If not, see
             // the EXDATE value of an instance, as cancel#EventOccurrence writes it
             const exdateOf = (keyMs, day) => seriesAllDay ? day.replace(/-/g, '') : new Date(keyMs).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
             const exdateValues = String(recurrence?.exdates || '').split(/[,\s]+/).filter((value) => value)
-            const keyOf = (assoc) => ({keyMs: toMillis(assoc.recurrenceDate), day: ec.l10n.format(String(toMillis(assoc.recurrenceDate)), 'yyyy-MM-dd')})
+            // an instance changed on its own: the start the rule gives it, and its day (RecurrenceKeys.js)
+            const keys = ec.resource.script('component://mr-mantle/service/mantle/work/RecurrenceKeys.js')
+            const keyOf = (assoc) => {
+                const keyMs = keys.startOf(assoc.recurrenceDate, seriesAllDay)
+                return {keyMs: keyMs, day: ec.l10n.format(String(keyMs), 'yyyy-MM-dd')}
+            }
             // the status before the cancel, from the audit log
             const restore = (target) => {
                 if (target.statusId !== 'WeCancelled') return
@@ -1604,7 +1728,7 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 if (!key || key.keyMs == null) { ec.message.addError(L('Which instance of the recurring event: instanceStart is missing')); return }
                 seriesWorkEffortId = seriesId
-                const changed = link ? link : overrides().find((assoc) => toMillis(assoc.recurrenceDate) === key.keyMs)
+                const changed = link ? link : keys.changedAt(seriesId, key.keyMs, seriesAllDay)
                 const target = changed ? workEffortOf(changed.workEffortId) : null
                 const value = exdateOf(key.keyMs, key.day)
                 const excluded = !!recurrence && exdateValues.includes(value)
@@ -1753,7 +1877,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             What an event's invitation tells, as a digest (8 hex digits of a hash of its name, time, place, meeting rooms,
             recurrence and whether it is cancelled): send#EventInvitations keeps it on each attendee's WorkEffortParty
-            (invitationDigest, with invitationSentDate) when it sends one, and a changed event has another digest. Per
+            (invitationHash, with invitationSentDate) when it sends one, and a changed event has another digest. Per
             attendee (the current WorkEffortParty parties but the organizer and the current user, as send#EventInvitations
             sends) whether that attendee has the latest invitation: upToDate when one was sent and its digest is the
             event's now; pendingPartyIdList are the others (none sent, or the event changed since). roomIdList are the
@@ -1764,7 +1888,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="digest"/>
             <parameter name="roomIdList" type="List"/>
             <parameter name="attendeeList" type="List"><parameter name="attendee" type="Map"><description>partyId,
-                invitationSentDate, invitationDigest, sentBefore, upToDate</description></parameter></parameter>
+                invitationSentDate, invitationHash, sentBefore, upToDate</description></parameter></parameter>
             <parameter name="pendingPartyIdList" type="List"/>
         </out-parameters>
         <actions><script><![CDATA[
@@ -1808,9 +1932,9 @@ along with this software (see the LICENSE.md file). If not, see
             }
             for (const [partyId, rows] of byParty) {
                 const sent = rows.filter((row) => row.invitationSentDate != null)
-                const upToDate = rows.every((row) => row.invitationSentDate != null && row.invitationDigest === digest)
+                const upToDate = rows.every((row) => row.invitationSentDate != null && row.invitationHash === digest)
                 const last = sent.sort((a, b) => toMillis(b.invitationSentDate) - toMillis(a.invitationSentDate))[0] || null
-                attendeeList.push({partyId: partyId, invitationSentDate: last?.invitationSentDate ?? null, invitationDigest: last?.invitationDigest ?? null,
+                attendeeList.push({partyId: partyId, invitationSentDate: last?.invitationSentDate ?? null, invitationHash: last?.invitationHash ?? null,
                     sentBefore: sent.length > 0, upToDate: upToDate})
                 if (!upToDate) pendingPartyIdList.push(partyId)
             }
@@ -1820,7 +1944,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             Sends the invitations of an event (edit access) to its new or changed attendees only: the current
             WorkEffortParty parties other than the organizer and the current user whose last invitation (invitationSentDate)
-            is missing, or whose invitationDigest differs from the event's now (its name, time, place, rooms, recurrence and
+            is missing, or whose invitationHash differs from the event's now (its name, time, place, rooms, recurrence and
             whether it is cancelled); partyIdList limits it to those parties, resendAll sends to every attendee. A party with
             a user account gets a notification on the topic EventInvitation (update true when it had one before); a party
             without one gets an email to its primary address (template MANTLE_CALENDAR_EMAIL, from the organizer's address),
@@ -1937,7 +2061,7 @@ along with this software (see the LICENSE.md file). If not, see
             const now = ec.user.nowTimestamp
             for (const [partyId, rows] of rowsByParty) {
                 const sentBefore = rows.some((row) => row.invitationSentDate != null)
-                const current = rows.every((row) => row.invitationSentDate != null && row.invitationDigest === digest)
+                const current = rows.every((row) => row.invitationSentDate != null && row.invitationHash === digest)
                 // a removed attendee who never had an invitation has nothing to cancel
                 if (removal ? !sentBefore : (current && !resendAll && !only)) continue
                 ec.message.pushErrors()
@@ -1946,7 +2070,7 @@ along with this software (see the LICENSE.md file). If not, see
                             .disableAuthz().list()).map((account) => account.userId)
                     let sent = false
                     if (userIds.length && outsideOnly && !removal) {
-                        for (const row of rows) { row.set('invitationSentDate', now); row.set('invitationDigest', digest); row.update() }
+                        for (const row of rows) { row.set('invitationSentDate', now); row.set('invitationHash', digest); row.update() }
                         continue
                     }
                     if (userIds.length) {
@@ -1983,7 +2107,7 @@ along with this software (see the LICENSE.md file). If not, see
                         sent = true
                     }
                     if (sent) {
-                        if (!removal) for (const row of rows) { row.set('invitationSentDate', now); row.set('invitationDigest', digest); row.update() }
+                        if (!removal) for (const row of rows) { row.set('invitationSentDate', now); row.set('invitationHash', digest); row.update() }
                         sentPartyIdList.push(partyId)
                     }
                 } catch (err) {
@@ -2360,6 +2484,8 @@ along with this software (see the LICENSE.md file). If not, see
             if (facilityId) {
                 if (existing != null) {
                     existing.set('statusId', statusId)
+                    existing.set('decidedByUserId', null)
+                    existing.set('decidedDate', null)
                     if (comments != null) existing.set('comments', comments || null)
                     existing.update()
                 } else {
@@ -2546,7 +2672,13 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.message.addError(Array.from(byResource).map(([name, events]) => `${name} is booked then: ${events.join(', ')}`).join('; '))
                 return
             }
-            for (const [row, statusId] of changes) { row.set('statusId', statusId); row.update(); rerequestedCount++ }
+            for (const [row, statusId] of changes) {
+                row.set('statusId', statusId)
+                row.set('decidedByUserId', null)
+                row.set('decidedDate', null)
+                row.update()
+                rerequestedCount++
+            }
             // a moved booking waiting for approval, asked again or still waiting, tells its approvers of the new time (impl-maintenance
             // P16): their older notice of it leaves the inbox, its span no longer the meeting's
             if (reapprove) {

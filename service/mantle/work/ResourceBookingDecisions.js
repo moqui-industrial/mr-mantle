@@ -359,6 +359,8 @@ function decide(p) {
     }
     const statusId = decision === "approve" ? wanted.assigned : wanted.denied
     row.set("statusId", statusId)
+    row.set("decidedByUserId", ec.user.userId)
+    row.set("decidedDate", ec.user.nowTimestamp)
     row.set("comments", comments)
     row.update()
     clearNotices(workEffortId, key)

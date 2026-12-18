@@ -124,7 +124,7 @@ kit => {
     function reservedMinutes(ownerId) {
         const runIds = Array.from(
             find("moqui.resource.GitPipelineRun", {ownerId})
-                .condition("statusId", "in", ["queued", "running"])
+                .condition("statusId", "in", ["GciQueued", "GciRunning"])
                 .selectField("pipelineRunId")
                 .limit(500)
                 .list()
@@ -133,7 +133,7 @@ kit => {
         const byRun = new Map()
         for (const job of find("moqui.resource.GitJobRun")
             .condition("pipelineRunId", "in", runIds)
-            .condition("statusId", "in", ["waiting", "queued", "running"])
+            .condition("statusId", "in", ["GciWaiting", "GciQueued", "GciRunning"])
             .selectField("pipelineRunId,superseded,timeoutMinutes")
             .limit(5000)
             .list()) {
@@ -426,7 +426,7 @@ kit => {
             commitId: run.commitId || null,
             mergeRequestNum: mr ? Number(mr.mergeRequestNum) : null,
             triggeredBy: reviews().profileView(r.repo.siteId, partyId)?.handle || null,
-            state: run.statusId,
+            state: run.statusCode,
             message: run.statusMessage || null,
             trusted: flag(run.trusted),
             approvalState: run.approvalState || "none",
@@ -445,7 +445,7 @@ kit => {
         context: job.context || null,
         attempt: Number(job.attempt || 1),
         needs: Array.from(job.needs || []),
-        state: job.statusId,
+        state: job.statusCode,
         message: job.statusMessage || null,
         exitCode: number(job.exitCode),
         image: job.image || null,
@@ -516,7 +516,7 @@ kit => {
             repositoryId: r.repo.repositoryId,
             refName: fullRef(p.refName),
             event: p.event || null,
-            statusId: p.state || null,
+            statusCode: p.state || null,
             commitId: p.commitId || null,
             pipelineName: p.pipelineName || null,
             includeHidden: true
@@ -577,7 +577,7 @@ kit => {
     methods.getPipelineRun = p => {
         const r = viewed(p)
         const {run, jobList} = runOf(r, p)
-        const ended = ENDED.includes(run.statusId)
+        const ended = ENDED.includes(run.statusCode)
         const failedTestCount = jobList.reduce((sum, job) => sum + Number(job.testFailedCount || 0), 0)
         return {
             run: runView(r, run, {jobCount: jobList.length, failedTestCount}),
@@ -589,7 +589,7 @@ kit => {
                         (canWrite(r, 0) && !!ec.user.userId && run.triggeredByUserId === ec.user.userId)),
                 canRerun: ended && canWrite(r, RANK.SmrDeveloper) && r.repo.pipelinesEnabled === "Y",
                 canRetry: canWrite(r, RANK.SmrDeveloper) && r.repo.pipelinesEnabled === "Y",
-                canApprove: run.approvalState === "waiting" && run.statusId === "waiting" && canWrite(r, RANK.SmrMaintainer)
+                canApprove: run.approvalState === "waiting" && run.statusCode === "waiting" && canWrite(r, RANK.SmrMaintainer)
             }
         }
     }
@@ -603,7 +603,7 @@ kit => {
                 stepSeq: Number(step.stepSeq),
                 stepName: step.stepName || null,
                 command: step.command || "",
-                state: step.statusId,
+                state: step.statusCode,
                 exitCode: number(step.exitCode),
                 firstChunkSeq: number(step.firstChunkSeq),
                 startedAt: step.startedDate || null,
@@ -696,7 +696,7 @@ kit => {
                 all.length >= limit ||
                 (out.text != null && nextOffset != null && number(out.logBytes) != null && nextOffset < number(out.logBytes)),
             finished: !!out.finished,
-            state: out.statusId || job.statusId,
+            state: out.statusCode || job.statusCode,
             notification: watch ? {topic: "GitCiJobLog", subTopic: job.jobRunId} : null,
             pollSeconds: 2
         }
@@ -776,7 +776,7 @@ kit => {
     /* What a move that queued a run answers: its number and state, and a refused run's reason. */
     function queuedView(r, out) {
         const runNum = number(out.runNum)
-        const state = out.statusId || null
+        const state = out.statusCode || null
         let message = null
         if (state === "error" || state === "waiting")
             message =
@@ -802,7 +802,7 @@ kit => {
         const {r} = mover(p, "SmrDeveloper")
         pipelinesOn(r)
         const {run} = runOf(r, p)
-        if (!ENDED.includes(run.statusId)) fail("Conflict", "The run has not ended")
+        if (!ENDED.includes(run.statusCode)) fail("Conflict", "The run has not ended")
         return receipt(p, "smithy.rerunPipelineRun", () => {
             requireMinutes(r)
             return queuedView(r, engineMove("rerun#PipelineRun", {pipelineRunId: run.pipelineRunId, includeHidden: true}))
@@ -814,19 +814,19 @@ kit => {
         const {run} = runOf(r, p)
         // a Developer, or the account that asked for the run
         if (!(ec.user.userId && run.triggeredByUserId === ec.user.userId)) core.requireRole(r, "SmrDeveloper")
-        if (ENDED.includes(run.statusId)) fail("Conflict", "The run has ended")
+        if (ENDED.includes(run.statusCode)) fail("Conflict", "The run has ended")
         const out = engineMove("cancel#PipelineRun", {pipelineRunId: run.pipelineRunId, includeHidden: true})
-        return {state: out.statusId || "cancelled"}
+        return {state: out.statusCode || "cancelled"}
     }
     methods.retryJobRun = p => {
         const {r} = mover(p, "SmrDeveloper")
         pipelinesOn(r)
         const {job} = jobOf(r, p)
-        if (!ENDED.includes(job.statusId)) fail("Conflict", "The job has not ended")
+        if (!ENDED.includes(job.statusCode)) fail("Conflict", "The job has not ended")
         return receipt(p, "smithy.retryJobRun", () => {
             requireMinutes(r)
             const out = engineMove("retry#JobRun", {jobRunId: job.jobRunId, includeHidden: true})
-            return {jobRunId: out.jobRunId || null, state: out.statusId || null}
+            return {jobRunId: out.jobRunId || null, state: out.statusCode || null}
         })
     }
     /* Approve a run that waits: checked again as the run check does at queue time (pipelines on, and the owner's minutes
@@ -836,11 +836,11 @@ kit => {
         const {r} = mover(p, "SmrMaintainer")
         pipelinesOn(r)
         const {run, jobList} = runOf(r, p)
-        if (run.approvalState !== "waiting" || run.statusId !== "waiting") fail("Conflict", "The run does not wait for approval")
-        requireMinutes(r, Math.max(jobList.filter(job => !ENDED.includes(job.statusId)).length, 1))
+        if (run.approvalState !== "waiting" || run.statusCode !== "waiting") fail("Conflict", "The run does not wait for approval")
+        requireMinutes(r, Math.max(jobList.filter(job => !ENDED.includes(job.statusCode)).length, 1))
         const out = engineMove("approve#PipelineRun", {pipelineRunId: run.pipelineRunId, includeHidden: true})
         recordApproval(run)
-        return {state: out.statusId || null, approvalState: out.approvalState || null}
+        return {state: out.statusCode || null, approvalState: out.approvalState || null}
     }
 
     // ===== secrets and environments (§11 Pipelines) =====
@@ -1166,7 +1166,7 @@ kit => {
             commitId: d.commitId || null,
             refName: d.refName || null,
             componentName: d.componentName || null,
-            state: d.statusId,
+            state: d.statusCode,
             // it waits for an approver once its pipeline passes (its environment's rule, or a branch no rule protects)
             approvalRequired: flag(d.approvalRequired),
             runNum,
@@ -1239,7 +1239,7 @@ kit => {
     }
     /* The states a deployment is cancelled in, as the engine cancels: before its deploy step begins. */
     const cancellable = d =>
-        ["requested", "waiting-pipeline", "waiting-approval"].includes(d.statusId) || (d.statusId === "deploying" && !d.startedDate)
+        ["requested", "waiting-pipeline", "waiting-approval"].includes(d.statusCode) || (d.statusCode === "deploying" && !d.startedDate)
     methods.findDeployments = p => {
         const r = viewed(p)
         requireRoleRead(r, "SmrDeveloper")
@@ -1249,7 +1249,7 @@ kit => {
         const {out, problem} = asCaller("find#GitDeployments", {
             repositoryId: r.repo.repositoryId,
             environment: text(p.environment) || null,
-            statusId: text(p.state) || null,
+            statusCode: text(p.state) || null,
             commitId: text(p.commitId) || null,
             pageIndex,
             pageSize: limit
@@ -1274,7 +1274,7 @@ kit => {
             // Smithy's own rules, as decideDeploy and cancelDeploy hold them: a Maintainer decides one waiting for approval,
             // never the requester; a Developer cancels their own, a Maintainer any, before its deploy step begins
             capabilities: {
-                canDecide: deployment.statusId === "waiting-approval" && !own && canWrite(r, RANK.SmrMaintainer),
+                canDecide: deployment.statusCode === "waiting-approval" && !own && canWrite(r, RANK.SmrMaintainer),
                 canCancel: cancellable(deployment) && (canWrite(r, RANK.SmrMaintainer) || (own && canWrite(r, RANK.SmrDeveloper)))
             }
         }
@@ -1309,7 +1309,7 @@ kit => {
             const run = out.pipelineRunId ? one("moqui.resource.GitPipelineRun", {pipelineRunId: out.pipelineRunId}) : null
             return {
                 deploymentId: out.deploymentId || null,
-                state: out.statusId || null,
+                state: out.statusCode || null,
                 message: out.message || null,
                 runNum: run ? Number(run.runNum) : null,
                 runPath: run ? runPath(r.repo, run.runNum, null) : null
@@ -1343,7 +1343,7 @@ kit => {
         // right, which check#GitRepositoryAuthz gives a Maintainer with a confirmed address: what mover checked
         if (mine(deployment)) fail("Unauthorized", "accessDenied: Who asked for a deployment does not decide it")
         if (!["approve", "refuse"].includes(p.decision)) invalid("decision is approve or refuse")
-        if (deployment.statusId !== "waiting-approval") fail("Conflict", "The deployment does not wait for approval")
+        if (deployment.statusCode !== "waiting-approval") fail("Conflict", "The deployment does not wait for approval")
         // the reason is Smithy's audit's: the engine writes a refusal's reason into its error and the commit's status
         const reason = text(p.reason).trim().slice(0, 1000)
         // a deployment with a lease is approved by opening the lease, in the approver's browser (the lease dialog): a
@@ -1383,11 +1383,11 @@ kit => {
                 "decideDeploy",
                 "sent to the lease dialog: " + deployment.deploymentId + ", lease " + lease.leaseId
             )
-            return {state: deployment.statusId, leaseId: lease.leaseId}
+            return {state: deployment.statusCode, leaseId: lease.leaseId}
         }
         kit.maintainerAudit(p, "decideDeploy", p.decision + " " + deployment.deploymentId + (reason ? ": " + reason : ""))
         const out = deployMove("decide#GitDeployment", {deploymentId: deployment.deploymentId, decision: p.decision})
-        return {state: out.statusId || null}
+        return {state: out.statusCode || null}
     }
     methods.cancelDeploy = p => {
         const r = viewed(p)
@@ -1398,14 +1398,14 @@ kit => {
         if (r.git.archivedDate) archived()
         if (!cancellable(deployment)) fail("Conflict", "The deployment has begun or ended")
         const out = deployMove("cancel#GitDeployment", {deploymentId: deployment.deploymentId})
-        return {state: out.statusId || null}
+        return {state: out.statusCode || null}
     }
     /* handle#DeploymentNotice: the engine told a deployment's requester that it waits for approval, and the approver
        group when its environment names one; with none, the repository's Maintainers and Owners (other than the
        requester) are told too, on the same topic, with the repository as the record (which the rule leaves alone). */
     function deploymentNotice(p) {
         const message = forum.json(p.messageJson, {})
-        if (message.statusId !== "waiting-approval") return {notified: 0}
+        if (message.statusId !== "GdpWaitingApproval") return {notified: 0}
         const repositoryId = text(message.repositoryId || p.subTopic)
         const repo = repositoryId ? one(M + "SmithyRepository", {repositoryId}) : null
         // the row as it is now, not the notice's word: an end's notice may still say waiting-approval
@@ -1416,7 +1416,7 @@ kit => {
                   .useCache(false)
                   .one()
             : null
-        if (!repo || !deployment || deployment.repositoryId !== repositoryId || deployment.statusId !== "waiting-approval")
+        if (!repo || !deployment || deployment.repositoryId !== repositoryId || deployment.statusId !== "GdpWaitingApproval")
             return {notified: 0}
         const environment = deployment.gitCiEnvironmentId
             ? one("moqui.resource.GitCiEnvironment", {gitCiEnvironmentId: deployment.gitCiEnvironmentId})
@@ -1443,7 +1443,8 @@ kit => {
                 repositoryPath: repo.repositoryPath || null,
                 environment: environmentName,
                 commitId: deployment.commitId || null,
-                statusId: "waiting-approval"
+                statusId: "GdpWaitingApproval",
+                statusCode: "waiting-approval"
             })
             .showAlert(true)
             .persistOnSend(true)

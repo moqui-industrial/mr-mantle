@@ -55,6 +55,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="currencyUomId" related="uomId"/></relationship>
         <relationship type="one" title="Incoterm" related="moqui.basic.Enumeration" short-alias="incotermEnum">
             <key-map field-name="incotermEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one" title="SupplierApproval" related="moqui.basic.StatusItem" short-alias="approvalStatus">
             <key-map field-name="approvalStatusId" related="statusId"/></relationship>
         <index name="SUPPLIER_PROFILE_ORG"><index-field name="organizationPartyId"/><index-field name="supplierPartyId"/></index>
@@ -99,6 +101,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/>
         </relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one-nofk" title="ScorecardDueDateBasis" related="moqui.basic.Enumeration"
                 short-alias="dueDateBasisEnum"><key-map field-name="dueDateBasisEnumId" related="enumId"/></relationship>
         <index name="SUP_SCORE_POLICY_DATE"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
@@ -149,6 +153,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/>
         </relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one" title="ScorecardMetric" related="moqui.basic.Enumeration" short-alias="metricEnum">
             <key-map field-name="metricEnumId" related="enumId"/></relationship>
         <index name="SUP_SCORE_CRITERION_DATE"><index-field name="organizationPartyId"/><index-field name="metricEnumId"/><index-field name="fromDate"/></index>
@@ -176,6 +182,8 @@ along with this software (see the LICENSE.md file). If not, see
                 short-alias="riskSeverityEnum"><key-map field-name="riskSeverityEnumId" related="enumId"/></relationship>
         <relationship type="one" title="ScorecardEffect" related="moqui.basic.Enumeration" short-alias="effectEnum">
             <key-map field-name="effectEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="SCORE_ACTION_ORG"><index-field name="organizationPartyId"/></index>
     </entity>
 
@@ -218,6 +226,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.party.supplier.SupplierScorecardAction"/>
         <relationship type="one-nofk" title="Previous" related="mantle.party.supplier.SupplierScorecard">
             <key-map field-name="previousScorecardId" related="supplierScorecardId"/></relationship>
+        <relationship type="one" title="DueDateBasis" related="moqui.basic.Enumeration">
+            <key-map field-name="dueDateBasisEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="EvaluatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="evaluatedByUserId" related="userId"/></relationship>
         <relationship type="many" related="mantle.party.supplier.SupplierScorecardMeasure" short-alias="measures">
             <key-map field-name="supplierScorecardId"/></relationship>
         <index name="SCORECARD_SUPPLIER"><index-field name="organizationPartyId"/><index-field name="supplierPartyId"/>
@@ -273,6 +285,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="exceptionText" type="text-medium"/>
         <field name="excludedReason" type="text-medium"/>
         <relationship type="one" related="mantle.party.supplier.SupplierScorecard"/>
+        <relationship type="one-nofk" related="mantle.product.receipt.AssetReceipt"/>
+        <relationship type="one-nofk" related="mantle.account.invoice.Invoice"/>
+        <relationship type="one" title="Metric" related="moqui.basic.Enumeration">
+            <key-map field-name="metricEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="mantle.order.OrderHeader"/>
+        <relationship type="one-nofk" related="mantle.product.quality.QualityInspection"/>
+        <relationship type="one-nofk" related="mantle.request.Request"/>
     </entity>
 
     <entity entity-name="SupplierRisk" package="mantle.party.supplier" cache="never">
@@ -303,6 +322,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="severityEnumId" related="enumId"/></relationship>
         <relationship type="one" title="SupplierRiskCategory" related="moqui.basic.Enumeration" short-alias="categoryEnum">
             <key-map field-name="categoryEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="ChangedBy" related="moqui.security.UserAccount">
+            <key-map field-name="changedByUserId" related="userId"/></relationship>
         <relationship type="one-nofk" related="mantle.party.supplier.SupplierScorecard"/>
         <index name="SUPPLIER_RISK_ORG"><index-field name="organizationPartyId"/><index-field name="supplierPartyId"/></index>
         <seed-data>

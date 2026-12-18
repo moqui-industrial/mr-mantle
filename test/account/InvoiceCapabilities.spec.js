@@ -84,7 +84,7 @@ feature(
                 lastUpdatedStamp: read.lastUpdatedStamp
             })
             ec.artifactExecution.disableAuthz()
-            const delivery = (stateEnumId, n) =>
+            const delivery = (statusId, n) =>
                 ec.service
                     .sync()
                     .name("create#mantle.party.MessageDelivery")
@@ -94,7 +94,7 @@ feature(
                         channelEnumId: "MdcEmail",
                         toAddress: "billing@example.com",
                         organizationPartyId: f.org,
-                        stateEnumId,
+                        statusId,
                         attemptCount: 0,
                         createdDate: ec.user.nowTimestamp,
                         recordEntityName: "mantle.account.invoice.Invoice",
@@ -121,7 +121,7 @@ feature(
                     channelEnumId: "MdcEmail",
                     toAddress: "billing@example.com",
                     organizationPartyId: f.org,
-                    stateEnumId: "MdsQueued",
+                    statusId: "MdsQueued",
                     attemptCount: 0,
                     createdDate: ec.user.nowTimestamp,
                     recordEntityName: "mantle.account.invoice.Invoice",

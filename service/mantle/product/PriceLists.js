@@ -35,7 +35,7 @@ const answer = r => {
 const pick = (p, fields) =>
     Object.fromEntries(fields.filter(k => Object.keys(p).includes(k)).map(k => [k, p[k] === "" ? null : p[k]]))
 const listFields =
-    "listName,organizationPartyId,direction,pricePurposeEnumId,priceUomId,productStoreId,agreementId,agreementItemSeqId,partyClassificationId,geoId,priority,state,fromDate,thruDate,changeReason".split(
+    "listName,organizationPartyId,direction,pricePurposeEnumId,priceUomId,productStoreId,agreementId,agreementItemSeqId,partyClassificationId,geoId,priority,statusId,fromDate,thruDate,changeReason".split(
         ","
     )
 const ruleFields =
@@ -146,7 +146,7 @@ function parties(id) {
 function listInfo(r, date) {
     const result = answer(r)
     result.parties = parties(r.productPriceListId).map(answer)
-    result.effective = at(r, date) && r.state === "published"
+    result.effective = at(r, date) && r.statusId === "PplPublished"
     return result
 }
 function findLists(p) {
@@ -160,7 +160,7 @@ function findLists(p) {
                 (p.direction && r.direction !== p.direction) ||
                 (p.priceUomId && r.priceUomId !== p.priceUomId) ||
                 (p.pricePurposeEnumId && r.pricePurposeEnumId !== p.pricePurposeEnumId) ||
-                (p.state && r.state !== p.state) ||
+                (p.statusId && r.statusId !== p.statusId) ||
                 (!p.includeHistory && !at(r, date))
             )
                 continue
@@ -194,8 +194,7 @@ function findRules(p) {
 function guardParty({productPriceListId, partyId}, creating) {
     if (creating && one("mantle.party.Party", {partyId})?.mergedToPartyId) denied("PARTY_UNAVAILABLE", "Choose an available party")
     if (!ec.user.userId || ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").merging()) return
-    const state = one(L, {productPriceListId})?.state
-    if (state === "published")
+    if (one(L, {productPriceListId})?.statusId === "PplPublished")
         denied("PRICE_LIST_PUBLISHED", "Make a successor of this price list to change its parties")
 }
 function storeRoles(id, p, list, s) {
@@ -232,10 +231,10 @@ function storeList(p) {
         source = old || (p.cloneFromPriceListId ? getList(p.cloneFromPriceListId) : null)
     if (old) assertStamp(old, p)
     const data = Object.assign(
-        {direction: "sales", priority: 100, fromDate: ec.user.nowTimestamp, state: "draft"},
+        {direction: "sales", priority: 100, fromDate: ec.user.nowTimestamp, statusId: "PplDraft"},
         source ? map(source) : {},
         pick(p, listFields),
-        {state: "draft"}
+        {statusId: "PplDraft"}
     )
     if (!data.fromDate) data.fromDate = ec.user.nowTimestamp
     const s = validateList(data)
@@ -387,7 +386,7 @@ function storeRule(p) {
         const date = ms(p.fromDate || new Date(Math.max(ms(ec.user.nowTimestamp), ms(old.fromDate) + 1)))
         if (
             date < ms(old.fromDate) ||
-            (date === ms(old.fromDate) && getList(old.productPriceListId).state !== "draft") ||
+            (date === ms(old.fromDate) && getList(old.productPriceListId).statusId !== "PplDraft") ||
             (ms(old.thruDate) != null && date >= ms(old.thruDate))
         )
             throw new Error("New rule must start after and within the old rule interval")
@@ -432,8 +431,8 @@ function publish(p) {
     if (!state.priceRuleRows.length) throw new Error("Add at least one rule")
     for (const r of state.priceRuleRows.filter(r => !r.thruDate || ms(r.thruDate) > ms(r.fromDate)))
         validateRule(r, r.productPriceRuleId)
-    audit(["state", "changeReason"], p.changeReason)
-    call("update#" + L, {productPriceListId: p.priceListId, state: "published", changeReason: p.changeReason})
+    audit(["statusId", "changeReason"], p.changeReason)
+    call("update#" + L, {productPriceListId: p.priceListId, statusId: "PplPublished", changeReason: p.changeReason})
     // the publication as a marker on the organization's time series, after the commit (BusinessEvents.js)
     ec.resource
         .script("component://mr-mantle/service/mantle/party/BusinessEvents.js")
@@ -447,7 +446,7 @@ function retire(p) {
     const date = ms(p.thruDate || ec.user.nowTimestamp)
     if (date <= ms(list.fromDate) || date < ms(ec.user.nowTimestamp))
         throw new Error("Choose an end now or later after the list starts")
-    audit(["state", "thruDate", "changeReason"], p.changeReason)
+    audit(["statusId", "thruDate", "changeReason"], p.changeReason)
     endRow(L, {productPriceListId: p.priceListId}, iso(date), p.changeReason)
     return {priceListId: p.priceListId}
 }

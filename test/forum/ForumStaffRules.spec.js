@@ -691,7 +691,7 @@ feature("SEC-PSF-81: an attachment download under another app's mount of the sit
             appMountId: "FSR_MOUNTS_SHOP",
             appCode: "shop",
             pathPrefix: "/shop",
-            enabled: "Y"
+            disabled: "N"
         })
         return {
             html: lib.privileged(() =>

@@ -109,7 +109,8 @@ function captureGroup({orderId, orderPartSeqId, paymentId, invoiceId, amount}) {
     const result = held => ({held, capturedAmount: gross, availableAmount: available(paymentId, gross)})
     const hold = () => {
         call("mantle.order.OrderServices.hold#Order", {
-            orderId, orderPartSeqId, holdTypeEnumId: "OhtPayment", sourceId: invoiceId,
+            orderId, orderPartSeqId, holdTypeEnumId: "OhtPayment",
+            recordEntityName: "mantle.account.invoice.Invoice", recordId: invoiceId,
             holdComment: "Payment for this shipment needs attention. Check its authorization and capture."
         })
         return result(true)

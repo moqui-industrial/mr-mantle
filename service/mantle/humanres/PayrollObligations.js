@@ -333,7 +333,7 @@ function slipObligations(run, group, slip, taken) {
                     fromPartyId: slip.partyId,
                     toPartyId: run.organizationPartyId,
                     invoiceDate: dayStamp(payDay),
-                    dueDate: dayStamp(payDay),
+                    dueDate: payDay,
                     currencyUomId: run.currencyUomId,
                     partyRelationshipId: slip.partyRelationshipId,
                     timePeriodId: run.timePeriodId
@@ -411,7 +411,7 @@ function recoveryOf(run, group, slip, lines, amount, what) {
                 fromPartyId: run.organizationPartyId,
                 toPartyId: slip.partyId,
                 invoiceDate: dayStamp(payDay),
-                dueDate: dayStamp(payDay),
+                dueDate: payDay,
                 currencyUomId: run.currencyUomId,
                 partyRelationshipId: slip.partyRelationshipId,
                 timePeriodId: run.timePeriodId
@@ -684,7 +684,7 @@ function payeeBucket(run, bucket) {
             fromPartyId: bucket.payeePartyId,
             toPartyId: run.organizationPartyId,
             invoiceDate: dayStamp(payDay),
-            dueDate: dayStamp(payDay),
+            dueDate: payDay,
             currencyUomId: run.currencyUomId,
             timePeriodId: run.timePeriodId
         },

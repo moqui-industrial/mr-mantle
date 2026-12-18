@@ -269,7 +269,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="departmentPartyId" type="id"><description>The department the request routes by</description></field>
         <field name="workEffortId" type="id"><description>The session</description></field>
         <field name="trainingClassId" type="id"/>
-        <field name="statusEnumId" type="id" enable-audit-log="true"/>
+        <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="reason" type="text-medium"><description>Why the place is asked for</description></field>
         <field name="requestedByUserId" type="id"/>
         <field name="requestedDate" type="date-time"/>
@@ -291,19 +291,25 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.work.effort.WorkEffort"/>
         <relationship type="one" related="mantle.humanres.ability.TrainingClass"/>
-        <relationship type="one" title="PersonTrainingStatus" related="moqui.basic.Enumeration">
-            <key-map field-name="statusEnumId"/></relationship>
+        <relationship type="one" title="PersonTrainingStatus" related="moqui.basic.StatusItem"/>
         <relationship type="one-nofk" related="mantle.humanres.ability.PartyQualification"/>
         <index name="PRS_TRN_SESSION"><index-field name="workEffortId"/></index>
         <index name="PRS_TRN_PARTY"><index-field name="partyId"/></index>
         <seed-data>
-            <moqui.basic.EnumerationType description="Person Training Status" enumTypeId="PersonTrainingStatus"/>
-            <moqui.basic.Enumeration enumId="PtsRequested" description="Waiting for approval" sequenceNum="1" enumTypeId="PersonTrainingStatus"/>
-            <moqui.basic.Enumeration enumId="PtsEnrolled" description="Enrolled" sequenceNum="2" enumTypeId="PersonTrainingStatus"/>
-            <moqui.basic.Enumeration enumId="PtsCompleted" description="Completed" sequenceNum="3" enumTypeId="PersonTrainingStatus"/>
-            <moqui.basic.Enumeration enumId="PtsRefused" description="Refused" sequenceNum="4" enumTypeId="PersonTrainingStatus"/>
-            <moqui.basic.Enumeration enumId="PtsWithdrawn" description="Withdrawn" sequenceNum="5" enumTypeId="PersonTrainingStatus"/>
-            <moqui.basic.Enumeration enumId="PtsCancelled" description="Session cancelled" sequenceNum="6" enumTypeId="PersonTrainingStatus"/>
+            <moqui.basic.StatusType statusTypeId="PersonTrainingStatus" description="Person Training Status"/>
+            <moqui.basic.StatusItem statusId="PtsRequested" statusTypeId="PersonTrainingStatus" sequenceNum="1" description="Waiting for approval"/>
+            <moqui.basic.StatusItem statusId="PtsEnrolled" statusTypeId="PersonTrainingStatus" sequenceNum="2" description="Enrolled"/>
+            <moqui.basic.StatusItem statusId="PtsCompleted" statusTypeId="PersonTrainingStatus" sequenceNum="3" description="Completed"/>
+            <moqui.basic.StatusItem statusId="PtsRefused" statusTypeId="PersonTrainingStatus" sequenceNum="4" description="Refused"/>
+            <moqui.basic.StatusItem statusId="PtsWithdrawn" statusTypeId="PersonTrainingStatus" sequenceNum="5" description="Withdrawn"/>
+            <moqui.basic.StatusItem statusId="PtsCancelled" statusTypeId="PersonTrainingStatus" sequenceNum="6" description="Session cancelled"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PtsRequested" toStatusId="PtsEnrolled" transitionName="Approve"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PtsRequested" toStatusId="PtsRefused" transitionName="Refuse"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PtsRequested" toStatusId="PtsWithdrawn" transitionName="Withdraw"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PtsRequested" toStatusId="PtsCancelled" transitionName="Cancel"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PtsEnrolled" toStatusId="PtsCompleted" transitionName="Complete"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PtsEnrolled" toStatusId="PtsWithdrawn" transitionName="Withdraw"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PtsEnrolled" toStatusId="PtsCancelled" transitionName="Cancel"/>
         </seed-data>
     </entity>
 
@@ -398,7 +404,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="periodThruDay" type="date"/>
         <field name="selfDueDay" type="date"/>
         <field name="managerDueDay" type="date"/>
-        <field name="statusEnumId" type="id" enable-audit-log="true"/>
+        <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="startedDate" type="date-time"/>
         <field name="closedDate" type="date-time"/>
         <field name="closeReason" type="text-medium"/>
@@ -409,14 +415,15 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" title="Department" related="mantle.party.Party">
             <key-map field-name="departmentPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.humanres.ability.ReviewTemplate"/>
-        <relationship type="one" title="ReviewCycleStatus" related="moqui.basic.Enumeration">
-            <key-map field-name="statusEnumId"/></relationship>
+        <relationship type="one" title="ReviewCycleStatus" related="moqui.basic.StatusItem"/>
         <index name="REV_CYCLE_ORG"><index-field name="organizationPartyId"/></index>
         <seed-data>
-            <moqui.basic.EnumerationType description="Review Cycle Status" enumTypeId="ReviewCycleStatus"/>
-            <moqui.basic.Enumeration enumId="RcsDraft" description="Draft" sequenceNum="1" enumTypeId="ReviewCycleStatus"/>
-            <moqui.basic.Enumeration enumId="RcsActive" description="In progress" sequenceNum="2" enumTypeId="ReviewCycleStatus"/>
-            <moqui.basic.Enumeration enumId="RcsClosed" description="Closed" sequenceNum="3" enumTypeId="ReviewCycleStatus"/>
+            <moqui.basic.StatusType statusTypeId="ReviewCycleStatus" description="Review Cycle Status"/>
+            <moqui.basic.StatusItem statusId="RcsDraft" statusTypeId="ReviewCycleStatus" sequenceNum="1" description="Draft"/>
+            <moqui.basic.StatusItem statusId="RcsActive" statusTypeId="ReviewCycleStatus" sequenceNum="2" description="In progress"/>
+            <moqui.basic.StatusItem statusId="RcsClosed" statusTypeId="ReviewCycleStatus" sequenceNum="3" description="Closed"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="RcsDraft" toStatusId="RcsActive" transitionName="Start"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="RcsActive" toStatusId="RcsClosed" transitionName="Close"/>
         </seed-data>
     </entity>
 
@@ -433,7 +440,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id"/>
         <field name="departmentPartyId" type="id"><description>The person's department when the review started (approvals route by it)</description></field>
         <field name="managerPartyId" type="id" enable-audit-log="true"><description>The reviewer</description></field>
-        <field name="statusEnumId" type="id" enable-audit-log="true"/>
+        <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="ratingEnumId" type="id"><description>The reviewer's overall rating (PerformanceReviewRating)</description></field>
         <field name="finalizedDate" type="date-time"/>
         <field name="releasedDate" type="date-time"/>
@@ -452,21 +459,29 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" title="Manager" related="mantle.party.Party">
             <key-map field-name="managerPartyId" related="partyId"/></relationship>
-        <relationship type="one" title="PerformanceReviewStatus" related="moqui.basic.Enumeration">
-            <key-map field-name="statusEnumId"/></relationship>
+        <relationship type="one" title="PerformanceReviewStatus" related="moqui.basic.StatusItem"/>
         <relationship type="one-nofk" title="PerformanceReviewRating" related="moqui.basic.Enumeration">
             <key-map field-name="ratingEnumId"/></relationship>
         <index name="PRF_REV_CYCLE"><index-field name="reviewCycleId"/></index>
         <index name="PRF_REV_PARTY"><index-field name="partyId"/></index>
         <index name="PRF_REV_MANAGER"><index-field name="managerPartyId"/></index>
         <seed-data>
-            <moqui.basic.EnumerationType description="Performance Review Status" enumTypeId="PerformanceReviewStatus"/>
-            <moqui.basic.Enumeration enumId="PrvInProgress" description="Assessing" sequenceNum="1" enumTypeId="PerformanceReviewStatus"/>
-            <moqui.basic.Enumeration enumId="PrvApproval" description="Waiting for approval" sequenceNum="2" enumTypeId="PerformanceReviewStatus"/>
-            <moqui.basic.Enumeration enumId="PrvFinalized" description="Finalized" sequenceNum="3" enumTypeId="PerformanceReviewStatus"/>
-            <moqui.basic.Enumeration enumId="PrvReleased" description="Released" sequenceNum="4" enumTypeId="PerformanceReviewStatus"/>
-            <moqui.basic.Enumeration enumId="PrvAcknowledged" description="Acknowledged" sequenceNum="5" enumTypeId="PerformanceReviewStatus"/>
-            <moqui.basic.Enumeration enumId="PrvExcluded" description="Excluded" sequenceNum="6" enumTypeId="PerformanceReviewStatus"/>
+            <moqui.basic.StatusType statusTypeId="PerformanceReviewStatus" description="Performance Review Status"/>
+            <moqui.basic.StatusItem statusId="PrvInProgress" statusTypeId="PerformanceReviewStatus" sequenceNum="1" description="Assessing"/>
+            <moqui.basic.StatusItem statusId="PrvApproval" statusTypeId="PerformanceReviewStatus" sequenceNum="2" description="Waiting for approval"/>
+            <moqui.basic.StatusItem statusId="PrvFinalized" statusTypeId="PerformanceReviewStatus" sequenceNum="3" description="Finalized"/>
+            <moqui.basic.StatusItem statusId="PrvReleased" statusTypeId="PerformanceReviewStatus" sequenceNum="4" description="Released"/>
+            <moqui.basic.StatusItem statusId="PrvAcknowledged" statusTypeId="PerformanceReviewStatus" sequenceNum="5" description="Acknowledged"/>
+            <moqui.basic.StatusItem statusId="PrvExcluded" statusTypeId="PerformanceReviewStatus" sequenceNum="6" description="Excluded"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PrvInProgress" toStatusId="PrvApproval" transitionName="Submit"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PrvInProgress" toStatusId="PrvFinalized" transitionName="Finalize"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PrvInProgress" toStatusId="PrvExcluded" transitionName="Exclude"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PrvApproval" toStatusId="PrvFinalized" transitionName="Approve"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PrvApproval" toStatusId="PrvInProgress" transitionName="Return"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PrvApproval" toStatusId="PrvExcluded" transitionName="Exclude"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PrvFinalized" toStatusId="PrvReleased" transitionName="Release"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PrvFinalized" toStatusId="PrvExcluded" transitionName="Exclude"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PrvReleased" toStatusId="PrvAcknowledged" transitionName="Acknowledge"/>
 
             <!-- the sketch's rating scale, the reviewer's overall rating -->
             <moqui.basic.EnumerationType description="Performance Review Rating" enumTypeId="PerformanceReviewRating"/>
@@ -491,7 +506,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="performanceReviewId" type="id"/>
         <field name="stepKindEnumId" type="id"/>
         <field name="partyId" type="id"><description>Who answers it; empty for a reviewer's step with no reviewer yet</description></field>
-        <field name="statusEnumId" type="id" enable-audit-log="true"/>
+        <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="dueDay" type="date"/>
         <field name="formId" type="id"/>
         <field name="formResponseId" type="id"/>
@@ -509,8 +524,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="PerformanceReviewStepKind" related="moqui.basic.Enumeration">
             <key-map field-name="stepKindEnumId"/></relationship>
         <relationship type="one-nofk" related="mantle.party.Party"/>
-        <relationship type="one" title="PerformanceReviewStepStatus" related="moqui.basic.Enumeration">
-            <key-map field-name="statusEnumId"/></relationship>
+        <relationship type="one" title="PerformanceReviewStepStatus" related="moqui.basic.StatusItem"/>
         <relationship type="one-nofk" related="moqui.screen.form.FormResponse"/>
         <index name="PRF_STEP_REVIEW"><index-field name="performanceReviewId"/></index>
         <index name="PRF_STEP_PARTY"><index-field name="partyId"/></index>
@@ -519,10 +533,13 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="RskSelf" description="Self assessment" sequenceNum="1" enumTypeId="PerformanceReviewStepKind"/>
             <moqui.basic.Enumeration enumId="RskManager" description="Reviewer's assessment" sequenceNum="2" enumTypeId="PerformanceReviewStepKind"/>
             <moqui.basic.Enumeration enumId="RskFeedback" description="Feedback" sequenceNum="3" enumTypeId="PerformanceReviewStepKind"/>
-            <moqui.basic.EnumerationType description="Performance Review Step Status" enumTypeId="PerformanceReviewStepStatus"/>
-            <moqui.basic.Enumeration enumId="RssWaiting" description="Waiting" sequenceNum="1" enumTypeId="PerformanceReviewStepStatus"/>
-            <moqui.basic.Enumeration enumId="RssSubmitted" description="Submitted" sequenceNum="2" enumTypeId="PerformanceReviewStepStatus"/>
-            <moqui.basic.Enumeration enumId="RssCancelled" description="Cancelled" sequenceNum="3" enumTypeId="PerformanceReviewStepStatus"/>
+            <moqui.basic.StatusType statusTypeId="PerformanceReviewStepStatus" description="Performance Review Step Status"/>
+            <moqui.basic.StatusItem statusId="RssWaiting" statusTypeId="PerformanceReviewStepStatus" sequenceNum="1" description="Waiting"/>
+            <moqui.basic.StatusItem statusId="RssSubmitted" statusTypeId="PerformanceReviewStepStatus" sequenceNum="2" description="Submitted"/>
+            <moqui.basic.StatusItem statusId="RssCancelled" statusTypeId="PerformanceReviewStepStatus" sequenceNum="3" description="Cancelled"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="RssWaiting" toStatusId="RssSubmitted" transitionName="Submit"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="RssWaiting" toStatusId="RssCancelled" transitionName="Cancel"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="RssSubmitted" toStatusId="RssWaiting" transitionName="Return"/>
         </seed-data>
     </entity>
 

@@ -45,6 +45,9 @@ along with this software (see the LICENSE.md file). If not, see
     <extend-entity entity-name="AcctgTransEntry" package="mantle.ledger.transaction">
         <field name="facilityId" type="id" enable-audit-log="update"/>
         <field name="costCenterId" type="id" enable-audit-log="update"/>
+        <relationship type="one" title="CostCenter" related="mantle.party.Party">
+            <key-map field-name="costCenterId" related="partyId"/></relationship>
+        <relationship type="one" related="mantle.facility.Facility"/>
     </extend-entity>
 
     <extend-entity entity-name="AcctgTrans" package="mantle.ledger.transaction">
@@ -55,6 +58,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="postingFailureCode" type="text-short" enable-audit-log="update"/>
         <field name="postingFailureMessage" type="text-long" enable-audit-log="update"/>
         <field name="changeReason" type="text-medium" enable-audit-log="update"/>
+        <relationship type="one" related="mantle.ledger.transaction.AcctgTransTemplate"/>
     </extend-entity>
 
     <!-- Base-currency posting (AC-19): the rate a posting applied, with its date and source. The rate is a number-rate

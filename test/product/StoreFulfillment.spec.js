@@ -68,8 +68,8 @@ function buy(productId, {authorizeOnly = false} = {}) {
     checkout("set#CheckoutContact", {token, emailAddress: "gwen@shfu.example.test", name: "Gwen Guest"})
     checkout("select#Payment", {token, paymentOptionId: "PiCreditCard"})
     const view = checkout("get#Checkout", {token}).result
-    const digest = ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js").tokenDigest(token)
-    const access = one("mantle.order.StoreCartAccess", {capabilityDigest: digest})
+    const digest = ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js").tokenHash(token)
+    const access = one("mantle.order.StoreCartAccess", {capabilityHash: digest})
     if (authorizeOnly)
         system(() =>
             call("update#mantle.order.StoreCheckout", {
@@ -179,7 +179,7 @@ spec({
                 appMountId: "shop",
                 appCode: "shop",
                 pathPrefix: "/shop",
-                enabled: "Y",
+                disabled: "N",
                 targetId: ids.store
             })
             const T = "mantle.account.PaymentTestServices."
@@ -205,7 +205,7 @@ spec({
                     organizationPartyId: ids.org,
                     paymentGatewayConfigId,
                     fromDate: 0,
-                    isEnabled: "Y"
+                    disabled: "N"
                 })
             make(S + "ProductStorePaymentGateway", {
                 productStoreId: ids.store,
@@ -377,14 +377,14 @@ feature("a guest's digital line is captured, invoiced, receipted and granted onc
         r.order.statusId == "OrderApproved" || r.order.statusId == "OrderCompleted"
         // one row, completed; one invoice, paid; the receipt and the notice, no approved email
         r.rows.length == 1
-        r.rows[0].stepEnumId == "SifCompleted"
+        r.rows[0].statusId == "SifCompleted"
         r.invoice.statusId == "InvoicePmtRecvd"
         r.invoicesAfter.length == 1
         r.subjects.includes("SHFU receipt")
         r.subjects.includes("SHFU downloads")
         !r.subjects.includes("SHFU approved")
         r.deliveries.length == 1
-        r.deliveries[0].stateEnumId == "MdsSent"
+        r.deliveries[0].statusId == "MdsSent"
         // the notice's link reaches this order's one file, through a short capability, a range of it
         r.link.length >= 32
         r.downloads.result.downloads.length == 1
@@ -414,12 +414,8 @@ feature("a declined capture grants nothing; a run stopped between the invoice an
         const paid = (state.resumed = buy(ids.manual))
         system(() => {
             for (const row of list(S + "StoreItemFulfillment", {orderId: paid.orderId}))
-                call("update#" + S + "StoreItemFulfillment", {
-                    storeItemFulfillmentId: row.storeItemFulfillmentId,
-                    stepEnumId: "SifInvoiced",
-                    paidDate: null,
-                    completedDate: null
-                })
+                // written directly: no service moves a delivered line back
+                row.setAll({statusId: "SifInvoiced", paidDate: null, completedDate: null}).update()
             for (const grant of list(S + "StoreDownloadGrant", {orderId: paid.orderId}))
                 ec.entity
                     .find(S + "StoreDownloadGrant")
@@ -441,12 +437,12 @@ feature("a declined capture grants nothing; a run stopped between the invoice an
         }
     },
     then({heldRows, holds, grants, job, resumed, resumedGrants, invoices}) {
-        heldRows[0].stepEnumId == "SifHeld"
+        heldRows[0].statusId == "SifHeld"
         heldRows[0].invoiceId == null
         grants.length == 0
         holds.some(row => row.holdTypeEnumId == "OhtPayment")
         job.failed == 0
-        resumed[0].stepEnumId == "SifCompleted"
+        resumed[0].statusId == "SifCompleted"
         resumedGrants.length == 1
         invoices.length == 1
     }
@@ -517,7 +513,7 @@ feature("a refund or a return ends the grant and its download; another order's g
     then({refund, afterRefund, ret, refundedGrant, returnedGrants, keptGrants, refundedRow}) {
         refund.revoked == 1
         refundedGrant.revokeReasonEnumId == "SdrRefunded"
-        refundedRow.stepEnumId == "SifRevoked"
+        refundedRow.statusId == "SifRevoked"
         afterRefund.error.includes("NOT_AVAILABLE")
         ret.revoked == 1
         returnedGrants[0].revokeReasonEnumId == "SdrReturned"

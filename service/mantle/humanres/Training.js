@@ -153,7 +153,7 @@ function sessionAccess(userScope, session) {
 // whether the caller decided, or may decide now, a step of an enrollment's approval
 function approverOf(userScope, enrollment) {
     if (!userScope.partyId) return false
-    if (enrollment.statusEnumId === REQUESTED && approvals().summary(approvalKind, enrollment.personTrainingId)?.canDecide)
+    if (enrollment.statusId === REQUESTED && approvals().summary(approvalKind, enrollment.personTrainingId)?.canDecide)
         return true
     return approvals()
         .decisionsOf(approvalKind, enrollment.personTrainingId)
@@ -225,12 +225,12 @@ function sessionLines(userScope, sessions) {
         const event = events.get(session.workEffortId)
         const course = courses.get(session.trainingClassId)
         const ofSession = enrollments.filter(row => row.workEffortId === session.workEffortId)
-        const enrolledCount = ofSession.filter(row => [ENROLLED, COMPLETED].includes(row.statusEnumId)).length
-        const waitingCount = ofSession.filter(row => row.statusEnumId === REQUESTED).length
+        const enrolledCount = ofSession.filter(row => [ENROLLED, COMPLETED].includes(row.statusId)).length
+        const waitingCount = ofSession.filter(row => row.statusId === REQUESTED).length
         const capacity = Number(session.capacity || 0)
         const seatsLeft = Math.max(0, capacity - enrolledCount - waitingCount)
         const mine = userScope.partyId ? ofSession.filter(row => row.partyId === userScope.partyId) : []
-        const open = mine.find(row => seated.includes(row.statusEnumId)) || null
+        const open = mine.find(row => seated.includes(row.statusId)) || null
         const latest = open || mine.sort((a, b) => (ms(b.requestedDate) ?? 0) - (ms(a.requestedDate) ?? 0))[0] || null
         const access = {
             develop: userScope.developEmployers.includes(session.organizationPartyId),
@@ -276,8 +276,8 @@ function sessionLines(userScope, sessions) {
             stateText,
             cancelled: state === "cancelled",
             myPersonTrainingId: latest?.personTrainingId || null,
-            myStatusEnumId: latest?.statusEnumId || null,
-            myStatusText: latest ? statusTexts[latest.statusEnumId] || latest.statusEnumId : "",
+            myStatusId: latest?.statusId || null,
+            myStatusText: latest ? statusTexts[latest.statusId] || latest.statusId : "",
             isTrainer: access.trainer,
             canRequest:
                 access.eligible &&
@@ -325,9 +325,7 @@ function findTraining(p) {
             )
         )
     const ownSessions =
-        show === "due"
-            ? unique(myEnrollments.filter(row => row.statusEnumId === ENROLLED).map(row => row.workEffortId))
-            : mySessions
+        show === "due" ? unique(myEnrollments.filter(row => row.statusId === ENROLLED).map(row => row.workEffortId)) : mySessions
     if (show !== "training" && ownSessions.length) reach.push(factory.makeCondition("workEffortId", "in", ownSessions))
     const canSchedule = !!caps.developEdit && userScope.developEmployers.length > 0
     const empty = Object.assign(lib.pageList([], p, "sessions"), {canSchedule, classes: canSchedule ? coursesOf(userScope) : []})
@@ -470,15 +468,15 @@ function getTraining(p) {
                 .filter(result => result.personTrainingId === row.personTrainingId)
                 .sort((a, b) => (ms(a.assessedDate) ?? 0) - (ms(b.assessedDate) ?? 0))
             const last = ofIt[ofIt.length - 1] || null
-            const summary = row.statusEnumId === REQUESTED ? approvals().summary(approvalKind, row.personTrainingId) : null
+            const summary = row.statusId === REQUESTED ? approvals().summary(approvalKind, row.personTrainingId) : null
             const granted = row.partyQualificationId ? qualifications.get(row.partyQualificationId) : null
-            const open = [REQUESTED, ENROLLED].includes(row.statusEnumId)
+            const open = [REQUESTED, ENROLLED].includes(row.statusId)
             return {
                 personTrainingId: row.personTrainingId,
                 partyId: row.partyId,
                 personName: personNames[row.partyId] || row.partyId,
-                statusEnumId: row.statusEnumId,
-                statusText: statusTexts[row.statusEnumId] || row.statusEnumId,
+                statusId: row.statusId,
+                statusText: statusTexts[row.statusId] || row.statusId,
                 requestedDateText: dateText(row.requestedDate),
                 // why a place was asked for, and why it was refused: development's, the person's and the approver's (P19 review:
                 // not the trainer's, unless the trainer is who decides it)
@@ -505,8 +503,8 @@ function getTraining(p) {
                 hasCertificate: !!row.certificateHtmlLocation && (own || access.develop),
                 canWithdraw:
                     open && (own || row.requestedByUserId === ec.user.userId || access.developEdit) && line.state !== "ended",
-                canMarkAttendance: access.assesses && !own && row.statusEnumId === ENROLLED && started,
-                canAssess: access.assesses && !own && row.statusEnumId === ENROLLED && row.attended === "Y",
+                canMarkAttendance: access.assesses && !own && row.statusId === ENROLLED && started,
+                canAssess: access.assesses && !own && row.statusId === ENROLLED && row.attended === "Y",
                 revision: stampOf(row)
             }
         })
@@ -694,7 +692,7 @@ function storeTraining(p) {
             .count()
     )
         denied("NOT_EMPLOYED", "The trainer does not work for this employer")
-    const taken = found ? rows(ENROLLMENT, {workEffortId: id}).filter(row => seated.includes(row.statusEnumId)) : []
+    const taken = found ? rows(ENROLLMENT, {workEffortId: id}).filter(row => seated.includes(row.statusId)) : []
     if (taken.some(row => row.partyId === trainerPartyId))
         denied("TRAINER_ENROLLED", "The trainer is enrolled in this session; withdraw their place first")
     const capacityText = given(p.capacity) && text(p.capacity) ? text(p.capacity) : String(found?.session.capacity ?? "")
@@ -776,14 +774,14 @@ function cancelSession(found, reason) {
     const workEffortId = found.session.workEffortId
     call("update#" + WORK, {workEffortId, statusId: "WeCancelled"})
     bookings().keptEventCancelled(workEffortId)
-    for (const row of rows(ENROLLMENT, {workEffortId}).filter(item => [REQUESTED, ENROLLED].includes(item.statusEnumId))) {
+    for (const row of rows(ENROLLMENT, {workEffortId}).filter(item => [REQUESTED, ENROLLED].includes(item.statusId))) {
         call("update#" + ENROLLMENT, {
             personTrainingId: row.personTrainingId,
-            statusEnumId: CANCELLED,
-            statusEnumId_changeReason: reason || "Session cancelled",
+            statusId: CANCELLED,
+            statusId_changeReason: reason || "Session cancelled",
             decidedDate: ec.user.nowTimestamp
         })
-        if (row.statusEnumId === REQUESTED) approvals().recordChanged(approvalKind, row.personTrainingId)
+        if (row.statusId === REQUESTED) approvals().recordChanged(approvalKind, row.personTrainingId)
         removeAttendee(workEffortId, row.partyId)
     }
     const cancelled = sessionOf(workEffortId)
@@ -849,7 +847,7 @@ function enrollTraining(p) {
     if (partyId === session.trainerPartyId) denied("TRAINER_ENROLLED", "The trainer is not enrolled in their own session")
     // the session's places, locked through its row, so two requests do not take the last seat
     find(SESSION, {workEffortId: session.workEffortId}).forUpdate(true).one()
-    const taken = rows(ENROLLMENT, {workEffortId: session.workEffortId}).filter(row => seated.includes(row.statusEnumId))
+    const taken = rows(ENROLLMENT, {workEffortId: session.workEffortId}).filter(row => seated.includes(row.statusId))
     if (taken.some(row => row.partyId === partyId)) denied("ALREADY_ENROLLED", "There is already a place for this person")
     if (taken.length >= Number(session.capacity || 0)) denied("SESSION_FULL", "No seat is left in this session")
     const assignment = Array.from(
@@ -868,8 +866,8 @@ function enrollTraining(p) {
         departmentPartyId: assignment?.departmentPartyId || null,
         workEffortId: session.workEffortId,
         trainingClassId: session.trainingClassId,
-        statusEnumId: direct ? ENROLLED : REQUESTED,
-        statusEnumId_changeReason: direct ? "Enrolled by development" : "Place asked for",
+        statusId: direct ? ENROLLED : REQUESTED,
+        statusId_changeReason: direct ? "Enrolled by development" : "Place asked for",
         reason: text(p.reason) || null,
         requestedByUserId: ec.user.userId,
         requestedDate: ec.user.nowTimestamp,
@@ -893,8 +891,8 @@ function enrollTraining(p) {
 const enrollmentAnswer = row => ({
     personTrainingId: row.personTrainingId,
     workEffortId: row.workEffortId,
-    statusEnumId: row.statusEnumId,
-    statusText: statusTexts[row.statusEnumId] || row.statusEnumId
+    statusId: row.statusId,
+    statusText: statusTexts[row.statusId] || row.statusId
 })
 
 // ===== decide#Enrollment =====
@@ -913,13 +911,13 @@ function decideEnrollment(p) {
     if (action === "withdraw") {
         if (!read.self && enrollment.requestedByUserId !== ec.user.userId && !access.developEdit)
             denied("NOT_YOURS", "The person, who asked or a development administrator withdraws a place")
-        if (![REQUESTED, ENROLLED].includes(enrollment.statusEnumId))
+        if (![REQUESTED, ENROLLED].includes(enrollment.statusId))
             denied("NOT_PENDING", "Only a place waiting or enrolled is withdrawn")
         if (stateOf(event, nowMs()).state === "ended") denied("SESSION_CLOSED", "The session has ended")
         call("update#" + ENROLLMENT, {
             personTrainingId: enrollment.personTrainingId,
-            statusEnumId: WITHDRAWN,
-            statusEnumId_changeReason: text(p.reason) || "Withdrawn",
+            statusId: WITHDRAWN,
+            statusId_changeReason: text(p.reason) || "Withdrawn",
             decidedDate: ec.user.nowTimestamp
         })
         approvals().recordChanged(approvalKind, enrollment.personTrainingId)
@@ -928,13 +926,13 @@ function decideEnrollment(p) {
             repeated: false
         })
     }
-    const asked = enrollment.statusEnumId
+    const asked = enrollment.statusId
     // P19 review: a place is approved before the session starts (a refusal may follow later)
     if (action === "approve" && asked === REQUESTED && stateOf(event, nowMs()).state !== "scheduled")
         denied("SESSION_CLOSED", "The session has started; a place is approved before it starts")
     if (action === "approve" && asked === REQUESTED) {
         const others = rows(ENROLLMENT, {workEffortId: session.workEffortId}).filter(
-            row => [ENROLLED, COMPLETED].includes(row.statusEnumId) && row.personTrainingId !== enrollment.personTrainingId
+            row => [ENROLLED, COMPLETED].includes(row.statusId) && row.personTrainingId !== enrollment.personTrainingId
         )
         if (others.length >= Number(session.capacity || 0)) denied("SESSION_FULL", "No seat is left in this session")
     }
@@ -955,8 +953,8 @@ function decideEnrollment(p) {
     if (decided.complete || decided.statusId === "ApvRefused") {
         call("update#" + ENROLLMENT, {
             personTrainingId: enrollment.personTrainingId,
-            statusEnumId: decided.complete ? ENROLLED : REFUSED,
-            statusEnumId_changeReason: decided.complete ? "Approved" : reason,
+            statusId: decided.complete ? ENROLLED : REFUSED,
+            statusId_changeReason: decided.complete ? "Approved" : reason,
             decidedDate: ec.user.nowTimestamp,
             decisionReason: decided.complete ? null : reason
         })
@@ -1022,7 +1020,7 @@ function markAttendance(p) {
     if (!access.assesses) denied("PERMISSION_DENIED", "Attendance is recorded by the trainer or a development administrator")
     const enrollment = find(ENROLLMENT, {personTrainingId: read.enrollment.personTrainingId}).forUpdate(true).one()
     if (read.self) denied("SELF_APPROVAL", "Your own attendance is recorded by someone else")
-    if (enrollment.statusEnumId !== ENROLLED) denied("NOT_ENROLLED", "Only a person enrolled is marked")
+    if (enrollment.statusId !== ENROLLED) denied("NOT_ENROLLED", "Only a person enrolled is marked")
     if (stateOf(event, nowMs()).state === "scheduled")
         denied("SESSION_NOT_STARTED", "Attendance is marked once the session starts")
     if (text(p.expectedRevision) && text(p.expectedRevision) !== stampOf(enrollment))
@@ -1073,12 +1071,12 @@ function completeTraining(p) {
         const earlier = find(RESULT).condition({personTrainingId: enrollment.personTrainingId, operationKey}).one()
         if (earlier) return Object.assign(completionAnswer(enrollment, earlier), {repeated: true})
     }
-    if (enrollment.statusEnumId === COMPLETED) {
+    if (enrollment.statusId === COMPLETED) {
         if (outcome === "fail") denied("ALREADY_COMPLETED", "This training was completed " + dateText(enrollment.completedDate))
         const passing = find(RESULT).condition({personTrainingId: enrollment.personTrainingId, resultEnumId: PASSED}).one()
         return Object.assign(completionAnswer(enrollment, passing), {repeated: true})
     }
-    if (enrollment.statusEnumId !== ENROLLED) denied("NOT_ENROLLED", "Only a person enrolled is assessed")
+    if (enrollment.statusId !== ENROLLED) denied("NOT_ENROLLED", "Only a person enrolled is assessed")
     if (enrollment.attended !== "Y") denied("ATTENDANCE_REQUIRED", "Mark the person attended before assessing them")
     let score = null
     if (given(p.score) && text(p.score)) {
@@ -1107,7 +1105,7 @@ function completeTraining(p) {
             recordEntityName: ENROLLMENT,
             recordId: enrollment.personTrainingId,
             invitationKey: "training:" + enrollment.personTrainingId + ":" + attempt,
-            statusEnumId: "FinResponded",
+            statusId: "FinResponded",
             formResponseId,
             responseDate: now,
             createdDate: now
@@ -1132,8 +1130,8 @@ function completeTraining(p) {
     const partyQualificationId = course?.qualificationTypeEnumId ? grant(enrollment, course, now) : null
     call("update#" + ENROLLMENT, {
         personTrainingId: enrollment.personTrainingId,
-        statusEnumId: COMPLETED,
-        statusEnumId_changeReason: "Passed",
+        statusId: COMPLETED,
+        statusId_changeReason: "Passed",
         completedDate: now,
         partyQualificationId
     })
@@ -1146,7 +1144,7 @@ const completionAnswer = (enrollment, result) => ({
     personTrainingId: enrollment.personTrainingId,
     personTrainingResultId: result?.personTrainingResultId || null,
     resultEnumId: result?.resultEnumId || null,
-    statusEnumId: enrollment.statusEnumId,
+    statusId: enrollment.statusId,
     partyQualificationId: enrollment.partyQualificationId || null
 })
 // The course's qualification granted to the person once: verified by the assessor's completion, valid for the course's months,
@@ -1318,7 +1316,7 @@ function sessionTimesOf(partyIds, fromMs, thruMs) {
     for (const row of Array.from(
         find(ENROLLMENT)
             .condition("partyId", "in", ids)
-            .condition("statusEnumId", "in", [ENROLLED, COMPLETED])
+            .condition("statusId", "in", [ENROLLED, COMPLETED])
             .selectField("workEffortId,partyId,attended")
             .list()
     ))

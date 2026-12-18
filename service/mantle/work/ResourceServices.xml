@@ -1175,7 +1175,7 @@ const L = (text) => ec.l10n.localize(text)
                         }
                         const roles = roleOfParty[person] || {}
                         const mainRole = Object.keys(roles).sort((a, b) => roles[b] - roles[a] || a.localeCompare(b))[0] || null
-                        const account = ec.entity.find('moqui.security.UserAccount').condition('partyId', person).selectField('userId').list()[0]
+                        const account = ec.entity.find('moqui.security.UserAccount').condition('partyId', person).selectField('userId').orderBy('userId').list()[0]
                         plan.personList.push({partyId: person, name: nameOf(person), userId: account?.userId || null, roleTypeId: mainRole, roleText: mainRole ? roleText(mainRole) : '',
                             skillList: skillRows.filter((row) => row.partyId === person).map((row) => ({skillTypeEnumId: row.skillTypeEnumId, label: enumText(row.skillTypeEnumId),
                                 rating: row.rating != null ? Number(String(row.rating)) : (row.skillLevel != null ? Number(String(row.skillLevel)) : null)}))

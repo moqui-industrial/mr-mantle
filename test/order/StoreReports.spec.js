@@ -144,7 +144,7 @@ function cart(key, productStoreId, options) {
             eventKey: "cartRecovery:" + orderId + ":" + index,
             sourceEnumId: "MdsrcCartRecovery",
             productStoreId,
-            stateEnumId: send.state,
+            statusId: send.state,
             createdDate: ago(send.ago),
             sentDate: send.state === "MdsSent" ? ago(send.ago) : null
         })

@@ -143,8 +143,8 @@ function domainOfOthers(domain, organizationPartyId, sendingProfileId) {
 function siteOfOthers(siteId, organizationPartyId) {
     if (!siteId) return []
     const owners = new Set()
-    for (const mount of Array.from(find("mantle.public.PublicSiteApp").condition({siteId, enabled: "Y"}).list())) {
-        if (!mount.targetId) continue
+    for (const mount of Array.from(find("mantle.public.PublicSiteApp").condition({siteId}).list())) {
+        if (mount.disabled === "Y" || !mount.targetId) continue
         const store = one("mantle.product.store.ProductStore", {productStoreId: mount.targetId})
         owners.add(store ? store.organizationPartyId : mount.targetId)
     }

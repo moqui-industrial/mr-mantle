@@ -761,7 +761,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="productStoreId" type="id" create-only="true"/>
     <field name="siteId" type="id"/>
     <field name="recipientPartyId" type="id"><description>The order part's customer, who the grant is for.</description></field>
-    <field name="stepEnumId" type="id"/>
+    <field name="statusId" type="id"/>
     <field name="invoiceId" type="id"/>
     <field name="paymentId" type="id"/>
     <field name="invoicedDate" type="date-time"/>
@@ -780,26 +780,40 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" related="mantle.order.OrderItem"/>
     <relationship type="one" related="mantle.product.store.ProductStore"/>
     <relationship type="one" related="mantle.account.invoice.Invoice"/>
-    <relationship type="one" title="StoreItemFulfillmentStep" related="moqui.basic.Enumeration">
-      <key-map field-name="stepEnumId" related="enumId"/>
-    </relationship>
+    <relationship type="one" title="StoreItemFulfillmentStep" related="moqui.basic.StatusItem"/>
     <index name="ST_ITEM_FULFILLMENT_ORG"><index-field name="organizationPartyId"/><index-field name="storeItemFulfillmentId"/></index>
     <index name="STORE_FULFILL_ITEM" unique="true">
       <index-field name="orderId"/>
       <index-field name="orderItemSeqId"/>
     </index>
     <index name="STORE_FULFILL_DUE">
-      <index-field name="stepEnumId"/>
+      <index-field name="statusId"/>
       <index-field name="nextTryDate"/>
     </index>
     <seed-data>
-      <moqui.basic.EnumerationType description="Store item fulfillment step" enumTypeId="StoreItemFulfillmentStep"/>
-      <moqui.basic.Enumeration enumId="SifPending" description="Waiting for its invoice" sequenceNum="1" enumTypeId="StoreItemFulfillmentStep"/>
-      <moqui.basic.Enumeration enumId="SifInvoiced" description="Invoiced, waiting for payment" sequenceNum="2" enumTypeId="StoreItemFulfillmentStep"/>
-      <moqui.basic.Enumeration enumId="SifPaid" description="Paid, waiting for delivery" sequenceNum="3" enumTypeId="StoreItemFulfillmentStep"/>
-      <moqui.basic.Enumeration enumId="SifCompleted" description="Delivered" sequenceNum="4" enumTypeId="StoreItemFulfillmentStep"/>
-      <moqui.basic.Enumeration enumId="SifHeld" description="Payment not captured" sequenceNum="5" enumTypeId="StoreItemFulfillmentStep"/>
-      <moqui.basic.Enumeration enumId="SifRevoked" description="Refunded or returned" sequenceNum="6" enumTypeId="StoreItemFulfillmentStep"/>
+      <moqui.basic.StatusType statusTypeId="StoreItemFulfillmentStep" description="Store item fulfillment step"/>
+      <moqui.basic.StatusItem statusId="SifPending" statusTypeId="StoreItemFulfillmentStep" sequenceNum="1" description="Waiting for its invoice"/>
+      <moqui.basic.StatusItem statusId="SifInvoiced" statusTypeId="StoreItemFulfillmentStep" sequenceNum="2" description="Invoiced, waiting for payment"/>
+      <moqui.basic.StatusItem statusId="SifPaid" statusTypeId="StoreItemFulfillmentStep" sequenceNum="3" description="Paid, waiting for delivery"/>
+      <moqui.basic.StatusItem statusId="SifCompleted" statusTypeId="StoreItemFulfillmentStep" sequenceNum="4" description="Delivered"/>
+      <moqui.basic.StatusItem statusId="SifHeld" statusTypeId="StoreItemFulfillmentStep" sequenceNum="5" description="Payment not captured"/>
+      <moqui.basic.StatusItem statusId="SifRevoked" statusTypeId="StoreItemFulfillmentStep" sequenceNum="6" description="Refunded or returned"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SifPending" toStatusId="SifInvoiced" transitionName="Invoice"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SifPending" toStatusId="SifPaid" transitionName="Pay"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SifPending" toStatusId="SifHeld" transitionName="Hold"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SifPending" toStatusId="SifRevoked" transitionName="Revoke"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SifPending" toStatusId="SifCompleted" transitionName="Complete"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SifInvoiced" toStatusId="SifPaid" transitionName="Pay"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SifInvoiced" toStatusId="SifHeld" transitionName="Hold"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SifInvoiced" toStatusId="SifPending" transitionName="Try Again"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SifInvoiced" toStatusId="SifRevoked" transitionName="Revoke"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SifPaid" toStatusId="SifCompleted" transitionName="Complete"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SifPaid" toStatusId="SifRevoked" transitionName="Revoke"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SifHeld" toStatusId="SifPending" transitionName="Try Again"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SifHeld" toStatusId="SifInvoiced" transitionName="Invoice"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SifHeld" toStatusId="SifPaid" transitionName="Pay"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SifHeld" toStatusId="SifRevoked" transitionName="Revoke"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SifCompleted" toStatusId="SifRevoked" transitionName="Revoke"/>
     </seed-data>
   </entity>
 
@@ -900,8 +914,8 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="ProductStoreFeed" package="mantle.product.store">
         <description>A product feed of a store (find#StoreFeeds, store#StoreFeed): its Shop site, a registered format and
             destination (StoreFeeds.js formats, destinations), the product scope (a category and below, or the whole published
-            assortment), whether images and products that cannot be bought now are included, a schedule for the feed job, and
-            the active build. A feed is current from fromDate until thruDate (ending it stops serving); a change of its key
+            assortment), whether images and products that cannot be bought now are included, and a schedule for the feed
+            job (the active build is ProductStoreFeedState's). A feed is current from fromDate until thruDate (ending it stops serving); a change of its key
             fields is audit-logged and names its reason. A change of site, key, format or category clears the active build,
             which then needs a new one.</description>
         <field name="productStoreFeedId" type="id" is-pk="true"/>
@@ -920,10 +934,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="includeUnavailable" type="text-indicator" enable-audit-log="true"><description>Y keeps a product that
             cannot be bought now (out of stock) as a row with its availability; otherwise it is a skip.</description></field>
         <field name="scheduleEnumId" type="id" enable-audit-log="true"/>
-        <field name="activeBuildId" type="id" enable-audit-log="true"/>
-        <field name="activatedDate" type="date-time"/>
-        <field name="activatedByUserId" type="id"/>
-        <field name="lastScheduledDate" type="date-time"><description>When the feed job last built it.</description></field>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
@@ -936,8 +946,6 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Schedule" related="moqui.basic.Enumeration" short-alias="schedule">
             <key-map field-name="scheduleEnumId"/></relationship>
         <relationship type="one" related="mantle.product.category.ProductCategory" short-alias="category"/>
-        <relationship type="one-nofk" title="Active" related="mantle.product.store.ProductStoreFeedBuild" short-alias="activeBuild">
-            <key-map field-name="activeBuildId" related="productStoreFeedBuildId"/></relationship>
         <relationship type="one" related="moqui.basic.Uom" short-alias="currency"><key-map field-name="currencyUomId" related="uomId"/></relationship>
         <index name="PSFEED_SITE_KEY"><index-field name="siteId"/><index-field name="feedKey"/></index>
         <seed-data>
@@ -954,6 +962,19 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <entity entity-name="ProductStoreFeedState" package="mantle.product.store" cache="never">
+        <description>What a feed serves and when the feed job last built it, which each build writes: apart from its settings, so a
+            build does not make a person's edit of them stale.</description>
+        <field name="productStoreFeedId" type="id" is-pk="true"/>
+        <field name="activeBuildId" type="id" enable-audit-log="true"/>
+        <field name="activatedDate" type="date-time"/>
+        <field name="activatedByUserId" type="id"/>
+        <field name="lastScheduledDate" type="date-time"><description>When the feed job last built it.</description></field>
+        <relationship type="one" related="mantle.product.store.ProductStoreFeed" short-alias="feed"/>
+        <relationship type="one-nofk" title="Active" related="mantle.product.store.ProductStoreFeedBuild" short-alias="activeBuild">
+            <key-map field-name="activeBuildId" related="productStoreFeedBuildId"/></relationship>
+    </entity>
+
     <entity entity-name="ProductStoreFeedBuild" package="mantle.product.store" cache="never">
         <description>One build of a feed (build#StoreFeed, the feed job), never changed once written: complete (its artifact,
             digest, rows, skips and errors) or failed (its failure, no artifact; the feed's active build is left as it was).
@@ -964,7 +985,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productStoreFeedId" type="id"/>
         <field name="productStoreId" type="id"/>
         <field name="siteId" type="id"/>
-        <field name="buildStatusEnumId" type="id"/>
+        <field name="statusId" type="id"/>
         <field name="formatEnumId" type="id"/>
         <field name="locale" type="text-short"/>
         <field name="currencyUomId" type="id"/>
@@ -983,18 +1004,17 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="failureCode" type="text-short"/>
         <field name="failureText" type="text-medium"/>
         <field name="contentType" type="text-short"/>
-        <field name="artifactDigest" type="text-medium"/>
+        <field name="artifactHash" type="text-medium"/>
         <field name="artifactSize" type="number-integer"/>
         <field name="artifactText" type="text-very-long"/>
         <relationship type="one" related="mantle.product.store.ProductStoreFeed" short-alias="feed"/>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
-        <relationship type="one" title="BuildStatus" related="moqui.basic.Enumeration" short-alias="buildStatus">
-            <key-map field-name="buildStatusEnumId"/></relationship>
+        <relationship type="one" title="BuildStatus" related="moqui.basic.StatusItem" short-alias="buildStatus"/>
         <index name="PSFEEDBLD_FEED"><index-field name="productStoreFeedId"/><index-field name="startedDate"/></index>
         <seed-data>
-            <moqui.basic.EnumerationType description="Store Feed Build Status" enumTypeId="StoreFeedBuildStatus"/>
-            <moqui.basic.Enumeration description="Complete" enumId="PsfbComplete" enumTypeId="StoreFeedBuildStatus" sequenceNum="1"/>
-            <moqui.basic.Enumeration description="Failed" enumId="PsfbFailed" enumTypeId="StoreFeedBuildStatus" sequenceNum="2"/>
+            <moqui.basic.StatusType statusTypeId="StoreFeedBuildStatus" description="Store Feed Build Status"/>
+            <moqui.basic.StatusItem statusId="PsfbComplete" statusTypeId="StoreFeedBuildStatus" sequenceNum="1" description="Complete"/>
+            <moqui.basic.StatusItem statusId="PsfbFailed" statusTypeId="StoreFeedBuildStatus" sequenceNum="2" description="Failed"/>
         </seed-data>
     </entity>
 </entities>

@@ -23,7 +23,8 @@ const PI = "mantle.product.asset.PhysicalInventory",
     FACILITY = "mantle.facility.Facility",
     LOCATION = "mantle.facility.FacilityLocation",
     SCHEDULE = "mantle.facility.CountSchedule",
-    PRODUCT_FACILITY = "mantle.facility.ProductFacility"
+    PRODUCT_FACILITY = "mantle.facility.ProductFacility",
+    LAST_COUNT = "mantle.product.asset.ProductLastCount"
 const countFields = [
     "countModeEnumId",
     "isBlind",
@@ -912,12 +913,6 @@ function stampLocation(facilityId, locationSeqId, at) {
     if (location && (location.lastCountDate == null || ms(location.lastCountDate) < ms(at)))
         call("update#" + LOCATION, {facilityId, locationSeqId, lastCountDate: at})
 }
-function stampProduct(facilityId, productId, at) {
-    const row = one(PRODUCT_FACILITY, {facilityId, productId})
-    if (!row) call("create#" + PRODUCT_FACILITY, {facilityId, productId, lastCountDate: at})
-    else if (row.lastCountDate == null || ms(row.lastCountDate) < ms(at))
-        call("update#" + PRODUCT_FACILITY, {facilityId, productId, lastCountDate: at})
-}
 // One stock bucket's approved lines, in the caller's transaction: the lines and the asset locked, the reviewed version
 // checked again (the asset where the line found it, nothing moved since the review), the summed delta added once
 // through change#AssetQuantity (stock found: a new asset through create#ProductAssetAdHoc), and each line's outcome and
@@ -1055,7 +1050,6 @@ function postLines(p) {
         })
         const counted = line.countDate || at
         if (line.locationSeqId) stampLocation(count.facilityId, line.locationSeqId, counted)
-        if (line.productId) stampProduct(count.facilityId, line.productId, counted)
     }
     return {
         result: {
@@ -1465,15 +1459,18 @@ function dueOf(facility, throughDay, todayDay) {
                         .list()
                 ).map(row => row.productId)
             )
-            const policies = new Map(
+            // when each was last counted and posted
+            const lastCounts = new Map(
                 stocked.length
                     ? Array.from(
-                          find(PRODUCT_FACILITY, {facilityId: facility.facilityId}).condition("productId", "in", stocked).list()
-                      ).map(row => [row.productId, row])
+                          find(LAST_COUNT, {facilityId: facility.facilityId, statusId: "PicPosted"})
+                              .condition("productId", "in", stocked)
+                              .list()
+                      ).map(row => [row.productId, row.lastCountDate || row.lastPostedDate])
                     : []
             )
             for (const productId of stocked) {
-                const lastDay = dayOf(policies.get(productId)?.lastCountDate)
+                const lastDay = dayOf(lastCounts.get(productId))
                 const nextDate = nextOf(schedule, lastDay, fromDay)
                 if (!nextDate || nextDate > throughDay) continue
                 offer(

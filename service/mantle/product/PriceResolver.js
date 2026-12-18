@@ -462,7 +462,7 @@ function classified(id, c) {
 }
 function listEligible(list, c) {
     if (
-        list.state !== "published" ||
+        list.statusId !== "PplPublished" ||
         !active(list, c.validDate) ||
         list.direction !== c.direction ||
         list.organizationPartyId !== c.organizationPartyId

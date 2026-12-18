@@ -346,7 +346,7 @@ feature("no text without PcpSms on the topic; the segments and cost estimate are
         r.read.smsEstimate.segmentCount == 1
         r.read.smsEstimate.estimateText.includes("1 segment")
         r.read.smsEstimate.estimateText.includes("for 1 recipient")
-        r.bob.stateEnumId == "MdsSuppressed"
+        r.bob.statusId == "MdsSuppressed"
         r.countUnchanged == true
     }
 })
@@ -374,7 +374,7 @@ feature(
             // the consent hook said yes (no consentRequired) and the provider was not reached: retryable, its count given back
             r.delivery.toAddress == numbers.Ann
             r.delivery.channelEnumId == "MdcSms"
-            r.delivery.stateEnumId == "MdsRetry"
+            r.delivery.statusId == "MdsRetry"
             r.attempts.length == 1
             r.attempts[0].outcome == "retryable"
             r.promo == 0
@@ -387,7 +387,7 @@ feature("an uncertain text is never handed off again", {
         const delivery = deliveriesOf(ids.first)[0]
         // the provider's answer lost (what moqui-channels' adapter answers then): the delivery waits for review
         system(() =>
-            run("update#" + DELIVERY, {messageDeliveryId: delivery.messageDeliveryId, stateEnumId: "MdsUncertain", nextAttemptDate: ago(1)})
+            run("update#" + DELIVERY, {messageDeliveryId: delivery.messageDeliveryId, statusId: "MdsUncertain", nextAttemptDate: ago(1)})
         )
         system(() => run(M + "run#Deliveries", {}))
         return {
@@ -396,7 +396,7 @@ feature("an uncertain text is never handed off again", {
         }
     },
     then(r) {
-        r.delivery.stateEnumId == "MdsUncertain"
+        r.delivery.statusId == "MdsUncertain"
         r.attempts.length == 1
     }
 })
@@ -526,7 +526,9 @@ feature(
             r.sms.refusal == ""
             r.step.stepKindEnumId == "AskSendSms"
             r.stepSend.channelEnumId == "MdcSms"
-            r.stepSend.preparedSubject == null
+            row("mantle.marketing.campaign.CampaignSendPreparation", {
+                campaignSendPreparationId: r.stepSend.campaignSendPreparationId
+            }).subject == null
         }
     }
 )

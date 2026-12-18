@@ -116,7 +116,8 @@ function stock(productId, quantity, acquireCost, facilityId = plant) {
     call("update#mantle.product.asset.Asset", {assetId, acquireCostUomId: "USD"})
     return assetId
 }
-const revision = workEffortId => Number(one(WORK, {workEffortId}).productionRevision || 0)
+const revision = workEffortId =>
+    Number(one("mantle.work.production.WorkEffortAndProduction", {workEffortId}).productionRevision || 0)
 const act = (username, workEffortId, action, extra = {}) =>
     run(
         username,
@@ -130,7 +131,10 @@ const demand = (workEffortId, productId) =>
     rows(WEP, {workEffortId, productId})
         .filter(row => row.thruDate == null)
         .reduce((total, row) => total + n(row.estimatedQuantity), 0)
-const opsOf = workEffortId => rows(WORK, {parentWorkEffortId: workEffortId}).sort((a, b) => n(a.sequenceNum) - n(b.sequenceNum))
+const opsOf = workEffortId =>
+    rows("mantle.work.production.WorkEffortAndProduction", {parentWorkEffortId: workEffortId}).sort(
+        (a, b) => n(a.sequenceNum) - n(b.sequenceNum)
+    )
 // a released run of PCH_FIN, started when asked
 function released(quantity, options = {}) {
     const created = run("pch_planner", P + "create#ProductionOrder", {
@@ -645,7 +649,7 @@ feature(
                 opsAfter: opsOf(workEffortId),
                 cut,
                 assemble,
-                runAfter: one(WORK, {workEffortId}),
+                runAfter: one("mantle.work.production.WorkEffortAndProduction", {workEffortId}),
                 rm2Demand: demand(workEffortId, "PCH_RM2"),
                 rm1Demand: demand(workEffortId, "PCH_RM1"),
                 change: one(CHANGE, {productionChangeId: changeId}),
@@ -753,7 +757,7 @@ feature("a split moves 4 of 10 remaining to a backorder on the same method date,
             quantityUomId: "OTH_ea",
             fromDate: ec.user.nowTimestamp
         })
-        const source = one(WORK, {workEffortId})
+        const source = one("mantle.work.production.WorkEffortAndProduction", {workEffortId})
         const readerPreview = run("pch_reader", P + "preview#ProductionSplit", {workEffortId, mode: "backorder", quantity: 4})
         const all = run("pch_planner", P + "preview#ProductionSplit", {workEffortId, mode: "split", quantity: 10})
         const preview = run("pch_planner", P + "preview#ProductionSplit", {workEffortId, mode: "backorder", quantity: 4})
@@ -789,7 +793,7 @@ feature("a split moves 4 of 10 remaining to a backorder on the same method date,
             done,
             retried,
             source,
-            backorder: one(WORK, {workEffortId: newId}),
+            backorder: one("mantle.work.production.WorkEffortAndProduction", {workEffortId: newId}),
             sourceOutput: outputOf(workEffortId),
             newOutput: outputOf(newId),
             sourceRm1: lineOf(workEffortId, "PCH_RM1"),
@@ -866,7 +870,7 @@ feature("a backorder completes the running source with what it received; issued 
             good,
             preview,
             done,
-            sourceAfter: one(WORK, {workEffortId}),
+            sourceAfter: one("mantle.work.production.WorkEffortAndProduction", {workEffortId}),
             newRm2: lineOf(done.result?.newWorkEffortId, "PCH_RM2")
         }
     },
@@ -927,14 +931,14 @@ feature("a run with postings is cancelled by a reversal or closed out by its res
             plainCancel,
             readerCancel,
             reversed,
-            reversalRun: one(WORK, {workEffortId: reversalId}),
+            reversalRun: one("mantle.work.production.WorkEffortAndProduction", {workEffortId: reversalId}),
             reversalIssuances: rows(ISSUANCE, {workEffortId: reversalId}),
             returns: rows("mantle.product.receipt.AssetReceipt", {workEffortId: reversalId}).filter(
                 row => row.sourceAssetIssuanceId
             ),
             residualPlan,
             closed,
-            residualRun: one(WORK, {workEffortId: residualId}),
+            residualRun: one("mantle.work.production.WorkEffortAndProduction", {workEffortId: residualId}),
             losses: rows("mantle.work.production.ProductionLoss", {workEffortId: residualId})
         }
     },
@@ -1016,7 +1020,9 @@ feature("a run whose only facts are a split's target change or an inspection, or
             startedPlan,
             startedCancelled,
             plainPlan,
-            statuses: [splitId, inspectedId, startedId].map(workEffortId => one(WORK, {workEffortId}).statusId)
+            statuses: [splitId, inspectedId, startedId].map(
+                workEffortId => one("mantle.work.production.WorkEffortAndProduction", {workEffortId}).statusId
+            )
         }
     },
     then(x) {
@@ -1049,7 +1055,7 @@ feature("a clone is a new draft through create#ProductionOrder with no postings"
             cloned,
             again,
             reader,
-            copy: one(WORK, {workEffortId: newId}),
+            copy: one("mantle.work.production.WorkEffortAndProduction", {workEffortId: newId}),
             lines: rows(LINE, {workEffortId: newId}),
             issuances: rows(ISSUANCE, {workEffortId: newId})
         }

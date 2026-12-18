@@ -28,11 +28,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="exchangeRateDate" type="date-time" enable-audit-log="update"/>
         <field name="exchangeRateSource" type="text-medium" enable-audit-log="update"/>
         <field name="exchangeRateToUomId" type="id" enable-audit-log="update"/>
+        <relationship type="one" title="ExchangeRateTo" related="moqui.basic.Uom">
+            <key-map field-name="exchangeRateToUomId" related="uomId"/></relationship>
     </extend-entity>
 
     <extend-entity entity-name="InvoiceItem" package="mantle.account.invoice">
         <field name="costCenterId" type="id" enable-audit-log="update">
             <description>The cost center the line posts to, else its order line's.</description></field>
+        <relationship type="one" title="CostCenter" related="mantle.party.Party">
+            <key-map field-name="costCenterId" related="partyId"/></relationship>
     </extend-entity>
 
     <extend-entity entity-name="Invoice" package="mantle.account.invoice">

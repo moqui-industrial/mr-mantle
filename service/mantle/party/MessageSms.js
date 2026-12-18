@@ -283,7 +283,7 @@ function noticeNumberOf(partyId) {
 // queue#NoticeText: a transactional notice (a party's own order, invoice or case) as a text through the delivery ledger, beside its
 // email, only when the install can text (else SMS_UNAVAILABLE, nothing queued), the recipient has a mobile number (NO_NUMBER) and
 // has recorded consent to texts with the organization (PcpSms granted, not withdrawn; NO_CONSENT), and the number is not suppressed
-// for it (SUPPRESSED). The ledger checks the consent again when it hands the text off. {queued, reasonCode, deliveryId, stateEnumId}
+// for it (SUPPRESSED). The ledger checks the consent again when it hands the text off. {queued, reasonCode, deliveryId, statusId}
 // Unwired on purpose: no notice calls it yet; which notices go by text, and their throttling, are the owner's to decide.
 function queueNotice(p) {
     const recipientPartyId = text(p.recipientPartyId)
@@ -311,7 +311,7 @@ function queueNotice(p) {
         recordId: text(p.recordId) || null,
         sendNow: p.sendNow === true || p.sendNow === "true"
     })
-    return {queued: true, reasonCode: null, deliveryId: out.deliveryId, stateEnumId: out.stateEnumId}
+    return {queued: true, reasonCode: null, deliveryId: out.deliveryId, statusId: out.statusId}
 }
 
 // ===== STOP =====

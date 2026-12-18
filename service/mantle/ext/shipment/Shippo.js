@@ -1080,7 +1080,7 @@ function trackPackage(gw, routeSeg, returnLabel, event) {
     if (blank(labelId)) return {skipped: true}
     const tx = read(gw, "/transactions/" + encodeURIComponent(labelId), "transaction")
     const status = tx.tracking_status && typeof tx.tracking_status === "object" ? tx.tracking_status.status : tx.tracking_status
-    const statusEnumId = trackingStatuses[status] || null
+    const statusId = trackingStatuses[status] || null
     const key = {
         shipmentId: routeSeg.shipmentId,
         shipmentPackageSeqId: routeSeg.shipmentPackageSeqId,
@@ -1090,8 +1090,8 @@ function trackPackage(gw, routeSeg, returnLabel, event) {
     if (!blank(tx.tracking_number) && tx.tracking_number !== routeSeg[f("trackingCode")])
         values[f("trackingCode")] = tx.tracking_number
     const detail = event?.tracking_status && event.tracking_status.status === status ? event.tracking_status : null
-    if (statusEnumId && statusEnumId !== routeSeg[f("trackingStatusEnumId")]) {
-        values[f("trackingStatusEnumId")] = statusEnumId
+    if (statusId && statusId !== routeSeg[f("trackingStatusEnumId")]) {
+        values[f("trackingStatusEnumId")] = statusId
         values[f("trackingStatusDate")] = dateOf(detail?.status_date) || ec.user.nowTimestamp
     }
     if (detail) {

@@ -286,7 +286,7 @@ function gatewayOf(offer) {
         )
     const bindings = rows("mantle.account.method.PaymentGatewayOrganization", {
         organizationPartyId: offer.organizationPartyId
-    }).filter(row => row.isEnabled !== "N" && lib.active(row))
+    }).filter(row => row.disabled !== "Y" && lib.active(row))
     const preferred = ec.resource
         .script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
         .accounting(offer.organizationPartyId).invoicePayGatewayConfigId
@@ -312,7 +312,9 @@ function profileOf(offer) {
 // The sites an offer of the organization may be on: an enabled Marketing mount targeting it (published or not; publishing asks a
 // published one).
 const mountedSiteIds = organizationPartyId =>
-    rows("mantle.public.PublicSiteApp", {appCode: "marketing", enabled: "Y", targetId: organizationPartyId}).map(row => row.siteId)
+    rows("mantle.public.PublicSiteApp", {appCode: "marketing", targetId: organizationPartyId})
+        .filter(row => row.disabled !== "Y")
+        .map(row => row.siteId)
 const publishedSiteIds = organizationPartyId => apps().sitesFor("marketing", organizationPartyId)
 const currentTickets = eventRegistrationOfferId =>
     rows(TICKET, {eventRegistrationOfferId})
@@ -431,7 +433,7 @@ function campaignsOf(workEffortIds) {
     const out = {}
     if (!workEffortIds.length) return out
     const links = Array.from(
-        find(ASSOCIATION, {associationKindEnumId: "CakEvent"}).condition("sourceId", "in", workEffortIds).list()
+        find(ASSOCIATION, {associationKindEnumId: "CakEvent"}).condition("recordId", "in", workEffortIds).list()
     ).filter(link => lib.active(link))
     const campaigns = new Map(
         links.length
@@ -449,7 +451,7 @@ function campaignsOf(workEffortIds) {
     for (const link of links) {
         const campaign = campaigns.get(link.marketingCampaignId)
         if (!campaign) continue
-        ;(out[link.sourceId] = out[link.sourceId] || []).push({
+        ;(out[link.recordId] = out[link.recordId] || []).push({
             marketingCampaignId: campaign.marketingCampaignId,
             campaignName: campaign.campaignName || campaign.marketingCampaignId,
             organizationPartyId: campaign.organizationPartyId
@@ -470,7 +472,7 @@ function findEvents(p) {
         const linked = new Set(
             rows(ASSOCIATION, {marketingCampaignId: campaign.marketingCampaignId, associationKindEnumId: "CakEvent"})
                 .filter(link => lib.active(link))
-                .map(link => link.sourceId)
+                .map(link => link.recordId)
         )
         events = events.filter(event => linked.has(event.workEffortId))
     }

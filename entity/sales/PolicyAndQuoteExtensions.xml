@@ -38,5 +38,6 @@ along with this software (see the LICENSE.md file). If not, see
             by; empty for staff and a signed-in contact</description></field>
         <field name="acceptorName" type="text-medium"/>
         <field name="acceptorTitle" type="text-medium"/>
+        <relationship type="one-nofk" related="mantle.party.ExternalAccessCapability"/>
     </extend-entity>
 </entities>

@@ -597,7 +597,7 @@ kit => {
             assetKind: asset.assetKindEnumId === "SakImage" ? "image" : "file",
             imageName: asset.imageName || null,
             sizeBytes: asset.sizeBytes == null ? null : Number(asset.sizeBytes),
-            sha256: asset.sha256 || null,
+            sha256: asset.contentHash || null,
             path:
                 asset.contentLocation || asset.gitRunArtifactId
                 ? repoPath(repo, "/-/release-assets/" + encodeURIComponent(asset.smithyReleaseAssetId) + "/" + encodeURIComponent(asset.name))
@@ -613,7 +613,7 @@ kit => {
         )
     const announcementOf = (siteId, workEffortId) =>
         Array.from(
-            find(S + "PublicDiscussionLink", {siteId, sourceType: "release", sourceId: workEffortId, detachedDate: null})
+            find(S + "PublicDiscussionLink", {siteId, sourceKindCode: "release", recordId: workEffortId, detachedDate: null})
                 .orderBy("createdDate")
                 .limit(1)
                 .list()
@@ -872,8 +872,7 @@ kit => {
         create(S + "PublicDiscussionLink", {
             publicDiscussionLinkId: forum.seqId(S + "PublicDiscussionLink"),
             siteId: r.repo.siteId,
-            sourceType: "release",
-            sourceId: release.workEffortId,
+            ...forum.linkSource("release", release.workEffortId),
             rootCommEventId: posted.rootCommEventId,
             gateCode: "none",
             createdByPartyId: partyId,
@@ -952,7 +951,7 @@ kit => {
         !!run &&
         run.repositoryId === r.repo.repositoryId &&
         !run.mergeRequestId &&
-        run.statusId === "success" &&
+        run.statusId === "GciSuccess" &&
         flag(run.trusted) &&
         !!run.commitId &&
         run.commitId === tagCommit(ref)
@@ -983,7 +982,7 @@ kit => {
             gitRunArtifactId: artifact.artifactId,
             uploadedByPartyId: partyId,
             sizeBytes: size,
-            sha256: row.contentHash || null
+            contentHash: row.contentHash || null
         })
     }
     /* The artifacts of the tag's latest successful run that the release lacks by name, each on its own: one that cannot
@@ -992,7 +991,7 @@ kit => {
         const runs = engine("find#PipelineRuns", {
             repositoryId: r.repo.repositoryId,
             refName: ref.refName,
-            statusId: "success",
+            statusCode: "success",
             pageIndex: 0,
             pageSize: 5,
             includeHidden: true
@@ -1074,7 +1073,7 @@ kit => {
                 asset = makeAsset(r, release, ref, {name, assetKindEnumId: "SakFile", uploadedByPartyId: partyId})
                 const location = assetRoot(p.siteId) + "/" + asset.smithyReleaseAssetId + "/" + fileNameOf(name)
                 ec.resource.getLocationReference(location).copyFrom(attachment.location)
-                update(asset, {contentLocation: location, sizeBytes: size, sha256: ec.resource.digest(location, "sha256")})
+                update(asset, {contentLocation: location, sizeBytes: size, contentHash: ec.resource.digest(location, "sha256")})
                 try {
                     ec.resource.getLocationReference(attachment.location).delete()
                 } catch (error) {
@@ -1084,7 +1083,7 @@ kit => {
             }
             return {
                 assetId: asset.smithyReleaseAssetId,
-                sha256: asset.sha256 || null,
+                sha256: asset.contentHash || null,
                 sizeBytes: asset.sizeBytes == null ? null : Number(asset.sizeBytes)
             }
         })
@@ -1136,11 +1135,11 @@ kit => {
             if (ec.web?.response) {
                 const sent = engine("send#RunArtifact", {artifactId: asset.gitRunArtifactId, inline: false, includeHidden: true})
                 if (!sent) missing()
-                return {sent: true, file, sha256: asset.sha256 || null}
+                return {sent: true, file, sha256: asset.contentHash || null}
             }
             const location = kit.artifactLocation(asset.gitRunArtifactId, engine)
             if (!location) missing()
-            return {file, sha256: asset.sha256 || null, location}
+            return {file, sha256: asset.contentHash || null, location}
         }
         if (!asset.contentLocation) missing()
         return {
@@ -1150,7 +1149,7 @@ kit => {
                 size: Number(asset.sizeBytes || 0),
                 inline: false
             },
-            sha256: asset.sha256 || null,
+            sha256: asset.contentHash || null,
             location: asset.contentLocation
         }
     }
@@ -1590,7 +1589,7 @@ kit => {
             oldPath: row.oldPath,
             targetPath: row.targetPath,
             source: SOURCE_CODES[row.sourceEnumId] || "manual",
-            note: row.note || null
+            note: row.comments || null
         }
     }
     const redirectAt = (siteId, oldHost, oldPath) =>
@@ -1635,7 +1634,8 @@ kit => {
         if (publicApps().pagePathReserved(oldPath)) return "nameInvalid[oldPath]: That path is the server's own"
         const lower = oldPath.toLowerCase()
         for (const row of Array.from(
-            find(S + "PublicSiteApp", {siteId, enabled: "Y"})
+            find(S + "PublicSiteApp", {siteId})
+                .condition(ec.entity.conditionFactory.makeCondition("disabled", "not-equals", "Y", true))
                 .limit(50)
                 .list()
         ))
@@ -1722,7 +1722,7 @@ kit => {
             oldHost,
             oldPath,
             targetPath,
-            note: given(fields.note) ? text(fields.note).slice(0, 255) : existing?.note || null
+            comments: given(fields.note) ? text(fields.note).slice(0, 255) : existing?.comments || null
         }
         if (fields.sourceEnumId) values.sourceEnumId = fields.sourceEnumId
         if (existing) {
@@ -1898,7 +1898,7 @@ kit => {
 
     // ===== a forum topic linked to a release (SmithyScope.linkCard) =====
     function releaseCard(link) {
-        const release = one(WORK + "WorkEffort", {workEffortId: link.sourceId})
+        const release = one(WORK + "WorkEffort", {workEffortId: link.recordId})
         const ref = release
             ? Array.from(
                   find(WORK + "WorkEffortGitRef", {workEffortId: release.workEffortId, refType: "tag"}).conditionDate("linkedDate", "thruDate", null)

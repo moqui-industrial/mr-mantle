@@ -758,6 +758,7 @@ function activateAutomation(p) {
         if (!step.campaignSendId) continue
         const send = one(SEND, {campaignSendId: step.campaignSendId})
         const values = {campaignSendId: send.campaignSendId, unsubscribeBaseUrl: root || null}
+        const prepared = sends().preparationOf(send)
         if (!send.communicationEventId)
             values.communicationEventId = call("create#mantle.party.communication.CommunicationEvent", {
                 communicationEventTypeId: "Email",
@@ -766,9 +767,9 @@ function activateAutomation(p) {
                 statusId: "CeSent",
                 fromPartyId: row.organizationPartyId,
                 contactListId: send.contactListId,
-                subject: send.preparedSubject || null,
+                subject: prepared?.subject || null,
                 contentType: "text/html",
-                body: templates.readText(send.preparedBodyLocation) || null,
+                body: templates.readText(prepared?.bodyLocation) || null,
                 entryDate: ec.user.nowTimestamp,
                 datetimeStarted: ec.user.nowTimestamp
             }).communicationEventId
@@ -844,7 +845,7 @@ function inFlight(row) {
     for (const campaignSendId of sendIds)
         count += find("mantle.party.MessageDelivery", {sourceEnumId: dispatch().SOURCE})
             .condition("eventKey", "like", dispatch().eventPrefix(campaignSendId) + "%")
-            .condition("stateEnumId", "in", ["MdsQueued", "MdsRetry", "MdsSending"])
+            .condition("statusId", "in", ["MdsQueued", "MdsRetry", "MdsSending"])
             .count()
     return count
 }
@@ -859,6 +860,7 @@ function fileEvent(automation, fields) {
         Object.assign(
             {
                 marketingAutomationId: automation.marketingAutomationId,
+                organizationPartyId: automation.organizationPartyId,
                 triggerEnumId: automation.triggerEnumId,
                 filedDate: ec.user.nowTimestamp,
                 eventDate: ec.user.nowTimestamp,
@@ -893,7 +895,8 @@ function collect(automation) {
             if (
                 fileEvent(automation, {
                     sourceKey: "subscription:" + request.subscriptionRequestId,
-                    sourceId: request.subscriptionRequestId,
+                    recordEntityName: "mantle.marketing.contact.SubscriptionRequest",
+                    recordId: request.subscriptionRequestId,
                     partyId: request.partyId,
                     eventDate: request.decidedDate
                 }).created
@@ -932,7 +935,8 @@ function collect(automation) {
             if (!baseline && filed >= limits.eventsPerRun) break
             fileEvent(automation, {
                 sourceKey: "segment:" + partyId,
-                sourceId: automation.triggerSegmentId,
+                recordEntityName: "mantle.marketing.segment.MarketSegment",
+                recordId: automation.triggerSegmentId,
                 partyId,
                 statusId: baseline ? "AseBaseline" : "AseFiled",
                 processedDate: baseline ? ec.user.nowTimestamp : null
@@ -963,7 +967,8 @@ function collect(automation) {
             if (
                 fileEvent(automation, {
                     sourceKey: "form:" + submission.formSubmissionId,
-                    sourceId: submission.formSubmissionId,
+                    recordEntityName: "mantle.party.FormSubmission",
+                    recordId: submission.formSubmissionId,
                     partyId: submission.partyId,
                     eventDate: submission.submittedDate
                 }).created
@@ -990,7 +995,8 @@ function collect(automation) {
             if (
                 fileEvent(automation, {
                     sourceKey: "cart:" + cart.orderId + ":" + cart.windowMs,
-                    sourceId: cart.orderId,
+                    recordEntityName: "mantle.order.OrderHeader",
+                    recordId: cart.orderId,
                     partyId: cart.partyId,
                     eventDate: cart.lastActivityDate
                 }).created
@@ -1039,7 +1045,8 @@ function collectOffer(automation) {
         if (
             fileEvent(automation, {
                 sourceKey: (attended ? "attended:" : "registered:") + row.eventRegistrationId,
-                sourceId: row.eventRegistrationId,
+                recordEntityName: "mantle.work.registration.EventRegistration",
+                recordId: row.eventRegistrationId,
                 partyId: row.attendeePartyId,
                 eventDate: row[dateField]
             }).created
@@ -1209,7 +1216,8 @@ function orderPlaced(p) {
             if (
                 fileEvent(automation, {
                     sourceKey: "order:" + order.orderId,
-                    sourceId: order.orderId,
+                    recordEntityName: "mantle.order.OrderHeader",
+                    recordId: order.orderId,
                     partyId: part.customerPartyId,
                     eventDate: order.placedDate || ec.user.nowTimestamp
                 }).created
@@ -1255,7 +1263,8 @@ function enrollParty(p) {
         denied("RECORD_UNAVAILABLE", "Person " + partyId + " is not available")
     const filed = fileEvent(automation, {
         sourceKey: "staff:" + lib.hash([automation.marketingAutomationId, operationKey]).slice(0, 40),
-        sourceId: partyId,
+        recordEntityName: "mantle.party.Party",
+        recordId: partyId,
         partyId,
         filedByUserId: ec.user.userId,
         evidenceText: evidenceText.slice(0, 2000)
@@ -1534,7 +1543,8 @@ function stepAsOwner(enrollment, automation) {
         }
         const campaignRecipientId = call("create#" + RECIPIENT, {
             campaignSendId: send.campaignSendId,
-            preparedRevision: Number(send.preparedRevision || 1),
+            organizationPartyId: send.organizationPartyId,
+            campaignSendPreparationId: send.campaignSendPreparationId,
             partyId: enrollment.partyId,
             contactMechId: person.contactMechId,
             destinationKey: person.key,
@@ -1653,6 +1663,7 @@ function automationRow(row, extra = {}) {
 }
 function stepRow(step, automation) {
     const send = step.campaignSendId ? one(SEND, {campaignSendId: step.campaignSendId}) : null
+    const prepared = send ? sends().preparationOf(send) : null
     const segment = step.conditionSegmentId ? one(SEGMENT, {marketSegmentId: step.conditionSegmentId}) : null
     const template = step.messageTemplateId
         ? one("mantle.party.MessageTemplate", {messageTemplateId: step.messageTemplateId})
@@ -1662,16 +1673,16 @@ function stepRow(step, automation) {
         kind === "sms"
             ? "Text: " +
               String(
-                  send?.preparedTextLocation
+                  prepared?.bodyTextLocation
                       ? ec.resource
                             .script("component://mr-mantle/service/mantle/party/MessageTemplates.js")
-                            .readText(send.preparedTextLocation)
+                            .readText(prepared.bodyTextLocation)
                       : ""
               ).slice(0, 80) +
               (template ? " · from " + (template.templateName || template.messageTemplateId) : "")
             : kind === "send"
               ? "Subject: " +
-                (send?.preparedSubject || "") +
+                (prepared?.subject || "") +
                 (template ? " · from " + (template.templateName || template.messageTemplateId) : "")
               : kind === "wait"
                 ? waitText(step) +
@@ -1693,7 +1704,7 @@ function stepRow(step, automation) {
         campaignSendId: step.campaignSendId || null,
         messageTemplateId: step.messageTemplateId || null,
         templateName: template ? template.templateName || template.messageTemplateId : "",
-        subject: send?.preparedSubject || "",
+        subject: prepared?.subject || "",
         waitAmount: step.waitAmount == null ? null : Number(step.waitAmount),
         waitUnitEnumId: step.waitUnitEnumId || null,
         conditionSegmentId: step.conditionSegmentId || null,
@@ -1892,6 +1903,7 @@ function enrollmentRows(list, unmasked, automationName) {
         const info = Array.from(
             find("mantle.party.contact.PartyContactMechInfo", {partyId: row.partyId, contactMechTypeEnumId: "CmtEmailAddress"})
                 .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+                .orderBy("-fromDate,contactMechId")
                 .limit(1)
                 .list()
         )[0]
@@ -1964,7 +1976,7 @@ function getEnrollment(p) {
             dueText: row.dueDate ? zonedText(ms(row.dueDate), automation.timeZone || null) : "",
             campaignSendId: row.campaignSendId || null,
             campaignRecipientId: row.campaignRecipientId || null,
-            deliveryText: delivery ? enumText(delivery.stateEnumId) || delivery.stateEnumId : ""
+            deliveryText: delivery ? statusText(delivery.statusId) || delivery.statusId : ""
         }
     })
     const pending =

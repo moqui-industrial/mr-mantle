@@ -1045,7 +1045,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="IO" name="financeOrganizationPartyId" field="organizationPartyId"/>
         <alias entity-alias="IO" name="financeDirection" field="direction"/>
         <alias entity-alias="OHLD" name="openHoldCount"/>
-        <alias entity-alias="ECLM" name="claimStatusEnumId" field="statusEnumId"/>
+        <alias entity-alias="ECLM" name="claimStatusId" field="statusId"/>
         <alias entity-alias="ECLM" name="claimReservedRouteEnumId" field="reservedRouteEnumId"/>
         <alias entity-alias="ECLM" name="claimRouteEnumId" field="routeEnumId"/>
         <!-- the invoice when this book holds it. An expression, so a condition on it is on the joined row: one on the plain field

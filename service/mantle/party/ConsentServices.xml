@@ -1436,7 +1436,6 @@ along with this software (see the LICENSE.md file). If not, see
                 // ContactListCommStatus row (send#ContactListEmail, and the history before)
                 const delivery = Array.from(ec.entity.find('mantle.party.MessageDelivery').condition('providerMessageId', messageId)
                         .disableAuthz().limit(1).list())[0]
-                const queued = delivery?.consentJson ? (() => { try { return JSON.parse(delivery.consentJson) } catch (e) { return {} } })() : {}
                 const recipient = delivery ? Array.from(ec.entity.find('mantle.marketing.campaign.CampaignRecipient')
                         .condition('messageDeliveryId', delivery.messageDeliveryId).disableAuthz().limit(1).list())[0] : null
                 const send = recipient ? ec.entity.find('mantle.marketing.campaign.CampaignSend')
@@ -1444,8 +1443,8 @@ along with this software (see the LICENSE.md file). If not, see
                 // else the token a list send (send#ContactListEmail) gave the message, else a ContactListCommStatus of the history
                 const listToken = delivery ? null : Array.from(ec.entity.find('mantle.marketing.contact.ContactListToken')
                         .condition('messageId', messageId).disableAuthz().limit(1).list())[0]
-                const sent = delivery && queued.contactListId ? {contactListId: queued.contactListId, partyId: delivery.recipientPartyId,
-                        contactMechId: queued.contactMechId || recipient?.contactMechId || null, communicationEventId: send?.communicationEventId || null}
+                const sent = delivery && delivery.consentContactListId ? {contactListId: delivery.consentContactListId, partyId: delivery.recipientPartyId,
+                        contactMechId: delivery.consentContactMechId || recipient?.contactMechId || null, communicationEventId: send?.communicationEventId || null}
                     : listToken ?? ec.entity.find('mantle.marketing.contact.ContactListCommStatus').condition('messageId', messageId).one()
                 if (sent != null) {
                     if (!contactListId) contactListId = sent.contactListId

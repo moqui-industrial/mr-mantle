@@ -1132,7 +1132,7 @@ function currentInstructions(nodeIds) {
             text: body,
             summary: summaryOf(body ?? row.description),
             stateText: draft
-                ? published && draft.contentChecksum === published.contentChecksum
+                ? published && draft.contentHash === published.contentHash
                     ? "Published"
                     : "Draft"
                 : "Published",
@@ -1153,7 +1153,7 @@ function writeDraft(workEffortId, body, description) {
         workEffortId,
         contentTypeEnumId: DRAFT,
         contentLocation: location,
-        contentChecksum: checksum,
+        contentHash: checksum,
         description: text(description) || "Instruction",
         contentDate: ec.user.nowTimestamp,
         userId: ec.user.userId
@@ -1188,7 +1188,7 @@ function publishInstructions(root, effectiveMs) {
         const draft = draftOf(node.workEffortId)
         if (!draft) continue
         const current = instructionAt(node.workEffortId, effectiveMs) || instructionAt(node.workEffortId, nowMs())
-        if (current && current.contentChecksum === draft.contentChecksum) continue
+        if (current && current.contentHash === draft.contentHash) continue
         const body = textOf(draft.contentLocation) ?? ""
         if (current) call("update#" + CONTENT, {workEffortContentId: current.workEffortContentId, thruDate: effective})
         if (!body.trim()) continue
@@ -1201,7 +1201,7 @@ function publishInstructions(root, effectiveMs) {
             workEffortId: node.workEffortId,
             contentTypeEnumId: INSTRUCTION,
             contentLocation: location,
-            contentChecksum: ec.resource.digest(location, "sha256"),
+            contentHash: ec.resource.digest(location, "sha256"),
             description: draft.description || "Instruction",
             fromDate: effective,
             contentDate: ec.user.nowTimestamp,
@@ -1241,7 +1241,7 @@ function findInstructions(p) {
                 templateWorkEffortId: templateId,
                 description: row.description || "",
                 text: textOf(row.contentLocation),
-                contentChecksum: row.contentChecksum,
+                contentHash: row.contentHash,
                 fromDate: row.fromDate,
                 fromText: dateText(row.fromDate)
             }
@@ -1515,7 +1515,7 @@ function storeDocument(found) {
             workEffortId: root.workEffortId,
             contentTypeEnumId: PUBLISHED,
             contentLocation: location,
-            contentChecksum: ec.resource.digest(location, "sha256"),
+            contentHash: ec.resource.digest(location, "sha256"),
             description:
                 "Procedure " +
                 (root.workEffortName || root.workEffortId) +

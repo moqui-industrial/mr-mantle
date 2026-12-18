@@ -100,7 +100,7 @@ along with this software (see the LICENSE.md file). If not, see
             of the effective ProductionAllocationPolicy (per work-center hour of the operations' machine runtime, else their
             labor, at the center's overhead rate; a percentage of labor; none), the scrap of issued material moved out of WIP
             (to its asset type's scrap account, or variance), the co-product split of the run's cost over its output lines
-            and the residual WIP to production variance, the ledger lines, the findings and the inputFingerprint
+            and the residual WIP to production variance, the ledger lines, the findings and the inputHash
             post#CostClose takes. After the run's close it previews the late events as an adjustment (R-SA-11). The findings
             block the post: a run not complete, unvalued events, movements that posted nothing, another currency, time on a
             timesheet not approved, a closed or missing fiscal period, an unmapped or inactive account, explicit weights the
@@ -129,7 +129,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="warnings" type="List"/>
             <parameter name="blocked" type="Boolean"/>
             <parameter name="canPost" type="Boolean"/>
-            <parameter name="inputFingerprint"/>
+            <parameter name="inputHash"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/ProductionCostClose.js')
@@ -157,7 +157,7 @@ along with this software (see the LICENSE.md file). If not, see
         <implements service="mantle.ledger.ProductionCostServices.define#CostCloseParameters"/>
         <in-parameters>
             <parameter name="operationKey" required="true"/>
-            <parameter name="inputFingerprint" required="true"/>
+            <parameter name="inputHash" required="true"/>
             <parameter name="changeReason"/>
         </in-parameters>
         <out-parameters>

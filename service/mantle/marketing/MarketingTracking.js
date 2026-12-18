@@ -119,9 +119,9 @@ function servingSiteIds(organizationPartyId) {
     const targets = [organizationPartyId].concat(storeIds)
     return Array.from(
         new Set(
-            Array.from(find(SITE_APP, {enabled: "Y"}).condition("targetId", "in", targets).selectField("siteId").list()).map(
-                row => row.siteId
-            )
+            Array.from(find(SITE_APP).condition("targetId", "in", targets).list())
+                .filter(row => row.disabled !== "Y")
+                .map(row => row.siteId)
         )
     )
 }
@@ -135,7 +135,9 @@ function siteHostsOf(organizationPartyId) {
 }
 // The sites whose enabled Marketing mount serves the organization: where a link's public URL may be.
 const linkSiteIds = organizationPartyId =>
-    Array.from(find(SITE_APP, {appCode: "marketing", enabled: "Y", targetId: organizationPartyId}).list()).map(row => row.siteId)
+    Array.from(find(SITE_APP, {appCode: "marketing", targetId: organizationPartyId}).list())
+        .filter(row => row.disabled !== "Y")
+        .map(row => row.siteId)
 const canonicalHostOf = siteId => {
     const host = siteId ? one(SITE_HOST, {siteId, canonical: "Y"}) : null
     return host && host.hostKindEnumId !== "PshkPreview" ? String(host.hostname) : null
@@ -856,9 +858,9 @@ function countStoreVisits(p) {
     const siteIds = storeIds.length
         ? Array.from(
               new Set(
-                  Array.from(find(SITE_APP, {appCode: "shop", enabled: "Y"}).condition("targetId", "in", storeIds).list()).map(
-                      row => row.siteId
-                  )
+                  Array.from(find(SITE_APP, {appCode: "shop"}).condition("targetId", "in", storeIds).list())
+                      .filter(row => row.disabled !== "Y")
+                      .map(row => row.siteId)
               )
           )
         : []

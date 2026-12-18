@@ -209,7 +209,7 @@ feature(
             ).length == 0
             // Bob (the lower id) is chosen over Cal at the shared address, the same each time
             Array.from(again.recipientList).find(row => row.partyId == party.Bob).bucket == "eligible"
-            again.resultDigest == out.resultDigest && again.previewKey == out.previewKey
+            again.resultHash == out.resultHash && again.previewKey == out.previewKey
             // Ann granted tracking; Bob did not and stays eligible, untracked
             out.eligibleCount == 2 && out.untrackedEligibleCount == 1
             Array.from(out.recipientList).find(row => row.partyId == party.Bob).trackingText == "Untracked"
@@ -311,7 +311,7 @@ feature("count#Audience answers the buckets and reasons alone, to an audience re
         counts.matchedCount == preview.matchedCount && counts.eligibleCount == 2 && counts.untrackedEligibleCount == 1
         Array.from(counts.reasonList).reduce((sum, row) => sum + row.count, 0) == counts.matchedCount
         // no row, name, address, party or digest anywhere in the answer
-        counts.recipientList == null && counts.resultDigest == null && counts.previewKey == null
+        counts.recipientList == null && counts.resultHash == null && counts.previewKey == null
         !JSON.stringify(counts).includes("@eligibility.example")
         !Object.values(party).some(partyId => JSON.stringify(counts).includes('"' + partyId + '"'))
         // an author (send edit, no audience permission) and a report reader are refused; another organization's reader finds no list

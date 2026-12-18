@@ -164,7 +164,7 @@ feature("an engineer keeps operation templates and publishes dated instructions;
         weld.error == ""
         weld.template.methodRequiredEvidence == "Photo of the joint"
         first.error == ""
-        first.instructionRows[0].contentChecksum.length == 64
+        first.instructionRows[0].contentHash.length == 64
         second.error == ""
         second.instructionRows.length == 2
         // the first is in effect until the second starts
@@ -174,7 +174,7 @@ feature("an engineer keeps operation templates and publishes dated instructions;
         replaced.error.includes("cannot be changed")
         forged.error.includes("store#OperationInstruction")
         kept.contentLocation == first.instructionRows[0].contentLocation
-        kept.contentChecksum == first.instructionRows[0].contentChecksum
+        kept.contentHash == first.instructionRows[0].contentHash
         noUnit.error.includes("unit")
         reader.found.error == ""
         reader.found.templateRows.length == 1
@@ -232,7 +232,7 @@ feature("a routing is built from two templates; archive blocks new copies; only 
         copied.copiedOperationIds.length == 2
         copied.operationRows.length == 2
         copied.operationRows.map(o => o.workEffortName).join(",") == "Cut,Weld"
-        one("mantle.work.effort.WorkEffort", {workEffortId: copied.copiedOperationIds[1]}).methodSourceWorkEffortId == weldId
+        one("mantle.work.method.WorkEffortMethod", {workEffortId: copied.copiedOperationIds[1]}).sourceWorkEffortId == weldId
         archived.error == ""
         blocked.error.includes("archived")
         release.error.includes("approve authority")
@@ -317,7 +317,7 @@ feature("a BOM consumes at the second operation; validation names a cycle and an
         scheduled.error == ""
         overlap.valid == false
         overlap.findings.some(f => f.message.includes("Overlapping effective window"))
-        lineRow.state == "released"
+        lineRow.statusId == "PbiReleased"
     }
 })
 feature("a clone copies the released method as drafts; CSV imports apply the good version and name the bad one", {
@@ -395,7 +395,7 @@ feature("a clone copies the released method as drafts; CSV imports apply the goo
         applied.failedCount == 1
         applied.versionRows.find(v => v.productId === "MTT_SUB").messages[0].includes("Line 3")
         list("mantle.product.bom.ProductBom", {productId: "MTT_FIN2"}).length == 1
-        list("mantle.product.bom.ProductBomItem", {productBomId: applied.versionRows[0].recordId, state: "draft"}).length == 1
+        list("mantle.product.bom.ProductBomItem", {productBomId: applied.versionRows[0].recordId, statusId: "PbiDraft"}).length == 1
         failedBeforeCorrection.length == 0
         retry.importedCount == 1
         retry.failedCount == 0
@@ -403,7 +403,7 @@ feature("a clone copies the released method as drafts; CSV imports apply the goo
         repeated.importedCount == 0
         repeated.skippedCount == 3
         toDecimal(list("mantle.product.bom.ProductBomItem", {productBomId: applied.versionRows[0].recordId})[0].quantity).eq(5) == true
-        list("mantle.product.bom.ProductBomItem", {productBomId: retry.versionRows[1].recordId, state: "draft"}).length == 2
+        list("mantle.product.bom.ProductBomItem", {productBomId: retry.versionRows[1].recordId, statusId: "PbiDraft"}).length == 2
         routes.importedCount == 1
         routes.failedCount == 1
         list("mantle.work.effort.WorkEffort", {parentWorkEffortId: routes.versionRows[0].recordId}).length == 2

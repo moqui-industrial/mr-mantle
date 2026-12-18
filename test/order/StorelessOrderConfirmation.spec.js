@@ -94,7 +94,7 @@ feature("a storeless order's placement sends one confirmation; its approval and 
         placed.length == 1 && placed[0].recipientPartyId == f.accounts.c
         // from the seller, whose suppressions it meets (Marketing P3's delivery organization)
         placed[0].organizationPartyId == f.orgC
-        placed[0].stateEnumId + ":" + placed[0].lastError == "MdsSent:null"
+        placed[0].statusId + ":" + placed[0].lastError == "MdsSent:null"
         mails.length == 1
         mails[0].toList.includes("buyer@account-c.example.test")
         mails[0].fromAddress.startsWith("sales@")

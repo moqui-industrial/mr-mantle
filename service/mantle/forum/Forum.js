@@ -482,7 +482,7 @@ methods.joinSite = (p) => {
     }
     old ? update(old, fields) : create(S + 'PublicSiteParty', fields)
     if (fields.statusId === 'PspPending')
-        review(p.siteId, null, 'account', partyId, fields.revision, 'account')
+        review(p.siteId, null, 'member', partyId, fields.revision, 'account')
     return {
         state: wordOf('memberStatus', fields.statusId),
         revision: fields.revision,
@@ -965,11 +965,11 @@ methods.previewCategoryAccess = (p) => {
             const sources = chosen || ['manual']
             const counts = (fields) =>
                 rows(S + 'PublicAccessGrant', { siteId: p.siteId, ...fields }, 10000).filter(
-                    (g) => grantActive(g) && sources.includes(g.sourceType || 'manual'),
+                    (g) => grantActive(g) && sources.includes(core.grantSource(g)),
                 ).length
             return (
-                counts({ targetType: 'category', targetId: p.contactListId }) +
-                (chosen ? counts({ targetType: 'site' }) : 0)
+                counts(core.targetOf('category', p.contactListId)) +
+                (chosen ? counts(core.targetOf('site', p.siteId)) : 0)
             )
         })(),
         topicCount: find(E + 'CommunicationEvent', {
@@ -2051,7 +2051,7 @@ const mailRow = (v) => ({
     deliveryId: v.messageDeliveryId,
     outboxId: v.recordId,
     channel: v.sourceEnumId === worker().SOURCES.digest ? 'digest' : 'email',
-    state: MAIL_STATES[v.stateEnumId] || v.stateEnumId,
+    state: MAIL_STATES[v.statusId] || v.statusId,
     attempts: Number(v.attemptCount || 0),
     revision: millis(v.lastUpdatedStamp),
     dueDate: v.nextAttemptDate,
@@ -2305,10 +2305,9 @@ methods.checkReadiness = (p) => {
         {
             name: 'mounts',
             ready:
-                find(S + 'PublicSiteApp', {
-                    siteId: p.siteId,
-                    enabled: 'Y',
-                }).count() > 0,
+                rows(S + 'PublicSiteApp', { siteId: p.siteId }).some(
+                    (m) => m.disabled !== 'Y',
+                ),
         },
         {
             name: 'mail',
@@ -2338,10 +2337,8 @@ methods.checkReadiness = (p) => {
     const registry = ec.resource.script(
         'component://mr-mantle/service/mantle/public/PublicApps.js',
     )
-    for (const m of rows(S + 'PublicSiteApp', {
-        siteId: p.siteId,
-        enabled: 'Y',
-    })) {
+    for (const m of rows(S + 'PublicSiteApp', { siteId: p.siteId })) {
+        if (m.disabled === 'Y') continue
         const service = registry.apps[m.appCode]?.readiness
         if (!service) continue
         try {
@@ -2488,7 +2485,7 @@ methods.storeMounts = (p) => {
         const values = {
             appCode: m.app,
             pathPrefix: m.pathPrefix,
-            enabled: m.enabled === false ? 'N' : 'Y',
+            disabled: m.enabled === false ? 'Y' : 'N',
             targetId: m.targetId || null,
         }
         const old = matched.get(i)
@@ -2667,7 +2664,7 @@ methods.resolveDelivery = (p) => {
     if (p.expectedRevision == null || Number(p.expectedRevision) !== before)
         fail('Conflict', 'State changed; reload and compare before saving')
     if (!p.reason) invalid('A reconciliation reason is required')
-    if (delivery.stateEnumId === 'MdsFailed' && p.decision === 'retry')
+    if (delivery.statusId === 'MdsFailed' && p.decision === 'retry')
         ec.service
             .sync()
             .throwOnError(true)
@@ -2676,7 +2673,7 @@ methods.resolveDelivery = (p) => {
             .disableAuthz()
             .call()
     else if (
-        delivery.stateEnumId === 'MdsUncertain' &&
+        delivery.statusId === 'MdsUncertain' &&
         ['confirmed-sent', 'confirmed-not-sent'].includes(p.decision)
     )
         // the site's staff are its reviewers (site(..., true)), so the ledger's own organization check is not asked
@@ -2706,7 +2703,7 @@ methods.resolveDelivery = (p) => {
         next,
     )
     return {
-        state: MAIL_STATES[after.stateEnumId] || after.stateEnumId,
+        state: MAIL_STATES[after.statusId] || after.statusId,
         revision: next,
     }
 }
@@ -3168,10 +3165,9 @@ methods.getSiteInfo = (p) => {
             ...siteView(s),
             registrationMode: wordOf('registrationMode', s.registrationModeEnumId),
         },
-        mounts: rows(S + 'PublicSiteApp', {
-            siteId: p.siteId,
-            enabled: 'Y',
-        }).map((v) => ({ app: v.appCode, pathPrefix: v.pathPrefix })),
+        mounts: rows(S + 'PublicSiteApp', { siteId: p.siteId })
+            .filter((v) => v.disabled !== 'Y')
+            .map((v) => ({ app: v.appCode, pathPrefix: v.pathPrefix })),
         authenticated: !!ec.user.userId,
         membershipState: wordOf('memberStatus', member(p.siteId)?.statusId),
         recoveryKey: ec.user.userId
@@ -3878,11 +3874,10 @@ methods.getFeed = (p) => {
     }
     const host = one(S + 'PublicSiteHost', { siteId: p.siteId, canonical: 'Y' })
     if (!host) missing()
-    const mount = one(S + 'PublicSiteApp', {
+    const mount = rows(S + 'PublicSiteApp', {
         siteId: p.siteId,
         appCode: 'forum',
-        enabled: 'Y',
-    })
+    }).find((row) => row.disabled !== 'Y')
     if (!mount && scopeBase == null) missing()
     const base =
         'https://' +
@@ -4067,9 +4062,19 @@ function resolveTag(siteId, name) {
     if (!tag || !tagDiscoverable(tag)) missing()
     return tag
 }
+/* The categories a tag is limited to; none: used in every one. */
+const tagCategories = (forumTagId) =>
+    rows(F + 'ForumTagCategory', { forumTagId }, 50).map((row) => row.contactListId)
+function setTagCategories(forumTagId, allowed) {
+    for (const old of rows(F + 'ForumTagCategory', { forumTagId }, 50))
+        if (!allowed.includes(old.contactListId)) old.delete()
+    const kept = new Set(tagCategories(forumTagId))
+    for (const contactListId of new Set(allowed))
+        if (!kept.has(contactListId)) create(F + 'ForumTagCategory', { forumTagId, contactListId })
+}
 /* A tag limited to categories the reader cannot discover stays hidden, so it reveals none of them. */
 function tagDiscoverable(tag) {
-    const allowed = json(tag.allowedCategories, [])
+    const allowed = tagCategories(tag.forumTagId)
     return (
         !allowed.length ||
         allowed.some((id) => {
@@ -4092,7 +4097,7 @@ function setTopicTags(siteId, root, a, names) {
     for (const name of names) {
         if (typeof name !== 'string') invalid('Invalid tag')
         const tag = resolveTag(siteId, name)
-        const allowed = json(tag.allowedCategories, [])
+        const allowed = tagCategories(tag.forumTagId)
         if (allowed.length && !allowed.includes(a.category.contactListId))
             invalid('Tag ' + tag.name + ' is not used in this category')
         if (seen.has(tag.forumTagId)) continue
@@ -4147,7 +4152,7 @@ methods.findTags = (p) =>
         for (const tag of candidates.slice(0, pg.limit)) {
             if (!tagDiscoverable(tag)) continue
             // in a scope: the tags that are used there, each with the count of its topics there
-            const limitedTo = json(tag.allowedCategories, [])
+            const limitedTo = tagCategories(tag.forumTagId)
             if (
                 scope &&
                 limitedTo.length &&
@@ -4170,7 +4175,7 @@ methods.findTags = (p) =>
                 }
             list.push({
                 ...pick(tag, 'tagId=forumTagId name description revision'),
-                allowedCategories: json(tag.allowedCategories, []),
+                allowedCategories: tagCategories(tag.forumTagId),
                 topicCount: count,
                 topicCountMore: more || !window,
             })
@@ -4206,7 +4211,6 @@ methods.storeTag = (p) =>
             name: String(p.name).trim(),
             normalizedName: key,
             description: p.description || '',
-            allowedCategories: JSON.stringify(allowed),
             revision: Number(tag?.revision || 0) + 1,
         }
         tag = tag
@@ -4217,6 +4221,7 @@ methods.storeTag = (p) =>
                   createdDate: now(),
                   ...fields,
               })
+        setTagCategories(tag.forumTagId, allowed)
         audit(
             p.siteId,
             null,
@@ -4283,6 +4288,7 @@ methods.mergeTag = (p) =>
             forumTagId: target.forumTagId,
             createdDate: now(),
         })
+        setTagCategories(source.forumTagId, [])
         source.delete()
         update(target, { revision: Number(target.revision) + 1 })
         audit(
@@ -4604,7 +4610,7 @@ methods.storeBookmark = (p) => {
     else if (Number(p.expectedRevision || 0) !== 0)
         fail('Conflict', 'Bookmark changed; reload')
     const fields = {
-        note: p.note ?? b?.note ?? '',
+        comments: p.note ?? b?.comments ?? '',
         remindDate: p.remindDate ?? null,
         remindedDate: null,
         revision: Number(b?.revision || 0) + 1,
@@ -4646,7 +4652,7 @@ methods.findBookmarks = (p) =>
             bookmarkList: list.slice(0, pg.limit).map((b) => {
                 const base = pick(
                     b,
-                    'bookmarkId=forumBookmarkId note remindDate createdDate revision',
+                    'bookmarkId=forumBookmarkId note=comments remindDate createdDate revision',
                 )
                 try {
                     const { root } = bookmarkTarget(
@@ -5303,7 +5309,7 @@ methods.storeRoute = (p) =>
             : null
         if (p.routeId && (!r || r.siteId !== p.siteId)) missing()
         // a report address is its app's to change (Smithy's storeIssueMailRoute)
-        if (r && r.targetTypeCode && r.targetTypeCode !== 'category')
+        if (r && core.isReport(r))
             invalid('This address is a report address; change it where it was made')
         if (r) revision(r, p.expectedRevision)
         const clash = one(F + 'ForumMailRoute', { address })
@@ -5312,7 +5318,7 @@ methods.storeRoute = (p) =>
         const fields = {
             address,
             contactListId: p.contactListId || null,
-            enabled: p.active === false ? 'N' : 'Y',
+            disabled: p.active === false ? 'Y' : 'N',
             revision: Number(r?.revision || 0) + 1,
         }
         r = r
@@ -5342,9 +5348,10 @@ methods.findRoutes = (p) => {
             (r) => ({
                 ...pick(
                     r,
-                    'routeId=forumMailRouteId address contactListId enabled revision targetId',
+                    'routeId=forumMailRouteId address contactListId revision targetId=targetRecordId',
                 ),
-                targetType: r.targetTypeCode ?? null,
+                enabled: r.disabled === 'Y' ? 'N' : 'Y',
+                targetType: core.mailKind(r),
             }),
         ),
     }
@@ -5417,7 +5424,8 @@ function replyAddress(
     // The category's first route, else a site-wide route; the oldest wins so the address is stable.
     const first = (fields) =>
         Array.from(
-            find(F + 'ForumMailRoute', { siteId, enabled: 'Y', ...fields })
+            find(F + 'ForumMailRoute', { siteId, ...fields })
+                .condition(ec.entity.conditionFactory.makeCondition('disabled', 'not-equals', 'Y', true))
                 .orderBy('createdDate,forumMailRouteId')
                 .limit(1)
                 .list(),
@@ -5577,7 +5585,7 @@ function processInbound(ctx) {
         const r = one(F + 'ForumMailRoute', {
             address: (m[1] + '@' + m[3]).toLowerCase(),
         })
-        if (r && r.enabled === 'Y') {
+        if (r && r.disabled !== 'Y') {
             route = r
             tag = m[2] || null
             break
@@ -5720,8 +5728,7 @@ function processInbound(ctx) {
     if (problem) return record('held', problem)
     // A report address (a security address) files through its app whatever the message names: a reply address's tag
     // and the threads it answers are not read, so a report never becomes a reply in a public conversation.
-    const reportRoute =
-        !!route.targetTypeCode && route.targetTypeCode !== 'category'
+    const reportRoute = core.isReport(route)
     if (reportRoute) tag = null
     // The sender must be a verified account address, and the trusted gateway must have authenticated the domain.
     const account = Array.from(
@@ -5816,7 +5823,7 @@ function processInbound(ctx) {
         if (
             !root &&
             !route.contactListId &&
-            (!route.targetTypeCode || route.targetTypeCode === 'category')
+            !core.isReport(route)
         )
             return record(
                 'rejected',
@@ -6110,7 +6117,7 @@ function bounce(siteId, parts) {
                 .addFromIntake({
                     destination: address,
                     reasonEnumId: 'MsrHardBounce',
-                    sourceRef: 'forum delivery ' + d.messageDeliveryId,
+                    sourceMessageDeliveryId: d.messageDeliveryId,
                     evidenceText:
                         'Forum delivery reports: ' +
                         BOUNCES_TO_SUPPRESS +

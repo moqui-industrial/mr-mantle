@@ -263,7 +263,7 @@ feature(
             const asked = enroll(state.ana, {reason: "First aider for the floor", operationKey: "TRN-ANA-1"})
             state.anaTraining = asked.personTrainingId
             const out = {
-                asked: asked.statusEnumId,
+                asked: asked.statusId,
                 retried: enroll(state.ana, {operationKey: "TRN-ANA-1"}),
                 again: code(enroll(state.ana)),
                 otherPerson: code(enroll(state.bo, {partyId: state.cy.partyId})),
@@ -322,7 +322,7 @@ feature(
             out.approverView.enrollments[0].reason == "First aider for the floor"
             out.trainerApprover.enrollments[0].canDecide && out.trainerApprover.enrollments[0].reason == "Weekend opener"
             out.trainerSession.enrollments[0].reason == "Weekend opener"
-            out.approved.statusEnumId == "PtsEnrolled" && out.boEnrolled.statusEnumId == "PtsEnrolled"
+            out.approved.statusId == "PtsEnrolled" && out.boEnrolled.statusId == "PtsEnrolled"
             out.full == "SESSION_FULL"
             out.anaOn == 1 && out.anaReminder.length == 1 && out.anaReminder[0].offsetMinutes == 1440
             out.due.sessions.length == 1 && out.due.sessions[0].myStatusText == "Enrolled"
@@ -402,14 +402,14 @@ feature(
             return out
         },
         then(out) {
-            out.lateApproval == "SESSION_CLOSED" && out.lateRefusal.statusEnumId == "PtsRefused"
+            out.lateApproval == "SESSION_CLOSED" && out.lateRefusal.statusId == "PtsRefused"
             out.cyNotice.length == 1 && out.cyNotice[0].includes("refused") && !out.cyNotice[0].includes("Covering the store")
             out.notStarted == "SESSION_NOT_STARTED" && out.hrMarks == "RECORD_UNAVAILABLE" && out.tooLong == "HOURS_INVALID"
             out.marked.attended == "Y" && out.boAbsent.attended == "N" && out.boAssessed == "ATTENDANCE_REQUIRED"
             out.noAnswers == "ASSESSMENT_REQUIRED" && out.badAnswers == "FORM_VALUES_INVALID"
             // the failure is kept and the place stays enrolled; the pass completes it and grants the qualification once
-            out.failed.resultEnumId == "TrrFailed" && out.failed.statusEnumId == "PtsEnrolled" && !out.failed.partyQualificationId
-            out.passed.resultEnumId == "TrrPassed" && out.passed.statusEnumId == "PtsCompleted" && !out.passed.repeated
+            out.failed.resultEnumId == "TrrFailed" && out.failed.statusId == "PtsEnrolled" && !out.failed.partyQualificationId
+            out.passed.resultEnumId == "TrrPassed" && out.passed.statusId == "PtsCompleted" && !out.passed.repeated
             out.retried.repeated && out.retried.partyQualificationId == out.passed.partyQualificationId
             out.retried.personTrainingResultId == out.passed.personTrainingResultId
             out.failLater == "ALREADY_COMPLETED"
@@ -485,7 +485,7 @@ feature(
             out.devB == "RECORD_UNAVAILABLE"
             out.dev.results.some(row => row.evidence == "Missed the recovery position")
             out.cancelReader == "PERMISSION_DENIED" && out.cancelled.workEffortId == state.otherSessionId
-            out.waiting.statusEnumId == "PtsCancelled" && out.approval.statusId == "ApvSuperseded"
+            out.waiting.statusId == "PtsCancelled" && out.approval.statusId == "ApvSuperseded"
             out.cancelledLine.stateText == "Cancelled"
             out.trainerLeft == "RECORD_UNAVAILABLE" && out.trainerLeftList == 0
         }

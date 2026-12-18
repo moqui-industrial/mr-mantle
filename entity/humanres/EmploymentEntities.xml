@@ -241,7 +241,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="isPrimary" type="text-indicator" default="'Y'"/>
-        <field name="stateEnumId" type="id"><description>EmploymentAssignmentState: working, or on a leave of absence</description></field>
+        <field name="statusId" type="id"><description>EmploymentAssignmentState: working, or on a leave of absence</description></field>
         <field name="departmentPartyId" type="id" enable-audit-log="true"><description>A department (OrgDepartment) of the employer</description></field>
         <field name="emplPositionId" type="id" enable-audit-log="true"><description>The primary position held</description></field>
         <field name="managerPartyId" type="id" enable-audit-log="true"><description>The manager at the employer</description></field>
@@ -266,8 +266,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.humanres.schedule.WorkingSchedule" short-alias="schedule"/>
         <relationship type="one-nofk" title="HolidayCalendar" related="mantle.work.effort.WorkEffortCategory" short-alias="holidayCalendar">
             <key-map field-name="holidayCategoryId" related="workEffortCategoryId"/></relationship>
-        <relationship type="one" title="EmploymentAssignmentState" related="moqui.basic.Enumeration" short-alias="state">
-            <key-map field-name="stateEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="EmploymentAssignmentState" related="moqui.basic.StatusItem" short-alias="state"/>
         <relationship type="one-nofk" related="mantle.humanres.employment.EmploymentChange" short-alias="change"/>
         <index name="EMPL_ASSGN_EMPL"><index-field name="partyRelationshipId"/></index>
         <index name="EMPL_ASSGN_PARTY"><index-field name="partyId"/><index-field name="organizationPartyId"/></index>
@@ -275,10 +274,11 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="EMPL_ASSGN_DEPT"><index-field name="departmentPartyId"/></index>
         <index name="EMPL_ASSGN_SCHED"><index-field name="workingScheduleId"/></index>
         <seed-data>
-            <moqui.basic.EnumerationType description="Employment Assignment State" enumTypeId="EmploymentAssignmentState"/>
-            <moqui.basic.Enumeration enumId="EasActive" description="Working" sequenceNum="1" enumTypeId="EmploymentAssignmentState"/>
-            <moqui.basic.Enumeration enumId="EasLeave" description="On leave of absence" sequenceNum="2"
-                    enumTypeId="EmploymentAssignmentState"/>
+            <moqui.basic.StatusType statusTypeId="EmploymentAssignmentState" description="Employment Assignment State"/>
+            <moqui.basic.StatusItem statusId="EasActive" statusTypeId="EmploymentAssignmentState" sequenceNum="1" description="Working"/>
+            <moqui.basic.StatusItem statusId="EasLeave" statusTypeId="EmploymentAssignmentState" sequenceNum="2" description="On leave of absence"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EasActive" toStatusId="EasLeave" transitionName="Leave"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EasLeave" toStatusId="EasActive" transitionName="Return"/>
         </seed-data>
     </entity>
 
@@ -519,22 +519,31 @@ along with this software (see the LICENSE.md file). If not, see
             otherwise considered external pay used only for YTD calculations in payroll adjustments</description></field>
         <field name="payAmount" type="number-decimal" ai-opt-out="true"/>
         <field name="taxablePayAmount" type="number-decimal" ai-opt-out="true"/>
-        <field name="socialTaxablePayAmount" type="number-decimal" ai-opt-out="true"/>
-        <field name="medicalTaxablePayAmount" type="number-decimal" ai-opt-out="true"/>
         <field name="netPayAmount" type="number-decimal" ai-opt-out="true"/>
         <field name="disposablePayAmount" type="number-decimal" ai-opt-out="true"/>
         <field name="taxableYtdIncome" type="number-decimal" ai-opt-out="true"/>
-        <field name="socialTaxableYtdIncome" type="number-decimal" ai-opt-out="true"/>
-        <field name="medicalTaxableYtdIncome" type="number-decimal" ai-opt-out="true"/>
         <field name="currencyUomId" type="id"/>
         <relationship type="one" related="mantle.humanres.employment.Employment"/>
         <relationship type="one" related="mantle.party.time.TimePeriod"/>
         <relationship type="one" related="mantle.account.invoice.Invoice"/>
         <relationship type="one" title="Currency" related="moqui.basic.Uom">
             <key-map field-name="currencyUomId"/></relationship>
+        <relationship type="many" related="mantle.humanres.employment.EmploymentPayBasis" short-alias="bases"/>
         <index name="EMP_PAY_DATE"><index-field name="partyRelationshipId"/><index-field name="payDate"/></index>
         <index name="EMP_PAY_SOURCE" unique="true"><index-field name="partyRelationshipId"/>
             <index-field name="sourceSystem"/><index-field name="externalRecordId"/></index>
+    </entity>
+
+    <entity entity-name="EmploymentPayBasis" package="mantle.humanres.employment" use="transactional">
+        <description>The pay a tax other than income tax was figured on, and the year to date, by basis (PayrollRateBasis:
+            PrbsSocial, PrbsMedical, or another country's). The income tax basis is on EmploymentPayHistory.</description>
+        <field name="employmentPayHistoryId" type="id" is-pk="true"/>
+        <field name="basisEnumId" type="id" is-pk="true"/>
+        <field name="taxablePayAmount" type="number-decimal" ai-opt-out="true"/>
+        <field name="taxableYtdIncome" type="number-decimal" ai-opt-out="true"/>
+        <relationship type="one" related="mantle.humanres.employment.EmploymentPayHistory"/>
+        <relationship type="one" title="PayrollRateBasis" related="moqui.basic.Enumeration" short-alias="basis">
+            <key-map field-name="basisEnumId" related="enumId"/></relationship>
     </entity>
 
     <entity entity-name="EmploymentPayDetail" package="mantle.humanres.employment" use="transactional">

@@ -235,15 +235,15 @@ feature("a correction asked by the person and approved by their manager is the d
     },
     then({day, noReason, asked, retried, second, own, outsider, outsiderDecides, toDecide, refusedNoReason, approved, read}) {
         code(noReason) == "REASON_REQUIRED"
-        asked.error == "" && asked.statusEnumId == "AcsRequested"
+        asked.error == "" && asked.statusId == "AcsRequested"
         retried.repeated && retried.attendanceCorrectionId == asked.attendanceCorrectionId
         code(second) == "CORRECTION_PENDING"
         code(own) == "SELF_APPROVAL"
         code(outsider) == "RECORD_UNAVAILABLE" && code(outsiderDecides) == "RECORD_UNAVAILABLE"
         toDecide.length == 1 && toDecide[0].attendanceDayId == day.attendanceDayId && toDecide[0].toDecide
         code(refusedNoReason) == "REASON_REQUIRED"
-        approved.statusEnumId == "AcsApproved"
-        read.day.statusEnumId == "AdsCorrected" && read.day.workedText == "7:30" && read.day.flags.length == 0
+        approved.statusId == "AcsApproved"
+        read.day.statusId == "AdsCorrected" && read.day.workedText == "7:30" && read.day.flags.length == 0
         // the raw punch is kept as it came
         read.punches.length == 1 && read.punches[0].directionText == "In" && read.punches[0].externalKey == "E3"
         read.corrections[0].intervalsText == "08:00 to 12:00, 12:30 to 16:00" && read.corrections[0].statusText == "Approved"

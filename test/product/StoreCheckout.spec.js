@@ -114,10 +114,10 @@ spec({
                 })
             }
             // gateways: A's enabled one and A's disabled one, and B's enabled one
-            for (const [gateway, org, enabled] of [
-                ["ON", orgA, "Y"],
-                ["OFF", orgA, "N"],
-                ["B", orgB, "Y"]
+            for (const [gateway, org, disabled] of [
+                ["ON", orgA, "N"],
+                ["OFF", orgA, "Y"],
+                ["B", orgB, "N"]
             ]) {
                 const paymentGatewayConfigId = prefix + "_PG_" + gateway
                 make("mantle.account.method.PaymentGatewayConfig", {
@@ -130,7 +130,7 @@ spec({
                     organizationPartyId: org,
                     paymentGatewayConfigId,
                     fromDate: 0,
-                    isEnabled: enabled
+                    disabled
                 })
             }
             // a shipping gateway that serves no carrier
@@ -338,7 +338,7 @@ feature("readiness for purchase needs the support queue, each site's Support mou
                 appMountId: "shop",
                 appCode: "shop",
                 pathPrefix: "/",
-                enabled: "Y",
+                disabled: "N",
                 targetId: ids.store
             })
             make("mantle.public.PublicSiteApp", {
@@ -346,7 +346,7 @@ feature("readiness for purchase needs the support queue, each site's Support mou
                 appMountId: "support",
                 appCode: "support",
                 pathPrefix: "/support",
-                enabled: "Y",
+                disabled: "N",
                 targetId: orgB
             })
         })

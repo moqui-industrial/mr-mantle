@@ -90,7 +90,7 @@ along with this software (see the LICENSE.md file). If not, see
         <condition><expression>contentTypeEnumId == 'WectInstruction' || originalValue?.contentTypeEnumId == 'WectInstruction'</expression></condition>
         <actions>
             <set field="contentValue" from="{workEffortContentId:workEffortContentId, workEffortId:workEffortId,
-                contentTypeEnumId:contentTypeEnumId, contentLocation:contentLocation, contentChecksum:contentChecksum,
+                contentTypeEnumId:contentTypeEnumId, contentLocation:contentLocation, contentHash:contentHash,
                 fromDate:fromDate, thruDate:thruDate}"/>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/OperationTemplates.js').execute('guardInstruction',
                 {eecaOperation:eecaOperation, originalValue:originalValue, entityValue:contentValue})</script>

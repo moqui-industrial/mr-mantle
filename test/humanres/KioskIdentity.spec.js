@@ -101,7 +101,11 @@ function badgeOf(partyRelationshipId, worker, pin, hr = state.hr) {
     const set = run(worker, A + "set#MyKioskPin", {kioskBadgeId: issued.kioskBadgeId, newPin: pin})
     return {kioskBadgeId: issued.kioskBadgeId, number, set: set.error || "set"}
 }
-const badgeRow = kioskBadgeId => ec.entity.find(BADGE).condition("kioskBadgeId", kioskBadgeId).disableAuthz().one()
+// the badge with what its proofs wrote
+const badgeRow = kioskBadgeId => {
+    const found = entity => ec.entity.find(entity).condition("kioskBadgeId", kioskBadgeId).disableAuthz().one()
+    return {...found(BADGE).getMap(), ...(found(BADGE + "State")?.getMap() || {})}
+}
 const attempts = conditions => ec.entity.find(ATTEMPT).condition(conditions).disableAuthz().count()
 
 spec({
@@ -281,7 +285,7 @@ feature(
             const digits = printed.numberText.replace(/ /g, "")
             row.tokenHash != null && !String(row.tokenHash).includes(digits) && String(row.pinHash).startsWith("$argon2")
             row.oneTimePinHash == null && row.pinSetDate != null && Number(row.failedCount) == 0
-            !JSON.stringify(row.getMap()).includes(digits) && !JSON.stringify(read).includes(digits)
+            !JSON.stringify(row).includes(digits) && !JSON.stringify(read).includes(digits)
             !JSON.stringify(mine).includes(digits)
             state.bobBadge.set == "set" && state.cleoBadge.set == "set" && state.benBadge.set == "set"
             state.bobBadge.number != null && state.cleoBadge.number != null && state.benBadge.number != null
@@ -375,7 +379,7 @@ feature(
             const badge = state.bobBadge
             const unlock = () =>
                 ec.entity
-                    .find(BADGE)
+                    .find(BADGE + "State")
                     .condition("kioskBadgeId", badge.kioskBadgeId)
                     .disableAuthz()
                     .updateAll({lockedUntilDate: new Date(Date.now() - 1000)})

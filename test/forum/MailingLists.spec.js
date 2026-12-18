@@ -52,7 +52,7 @@ function category(name, mode, address) {
             siteId: SITE,
             address,
             contactListId,
-            enabled: "Y",
+            disabled: "N",
             revision: 1,
             createdDate: ec.user.nowTimestamp
         })
@@ -366,7 +366,7 @@ feature(
                 siteId: SITE,
                 address: "talk@" + LISTS,
                 contactListId: ids.plain,
-                enabled: "Y",
+                disabled: "N",
                 revision: 1,
                 createdDate: ec.user.nowTimestamp
             })
@@ -413,7 +413,7 @@ feature(
                 ],
                 first,
                 second,
-                waiting: waiting.map(row => word("heldMailStatus", row.statusId) + " " + row.targetTypeCode).sort(),
+                waiting: waiting.map(row => word("heldMailStatus", row.statusId) + " " + row.targetRecordEntityName.split(".").pop()).sort(),
                 item,
                 plainRoute: !!plainRoute,
                 elsewhere,
@@ -438,7 +438,7 @@ feature(
             // one reply an address a day
             second.result == "held"
             second.notice == false
-            waiting == ["held category", "held category"]
+            waiting == ["held ContactList", "held ContactList"]
             item.review.reasonFamily == "mail-held"
             item.review.detail.includes("MLS-HELD") == true
             item.held.senderAddress == "newcomer@held.test"
@@ -493,8 +493,8 @@ feature("mail the gateway marked as spam is held for review: not posted, not dro
                             "reviewReason",
                             lib.row("mantle.forum.ForumReviewItem", {
                                 siteId: SITE,
-                                targetTypeCode: "post",
-                                targetId: post.communicationEventId
+                                targetRecordEntityName: "mantle.party.communication.CommunicationEvent",
+                                targetRecordId: post.communicationEventId
                             })?.reasonEnumId
                         ) || "none"
                 )
@@ -581,8 +581,8 @@ feature(
                     "reviewReason",
                     lib.row("mantle.forum.ForumReviewItem", {
                         siteId: SITE,
-                        targetTypeCode: "post",
-                        targetId: post.communicationEventId
+                        targetRecordEntityName: "mantle.party.communication.CommunicationEvent",
+                        targetRecordId: post.communicationEventId
                     }).reasonEnumId
                 )
             }
@@ -770,7 +770,7 @@ feature("a reply to a list's message, by its reply address or by In-Reply-To, is
             siteId: SITE,
             recordEntityName: "mantle.forum.ForumOutbox",
             recordId: outboxId,
-            stateEnumId: "MdsSent",
+            statusId: "MdsSent",
             attemptCount: 1,
             providerMessageId: "<mls-notice-1@mls.test>"
         })

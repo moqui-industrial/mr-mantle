@@ -29,7 +29,7 @@ feature("a transfer with a fee is one payment posted on both sides through trans
             other = h.preview(f, {amount: "25"}),
             reused = h.lifecycle.rejected("create#InternalTransfer", {
                 previewId: other.previewId,
-                inputFingerprint: other.inputFingerprint,
+                inputHash: other.inputHash,
                 operationKey: "xfer-fifty-fee-two"
             })
         return {
@@ -110,7 +110,7 @@ feature("a posting failure on the incoming side rolls back the whole transfer, a
         try {
             failure = h.lifecycle.rejected("create#InternalTransfer", {
                 previewId: review.previewId,
-                inputFingerprint: review.inputFingerprint,
+                inputHash: review.inputHash,
                 operationKey: "xfer-atomic"
             })
         } finally {
@@ -277,6 +277,15 @@ feature("finishing the outgoing statement leaves the same owner's incoming match
             paymentMethodId: f.methodId, fitId: "WRONG-LEG", paymentId, paymentLegId: credit.paymentLegId,
             postedDate: f.timestamp, transAmount: "-37"
         })
+        // the same movement written again: with no gateway response, one leg of a role is the payment's only one
+        const {paymentLegId: _, lastUpdatedStamp: __, ...copy} = h.lib.map(h.lib.one("mantle.account.payment.PaymentLeg", {paymentLegId: debit.paymentLegId}))
+        let twice = ""
+        const began = ec.transaction.begin(null)
+        const leg = ec.entity.makeValue("mantle.account.payment.PaymentLeg").setAll(copy).setSequencedIdPrimary()
+        ec.context.sharedMap.PaymentBookWrite = JSON.stringify([leg.paymentLegId, leg.paymentId, leg.organizationPartyId, leg.direction])
+        try { leg.create() }
+        catch (error) { twice = String(error) }
+        finally { ec.transaction.rollback(began, "The duplicate leg of the spec", null); ec.context.sharedMap.PaymentBookWrite = null }
         const day = ec.l10n.format(f.timestamp, "yyyy-MM-dd")
         const {bankReconciliationId} = rec("create#Reconciliation", {
             paymentMethodId: f.methodId, statementFromDate: day, statementThruDate: day,
@@ -285,10 +294,11 @@ feature("finishing the outgoing statement leaves the same owner's incoming match
         rec("store#Reconciliation", {bankReconciliationId, clearFitIdList: [outgoing.fitId]})
         rec("finish#Reconciliation", {bankReconciliationId})
         rec("unreconcile#PaymentMethodTrans", incoming)
-        return {direct, wrong, debit, credit, paymentId, outgoingLine: lookup(outgoing), incomingLine: lookup(incoming),
+        return {twice, direct, wrong, debit, credit, paymentId, outgoingLine: lookup(outgoing), incomingLine: lookup(incoming),
             outgoingState: status(debit.paymentLegId), incomingState: status(credit.paymentLegId)}
     },
-    then({direct, wrong, debit, credit, paymentId, outgoingLine, incomingLine, outgoingState, incomingState}) {
+    then({twice, direct, wrong, debit, credit, paymentId, outgoingLine, incomingLine, outgoingState, incomingState}) {
+        /duplicate|already|unique|exists/i.test(twice)
         direct.includes("PAYMENT_MISMATCH") && wrong.includes("PAYMENT_MISMATCH")
         debit.paymentId == paymentId && credit.paymentId == paymentId
         debit.organizationPartyId == f.org && credit.organizationPartyId == f.org

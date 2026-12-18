@@ -47,13 +47,13 @@
         <out-parameters>
             <parameter name="deliveryId"/>
             <parameter name="created" type="Boolean"/>
-            <parameter name="stateEnumId"/>
+            <parameter name="statusId"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/party/MessageDeliveries.js').execute('queue', context)"/>
             <set field="deliveryId" from="out.deliveryId"/>
             <set field="created" from="out.created"/>
-            <set field="stateEnumId" from="out.stateEnumId"/>
+            <set field="statusId" from="out.statusId"/>
         </actions>
     </service>
     <service verb="attempt" noun="Delivery" allow-remote="false" operation="message.delivery.attempt" transaction="ignore">
@@ -65,9 +65,9 @@
             the key in its X-Mantle-Delivery header, and its outcome is recorded in another transaction (sent; retryable, again
             later with backoff; permanent, failed; anything else uncertain, kept for review). Another state is left as it is.</description>
         <in-parameters><parameter name="deliveryId" required="true"/></in-parameters>
-        <out-parameters><parameter name="stateEnumId"/></out-parameters>
+        <out-parameters><parameter name="statusId"/></out-parameters>
         <actions>
-            <set field="stateEnumId" from="ec.resource.script('component://mr-mantle/service/mantle/party/MessageDeliveries.js').execute('attempt', context).stateEnumId"/>
+            <set field="statusId" from="ec.resource.script('component://mr-mantle/service/mantle/party/MessageDeliveries.js').execute('attempt', context).statusId"/>
         </actions>
     </service>
     <service verb="record" noun="DeliveryReceipt" allow-remote="false">
@@ -78,9 +78,9 @@
             <parameter name="deliveryId" required="true"/>
             <parameter name="out" type="Map" required="true"><description>{messageId, deliveryOutcome, sendError}</description></parameter>
         </in-parameters>
-        <out-parameters><parameter name="stateEnumId"/></out-parameters>
+        <out-parameters><parameter name="statusId"/></out-parameters>
         <actions>
-            <set field="stateEnumId" from="ec.resource.script('component://mr-mantle/service/mantle/party/MessageDeliveries.js').execute('receipt', context).stateEnumId"/>
+            <set field="statusId" from="ec.resource.script('component://mr-mantle/service/mantle/party/MessageDeliveries.js').execute('receipt', context).statusId"/>
         </actions>
     </service>
     <service verb="requeue" noun="Delivery" allow-remote="false">
@@ -90,12 +90,12 @@
             commits.</description>
         <in-parameters><parameter name="deliveryId" required="true"/></in-parameters>
         <out-parameters>
-            <parameter name="stateEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="requeued" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/party/MessageDeliveries.js').execute('requeue', context)"/>
-            <set field="stateEnumId" from="out.stateEnumId"/>
+            <set field="statusId" from="out.statusId"/>
             <set field="requeued" from="!!out.requeued"/>
         </actions>
     </service>
@@ -103,12 +103,12 @@
         <description>requeue#Delivery's step, under the delivery's lock in the transaction requeue#Delivery starts.</description>
         <in-parameters><parameter name="deliveryId" required="true"/></in-parameters>
         <out-parameters>
-            <parameter name="stateEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="requeued" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/party/MessageDeliveries.js').execute('requeueStep', context)"/>
-            <set field="stateEnumId" from="out.stateEnumId"/>
+            <set field="statusId" from="out.statusId"/>
             <set field="requeued" from="!!out.requeued"/>
         </actions>
     </service>
@@ -144,10 +144,10 @@
             <parameter name="outcome" required="true"/>
             <parameter name="note"/>
         </in-parameters>
-        <out-parameters><parameter name="stateEnumId"/></out-parameters>
+        <out-parameters><parameter name="statusId"/></out-parameters>
         <actions>
             <if condition="!ec.user.hasPermission('MESSAGE_DELIVERY_REVIEW')"><return error="true" message="PERMISSION_DENIED: Reviewing deliveries needs MESSAGE_DELIVERY_REVIEW"/></if>
-            <set field="stateEnumId" from="ec.resource.script('component://mr-mantle/service/mantle/party/MessageDeliveries.js').execute('resolveDelivery', context).stateEnumId"/>
+            <set field="statusId" from="ec.resource.script('component://mr-mantle/service/mantle/party/MessageDeliveries.js').execute('resolveDelivery', context).statusId"/>
         </actions>
     </service>
     <!-- The framework's mail queue (org.moqui.admin.OperationServices, moqui.server.MailOutcomeOwner; mr-boss impl-admin P12):
@@ -537,7 +537,7 @@
         </in-parameters>
         <out-parameters>
             <parameter name="reportId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="deliveryId"/>
             <parameter name="receiptEnumId"/>
             <parameter name="duplicate" type="Boolean"/>
@@ -574,7 +574,7 @@
         </in-parameters>
         <out-parameters>
             <parameter name="deliveryId"/>
-            <parameter name="stateEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="receiptEnumId"/>
             <parameter name="receiptText"/>
             <parameter name="receiptList" type="List"/>

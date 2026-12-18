@@ -139,7 +139,7 @@ function query(scope, kind, filters = {}) {
                   )
                 : q.condition("effectiveDate", "less-equals", end)
         }
-        const today = lib.policy.dayStartOf(lib.policy.todayOf(org), org)
+        const today = lib.policy.todayOf(org)
         if (filters.dueBucket === "overdue" && invoice) q = q.condition("dueDate", "less", today)
         if (filters.dueBucket === "current" && invoice)
             q = q.condition(
@@ -244,7 +244,7 @@ function project(scope, kind, records, asOfDate = null) {
             dateText: accountingDateText,
             accountingDateText,
             dueDate: invoice ? record.dueDate : record.dueDate,
-            dueDateText: lib.policy.dateText(record.dueDate),
+            dueDateText: lib.policy.calendarDateText(record.dueDate),
             discountAvailable: dueSchedules[id]?.discountAvailable ?? null,
             discountDateText: dueSchedules[id]?.discountDateText ?? null,
             original,

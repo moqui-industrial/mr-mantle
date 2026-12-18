@@ -229,7 +229,7 @@ function fingerprint(record) {
                 field,
                 record[field] == null
                     ? null
-                    : field === "accountingDate"
+                    : ["accountingDate", "dueDate"].includes(field)
                       ? policy.calendarDateText(record[field])
                       : String(record[field])
             ])

@@ -119,6 +119,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="communicationEventId"/></relationship>
         <relationship type="many" related="mantle.order.OrderCommunicationEvent" short-alias="orders">
             <key-map field-name="communicationEventId"/></relationship>
+        <relationship type="one-nofk" related="moqui.basic.email.EmailMessage"/>
 
         <index name="COMMEVT_TP_ST_CET" unique="false"><index-field name="toPartyId"/><index-field name="statusId"/>
             <index-field name="communicationEventTypeId"/></index>
@@ -312,6 +313,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="lineText" type="text-medium"><description>The line as it was, for an outdated thread</description></field>
         <field name="outdated" type="text-indicator"/>
         <relationship type="one" related="mantle.party.communication.CommunicationEvent" short-alias="communicationEvent"/>
+        <relationship type="one-nofk" related="moqui.resource.GitRepository"/>
         <relationship type="one" related="moqui.resource.GitMergeRequest" short-alias="mergeRequest"/>
         <index name="COMMEVT_GIT_ANCHOR_MR" unique="false"><index-field name="mergeRequestId"/></index>
     </entity>

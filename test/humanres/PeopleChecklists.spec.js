@@ -664,7 +664,7 @@ feature(
             out.hrB = code(run(state.hrB, P + "get#ChecklistTask", {workEffortId: taskId}))
             out.leaverRead = code(run(uLeaver, P + "get#ChecklistTask", {workEffortId: taskId}))
             const invitation = rows("mantle.party.FormInvitation", {invitationKey: "exit:" + taskId})[0]
-            out.invitation = [invitation.partyId === leaver, invitation.recordId === taskId, invitation.statusEnumId]
+            out.invitation = [invitation.partyId === leaver, invitation.recordId === taskId, invitation.statusId]
             out.link = ec.resource.script("component://mr-mantle/service/mantle/party/FormPublication.js").linkAllowed(formId)
             return out
         },

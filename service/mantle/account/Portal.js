@@ -68,7 +68,7 @@ function invoiceView(invoiceId, organizationPartyId = null) {
         fromName: name(invoice.fromPartyId),
         toName: name(invoice.toPartyId),
         invoiceDateText: day(invoice.invoiceDate, org),
-        dueDateText: day(invoice.dueDate, org),
+        dueDateText: invoice.dueDate == null ? null : lib.entityLib.calendarDateText(invoice.dueDate),
         currencyUomId: currency,
         statusText: totals.unpaidTotal.compare(0) <= 0 ? "Paid" : "Open",
         lines,
@@ -85,7 +85,7 @@ function payGateway(organizationPartyId) {
     const binding = rows("mantle.account.method.PaymentGatewayOrganization", {
         organizationPartyId,
         paymentGatewayConfigId: gatewayId
-    }).find(row => row.isEnabled !== "N" && lib.entityLib.active(row))
+    }).find(row => row.disabled !== "Y" && lib.entityLib.active(row))
     return binding ? gatewayId : null
 }
 // The payments started from these pages (PortalPaymentAttempt), newest first: never one made in Accounting for the
@@ -308,7 +308,7 @@ function beginPayment(p) {
         siteId: p.siteId,
         externalAccessCapabilityId: p.capabilityId,
         contactPartyId: p.capabilityId ? null : ec.user.userAccount?.partyId,
-        returnKeyDigest: ec.user.singleUseCodeHash(returnKey),
+        returnKeyHash: ec.user.singleUseCodeHash(returnKey),
         createdDate: ec.user.nowTimestamp
     })
     lib.complete(operation, P, paymentId, {attemptId: paymentId, resumed: false})
@@ -390,7 +390,7 @@ function getPaymentResult(p) {
         const settledLongAgo = row.settledDate && Date.now() - lib.ms(row.settledDate) > RETURN_READ_MS
         if (
             row.siteId !== p.siteId ||
-            row.returnKeyDigest !== ec.user.singleUseCodeHash(String(returnToken)) ||
+            row.returnKeyHash !== ec.user.singleUseCodeHash(String(returnToken)) ||
             record?.organizationPartyId !== organizationPartyId ||
             settledLongAgo
         )

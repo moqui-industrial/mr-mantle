@@ -18,6 +18,7 @@ const {find, one, rows, call, denied, access, dateText, ms} = lib
 
 const SUBCONTRACT = "mantle.work.production.ProductionSubcontract",
     WORK = "mantle.work.effort.WorkEffort",
+    RUN_WORK = "mantle.work.production.WorkEffortAndProduction",
     LINE = "mantle.work.production.ProductionRunLine",
     PRODUCT = "mantle.product.Product",
     FACILITY = "mantle.facility.Facility",
@@ -71,8 +72,8 @@ function requireAny(permissions) {
 // An operation of a production run of the user's organizations, with its run (Production.js runOf checks the owner and the
 // facility); a run's id, or another kind of work, is refused alike.
 function operationOf(userScope, operationWorkEffortId) {
-    const operation = blank(operationWorkEffortId) ? null : one(WORK, {workEffortId: operationWorkEffortId})
-    const parent = operation?.parentWorkEffortId ? one(WORK, {workEffortId: operation.parentWorkEffortId}) : null
+    const operation = blank(operationWorkEffortId) ? null : one(RUN_WORK, {workEffortId: operationWorkEffortId})
+    const parent = operation?.parentWorkEffortId ? one(RUN_WORK, {workEffortId: operation.parentWorkEffortId}) : null
     if (!operation || parent?.purposeEnumId !== runPurpose)
         denied("RECORD_UNAVAILABLE", "Operation " + (operationWorkEffortId || "") + " is not available")
     return {operation, run: production().runOf(userScope, parent.workEffortId)}
@@ -653,7 +654,7 @@ function status(p) {
                     eventTypeText: enumText(event.costEventTypeEnumId),
                     quantity: text(event.quantity),
                     eventDateText: dateText(event.eventDate),
-                    ledgerText: enumText(event.ledgerStatusEnumId),
+                    ledgerText: statusText(event.ledgerStatusId),
                     orderId: event.orderId || null,
                     invoiceId: event.invoiceId || null
                 },
@@ -681,7 +682,7 @@ function findOperations(p) {
     requireAny(readPermissions)
     const userScope = facilityScope.scope()
     const prices = priceRead()
-    let runQuery = find(WORK, {purposeEnumId: runPurpose})
+    let runQuery = find(RUN_WORK, {purposeEnumId: runPurpose})
     if (userScope.organizationPartyIds)
         runQuery = runQuery.condition("ownerPartyId", "in", userScope.organizationPartyIds.concat(["_NA_"]))
     if (!blank(p.workEffortId)) runQuery = runQuery.condition("workEffortId", p.workEffortId)
@@ -704,7 +705,7 @@ function findOperations(p) {
     if (!runs.length) return Object.assign({canRequest: access.has("PRODUCTION_PLAN")}, lib.pageList([], p, "operationList"))
     const runById = new Map(runs.map(run => [run.workEffortId, run]))
     const operations = Array.from(
-        find(WORK)
+        find(RUN_WORK)
             .condition("parentWorkEffortId", "in", Array.from(runById.keys()))
             .limit(listLimit * 4)
             .list()
@@ -808,7 +809,7 @@ function order(p) {
     const itemRows = items.map(item => {
         const links = []
         for (const link of rows(OIWE, {orderId: item.orderId, orderItemSeqId: item.orderItemSeqId})) {
-            const work = one(WORK, {workEffortId: link.workEffortId})
+            const work = one(RUN_WORK, {workEffortId: link.workEffortId})
             const runId = work?.purposeEnumId === runPurpose ? work.workEffortId : work?.parentWorkEffortId
             const run = runId ? visibleRun(runId) : null
             if (!run) continue
@@ -821,7 +822,7 @@ function order(p) {
                 statusText: runText(run.statusId)
             })
         }
-        for (const run of rows(WORK, {purposeEnumId: runPurpose, demandOrderId: item.orderId}))
+        for (const run of rows(RUN_WORK, {purposeEnumId: runPurpose, demandOrderId: item.orderId}))
             if ((!run.demandOrderItemSeqId || run.demandOrderItemSeqId === item.orderItemSeqId) && visibleRun(run.workEffortId))
                 links.push({
                     kind: "run",
@@ -887,7 +888,7 @@ function shipment(p) {
     const row = blank(p.shipmentId) ? null : one(SHIPMENT, {shipmentId: p.shipmentId})
     if (!row || !row.subcontractWorkEffortId)
         denied("RECORD_UNAVAILABLE", "Shipment " + (p.shipmentId || "") + " is not available")
-    const work = one(WORK, {workEffortId: row.subcontractWorkEffortId})
+    const work = one(RUN_WORK, {workEffortId: row.subcontractWorkEffortId})
     const runId = work?.purposeEnumId === runPurpose ? work.workEffortId : work?.parentWorkEffortId
     let run
     try {
@@ -933,12 +934,12 @@ function shipment(p) {
 // ===== the cost events (record#ProductionCostEvent's sources) =====
 // The production run of a service line's work (OrderItemWorkEffort to an operation, or to the run), else a refusal.
 function runOfWork(workEffortId, what) {
-    const work = workEffortId ? one(WORK, {workEffortId}) : null
+    const work = workEffortId ? one(RUN_WORK, {workEffortId}) : null
     const run =
         work?.purposeEnumId === runPurpose
             ? work
             : work?.parentWorkEffortId
-              ? one(WORK, {workEffortId: work.parentWorkEffortId})
+              ? one(RUN_WORK, {workEffortId: work.parentWorkEffortId})
               : null
     if (!run || run.purposeEnumId !== runPurpose) denied("SOURCE_INVALID", what + " is not a production run's")
     return {run, operationWorkEffortId: work.workEffortId === run.workEffortId ? null : work.workEffortId}
@@ -969,8 +970,8 @@ function acceptanceEvent(serviceAcceptanceId) {
         rateRecordId: price == null ? null : item.orderId,
         amount: price == null ? null : quantity.multiply(price),
         amountUomId: header?.currencyUomId || null,
-        valuationStatusEnumId: price == null ? "PcvUnvalued" : "PcvValued",
-        ledgerStatusEnumId: "PclAwaitingClose",
+        valuationStatusId: price == null ? "PcvUnvalued" : "PcvValued",
+        ledgerStatusId: "PclAwaitingClose",
         acctgTransId: null,
         accountingDate: null,
         assetReceiptId: acceptance.assetReceiptId || null,
@@ -1003,8 +1004,8 @@ function billVarianceEvent(invoiceMatchId, invoiceMatchLineSeqId) {
         rateRecordId: invoiceMatchId,
         amount: quantity.multiply(variance),
         amountUomId: line.currencyUomId || null,
-        valuationStatusEnumId: "PcvValued",
-        ledgerStatusEnumId: "PclAwaitingClose",
+        valuationStatusId: "PcvValued",
+        ledgerStatusId: "PclAwaitingClose",
         acctgTransId: null,
         accountingDate: null,
         orderId: line.orderId,
@@ -1022,8 +1023,8 @@ function recordBillVariances(invoiceMatchId) {
         if (!line.orderId || dec(line.quantity).compare(0) <= 0) continue
         if (dec(line.invoiceUnitAmount).subtract(dec(line.orderUnitAmount)).isZero()) continue
         const link = rows(OIWE, {orderId: line.orderId, orderItemSeqId: line.orderItemSeqId})[0]
-        const work = link ? one(WORK, {workEffortId: link.workEffortId}) : null
-        const parent = work?.parentWorkEffortId ? one(WORK, {workEffortId: work.parentWorkEffortId}) : null
+        const work = link ? one(RUN_WORK, {workEffortId: link.workEffortId}) : null
+        const parent = work?.parentWorkEffortId ? one(RUN_WORK, {workEffortId: work.parentWorkEffortId}) : null
         if (work?.purposeEnumId !== runPurpose && parent?.purposeEnumId !== runPurpose) continue
         const out = call("mantle.work.ProductionServices.record#ProductionCostEvent", {
             sourceRecordEntityName: "mantle.account.invoice.InvoiceMatch",

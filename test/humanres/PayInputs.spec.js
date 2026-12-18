@@ -191,7 +191,7 @@ function entry(partyId, timesheetId, dayText, hours, extra = {}) {
     )
     return timeEntryId
 }
-const attendance = (partyRelationshipId, partyId, dayText, minutes, statusEnumId, flagsText = null) =>
+const attendance = (partyRelationshipId, partyId, dayText, minutes, statusId, flagsText = null) =>
     call("create#mantle.humanres.attendance.AttendanceDay", {
         partyRelationshipId,
         partyId,
@@ -200,7 +200,7 @@ const attendance = (partyRelationshipId, partyId, dayText, minutes, statusEnumId
         workedMinutes: minutes,
         punchedMinutes: minutes,
         punchCount: 2,
-        statusEnumId,
+        statusId,
         flagsText
     })
 function leave(partyRelationshipId, partyId, leavePolicyId, fromDay, thruDay) {
@@ -213,7 +213,7 @@ function leave(partyRelationshipId, partyId, leavePolicyId, fromDay, thruDay) {
         leaveTypeEnumId: "PltAnnual",
         leavePolicyId,
         unitEnumId: "LuDays",
-        statusEnumId: "LrsApproved",
+        statusId: "LrsApproved",
         fromDay,
         thruDay,
         decidedDate: fromDay + " 08:00:00"
@@ -309,7 +309,7 @@ spec({
             partyRelationshipId: state.anaEmp,
             partyId: state.ana,
             organizationPartyId: orgA,
-            statusEnumId: "EcsApproved",
+            statusId: "EcsApproved",
             routeEnumId: "EcrPayroll",
             reservedRouteEnumId: "EcrPayroll",
             reservedDate: "2026-03-20 10:00:00"
@@ -630,7 +630,7 @@ feature(
                 organizationPartyId: orgA,
                 currencyUomId: "USD",
                 amount: "300",
-                statusEnumId: "EasApproved"
+                statusId: "EasApproved"
             })
             const recovery = (extra = {}) =>
                 code(

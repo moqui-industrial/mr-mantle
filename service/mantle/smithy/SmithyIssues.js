@@ -336,7 +336,7 @@ kit => {
     function discussionOf(siteId, issue) {
         for (const link of rows(
             S + "PublicDiscussionLink",
-            {siteId, sourceType: "issue", sourceId: issue.workEffortId, detachedDate: null},
+            {siteId, sourceKindCode: "issue", recordId: issue.workEffortId, detachedDate: null},
             5
         ))
             try {

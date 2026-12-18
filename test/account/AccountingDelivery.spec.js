@@ -244,7 +244,7 @@ feature("an address the mail server does not take stays queued and a retry keeps
         queued.recipientResults[0].status == "queued"
         replay.recipientResults[0].deliveryId == queued.recipientResults[0].deliveryId
         // the server did not take it: the ledger tries it again later, the one delivery
-        delivery.stateEnumId == "MdsRetry"
+        delivery.statusId == "MdsRetry"
         delivery.attemptCount == 1
     }
 })

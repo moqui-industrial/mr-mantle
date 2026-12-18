@@ -597,7 +597,7 @@ function clone(p) {
             })
         }
     }
-    const inputFingerprint = hash({
+    const inputHash = hash({
         source: map(sourcePref),
         target: targetPref ? map(targetPref) : null,
         copies,
@@ -605,7 +605,7 @@ function clone(p) {
     })
     if (p.apply === true) {
         lib.reason(p)
-        if (p.inputFingerprint !== inputFingerprint) throw new Error("Clone inputs changed; preview again")
+        if (p.inputHash !== inputHash) throw new Error("Clone inputs changed; preview again")
         // Conflicting destination configuration is preserved; the result names every skipped key.
         for (const copy of copies) {
             if (copy.entity === PREF)
@@ -625,7 +625,7 @@ function clone(p) {
         }
     }
     return {
-        inputFingerprint,
+        inputHash,
         conflicts,
         copyCount: copies.length,
         complete: p.apply === true

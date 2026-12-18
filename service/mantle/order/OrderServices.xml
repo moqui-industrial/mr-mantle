@@ -202,6 +202,8 @@ General Order Placement and eCommerce Usage
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId" required="true"/>
             <auto-parameters entity-name="mantle.order.OrderPart" include="nonpk"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp"><description>The order part's, as the form read it: a save of one changed
+                since is refused (REVISION_CHANGED). With none there is no check</description></parameter>
         </in-parameters>
         <actions>
             <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js; MR Upgrade round 2) -->
@@ -215,10 +217,12 @@ General Order Placement and eCommerce Usage
                 if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()) {
                     const partChanges = {}
                     for (const name of Array.from(ec.service.getServiceDefinition('mantle.order.OrderServices.update#OrderPart').inParameterNames))
-                        if (name !== 'orderId' && name !== 'orderPartSeqId' && context[name] != null) partChanges[name] = context[name]
+                        if (name !== 'orderId' && name !== 'orderPartSeqId' && name !== 'lastUpdatedStamp' && context[name] != null) partChanges[name] = context[name]
                     ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePartChange(orderId, orderPartSeqId, partChanges)
                 }
             ]]></script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.order.OrderPart',
+                    {orderId:orderId, orderPartSeqId:orderPartSeqId}, lastUpdatedStamp, 'Order ' + orderId)</script>
             <entity-find-one entity-name="mantle.party.PartyRole" value-field="customerOrgRole">
                 <field-map field-name="partyId" from="customerPartyId"/><field-map field-name="roleTypeId" value="OrgInternal"/></entity-find-one>
             <if condition="customerOrgRole != null">
@@ -1243,7 +1247,7 @@ General Order Placement and eCommerce Usage
             <auto-parameters entity-name="mantle.account.payment.Payment" include="nonpk"><exclude field-name="amountUomId"/></auto-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId"/>
-            <parameter name="dueDate" type="Timestamp"/>
+            <parameter name="dueDate" type="Date"/>
             <parameter name="paymentTypeEnumId" default-value="PtInvoicePayment"/>
             <parameter name="statusId" default-value="PmntPromised"/>
             <parameter name="amount" type="BigDecimal"><description>Defaults to OrderPart.partTotal</description></parameter>
@@ -1562,7 +1566,11 @@ General Order Placement and eCommerce Usage
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId"/>
             <parameter name="holdTypeEnumId" required="true"/>
-            <parameter name="sourceId"/>
+            <parameter name="recordEntityName"><description>With recordId, the record that caused the hold: an order change's
+                request, a payment, an invoice</description></parameter>
+            <parameter name="recordId"/>
+            <parameter name="startedRevision" type="Integer"><description>The order revision a purchase change starts
+                from</description></parameter>
             <parameter name="holdComment"/>
             <parameter name="returnStatusId"/>
         </in-parameters>
@@ -1628,7 +1636,8 @@ General Order Placement and eCommerce Usage
                 ? (Array.from(openList)[0]?.returnStatusId || 'OrderPlaced') : currentStatusId)"/>
             <service-call name="create#mantle.order.OrderHoldReason" out-map="created" disable-authz="true"
                     in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId || null, holdTypeEnumId:holdTypeEnumId,
-                        sourceId:sourceId || null, holdComment:holdComment || null, returnStatusId:returnStatusId,
+                        recordEntityName:recordEntityName || null, recordId:recordId || null,
+                        startedRevision:startedRevision ?? null, holdComment:holdComment || null, returnStatusId:returnStatusId,
                         placedByUserId:ec.user.userId || null, placedDate:ec.user.nowTimestamp}"/>
             <set field="orderHoldReasonId" from="created.orderHoldReasonId"/>
             <if condition="currentStatusId != 'OrderHold'">
@@ -3667,7 +3676,7 @@ General Order Placement and eCommerce Usage
             <parameter name="contentFile" type="FileItem" required="true"/>
             <parameter name="saveContentLocation" type="Boolean" default="true"/>
         </in-parameters>
-        <out-parameters><parameter name="contentLocation"/></out-parameters>
+        <out-parameters><parameter name="contentLocation"/><parameter name="contentHash"/></out-parameters>
         <actions>
             <set field="filename" from="contentFile.getName()"/>
             <if condition="ec.resource.isTextFilename(filename)"><then>
@@ -3683,8 +3692,10 @@ General Order Placement and eCommerce Usage
                 try { docRr.putStream(fileStream) } finally { fileStream.close() }
             </script>
 
+            <set field="contentHash" from="ec.resource.digest(contentLocation, 'sha256')"/>
+
             <if condition="saveContentLocation"><service-call name="update#mantle.order.OrderContent"
-                    in-map="{orderContentId:orderContentId, contentLocation:contentLocation}"/></if>
+                    in-map="{orderContentId:orderContentId, contentLocation:contentLocation, contentHash:contentHash}"/></if>
         </actions>
     </service>
 

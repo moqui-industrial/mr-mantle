@@ -960,7 +960,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productIdTypeEnumId" type="id" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <field name="enabled" type="text-indicator" enable-audit-log="true"/>
+        <field name="disabled" type="text-indicator" enable-audit-log="true"><description>Y: no product is given an identifier of the type; empty or N: it may be (the services' enabled, inverted)</description></field>
         <field name="format" type="text-short" enable-audit-log="true"/>
         <field name="uniquenessScope" type="text-short" enable-audit-log="true"/>
         <field name="generationRule" type="text-short" enable-audit-log="true"/>
@@ -983,11 +983,18 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyClassificationId" type="id" enable-audit-log="true"/>
         <field name="geoId" type="id" enable-audit-log="true"/>
         <field name="priority" type="number-integer" enable-audit-log="true"/>
-        <field name="state" type="text-short" enable-audit-log="true"/>
+        <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <relationship type="one" title="Organization" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="ProductPriceList" related="moqui.basic.StatusItem" short-alias="status"/>
+        <seed-data>
+            <moqui.basic.StatusType statusTypeId="ProductPriceList" description="Price list"/>
+            <moqui.basic.StatusItem statusId="PplDraft" statusTypeId="ProductPriceList" sequenceNum="1" description="Draft"/>
+            <moqui.basic.StatusItem statusId="PplPublished" statusTypeId="ProductPriceList" sequenceNum="2" description="Published"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PplDraft" toStatusId="PplPublished" transitionName="Publish"/>
+        </seed-data>
     </entity>
 
     <entity entity-name="ProductPriceListParty" package="mantle.product">

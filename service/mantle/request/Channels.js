@@ -29,6 +29,7 @@ const cases = ec.resource.script("component://mr-mantle/service/mantle/request/S
 const {find, one, rows, call, denied, access, ms} = lib
 
 const ROUTE = "mantle.request.support.ServiceRoute",
+    ROUTE_STATE = "mantle.request.support.ServiceRouteState",
     REQUEST = "mantle.request.Request",
     PARTY = "mantle.request.RequestParty",
     CATEGORY = "mantle.request.RequestCategory",
@@ -613,7 +614,7 @@ function recordRouteError(route, error) {
     try {
         ec.service
             .sync()
-            .name("update#" + ROUTE)
+            .name("store#" + ROUTE_STATE)
             .parameters({
                 serviceRouteId: route.serviceRouteId,
                 lastErrorText: String(error).substring(0, 255),

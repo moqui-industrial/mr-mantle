@@ -142,7 +142,7 @@ function stage(p) {
         submittedByUserId: ec.user.userId,
         submittedDate: ec.user.nowTimestamp,
         requestJson: JSON.stringify(request),
-        state: "staged"
+        stateCode: "staged"
     })
     ec.resource.getLocationReference(request.sourceLocation).putText(text)
     for (let i = 0; i < parsed.rows.length; i++)
@@ -196,8 +196,8 @@ function configure(p) {
     call("update#" + J, {
         operationKey: p.operationKey,
         requestJson: JSON.stringify(next),
-        inputFingerprint: null,
-        state: "mapped",
+        inputHash: null,
+        stateCode: "mapped",
         lastError: null
     })
     for (const row of rows(I, {operationKey: p.operationKey}).filter(r => r.result !== "applied")) {
@@ -389,18 +389,18 @@ function validate(p) {
                 })
         }
     }
-    const inputFingerprint = hash({
+    const inputHash = hash({
         mappingRevision: revision(g.request),
         items: rows(I, {operationKey: p.operationKey})
             .sort((a, b) => Number(a.itemSeqId) - Number(b.itemSeqId))
             .map(r => ({itemSeqId: r.itemSeqId, request: JSON.parse(r.requestJson)}))
     })
-    call("update#" + J, {operationKey: p.operationKey, inputFingerprint, state: "validated", lastError: null})
+    call("update#" + J, {operationKey: p.operationKey, inputHash, stateCode: "validated", lastError: null})
     return get(p)
 }
 function applyItem(p) {
     const g = job(p, true, true)
-    if (!p.inputFingerprint || p.inputFingerprint !== g.row.inputFingerprint)
+    if (!p.inputHash || p.inputHash !== g.row.inputHash)
         throw new Error("Validation changed; review the import again")
     const row = find(I, {operationKey: p.operationKey, itemSeqId: p.itemSeqId}).forUpdate(true).one()
     if (!row) throw new Error("Import row is not available")
@@ -457,7 +457,7 @@ function failedItem(p) {
 }
 function apply(p) {
     const g = job(p, true)
-    if (!p.inputFingerprint || p.inputFingerprint !== g.row.inputFingerprint)
+    if (!p.inputHash || p.inputHash !== g.row.inputHash)
         throw new Error("Validate and review this import before applying")
     const selected =
         p.selectedRowIds == null
@@ -481,7 +481,7 @@ function apply(p) {
             const out = fresh("mantle.product.ProductImportServices.apply#CatalogImportItem", {
                 operationKey: p.operationKey,
                 itemSeqId: row.itemSeqId,
-                inputFingerprint: p.inputFingerprint
+                inputHash: p.inputHash
             })
             if (out.applied) changedRows++
         } catch (e) {
@@ -502,7 +502,7 @@ function apply(p) {
         state = result.appliedCount === result.rowCount ? "complete" : "partial"
     call("update#" + J, {
         operationKey: p.operationKey,
-        state,
+        stateCode: state,
         lastError: result.errorCount ? result.errorCount + " rows need attention" : null
     })
     return Object.assign({}, result, {state, changedRows, attemptedCount: work.length})
@@ -517,7 +517,7 @@ function get(p) {
         kindId: g.cfg.kindId,
         kindDescription: g.cfg.description,
         organizationPartyId: g.row.ownerPartyId,
-        state: g.row.state,
+        state: g.row.stateCode,
         lastError: g.row.lastError,
         filename: g.request.filename,
         fileHash: g.request.fileHash,
@@ -534,7 +534,7 @@ function get(p) {
         dateFormat: g.request.dateFormat,
         columns: g.cfg.columns,
         mappingRevision: revision(g.request),
-        inputFingerprint: g.row.inputFingerprint,
+        inputHash: g.row.inputHash,
         rowCount: all.length,
         validCount: all.filter(r => r.result === "valid").length,
         appliedCount: all.filter(r => r.result === "applied").length,
@@ -642,8 +642,8 @@ function runs(p) {
                 fileLabel: [request.filename, one(K, {catalogImportKindId: request.kindId})?.description].filter(Boolean).join(" · "),
                 scopeKey: row.ownerPartyId,
                 scopeTitle: organization?.organizationName || row.ownerPartyId,
-                state: Object.prototype.hasOwnProperty.call(stateText, row.state) ? row.state : "staged",
-                stateText: stateText[row.state] || null,
+                state: Object.prototype.hasOwnProperty.call(stateText, row.stateCode) ? row.stateCode : "staged",
+                stateText: stateText[row.stateCode] || null,
                 startedDate: policy().ms(row.submittedDate),
                 userName: account?.userFullName || account?.username || null,
                 rowCount: all.length,

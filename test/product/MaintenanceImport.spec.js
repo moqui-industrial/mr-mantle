@@ -58,7 +58,7 @@ function importFile(username, organizationPartyId, content, between = null) {
     if (!checked.validated) return checked
     if (between) between()
     const applied = as(username, () =>
-        step("apply#Import", {operationKey: checked.staged.operationKey, inputFingerprint: checked.validated.inputFingerprint})
+        step("apply#Import", {operationKey: checked.staged.operationKey, inputHash: checked.validated.inputHash})
     )
     return Object.assign(checked, {applied})
 }

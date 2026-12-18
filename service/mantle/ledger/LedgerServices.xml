@@ -479,12 +479,16 @@ along with this software (see the LICENSE.md file). If not, see
                 <exclude field-name="isPosted"/>
                 <exclude field-name="postedDate"/>
             </auto-parameters>
+            <parameter name="lastUpdatedStamp" type="Timestamp"><description>The transaction's, as the form read it: a save of one changed
+                since is refused (REVISION_CHANGED). With none there is no check</description></parameter>
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="acctgTrans" for-update="true"/>
             <if condition="acctgTrans.isPosted == 'Y'">
                 <return error="true" message="Cannot update transaction ${acctgTransId}, already posted."/>
             </if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.ledger.transaction.AcctgTrans',
+                    {acctgTransId:acctgTransId}, lastUpdatedStamp, 'Transaction ' + acctgTransId)</script>
             <service-call name="update#mantle.ledger.transaction.AcctgTrans" in-map="context" out-map="context"/>
         </actions>
     </service>
@@ -2309,8 +2313,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <exclude field-name="isPosted"/>
                 <exclude field-name="postedDate"/>
             </auto-parameters>
+            <parameter name="lastUpdatedStamp" type="Timestamp"><description>The journal's, as the form read it: a save of one changed
+                since is refused (REVISION_CHANGED). With none there is no check</description></parameter>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.ledger.transaction.GlJournal',
+                    {glJournalId:glJournalId}, lastUpdatedStamp, 'Journal ' + glJournalId)</script>
             <service-call name="update#mantle.ledger.transaction.GlJournal" in-map="context"/>
         </actions>
     </service>

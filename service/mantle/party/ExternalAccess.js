@@ -24,6 +24,7 @@ function purchasePart(orderId) {
 // permissions (any one of them) to issue or revoke its capabilities, and its page (by the first scope with one of its own).
 const records = {
     Invoice: {
+        entityName: "mantle.account.invoice.Invoice",
         permissions: ["RECEIVABLE_EDIT"],
         scopes: ["InvoicePay"],
         page: {app: "billing", path: "/InvoicePay?token="},
@@ -39,6 +40,7 @@ const records = {
     // a purchase order: AP's bill link (PAYABLE_EDIT, Accounting P18), and the buyer's link mailed with the order
     // (PURCHASE_ORDER_EDIT, send#PurchaseOrder; Purchasing P16), which opens OrderAcknowledgement with BillUpload beside it
     Order: {
+        entityName: "mantle.order.OrderHeader",
         permissions: ["PAYABLE_EDIT", "PURCHASE_ORDER_EDIT"],
         scopes: ["BillUpload", "OrderAcknowledgement"],
         page: {app: "supplier", path: "/BillUpload?token="},
@@ -52,6 +54,7 @@ const records = {
     // a supplier's quote order while it is requested or proposed (Purchasing P16, F32): the RFQ's link mailed to the
     // supplier (send#QuoteRequest), which opens QuoteResponse
     Quote: {
+        entityName: "mantle.order.OrderHeader",
         permissions: ["PURCHASE_ORDER_EDIT"],
         scopes: ["QuoteResponse"],
         page: {app: "supplier", path: "/QuoteResponse?token="},
@@ -65,6 +68,7 @@ const records = {
     // NewCustomerCase, P15) takes it; a queue has no outside party, so the record kind is party-less and only a token reaches
     // it, never a signed-in contact
     RequestCategory: {
+        entityName: "mantle.request.RequestCategory",
         permissions: ["SUPPORT_POLICY_EDIT"],
         scopes: ["CaseIntake"],
         page: {app: "support", path: "/NewCustomerCase?token="},
@@ -84,6 +88,7 @@ const records = {
     // a support case, read by its customer's contacts (Customer Service P6 registers it; the Support app's CustomerCase
     // reads it, P15): a case (a CaseProfile) of an internal organization (its OrgInternal party) for its customer
     Request: {
+        entityName: "mantle.request.Request",
         permissions: ["SUPPORT_CASE_EDIT"],
         scopes: ["CaseView"],
         page: {app: "support", path: "/CustomerCase?token="},
@@ -112,6 +117,7 @@ const records = {
     // which the Support app's CustomerReturn takes (P15); a customer return of an internal organization (its vendor) to a
     // customer that is not one, while it is not cancelled
     ReturnHeader: {
+        entityName: "mantle.order.return.ReturnHeader",
         permissions: ["RETURN_AUTHORIZE", "SUPPORT_CASE_EDIT"],
         scopes: ["ReturnRma"],
         page: {app: "support", path: "/CustomerReturn?token="},
@@ -132,6 +138,7 @@ const records = {
     // content permission (an invitation send's build#CampaignDelivery makes one per attempt, never a user) and opening the
     // organization's Marketing mount (SubmitForm); a case feedback link never opens a Marketing form, nor the reverse.
     FormInvitation: {
+        entityName: "mantle.party.FormInvitation",
         permissions: ["SUPPORT_CASE_MANAGE"],
         scopes: ["CaseFeedback", "MarketingSurvey"],
         scopePermissions: {MarketingSurvey: ["MARKETING_DISPATCH", "MARKETING_CONTENT_EDIT"]},
@@ -139,7 +146,7 @@ const records = {
         page: {app: "support", path: "/Feedback?token="},
         resolve(recordId) {
             const invitation = one("mantle.party.FormInvitation", {formInvitationId: recordId})
-            if (!invitation || ["FinRevoked", "FinSuppressed", "FinFailed", "FinExpired"].includes(invitation.statusEnumId))
+            if (!invitation || ["FinRevoked", "FinSuppressed", "FinFailed", "FinExpired"].includes(invitation.statusId))
                 return null
             if (!internal(invitation.organizationPartyId) || !invitation.partyId || internal(invitation.partyId)) return null
             // impl-people P16: a form whose purpose takes no invited recipients (People's private purposes) has no link
@@ -154,6 +161,8 @@ const records = {
     // buyer's own verified account reaches it by the self relationship. A capability reads its own reservation alone. The
     // receipt of a free registration held for its buyer's address adds RegistrationConfirm, which confirms it (SEC-PSS-88).
     EventRegistration: {
+        // recordId is the reservation's: one link manages every registration it made
+        entityName: "mantle.work.registration.EventReservation",
         permissions: ["MARKETING_EVENT_MANAGE"],
         scopes: ["RegistrationView", "RegistrationCancel", "RegistrationConfirm"],
         page: {app: "marketing", path: "/Registration?token="},
@@ -183,6 +192,7 @@ const records = {
     // SEC-PSS-23: OrderChange, an emailed code's capability for one order link (openChangeCode below), never on a mailed link
     // (unissued: create refuses it) and never a token's scope: a guest's cancel, return and case by the link need its code.
     SalesOrder: {
+        entityName: "mantle.order.OrderHeader",
         permissions: ["SUPPORT_CASE_EDIT"],
         // DownloadFile (SEC-PSS-03): issue#Download's capability of minutes, which streams a file and is no order link
         scopes: ["OrderView", "Download", "DownloadFile", "RenewalAction", "QuoteView", "QuoteRespond", "OrderChange"],
@@ -302,9 +312,10 @@ function create(p) {
         organizationPartyId: record.organizationPartyId,
         partyId: record.partyId,
         recordType: p.recordType,
+        recordEntityName: kind.entityName,
         recordId: p.recordId,
         scopes: scopes.join(","),
-        tokenDigest: ec.user.singleUseCodeHash(token),
+        tokenHash: ec.user.singleUseCodeHash(token),
         issuerKind: p.issuerKind === "contact" ? "contact" : "organization",
         recordRevision: p.recordRevision == null || p.recordRevision === "" ? null : Number(p.recordRevision),
         fromDate: ec.user.nowTimestamp,
@@ -330,7 +341,7 @@ const TOKEN_LOOKUPS = 100
 // of a scope counts against the requester's limit in a ten-minute window, in its own transaction, before the lookup, and
 // one over it is refused (Tarpit, RATE_LIMITED). Shop P4 (impl-shop F16) exports both for StoreCartAccess (ShopCart.js),
 // so a cart's capability uses the same digest and throttle as a link's.
-const tokenDigest = token => ec.user.singleUseCodeHash(String(token))
+const tokenHash = token => ec.user.singleUseCodeHash(String(token))
 function throttle(scope, limit, message) {
     const allowed = ec.service
         .sync()
@@ -348,7 +359,7 @@ function throttle(scope, limit, message) {
 function tokenCapability(token) {
     throttle("access-token", TOKEN_LOOKUPS)
     const text = String(token || "")
-    const row = text.length >= 32 && text.length <= 128 ? one(C, {tokenDigest: tokenDigest(text)}) : null
+    const row = text.length >= 32 && text.length <= 128 ? one(C, {tokenHash: tokenHash(text)}) : null
     return row && !row.revokedDate && lib.entityLib.active(row) ? row : null
 }
 // A signed-in user's contact grant (ExternalAccessContact, in effect): made by redeeming an invitation for one app of
@@ -426,7 +437,7 @@ function check(p) {
 // (mintChangeCode) and only its digest, over the link and the code, is kept.
 const CHANGE_CODE_MINUTES = 15
 const CHANGE_CODE_TRIES = 5
-const changeCodeDigest = (linkCapabilityId, code) => tokenDigest("order-change:" + linkCapabilityId + ":" + code)
+const changeCodeDigest = (linkCapabilityId, code) => tokenHash("order-change:" + linkCapabilityId + ":" + code)
 // A new code's capability for a link (check()'s answer for a token), in a transaction of its own so the delivery's attempt
 // sees it; the link's earlier codes end. Its capabilityId.
 function openChangeCode(link) {
@@ -437,6 +448,7 @@ function openChangeCode(link) {
             organizationPartyId: link.organizationPartyId,
             partyId: link.partyId,
             recordType: "SalesOrder",
+            recordEntityName: records.SalesOrder.entityName,
             recordId: link.recordId,
             scopes: "OrderChange",
             issuerKind: "organization",
@@ -462,7 +474,7 @@ function mintChangeCode(capabilityId) {
     const row = openCode(capabilityId, true)
     if (!row) return null
     const code = ec.user.randomCode(8)
-    call("update#" + C, {externalAccessCapabilityId: row.externalAccessCapabilityId, tokenDigest: changeCodeDigest(row.boundCapabilityId, code)})
+    call("update#" + C, {externalAccessCapabilityId: row.externalAccessCapabilityId, tokenHash: changeCodeDigest(row.boundCapabilityId, code)})
     return {
         code,
         thruDate: row.thruDate,
@@ -476,13 +488,13 @@ function mintChangeCode(capabilityId) {
 // of the link may be used: none asked, used, ended or expired).
 function useChangeCode(linkCapabilityId, code) {
     const open = rows(C, {boundCapabilityId: linkCapabilityId})
-        .filter(row => row.tokenDigest && openCode(row.externalAccessCapabilityId))
+        .filter(row => row.tokenHash && openCode(row.externalAccessCapabilityId))
         .sort((a, b) => lib.ms(b.fromDate) - lib.ms(a.fromDate))[0]
     if (!open) return "expired"
     const given = String(code ?? "").trim()
-    if (/^[0-9]{8}$/.test(given) && open.tokenDigest === changeCodeDigest(linkCapabilityId, given)) {
+    if (/^[0-9]{8}$/.test(given) && open.tokenHash === changeCodeDigest(linkCapabilityId, given)) {
         const locked = openCode(open.externalAccessCapabilityId, true)
-        if (!locked || locked.tokenDigest !== open.tokenDigest) return "expired"
+        if (!locked || locked.tokenHash !== open.tokenHash) return "expired"
         call("update#" + C, {externalAccessCapabilityId: locked.externalAccessCapabilityId, revokedDate: ec.user.nowTimestamp})
         return "ok"
     }
@@ -727,7 +739,7 @@ function bindContact(partyId, scopes) {
     check,
     tokenCapability,
     // Shop P4 (F16): the capability digest and the lookup throttle, for StoreCartAccess
-    tokenDigest,
+    tokenHash,
     throttle,
     contactOf,
     contactParties,

@@ -652,7 +652,7 @@ function projectPreview(review, payload, scope, result = null) {
     const dto = Object.assign({}, payload, {
         previewId: review.previewId,
         previewKind: review.previewKind,
-        inputFingerprint: review.inputFingerprint,
+        inputHash: review.inputHash,
         operationKey: review.operationKey || null,
         expiresAt: review.expireDate,
         expireDate: review.expireDate,
@@ -673,12 +673,12 @@ function projectPreview(review, payload, scope, result = null) {
     return dto
 }
 // Keep a state or unapplication review (store#PaymentReview) and answer it as its user sees it.
-function storeReview(kindEnumId, n, inputFingerprint) {
+function storeReview(kindEnumId, n, inputHash) {
     const stored = call(REVIEWS + "store#PaymentReview", {
         previewKindEnumId: kindEnumId,
         organizationPartyId: n.scope.organizationPartyId,
         paymentId: n.scope.record.paymentId,
-        inputFingerprint,
+        inputHash,
         request: n.request,
         payload: n.payload
     })
@@ -717,7 +717,7 @@ function claimReview(p, kindEnumId) {
         previewId: p.previewId,
         previewKindEnumIds: [kindEnumId],
         organizationPartyId: p.organizationPartyId,
-        inputFingerprint: p.inputFingerprint,
+        inputHash: p.inputHash,
         operationKey: p.operationKey
     })
     if (!claimed.replay) paymentScope(Object.assign({}, claimed.request), true, true)
@@ -764,12 +764,12 @@ function changeState(p) {
     if (claimed.replay) return projectResult(Object.assign({}, claimed.result, {alreadyApplied: true}))
     if (claimed.request.action === "void") {
         const correction = unapplyNormalized(claimed.request, true, true)
-        if (correctionFingerprint(correction) !== claimed.review.inputFingerprint)
+        if (correctionFingerprint(correction) !== claimed.review.inputHash)
             denied("STALE_PREVIEW", "The reviewed financial history changed")
         return completeReview(p, claimed, executeCorrection(correction, op))
     }
     const n = stateNormalized(claimed.request, true)
-    if (stateFingerprint(n) !== claimed.review.inputFingerprint)
+    if (stateFingerprint(n) !== claimed.review.inputHash)
         denied("STALE_PREVIEW", "The payment or its posting policy changed; review it again")
     const record = n.scope.record,
         paymentId = record.paymentId,
@@ -1178,7 +1178,7 @@ function unapplyReviewed(p) {
     const claimed = claimReview(p, "PrkUnapply")
     if (claimed.replay) return projectResult(Object.assign({}, claimed.result, {alreadyApplied: true}))
     const n = unapplyNormalized(claimed.request, true)
-    if (correctionFingerprint(n) !== claimed.review.inputFingerprint)
+    if (correctionFingerprint(n) !== claimed.review.inputHash)
         denied("STALE_PREVIEW", "The reviewed financial history changed")
     return completeReview(p, claimed, executeCorrection(n, {operationKey: claimed.operationKey}))
 }
@@ -1249,7 +1249,7 @@ function validationNotice(p, approve) {
         })
         result = call("mantle.account.PaymentServices.change#PaymentState", {
             previewId: preview.previewId,
-            inputFingerprint: preview.inputFingerprint,
+            inputHash: preview.inputHash,
             operationKey: "pval-" + sourceEvent.paymentLifecycleEventId
         })
     } else {

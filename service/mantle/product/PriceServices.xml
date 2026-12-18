@@ -328,7 +328,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="direction"/>
             <parameter name="priceUomId"/>
             <parameter name="pricePurposeEnumId"/>
-            <parameter name="state"/>
+            <parameter name="statusId"/>
             <parameter name="asOfDate" type="Timestamp"/>
             <parameter name="includeHistory" type="Boolean"/>
         </in-parameters>

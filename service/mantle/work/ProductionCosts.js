@@ -12,8 +12,10 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const {find, one, rows, call, denied, access} = lib
 
+const records = () => ec.resource.script("component://mr-mantle/service/mantle/work/RunRecords.js")
 const EVENT = "mantle.work.production.ProductionCostEvent",
     WORK = "mantle.work.effort.WorkEffort",
+    RUN_WORK = "mantle.work.production.WorkEffortAndProduction",
     LINE = "mantle.work.production.ProductionRunLine",
     ISSUANCE = "mantle.product.issuance.AssetIssuance",
     RECEIPT = "mantle.product.receipt.AssetReceipt",
@@ -56,7 +58,7 @@ const runText = statusId => statusLabels().statusLabel(statusId, "productionRun"
 // ===== record#ProductionCostEvent =====
 // The production run a movement carries (its workEffortId, never an operation's), refused when it is none.
 function runOfSource(workEffortId, what) {
-    const run = workEffortId ? one(WORK, {workEffortId}) : null
+    const run = workEffortId ? one(RUN_WORK, {workEffortId}) : null
     if (!run || run.purposeEnumId !== "WepProductionRun") denied("SOURCE_INVALID", what + " is not a production run's")
     return run
 }
@@ -80,7 +82,7 @@ const debitTotal = trans =>
 function ledgerOf(trans, computed, currencyUomId) {
     return {
         acctgTransId: trans?.acctgTransId || null,
-        ledgerStatusEnumId: trans ? "PclPosted" : "PclNotPosted",
+        ledgerStatusId: trans ? "PclPosted" : "PclNotPosted",
         accountingDate: trans ? lib.bookDay(null, trans.transactionDate, trans.organizationPartyId) || null : null,
         amount: trans ? debitTotal(trans) : computed,
         amountUomId: trans?.amountUomId || currencyUomId || null
@@ -123,7 +125,7 @@ function issuanceEvent(assetIssuanceId) {
         rateAmount: cost,
         rateRecordEntityName: cost ? ASSET : null,
         rateRecordId: cost ? asset.assetId : null,
-        valuationStatusEnumId: cost ? "PcvValued" : "PcvUnvalued",
+        valuationStatusId: cost ? "PcvValued" : "PcvUnvalued",
         assetId: issuance.assetId,
         assetIssuanceId,
         eventDate: issuance.issuedDate || ec.user.nowTimestamp
@@ -161,7 +163,7 @@ function receiptEvent(assetReceiptId) {
         rateAmount: cost,
         rateRecordEntityName: standard ? STANDARD : ASSET,
         rateRecordId: standard ? run.productStandardCostId : asset.assetId,
-        valuationStatusEnumId: "PcvValued",
+        valuationStatusId: "PcvValued",
         assetId: receipt.assetId,
         assetIssuanceId: receipt.sourceAssetIssuanceId || null,
         assetReceiptId,
@@ -318,10 +320,10 @@ function eventRows(events, financial) {
             assetReceiptId: event.assetReceiptId || null,
             eventDate: event.eventDate || null,
             eventDateText: lib.dateText(event.eventDate),
-            valuationStatusEnumId: event.valuationStatusEnumId,
-            valuationText: enumText(event.valuationStatusEnumId),
-            ledgerStatusEnumId: event.ledgerStatusEnumId,
-            ledgerText: enumText(event.ledgerStatusEnumId),
+            valuationStatusId: event.valuationStatusId,
+            valuationText: statusText(event.valuationStatusId),
+            ledgerStatusId: event.ledgerStatusId,
+            ledgerText: statusText(event.ledgerStatusId),
             afterClose: event.afterClose === "Y"
         }
         // values and ledger links are left out, not zeroed, without financial read (§2)
@@ -388,9 +390,9 @@ function exceptionsOf(events) {
     const count = filter => events.filter(filter).length
     return {
         eventCount: events.length,
-        unvaluedCount: count(event => event.valuationStatusEnumId === "PcvUnvalued"),
-        notPostedCount: count(event => event.ledgerStatusEnumId === "PclNotPosted"),
-        awaitingCloseCount: count(event => event.ledgerStatusEnumId === "PclAwaitingClose"),
+        unvaluedCount: count(event => event.valuationStatusId === "PcvUnvalued"),
+        notPostedCount: count(event => event.ledgerStatusId === "PclNotPosted"),
+        awaitingCloseCount: count(event => event.ledgerStatusId === "PclAwaitingClose"),
         afterCloseCount: count(event => event.afterClose === "Y")
     }
 }
@@ -513,7 +515,7 @@ function review(run, p) {
         : lib.calendarDateText(p.accountingDate)
     const revision = Number(run.productionRevision || 0)
     const note = blank(p.note) ? null : String(p.note).trim().slice(0, 255)
-    call("update#" + WORK, {
+    records().update({
         workEffortId: run.workEffortId,
         productionCostReviewStatusId: "PcrRequested",
         productionCostAccountingDate: accountingDate,
@@ -544,10 +546,10 @@ function review(run, p) {
 // run, its organization and the proposed accounting date, and counts the events still to value or post.
 const approvalKinds = {
     [REVIEW_KIND]: {
-        run: recordId => one(WORK, {workEffortId: recordId}),
-        revision: recordId => String(Number(one(WORK, {workEffortId: recordId})?.productionRevision || 0)),
+        run: recordId => one(RUN_WORK, {workEffortId: recordId}),
+        revision: recordId => String(Number(one(RUN_WORK, {workEffortId: recordId})?.productionRevision || 0)),
         describe: recordId => {
-            const run = one(WORK, {workEffortId: recordId})
+            const run = one(RUN_WORK, {workEffortId: recordId})
             const exceptions = run ? exceptionsOf(Array.from(find(EVENT, {workEffortId: recordId}).list())) : {}
             return {
                 label: "cost review of work order " + (run?.workEffortName || recordId),

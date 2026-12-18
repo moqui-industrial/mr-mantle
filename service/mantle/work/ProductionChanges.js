@@ -27,7 +27,9 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const {find, one, rows, call, denied, access} = lib
 
+const records = () => ec.resource.script("component://mr-mantle/service/mantle/work/RunRecords.js")
 const WORK = "mantle.work.effort.WorkEffort",
+    RUN_WORK = "mantle.work.production.WorkEffortAndProduction",
     WEP = "mantle.work.effort.WorkEffortProduct",
     LINE = "mantle.work.production.ProductionRunLine",
     CHANGE = "mantle.work.production.ProductionChange",
@@ -98,12 +100,12 @@ function lineOf(run, productionRunLineId, roles, lock = false) {
 }
 const outputOf = lines => lines.find(line => line.lineRoleEnumId === "PrlrOutput") || null
 const operationsOf = run =>
-    rows(WORK, {parentWorkEffortId: run.workEffortId})
+    rows(RUN_WORK, {parentWorkEffortId: run.workEffortId})
         .filter(op => op.statusId !== "WeCancelled")
         .sort((a, b) => Number(a.sequenceNum || 0) - Number(b.sequenceNum || 0))
 const bumpRevision = (run, fields = {}) => {
-    const revision = revisionOf(one(WORK, {workEffortId: run.workEffortId})) + 1
-    call("update#" + WORK, Object.assign({workEffortId: run.workEffortId, productionRevision: revision}, fields))
+    const revision = revisionOf(one(RUN_WORK, {workEffortId: run.workEffortId})) + 1
+    records().update(Object.assign({workEffortId: run.workEffortId, productionRevision: revision}, fields))
     return revision
 }
 function clearNotices(topic, recordId) {
@@ -693,9 +695,9 @@ function applyAmendment(run, change, amendment) {
     let sequence = operationsOf(run).reduce((max, op) => Math.max(max, Number(op.sequenceNum || 0)), 0)
     for (const row of detail.operationRows) {
         if (row.change === "cancelled")
-            call("update#" + WORK, {workEffortId: row.workEffortId, statusId: "WeCancelled", statusId_changeReason: why})
+            records().update({workEffortId: row.workEffortId, statusId: "WeCancelled", statusId_changeReason: why})
         else if (row.change === "changed") {
-            call("update#" + WORK, {
+            records().update({
                 workEffortId: row.workEffortId,
                 workEffortName: row.workEffortName,
                 workCenterFacilityId: row.workCenterFacilityId,
@@ -704,7 +706,7 @@ function applyAmendment(run, change, amendment) {
             opIds.set(row.routingOperationWorkEffortId, row.workEffortId)
         } else if (row.change === "added") {
             sequence += 1
-            const child = call("create#" + WORK, {
+            const child = records().create({
                 parentWorkEffortId: run.workEffortId,
                 rootWorkEffortId: run.workEffortId,
                 workEffortTypeEnumId: "WetTask",
@@ -756,7 +758,6 @@ function applyAmendment(run, change, amendment) {
         }
     }
     production().writeProducts(run.workEffortId, production().linesOf(run.workEffortId))
-    ec.context.putAll({productionMethodDate_changeReason: why})
     const revision = bumpRevision(run, {
         productionMethodDate: amendment.methodDate,
         productionMethodDate_changeReason: why,
@@ -780,7 +781,7 @@ function applyAmendment(run, change, amendment) {
 // The reviews an amendment's approval (WakAmendment: a method approver, then a supervisor) still needs, and whether the user
 // gives one of them now (a candidate of the step waiting: holding its permission, not who asked for it unless the policy
 // allows self-approval).
-function reviewsOf(change, run = one(WORK, {workEffortId: change.workEffortId})) {
+function reviewsOf(change, run = one(RUN_WORK, {workEffortId: change.workEffortId})) {
     const summary = approvals().summary(kindOfChange(change), change.productionChangeId, run)
     const done = sequenceNum =>
         !!summary && (summary.steps || []).some(step => Number(step.sequenceNum) === sequenceNum && step.done)
@@ -944,7 +945,7 @@ function approvalFactsOf(change) {
 }
 function changeRow(change) {
     const plan = lib.json(change.planJson, {})
-    const run = one(WORK, {workEffortId: change.workEffortId})
+    const run = one(RUN_WORK, {workEffortId: change.workEffortId})
     const pending = change.statusId === "PchRequested"
     const reviews = pending ? reviewsOf(change, run) : {canGive: false}
     const facts = approvalFactsOf(change)
@@ -1258,7 +1259,7 @@ function split(p) {
     }
     const origin = plan.mode === "backorder" ? "PsoBackorder" : "PsoSplit"
     // the new run: Mantle's run with no legacy products, at the source's method date and method (D15, R-SA-12)
-    const created = call("mantle.work.ManufacturingServices.create#ProductionRun", {
+    const created = records().createRun({
         facilityId: plan.facilityId,
         ownerPartyId: run.ownerPartyId,
         workEffortName: (run.workEffortName || run.workEffortId) + (plan.mode === "backorder" ? " (backorder)" : " (split)"),
@@ -1269,7 +1270,7 @@ function split(p) {
         productionMethodDate: run.productionMethodDate,
         productBomId: run.productBomId,
         productionRoutingId: run.productionRoutingId,
-        productionMethodRefs: run.productionMethodRefs,
+        productionMethodRefs: records().methodRefs(run.workEffortId),
         demandOrderId: run.demandOrderId || null,
         demandOrderItemSeqId: run.demandOrderItemSeqId || null,
         demandRequirementId: run.demandRequirementId || null,
@@ -1359,7 +1360,7 @@ function split(p) {
     let newStatusId = "WeInPlanning",
         newRevision = 1
     if (run.statusId !== "WeInPlanning") {
-        const released = production().release(userScope, one(WORK, {workEffortId: newId}), {
+        const released = production().release(userScope, one(RUN_WORK, {workEffortId: newId}), {
             expectedRevision: 1,
             keepMethod: true
         })
@@ -1368,7 +1369,7 @@ function split(p) {
     }
     let completed = false
     if (completing) {
-        const fresh = one(WORK, {workEffortId: run.workEffortId})
+        const fresh = one(RUN_WORK, {workEffortId: run.workEffortId})
         const gate = quantities().completeCheck(fresh, {
             acceptMaterialVariance: p.acceptMaterialVariance,
             closeUnreportedOperations: true,
@@ -1378,7 +1379,7 @@ function split(p) {
         quantities().complete(fresh, {acceptMaterialVariance: p.acceptMaterialVariance}, "Completed with backorder " + newId)
         completed = true
     }
-    const after = one(WORK, {workEffortId: run.workEffortId})
+    const after = one(RUN_WORK, {workEffortId: run.workEffortId})
     return posting.complete(begun.op, run.ownerPartyId, WORK, newId, {
         resultCode: plan.mode === "backorder" ? "BACKORDERED" : "SPLIT",
         workEffortId: run.workEffortId,
@@ -1543,7 +1544,7 @@ function cancelOrder(p) {
     let resultCode
     if (plan.mode === "reversal") {
         for (const op of operationsOf(run))
-            call("update#" + WORK, {
+            records().update({
                 workEffortId: op.workEffortId,
                 statusId: "WeCancelled",
                 statusId_changeReason: "Work order cancelled"
@@ -1552,7 +1553,7 @@ function cancelOrder(p) {
         bumpRevision(run, {statusId: "WeCancelled", statusId_changeReason: why, actualCompletionDate: ec.user.nowTimestamp})
         resultCode = "CANCELLED"
     } else {
-        const fresh = one(WORK, {workEffortId: run.workEffortId})
+        const fresh = one(RUN_WORK, {workEffortId: run.workEffortId})
         const finish = {
             finishRemainder: true,
             acceptMaterialVariance: true,
@@ -1569,7 +1570,7 @@ function cancelOrder(p) {
         quantities().complete(fresh, finish, "Closed out: " + why)
         resultCode = "CLOSED_OUT"
     }
-    const after = one(WORK, {workEffortId: run.workEffortId})
+    const after = one(RUN_WORK, {workEffortId: run.workEffortId})
     return posting.complete(begun.op, run.ownerPartyId, WORK, run.workEffortId, {
         resultCode,
         workEffortId: run.workEffortId,
@@ -1605,7 +1606,7 @@ function clone(p) {
         routingWorkEffortId: run.productionRoutingId || null,
         workEffortName: (run.workEffortName || run.workEffortId) + " (copy)"
     })
-    call("update#" + WORK, {
+    records().update({
         workEffortId: created.workEffortId,
         productionSourceRunId: run.workEffortId,
         productionSourceEnumId: "PsoClone"
@@ -1634,7 +1635,7 @@ const operations = {
 const changeKind = {
     run: recordId => {
         const change = one(CHANGE, {productionChangeId: recordId})
-        return change ? one(WORK, {workEffortId: change.workEffortId}) : null
+        return change ? one(RUN_WORK, {workEffortId: change.workEffortId}) : null
     },
     revision: recordId => {
         const change = one(CHANGE, {productionChangeId: recordId})
@@ -1642,7 +1643,7 @@ const changeKind = {
     },
     describe: recordId => {
         const change = one(CHANGE, {productionChangeId: recordId})
-        const run = change ? one(WORK, {workEffortId: change.workEffortId}) : null
+        const run = change ? one(RUN_WORK, {workEffortId: change.workEffortId}) : null
         const substitution = change?.changeTypeEnumId === "PchtSubstitution"
         const line =
             substitution && change.productionRunLineId ? one(LINE, {productionRunLineId: change.productionRunLineId}) : null

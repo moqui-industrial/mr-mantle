@@ -83,7 +83,7 @@ function preview(f, paymentId, action, extra = {}) {
     )
 }
 function confirm(review, operationKey = key("life-state-")) {
-    return native("change#PaymentState", {previewId: review.previewId, inputFingerprint: review.inputFingerprint, operationKey})
+    return native("change#PaymentState", {previewId: review.previewId, inputHash: review.inputHash, operationKey})
 }
 function delivered(f, extra = {}) {
     const paymentId = draft(f, extra)

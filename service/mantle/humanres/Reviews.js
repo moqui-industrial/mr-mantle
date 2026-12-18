@@ -172,11 +172,11 @@ function accessOf(userScope, review, steps = stepsOf(review.performanceReviewId)
     const reviewer =
         !self && !!partyId && review.managerPartyId === partyId && userScope.workEmployers.includes(review.organizationPartyId)
     const feedbackSteps = partyId
-        ? steps.filter(step => step.stepKindEnumId === FEEDBACK && step.partyId === partyId && step.statusEnumId !== CANCELLED)
+        ? steps.filter(step => step.stepKindEnumId === FEEDBACK && step.partyId === partyId && step.statusId !== CANCELLED)
         : []
     const decision = self ? {approver: false, summary: null} : approverOf(userScope, review)
     const approver = !reviewer && !develop && decision.approver
-    const released = releasedStates.includes(review.statusEnumId)
+    const released = releasedStates.includes(review.statusId)
     return {
         self,
         develop,
@@ -205,7 +205,7 @@ function readsStep(access, step, review, template) {
     if (step.stepKindEnumId === SELF) return access.full || access.self
     if (step.stepKindEnumId === MANAGER) return access.full || (access.self && access.released)
     if (access.full) return true
-    if (access.self) return access.released && template?.feedbackReleased === "Y" && step.statusEnumId === SUBMITTED
+    if (access.self) return access.released && template?.feedbackReleased === "Y" && step.statusId === SUBMITTED
     return access.feedbackSteps.some(own => own.performanceReviewStepId === step.performanceReviewStepId)
 }
 // Which steps the caller sees at all: the person sees the self and reviewer's steps' state (feedback only once released by the
@@ -279,7 +279,7 @@ function storeReviewTemplate(p) {
         return {reviewTemplateId: id, revision: stampOf(templateOf(id))}
     }
     if (existing) {
-        const started = find(CYCLE).condition("reviewTemplateId", id).condition("statusEnumId", "in", [ACTIVE, CLOSED]).count()
+        const started = find(CYCLE).condition("reviewTemplateId", id).condition("statusId", "in", [ACTIVE, CLOSED]).count()
         if (started) denied("TEMPLATE_IN_USE", "A started cycle uses this template; end it and add another")
     }
     const value = (name, fallback) => (given(p[name]) ? text(p[name]) || null : (fallback ?? null))
@@ -324,7 +324,7 @@ function cycleCounts(reviewCycleIds) {
     const reviews = Array.from(
         find(REVIEW)
             .condition("reviewCycleId", "in", reviewCycleIds)
-            .selectField(["performanceReviewId", "reviewCycleId", "statusEnumId"])
+            .selectField(["performanceReviewId", "reviewCycleId", "statusId"])
             .list()
     )
     const steps = reviews.length
@@ -336,7 +336,7 @@ function cycleCounts(reviewCycleIds) {
                       reviews.map(row => row.performanceReviewId)
                   )
                   .condition("stepKindEnumId", "in", [SELF, MANAGER])
-                  .condition("statusEnumId", SUBMITTED)
+                  .condition("statusId", SUBMITTED)
                   .selectField(["performanceReviewId", "stepKindEnumId"])
                   .list()
           )
@@ -347,9 +347,9 @@ function cycleCounts(reviewCycleIds) {
     for (const row of reviews) {
         const count = counts[row.reviewCycleId]
         count.reviewCount++
-        if (releasedStates.includes(row.statusEnumId)) count.releasedCount++
-        if (row.statusEnumId === ACKNOWLEDGED) count.acknowledgedCount++
-        if (row.statusEnumId === EXCLUDED) count.excludedCount++
+        if (releasedStates.includes(row.statusId)) count.releasedCount++
+        if (row.statusId === ACKNOWLEDGED) count.acknowledgedCount++
+        if (row.statusId === EXCLUDED) count.excludedCount++
     }
     for (const row of steps) {
         const count = counts[cycleOfReview.get(row.performanceReviewId)]
@@ -396,11 +396,11 @@ function cycleLines(userScope, cycles) {
                 dueText:
                     (row.selfDueDay ? "Self " + dayText(row.selfDueDay) + " · " : "") +
                     (row.managerDueDay ? "Reviewer " + dayText(row.managerDueDay) : ""),
-                statusEnumId: row.statusEnumId,
-                statusText: cycleTexts[row.statusEnumId] || row.statusEnumId,
+                statusId: row.statusId,
+                statusText: cycleTexts[row.statusId] || row.statusId,
                 progressText:
                     count.reviewCount === 0
-                        ? row.statusEnumId === DRAFT
+                        ? row.statusId === DRAFT
                             ? "Not started"
                             : "No review"
                         : count.reviewCount +
@@ -413,9 +413,9 @@ function cycleLines(userScope, cycles) {
                           " acknowledged" +
                           (count.excludedCount ? " · " + count.excludedCount + " excluded" : ""),
                 openCount: open,
-                canChange: developEdit && row.statusEnumId === DRAFT,
-                canStart: developEdit && row.statusEnumId !== CLOSED && isCurrent(template),
-                canClose: developEdit && row.statusEnumId === ACTIVE,
+                canChange: developEdit && row.statusId === DRAFT,
+                canStart: developEdit && row.statusId !== CLOSED && isCurrent(template),
+                canClose: developEdit && row.statusId === ACTIVE,
                 revision: stampOf(row)
             },
             count
@@ -440,8 +440,8 @@ function findCycles(p) {
         "in",
         organizationPartyId ? [organizationPartyId] : userScope.developEmployers
     )
-    if (show === "open") query = query.condition("statusEnumId", "in", [DRAFT, ACTIVE])
-    if (show === "closed") query = query.condition("statusEnumId", CLOSED)
+    if (show === "open") query = query.condition("statusId", "in", [DRAFT, ACTIVE])
+    if (show === "closed") query = query.condition("statusId", CLOSED)
     if (text(p.term))
         query = query.condition(ec.entity.conditionFactory.makeCondition("cycleName", "contains", text(p.term)).ignoreCase())
     const cycles = Array.from(query.orderBy("-periodThruDay").orderBy("cycleName").limit(listCap).list())
@@ -481,7 +481,7 @@ function storeCycle(p) {
     if (existing && text(p.expectedRevision) && text(p.expectedRevision) !== stampOf(existing))
         denied("REVISION_CHANGED", "This cycle changed since you read it; open it again (revision " + stampOf(existing) + ")")
     if (existing && flag(p.close)) return closeCycle(userScope, existing, p)
-    if (existing && existing.statusEnumId !== DRAFT) denied("CYCLE_STARTED", "A started cycle is not changed")
+    if (existing && existing.statusId !== DRAFT) denied("CYCLE_STARTED", "A started cycle is not changed")
     const organizationPartyId = existing ? existing.organizationPartyId : text(p.organizationPartyId)
     if (!organizationPartyId) denied("ORGANIZATION_REQUIRED", "Choose the employer")
     requireDevelopEdit(userScope, organizationPartyId)
@@ -520,8 +520,8 @@ function storeCycle(p) {
         reviewCycleId = call(
             "create#" + CYCLE,
             Object.assign(values, {
-                statusEnumId: DRAFT,
-                statusEnumId_changeReason: "Set up",
+                statusId: DRAFT,
+                statusId_changeReason: "Set up",
                 createdDate: ec.user.nowTimestamp,
                 createdByUserId: ec.user.userId
             })
@@ -529,17 +529,17 @@ function storeCycle(p) {
     return {reviewCycleId, revision: stampOf(cycleOf(reviewCycleId))}
 }
 function closeCycle(userScope, cycle, p) {
-    if (cycle.statusEnumId !== ACTIVE) denied("NOT_ACTIVE", "Only a cycle in progress is closed")
+    if (cycle.statusId !== ACTIVE) denied("NOT_ACTIVE", "Only a cycle in progress is closed")
     const reason = text(p.reason)
     if (!reason) denied("REASON_REQUIRED", "Say why the cycle closes")
-    const open = rows(REVIEW, {reviewCycleId: cycle.reviewCycleId}).filter(row => openStates.includes(row.statusEnumId))
+    const open = rows(REVIEW, {reviewCycleId: cycle.reviewCycleId}).filter(row => openStates.includes(row.statusId))
     if (open.length && !flag(p.excludeOpen))
         denied("REVIEWS_OPEN", open.length + " reviews are not released yet; release or exclude them first")
     for (const review of open) excludeReview(review, "Cycle closed: " + reason)
     call("update#" + CYCLE, {
         reviewCycleId: cycle.reviewCycleId,
-        statusEnumId: CLOSED,
-        statusEnumId_changeReason: reason,
+        statusId: CLOSED,
+        statusId_changeReason: reason,
         closedDate: ec.user.nowTimestamp,
         closeReason: reason
     })
@@ -595,7 +595,7 @@ function startCycle(p) {
     if (!cycle || !userScope.developEmployers.includes(cycle.organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Review cycle " + text(p.reviewCycleId) + " is not available")
     requireDevelopEdit(userScope, cycle.organizationPartyId)
-    if (cycle.statusEnumId === CLOSED) denied("CYCLE_CLOSED", "A closed cycle starts no review")
+    if (cycle.statusId === CLOSED) denied("CYCLE_CLOSED", "A closed cycle starts no review")
     if (text(p.expectedRevision) && text(p.expectedRevision) !== stampOf(cycle))
         denied("REVISION_CHANGED", "This cycle changed since you read it; open it again (revision " + stampOf(cycle) + ")")
     const template = templateOf(cycle.reviewTemplateId)
@@ -640,11 +640,11 @@ function startCycle(p) {
             ec.message.popErrors()
         }
     }
-    if (cycle.statusEnumId === DRAFT)
+    if (cycle.statusId === DRAFT)
         call("update#" + CYCLE, {
             reviewCycleId: cycle.reviewCycleId,
-            statusEnumId: ACTIVE,
-            statusEnumId_changeReason: "Started",
+            statusId: ACTIVE,
+            statusId_changeReason: "Started",
             startedDate: ec.user.nowTimestamp
         })
     return {
@@ -666,8 +666,8 @@ function startReview(cycle, template, participant) {
         departmentPartyId: participant.departmentPartyId,
         managerPartyId: participant.managerPartyId,
         managerPartyId_changeReason: "The manager when the cycle started",
-        statusEnumId: IN_PROGRESS,
-        statusEnumId_changeReason: "Cycle started",
+        statusId: IN_PROGRESS,
+        statusId_changeReason: "Cycle started",
         createdDate: now
     }).performanceReviewId
     if (template.selfAssessment === "Y")
@@ -675,8 +675,8 @@ function startReview(cycle, template, participant) {
             performanceReviewId,
             stepKindEnumId: SELF,
             partyId: participant.partyId,
-            statusEnumId: WAITING,
-            statusEnumId_changeReason: "Cycle started",
+            statusId: WAITING,
+            statusId_changeReason: "Cycle started",
             dueDay: cycle.selfDueDay || null,
             formId: template.selfFormId || null,
             requestedDate: now
@@ -685,8 +685,8 @@ function startReview(cycle, template, participant) {
         performanceReviewId,
         stepKindEnumId: MANAGER,
         partyId: participant.managerPartyId,
-        statusEnumId: WAITING,
-        statusEnumId_changeReason: "Cycle started",
+        statusId: WAITING,
+        statusId_changeReason: "Cycle started",
         dueDay: cycle.managerDueDay || null,
         formId: template.managerFormId || null,
         requestedDate: now
@@ -760,11 +760,11 @@ function reviewLines(userScope, reviews, todoMap = {}) {
         const ofReview = steps.filter(step => step.performanceReviewId === review.performanceReviewId)
         const selfStep = ofReview.find(step => step.stepKindEnumId === SELF)
         const managerStep = ofReview.find(step => step.stepKindEnumId === MANAGER)
-        const feedback = ofReview.filter(step => step.stepKindEnumId === FEEDBACK && step.statusEnumId !== CANCELLED)
+        const feedback = ofReview.filter(step => step.stepKindEnumId === FEEDBACK && step.statusId !== CANCELLED)
         const cycle = cycles.get(review.reviewCycleId)
         const self = review.partyId === userScope.partyId
         const due = [selfStep, managerStep]
-            .filter(step => step?.statusEnumId === WAITING && step.dueDay)
+            .filter(step => step?.statusId === WAITING && step.dueDay)
             .map(step => dayText(step.dueDay))
             .sort()[0]
         return {
@@ -776,17 +776,17 @@ function reviewLines(userScope, reviews, todoMap = {}) {
             personName: names[review.partyId] || review.partyId,
             organizationName: organizationNames[review.organizationPartyId] || review.organizationPartyId,
             reviewerName: review.managerPartyId ? names[review.managerPartyId] || review.managerPartyId : "No reviewer",
-            selfStateText: selfStep ? stepTexts[selfStep.statusEnumId] || selfStep.statusEnumId : "Not asked",
-            managerStateText: managerStep ? stepTexts[managerStep.statusEnumId] || managerStep.statusEnumId : "",
+            selfStateText: selfStep ? stepTexts[selfStep.statusId] || selfStep.statusId : "Not asked",
+            managerStateText: managerStep ? stepTexts[managerStep.statusId] || managerStep.statusId : "",
             // the person is not told who was asked for feedback before release
             feedbackText: self
                 ? ""
                 : feedback.length
-                  ? feedback.filter(step => step.statusEnumId === SUBMITTED).length + " of " + feedback.length
+                  ? feedback.filter(step => step.statusId === SUBMITTED).length + " of " + feedback.length
                   : "",
             dueText: due || "",
-            statusEnumId: review.statusEnumId,
-            statusText: reviewTexts[review.statusEnumId] || review.statusEnumId,
+            statusId: review.statusId,
+            statusText: reviewTexts[review.statusId] || review.statusId,
             todoText: todoMap[review.performanceReviewId] || "",
             isOwn: self
         }
@@ -800,7 +800,7 @@ function todoOf(userScope) {
     const add = (id, line) => {
         if (!todo[id]) todo[id] = line
     }
-    const waiting = Array.from(find(STEP).condition({partyId, statusEnumId: WAITING}).limit(listCap).list())
+    const waiting = Array.from(find(STEP).condition({partyId, statusId: WAITING}).limit(listCap).list())
     const reviews = new Map(
         waiting.length
             ? Array.from(
@@ -812,16 +812,16 @@ function todoOf(userScope) {
     )
     for (const step of waiting) {
         const review = reviews.get(step.performanceReviewId)
-        if (!review || review.statusEnumId !== IN_PROGRESS) continue
+        if (!review || review.statusId !== IN_PROGRESS) continue
         if (step.stepKindEnumId === MANAGER && !userScope.workEmployers.includes(review.organizationPartyId)) continue
         add(
             review.performanceReviewId,
             step.stepKindEnumId === SELF ? "Your self assessment" : step.stepKindEnumId === MANAGER ? "Assess" : "Give feedback"
         )
     }
-    for (const review of rows(REVIEW, {managerPartyId: partyId, statusEnumId: FINALIZED}))
+    for (const review of rows(REVIEW, {managerPartyId: partyId, statusId: FINALIZED}))
         if (userScope.workEmployers.includes(review.organizationPartyId)) add(review.performanceReviewId, "Release")
-    for (const review of rows(REVIEW, {partyId, statusEnumId: RELEASED})) add(review.performanceReviewId, "Acknowledge")
+    for (const review of rows(REVIEW, {partyId, statusId: RELEASED})) add(review.performanceReviewId, "Acknowledge")
     for (const line of approvals()
         .waitingFor(200)
         .filter(row => row.approvalKindEnumId === approvalKind))
@@ -870,7 +870,7 @@ function findReviews(p) {
         const byId = new Map(reviews.map(row => [row.performanceReviewId, row]))
         lines = lines.map(line => {
             const review = byId.get(line.performanceReviewId)
-            const released = releasedStates.includes(review.statusEnumId)
+            const released = releasedStates.includes(review.statusId)
             return Object.assign(line, {
                 resultText: released && review.ratingEnumId ? ratings[review.ratingEnumId] || "" : "",
                 releasedText: released ? dateText(review.releasedDate) : ""
@@ -900,15 +900,15 @@ function answersOfStep(step) {
 function stepLine(step, review, access, template, names, ratings, userScope) {
     const reads = readsStep(access, step, review, template)
     const own = !!userScope.partyId && step.partyId === userScope.partyId
-    const answers = reads && step.statusEnumId === SUBMITTED ? answersOfStep(step) : []
+    const answers = reads && step.statusId === SUBMITTED ? answersOfStep(step) : []
     return {
         performanceReviewStepId: step.performanceReviewStepId,
         stepKindEnumId: step.stepKindEnumId,
         kindText: kindTexts[step.stepKindEnumId] || step.stepKindEnumId,
         partyId: step.partyId || null,
         assigneeName: step.partyId ? names[step.partyId] || step.partyId : "No reviewer yet",
-        statusEnumId: step.statusEnumId,
-        statusText: stepTexts[step.statusEnumId] || step.statusEnumId,
+        statusId: step.statusId,
+        statusText: stepTexts[step.statusId] || step.statusId,
         dueText: dayText(step.dueDay),
         submittedText: dateText(step.submittedDate),
         readable: reads,
@@ -954,8 +954,8 @@ function getReview(p) {
         .map(step => stepLine(step, review, access, template, names, ratings, userScope))
     const managerStep = steps.find(step => step.stepKindEnumId === MANAGER)
     const selfStep = steps.find(step => step.stepKindEnumId === SELF)
-    const waitingFeedback = steps.filter(step => step.stepKindEnumId === FEEDBACK && step.statusEnumId === WAITING)
-    const inProgress = review.statusEnumId === IN_PROGRESS
+    const waitingFeedback = steps.filter(step => step.stepKindEnumId === FEEDBACK && step.statusId === WAITING)
+    const inProgress = review.statusId === IN_PROGRESS
     const readsRating = access.full || (access.self && access.released)
     const notes = userScope.partyId
         ? rows(NOTE, {performanceReviewId: review.performanceReviewId, authorPartyId: userScope.partyId})
@@ -973,7 +973,7 @@ function getReview(p) {
         step =>
             !!userScope.partyId &&
             step.partyId === userScope.partyId &&
-            step.statusEnumId === WAITING &&
+            step.statusId === WAITING &&
             (step.stepKindEnumId !== MANAGER || access.reviewer)
     )
     const ownWaiting = waitingOwn && inProgress ? waitingOwn : null
@@ -990,8 +990,8 @@ function getReview(p) {
             departmentName: review.departmentPartyId ? organizationNames[review.departmentPartyId] || "" : "",
             managerPartyId: review.managerPartyId || null,
             reviewerName: review.managerPartyId ? names[review.managerPartyId] || review.managerPartyId : "No reviewer yet",
-            statusEnumId: review.statusEnumId,
-            statusText: reviewTexts[review.statusEnumId] || review.statusEnumId,
+            statusId: review.statusId,
+            statusText: reviewTexts[review.statusId] || review.statusId,
             ratingText: readsRating && review.ratingEnumId ? ratings[review.ratingEnumId] || review.ratingEnumId : "",
             templateName: template?.templateName || "",
             feedbackAllowed: template?.feedbackAllowed === "Y",
@@ -1029,20 +1029,20 @@ function getReview(p) {
         canAssess: !!ownWaiting && ownWaiting.stepKindEnumId !== FEEDBACK,
         canGiveFeedback: !!ownWaiting && ownWaiting.stepKindEnumId === FEEDBACK,
         canRequestFeedback: access.reviewer && inProgress && template?.feedbackAllowed === "Y",
-        canReturnSelf: (access.reviewer || access.developEdit) && inProgress && selfStep?.statusEnumId === SUBMITTED,
-        canReturnManager: access.developEdit && inProgress && managerStep?.statusEnumId === SUBMITTED,
+        canReturnSelf: (access.reviewer || access.developEdit) && inProgress && selfStep?.statusId === SUBMITTED,
+        canReturnManager: access.developEdit && inProgress && managerStep?.statusId === SUBMITTED,
         canFinalize:
             access.reviewer &&
             inProgress &&
-            managerStep?.statusEnumId === SUBMITTED &&
-            selfStep?.statusEnumId !== WAITING &&
+            managerStep?.statusId === SUBMITTED &&
+            selfStep?.statusId !== WAITING &&
             !waitingFeedback.length,
         canDecide: !!summary?.canDecide && !access.reviewer,
-        canRelease: (access.reviewer || access.developEdit) && review.statusEnumId === FINALIZED,
-        canAcknowledge: access.self && review.statusEnumId === RELEASED,
-        canExclude: access.developEdit && openStates.includes(review.statusEnumId),
-        canReassign: access.developEdit && openStates.includes(review.statusEnumId),
-        canNote: access.reviewer && !releasedStates.includes(review.statusEnumId) && review.statusEnumId !== EXCLUDED,
+        canRelease: (access.reviewer || access.developEdit) && review.statusId === FINALIZED,
+        canAcknowledge: access.self && review.statusId === RELEASED,
+        canExclude: access.developEdit && openStates.includes(review.statusId),
+        canReassign: access.developEdit && openStates.includes(review.statusId),
+        canNote: access.reviewer && !releasedStates.includes(review.statusId) && review.statusId !== EXCLUDED,
         canAddFiles: access.reviewer || access.developEdit,
         asOfText: dateText(ec.user.nowTimestamp)
     }
@@ -1055,16 +1055,15 @@ function ownStep(userScope, p, kinds) {
     const review = find(REVIEW, {performanceReviewId: read.review.performanceReviewId}).forUpdate(true).one()
     const partyId = userScope.partyId
     const candidates = stepsOf(review.performanceReviewId).filter(
-        step => kinds.includes(step.stepKindEnumId) && step.partyId === partyId && step.statusEnumId !== CANCELLED
+        step => kinds.includes(step.stepKindEnumId) && step.partyId === partyId && step.statusId !== CANCELLED
     )
     let step = text(p.performanceReviewStepId)
         ? candidates.find(row => row.performanceReviewStepId === text(p.performanceReviewStepId))
-        : candidates.find(row => row.statusEnumId === WAITING) || candidates[0]
+        : candidates.find(row => row.statusId === WAITING) || candidates[0]
     if (!step) denied("NOT_ASSIGNED", "No step of this review waits for you")
     if (step.stepKindEnumId === MANAGER && !read.access.reviewer) denied("NOT_ASSIGNED", "You no longer review this person")
-    if (step.statusEnumId === SUBMITTED) denied("ALREADY_SUBMITTED", "You submitted it " + dateText(step.submittedDate))
-    if (review.statusEnumId !== IN_PROGRESS)
-        denied("REVIEW_CLOSED", "This review is " + reviewTexts[review.statusEnumId].toLowerCase())
+    if (step.statusId === SUBMITTED) denied("ALREADY_SUBMITTED", "You submitted it " + dateText(step.submittedDate))
+    if (review.statusId !== IN_PROGRESS) denied("REVIEW_CLOSED", "This review is " + reviewTexts[review.statusId].toLowerCase())
     return {review, step, access: read.access}
 }
 // A step answered and locked: the form's answers (a FormResponse its FormInvitation locks, naming the person, the respondent and
@@ -1089,7 +1088,7 @@ function submitStep(review, step, p, userScope, ratingAllowed) {
             recordEntityName: STEP,
             recordId: step.performanceReviewStepId,
             invitationKey: "review:" + step.performanceReviewStepId + ":" + (ms(now) ?? 0),
-            statusEnumId: "FinResponded",
+            statusId: "FinResponded",
             formResponseId,
             responseDate: now,
             createdDate: now
@@ -1097,8 +1096,8 @@ function submitStep(review, step, p, userScope, ratingAllowed) {
     } else if (!summary) denied("ASSESSMENT_REQUIRED", "Write the assessment")
     call("update#" + STEP, {
         performanceReviewStepId: step.performanceReviewStepId,
-        statusEnumId: SUBMITTED,
-        statusEnumId_changeReason: "Submitted",
+        statusId: SUBMITTED,
+        statusId_changeReason: "Submitted",
         summary,
         ratingEnumId,
         formResponseId,
@@ -1110,7 +1109,7 @@ function submitStep(review, step, p, userScope, ratingAllowed) {
     return {
         performanceReviewId: review.performanceReviewId,
         performanceReviewStepId: step.performanceReviewStepId,
-        statusEnumId: SUBMITTED
+        statusId: SUBMITTED
     }
 }
 // store#Assessment: the caller's own self assessment (the person) or reviewer's assessment (the reviewer, while they work for the
@@ -1180,8 +1179,8 @@ function changeReviewState(p) {
     return Object.assign(
         {
             performanceReviewId: after.performanceReviewId,
-            statusEnumId: after.statusEnumId,
-            statusText: reviewTexts[after.statusEnumId] || after.statusEnumId,
+            statusId: after.statusId,
+            statusText: reviewTexts[after.statusId] || after.statusId,
             revision: stampOf(after),
             repeated: false
         },
@@ -1189,8 +1188,8 @@ function changeReviewState(p) {
     )
 }
 const requireState = (review, states, what) => {
-    if (!states.includes(review.statusEnumId))
-        denied("REVIEW_CLOSED", what + ": this review is " + (reviewTexts[review.statusEnumId] || "").toLowerCase())
+    if (!states.includes(review.statusId))
+        denied("REVIEW_CLOSED", what + ": this review is " + (reviewTexts[review.statusId] || "").toLowerCase())
 }
 const personName = partyId => people.personNames([partyId])[partyId] || partyId
 const cycleNameOf = review => cycleOf(review.reviewCycleId)?.cycleName || review.reviewCycleId
@@ -1205,7 +1204,7 @@ function requestFeedback({userScope, review, access, p}) {
     if (!worksFor(partyId).includes(review.organizationPartyId)) denied("NOT_EMPLOYED", "They do not work for the employer")
     if (
         stepsOf(review.performanceReviewId).some(
-            step => step.stepKindEnumId === FEEDBACK && step.partyId === partyId && step.statusEnumId !== CANCELLED
+            step => step.stepKindEnumId === FEEDBACK && step.partyId === partyId && step.statusId !== CANCELLED
         )
     )
         denied("ALREADY_ASKED", "They were already asked")
@@ -1214,8 +1213,8 @@ function requestFeedback({userScope, review, access, p}) {
         performanceReviewId: review.performanceReviewId,
         stepKindEnumId: FEEDBACK,
         partyId,
-        statusEnumId: WAITING,
-        statusEnumId_changeReason: "Feedback asked for",
+        statusId: WAITING,
+        statusId_changeReason: "Feedback asked for",
         dueDay: dueDate,
         formId: template.feedbackFormId || null,
         requestedByPartyId: userScope.partyId,
@@ -1239,7 +1238,7 @@ function cancelFeedback({userScope, review, access, p, reason}) {
     // the review's reviewer withdraws any feedback waiting on it, an earlier reviewer's asking included (it belongs to the review)
     if (!(access.developEdit || access.reviewer))
         denied("PERMISSION_DENIED", "The reviewer, or a development administrator, withdraws feedback")
-    if (step.statusEnumId !== WAITING) denied("NOT_WAITING", "Only feedback still waiting is withdrawn")
+    if (step.statusId !== WAITING) denied("NOT_WAITING", "Only feedback still waiting is withdrawn")
     if (!reason) denied("REASON_REQUIRED", "Say why the feedback is withdrawn")
     cancelStep(step, reason)
     return {performanceReviewStepId: step.performanceReviewStepId}
@@ -1247,8 +1246,8 @@ function cancelFeedback({userScope, review, access, p, reason}) {
 function cancelStep(step, reason) {
     call("update#" + STEP, {
         performanceReviewStepId: step.performanceReviewStepId,
-        statusEnumId: CANCELLED,
-        statusEnumId_changeReason: reason,
+        statusId: CANCELLED,
+        statusId_changeReason: reason,
         cancelReason: reason
     })
 }
@@ -1262,12 +1261,12 @@ function returnStep({userScope, review, access, p, reason}) {
                 ? "The reviewer or a development administrator returns a self assessment"
                 : "A development administrator returns this step"
         )
-    if (step.statusEnumId !== SUBMITTED) denied("NOT_SUBMITTED", "Only a submitted step is returned")
+    if (step.statusId !== SUBMITTED) denied("NOT_SUBMITTED", "Only a submitted step is returned")
     if (!reason) denied("REASON_REQUIRED", "Say why it is returned")
     call("update#" + STEP, {
         performanceReviewStepId: step.performanceReviewStepId,
-        statusEnumId: WAITING,
-        statusEnumId_changeReason: reason,
+        statusId: WAITING,
+        statusId_changeReason: reason,
         returnedDate: ec.user.nowTimestamp,
         returnReason: reason
     })
@@ -1287,18 +1286,18 @@ function finalize({review, access}) {
     if (!access.reviewer) denied("PERMISSION_DENIED", "The reviewer finalizes the review")
     requireState(review, [IN_PROGRESS], "A review is finalized after its assessments")
     const steps = stepsOf(review.performanceReviewId)
-    if (steps.find(step => step.stepKindEnumId === MANAGER)?.statusEnumId !== SUBMITTED)
+    if (steps.find(step => step.stepKindEnumId === MANAGER)?.statusId !== SUBMITTED)
         denied("NOT_SUBMITTED", "Submit your assessment first")
-    if (steps.some(step => step.stepKindEnumId === SELF && step.statusEnumId === WAITING))
+    if (steps.some(step => step.stepKindEnumId === SELF && step.statusId === WAITING))
         denied("SELF_WAITING", "The self assessment still waits; wait for it or return to it later")
-    if (steps.some(step => step.stepKindEnumId === FEEDBACK && step.statusEnumId === WAITING))
+    if (steps.some(step => step.stepKindEnumId === FEEDBACK && step.statusId === WAITING))
         denied("FEEDBACK_WAITING", "Feedback still waits; wait for it or withdraw it")
     const template = templateOf(cycleOf(review.reviewCycleId)?.reviewTemplateId)
     if (template?.approvalRequired === "Y") {
         call("update#" + REVIEW, {
             performanceReviewId: review.performanceReviewId,
-            statusEnumId: APPROVAL,
-            statusEnumId_changeReason: "Finalizing asked for"
+            statusId: APPROVAL,
+            statusId_changeReason: "Finalizing asked for"
         })
         const after = reviewOf(review.performanceReviewId)
         approvals().request({
@@ -1313,8 +1312,8 @@ function finalize({review, access}) {
     }
     call("update#" + REVIEW, {
         performanceReviewId: review.performanceReviewId,
-        statusEnumId: FINALIZED,
-        statusEnumId_changeReason: "Finalized",
+        statusId: FINALIZED,
+        statusId_changeReason: "Finalized",
         finalizedDate: ec.user.nowTimestamp
     })
     return {approvalAsked: false}
@@ -1335,14 +1334,13 @@ function decide(context, decision) {
         operationKey: text(p.operationKey) || null
     })
     if (decided.repeated) return {repeated: true}
-    if (review.statusEnumId !== APPROVAL)
-        denied("REVIEW_CLOSED", "This review is " + reviewTexts[review.statusEnumId].toLowerCase())
+    if (review.statusId !== APPROVAL) denied("REVIEW_CLOSED", "This review is " + reviewTexts[review.statusId].toLowerCase())
     if (decided.complete) {
         // the approval names the review's revision; its approval closed, the review moves on
         call("update#" + REVIEW, {
             performanceReviewId: review.performanceReviewId,
-            statusEnumId: FINALIZED,
-            statusEnumId_changeReason: "Approved",
+            statusId: FINALIZED,
+            statusId_changeReason: "Approved",
             finalizedDate: ec.user.nowTimestamp
         })
         tell(
@@ -1354,15 +1352,15 @@ function decide(context, decision) {
         const managerStep = stepsOf(review.performanceReviewId).find(step => step.stepKindEnumId === MANAGER)
         call("update#" + REVIEW, {
             performanceReviewId: review.performanceReviewId,
-            statusEnumId: IN_PROGRESS,
-            statusEnumId_changeReason: reason,
+            statusId: IN_PROGRESS,
+            statusId_changeReason: reason,
             ratingEnumId: null
         })
         if (managerStep)
             call("update#" + STEP, {
                 performanceReviewStepId: managerStep.performanceReviewStepId,
-                statusEnumId: WAITING,
-                statusEnumId_changeReason: reason,
+                statusId: WAITING,
+                statusId_changeReason: reason,
                 returnedDate: ec.user.nowTimestamp,
                 returnReason: reason
             })
@@ -1383,8 +1381,8 @@ function release({review, access}) {
     issueRelease(review)
     call("update#" + REVIEW, {
         performanceReviewId: review.performanceReviewId,
-        statusEnumId: RELEASED,
-        statusEnumId_changeReason: "Released",
+        statusId: RELEASED,
+        statusId_changeReason: "Released",
         releasedDate: ec.user.nowTimestamp,
         releasedByUserId: ec.user.userId
     })
@@ -1400,8 +1398,8 @@ function acknowledge({review, access, p}) {
     requireState(review, [RELEASED], "A released review is acknowledged")
     call("update#" + REVIEW, {
         performanceReviewId: review.performanceReviewId,
-        statusEnumId: ACKNOWLEDGED,
-        statusEnumId_changeReason: "Acknowledged",
+        statusId: ACKNOWLEDGED,
+        statusId_changeReason: "Acknowledged",
         acknowledgedDate: ec.user.nowTimestamp,
         acknowledgementComment: text(p.comment) || null
     })
@@ -1430,15 +1428,15 @@ function setReviewer(review, partyId, reason) {
             managerPartyId_changeReason: reason
         })
         for (const step of stepsOf(review.performanceReviewId).filter(
-            row => row.stepKindEnumId === MANAGER && row.statusEnumId === WAITING
+            row => row.stepKindEnumId === MANAGER && row.statusId === WAITING
         ))
             call("update#" + STEP, {
                 performanceReviewStepId: step.performanceReviewStepId,
                 partyId,
-                statusEnumId_changeReason: reason
+                statusId_changeReason: reason
             })
     }
-    if (review.statusEnumId === APPROVAL) approvals().keepWaiting(approvalKind, [review.performanceReviewId], change)
+    if (review.statusId === APPROVAL) approvals().keepWaiting(approvalKind, [review.performanceReviewId], change)
     else change()
     if (partyId) tell([partyId], review.performanceReviewId, "A review for " + cycleNameOf(review) + " is now yours to give")
 }
@@ -1450,11 +1448,11 @@ function exclude({review, access, reason}) {
     return {}
 }
 function excludeReview(review, reason) {
-    for (const step of stepsOf(review.performanceReviewId).filter(row => row.statusEnumId === WAITING)) cancelStep(step, reason)
+    for (const step of stepsOf(review.performanceReviewId).filter(row => row.statusId === WAITING)) cancelStep(step, reason)
     call("update#" + REVIEW, {
         performanceReviewId: review.performanceReviewId,
-        statusEnumId: EXCLUDED,
-        statusEnumId_changeReason: reason,
+        statusId: EXCLUDED,
+        statusId_changeReason: reason,
         excludedReason: reason
     })
     approvals().recordChanged(approvalKind, review.performanceReviewId)
@@ -1481,7 +1479,7 @@ function releaseHtml(review) {
     const cycle = cycleOf(review.reviewCycleId)
     const template = templateOf(cycle?.reviewTemplateId)
     const steps = stepsOf(review.performanceReviewId).filter(
-        step => step.statusEnumId === SUBMITTED && (step.stepKindEnumId !== FEEDBACK || template?.feedbackReleased === "Y")
+        step => step.statusId === SUBMITTED && (step.stepKindEnumId !== FEEDBACK || template?.feedbackReleased === "Y")
     )
     const kindOrder = {[SELF]: 1, [MANAGER]: 2, [FEEDBACK]: 3}
     steps.sort((a, b) => kindOrder[a.stepKindEnumId] - kindOrder[b.stepKindEnumId])
@@ -1570,8 +1568,8 @@ function storeReviewNote(p) {
     )
         denied("RECORD_UNAVAILABLE", "Note " + id + " is not available")
     if (!existing && !access.reviewer) denied("PERMISSION_DENIED", "The reviewer keeps private notes")
-    if (releasedStates.includes(review.statusEnumId) || review.statusEnumId === EXCLUDED)
-        denied("REVIEW_CLOSED", "The review is " + reviewTexts[review.statusEnumId].toLowerCase())
+    if (releasedStates.includes(review.statusId) || review.statusId === EXCLUDED)
+        denied("REVIEW_CLOSED", "The review is " + reviewTexts[review.statusId].toLowerCase())
     if (existing && text(p.expectedRevision) && text(p.expectedRevision) !== stampOf(existing))
         denied("REVISION_CHANGED", "This note changed since you read it; open it again")
     if (existing && flag(p.remove)) {
@@ -1607,7 +1605,7 @@ function reviewAccess(p) {
     const access = accessOf(userScope, review)
     return {
         recordVisible: access.reviewer || access.develop || (access.self && access.released),
-        canEdit: (access.reviewer || access.developEdit) && review.statusEnumId !== EXCLUDED,
+        canEdit: (access.reviewer || access.developEdit) && review.statusId !== EXCLUDED,
         partyId: review.partyId
     }
 }
@@ -1936,10 +1934,10 @@ function ownedSteps(partyId) {
     if (!partyId) return []
     const found = []
     const reviewing = Array.from(
-        find(REVIEW).condition("managerPartyId", partyId).condition("statusEnumId", "in", openStates).limit(listCap).list()
+        find(REVIEW).condition("managerPartyId", partyId).condition("statusId", "in", openStates).limit(listCap).list()
     )
     const feedback = Array.from(
-        find(STEP).condition({partyId, stepKindEnumId: FEEDBACK, statusEnumId: WAITING}).limit(listCap).list()
+        find(STEP).condition({partyId, stepKindEnumId: FEEDBACK, statusId: WAITING}).limit(listCap).list()
     )
     const feedbackReviews = new Map(
         feedback.length
@@ -1963,7 +1961,7 @@ function ownedSteps(partyId) {
         })
     for (const step of feedback) {
         const review = feedbackReviews.get(step.performanceReviewId)
-        if (!review || review.statusEnumId !== IN_PROGRESS) continue
+        if (!review || review.statusId !== IN_PROGRESS) continue
         found.push({
             resourceId: "reviewStep:" + step.performanceReviewStepId,
             resourceName: "Feedback on " + (names[review.partyId] || review.partyId),
@@ -1985,7 +1983,7 @@ function rerouteSteps(organizationPartyId) {
     const counts = {excluded: 0, reassigned: 0, withdrawn: 0, failed: 0}
     if (!organizationPartyId) return counts
     const open = Array.from(
-        find(REVIEW).condition({organizationPartyId}).condition("statusEnumId", "in", openStates).limit(listCap).list()
+        find(REVIEW).condition({organizationPartyId}).condition("statusId", "in", openStates).limit(listCap).list()
     )
     if (!open.length) return counts
     const at = nowMs()
@@ -2019,13 +2017,10 @@ function reroutePlan(review, organizationPartyId, employed, at) {
         return {exclude: "Left the employer", withdraw: [], reviewer: null}
     const steps = stepsOf(review.performanceReviewId)
     const withdraw = steps.filter(
-        row =>
-            row.stepKindEnumId === FEEDBACK &&
-            row.statusEnumId === WAITING &&
-            !worksFor(row.partyId).includes(organizationPartyId)
+        row => row.stepKindEnumId === FEEDBACK && row.statusId === WAITING && !worksFor(row.partyId).includes(organizationPartyId)
     )
     const managers = () => people.managersByEmployment([review.partyId], at)[organizationPartyId + "/" + review.partyId] || []
-    const managerWaiting = steps.some(row => row.stepKindEnumId === MANAGER && row.statusEnumId === WAITING)
+    const managerWaiting = steps.some(row => row.stepKindEnumId === MANAGER && row.statusId === WAITING)
     const reviewerLeft = !!review.managerPartyId && !worksFor(review.managerPartyId).includes(organizationPartyId)
     const reviewerStays =
         !!review.managerPartyId && !reviewerLeft && (!managerWaiting || managers().includes(review.managerPartyId))

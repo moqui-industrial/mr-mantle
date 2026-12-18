@@ -333,7 +333,7 @@ const sources = {
                 "mantle.party.MessageDelivery",
                 "recipientPartyId",
                 partyIds,
-                {organizationPartyId: ctx.organizationPartyId, stateEnumId: "MdsSent"},
+                {organizationPartyId: ctx.organizationPartyId, statusId: "MdsSent"},
                 query =>
                     query
                         .condition("sentDate", "greater-equals", since)

@@ -20,7 +20,7 @@ spec({
 })
 function unapply(h, request, key) {
     const p = h.native("preview#PaymentUnapply", request)
-    return h.native("unapply#ReviewedPayment", {previewId: p.previewId, inputFingerprint: p.inputFingerprint, operationKey: key})
+    return h.native("unapply#ReviewedPayment", {previewId: p.previewId, inputHash: p.inputHash, operationKey: key})
 }
 feature("unapplying one of two receipts restores only its own original application and keeps the other receipt", {
     when() {
@@ -40,12 +40,12 @@ feature("unapplying one of two receipts restores only its own original applicati
         const preview = h.native("preview#PaymentUnapply", request),
             result = h.native("unapply#ReviewedPayment", {
                 previewId: preview.previewId,
-                inputFingerprint: preview.inputFingerprint,
+                inputHash: preview.inputHash,
                 operationKey: "corr-one-of-two"
             }),
             again = h.native("unapply#ReviewedPayment", {
                 previewId: preview.previewId,
-                inputFingerprint: preview.inputFingerprint,
+                inputHash: preview.inputHash,
                 operationKey: "corr-one-of-two"
             })
         return {
@@ -155,7 +155,7 @@ feature("a closed original fiscal period refuses application reversal with every
                 h.call("update#mantle.party.time.TimePeriod", {timePeriodId: period.timePeriodId, isClosed: "Y"})
             refusal = h.rejected("unapply#ReviewedPayment", {
                 previewId: preview.previewId,
-                inputFingerprint: preview.inputFingerprint,
+                inputHash: preview.inputHash,
                 operationKey: "corr-closed-original"
             })
         } finally {
@@ -247,7 +247,7 @@ feature("bank identity changes invalidate reviewed draft methods and retained de
             draftDenied = h.rejected("create#PaymentDraft", request)
             deliveryDenied = h.rejected("change#PaymentState", {
                 previewId: preview.previewId,
-                inputFingerprint: preview.inputFingerprint,
+                inputHash: preview.inputHash,
                 operationKey: "corr-bank-changed"
             })
         } finally {
@@ -291,7 +291,7 @@ feature("simultaneous exact void confirmations reverse each original once and re
             invoiceId = h.settlement.invoice(f, "60")
         h.apply(f, paymentId, invoiceId, "60")
         const preview = h.preview(f, paymentId, "void"),
-            args = {previewId: preview.previewId, inputFingerprint: preview.inputFingerprint, operationKey: "corr-void-parallel"},
+            args = {previewId: preview.previewId, inputHash: preview.inputHash, operationKey: "corr-void-parallel"},
             results = parallel(
                 2,
                 (thread, args) => {

@@ -20,7 +20,7 @@
             <parameter name="clearFields" type="List" />
             <parameter name="numberFormat" type="Map" />
             <parameter name="dateFormat" type="String" />
-            <parameter name="inputFingerprint" type="String" />
+            <parameter name="inputHash" type="String" />
             <parameter name="selectedRowIds" type="List" />
             <parameter name="itemSeqId" type="Integer" />
             <parameter name="errorMessage" type="String" />
@@ -61,7 +61,7 @@
             <parameter name="dateFormat" type="String" />
             <parameter name="columns" type="List" />
             <parameter name="mappingRevision" type="String" />
-            <parameter name="inputFingerprint" type="String" />
+            <parameter name="inputHash" type="String" />
             <parameter name="rowCount" type="Integer" />
             <parameter name="validCount" type="Integer" />
             <parameter name="appliedCount" type="Integer" />
@@ -99,7 +99,7 @@
             <parameter name="dateFormat" type="String" />
             <parameter name="columns" type="List" />
             <parameter name="mappingRevision" type="String" />
-            <parameter name="inputFingerprint" type="String" />
+            <parameter name="inputHash" type="String" />
             <parameter name="rowCount" type="Integer" />
             <parameter name="validCount" type="Integer" />
             <parameter name="appliedCount" type="Integer" />
@@ -137,7 +137,7 @@
             <parameter name="dateFormat" type="String" />
             <parameter name="columns" type="List" />
             <parameter name="mappingRevision" type="String" />
-            <parameter name="inputFingerprint" type="String" />
+            <parameter name="inputHash" type="String" />
             <parameter name="rowCount" type="Integer" />
             <parameter name="validCount" type="Integer" />
             <parameter name="appliedCount" type="Integer" />
@@ -175,7 +175,7 @@
             <parameter name="dateFormat" type="String" />
             <parameter name="columns" type="List" />
             <parameter name="mappingRevision" type="String" />
-            <parameter name="inputFingerprint" type="String" />
+            <parameter name="inputHash" type="String" />
             <parameter name="rowCount" type="Integer" />
             <parameter name="validCount" type="Integer" />
             <parameter name="appliedCount" type="Integer" />
@@ -235,7 +235,7 @@
             <parameter name="dateFormat" type="String" />
             <parameter name="columns" type="List" />
             <parameter name="mappingRevision" type="String" />
-            <parameter name="inputFingerprint" type="String" />
+            <parameter name="inputHash" type="String" />
             <parameter name="rowCount" type="Integer" />
             <parameter name="validCount" type="Integer" />
             <parameter name="appliedCount" type="Integer" />

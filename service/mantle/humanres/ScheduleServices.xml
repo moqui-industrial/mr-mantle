@@ -378,14 +378,14 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="preview" type="Map"><description>partyRelationshipId, personName, startText, endText, whenText,
                 localText, shiftDate, hours, breakMinutes, facilityId, refusals, warnings, canApply, revision</description></parameter>
             <parameter name="shiftAssignmentId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="repeated" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Shifts.js').execute('storeShift', context)"/>
             <set field="preview" from="found.preview || null"/>
             <set field="shiftAssignmentId" from="found.shiftAssignmentId || null"/>
-            <set field="statusEnumId" from="found.statusEnumId || null"/>
+            <set field="statusId" from="found.statusId || null"/>
             <set field="repeated" from="!!found.repeated"/>
         </actions>
     </service>

@@ -1,7 +1,7 @@
 // Warranty claims (CS-WARRANTY; design-customer-service §5 WarrantyClaims and WarrantyAssessment, crosscut §3.2 DeliveredItems;
 // impl-customer-service §4, P11, F45, F50, F67; WarrantyServices.xml, entity/request/SupportEntities.xml). A claim is its case, a Request
 // of type RqtWarranty: its product a RequestItem, its asset (the sold serial or lot), order, invoice and agreement RequestRecord
-// links, and its evidence's revision Request.claimRevision. The coverage is read, by §4's hierarchy: an AgrService agreement of
+// links, and its evidence's revision WarrantyClaim.revision. The coverage is read, by §4's hierarchy: an AgrService agreement of
 // the organization with the customer, in effect at the claim's date, with a warranty term (TtWarranty) for the product; then
 // the product's warranty at sale (the serial or lot traced through AssetIssuance to its order, customer and ship date, the term
 // from the product's PftWarranty feature, its number and time unit), with the coverage end and its source; else none, and
@@ -37,6 +37,7 @@ const accountingApprovers = () => ec.resource.script("component://mr-mantle/serv
 const {find, one, rows, call, denied, access, ms} = lib
 
 const REQUEST = "mantle.request.Request",
+    CLAIM = "mantle.request.support.WarrantyClaim",
     ITEM = "mantle.request.RequestItem",
     RECORD = "mantle.request.RequestRecord",
     REQUEST_PARTY = "mantle.request.RequestParty",
@@ -131,6 +132,8 @@ const termText = (quantity, uomId) =>
         : ""
 
 // ===== the claim =====
+// The revision of a claim's evidence, 0 before any.
+const revisionOf = requestId => number(one(CLAIM, {requestId})?.revision)
 // A case of one of the user's organizations; with claim (the default), of type RqtWarranty. A missing request, one that is not
 // a case and another organization's are refused alike (RECORD_UNAVAILABLE), a case of another type NOT_A_CLAIM.
 function claimOf(requestId, options = {}) {
@@ -138,7 +141,7 @@ function claimOf(requestId, options = {}) {
     const isClaim = theCase.request.requestTypeEnumId === claimType
     if (options.claim !== false && !isClaim)
         denied("NOT_A_CLAIM", "Case " + theCase.requestId + " is not a warranty claim; record its evidence first")
-    return Object.assign(theCase, {isClaim, claimRevision: number(theCase.request.claimRevision)})
+    return Object.assign(theCase, {isClaim, claimRevision: revisionOf(theCase.requestId)})
 }
 // The claim's evidence: its product line (the first open RequestItem) and its asset, order, invoice and agreement links, with
 // the repairs and returns it links.
@@ -175,7 +178,7 @@ const currentDecisionOf = (requestId, revision) =>
 function exceptionRevisionOf(requestId) {
     const request = one(REQUEST, {requestId})
     if (!request) return "0"
-    const revision = number(request.claimRevision)
+    const revision = revisionOf(request.requestId)
     const current = currentDecisionOf(requestId, revision)
     return "r" + revision + ":" + (current?.warrantyDecisionId || "none")
 }
@@ -574,7 +577,7 @@ function unlinkRecord(requestId, recordEntityName, recordId) {
 // The claim's evidence changed: its revision counts once more and the decisions made before no longer count.
 function moveRevision(theCase) {
     const claimRevision = theCase.claimRevision + 1
-    call("update#" + REQUEST, {requestId: theCase.requestId, claimRevision})
+    call("store#" + CLAIM, {requestId: theCase.requestId, revision: claimRevision})
     for (const row of rows(DECISION, {requestId: theCase.requestId}).filter(row => !row.supersededDate))
         call("update#" + DECISION, {warrantyDecisionId: row.warrantyDecisionId, supersededDate: now()})
     exceptionChanged(theCase.requestId, "The claim's evidence changed")
@@ -962,7 +965,7 @@ function answerKind(p) {
             return requestId ? {revision: exceptionRevisionOf(requestId)} : {}
         case "describe": {
             const request = requestId ? one(REQUEST, {requestId}) : null
-            const current = request ? currentDecisionOf(requestId, number(request.claimRevision)) : null
+            const current = request ? currentDecisionOf(requestId, revisionOf(request.requestId)) : null
             const customerPartyId = request
                 ? rows(REQUEST_PARTY, {requestId, roleTypeId: "Customer"}).find(row => lib.active(row))?.partyId || null
                 : null
@@ -971,7 +974,7 @@ function answerKind(p) {
                 message: {
                     requestId,
                     requestName: request?.requestName || requestId,
-                    claimRevision: request ? number(request.claimRevision) : null,
+                    claimRevision: request ? revisionOf(request.requestId) : null,
                     decisionText: current ? enumText(current.decisionEnumId) : "",
                     customerName: partyName(customerPartyId),
                     organizationName: partyName(request?.organizationPartyId)
@@ -1205,13 +1208,13 @@ const chargeableDecision = decision =>
 function claimBlocker(request) {
     if (closedStatuses.includes(request.statusId))
         return {reasonCode: "CASE_CLOSED", message: "Claim " + request.requestId + " is closed"}
-    const decided = currentDecisionOf(request.requestId, number(request.claimRevision))
+    const decided = currentDecisionOf(request.requestId, revisionOf(request.requestId))
     if (!decided)
         return {
             reasonCode: "NOT_DECIDED",
             message: "Claim " + request.requestId + " has no current decision; Customer Service decides it again first"
         }
-    const current = effectiveDecisionOf(request.requestId, number(request.claimRevision))
+    const current = effectiveDecisionOf(request.requestId, revisionOf(request.requestId))
     if (!current)
         return {
             reasonCode: "EXCEPTION_NOT_APPROVED",
@@ -1245,7 +1248,7 @@ function repairSummary(assetMaintenanceId) {
     const parties = rows(REQUEST_PARTY, {requestId: request.requestId}).filter(row => lib.active(row))
     const customerPartyId = parties.find(row => row.roleTypeId === "Customer")?.partyId || null
     const organizationPartyId = request.organizationPartyId
-    const current = currentDecisionOf(request.requestId, number(request.claimRevision))
+    const current = currentDecisionOf(request.requestId, revisionOf(request.requestId))
     const chargeable = chargeableDecision(current)
     const maintenance = one(MAINTENANCE, {assetMaintenanceId})
     const asset = maintenance?.assetId ? one(ASSET, {assetId: maintenance.assetId}) : null
@@ -1721,7 +1724,7 @@ function findClaims(p) {
         )
             continue
         const evidence = evidenceOf(request.requestId)
-        const revision = number(request.claimRevision)
+        const revision = revisionOf(request.requestId)
         const current = currentDecisionOf(request.requestId, revision)
         const state = stateOf(request, evidence, current)
         if (!blank(p.state) && p.state !== state) continue

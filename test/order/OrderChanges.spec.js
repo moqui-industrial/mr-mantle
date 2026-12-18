@@ -428,7 +428,7 @@ feature("a short pick's substitute: proposed with consent, approved by another p
             exception: one("mantle.shipment.ShipmentPickException", {shipmentPickExceptionId: exceptionId}),
             order: one("mantle.order.OrderHeader", {orderId}),
             holds: openHolds(orderId),
-            request: one("mantle.request.Request", {requestId}),
+            request: one("mantle.order.RequestAndOrderChange", {requestId}),
             content: rows("mantle.order.OrderContent", {orderId, orderContentTypeEnumId: "OctOrderChangeApplied"})
         }
     },
@@ -579,6 +579,13 @@ feature("a customer's cancel is requested, and applied at once only under custom
         const offOrder = salesOrder([["OCH_C", 2, 5]], {approve: false, reserveAtApproval: true})
         const off = ask(offOrder)
         const price = ask(offOrder, "OckPrice")
+        // a proposal's request is its order's seller's: another organization's request is refused, one with none takes it
+        const foreign = call("create#mantle.request.Request", {requestTypeEnumId: "RqtOrderChange", organizationPartyId: otherOrg})
+        const bare = call("create#mantle.request.Request", {requestTypeEnumId: "RqtOrderChange"})
+        const [mismatched, taken] = [foreign, bare].map(({requestId}) =>
+            run("john.doe", "create#mantle.order.OrderChangeRequest", {requestId, orderId: offOrder})
+        )
+        const bareRequest = one("mantle.request.Request", {requestId: bare.requestId})
         call("update#mantle.request.support.ServicePolicy", {servicePolicyId: state.policy, customerImmediateCancel: "Y"})
         const onOrder = salesOrder([["OCH_C", 2, 5]], {approve: false, reserveAtApproval: true})
         const on = ask(onOrder)
@@ -590,6 +597,9 @@ feature("a customer's cancel is requested, and applied at once only under custom
             off,
             offOrder: one("mantle.order.OrderHeader", {orderId: offOrder}),
             price,
+            mismatched,
+            taken,
+            bareRequest,
             on,
             onOrder: one("mantle.order.OrderHeader", {orderId: onOrder}),
             onDecision: changeDecisions(on.requestId)[0],
@@ -603,6 +613,9 @@ feature("a customer's cancel is requested, and applied at once only under custom
         r.off.stateText === "Cancellation requested"
         r.offOrder.statusId === "OrderPlaced"
         code(r.price) === "PERMISSION_DENIED"
+        code(r.mismatched) === "ORGANIZATION_FIXED"
+        r.taken.error === ""
+        r.bareRequest.organizationPartyId === org
         r.on.error === ""
         r.on.immediate === true
         r.onOrder.statusId === "OrderCancelled"

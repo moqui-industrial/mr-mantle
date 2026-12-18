@@ -184,7 +184,7 @@ function plannedSchedule(invoice, total, organizationPartyId = lib.entityLib.int
         return [
             {
                 dueScheduleSeqId: "01",
-                dueDate: stampDay(invoice.dueDate, organizationPartyId),
+                dueDate: day(invoice.dueDate),
                 amount: total,
                 settlementTermId: invoice.settlementTermId
             }

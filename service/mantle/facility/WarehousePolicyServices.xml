@@ -212,12 +212,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <date-filter/>
                 <econdition field-name="organizationPartyId"/>
                 <econdition field-name="policyType" value="reservation"/>
-                <econdition field-name="productId" value="_NA_"/>
+                <econdition field-name="productId" operator="is-null"/>
                 <order-by field-name="-fromDate"/>
             </entity-find>
             <set field="facilityRow"
                     from="facilityId ? Array.from(defaultList).find(row =&gt; row.facilityId === facilityId) : null"/>
-            <set field="organizationRow" from="Array.from(defaultList).find(row =&gt; row.facilityId === '_NA_')"/>
+            <set field="organizationRow" from="Array.from(defaultList).find(row =&gt; !row.facilityId)"/>
             <set field="reservationOrderEnumId"
                     from="facilityRow?.reservationOrderEnumId || organizationRow?.reservationOrderEnumId || null"/>
             <set field="reservationAutoEnumId"
@@ -254,13 +254,13 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <script><![CDATA[
                 // the newest row of each scope that applies, most general first (WarehousePolicy.js's layering)
-                const scopes = [['_NA_', '_NA_'], [facilityId, '_NA_'], ['_NA_', productId], [facilityId, productId]]
-                const seen = new Set()
+                const scopes = [[null, null]]
+                if (facilityId) scopes.push([facilityId, null])
+                if (productId) scopes.push([null, productId])
+                if (facilityId && productId) scopes.push([facilityId, productId])
                 for (const [scopeFacilityId, scopeProductId] of scopes) {
-                    if (!scopeFacilityId || !scopeProductId || seen.has(scopeFacilityId + '|' + scopeProductId)) continue
-                    seen.add(scopeFacilityId + '|' + scopeProductId)
-                    const row = Array.from(trackingList)
-                        .find(policy => policy.facilityId === scopeFacilityId && policy.productId === scopeProductId)
+                    const row = Array.from(trackingList).find(policy => (policy.facilityId || null) === scopeFacilityId &&
+                        (policy.productId || null) === scopeProductId)
                     if (!row) continue
                     if (row.expiryBlock === 'Y') expiryBlock = true
                     if (row.nearExpiryDays != null) nearExpiryDays = Number(String(row.nearExpiryDays))

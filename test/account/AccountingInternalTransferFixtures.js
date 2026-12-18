@@ -65,7 +65,7 @@ function preview(f, extra = {}) {
 function confirm(review, operationKey = lifecycle.key("xfer-")) {
     return native("create#InternalTransfer", {
         previewId: review.previewId,
-        inputFingerprint: review.inputFingerprint,
+        inputHash: review.inputHash,
         operationKey
     })
 }

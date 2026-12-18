@@ -38,9 +38,7 @@ function bill(at, settlementTermId) {
         const row = helper().lib.one(helper().lib.invoiceEntity, {invoiceId})
         return {
             invoiceId,
-            dueDay: terms().stampDay(row.dueDate),
-            due: ec.l10n.format(row.dueDate, "yyyy-MM-dd HH:mm"),
-            sameTime: Number(String(row.dueDate)) === at
+            dueDay: helper().lib.policy.calendarDateText(row.dueDate)
         }
     })
 }
@@ -85,12 +83,10 @@ feature("a bill dated the morning daylight saving ends is due by its term's days
     },
     then({immediate, net30, lastOfMonth, firstNext, daylight}) {
         immediate.dueDay == "2026-11-01"
-        immediate.sameTime == true
-        net30.due == "2026-12-01 02:20"
-        lastOfMonth.due == "2026-11-30 02:20"
-        firstNext.due == "2026-12-01 02:20"
+        net30.dueDay == "2026-12-01"
+        lastOfMonth.dueDay == "2026-11-30"
+        firstNext.dueDay == "2026-12-01"
         daylight.dueDay == "2026-11-01"
-        daylight.sameTime == true
     }
 })
 
@@ -100,8 +96,7 @@ feature("a bill dated the morning daylight saving starts is due by its term's da
     },
     then({immediate, net30}) {
         immediate.dueDay == "2026-03-08"
-        immediate.sameTime == true
-        net30.due == "2026-04-07 03:30"
+        net30.dueDay == "2026-04-07"
     }
 })
 

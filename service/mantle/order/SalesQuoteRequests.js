@@ -709,7 +709,7 @@ function repairSourceOf(userScope, requestId) {
     const quoted = quoteIdsOf(requestId).length > 0
     if (!quoted) {
         if (closedStatuses.includes(request.statusId)) return null
-        const revision = Number(String(request.claimRevision ?? 0))
+        const revision = Number(String(one("mantle.request.support.WarrantyClaim", {requestId})?.revision ?? 0))
         const current = rows(DECISION, {requestId})
             .filter(row => !row.supersededDate && Number(String(row.sourceRevision ?? 0)) === revision)
             .sort((a, b) => ms(b.decisionDate) - ms(a.decisionDate))[0]

@@ -355,7 +355,7 @@ function resolve(store, productIds, at, siteId) {
     const viewAllowed = allowedBy(productStoreId, "PsctViewAllow", productIds, virtuals, at)
     const purchaseAllowed = allowedBy(productStoreId, "PsctPurchaseAllow", productIds, virtuals, at)
     const siteOk =
-        siteId == null || rows(SITE_APP, {siteId, appCode: "shop", targetId: productStoreId}).some(mount => mount.enabled !== "N")
+        siteId == null || rows(SITE_APP, {siteId, appCode: "shop", targetId: productStoreId}).some(mount => mount.disabled !== "Y")
     const names = productNames(productIds)
     return productIds.map(productId => {
         const own = rowAt(byProduct.get(productId), at)

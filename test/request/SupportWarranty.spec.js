@@ -141,7 +141,7 @@ const claim = (username, fields) =>
         Object.assign({organizationPartyId: org, customerPartyId: customer, assigneePartyId: state.agent}, fields)
     )
 const coverage = (username, requestId) => run(username, W + "get#WarrantyCoverage", {requestId}).coverage || {}
-const revisionOf = requestId => Number(one("mantle.request.Request", {requestId}).claimRevision || 0)
+const revisionOf = requestId => Number(one("mantle.request.support.WarrantyClaim", {requestId})?.revision || 0)
 const decide = (username, requestId, fields) =>
     run(username, W + "decide#WarrantyClaim", Object.assign({requestId, claimRevision: revisionOf(requestId)}, fields))
 const finishedNotices = requestId =>

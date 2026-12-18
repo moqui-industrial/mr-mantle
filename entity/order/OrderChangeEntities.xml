@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+<!-- Order changes (design-customer-service §4 OrderChanges and OrderChangeDetail, crosscut CX-ORDER-CHANGE; impl-customer-service
+    §4, P10; IronStone Sales design §6 and §17 SAL-CHANGE, impl-sales P14; mantle.order.OrderChangeServices over OrderChanges.js and
+    SalesOrderChanges.js). A proposed change of a sales order is a Request of type RqtOrderChange with what only a proposal has
+    in OrderChangeRequest, its lines RequestItems (product, quantity, unit, ship date as requiredByDate) with the line action and
+    proposed price in OrderChangeRequestItem, linked to the order's lines by RequestItemOrder. The key fields are audit-logged on
+    create and update, so the proposal's revision is the time of the last change to them. Its approval is the one approval
+    model's (mantle.approval, kind OakOrderChange on the Request, with OrderChangeApprovalFact), and who filed or re-saved it are
+    its ApprovalContributor rows. An applied change is the Request completed with its PDF stored as the order's OrderContent
+    (OctOrderChangeApplied). Written only through OrderChangeRecords.js. -->
+    <entity entity-name="OrderChangeRequest" package="mantle.order" cache="never">
+        <field name="requestId" type="id" is-pk="true"/>
+        <field name="orderId" type="id" not-null="true" enable-audit-log="true"><description>The sales order it changes</description></field>
+        <field name="orderPartSeqId" type="id" enable-audit-log="true"><description>The part of the order an address, ship method
+            or carrier change (OckAddress, OckShipMethod, OckCarrier) applies to, so it never reaches a part the proposal did not
+            show; empty on another kind (its lines name their order lines)</description></field>
+        <field name="orderChangeKindEnumId" type="id" enable-audit-log="true"><description>What it changes (OrderChangeKind).
+            Cancel and substitute are applied by OrderChangeServices; the commercial kinds are filed and routed to the order's
+            owner, who applies them under SALES_ORDER_CHANGE</description></field>
+        <field name="expectedOrderRevision" type="number-integer" enable-audit-log="true"><description>The order's revision
+            (OrderHeader.orderRevision) the proposal was made against; apply refuses another (STALE_ORDER)</description></field>
+        <field name="customerConsentRef" type="text-medium" enable-audit-log="true"><description>The customer's consent (a
+            message, a call, a reference), required for a substitute</description></field>
+        <field name="cancellationReason" type="text-medium" enable-audit-log="true"/>
+        <field name="addressContactMechId" type="id" enable-audit-log="true"><description>The proposed ship-to address</description></field>
+        <field name="shipmentMethodEnumId" type="id" enable-audit-log="true"/>
+        <field name="carrierPartyId" type="id" enable-audit-log="true"/>
+        <field name="caseRequestId" type="id"><description>The case it was asked for from, when any</description></field>
+        <field name="appliedDate" type="date-time"/>
+        <relationship type="one" related="mantle.request.Request" short-alias="request"/>
+        <relationship type="one" related="mantle.order.OrderHeader" short-alias="order"/>
+        <relationship type="one-nofk" related="mantle.order.OrderPart" short-alias="orderPart"/>
+        <relationship type="one" title="OrderChangeKind" related="moqui.basic.Enumeration" short-alias="orderChangeKind">
+            <key-map field-name="orderChangeKindEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="Address" related="mantle.party.contact.ContactMech" short-alias="addressContactMech">
+            <key-map field-name="addressContactMechId" related="contactMechId"/></relationship>
+        <relationship type="one" title="ShipmentMethod" related="moqui.basic.Enumeration" short-alias="shipmentMethod">
+            <key-map field-name="shipmentMethodEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="Carrier" related="mantle.party.Party" short-alias="carrier">
+            <key-map field-name="carrierPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="Case" related="mantle.request.Request" short-alias="caseRequest">
+            <key-map field-name="caseRequestId" related="requestId"/></relationship>
+        <relationship type="many" related="mantle.order.OrderChangeRequestItem" short-alias="items"/>
+    </entity>
+    <entity entity-name="OrderChangeRequestItem" package="mantle.order" cache="never">
+        <field name="requestId" type="id" is-pk="true"/>
+        <field name="requestItemSeqId" type="id" is-pk="true"/>
+        <field name="changeActionEnumId" type="id" enable-audit-log="true"><description>What the line does to the order line its
+            RequestItemOrder names (OrderChangeAction)</description></field>
+        <field name="proposedUnitAmount" type="currency-precise" enable-audit-log="true"><description>The proposed unit price (a
+            price change), in the request's currency</description></field>
+        <field name="pickExceptionId" type="id"><description>A substitute line: the short pick it answers</description></field>
+        <relationship type="one" related="mantle.order.OrderChangeRequest"/>
+        <relationship type="one" related="mantle.request.RequestItem" short-alias="requestItem"/>
+        <relationship type="one" title="OrderChangeAction" related="moqui.basic.Enumeration" short-alias="changeAction">
+            <key-map field-name="changeActionEnumId" related="enumId"/></relationship>
+        <relationship type="one" related="mantle.shipment.ShipmentPickException" short-alias="pickException">
+            <key-map field-name="pickExceptionId" related="shipmentPickExceptionId"/></relationship>
+    </entity>
+    <view-entity entity-name="RequestAndOrderChange" package="mantle.order">
+        <description>An order change: its Request with its OrderChangeRequest</description>
+        <member-entity entity-alias="RQST" entity-name="mantle.request.Request"/>
+        <member-entity entity-alias="OCR" entity-name="mantle.order.OrderChangeRequest" join-from-alias="RQST">
+            <key-map field-name="requestId"/></member-entity>
+        <alias-all entity-alias="RQST"/>
+        <alias-all entity-alias="OCR"><exclude field="requestId"/></alias-all>
+        <alias entity-alias="RQST" name="lastUpdatedStamp"/>
+    </view-entity>
+    <view-entity entity-name="RequestItemAndOrderChange" package="mantle.order">
+        <description>A line of an order change: its RequestItem with its OrderChangeRequestItem</description>
+        <member-entity entity-alias="RQI" entity-name="mantle.request.RequestItem"/>
+        <member-entity entity-alias="OCI" entity-name="mantle.order.OrderChangeRequestItem" join-from-alias="RQI" join-optional="true">
+            <key-map field-name="requestId"/><key-map field-name="requestItemSeqId"/></member-entity>
+        <alias-all entity-alias="RQI"/>
+        <alias-all entity-alias="OCI"><exclude field="requestId"/><exclude field="requestItemSeqId"/></alias-all>
+        <alias entity-alias="RQI" name="lastUpdatedStamp"/>
+    </view-entity>
+</entities>

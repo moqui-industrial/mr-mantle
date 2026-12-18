@@ -953,7 +953,7 @@ function getSitePage(p) {
     const page = candidates.find(row => row.appMountId && liveAt(row, at))
     if (!page) missing()
     const mount = one(SITE_APP, {siteId: site.siteId, appMountId: page.appMountId})
-    if (!mount || mount.enabled !== "Y") missing()
+    if (!mount || mount.disabled === "Y") missing()
     const wiki = one(WIKI_PAGE, {wikiPageId: page.wikiPageId})
     if (!wiki || wiki.publishedVersionName !== page.versionName) missing()
     const out = asSystem(() =>
@@ -993,7 +993,7 @@ function getSitePage(p) {
 // ===== destinations =====
 // The context destinations are checked in: the site, its Shop mount and store, and its enabled mounts.
 function contextOf(site, mount, store) {
-    return {site, mount, store, mounts: rows(SITE_APP, {siteId: site.siteId}).filter(row => row.enabled === "Y")}
+    return {site, mount, store, mounts: rows(SITE_APP, {siteId: site.siteId}).filter(row => row.disabled !== "Y")}
 }
 // The mount a site path belongs to (the longest prefix of the site's enabled mounts), or null.
 function mountOfPath(ctx, path) {
@@ -1714,7 +1714,7 @@ function publishRedirect(ctx, redirect, action, fromDate, thruDate, reason) {
 function liveContext(siteId) {
     const site = siteId ? one(SITE, {siteId}) : null
     if (!site || site.statusId !== "PsiPublished") refuse("NOT_FOUND", "Not found", "NotFound")
-    const mount = rows(SITE_APP, {siteId, appCode: "shop", enabled: "Y"})[0]
+    const mount = rows(SITE_APP, {siteId, appCode: "shop"}).find(row => row.disabled !== "Y")
     const store = mount?.targetId ? one("mantle.product.store.ProductStore", {productStoreId: mount.targetId}) : null
     if (!mount || !store) refuse("NOT_FOUND", "Not found", "NotFound")
     return contextOf(site, mount, store)

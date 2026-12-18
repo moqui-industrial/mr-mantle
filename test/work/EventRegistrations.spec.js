@@ -209,7 +209,7 @@ function siteFor(siteId, host, org, gatewayId = gateway) {
         appMountId: "marketing",
         appCode: "marketing",
         pathPrefix: "/marketing",
-        enabled: "Y",
+        disabled: "N",
         targetId: org
     })
     make("moqui.basic.email.EmailAccount", {
@@ -234,7 +234,7 @@ function siteFor(siteId, host, org, gatewayId = gateway) {
         organizationPartyId: org,
         paymentGatewayConfigId: gatewayId,
         fromDate: 0,
-        isEnabled: "Y"
+        disabled: "N"
     })
 }
 
@@ -495,10 +495,10 @@ feature("a cancellation releases its seat once and hands its refund to Accountin
         code(r.otherOrg) == "RECORD_UNAVAILABLE"
         r.read.refusal == "" && r.read.registration.termsText == "Spec terms PAID" && r.read.canCancel
         code(r.stale) == "STALE_REVISION"
-        r.cancelled.refusal == "" && r.cancelled.statusId == "EvrCancelled" && r.cancelled.refundStatusEnumId == "ErfRequested"
+        r.cancelled.refusal == "" && r.cancelled.statusId == "EvrCancelled" && r.cancelled.refundStatusId == "ErfRequested"
         code(r.twice) == "STATUS_INVALID"
         r.takenBefore - r.takenAfter == 1
-        r.after.refundStatusEnumId == "ErfRefunded" && !r.after.credentialDigest
+        r.after.refundStatusId == "ErfRefunded" && !r.after.credentialHash
         r.refunds.length == 1 && toDecimal(r.refunds[0].amount).eq(toDecimal("42.40"))
         r.found.registrationList.length == 2
         // the answers keep their names (K3: the row's key is eventRegistrationId, the parameter and answer registrationId)
@@ -1014,9 +1014,12 @@ feature(
         when() {
             freshLimits()
             // the storeless order approved at its payment's result above: invoiced once, its authorization captured
+            // the first made: a later feature reserves from the same offer
             const paidOrder = rows("mantle.work.registration.EventReservation", {
                 eventRegistrationOfferId: ids.paid.eventRegistrationOfferId
-            }).find(found => !!found.orderId)
+            })
+                .sort((a, b) => Number(a.createdDate) - Number(b.createdDate))
+                .find(found => !!found.orderId)
             const paidInvoices = billedInvoices(paidOrder.orderId)
             const paidPayment = row(P, {paymentId: paidOrder.paymentId})
             const again = system(
@@ -1037,9 +1040,9 @@ feature(
             const [first, second] = places(reserved.reference)
             const authorized = row(P, {paymentId: reservation.paymentId}).statusId
             const cancelled = buyerCancel(siteB, reserved.token, [second.eventRegistrationId])
-            const waiting = row(R, {eventRegistrationId: second.eventRegistrationId}).refundStatusEnumId
+            const waiting = row(R, {eventRegistrationId: second.eventRegistrationId}).refundStatusId
             approve(reservation.orderId)
-            waitFor(() => row(R, {eventRegistrationId: second.eventRegistrationId}).refundStatusEnumId === "ErfRefunded")
+            waitFor(() => row(R, {eventRegistrationId: second.eventRegistrationId}).refundStatusId === "ErfRefunded")
             const splitInvoices = billedInvoices(reservation.orderId)
             return {
                 paidInvoices,
@@ -1075,7 +1078,7 @@ feature(
             r.splitInvoices.length == 1 && toDecimal(r.splitTotal).eq(toDecimal("40.00"))
             r.captured == "PmntDelivered"
             r.refunds.length == 1 && toDecimal(r.refunds[0].amount).eq(toDecimal("40.00"))
-            r.secondAfter.refundStatusEnumId == "ErfRefunded" && toDecimal(r.secondAfter.refundPercent).eq(toDecimal("100"))
+            r.secondAfter.refundStatusId == "ErfRefunded" && toDecimal(r.secondAfter.refundPercent).eq(toDecimal("100"))
             r.states == "EvrConfirmed,EvrCancelled"
             r.invoicedActions == 1
         }
@@ -1139,7 +1142,7 @@ feature(
             const early = buyerCancel(siteA, reserved.token, [one.eventRegistrationId])
             const oneAfter = waitFor(() => {
                 const found = row(R, {eventRegistrationId: one.eventRegistrationId})
-                return found.refundStatusEnumId === "ErfRequested" ? null : found
+                return found.refundStatusId === "ErfRequested" ? null : found
             })
             // the deadline passes (the accepted revision's rule moved past now): refused online, nothing changed
             const terms = {eventRegistrationOfferId: ids.terms.eventRegistrationOfferId, termsRevision: 0}
@@ -1217,16 +1220,16 @@ feature(
                 r.confirmed.registration.cancelRule.includes("50%") &&
                 r.confirmed.registration.cancelRule.includes("not available online")
             r.early.registration && toDecimal(r.oneAfter.refundPercent).eq(toDecimal("50"))
-            r.oneAfter.refundStatusEnumId == "ErfRefunded"
+            r.oneAfter.refundStatusId == "ErfRefunded"
             r.lateView.registration.canCancel == false && r.lateView.registration.places.every(place => !place.canCancel)
             r.late.kind == "Conflict" && r.late.message.includes("CANCELLATION_CLOSED")
             r.twoState == "EvrConfirmed"
             r.lateAllowed.registration && r.threeAfter.statusId == "EvrCancelled"
-            r.threeAfter.refundStatusEnumId == "ErfNone" && toDecimal(r.threeAfter.refundPercent).eq(toDecimal("0"))
+            r.threeAfter.refundStatusId == "ErfNone" && toDecimal(r.threeAfter.refundPercent).eq(toDecimal("0"))
             r.read.termsRefundPercent != null && toDecimal(r.read.termsRefundPercent).eq(toDecimal("0"))
             r.staff.refusal == "" &&
                 toDecimal(r.staff.refundPercent).eq(toDecimal("100")) &&
-                r.staff.refundStatusEnumId == "ErfRequested"
+                r.staff.refundStatusId == "ErfRequested"
             r.override.length == 1 && r.override[0].reason.includes("Organizer moved the date")
             r.refunds == "21.2,42.4"
             r.changed.refusal == "" && r.termsRevision == 1
@@ -1311,7 +1314,7 @@ feature(
         },
         then(r) {
             !!r.first?.code && r.first.code == r.second.code && r.first.code.startsWith("EV") && r.first.code.length == 26
-            r.stored.credentialRevision == 1 && r.stored.credentialDigest != r.first.code
+            r.stored.credentialRevision == 1 && r.stored.credentialHash != r.first.code
             !JSON.stringify(r.stored).includes(r.first.code) && !JSON.stringify(r.actions).includes(r.first.code)
             r.actions.filter(action => action.actionEnumId == "EraTicketShown").length == 2
             r.found?.eventRegistrationId == r.stored.eventRegistrationId && r.foundTyped?.eventRegistrationId == r.stored.eventRegistrationId

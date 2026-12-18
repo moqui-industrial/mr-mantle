@@ -18,9 +18,10 @@ function shopOf(siteId) {
     if (!site || site.statusId !== "PsiPublished") notAvailable()
     const mount = ec.entity
         .find(S + "PublicSiteApp")
-        .condition({siteId, appCode: "shop", enabled: "Y"})
+        .condition({siteId, appCode: "shop"})
         .disableAuthz()
-        .list()[0]
+        .list()
+        .find(row => row.disabled !== "Y")
     if (!mount?.targetId) notAvailable()
     const registry = ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
     if (!registry.targets.productStore(mount.targetId)) notAvailable()
@@ -28,7 +29,7 @@ function shopOf(siteId) {
     return {site, mount, store}
 }
 /* getShopContext: the site, mount, store, locale, currency, active theme release and capabilities a Shop page needs. The
- * active release is the mount's PublicThemeBinding (P2: {releaseId, manifestDigest, engine, viewApiVersion}, null when
+ * active release is the mount's PublicThemeBinding (P2: {releaseId, manifestHash, engine, viewApiVersion}, null when
  * none is published); purchase opens with P4 and P5. */
 function getShopContext(p) {
     const {site, mount, store} = shopOf(p.siteId)
@@ -52,7 +53,7 @@ function getShopContext(p) {
             return active
                 ? {
                       releaseId: active.releaseId,
-                      manifestDigest: active.manifestDigest,
+                      manifestHash: active.manifestHash,
                       engine: active.engine,
                       viewApiVersion: active.viewApiVersion
                   }

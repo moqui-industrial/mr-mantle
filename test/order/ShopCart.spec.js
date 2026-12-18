@@ -56,7 +56,7 @@ function site(siteId, productStoreId) {
         appMountId: "shop",
         appCode: "shop",
         pathPrefix: "/shop",
-        enabled: "Y",
+        disabled: "N",
         targetId: productStoreId
     })
 }
@@ -228,7 +228,7 @@ feature("a guest's first add makes the cart with a capability; the input sets no
         added.result.cart.items[0].quantity == "2"
         added.result.cart.totals.items.amount == "24.00"
         added.result.summary.itemCount == 2
-        access.capabilityDigest != added.result.token
+        access.capabilityHash != added.result.token
         !access.customerPartyId
         !access.guestPartyId
         !part.customerPartyId
@@ -249,8 +249,8 @@ feature("a guest's cart has no party until its checkout begins, which makes its 
         const added = cart("add#CartItem", {productId: ids.book, quantity: "1"})
         const token = added.result?.token
         const coded = cart("apply#PromoCode", {token, promoCode: ids.code, expectedRevision: added.result?.cart.revision})
-        const digest = ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js").tokenDigest(token)
-        const accessOf = () => one("mantle.order.StoreCartAccess", {capabilityDigest: digest})
+        const digest = ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js").tokenHash(token)
+        const accessOf = () => one("mantle.order.StoreCartAccess", {capabilityHash: digest})
         const before = accessOf()
         const partOf = () => list("mantle.order.OrderPart", {orderId: before.orderId})[0]
         const partBefore = partOf()
@@ -405,7 +405,7 @@ feature("sign-in merges the proven guest cart into the account's cart once and r
         const accountDigest = () =>
             list("mantle.order.StoreCartAccess", {siteId: ids.site, customerPartyId: state.johnPartyId}).find(
                 row => !row.revokedDate
-            )?.capabilityDigest
+            )?.capabilityHash
         const digestBefore = accountDigest()
         const signedInWithToken = cart("get#Cart", {token: again.result?.token}, "john.doe")
         const released = cart("release#Cart", {token: again.result?.token}, "john.doe")
@@ -479,7 +479,7 @@ feature("merge#Parties moves a cart's access with its party (F23)", {
                 productStoreId: ids.store,
                 currencyUomId: "USD",
                 customerPartyId: from,
-                capabilityDigest: "merge-test-digest",
+                capabilityHash: "merge-test-digest",
                 expireDate: new Date(Date.now() + 86400000)
             })
             call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: to, fromPartyId: from})
@@ -488,7 +488,7 @@ feature("merge#Parties moves a cart's access with its party (F23)", {
     },
     then({to, access}) {
         access.customerPartyId == to
-        access.capabilityDigest == "merge-test-digest"
+        access.capabilityHash == "merge-test-digest"
     }
 })
 

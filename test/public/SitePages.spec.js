@@ -126,7 +126,7 @@ spec({
                     appMountId: "shop",
                     appCode: "shop",
                     pathPrefix: "/",
-                    enabled: "Y",
+                    disabled: "N",
                     targetId: storeId
                 })
             }
@@ -135,7 +135,7 @@ spec({
                 appMountId: "account",
                 appCode: "account",
                 pathPrefix: "/account",
-                enabled: "Y"
+                disabled: "N"
             })
             for (const productId of [ids.product, ids.draft])
                 make("mantle.product.Product", {
@@ -759,7 +759,7 @@ feature(
                         appMountId: "marketing",
                         appCode: "marketing",
                         pathPrefix: "/marketing",
-                        enabled: "Y",
+                        disabled: "N",
                         targetId: target
                     })
             })

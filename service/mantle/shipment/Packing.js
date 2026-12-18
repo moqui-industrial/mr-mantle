@@ -284,7 +284,7 @@ function reopenPlan(sh, pkg, p) {
         const issued = Array.from(
             find(ISSUANCE, {shipmentId: sh.shipmentId, productId: content.productId})
                 .condition("quantity", "greater", 0)
-                .orderBy("-assetIssuanceId")
+                .orderBy("-issuedDate,-assetIssuanceId")
                 .list()
         )
         // the books must take back the units that leave the box: with the product issued from more than one asset (lots,

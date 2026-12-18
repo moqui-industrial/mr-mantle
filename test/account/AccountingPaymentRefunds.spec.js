@@ -45,7 +45,7 @@ function review(paymentId, extra = {}) {
 function confirm(preview, operationKey = helper().key("rfd-")) {
     return helper().native("refund#ReviewedPayment", {
         previewId: preview.previewId,
-        inputFingerprint: preview.inputFingerprint,
+        inputHash: preview.inputHash,
         operationKey
     })
 }
@@ -142,7 +142,7 @@ feature("a review is stale after the refunds change, owned by its user, and refu
         h.native("create#RefundPayment", {paymentId, amount: "5", statusId: "PmntPromised"})
         const stale = h.rejected("refund#ReviewedPayment", {
             previewId: preview.previewId,
-            inputFingerprint: preview.inputFingerprint,
+            inputHash: preview.inputHash,
             operationKey: h.key("rfd-stale-")
         })
         const current = review(paymentId)
@@ -157,7 +157,7 @@ feature("a review is stale after the refunds change, owned by its user, and refu
             }),
             arConfirm = h.rejected("refund#ReviewedPayment", {
                 previewId: current.previewId,
-                inputFingerprint: current.inputFingerprint,
+                inputHash: current.inputHash,
                 operationKey: h.key("rfd-ar-")
             })
         return {

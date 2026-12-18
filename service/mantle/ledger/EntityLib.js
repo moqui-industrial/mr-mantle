@@ -47,6 +47,11 @@ function lockRevision(entity, key, expected, label, revisionOf = stampRevision) 
         denied("REVISION_CHANGED", label + " changed since you read it; open it again (revision " + revision + ")")
     return row
 }
+// An edit form's save of a row: with the lastUpdatedStamp the form read, the row is locked and one changed since is refused
+// as lockRevision's. With none there is no check: a caller that writes one field, a job or a service of Mantle's own.
+// Check the caller's right to the row first.
+const asRead = (entity, key, stamp, label) =>
+    stamp == null || String(stamp).trim() === "" ? null : lockRevision(entity, key, String(ms(stamp)), label)
 // The parameters of a save that replaces or changes a row, those the caller did not send taken from the row: a setting a form
 // does not show stays as it is, and only one sent empty is cleared. A create (no row) takes them as they are.
 function keepUnsent(p, row, fields) {
@@ -140,6 +145,21 @@ function bookDay(day, stamp, organizationPartyId) {
 function dayStartOf(day, organizationPartyId) {
     return zones.dayStart(calendarDateText(day), zones.organizationZone(organizationPartyId))
 }
+// The day a moment of a date range (a find's from or thru date, the start of a day in the user's zone) stands for, to compare
+// with a calendar day field; a day text stays as it is.
+function rangeDay(value) {
+    if (value == null || value === "") return null
+    return /^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? String(value) : ec.l10n.format(new Date(ms(value)), "yyyy-MM-dd")
+}
+// A calendar day some days later (or earlier).
+function addDays(dayText, days) {
+    const [year, month, date] = calendarDateText(dayText).split("-").map(Number)
+    return calendarDateText(String(Date.UTC(year, month - 1, date + days)))
+}
+// The calendar day some days before an organization's today.
+function daysAgo(days, organizationPartyId) {
+    return addDays(todayOf(organizationPartyId), -Number(days || 0))
+}
 // Today in an organization's zone (bookDay of now).
 function todayOf(organizationPartyId) {
     return bookDay(null, ec.user.nowTimestamp, organizationPartyId)
@@ -174,7 +194,9 @@ function display(row) {
     for (const field of Object.keys(out)) {
         if (!/(Date|Stamp)$/.test(field) || out[field] == null) continue
         try {
-            out[field + "Text"] = field === "accountingDate" ? calendarDateText(out[field]) : dateText(out[field])
+            out[field + "Text"] = ["accountingDate", "dueDate"].includes(field)
+                ? calendarDateText(out[field])
+                : dateText(out[field])
         } catch (error) {
             ec.logger.error("Accounting date " + field + ": " + error.message)
             out[field + "Text"] = ""
@@ -299,13 +321,18 @@ function confirmPosting(op, preview, recalculate, post, errors) {
             authorized: () => preview.userId === ec.user.userId && preview.organizationPartyId === op.organizationPartyId,
             lockPreview: () => ({
                 expireDate: preview.expireDate,
-                fingerprint: preview.inputFingerprint,
+                fingerprint: preview.inputHash,
                 inclusiveEnd: errors.inclusiveEnd
             }),
             recalculate,
             apply() {
                 const answer = post()
-                return {applied: true, resultEntityName: "mantle.ledger.transaction.AcctgTrans", resultId: answer.acctgTransId, answer}
+                return {
+                    applied: true,
+                    resultEntityName: "mantle.ledger.transaction.AcctgTrans",
+                    resultId: answer.acctgTransId,
+                    answer
+                }
             }
         }
     )
@@ -316,10 +343,20 @@ function confirmPosting(op, preview, recalculate, post, errors) {
 // and its request hash (including the capability) until a named capability is a receipt principal.
 // The caller has already checked the capability and the subject before any operation lookup.
 function capabilityPosting(op) {
-    return !ec.user.userId && [
-        "SalesQuotePortalRespond", "SupportCaseIntake", "SupportCaseCreate", "SupportCaseReply", "SupportCaseReopen",
-        "CustomerReturnSubmit", "SupportReturnEvidence", "OrderChangeSave", "InvoicePayStart"
-    ].includes(op.operationType)
+    return (
+        !ec.user.userId &&
+        [
+            "SalesQuotePortalRespond",
+            "SupportCaseIntake",
+            "SupportCaseCreate",
+            "SupportCaseReply",
+            "SupportCaseReopen",
+            "CustomerReturnSubmit",
+            "SupportReturnEvidence",
+            "OrderChangeSave",
+            "InvoicePayStart"
+        ].includes(op.operationType)
+    )
 }
 function beginPosting(op) {
     if (capabilityPosting(op)) return op
@@ -419,6 +456,7 @@ function previous(op) {
     rowInEffect,
     endRow,
     lockRevision,
+    asRead,
     keepUnsent,
     pick,
     selectedOption,
@@ -439,6 +477,9 @@ function previous(op) {
     bookDay,
     dayStartOf,
     todayOf,
+    rangeDay,
+    addDays,
+    daysAgo,
     internalOrganizationOf,
     display,
     partyNames,

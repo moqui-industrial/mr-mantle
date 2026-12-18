@@ -225,7 +225,7 @@ feature("an unknown field, and an answer to a question its rules hide, are refus
         r.missing === "FORM_VALUES_INVALID"
         r.after === r.before
         r.good.error === "" && r.good.alreadyApplied === false
-        r.submission.statusEnumId === "FsbAccepted" && r.submission.partyId == null && r.submission.formInvitationId == null
+        r.submission.statusId === "FsbAccepted" && r.submission.partyId == null && r.submission.formInvitationId == null
         r.answers.length === 2
         r.locked === "RESPONSE_LOCKED"
     }
@@ -353,7 +353,7 @@ feature("an invitation answers once: a second answer from the same invitation is
         r.withoutInvitation === "INVITATION_REQUIRED"
         r.first.error === ""
         r.second === "ALREADY_ANSWERED"
-        r.invitation.statusEnumId === "FinResponded" && r.invitation.formResponseId === r.first.formResponseId
+        r.invitation.statusId === "FinResponded" && r.invitation.formResponseId === r.first.formResponseId
         r.submission.partyId === prefix + "_GUEST"
     }
 })

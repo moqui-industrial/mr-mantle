@@ -236,7 +236,7 @@ spec({
         call("create#mantle.facility.WarehousePolicy", {
             organizationPartyId: org,
             policyType: "tracking",
-            facilityId: "_NA_",
+            facilityId: null,
             productId: "WHQ_TRACKED",
             fromDate: since,
             inspectionRequired: "Y"
@@ -246,7 +246,7 @@ spec({
             organizationPartyId: org,
             policyType: "operation",
             facilityId: facility,
-            productId: "_NA_",
+            productId: null,
             fromDate: since,
             receiptSteps: 1,
             quarantineLocationSeqId: "QUAR1"

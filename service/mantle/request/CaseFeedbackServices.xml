@@ -302,7 +302,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="dueDate" type="Timestamp"/>
             <parameter name="actionEnumId"/>
             <parameter name="note"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
         </in-parameters>
         <out-parameters><parameter name="followUpId"/></out-parameters>
         <actions>

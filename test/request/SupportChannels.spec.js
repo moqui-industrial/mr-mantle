@@ -449,7 +449,7 @@ feature("mail from a customer's contact is a case in the queue, timed by its rec
         profile.emailMessageId == state.firstMessage
         first != null
         ms(first.startDate) == receivedAt
-        first.stateEnumId == "SlsRunning"
+        first.statusId == "SlsRunning"
         acks.length == 1
         acks[0].bodyText.includes("case " + request.requestId + " in Channel Support is open")
         acks[0].bodyText.includes("Not run: ${7 * 6}.")
@@ -1029,7 +1029,7 @@ feature("a logged call: one that reached the customer meets first response, an i
             internal: "Y",
             durationMinutes: 3
         })
-        const firstAfterInternal = one(EPISODE, {requestId, clockEnumId: "SlcFirstResponse", sequenceNum: 1})?.stateEnumId
+        const firstAfterInternal = one(EPISODE, {requestId, clockEnumId: "SlcFirstResponse", sequenceNum: 1})?.statusId
         const reached = run(state.agent, S + "log#CaseCall", {
             requestId,
             direction: "out",
@@ -1060,7 +1060,7 @@ feature("a logged call: one that reached the customer meets first response, an i
         r.event.toPartyId == contact
         ms(r.event.datetimeEnded) - ms(r.event.datetimeStarted) == 12 * 60000
         r.linked != null
-        r.first.stateEnumId == "SlsMet"
+        r.first.statusId == "SlsMet"
         code(r.noSummary) == "SUMMARY_REQUIRED"
         code(r.reader) == "PERMISSION_DENIED"
         code(r.strangerCall) == "CONTACT_UNAVAILABLE"

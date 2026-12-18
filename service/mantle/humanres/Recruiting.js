@@ -1080,7 +1080,7 @@ function scheduleInterview(p) {
                 recordEntityName: APPLICATION,
                 recordId: application.employmentApplicationId,
                 invitationKey: "interview:" + workEffortId + ":" + partyId,
-                statusEnumId: "FinSent",
+                statusId: "FinSent",
                 sentDate: now,
                 createdDate: now
             }).formInvitationId
@@ -1269,7 +1269,7 @@ function submitScorecard(p) {
         formInvitationId: invitation.formInvitationId,
         formResponseId,
         responseDate: ec.user.nowTimestamp,
-        statusEnumId: "FinResponded"
+        statusId: "FinResponded"
     })
     return {invitationId: invitation.formInvitationId, formResponseId}
 }

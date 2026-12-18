@@ -123,7 +123,7 @@ spec({
                 appMountId: "shop",
                 appCode: "shop",
                 pathPrefix: "/shop",
-                enabled: "Y",
+                disabled: "N",
                 targetId: ids.store
             })
             for (const productId of [ids.virtual, ids.red, ids.blue, ids.plain, ids.second, ids.legacy])

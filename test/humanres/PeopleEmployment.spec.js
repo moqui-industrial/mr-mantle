@@ -772,7 +772,7 @@ feature(
             const out = {}
             const leave = change(state.CONTRACTOR_EMP, {changeKind: "leave", effectiveDate: dayText(30), returnDate: dayText(60)})
             const rowsNow = assignments(state.CONTRACTOR_EMP)
-            out.leave = [leave.statusId, rowsNow.map(row => row.stateEnumId).join(), rowsNow.length]
+            out.leave = [leave.statusId, rowsNow.map(row => row.statusId).join(), rowsNow.length]
             // inside the leave a later change is set already (the return); after it, working, there is no leave to return from
             out.again = code(change(state.CONTRACTOR_EMP, {changeKind: "leave", effectiveDate: dayText(40)}))
             out.notOnLeave = code(change(state.CONTRACTOR_EMP, {changeKind: "return", effectiveDate: dayText(70)}))

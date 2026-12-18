@@ -34,11 +34,6 @@ along with this software (see the LICENSE.md file). If not, see
             (InventoryCountServices.post#Count); find#DueCounts reads it.</description></field>
     </extend-entity>
 
-    <extend-entity entity-name="ProductFacility" package="mantle.facility">
-        <field name="lastCountDate" type="date-time"><description>When the product here was last counted and posted
-            (post#Count).</description></field>
-    </extend-entity>
-
     <extend-entity entity-name="FacilityLocation" package="mantle.facility">
         <field name="storageTypeEnumId" type="id"><description>What the location stores (StorageType): it takes only
             products of that storage type. Empty takes any product without one.</description></field>

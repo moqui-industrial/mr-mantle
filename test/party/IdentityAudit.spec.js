@@ -168,13 +168,13 @@ spec({
             })
         }
         // a gateway of the first organization: a field registered on its own, and one only the every-other-field registration covers
-        for (const changedFieldName of ["isEnabled", "fromDate"])
+        for (const changedFieldName of ["disabled", "fromDate"])
             call("create#moqui.entity.EntityAuditLog", {
                 changedEntityName: "mantle.account.method.PaymentGatewayOrganization",
                 changedFieldName,
                 pkPrimaryValue: orgId,
                 pkSecondaryValue: "IAU_GATEWAY",
-                newValueText: changedFieldName === "isEnabled" ? "N" : String(effectiveTime),
+                newValueText: changedFieldName === "disabled" ? "Y" : String(effectiveTime),
                 changedDate: effectiveTime,
                 changedByUserId: users.Reader
             })

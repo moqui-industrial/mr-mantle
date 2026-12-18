@@ -85,7 +85,7 @@ function review() {
     const invoices = Array.from(
         find("mantle.account.invoice.Invoice")
             .condition("currencyUomId", "in", currencyUomIds)
-            .orderBy("-invoiceId")
+            .orderBy("-invoiceDate,-invoiceId")
             .limit(reviewLimit * 5)
             .list()
     )
@@ -118,7 +118,7 @@ function review() {
         find("mantle.order.OrderHeader")
             .condition("currencyUomId", "in", currencyUomIds)
             .selectField("orderId,currencyUomId,statusId,grandTotal")
-            .orderBy("-orderId")
+            .orderBy("-entryDate,-orderId")
             .limit(reviewLimit * 5)
             .list()
     )

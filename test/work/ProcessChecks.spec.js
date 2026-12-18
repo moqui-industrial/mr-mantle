@@ -247,7 +247,7 @@ feature(
             noOutcome == "OUTCOME_REQUIRED"
             failed.accepted == false && passed.accepted == true
             // the failure stays beside the recheck
-            checksOf(state.Inspect).map(row => row.checkStatusEnumId).sort().join(",") == "WcsAccepted,WcsUnresolved"
+            checksOf(state.Inspect).map(row => row.statusId).sort().join(",") == "WcsAccepted,WcsUnresolved"
             complete == "STEPS_OPEN"
             detail.execution.gateList.map(row => row.workEffortId).join(",") == state.Pressure
             detail.execution.nextStepId == state.Pressure
@@ -285,7 +285,7 @@ feature(
             waived.statusId == "WeComplete"
             const waiver = find("mantle.work.effort.WorkEffortWaiver", {workEffortId: state.Pressure})
             waiver.length == 1 && waiver[0].workEffortCheckId != null
-            checksOf(state.Pressure).every(row => row.checkStatusEnumId == "WcsUnresolved")
+            checksOf(state.Pressure).every(row => row.statusId == "WcsUnresolved")
             policy.managed == true && policy.canChange == true
             policy.protectedContentIds.includes(state.photo)
             changeFile == "EVIDENCE_PROTECTED"
@@ -334,7 +334,7 @@ feature(
             unchanged == "WeComplete"
             amended.executionAmendmentId != null
             reopened.join(",") == "WeInProgress,WeInProgress"
-            checksOf(state.Drain).some(row => row.checkStatusEnumId == "WcsInvalidated" && row.workEffortExecutionAmendmentId == amended.executionAmendmentId)
+            checksOf(state.Drain).some(row => row.statusId == "WcsInvalidated" && row.workEffortExecutionAmendmentId == amended.executionAmendmentId)
             blocked == "STEPS_OPEN"
             drained.accepted == true
             completed.statusId == "WeComplete"

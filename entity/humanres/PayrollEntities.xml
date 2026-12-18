@@ -92,7 +92,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="basisEnumId" type="id"><description>PayrollComponentBasis</description></field>
         <field name="amount" type="number-decimal" ai-opt-out="true"><description>A fixed amount's value</description></field>
         <field name="formula" type="text-long"/>
-        <field name="inputNames" type="text-medium"><description>The declared inputs, comma separated</description></field>
+        <field name="inputNames" type="text-long"><description>The declared inputs, comma separated</description></field>
         <field name="dependencyCodes" type="text-medium"><description>The codes of the components the formula reads, comma
             separated; computed when the term is stored</description></field>
         <field name="currencyUomId" type="id"/>
@@ -133,7 +133,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="payrollComponentExampleId" type="id" is-pk="true"/>
         <field name="payrollComponentTermId" type="id"/>
         <field name="exampleName" type="text-medium"/>
-        <field name="inputValues" type="text-long" ai-opt-out="true"/>
+        <field name="inputValues" type="text-very-long" ai-opt-out="true"/>
         <field name="expectedAmount" type="number-decimal" ai-opt-out="true"/>
         <relationship type="one" related="mantle.humanres.payroll.PayrollComponentTerm" short-alias="term"/>
         <index name="PAY_COMP_EX_TERM"><index-field name="payrollComponentTermId"/></index>
@@ -187,7 +187,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
         <field name="statusId" type="id" enable-audit-log="update"/>
         <field name="sequenceNum" type="number-integer"/>
-        <field name="parameterValues" type="text-long"/>
+        <field name="parameterValues" type="text-very-long"/>
         <field name="eligibilityEnumId" type="id"><description>PayrollLineEligibility: every assignment of the structure (empty
             or PleAll), or only an assignment that elects the component (PleElected, such as a voluntary pension); impl-people
             P23</description></field>
@@ -346,7 +346,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"><description>Audited from its first value (an end is the
             change; "update" would skip it), with its reason (P23 review)</description></field>
-        <field name="inputValues" type="text-long" ai-opt-out="true"/>
+        <field name="inputValues" type="text-very-long" ai-opt-out="true"/>
         <field name="reason" type="text-long"/>
         <field name="operationKey" type="text-medium"><description>The assigner's key: a retry with it answers the first</description></field>
         <field name="assignedByUserId" type="id"/>
@@ -384,7 +384,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyId" type="id"/>
         <field name="organizationPartyId" type="id"/>
         <field name="payrollLocalizationId" type="id"/>
-        <field name="profileValues" type="text-long" encrypt="true"><description>The JSON object of the localization's declared
+        <field name="profileValues" type="text-very-long" encrypt="true"><description>The JSON object of the localization's declared
             fields; stored encrypted, as a tax number may be one of them (SEC-BOS-116)</description></field>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"><description>Audited from its first value (an end is the

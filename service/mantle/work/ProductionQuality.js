@@ -27,7 +27,9 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const {find, one, rows, denied, call, access, ms} = lib
 
+const records = () => ec.resource.script("component://mr-mantle/service/mantle/work/RunRecords.js")
 const WORK = "mantle.work.effort.WorkEffort",
+    RUN_WORK = "mantle.work.production.WorkEffortAndProduction",
     GATE = "mantle.work.production.ProductionQualityGate",
     LINE = "mantle.work.production.ProductionRunLine",
     LOSS = "mantle.work.production.ProductionLoss",
@@ -56,7 +58,7 @@ const payables = () => ec.resource.script("component://mr-mantle/service/mantle/
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
 const runText = statusId => statusLabels().statusLabel(statusId, "productionRun")
 const opName = workEffortId => {
-    const op = workEffortId ? one(WORK, {workEffortId}) : null
+    const op = workEffortId ? one(RUN_WORK, {workEffortId}) : null
     return op ? op.workEffortName || op.workEffortId : ""
 }
 function requireAny(permissions) {
@@ -102,7 +104,7 @@ function planGates(run, lines, operations, asOf) {
     const gates = [],
         problems = []
     for (const op of operations) {
-        const routingOp = one(WORK, {workEffortId: op.workEffortId})
+        const routingOp = ec.resource.script("component://mr-mantle/service/mantle/work/WorkMethods.js").one(op.workEffortId)
         if (!routingOp) continue
         let template = null
         if (routingOp.methodInspectionTemplateId) {
@@ -227,7 +229,7 @@ function writeGates(run, lines, operations, children, releaseDate) {
         })
         ids.push(created.productionQualityGateId)
     }
-    call("update#" + WORK, {workEffortId: run.workEffortId, productionGatesDate: releaseDate})
+    records().update({workEffortId: run.workEffortId, productionGatesDate: releaseDate})
     return ids
 }
 // An unrelease ends the run's gates (their inspections keep their history) and clears the mark.
@@ -390,7 +392,7 @@ function completeGate(run) {
 // The operations each operation follows: its predecessors through the routing (transitively) when the routing names any,
 // else those before it in sequence.
 function precedingOf(run) {
-    const children = rows(WORK, {parentWorkEffortId: run.workEffortId}).filter(op => op.statusId !== "WeCancelled")
+    const children = rows(RUN_WORK, {parentWorkEffortId: run.workEffortId}).filter(op => op.statusId !== "WeCancelled")
     const byRouting = new Map(children.map(op => [op.routingOperationWorkEffortId, op.workEffortId]))
     const methodDate = run.productionMethodDate || ec.user.nowTimestamp
     const direct = new Map()
@@ -518,7 +520,7 @@ function sourceStatus(p) {
     ])
     const userScope = posting.scope()
     let runId = str(p.workEffortId)
-    const operation = blank(p.operationWorkEffortId) ? null : one(WORK, {workEffortId: p.operationWorkEffortId})
+    const operation = blank(p.operationWorkEffortId) ? null : one(RUN_WORK, {workEffortId: p.operationWorkEffortId})
     const line = blank(p.productionRunLineId) ? null : one(LINE, {productionRunLineId: p.productionRunLineId})
     if (!blank(p.operationWorkEffortId) && !operation)
         denied("RECORD_UNAVAILABLE", "Operation " + p.operationWorkEffortId + " is not available")
@@ -605,7 +607,7 @@ function afterVerify(inspection) {
     if (!inspection.workEffortId) return null
     const current = one(INSPECTION, {qualityInspectionId: inspection.qualityInspectionId})
     if (current.statusId !== "QiVerified" || dec(current.quantityRejected).compare(0) <= 0) return null
-    const run = one(WORK, {workEffortId: current.workEffortId})
+    const run = one(RUN_WORK, {workEffortId: current.workEffortId})
     if (!run || run.purposeEnumId !== "WepProductionRun") return null
     const gate = current.productionQualityGateId ? one(GATE, {productionQualityGateId: current.productionQualityGateId}) : null
     const holds =
@@ -638,7 +640,7 @@ function afterVerify(inspection) {
 // the cost close, never shrinkage). Null when the stock is not output of an open run (Quality.js then scraps it as stock).
 function scrapToRun(userScope, inspection, asset, quantity, p) {
     if (!inspection.workEffortId || !asset) return null
-    const run = one(WORK, {workEffortId: inspection.workEffortId})
+    const run = one(RUN_WORK, {workEffortId: inspection.workEffortId})
     if (!run || run.purposeEnumId !== "WepProductionRun" || !openRunStatuses.includes(run.statusId)) return null
     const receipt = rows(RECEIPT, {assetId: asset.assetId, workEffortId: run.workEffortId}).find(
         row => row.productionOutputLineId

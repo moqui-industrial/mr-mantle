@@ -58,6 +58,7 @@ const planningLoad = () => ec.resource.script("component://mr-mantle/service/man
 const supplyPlanning = () => ec.resource.script("component://mr-mantle/service/mantle/product/SupplyPlanning.js")
 
 const WORK = "mantle.work.effort.WorkEffort",
+    RUN_WORK = "mantle.work.production.WorkEffortAndProduction",
     LINE = "mantle.work.production.ProductionRunLine",
     QEVENT = "mantle.work.production.ProductionQuantityEvent",
     LOSS = "mantle.work.production.ProductionLoss",
@@ -257,7 +258,7 @@ const pagedOf = (report, list, field) => lib.pageList(list, report.p, field, {no
 // as a partition not read in full, so its totals are incomplete rather than cut silently.
 function runsOf(report, conditions = q => q, orderBy = "workEffortId") {
     const build = () => {
-        let query = find(WORK, {purposeEnumId: "WepProductionRun"})
+        let query = find(RUN_WORK, {purposeEnumId: "WepProductionRun"})
         if (report.organizationPartyIds) query = query.condition("organizationPartyId", "in", report.organizationPartyIds)
         if (report.facilityIds) query = query.condition("facilityId", "in", report.facilityIds)
         return conditions(query)
@@ -572,8 +573,8 @@ function creditsOf(report, ctx, centerIds) {
             .condition(
                 ec.entity.conditionFactory.makeCondition(
                     [
-                        ec.entity.conditionFactory.makeCondition("approvalStatusEnumId", "is-null", null),
-                        ec.entity.conditionFactory.makeCondition("approvalStatusEnumId", "equals", "PapApproved")
+                        ec.entity.conditionFactory.makeCondition("approvalStatusId", "is-null", null),
+                        ec.entity.conditionFactory.makeCondition("approvalStatusId", "equals", "PapApproved")
                     ],
                     "or"
                 )
@@ -592,7 +593,7 @@ function creditsOf(report, ctx, centerIds) {
     )
     // a run of the scope's organizations (its operations may be at a center under another plant)
     const runs = byId(
-        rowsIn(WORK, "workEffortId", runIds).filter(
+        rowsIn(RUN_WORK, "workEffortId", runIds).filter(
             run =>
                 run.purposeEnumId === "WepProductionRun" &&
                 (!report.organizationPartyIds || report.organizationPartyIds.includes(run.organizationPartyId))
@@ -600,7 +601,7 @@ function creditsOf(report, ctx, centerIds) {
         "workEffortId"
     )
     const outputs = outputsOf(Array.from(runs.keys()))
-    const operations = rowsIn(WORK, "parentWorkEffortId", Array.from(runs.keys()))
+    const operations = rowsIn(RUN_WORK, "parentWorkEffortId", Array.from(runs.keys()))
     // an operation completed on the shop floor (complete#ProductionOperation) carries its own good and lost quantity
     const hasCounts = operation => operation.productionGoodQuantity != null
     // held output is outside accepted good until it is disposed (design §3 Quantities): a run's output still held now, or
@@ -682,7 +683,7 @@ function creditsOf(report, ctx, centerIds) {
         }
     }
     // the operations completed in the period with their own counts (P10)
-    for (const operation of rowsIn(WORK, "workCenterFacilityId", centerIds)
+    for (const operation of rowsIn(RUN_WORK, "workCenterFacilityId", centerIds)
         .filter(
             row =>
                 row.actualCompletionDate &&
@@ -690,7 +691,7 @@ function creditsOf(report, ctx, centerIds) {
                 ms(row.actualCompletionDate) < ms(thruDate)
         )
         .filter(hasCounts)) {
-        const run = one(WORK, {workEffortId: operation.parentWorkEffortId})
+        const run = one(RUN_WORK, {workEffortId: operation.parentWorkEffortId})
         if (!run || run.purposeEnumId !== "WepProductionRun") continue
         if (report.organizationPartyIds && !report.organizationPartyIds.includes(run.organizationPartyId)) continue
         if (!blank(report.p.productId) && !runIdsOfProduct(report.p.productId).includes(run.workEffortId)) continue
@@ -750,7 +751,7 @@ function runtimeOf(report, centerIds) {
 // The labor hours on the centers' operations in the period: {centerId: {setupHours, runHours}}.
 function laborOf(report, centerIds) {
     const {fromDate, thruDate} = report.period
-    const operations = rowsIn(WORK, "workCenterFacilityId", centerIds).filter(row => row.parentWorkEffortId)
+    const operations = rowsIn(RUN_WORK, "workCenterFacilityId", centerIds).filter(row => row.parentWorkEffortId)
     const centerOf = new Map(operations.map(row => [row.workEffortId, row.workCenterFacilityId]))
     const out = new Map()
     for (const entry of rowsIn(
@@ -1349,8 +1350,8 @@ function costReport(p) {
                             ? statusText(run.productionCostReviewStatusId)
                             : "Not requested",
                 eventCount: own ? own.length : null,
-                unvaluedCount: own ? own.filter(event => event.valuationStatusEnumId === "PcvUnvalued").length : null,
-                awaitingCloseCount: own ? own.filter(event => event.ledgerStatusEnumId === "PclAwaitingClose").length : null
+                unvaluedCount: own ? own.filter(event => event.valuationStatusId === "PcvUnvalued").length : null,
+                awaitingCloseCount: own ? own.filter(event => event.ledgerStatusId === "PclAwaitingClose").length : null
             }
             if (report.financialRead) {
                 const currencies = unique((own || []).map(event => event.amountUomId))
@@ -1461,7 +1462,7 @@ function varianceReport(p) {
             const target = output ? num(output.stockQuantity) : null
             const good = figures ? num(figures.good) : null
             const scale = basisGood ? (target ? (good || 0) / target : null) : 1
-            const operations = rows(WORK, {parentWorkEffortId: run.workEffortId})
+            const operations = rows(RUN_WORK, {parentWorkEffortId: run.workEffortId})
             let plannedHours = 0,
                 standardsMissing = false
             for (const operation of operations) {
@@ -1511,7 +1512,7 @@ function varianceReport(p) {
                     productId: line.productId,
                     productName: products.get(line.productId) || line.productId,
                     operationText: line.operationWorkEffortId
-                        ? one(WORK, {workEffortId: line.operationWorkEffortId})?.workEffortName || line.operationWorkEffortId
+                        ? one(RUN_WORK, {workEffortId: line.operationWorkEffortId})?.workEffortName || line.operationWorkEffortId
                         : "",
                     plannedQuantity: planned == null ? null : round(planned, 6),
                     actualQuantity: round(actual, 6),
@@ -1605,7 +1606,7 @@ function planningReport(p) {
                 staleText: stale.stale ? stale.reason : "Current"
             })
             let query = find(SUGGESTION, {planningRunId: run.planningRunId})
-            if (run.isCurrent === "Y") query = query.condition("stateEnumId", "not-equal", "PssSuperseded")
+            if (run.isCurrent === "Y") query = query.condition("statusId", "not-equal", "PssSuperseded")
             if (!blank(p.productId)) query = query.condition("productId", p.productId)
             if (!blank(p.methodEnumId)) query = query.condition("methodEnumId", p.methodEnumId)
             if (report.facilityIds) query = query.condition("facilityId", "in", report.facilityIds)
@@ -1628,7 +1629,7 @@ function planningReport(p) {
                     productName: products.get(row.productId) || row.productId,
                     facilityName: facilityText.get(row.facilityId) || row.facilityId || "",
                     methodText: row.methodEnumId ? enumText(row.methodEnumId) : "No source",
-                    stateText: enumText(row.stateEnumId),
+                    stateText: statusText(row.statusId),
                     planningLevel: row.planningLevel,
                     requiredQuantity: num(row.grossQuantity),
                     availableQuantity: num(row.availableQuantity),

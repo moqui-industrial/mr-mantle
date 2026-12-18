@@ -421,7 +421,7 @@ feature("feedback reviewed in a batch: one task for the article, each failure na
         r.outcomes[r.first.articleFeedbackId] == "Done"
         Object.values(r.outcomes).filter(outcome => outcome == "Forbidden").length == 2
         r.stored.statusId == "AfbReviewed"
-        r.stored.comment == "Missing the reset step"
+        r.stored.comments == "Missing the reset step"
         r.stored.versionName == state.english.versionName
         r.task.workEffortName == "Improve article: Z100 thermostat pairing"
         r.taskLink != null

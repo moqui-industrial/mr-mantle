@@ -139,6 +139,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="budgetId" required="true"/>
             <parameter name="budgetItemSeqId"/>
             <auto-parameters entity-name="mantle.other.budget.BudgetItem" include="nonpk"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp"><description>The item's, as the form read it: a save of one changed
+                since is refused (REVISION_CHANGED). With none there is no check</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="budgetItemSeqId"/></out-parameters>
         <actions>
@@ -146,6 +148,8 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.other.budget.Budget" value-field="draftBudget"/>
             <if condition="draftBudget?.statusId &amp;&amp; draftBudget.statusId != 'BudgetDraft'">
                 <return error="true" message="BUDGET_NOT_DRAFT: An approved budget changes only by revise#Budget"/></if>
+            <if condition="budgetItemSeqId"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.other.budget.BudgetItem',
+                    {budgetId:budgetId, budgetItemSeqId:budgetItemSeqId}, lastUpdatedStamp, 'Budget item ' + budgetItemSeqId)</script></if>
             <if condition="amount != null"><then>
                 <service-call name="store#mantle.other.budget.BudgetItem" in-map="context" out-map="context"/>
             </then><else-if condition="budgetItemSeqId">

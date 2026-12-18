@@ -22,6 +22,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="isHard" type="text-indicator" enable-audit-log="true"/>
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
         <field name="changedByUserId" type="id" enable-audit-log="true"/>
+        <relationship type="one-nofk" title="ChangedBy" related="moqui.security.UserAccount">
+            <key-map field-name="changedByUserId" related="userId"/></relationship>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     </entity>
 
     <entity entity-name="AccountingLockException" package="mantle.ledger.config" cache="never">
@@ -36,6 +40,14 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
         <field name="approvedByUserId" type="id" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.ledger.config.AccountingLock"/>
+        <relationship type="one-nofk" related="mantle.ledger.transaction.AcctgTrans"/>
+        <relationship type="one-nofk" title="ApprovedBy" related="moqui.security.UserAccount">
+            <key-map field-name="approvedByUserId" related="userId"/></relationship>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" related="moqui.security.UserGroup"/>
+        <relationship type="one-nofk" related="moqui.security.UserAccount"/>
     </entity>
 
     <!-- A rate a provider proposed (refresh#Rates); it is active only when a finance user accepts it (store#Rate). -->
@@ -57,6 +69,14 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="uomConversionId" type="id"/>
         <relationship type="one" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="DecidedBy" related="moqui.security.UserAccount">
+            <key-map field-name="decidedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="FetchedBy" related="moqui.security.UserAccount">
+            <key-map field-name="fetchedByUserId" related="userId"/></relationship>
+        <relationship type="one" title="To" related="moqui.basic.Uom">
+            <key-map field-name="toUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" related="moqui.basic.UomConversion"/>
+        <relationship type="one" related="moqui.basic.Uom"/>
         <relationship type="one" related="moqui.basic.StatusItem"/>
         <index name="RATE_PROPOSAL_ORG"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <seed-data>
@@ -84,6 +104,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="userId" type="id"/>
         <field name="submittedDate" type="date-time"/>
         <field name="resultJson" type="text-very-long"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="moqui.security.UserAccount"/>
     </entity>
 
     <!-- ========================================================= -->
@@ -213,6 +236,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="shrinkageGlAccountId"/></relationship>
         <relationship type="one" title="Found" related="mantle.ledger.account.GlAccount">
             <key-map field-name="foundGlAccountId"/></relationship>
+        <relationship type="one" title="AccDepreciation" related="mantle.ledger.account.GlAccount">
+            <key-map field-name="accDepreciationGlAccountId" related="glAccountId"/></relationship>
+        <relationship type="one" title="Transfer" related="mantle.ledger.account.GlAccount">
+            <key-map field-name="transferGlAccountId" related="glAccountId"/></relationship>
     </entity>
 
     <entity entity-name="CreditCardTypeGlAccount" package="mantle.ledger.config" use="configuration">
@@ -356,6 +383,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId"/></relationship>
         <relationship type="one" title="GlAccountType" related="moqui.basic.Enumeration">
             <key-map field-name="glAccountTypeEnumId"/></relationship>
+        <relationship type="one" title="Contra" related="mantle.ledger.account.GlAccount">
+            <key-map field-name="contraGlAccountId" related="glAccountId"/></relationship>
         <relationship type="one" related="mantle.ledger.account.GlAccount"/>
     </entity>
 
@@ -370,6 +399,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId"/></relationship>
         <relationship type="one" title="GlAccountType" related="moqui.basic.Enumeration">
             <key-map field-name="glAccountTypeEnumId"/></relationship>
+        <relationship type="one" title="Contra" related="mantle.ledger.account.GlAccount">
+            <key-map field-name="contraGlAccountId" related="glAccountId"/></relationship>
         <relationship type="one" related="mantle.ledger.account.GlAccount"/>
     </entity>
 
@@ -589,6 +620,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.other.tax.TaxGatewayConfig"/>
         <relationship type="one-nofk" title="InvoicePay" related="mantle.account.method.PaymentGatewayConfig">
             <key-map field-name="invoicePayGatewayConfigId" related="paymentGatewayConfigId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="ACCTG_POL_ORG"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
     </entity>
     <entity entity-name="DocumentPolicy" package="mantle.ledger.config">
@@ -607,6 +640,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one-nofk" title="InvoiceEmail" related="moqui.basic.email.EmailTemplate">
             <key-map field-name="invoiceEmailTemplateId" related="emailTemplateId"/></relationship>
         <index name="DOC_POL_ORG"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
@@ -655,6 +690,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Activated" related="mantle.ledger.transaction.AcctgTrans">
             <key-map field-name="activatedAcctgTransId" related="acctgTransId"/>
         </relationship>
+        <relationship type="one-nofk" title="ActivatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="activatedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="ACCTG_SETUP_RUN_ORG" unique="true">
             <index-field name="organizationPartyId"/>
         </index>
@@ -703,6 +742,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="MaintenanceKind" related="moqui.basic.Enumeration" short-alias="kind">
             <key-map field-name="maintenanceKindEnumId" related="enumId"/></relationship>
         <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one" related="mantle.ledger.account.GlAccount" short-alias="glAccount"/>
         <index name="MNT_COST_POL_ORG"><index-field name="organizationPartyId"/></index>
     </entity>

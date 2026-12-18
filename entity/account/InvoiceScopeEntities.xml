@@ -18,32 +18,68 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="invoiceFromPartyId" type="id"/>
         <field name="invoiceToPartyId" type="id"/>
         <field name="invoiceOverrideOrgPartyId" type="id"/>
+        <relationship type="one-nofk" title="InvoiceFrom" related="mantle.party.Party">
+            <key-map field-name="invoiceFromPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="InvoiceOverrideOrg" related="mantle.party.Party">
+            <key-map field-name="invoiceOverrideOrgPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="InvoiceTo" related="mantle.party.Party">
+            <key-map field-name="invoiceToPartyId" related="partyId"/></relationship>
     </extend-entity>
     <extend-entity entity-name="InvoiceParty" package="mantle.account.invoice">
         <field name="invoiceFromPartyId" type="id"/>
         <field name="invoiceToPartyId" type="id"/>
         <field name="invoiceOverrideOrgPartyId" type="id"/>
+        <relationship type="one-nofk" title="InvoiceFrom" related="mantle.party.Party">
+            <key-map field-name="invoiceFromPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="InvoiceOverrideOrg" related="mantle.party.Party">
+            <key-map field-name="invoiceOverrideOrgPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="InvoiceTo" related="mantle.party.Party">
+            <key-map field-name="invoiceToPartyId" related="partyId"/></relationship>
     </extend-entity>
     <!-- What both sides of an invoice share: what it is for, when it is due and where it goes -->
     <extend-entity entity-name="InvoiceDueSchedule" package="mantle.account.invoice">
         <field name="invoiceFromPartyId" type="id"/>
         <field name="invoiceToPartyId" type="id"/>
         <field name="invoiceOverrideOrgPartyId" type="id"/>
+        <relationship type="one-nofk" title="InvoiceFrom" related="mantle.party.Party">
+            <key-map field-name="invoiceFromPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="InvoiceOverrideOrg" related="mantle.party.Party">
+            <key-map field-name="invoiceOverrideOrgPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="InvoiceTo" related="mantle.party.Party">
+            <key-map field-name="invoiceToPartyId" related="partyId"/></relationship>
     </extend-entity>
     <extend-entity entity-name="InvoiceContactMech" package="mantle.account.invoice">
         <field name="invoiceFromPartyId" type="id"/>
         <field name="invoiceToPartyId" type="id"/>
         <field name="invoiceOverrideOrgPartyId" type="id"/>
+        <relationship type="one-nofk" title="InvoiceFrom" related="mantle.party.Party">
+            <key-map field-name="invoiceFromPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="InvoiceOverrideOrg" related="mantle.party.Party">
+            <key-map field-name="invoiceOverrideOrgPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="InvoiceTo" related="mantle.party.Party">
+            <key-map field-name="invoiceToPartyId" related="partyId"/></relationship>
     </extend-entity>
     <extend-entity entity-name="InvoiceItemDetail" package="mantle.account.invoice">
         <field name="invoiceFromPartyId" type="id"/>
         <field name="invoiceToPartyId" type="id"/>
         <field name="invoiceOverrideOrgPartyId" type="id"/>
+        <relationship type="one-nofk" title="InvoiceFrom" related="mantle.party.Party">
+            <key-map field-name="invoiceFromPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="InvoiceOverrideOrg" related="mantle.party.Party">
+            <key-map field-name="invoiceOverrideOrgPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="InvoiceTo" related="mantle.party.Party">
+            <key-map field-name="invoiceToPartyId" related="partyId"/></relationship>
     </extend-entity>
     <extend-entity entity-name="InvoiceItemAssoc" package="mantle.account.invoice">
         <field name="invoiceFromPartyId" type="id"/>
         <field name="invoiceToPartyId" type="id"/>
         <field name="invoiceOverrideOrgPartyId" type="id"/>
+        <relationship type="one-nofk" title="InvoiceFrom" related="mantle.party.Party">
+            <key-map field-name="invoiceFromPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="InvoiceOverrideOrg" related="mantle.party.Party">
+            <key-map field-name="invoiceOverrideOrgPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="InvoiceTo" related="mantle.party.Party">
+            <key-map field-name="invoiceToPartyId" related="partyId"/></relationship>
     </extend-entity>
     <!-- What one side's book keeps to itself: its holds, what it sent or received, its match and its schedule -->
     <extend-entity entity-name="InvoiceHold" package="mantle.account.invoice">

@@ -728,7 +728,7 @@ function setHidden(kind, row, hidden, a, byStaff, reason) {
 /* Whether what is hidden was hidden by the site's staff: by the last hiding in the log. */
 const hiddenByStaff = (kind, row) =>
     Array.from(
-        find(forum.F + "ForumModerationAction", {siteId: row.siteId, targetTypeCode: kind, targetId: row[keyField(kind)]})
+        find(forum.F + "ForumModerationAction", {siteId: row.siteId, ...forum.targetOf(kind, row[keyField(kind)])})
             .condition("actionCode", "in", ["hide", "hide-staff"])
             .orderBy("-createdDate")
             .limit(1)

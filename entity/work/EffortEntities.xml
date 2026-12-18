@@ -191,26 +191,6 @@ along with this software (see the LICENSE.md file). If not, see
             checklists, Maintenance's procedures, each with a WorkEffortProcessPolicy; a list of one kind filters on its type,
             purpose and policy too)</description></field>
 
-        <field name="methodDraft" type="text-indicator" enable-audit-log="true"/>
-        <field name="methodRemoved" type="text-indicator" enable-audit-log="true"/>
-        <field name="methodFromDate" type="date-time" enable-audit-log="true"/>
-        <field name="methodBatchQuantity" type="number-decimal" enable-audit-log="true"/>
-        <field name="methodQuantityUomId" type="id" enable-audit-log="true"/>
-        <field name="methodMachineSetupTime" type="number-decimal" enable-audit-log="true"/>
-        <field name="methodMachineRunTime" type="number-decimal" enable-audit-log="true"/>
-        <field name="methodWorkCenterId" type="id" enable-audit-log="true"/>
-        <field name="methodPredecessorIds" type="text-long" enable-audit-log="true"/>
-        <field name="methodChangeReason" type="text-medium" enable-audit-log="true"/>
-        <field name="methodSourceWorkEffortId" type="id" enable-audit-log="true"><description>For a routing operation, the
-            operation template or the other routing's operation it was copied from (RoutingServices.copy#RoutingOperations);
-            the copy keeps no link that changes it when the source changes</description></field>
-        <field name="methodRequiredEvidence" type="text-medium" enable-audit-log="true"><description>For an operation
-            template or a routing operation, the evidence an operator records to complete it (a photo, a measurement, a
-            signature), as text</description></field>
-        <field name="methodInspectionTemplateId" type="id" enable-audit-log="true"><description>For an operation template
-            or a routing operation, the production InspectionTemplate its output is checked with</description></field>
-        <field name="methodArchived" type="text-indicator" enable-audit-log="true"><description>Y for an operation template
-            that no new routing operation may be copied from; the operations already copied keep their standards</description></field>
         <field name="workEffortName" type="text-medium"/>
         <field name="description" type="text-long"/>
         <field name="location" type="text-medium"/>
@@ -537,9 +517,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="allocatedCost" type="currency-amount"/>
+        <field name="decidedByUserId" type="id"><description>Who approved or denied a booking that waited for approval</description></field>
+        <field name="decidedDate" type="date-time"/>
         <field name="comments" type="text-medium"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset"/>
+        <relationship type="one" title="DecidedBy" related="moqui.security.UserAccount" short-alias="decidedByUser">
+            <key-map field-name="decidedByUserId"/></relationship>
         <relationship type="one" title="WorkEffortAssetAssign" related="moqui.basic.StatusItem" short-alias="status"/>
         <index name="WE_ASSET_WORK"><index-field name="workEffortId"/><index-field name="assetId"/>
             <index-field name="fromDate"/></index>
@@ -695,7 +679,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" enable-audit-log="true"><description>For a published production instruction
             (WectInstruction): when it takes effect; a publish ends the one before at this date</description></field>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <field name="contentChecksum" type="text-medium"><description>The SHA-256 of the file at contentLocation, taken when
+        <field name="contentHash" type="text-medium"><description>The SHA-256 of the file at contentLocation, taken when
             it was stored; the file is never written again</description></field>
         <relationship type="one" related="mantle.work.effort.WorkEffort"/>
         <relationship type="one" title="WorkEffortContentType" related="moqui.basic.Enumeration" short-alias="type">
@@ -752,9 +736,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="facilityId" type="id" is-pk="true"/>
         <field name="typeEnumId" type="id"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
+        <field name="decidedByUserId" type="id"><description>Who approved or denied a booking that waited for approval</description></field>
+        <field name="decidedDate" type="date-time"/>
         <field name="comments" type="text-medium"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
+        <relationship type="one" title="DecidedBy" related="moqui.security.UserAccount" short-alias="decidedByUser">
+            <key-map field-name="decidedByUserId"/></relationship>
         <relationship type="one" title="WorkEffortFacilityType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="typeEnumId"/></relationship>
         <relationship type="one" title="WorkEffortFacility" related="moqui.basic.StatusItem" short-alias="status"/>
@@ -800,7 +788,7 @@ along with this software (see the LICENSE.md file). If not, see
             the work effort's dates and the other parties' Today stay as they are</description></field>
         <field name="invitationSentDate" type="date-time"><description>When the last invitation to the event went to this
             attendee (mantle.work.EventServices.send#EventInvitations)</description></field>
-        <field name="invitationDigest" type="text-short"><description>A digest of the event's name, time, place and recurrence
+        <field name="invitationHash" type="text-short"><description>A digest of the event's name, time, place and recurrence
             as that invitation had them: a different digest now means the attendee gets an updated invitation</description></field>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
@@ -996,7 +984,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="seriesWorkEffortId" type="id" not-null="true" enable-audit-log="true"/>
         <field name="recurrenceDate" type="date-time" not-null="true" enable-audit-log="true">
-            <description>The start generated by the rule (RECURRENCE-ID), or the due date of a generated task.</description></field>
+            <description>The start generated by the rule (RECURRENCE-ID): for an all-day series its day, stored as that day's
+                midnight in UTC so every zone reads the same day (service/mantle/work/RecurrenceKeys.js); or the due date of a
+                generated task.</description></field>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" title="Series" related="mantle.work.effort.WorkEffort" short-alias="series">
             <key-map field-name="seriesWorkEffortId" related="workEffortId"/></relationship>
@@ -1554,7 +1544,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="rootWorkEffortId" type="id"/>
         <field name="responseKindEnumId" type="id"/>
         <field name="outcomeEnumId" type="id"/>
-        <field name="checkStatusEnumId" type="id"/>
+        <field name="statusId" type="id"/>
         <field name="findings" type="text-long"><description>Why the check does not complete the step, one finding a line</description></field>
         <field name="measurementId" type="id"/>
         <field name="measurementValue" type="number-decimal"/>
@@ -1574,8 +1564,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" title="WorkCheckOutcome" related="moqui.basic.Enumeration" short-alias="outcome">
             <key-map field-name="outcomeEnumId" related="enumId"/></relationship>
-        <relationship type="one" title="WorkCheckStatus" related="moqui.basic.Enumeration" short-alias="checkStatus">
-            <key-map field-name="checkStatusEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="WorkCheckStatus" related="moqui.basic.StatusItem" short-alias="checkStatus"/>
         <relationship type="one-nofk" related="mantle.work.measurement.Measurement" short-alias="measurement"/>
         <index name="WE_CHECK_STEP"><index-field name="workEffortId"/></index>
         <index name="WE_CHECK_ROOT"><index-field name="rootWorkEffortId"/></index>
@@ -1587,11 +1576,16 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="WcoPass" description="Pass" sequenceNum="2" enumTypeId="WorkCheckOutcome"/>
             <moqui.basic.Enumeration enumId="WcoFail" description="Fail" sequenceNum="3" enumTypeId="WorkCheckOutcome"/>
             <moqui.basic.Enumeration enumId="WcoSkipped" description="Skipped" sequenceNum="4" enumTypeId="WorkCheckOutcome"/>
-            <moqui.basic.EnumerationType description="Work Check Status" enumTypeId="WorkCheckStatus"/>
-            <moqui.basic.Enumeration enumId="WcsAccepted" description="Accepted" sequenceNum="1" enumTypeId="WorkCheckStatus"/>
-            <moqui.basic.Enumeration enumId="WcsUnresolved" description="Unresolved" sequenceNum="2" enumTypeId="WorkCheckStatus"/>
-            <moqui.basic.Enumeration enumId="WcsSuperseded" description="Superseded" sequenceNum="3" enumTypeId="WorkCheckStatus"/>
-            <moqui.basic.Enumeration enumId="WcsInvalidated" description="Invalidated" sequenceNum="4" enumTypeId="WorkCheckStatus"/>
+            <moqui.basic.StatusType statusTypeId="WorkCheckStatus" description="Work Check Status"/>
+            <moqui.basic.StatusItem statusId="WcsAccepted" statusTypeId="WorkCheckStatus" sequenceNum="1" description="Accepted"/>
+            <moqui.basic.StatusItem statusId="WcsUnresolved" statusTypeId="WorkCheckStatus" sequenceNum="2" description="Unresolved"/>
+            <moqui.basic.StatusItem statusId="WcsSuperseded" statusTypeId="WorkCheckStatus" sequenceNum="3" description="Superseded"/>
+            <moqui.basic.StatusItem statusId="WcsInvalidated" statusTypeId="WorkCheckStatus" sequenceNum="4" description="Invalidated"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="WcsAccepted" toStatusId="WcsSuperseded" transitionName="Supersede"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="WcsAccepted" toStatusId="WcsInvalidated" transitionName="Invalidate"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="WcsUnresolved" toStatusId="WcsAccepted" transitionName="Accept"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="WcsUnresolved" toStatusId="WcsSuperseded" transitionName="Supersede"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="WcsUnresolved" toStatusId="WcsInvalidated" transitionName="Invalidate"/>
             <!-- the content of an execution: a check's evidence and voice note (on the work order's root, named for the step) and
                 the completed checklist stored at close -->
             <moqui.basic.Enumeration enumId="WectCheckEvidence" description="Check evidence" enumTypeId="WorkEffortContentType"/>

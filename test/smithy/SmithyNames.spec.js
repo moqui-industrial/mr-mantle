@@ -51,7 +51,7 @@ feature("a top-level group takes no word of Smithy's, base of an app, mount of t
             appMountId: SITE + "_M",
             appCode: "members",
             pathPrefix: "/people",
-            enabled: "N"
+            disabled: "Y"
         })
         return {
             taken: ["explore", "billing", "people", "qapps", "dashboard", "smngroup"].map(name => group(name).reason),

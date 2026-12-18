@@ -154,7 +154,7 @@ spec({
         call("create#mantle.facility.WarehousePolicy", {
             organizationPartyId: org,
             policyType: "tracking",
-            facilityId: "_NA_",
+            facilityId: null,
             productId: "WRT_LOTTED",
             fromDate: since,
             lotRequired: "Y",

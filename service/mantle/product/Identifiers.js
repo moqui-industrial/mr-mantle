@@ -20,6 +20,11 @@ function defaults(type) {
         prefix: ""
     }
 }
+// A policy as its readers see it: the services' enabled is the stored disabled inverted.
+function shown(row) {
+    const {disabled, ...policyRow} = map(row)
+    return {...policyRow, enabled: disabled === "Y" ? "N" : "Y"}
+}
 function current(org, type, date) {
     return policy().rowInEffect(rows(P, {organizationPartyId: org, productIdTypeEnumId: type}), date)
 }
@@ -41,12 +46,12 @@ function settings(p) {
         organizationPartyId: s.organizationPartyId,
         identifierPolicyRows: types.map(t => {
             const row = current(s.organizationPartyId, t.enumId, date)
-            return Object.assign(defaults(t.enumId), row ? map(row) : {productIdTypeEnumId: t.enumId}, {
+            return Object.assign(defaults(t.enumId), row ? shown(row) : {productIdTypeEnumId: t.enumId}, {
                 description: t.description,
                 expectedRevision: historyRevision(s.organizationPartyId, t.enumId)
             })
         }),
-        identifierPolicyHistory: rows(P, {organizationPartyId: s.organizationPartyId}).map(map)
+        identifierPolicyHistory: rows(P, {organizationPartyId: s.organizationPartyId}).map(shown)
     }
 }
 function storePolicy(p) {
@@ -61,7 +66,7 @@ function storePolicy(p) {
         throw new Error("Identifier policy changed; reload before saving")
     const data = Object.assign(
         defaults(p.productIdTypeEnumId),
-        old ? map(old) : {},
+        old ? shown(old) : {},
         policy().pick(p, ["enabled", "format", "uniquenessScope", "generationRule", "prefix"])
     )
     if (
@@ -70,7 +75,7 @@ function storePolicy(p) {
         !["manual", "internal"].includes(data.generationRule)
     )
         throw new Error("Choose a supported format, uniqueness scope and generation rule")
-    data.enabled = data.enabled === true || data.enabled === "Y" || data.enabled === "true" ? "Y" : "N"
+    data.disabled = data.enabled === true || data.enabled === "Y" || data.enabled === "true" ? "N" : "Y"
     if (data.generationRule === "internal" && data.format !== "Code128")
         throw new Error("Internal generation uses Code 128; external GS1 allocation is separate")
     if (!/^[\x20-\x7e]{0,40}$/.test(data.prefix || ""))
@@ -82,7 +87,7 @@ function storePolicy(p) {
     if (history.some(r => ms(r.fromDate) === ms(date))) throw new Error("A policy already starts on this date")
     const previous = history.filter(r => ms(r.fromDate) < ms(date)).sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0]
     policy().audit(
-        ["fromDate", "thruDate", "enabled", "format", "uniquenessScope", "generationRule", "prefix", "changeReason"],
+        ["fromDate", "thruDate", "disabled", "format", "uniquenessScope", "generationRule", "prefix", "changeReason"],
         why
     )
     if (previous && (!previous.thruDate || ms(previous.thruDate) > ms(date)))
@@ -92,7 +97,7 @@ function storePolicy(p) {
         })
     const out = call(
         "create#" + P,
-        Object.assign(policy().pick(data, ["enabled", "format", "uniquenessScope", "generationRule", "prefix"]), {
+        Object.assign(policy().pick(data, ["disabled", "format", "uniquenessScope", "generationRule", "prefix"]), {
             organizationPartyId: s.organizationPartyId,
             productIdTypeEnumId: p.productIdTypeEnumId,
             fromDate: iso(date),
@@ -141,7 +146,7 @@ function validate(p) {
     }
     const org = product.ownerPartyId && product.ownerPartyId !== "_NA_" ? product.ownerPartyId : s.organizationPartyId,
         row = org ? current(org, p.productIdTypeEnumId, p.asOfDate || ec.user.nowTimestamp) : null,
-        cfg = Object.assign(defaults(p.productIdTypeEnumId), row ? map(row) : {}),
+        cfg = Object.assign(defaults(p.productIdTypeEnumId), row ? shown(row) : {}),
         type = one("moqui.basic.Enumeration", {enumId: p.productIdTypeEnumId}),
         issues = []
     let value = String(p.idValue || "").trim()

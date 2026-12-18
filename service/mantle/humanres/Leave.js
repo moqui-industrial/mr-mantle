@@ -913,7 +913,7 @@ function overlappingRequests(block) {
     const thruDay = lib.calendarDateText(block.thruDay)
     let query = find("mantle.humanres.leave.LeaveRequest")
         .condition("organizationPartyId", block.organizationPartyId)
-        .condition("statusEnumId", "in", ["LrsRequested", "LrsApproved", "LrsCancelRequested"])
+        .condition("statusId", "in", ["LrsRequested", "LrsApproved", "LrsCancelRequested"])
         .condition("fromDay", "less-equals", thruDay)
         .condition("thruDay", "greater-equals", fromDay)
     if (block.leaveTypeEnumId) query = query.condition("leaveTypeEnumId", block.leaveTypeEnumId)
@@ -928,7 +928,7 @@ function overlappingRequests(block) {
         personName: persons[row.partyId] || row.partyId,
         fromDay: lib.calendarDateText(row.fromDay),
         thruDay: lib.calendarDateText(row.thruDay),
-        statusEnumId: row.statusEnumId
+        statusId: row.statusId
     }))
 }
 
@@ -1180,7 +1180,7 @@ function balanceRows(reach, at, leaveTypeEnumId) {
     for (const row of Array.from(
         find("mantle.humanres.leave.LeaveRequest")
             .condition("partyRelationshipId", "in", ids)
-            .condition("statusEnumId", "LrsRequested")
+            .condition("statusId", "LrsRequested")
             .list()
     )) {
         if (leaveTypeEnumId && row.leaveTypeEnumId !== leaveTypeEnumId) continue
@@ -1776,7 +1776,7 @@ function policyOn(partyRelationshipId, leaveTypeEnumId, day) {
 // What the other requests of an employment and type waiting for approval reserve.
 function pendingOf(partyRelationshipId, leaveTypeEnumId, exceptId = null) {
     return r4(
-        rows(REQUEST, {partyRelationshipId, leaveTypeEnumId, statusEnumId: "LrsRequested"})
+        rows(REQUEST, {partyRelationshipId, leaveTypeEnumId, statusId: "LrsRequested"})
             .filter(row => row.leaveRequestId !== exceptId)
             .reduce((sum, row) => sum + (num(row.chargedAmount) || 0), 0)
     )
@@ -1795,7 +1795,7 @@ function overlapping(partyId, segments, exceptId = null) {
     const others = Array.from(
         find(REQUEST)
             .condition("partyId", partyId)
-            .condition("statusEnumId", "in", holdingStates)
+            .condition("statusId", "in", holdingStates)
             .condition("fromDay", "less-equals", last)
             .condition("thruDay", "greater-equals", first)
             .list()
@@ -2051,7 +2051,7 @@ function submitRequest(p) {
         leaveTypeEnumId: found.leaveTypeEnumId,
         leavePolicyId: found.policy.leavePolicyId,
         unitEnumId: found.unitEnumId,
-        statusEnumId: "LrsRequested",
+        statusId: "LrsRequested",
         fromDay: found.fromDay,
         thruDay: found.thruDay,
         chargedAmount: decimal(found.chargedAmount),
@@ -2086,8 +2086,8 @@ function askApproval(request) {
 }
 const requestAnswer = request => ({
     leaveRequestId: request.leaveRequestId,
-    statusEnumId: request.statusEnumId,
-    statusText: requestStatusTexts[request.statusEnumId] || request.statusEnumId,
+    statusId: request.statusId,
+    statusText: requestStatusTexts[request.statusId] || request.statusId,
     chargedAmount: num(request.chargedAmount) || 0
 })
 
@@ -2139,7 +2139,7 @@ function getRequest(p) {
     const userScope = people.scopeOf()
     const {request, summary, kinds} = readableRequest(userScope, p.leaveRequestId)
     const found = assess(userScope, {}, request)
-    const status = request.statusEnumId
+    const status = request.statusId
     const own = kinds.includes("self") || kinds.includes("requester")
     const decided = approvals().decisionsOf(leaveKind, request.leaveRequestId)
     const last = decided[decided.length - 1] || null
@@ -2194,7 +2194,7 @@ function getRequest(p) {
             leavePolicyId: request.leavePolicyId,
             policyName: found.policy?.policyName || "",
             unitText: found.unitText,
-            statusEnumId: status,
+            statusId: status,
             statusText: requestStatusTexts[status] || status,
             fromDay: found.fromDay,
             thruDay: found.thruDay,
@@ -2249,28 +2249,28 @@ function decideRequest(p) {
     if (action === "withdraw") {
         if (!kinds.includes("self") && !kinds.includes("requester"))
             denied("NOT_YOURS", "Only the person or who asked for it withdraws a request")
-        if (request.statusEnumId !== "LrsRequested") denied("NOT_PENDING", "Only a request waiting for approval is withdrawn")
-        setStatus(request, {statusEnumId: "LrsWithdrawn", cancelledDate: ec.user.nowTimestamp})
+        if (request.statusId !== "LrsRequested") denied("NOT_PENDING", "Only a request waiting for approval is withdrawn")
+        setStatus(request, {statusId: "LrsWithdrawn", cancelledDate: ec.user.nowTimestamp})
         approvals().recordChanged(leaveKind, request.leaveRequestId)
         return Object.assign(requestAnswer(requestRow(request.leaveRequestId)), {repeated: false})
     }
     // cancel
-    if (request.statusEnumId === "LrsRequested" && (kinds.includes("self") || kinds.includes("requester")))
+    if (request.statusId === "LrsRequested" && (kinds.includes("self") || kinds.includes("requester")))
         return decideRequest(Object.assign({}, p, {decision: "withdraw"}))
-    if (!["LrsApproved", "LrsCancelRequested"].includes(request.statusEnumId))
+    if (!["LrsApproved", "LrsCancelRequested"].includes(request.statusId))
         denied("NOT_APPROVED", "Only approved leave is cancelled")
     // HR cancels another person's leave at once, never their own (which they ask to cancel, as anyone does: no self-approval)
     if (kinds.includes("hrEdit") && request.partyId !== userScope.partyId) {
         const reason = text(p.reason)
         if (!reason) denied("REASON_REQUIRED", "Give the reason for cancelling")
         cancelTaken(request, {cancelledByUserId: ec.user.userId || null, cancelReason: reason})
-        if (request.statusEnumId === "LrsCancelRequested") approvals().recordChanged(leaveKind, request.leaveRequestId)
+        if (request.statusId === "LrsCancelRequested") approvals().recordChanged(leaveKind, request.leaveRequestId)
         tellPerson(requestRow(request.leaveRequestId), "Cancelled by HR")
         return Object.assign(requestAnswer(requestRow(request.leaveRequestId)), {repeated: false})
     }
     if (!kinds.includes("self")) denied("NOT_YOURS", "Only the person asks to cancel their leave, or HR cancels it")
-    if (request.statusEnumId === "LrsCancelRequested") denied("CANCEL_PENDING", "Its cancellation already waits for approval")
-    setStatus(request, {statusEnumId: "LrsCancelRequested"})
+    if (request.statusId === "LrsCancelRequested") denied("CANCEL_PENDING", "Its cancellation already waits for approval")
+    setStatus(request, {statusId: "LrsCancelRequested"})
     askApproval(requestRow(request.leaveRequestId))
     return Object.assign(requestAnswer(requestRow(request.leaveRequestId)), {repeated: false})
 }
@@ -2278,7 +2278,7 @@ function setStatus(request, values) {
     call("update#" + REQUEST, Object.assign({leaveRequestId: request.leaveRequestId}, values))
 }
 function decideApproval(userScope, request, action, p) {
-    const asked = request.statusEnumId
+    const asked = request.statusId
     const decided = call("mantle.humanres.PeopleApprovalServices.record#Decision", {
         approvalKindEnumId: leaveKind,
         approvalId: text(p.approvalId) || null,
@@ -2299,7 +2299,7 @@ function decideApproval(userScope, request, action, p) {
             takeLeave(request, found)
             tellPerson(requestRow(request.leaveRequestId), "Approved")
         } else if (decided.statusId === "ApvRefused") {
-            setStatus(request, {statusEnumId: "LrsRefused", decidedDate: ec.user.nowTimestamp})
+            setStatus(request, {statusId: "LrsRefused", decidedDate: ec.user.nowTimestamp})
             tellPerson(requestRow(request.leaveRequestId), "Refused")
         }
     } else if (asked === "LrsCancelRequested") {
@@ -2307,7 +2307,7 @@ function decideApproval(userScope, request, action, p) {
             cancelTaken(request)
             tellPerson(requestRow(request.leaveRequestId), "Cancelled")
         } else if (decided.statusId === "ApvRefused") {
-            setStatus(request, {statusEnumId: "LrsApproved"})
+            setStatus(request, {statusId: "LrsApproved"})
             tellPerson(requestRow(request.leaveRequestId), "Cancellation refused")
         }
     } else denied("NOT_PENDING", "This request is " + (requestStatusTexts[asked] || asked).toLowerCase())
@@ -2336,7 +2336,7 @@ function takeLeave(request, found) {
             description: "Leave taken " + datesTextOf(found.fromDay, found.thruDay)
         })
     setStatus(request, {
-        statusEnumId: "LrsApproved",
+        statusId: "LrsApproved",
         decidedDate: ec.user.nowTimestamp,
         chargedAmount: decimal(found.chargedAmount),
         consumptionEntryId
@@ -2368,10 +2368,7 @@ function cancelTaken(request, values = {}) {
             description: "Leave cancelled " + datesTextOf(fromDay, lib.calendarDateText(request.thruDay))
         })
     }
-    setStatus(
-        request,
-        Object.assign({statusEnumId: "LrsCancelled", cancelledDate: ec.user.nowTimestamp, reversalEntryId}, values)
-    )
+    setStatus(request, Object.assign({statusId: "LrsCancelled", cancelledDate: ec.user.nowTimestamp, reversalEntryId}, values))
     for (const segment of segmentsOf(request.leaveRequestId)) {
         if (!segment.workEffortId) continue
         const effort = one(WORK_EFFORT, {workEffortId: segment.workEffortId})
@@ -2519,11 +2516,11 @@ function findRequests(p) {
     if (text(p.partyId)) query = query.condition("partyId", text(p.partyId))
     if (text(p.organizationPartyId)) query = query.condition("organizationPartyId", text(p.organizationPartyId))
     if (text(p.leaveTypeEnumId)) query = query.condition("leaveTypeEnumId", text(p.leaveTypeEnumId))
-    const statuses = String(p.statusEnumId || "")
+    const statuses = String(p.statusId || "")
         .split(",")
         .map(text)
         .filter(Boolean)
-    if (statuses.length) query = query.condition("statusEnumId", "in", statuses)
+    if (statuses.length) query = query.condition("statusId", "in", statuses)
     if (dayParam(p.fromDate)) query = query.condition("thruDay", "greater-equals", dayParam(p.fromDate))
     if (dayParam(p.thruDate)) query = query.condition("fromDay", "less-equals", dayParam(p.thruDate))
     if (truthy(p.toDecide)) {
@@ -2553,8 +2550,8 @@ function findRequests(p) {
             partText: parts.length === 1 && parts[0] !== "LdpFull" ? partTexts[parts[0]] : "",
             chargedAmount: amount,
             chargedText: amountText(amount, texts[row.unitEnumId] || ""),
-            statusEnumId: row.statusEnumId,
-            statusText: requestStatusTexts[row.statusEnumId] || row.statusEnumId,
+            statusId: row.statusId,
+            statusText: requestStatusTexts[row.statusId] || row.statusId,
             toDecide: !!waiting && waiting.has(row.leaveRequestId),
             own: row.partyId === userScope.partyId,
             requestedDateText: dateText(row.requestedDate)
@@ -2641,7 +2638,7 @@ function absences(userScope, startDay, endDay) {
     const found = Array.from(
         find(REQUEST)
             .condition(reach.length === 1 ? reach[0] : factory.makeCondition(reach, "or"))
-            .condition("statusEnumId", "in", ["LrsApproved", "LrsCancelRequested"])
+            .condition("statusId", "in", ["LrsApproved", "LrsCancelRequested"])
             .condition("fromDay", "less-equals", endDay)
             .condition("thruDay", "greater-equals", startDay)
             .limit(requestCap * 4)

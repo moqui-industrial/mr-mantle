@@ -135,7 +135,7 @@ const suggestionOf = (planned, productId) =>
     planned.planningRunId
         ? rows("mantle.request.requirement.PlanningSuggestion", {planningRunId: planned.planningRunId, productId}).find(
               // a product recalculated is netted again in the same plan, which keeps its ended and converted suggestions
-              row => ["PssProposed", "PssPartial", "PssException"].includes(row.stateEnumId)
+              row => ["PssProposed", "PssPartial", "PssException"].includes(row.statusId)
           ) || null
         : null
 const convert = (username, ids, extra = {}) =>
@@ -293,7 +293,7 @@ feature(
             supplyOf(suggestion.requirementId).every(row => row.supplyTypeEnumId == "RstPurchaseRequest")
             supplyOf(suggestion.requirementId).length == 2
             one("mantle.request.requirement.PlanningSuggestion", {planningSuggestionId: suggestion.planningSuggestionId})
-                .stateEnumId == "PssConverted"
+                .statusId == "PssConverted"
             retry.existingCount == 1
             retry.results[0].requestId == result.requestId
             competing.results[0].reasonCode == "DEMAND_ALREADY_COVERED"
@@ -440,7 +440,7 @@ feature(
             supplyOf(suggestion.requirementId)[0].orderId == dropLine.orderId
             n(supplyOf(suggestion.requirementId)[0].quantity) == 3
             one("mantle.request.requirement.PlanningSuggestion", {planningSuggestionId: suggestion.planningSuggestionId})
-                .stateEnumId == "PssPartial"
+                .statusId == "PssPartial"
             one("mantle.order.OrderPart", {orderId: pendingItem.orderId, orderPartSeqId: pendingItem.orderPartSeqId})
                 .facilityId == warehouse
         }
@@ -617,7 +617,7 @@ feature("held stock of a bought product is netted within its supplier's lead tim
         const notNetted = suggestionOf(plan([prefix + "_HELD"]), prefix + "_HELD")
         const {planScheduleId} = call("create#mantle.request.requirement.PlanSchedule", {
             organizationPartyId: org,
-            active: "N",
+            disabled: "Y",
             netHeldQuantity: "Y"
         })
         call("create#mantle.request.requirement.PlanScheduleFacility", {planScheduleId, facilityId: warehouse})

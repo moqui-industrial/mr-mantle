@@ -180,7 +180,7 @@ function calculate(request) {
         findings,
         labelCount: labelRows.reduce((n, r) => n + r.copies, 0),
         complete: findings.length === 0,
-        inputFingerprint: hash({request, sources, findings}),
+        inputHash: hash({request, sources, findings}),
         template
     }
 }
@@ -208,8 +208,8 @@ function prepare(p) {
         submittedByUserId: ec.user.userId,
         submittedDate: ec.user.nowTimestamp,
         requestJson: JSON.stringify(request),
-        inputFingerprint: result.inputFingerprint,
-        state: "prepared"
+        inputHash: result.inputHash,
+        stateCode: "prepared"
     })
     for (let i = 0; i < request.items.length; i++) {
         const ready = result.labelRows.find(r => r.itemSeqId === i + 1),
@@ -234,9 +234,9 @@ function get(p) {
     return Object.assign({}, result, {
         operationKey: p.operationKey,
         request: g.request,
-        inputFingerprint: g.row.inputFingerprint,
-        stale: result.inputFingerprint !== g.row.inputFingerprint,
-        state: g.row.state,
+        inputHash: g.row.inputHash,
+        stale: result.inputHash !== g.row.inputHash,
+        state: g.row.stateCode,
         lastError: g.row.lastError,
         printJobId: g.row.printJobId,
         artifactAvailable: !!g.row.outputContentLocation,
@@ -285,11 +285,7 @@ function render(p) {
     g.row = map(find(J, {operationKey: p.operationKey}).forUpdate(true).one())
     if (g.row.outputContentLocation) return {operationKey: p.operationKey, rendered: true, artifactAvailable: true}
     const result = calculate(g.request)
-    if (
-        !p.inputFingerprint ||
-        p.inputFingerprint !== g.row.inputFingerprint ||
-        result.inputFingerprint !== g.row.inputFingerprint
-    )
+    if (!p.inputHash || p.inputHash !== g.row.inputHash || result.inputHash !== g.row.inputHash)
         throw new Error("Label inputs changed; prepare and review a new selection")
     if (!result.labelRows.length) throw new Error("No valid labels are available to render")
     try {
@@ -297,19 +293,24 @@ function render(p) {
             pdf = ec.resource.xslFoTransform(printHtml, null, null, "application/pdf"),
             location = "dbresource://mantle/labels/" + lib().batchPath(p.operationKey) + "/labels.pdf"
         ec.resource.getLocationReference(location).putBytes(pdf)
-        call("update#" + J, {operationKey: p.operationKey, state: "rendered", outputContentLocation: location, lastError: null})
+        call("update#" + J, {
+            operationKey: p.operationKey,
+            stateCode: "rendered",
+            outputContentLocation: location,
+            lastError: null
+        })
         return {operationKey: p.operationKey, rendered: true, artifactAvailable: true, printHtml}
     } catch (e) {
         ec.logger.error("Label render " + p.operationKey + ": " + e)
         ec.message.clearErrors()
-        call("update#" + J, {operationKey: p.operationKey, state: "render-failed", lastError: String(e.message || e)})
+        call("update#" + J, {operationKey: p.operationKey, stateCode: "render-failed", lastError: String(e.message || e)})
         return {operationKey: p.operationKey, rendered: false, lastError: String(e.message || e)}
     }
 }
 function printable(p) {
     const g = job(p),
         result = calculate(g.request)
-    if (p.inputFingerprint !== g.row.inputFingerprint || result.inputFingerprint !== g.row.inputFingerprint)
+    if (p.inputHash !== g.row.inputHash || result.inputHash !== g.row.inputHash)
         throw new Error("Label inputs changed; prepare and review a new selection")
     return {printHtml: html(g.request, result)}
 }
@@ -344,14 +345,14 @@ function print(p) {
                 .requireNewTransaction(true)
                 .call() || {}
         if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
-        call("update#" + J, {operationKey: p.operationKey, state: "printed", printJobId: out.printJobId, lastError: null})
+        call("update#" + J, {operationKey: p.operationKey, stateCode: "printed", printJobId: out.printJobId, lastError: null})
         return {operationKey: p.operationKey, printJobId: out.printJobId, alreadySent: false}
     } catch (e) {
         ec.logger.error("Label print " + p.operationKey + ": " + e)
         ec.message.clearErrors()
         call("update#" + J, {
             operationKey: p.operationKey,
-            state: "print-failed",
+            stateCode: "print-failed",
             printJobId:
                 rows("moqui.basic.print.PrintJob", {
                     jobName: "Product labels " + p.operationKey,

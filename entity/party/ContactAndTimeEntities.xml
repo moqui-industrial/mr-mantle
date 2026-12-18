@@ -33,7 +33,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="ContactBook" package="mantle.party.contact" cache="never">
         <description>A named collection of parties: a user's personal book (ownerUserId, visibility CbvPersonal) or a shared
-            book (visibility CbvShared, ownerPartyId the organization it belongs to, if any) that ContactBookShare rows open
+            book (visibility CbvShared, organizationPartyId the organization it belongs to, if any) that ContactBookShare rows open
             to users and user groups. A personal contact (Party.privateOwnerUserId set) goes only in its owner's personal
             books. The members are ContactBookParty rows; groups (labels) inside the book are ContactBookGroup.
             mantle.party.ContactBookServices checks access: the owner manages a personal book, shares give view, edit or
@@ -43,15 +43,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="description" type="text-long"/>
         <field name="color" type="text-short"><description>The book's color, a CSS color such as #1e88e5</description></field>
         <field name="ownerUserId" type="id"><description>The user a personal book belongs to</description></field>
-        <field name="ownerPartyId" type="id"><description>The organization a shared book belongs to</description></field>
+        <field name="organizationPartyId" type="id"><description>The organization a shared book belongs to</description></field>
         <field name="visibilityEnumId" type="id"/>
         <field name="isDefault" type="text-indicator"><description>Y on the user's default personal book, where new
             personal contacts go</description></field>
         <field name="createdDate" type="date-time"/>
         <relationship type="one" title="Owner" related="moqui.security.UserAccount" short-alias="ownerUser">
             <key-map field-name="ownerUserId" related="userId"/></relationship>
-        <relationship type="one" title="Owner" related="mantle.party.Party" short-alias="ownerParty">
-            <key-map field-name="ownerPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="ContactBookVisibility" related="moqui.basic.Enumeration" short-alias="visibility">
             <key-map field-name="visibilityEnumId"/></relationship>
         <relationship type="many" related="mantle.party.contact.ContactBookParty" short-alias="parties">
@@ -61,7 +61,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="many" related="mantle.party.contact.ContactBookShare" short-alias="shares">
             <key-map field-name="contactBookId"/></relationship>
         <index name="CNTBK_OWNER_USER"><index-field name="ownerUserId"/></index>
-        <index name="CNTBK_OWNER_PARTY"><index-field name="ownerPartyId"/></index>
+        <index name="CNTBK_OWNER_PARTY"><index-field name="organizationPartyId"/></index>
         <seed-data>
             <!-- Contact Book Visibility -->
             <moqui.basic.EnumerationType description="Contact Book Visibility" enumTypeId="ContactBookVisibility"/>
@@ -405,7 +405,7 @@ along with this software (see the LICENSE.md file). If not, see
         points as well. A point with no row is a recorded one of unknown provenance (one recorded before these adapters). A
         companion of the point rather than fields on GeoPoint: update#PartyPostalAddress clones a GeoPoint with the values it is
         given, so a typed latitude would carry a confirmation it never had, while a new point has no row. An address changed since
-        (Mantle's address update makes a new PostalAddress that keeps the geoPointId) no longer matches addressFingerprint, and
+        (Mantle's address update makes a new PostalAddress that keeps the geoPointId) no longer matches addressHash, and
         its point is then taken as stale and not shown as the address's place. -->
     <entity entity-name="GeoPointProvenance" package="mantle.party.contact" cache="never">
         <field name="geoPointId" type="id" is-pk="true"/>
@@ -413,7 +413,7 @@ along with this software (see the LICENSE.md file). If not, see
             postal area or place estimate</description></field>
         <field name="confirmedByUserId" type="id"/>
         <field name="confirmedDate" type="date-time"/>
-        <field name="addressFingerprint" type="text-medium"><description>For an address's point: the fingerprint of the address
+        <field name="addressHash" type="text-medium"><description>For an address's point: the fingerprint of the address
             (its street, city, region, country and postal code) it was chosen for</description></field>
         <relationship type="one" related="moqui.basic.GeoPoint" short-alias="geoPoint"/>
         <relationship type="one-nofk" title="GeoPointPrecision" related="moqui.basic.Enumeration" short-alias="precision">
@@ -452,6 +452,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Previous" related="mantle.party.time.TimePeriod" short-alias="previous">
             <key-map field-name="previousPeriodId" related="timePeriodId"/></relationship>
         <relationship type="one" related="mantle.party.time.TimePeriodType" short-alias="type"/>
+        <relationship type="one" related="mantle.party.Party"/>
         <index name="TIMEPER_TP_PTY_FR" unique="true"><index-field name="timePeriodTypeId"/><index-field name="partyId"/>
             <index-field name="fromDate"/></index>
     </entity>

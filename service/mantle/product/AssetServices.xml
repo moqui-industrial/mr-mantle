@@ -3906,7 +3906,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find entity-name="mantle.product.asset.Asset" list="costAssetList" limit="1">
                     <econdition field-name="productId"/><econdition field-name="facilityId"/>
                     <econdition field-name="ownerPartyId" ignore-if-empty="true"/>
-                    <order-by field-name="-assetId"/>
+                    <order-by field-name="-assetId"/><!-- the newest record, not the newest received: a moved or split asset keeps its received date -->
                 </entity-find>
                 <if condition="(costAssetList?.length > 0)">
                     <set field="acquireCost" from="costAssetList[0].acquireCost"/>

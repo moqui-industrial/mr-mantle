@@ -21,7 +21,7 @@ feature("simultaneous exact confirmation retries create one application and oper
             preview = h.review(f, [{sourceKey: h.key("payment", payment), targetKey: h.key("invoice", invoice), amount: "60"}])
         const args = {
             previewId: preview.previewId,
-            inputFingerprint: preview.inputFingerprint,
+            inputHash: preview.inputHash,
             operationKey: "settle-concurrent-replay"
         }
         const results = parallel(
@@ -59,7 +59,7 @@ feature("two reviewed transactions cannot overconsume one shared source payment"
         const args = {
             requests: previews.map((p, index) => ({
                 previewId: p.previewId,
-                inputFingerprint: p.inputFingerprint,
+                inputHash: p.inputHash,
                 operationKey: "settle-shared-source-" + index
             }))
         }
@@ -98,7 +98,7 @@ feature("two source payments cannot overconsume one shared invoice target", {
         const args = {
             requests: previews.map((p, index) => ({
                 previewId: p.previewId,
-                inputFingerprint: p.inputFingerprint,
+                inputHash: p.inputHash,
                 operationKey: "settle-shared-target-" + index
             }))
         }
@@ -136,7 +136,7 @@ feature("disjoint reviewed documents sharing control accounts both complete conc
         const args = {
             requests: previews.map((p, index) => ({
                 previewId: p.previewId,
-                inputFingerprint: p.inputFingerprint,
+                inputHash: p.inputHash,
                 operationKey: "settle-disjoint-" + index
             }))
         }
@@ -171,7 +171,7 @@ feature("Mantle apply#InvoicePayment and a reviewed settlement compete safely fo
                     service: "mantle.account.PaymentServices.apply#Settlement",
                     params: {
                         previewId: preview.previewId,
-                        inputFingerprint: preview.inputFingerprint,
+                        inputHash: preview.inputHash,
                         operationKey: "settle-legacy-source"
                     }
                 },
@@ -218,7 +218,7 @@ feature("two different reviews confirmed at once under one operation key apply o
         const args = {
             requests: previews.map(p => ({
                 previewId: p.previewId,
-                inputFingerprint: p.inputFingerprint,
+                inputHash: p.inputHash,
                 operationKey: "settle-one-key-two-reviews"
             }))
         }

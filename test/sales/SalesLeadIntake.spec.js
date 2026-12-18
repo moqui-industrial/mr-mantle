@@ -628,7 +628,7 @@ feature("a createLead rule files nothing for an owner without SALES_OPPORTUNITY_
         })
         return {
             run,
-            filed: system(() => rowsOf(INTAKE, {sourceId: "mid:shelving-777@prospect.example"}).length),
+            filed: system(() => rowsOf(INTAKE, {sourceKey: "mid:shelving-777@prospect.example"}).length),
             readerSave: saveAs(users.reader, "createLead"),
             readerOther: saveAs(users.reader, "markRead"),
             repSave: saveAs(users.rep, "createLead"),

@@ -519,7 +519,7 @@ function connections(userScope, agreementId) {
     const priceIds = priceRows(agreementId).map(row => row.productPriceId)
     if (!priceIds.length) return []
     const lines = Array.from(
-        find("mantle.order.OrderItem").condition("productPriceId", "in", priceIds).orderBy("-orderId").limit(200).list()
+        find("mantle.order.OrderItem").condition("productPriceId", "in", priceIds).orderBy("-lastUpdatedStamp,-orderId").limit(200).list()
     )
     const seen = {}
     const found = []

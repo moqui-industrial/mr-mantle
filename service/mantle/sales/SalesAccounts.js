@@ -493,7 +493,7 @@ function invoicesOf(customerPartyId, vendors) {
         invoiceId: invoice.invoiceId,
         statusText: statusText(invoice.statusId),
         dateText: dayText(invoice.invoiceDate),
-        dueText: dayText(invoice.dueDate),
+        dueText: invoice.dueDate == null ? "" : ec.l10n.format(invoice.dueDate, "d MMM yyyy", null, "UTC"),
         totalText: money(invoice.invoiceTotal ?? 0, invoice.currencyUomId),
         unpaidText: money(invoice.unpaidTotal ?? 0, invoice.currencyUomId),
         paid: invoice.statusId === "InvoicePmtRecvd"

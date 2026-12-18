@@ -69,7 +69,7 @@
         <out-parameters>
             <parameter name="ok" type="Boolean"/>
             <parameter name="engine"/>
-            <parameter name="validationDigest"/>
+            <parameter name="validationHash"/>
             <parameter name="draftRevision" type="Integer"/>
             <parameter name="diagnostics" type="List"/>
         </out-parameters>
@@ -77,7 +77,7 @@
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/public/Themes.js').execute('validateTheme', context)"/>
             <set field="ok" from="out.ok"/>
             <set field="engine" from="out.engine"/>
-            <set field="validationDigest" from="out.validationDigest"/>
+            <set field="validationHash" from="out.validationHash"/>
             <set field="draftRevision" from="out.draftRevision"/>
             <set field="diagnostics" from="out.diagnostics"/>
         </actions>
@@ -93,14 +93,14 @@
         <in-parameters>
             <parameter name="themeId" required="true"/>
             <parameter name="siteId" required="true"/>
-            <parameter name="validationDigest" required="true"/>
+            <parameter name="validationHash" required="true"/>
             <parameter name="expectedActiveRevision" type="Integer" required="true"/>
             <parameter name="operationKey" required="true"><description>The operation's identity (PostingOperation): a retry
                 with the same key answers the first result.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="releaseId"/>
-            <parameter name="manifestDigest"/>
+            <parameter name="manifestHash"/>
             <parameter name="themeId"/>
             <parameter name="siteId"/>
             <parameter name="appMountId"/>
@@ -111,7 +111,7 @@
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/public/Themes.js').execute('publishTheme', context)"/>
             <set field="releaseId" from="out.releaseId"/>
-            <set field="manifestDigest" from="out.manifestDigest"/>
+            <set field="manifestHash" from="out.manifestHash"/>
             <set field="themeId" from="out.themeId"/>
             <set field="siteId" from="out.siteId"/>
             <set field="appMountId" from="out.appMountId"/>
@@ -135,7 +135,7 @@
         </in-parameters>
         <out-parameters>
             <parameter name="releaseId"/>
-            <parameter name="manifestDigest"/>
+            <parameter name="manifestHash"/>
             <parameter name="themeId"/>
             <parameter name="siteId"/>
             <parameter name="appMountId"/>
@@ -146,7 +146,7 @@
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/public/Themes.js').execute('restoreThemeRelease', context)"/>
             <set field="releaseId" from="out.releaseId"/>
-            <set field="manifestDigest" from="out.manifestDigest"/>
+            <set field="manifestHash" from="out.manifestHash"/>
             <set field="themeId" from="out.themeId"/>
             <set field="siteId" from="out.siteId"/>
             <set field="appMountId" from="out.appMountId"/>
@@ -165,13 +165,13 @@
         </in-parameters>
         <out-parameters>
             <parameter name="manifest" type="Map"/>
-            <parameter name="manifestDigest"/>
+            <parameter name="manifestHash"/>
             <parameter name="files" type="Map"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/public/Themes.js').execute('exportThemeRelease', context)"/>
             <set field="manifest" from="out.manifest"/>
-            <set field="manifestDigest" from="out.manifestDigest"/>
+            <set field="manifestHash" from="out.manifestHash"/>
             <set field="files" from="out.files"/>
         </actions>
     </service>

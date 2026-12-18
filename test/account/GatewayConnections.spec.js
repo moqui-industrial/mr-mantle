@@ -358,7 +358,7 @@ feature("a payment gateway is permitted for an organization by one dated service
         const out = context.out
         out.stale.reasonCode === "STALE_REVISION"
         out.permitted.applied === true && out.permitted.active === true
-        out.row.isEnabled === "Y" && Number(out.row.fromDate) >= out.before - 1000 && out.row.thruDate == null
+        out.row.disabled === "N" && Number(out.row.fromDate) >= out.before - 1000 && out.row.thruDate == null
         out.detail.organizationList.some(row => row.organizationPartyId === org && row.active === true)
         out.listed.connectionList.map(row => row.connectionKey).join() === ids.local
         // in use: an end in the past is an end now; enabled again it starts a new period; it cannot start later
@@ -377,7 +377,7 @@ feature("a payment gateway is permitted for an organization by one dated service
         out.unbound.reasonCode === "NOT_BOUND"
         out.outside.error.includes("is not available")
         out.none.error.includes("ADMIN_CONNECTION_MANAGE")
-        out.otherRow.isEnabled === "Y" && Number(out.otherRow.thruDate) < out.before
+        out.otherRow.disabled === "N" && Number(out.otherRow.thruDate) < out.before
     }
 })
 

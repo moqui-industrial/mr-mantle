@@ -220,9 +220,7 @@ feature("a template and a cycle are a development editor's; a start makes one re
             out.started.failures.some(row => row.personName.includes("CY"))
         out.again.startedCount == 0 && out.again.failedCount == 2
         out.changeStarted == "CYCLE_STARTED" && out.templateInUse == "TEMPLATE_IN_USE"
-        out.cycles.cycles[0].reviewCount == 3 &&
-            out.cycles.cycles[0].statusEnumId == "RcsActive" &&
-            out.cyclesB.cycles.length == 0
+        out.cycles.cycles[0].reviewCount == 3 && out.cycles.cycles[0].statusId == "RcsActive" && out.cyclesB.cycles.length == 0
         out.anaTodo.reviews.length == 1 && out.anaTodo.reviews[0].todoText == "Your self assessment"
         // Max assesses Ana and Bo, and his own review asks his self assessment
         out.maxTodo.reviews.length == 3 && out.maxTodo.reviews.filter(row => row.todoText == "Assess").length == 2
@@ -304,19 +302,19 @@ feature("each step is answered once and locked; feedback is read by who asked; a
         return out
     },
     then(out) {
-        out.self.statusEnumId == "RssSubmitted" && out.selfAgain == "ALREADY_SUBMITTED" && out.notHers == "RECORD_UNAVAILABLE"
+        out.self.statusId == "RssSubmitted" && out.selfAgain == "ALREADY_SUBMITTED" && out.notHers == "RECORD_UNAVAILABLE"
         out.noteByAna == "PERMISSION_DENIED" && out.note.performanceNoteId && out.note.error == ""
         out.askByAna == "PERMISSION_DENIED" &&
             out.askSelf == "PARTY_INVALID" &&
             out.ask.error == "" &&
             out.askAgain == "ALREADY_ASKED"
-        out.feedback.statusEnumId == "RssSubmitted"
+        out.feedback.statusId == "RssSubmitted"
         out.noValues == "ASSESSMENT_REQUIRED" && out.badValues == "FORM_VALUES_INVALID" && out.badRating == "VALUE_INVALID"
-        out.manager.statusEnumId == "RssSubmitted" && out.invitation == 1
+        out.manager.statusId == "RssSubmitted" && out.invitation == 1
         // the person: her own self assessment, the reviewer's assessment's state only, no feedback, no rating, no note
         out.anaView.isSelf && out.anaView.notes.length == 0 && out.anaView.review.ratingText == ""
         out.anaView.steps.length == 2 && out.anaView.steps[0].summary == "I ran the spring stocktake"
-        out.anaView.steps[1].statusEnumId == "RssSubmitted" &&
+        out.anaView.steps[1].statusId == "RssSubmitted" &&
             out.anaView.steps[1].summary == null &&
             out.anaView.steps[1].answers.length == 0
         !JSON.stringify(out.anaView).includes(anaNote) && !JSON.stringify(out.anaView).includes("A good year")
@@ -426,19 +424,19 @@ feature(
             return out
         },
         then(out) {
-            out.earlyRelease == "REVIEW_CLOSED" && out.finalize.statusEnumId == "PrvApproval"
+            out.earlyRelease == "REVIEW_CLOSED" && out.finalize.statusId == "PrvApproval"
             out.selfDecides == "SELF_APPROVAL" && out.anaDecides == "PERMISSION_DENIED"
             out.toHr.error == "" && out.reviewerDecides == "SELF_APPROVAL" && out.toMax.error == ""
             out.noteBefore == "REVIEW_NOT_RELEASED"
             !out.noticeTitle.includes("Rev ANA") &&
                 out.noticeTitle.includes("Review spec 2026") &&
-                out.refused.statusEnumId == "PrvInProgress"
+                out.refused.statusId == "PrvInProgress"
             out.afterRefusal.steps.find(row => row.stepKindEnumId == "RskManager").returnReason == "Say more about the stocktakes"
-            out.reassess.statusEnumId == "RssSubmitted" && out.finalizeAgain.statusEnumId == "PrvApproval"
-            out.approved.statusEnumId == "PrvFinalized"
+            out.reassess.statusId == "RssSubmitted" && out.finalizeAgain.statusId == "PrvApproval"
+            out.approved.statusId == "PrvFinalized"
             out.beforeRelease.review.ratingText == "" && out.beforeRelease.steps[1].summary == null
             out.anaRelease == "PERMISSION_DENIED" &&
-                out.released.statusEnumId == "PrvReleased" &&
+                out.released.statusId == "PrvReleased" &&
                 out.releasedAgain == "REVIEW_CLOSED"
             // the release: the reviewer's assessment and rating, never the note or the feedback (the template keeps it the reviewer's)
             out.release.printHtml.includes("the stocktakes ran clean") && out.release.printHtml.includes("Frequently exceeds")
@@ -454,7 +452,7 @@ feature(
             // once released a note is filed, and its notices are their named recipients' alone (ConfidentialRecordType)
             out.noteAfterRelease.error == "" && out.confidential == true
             out.noteAfter == "REVIEW_CLOSED" && out.files.recordVisible && !out.files.canEdit && !out.boFiles.recordVisible
-            out.recordLink.recordVisible && out.acknowledged.statusEnumId == "PrvAcknowledged"
+            out.recordLink.recordVisible && out.acknowledged.statusId == "PrvAcknowledged"
             // no notice holds a note, a summary or a rating
             out.notices.length > 0 &&
                 !out.notices.includes(anaNote) &&
@@ -594,7 +592,7 @@ feature("a new reviewer reads no earlier reviewer's note; a leaver's steps are r
         out.maxView == "RECORD_UNAVAILABLE"
         // the user's call of Nov 12, 2026: the feedback submitted on the review passes to the new reviewer (it belongs to the
         // review), and they withdraw the feedback still waiting that Max asked for
-        out.cyFeedback.statusEnumId == "RssSubmitted"
+        out.cyFeedback.statusId == "RssSubmitted"
         out.niaView.steps.some(row => row.stepKindEnumId == "RskFeedback" && row.summary == "Bo keeps the stockroom tidy")
         out.niaWithdraws.error == ""
         // the reassignment told Nia, and the subscriber to every review notice nothing (directOnly)
@@ -752,7 +750,7 @@ feature("one review's failed re-route is rolled back alone: the separation and t
         out.error == ""
         out.employment.thruDate != null && out.person.lastName == "MAX left"
         // Max's own review excluded in its own transaction; Bo's, whose update failed, as it was
-        out.max.statusEnumId == "PrvExcluded"
+        out.max.statusId == "PrvExcluded"
         out.bo.managerPartyId == state.max.partyId
     }
 })

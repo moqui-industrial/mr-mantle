@@ -99,7 +99,8 @@ function stock(productId, quantity, acquireCost) {
     call("update#mantle.product.asset.Asset", {assetId, acquireCostUomId: "USD"})
     return assetId
 }
-const revision = workEffortId => Number(one("mantle.work.effort.WorkEffort", {workEffortId}).productionRevision || 0)
+const revision = workEffortId =>
+    Number(one("mantle.work.production.WorkEffortAndProduction", {workEffortId}).productionRevision || 0)
 // a released run of PRR_FIN at the plant with its material issued in full; its output and material lines
 function releasedRun(quantity) {
     const created = run("prr_planner", P + "create#ProductionOrder", {
@@ -207,7 +208,7 @@ spec({
             productStandardCostId: "PRR_STD",
             productId: "PRR_FIN",
             organizationPartyId: org,
-            state: "approved",
+            statusId: "PscApproved",
             fromDate: since,
             quantity: 1,
             quantityUomId: "OTH_ea",
@@ -355,7 +356,7 @@ spec({
             expectedRevision: revision(a.workEffortId)
         })
         if (started.error) throw new Error("Start failed: " + started.error)
-        const operation = rows("mantle.work.effort.WorkEffort", {parentWorkEffortId: a.workEffortId})[0]
+        const operation = rows("mantle.work.production.WorkEffortAndProduction", {parentWorkEffortId: a.workEffortId})[0]
         const runtime = run("prr_operator", P + "record#MachineRuntime", {
             operationKey: key(),
             operationWorkEffortId: operation.workEffortId,
@@ -590,7 +591,7 @@ feature("OEE's quality does not count held output as good: a completion of 1 goo
             action: "start",
             expectedRevision: revision(c.workEffortId)
         })
-        const operation = rows("mantle.work.effort.WorkEffort", {parentWorkEffortId: c.workEffortId})[0]
+        const operation = rows("mantle.work.production.WorkEffortAndProduction", {parentWorkEffortId: c.workEffortId})[0]
         const opStarted = run("prr_operator", P + "start#ProductionOperation", {
             operationKey: key(),
             operationWorkEffortId: operation.workEffortId
@@ -609,7 +610,7 @@ feature("OEE's quality does not count held output as good: a completion of 1 goo
             started,
             opStarted,
             completed,
-            operation: one("mantle.work.effort.WorkEffort", {workEffortId: operation.workEffortId}),
+            operation: one("mantle.work.production.WorkEffortAndProduction", {workEffortId: operation.workEffortId}),
             out,
             center
         }

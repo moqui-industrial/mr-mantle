@@ -335,7 +335,7 @@ function mailStateOf(row) {
             .limit(1)
             .list()
     )[0]
-    return delivery?.stateEnumId || null
+    return delivery?.statusId || null
 }
 // A new token for the invitation, its mail queued when the instance can send mail; else the issuer reveals its link once
 // (reveal#InvitationLink). Its expiry from now, expireDays (7 by default, 1 to 30). mailSent: the current send goes by mail
@@ -677,7 +677,7 @@ function findInvitations(p) {
             sendCount: Number(row.sendCount || 0),
             mailSent: row.mailSent === "Y",
             // the ledger's state of the current send's mail (queued, sent, waiting, failed, uncertain), when it went by mail
-            mailStateEnumId: row.mailSent === "Y" ? mailStateOf(row) : null,
+            mailStatusId: row.mailSent === "Y" ? mailStateOf(row) : null,
             linkShown: !!row.linkShownDate,
             acceptedDate: ms(row.acceptedDate),
             revokedDate: ms(row.revokedDate),

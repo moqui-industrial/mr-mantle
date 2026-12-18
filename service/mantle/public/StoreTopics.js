@@ -416,7 +416,7 @@ function makeConfirmLink(p) {
     if (!confirmUrl) return {}
     call("update#" + C, {
         storeCheckoutId: checkout.storeCheckoutId,
-        optInCodeDigest: ec.user.singleUseCodeHash(code),
+        optInCodeHash: ec.user.singleUseCodeHash(code),
         optInCodeDate: ec.user.nowTimestamp
     })
     return {confirmUrl}
@@ -431,8 +431,8 @@ function checkoutOfCode(siteId, code) {
     const match = /^([A-Za-z0-9_-]{1,40})\.([A-Za-z0-9_-]{16,128})$/.exec(value)
     if (!match) return null
     const checkout = one(C, {storeCheckoutId: match[1]})
-    if (!ownership.owned(checkout) || checkout.siteId !== siteId || !checkout.optInCodeDigest) return null
-    if (checkout.optInCodeDigest !== ec.user.singleUseCodeHash(value)) return null
+    if (!ownership.owned(checkout) || checkout.siteId !== siteId || !checkout.optInCodeHash) return null
+    if (checkout.optInCodeHash !== ec.user.singleUseCodeHash(value)) return null
     if (ms(ec.user.nowTimestamp) - (ms(checkout.optInCodeDate) ?? 0) > limits.confirmDays * 86400000) return null
     return checkout
 }

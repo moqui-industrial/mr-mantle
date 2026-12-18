@@ -246,7 +246,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- ===== audience eligibility (design §4 AudiencePreview; impl-marketing §1: what P8 prepares and P11 admits with) ===== -->
     <service verb="preview" noun="Audience" allow-remote="false" read-only="true">
-        <description>An audience explained (design §4 AudienceSelection, Eligibility, RecipientPreview): for a topic (topicListId, a Marketing list, not archived) as of a time (asOf, now by default), the people of its lists (listIds; the topic itself when none and no segment) and segments (segmentIds), less those of excludeListIds and excludeSegmentIds, each put in one bucket by precedence: not available (inactive, merged or private), no valid address, suppressed (promotional), withdrawn or not subscribed (the topic's membership, its consent, the purpose by organization, the address's solicitation, another person's withdrawal at the same address), needs evidence (a legacy member with no evidenced grant), duplicate address (one chosen by the lowest party id, deduplicated by normalized address in the organization and channel), eligible (with the untracked flag: no PcpTracking grant). The buckets sum to the matched total (bucketList), with the reasons (reasonList), the memberships and exclusions counted, and the rows paged (recipientList; bucket to show one): names and whole addresses for an audience reader (MARKETING_AUDIENCE_VIEW), for anyone else the address masked and no name or party; a person the caller may not see is a count only. previewKey (from what was asked) and resultDigest (from who is eligible) identify the preview for the send prepared from it. Subscribes no one. Needs a Marketing read with MARKETING_AUDIENCE_VIEW, MARKETING_SEND_EDIT or MARKETING_DISPATCH (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE (a list or segment missing, of another organization than the topic's or unowned), LIST_ARCHIVED, SEGMENT_ARCHIVED, CHANNEL_MISMATCH, PURPOSE_INVALID, TOO_MANY_SOURCES (over 20), SOURCE_UNAVAILABLE and AUDIENCE_TOO_LARGE.</description>
+        <description>An audience explained (design §4 AudienceSelection, Eligibility, RecipientPreview): for a topic (topicListId, a Marketing list, not archived) as of a time (asOf, now by default), the people of its lists (listIds; the topic itself when none and no segment) and segments (segmentIds), less those of excludeListIds and excludeSegmentIds, each put in one bucket by precedence: not available (inactive, merged or private), no valid address, suppressed (promotional), withdrawn or not subscribed (the topic's membership, its consent, the purpose by organization, the address's solicitation, another person's withdrawal at the same address), needs evidence (a legacy member with no evidenced grant), duplicate address (one chosen by the lowest party id, deduplicated by normalized address in the organization and channel), eligible (with the untracked flag: no PcpTracking grant). The buckets sum to the matched total (bucketList), with the reasons (reasonList), the memberships and exclusions counted, and the rows paged (recipientList; bucket to show one): names and whole addresses for an audience reader (MARKETING_AUDIENCE_VIEW), for anyone else the address masked and no name or party; a person the caller may not see is a count only. previewKey (from what was asked) and resultHash (from who is eligible) identify the preview for the send prepared from it. Subscribes no one. Needs a Marketing read with MARKETING_AUDIENCE_VIEW, MARKETING_SEND_EDIT or MARKETING_DISPATCH (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE (a list or segment missing, of another organization than the topic's or unowned), LIST_ARCHIVED, SEGMENT_ARCHIVED, CHANNEL_MISMATCH, PURPOSE_INVALID, TOO_MANY_SOURCES (over 20), SOURCE_UNAVAILABLE and AUDIENCE_TOO_LARGE.</description>
         <in-parameters>
             <parameter name="topicListId" required="true"/>
             <parameter name="listIds" type="List"/>
@@ -284,7 +284,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="reasonList" type="List"/>
             <parameter name="addressesShown" type="Boolean"/>
             <parameter name="previewKey"/>
-            <parameter name="resultDigest"/>
+            <parameter name="resultHash"/>
         </out-parameters>
         <actions>
             <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingEligibility.js').execute('previewAudience', context)"/>
@@ -311,7 +311,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="reasonList" from="found.reasonList"/>
             <set field="addressesShown" from="found.addressesShown"/>
             <set field="previewKey" from="found.previewKey"/>
-            <set field="resultDigest" from="found.resultDigest"/>
+            <set field="resultHash" from="found.resultHash"/>
         </actions>
     </service>
     <service verb="classify" noun="Recipients" allow-remote="false" read-only="true">

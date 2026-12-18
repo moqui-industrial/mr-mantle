@@ -65,6 +65,9 @@ along with this software (see the LICENSE.md file). If not, see
             <auto-parameters entity-name="mantle.shipment.Shipment" include="nonpk"/>
             <auto-parameters entity-name="mantle.shipment.ShipmentRouteSegment" include="nonpk"/>
             <parameter name="carrierAndShipmentMethod"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp"><description>The shipment's, as the form read it: a save of one changed
+                since is refused (REVISION_CHANGED). With none there is no check</description></parameter>
+            <parameter name="segmentLastUpdatedStamp" type="Timestamp"><description>The route segment's, in the same way</description></parameter>
         </in-parameters>
         <actions>
             <!-- a person's call (Shipment Detail's Update, REST): a warehouse permission and a shipment of the user's
@@ -73,6 +76,9 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonUpdate(context)</script>
             <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
             <if condition="shipment == null"><return error="true" message="Shipment not found for ID ${shipmentId}"/></if>
+
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.shipment.Shipment',
+                    {shipmentId:shipmentId}, lastUpdatedStamp, 'Shipment ' + shipmentId)</script>
 
             <if condition="!shipment.fromPartyId &amp;&amp; !fromPartyId &amp;&amp; originFacilityId">
                 <entity-find-one entity-name="mantle.facility.Facility" value-field="originFacility">
@@ -92,6 +98,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="shipmentRouteSegmentSeqId" from="srsList?.length > 0 ? srsList[0].shipmentRouteSegmentSeqId : null"/>
             </if>
             <if condition="shipmentRouteSegmentSeqId">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.shipment.ShipmentRouteSegment',
+                        {shipmentId:shipmentId, shipmentRouteSegmentSeqId:shipmentRouteSegmentSeqId}, segmentLastUpdatedStamp, 'Shipment ' + shipmentId)</script>
                 <if condition="!destPostalContactMechId &amp;&amp; destinationFacilityId">
                     <!-- NOTE: used to always use address for destination facility, now allow override (generally from a toPartyId address) -->
                     <service-call name="mantle.facility.ContactServices.get#FacilityDefaultShipDest"

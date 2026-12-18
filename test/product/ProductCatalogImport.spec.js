@@ -96,8 +96,8 @@ feature("mixed valid and invalid product rows validate without writes and a resu
             mixed = staged.operationKey
             const validated = call(S + "validate#CatalogImport", {operationKey: mixed, mappingRevision: staged.mappingRevision}),
                 before = one(P + "Product", {productId: "IMP_CREATED"}),
-                applied = call(S + "apply#CatalogImport", {operationKey: mixed, inputFingerprint: validated.inputFingerprint}),
-                resumed = call(S + "apply#CatalogImport", {operationKey: mixed, inputFingerprint: validated.inputFingerprint}),
+                applied = call(S + "apply#CatalogImport", {operationKey: mixed, inputHash: validated.inputHash}),
+                resumed = call(S + "apply#CatalogImport", {operationKey: mixed, inputHash: validated.inputHash}),
                 identifier = one(P + "ProductIdentification", {productId: "IMP_CREATED", productIdTypeEnumId: "PidtSku"}),
                 report = call(S + "get#CatalogImportReport", {operationKey: mixed, errorsOnly: true})
             return {validated, before, applied, resumed, identifier, report}
@@ -196,10 +196,10 @@ feature("a changed product becomes stale while an independent row applies, and a
                 productId: "IMP_BASE",
                 productName: "Concurrent product name"
             })
-            const partial = call(S + "apply#CatalogImport", {operationKey: staleRun, inputFingerprint: valid.inputFingerprint}),
+            const partial = call(S + "apply#CatalogImport", {operationKey: staleRun, inputHash: valid.inputHash}),
                 preserved = one(P + "Product", {productId: "IMP_BASE"}).productName,
                 review = call(S + "validate#CatalogImport", {operationKey: staleRun, mappingRevision: partial.mappingRevision}),
-                completed = call(S + "apply#CatalogImport", {operationKey: staleRun, inputFingerprint: review.inputFingerprint})
+                completed = call(S + "apply#CatalogImport", {operationKey: staleRun, inputHash: review.inputHash})
             return {partial, preserved, completed}
         })
     },
@@ -232,7 +232,7 @@ feature("a failed dependent write rolls back its new product and the same run re
                 })
                 atomic = staged.operationKey
                 valid = call(S + "validate#CatalogImport", {operationKey: atomic, mappingRevision: staged.mappingRevision})
-                failed = call(S + "apply#CatalogImport", {operationKey: atomic, inputFingerprint: valid.inputFingerprint})
+                failed = call(S + "apply#CatalogImport", {operationKey: atomic, inputHash: valid.inputHash})
                 missing = one(P + "Product", {productId: "IMP_ATOMIC"})
             })
         } finally {
@@ -242,8 +242,8 @@ feature("a failed dependent write rolls back its new product and the same run re
         }
         return as("imp_editor", () => {
             const reviewed = call(S + "validate#CatalogImport", {operationKey: atomic, mappingRevision: failed.mappingRevision}),
-                retried = call(S + "apply#CatalogImport", {operationKey: atomic, inputFingerprint: reviewed.inputFingerprint}),
-                again = call(S + "apply#CatalogImport", {operationKey: atomic, inputFingerprint: reviewed.inputFingerprint})
+                retried = call(S + "apply#CatalogImport", {operationKey: atomic, inputHash: reviewed.inputHash}),
+                again = call(S + "apply#CatalogImport", {operationKey: atomic, inputHash: reviewed.inputHash})
             return {failed, missing, retried, again}
         })
     },
@@ -269,7 +269,7 @@ feature("empty cells preserve existing values and only reviewed optional text cl
                     operationKey: staged.operationKey,
                     mappingRevision: staged.mappingRevision
                 })
-            call(S + "apply#CatalogImport", {operationKey: staged.operationKey, inputFingerprint: valid.inputFingerprint})
+            call(S + "apply#CatalogImport", {operationKey: staged.operationKey, inputHash: valid.inputHash})
             const preserved = one(P + "Product", {productId: "IMP_BASE"}).description,
                 next = call(S + "stage#CatalogImport", {
                     kindId: "products",
@@ -286,7 +286,7 @@ feature("empty cells preserve existing values and only reviewed optional text cl
                     operationKey: next.operationKey,
                     mappingRevision: mapped.mappingRevision
                 })
-            call(S + "apply#CatalogImport", {operationKey: next.operationKey, inputFingerprint: reviewed.inputFingerprint})
+            call(S + "apply#CatalogImport", {operationKey: next.operationKey, inputHash: reviewed.inputHash})
             return {preserved, reviewed, after: one(P + "Product", {productId: "IMP_BASE"}).description}
         })
     },
@@ -317,7 +317,7 @@ feature("sales and supplier price adapters use their own grants, selected party 
                     }),
                     applied = call(S + "apply#CatalogImport", {
                         operationKey: staged.operationKey,
-                        inputFingerprint: valid.inputFingerprint
+                        inputHash: valid.inputHash
                     })
                 return {valid, applied}
             }),
@@ -334,7 +334,7 @@ feature("sales and supplier price adapters use their own grants, selected party 
                     }),
                     applied = call(S + "apply#CatalogImport", {
                         operationKey: staged.operationKey,
-                        inputFingerprint: valid.inputFingerprint
+                        inputHash: valid.inputHash
                     })
                 return {valid, applied}
             })
@@ -371,7 +371,7 @@ feature("price conflicts within a staged file are excluded while independent tie
                 }),
                 applied = call(S + "apply#CatalogImport", {
                     operationKey: staged.operationKey,
-                    inputFingerprint: valid.inputFingerprint
+                    inputHash: valid.inputHash
                 })
             return {valid, applied}
         })
@@ -415,7 +415,7 @@ feature("category and feature assignment rows for one product remain independent
                 }),
                 categories = call(S + "apply#CatalogImport", {
                     operationKey: category.operationKey,
-                    inputFingerprint: checked.inputFingerprint
+                    inputHash: checked.inputHash
                 }),
                 feature = call(S + "stage#CatalogImport", {
                     kindId: "features",
@@ -429,7 +429,7 @@ feature("category and feature assignment rows for one product remain independent
                 }),
                 features = call(S + "apply#CatalogImport", {
                     operationKey: feature.operationKey,
-                    inputFingerprint: valid.inputFingerprint
+                    inputHash: valid.inputHash
                 }),
                 overlap = invoke("mantle.product.CatalogRecordServices.store#CatalogRow", {
                     kind: "category",
@@ -451,7 +451,7 @@ feature("category and feature assignment rows for one product remain independent
             })
             const result = call(S + "apply#CatalogImport", {
                 operationKey: changes.operationKey,
-                inputFingerprint: preview.inputFingerprint
+                inputHash: preview.inputHash
             })
             const changed = ec.entity.find("mantle.product.feature.ProductFeatureAppl").condition({productFeatureApplId: id}).one()
             return {categories, features, overlap, result, changed}
@@ -488,7 +488,7 @@ feature("permissions are rechecked before apply and an old validation token cann
         let denied
         try {
             denied = as("imp_editor", () =>
-                invoke(S + "apply#CatalogImport", {operationKey: run.operationKey, inputFingerprint: valid.inputFingerprint})
+                invoke(S + "apply#CatalogImport", {operationKey: run.operationKey, inputHash: valid.inputHash})
             )
         } finally {
             as("john.doe", () =>
@@ -507,7 +507,7 @@ feature("permissions are rechecked before apply and an old validation token cann
                 }),
                 stale = invoke(S + "apply#CatalogImport", {
                     operationKey: run.operationKey,
-                    inputFingerprint: valid.inputFingerprint
+                    inputHash: valid.inputHash
                 })
             return {denied, stale, mapped, missing: one(P + "Product", {productId: "IMP_ROLE_RECHECK"})}
         })
@@ -515,7 +515,7 @@ feature("permissions are rechecked before apply and an old validation token cann
     then({denied, stale, mapped, missing}) {
         denied.error.includes("authority")
         stale.error.includes("Validate")
-        mapped.inputFingerprint == null
+        mapped.inputHash == null
         missing == null
     }
 })

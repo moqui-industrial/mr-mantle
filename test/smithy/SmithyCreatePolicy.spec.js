@@ -182,7 +182,7 @@ feature("a name the forum's rules block is refused", {
             ruleTypeEnumId: "FrtWord",
             pattern: "scpforbidden",
             actionEnumId: "FraBlock",
-            enabled: "Y",
+            disabled: "N",
             priority: 1,
             revision: 1
         })
@@ -244,7 +244,7 @@ feature("Smithy answers only on a site that mounts it, and a site that lost its 
             appMountId: "SCP_BARE_F",
             appCode: "forum",
             pathPrefix: "/",
-            enabled: "Y"
+            disabled: "N"
         })
         lib.account("SCP_BARE", "SCP_BARE_USER", {handle: "scpbare"})
         const bare = (operation, input) => lib.op("SCP_BARE_USER", "SCP_BARE", operation, input)
@@ -271,7 +271,7 @@ feature("Smithy answers only on a site that mounts it, and a site that lost its 
             push: lib.gate("Push", {repositoryId, userId: "SCP_LOST_DEV", packBytes: 10})
         })
         const mounted = state()
-        lib.set("mantle.public.PublicSiteApp", {siteId: "SCP_LOST", appMountId: "SCP_LOST_S"}, {enabled: "N"})
+        lib.set("mantle.public.PublicSiteApp", {siteId: "SCP_LOST", appMountId: "SCP_LOST_S"}, {disabled: "Y"})
         return {none, mounted, lost: state()}
     },
     then({none, mounted, lost}) {

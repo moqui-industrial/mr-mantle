@@ -344,7 +344,7 @@ function postIssue(tr, source, asset, quantity) {
     })
     const issuance = Array.from(
         find(ISSUANCE, {shipmentId: tr.shipmentId, shipmentItemSourceId: source.shipmentItemSourceId, assetId: asset.assetId})
-            .orderBy("-assetIssuanceId")
+            .orderBy("-issuedDate,-assetIssuanceId")
             .limit(1)
             .list()
     )[0]

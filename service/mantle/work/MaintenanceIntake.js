@@ -630,7 +630,7 @@ function triage(p) {
             if (recorded && recorded.id !== given.id)
                 denied("ONE_TARGET", "Request " + requestId + " is about " + recorded.name + "; its work is too")
             if (!recorded) recordTarget(requestId, given)
-            const team = Array.from(find(REQUEST_PARTY, {requestId, roleTypeId: "OrgTeam"}).conditionDate("fromDate", "thruDate", null).limit(1).list())[0]
+            const team = Array.from(find(REQUEST_PARTY, {requestId, roleTypeId: "OrgTeam"}).conditionDate("fromDate", "thruDate", null).orderBy("fromDate,partyId").limit(1).list())[0]
             workEffortId = maintenanceWork.execute("createWorkOrder", {
                 assetId: given.kind === "asset" ? given.id : null,
                 facilityId: given.kind === "facility" ? given.id : null,

@@ -146,12 +146,12 @@ function preview(p) {
         organizationPartyId: tx.organizationPartyId,
         acctgTransId: tx.acctgTransId,
         userId: ec.user.userId,
-        inputFingerprint: out.inputFingerprint,
+        inputHash: out.inputHash,
         expireDate: previewExpiry()
     })
     return {
         previewId,
-        inputFingerprint: out.inputFingerprint,
+        inputHash: out.inputHash,
         valid: out.valid,
         findings: out.findings,
         debitTotal: out.debitTotal,
@@ -169,7 +169,7 @@ function post(p) {
             type: "JournalPost",
             acctgTransId: tx.acctgTransId,
             previewId: p.previewId,
-            inputFingerprint: p.inputFingerprint,
+            inputHash: p.inputHash,
             changeReason: why
         })
     find("mantle.party.Party", {partyId: s.organizationPartyId}).forNoKeyUpdate(true).one()
@@ -200,12 +200,12 @@ function post(p) {
     return operations.confirmPosting(
         {
             operationType: "JournalPost", operationKey: p.operationKey, organizationPartyId: tx.organizationPartyId,
-            requestHash, fingerprint: p.inputFingerprint, previewId: p.previewId
+            requestHash, fingerprint: p.inputHash, previewId: p.previewId
         },
         reviewed,
         () => {
             current = guard.validate({acctgTransId: tx.acctgTransId}, true)
-            return current.tx.isPosted === "Y" ? null : current.inputFingerprint
+            return current.tx.isPosted === "Y" ? null : current.inputHash
         },
         () => postReviewed(p, tx, why, requestHash, current),
         {expired: "Review a current posting preview", changed: "Posting inputs changed; preview again"}
@@ -221,7 +221,7 @@ function postReviewed(p, tx, why, requestHash, current) {
         submittedDate: ec.user.nowTimestamp,
         requestHash,
         previewId: p.previewId,
-        previewFingerprint: p.inputFingerprint,
+        previewHash: p.inputHash,
         status: "pending"
     })
     call("mantle.ledger.LedgerServices.post#AcctgTrans", {
@@ -379,7 +379,7 @@ function validateBatch(p) {
         userId: ec.user.userId,
         glJournalId: journal?.glJournalId,
         requestJson: JSON.stringify(results),
-        inputFingerprint: hash(results),
+        inputHash: hash(results),
         expireDate: previewExpiry()
     })
     return {previewId, results, valid: results.every(r => r.valid)}

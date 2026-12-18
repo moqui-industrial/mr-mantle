@@ -259,7 +259,10 @@ feature(
                 expectedRevision: entityLib.ms(send.lastUpdatedStamp)
             })
             const after = row("mantle.marketing.campaign.CampaignSend", {campaignSendId: drafted.campaignSendId})
-            const body = system(() => String(ec.resource.getLocationReference(after.preparedBodyLocation).getText()))
+            const preparation = row("mantle.marketing.campaign.CampaignSendPreparation", {
+                campaignSendPreparationId: after.campaignSendPreparationId
+            })
+            const body = system(() => String(ec.resource.getLocationReference(preparation.bodyLocation).getText()))
             const posts = rows("mantle.marketing.campaign.CampaignSendPost", {campaignSendId: drafted.campaignSendId})
             const blogAfter = row("moqui.resource.wiki.WikiBlog", {wikiBlogId: ids.post})
             const page = row("moqui.resource.wiki.WikiPage", {wikiPageId: blog.wikiPageId})

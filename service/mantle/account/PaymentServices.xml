@@ -1453,7 +1453,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId"/>
             <parameter name="paymentId" required="true"/>
             <parameter name="previewId"/>
-            <parameter name="inputFingerprint"/>
+            <parameter name="inputHash"/>
             <parameter name="operationKey"/>
         </in-parameters>
         <out-parameters>
@@ -1622,7 +1622,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find entity-name="mantle.account.method.PaymentGatewayResponse" list="keyedResponseList" limit="1">
                     <econdition field-name="paymentId"/>
                     <econdition field-name="operationKey"/>
-                    <order-by field-name="-paymentGatewayResponseId"/>
+                    <order-by field-name="-transactionDate"/><order-by field-name="-paymentGatewayResponseId"/>
                 </entity-find>
                 <set field="keyed" from="keyedResponseList.length ? keyedResponseList[0] : null"/>
                 <if condition="keyed != null &amp;&amp; !(keyed.resultUnknown == 'Y' &amp;&amp; keyed.outcomeFound == 'N')">
@@ -2855,7 +2855,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="resultUnknown" value="Y"/>
                 <econdition field-name="outcomeResolvedDate" operator="is-null"/>
                 <select-field field-name="paymentGatewayResponseId,paymentId,refundPaymentId"/>
-                <order-by field-name="-paymentGatewayResponseId"/>
+                <order-by field-name="-transactionDate"/><order-by field-name="-paymentGatewayResponseId"/>
             </entity-find>
             <iterate list="unknownList" entry="unknown">
                 <service-call name="mantle.account.PaymentServices.get#SinglePaymentGatewayDetails" transaction="force-new"
@@ -2931,7 +2931,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="previewKindEnumId" required="true"/>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="paymentId"/>
-            <parameter name="inputFingerprint" required="true"/>
+            <parameter name="inputHash" required="true"/>
             <parameter name="request" type="Map" required="true"/>
             <parameter name="payload" type="Map" required="true"/>
             <parameter name="expireMinutes" type="Integer" default="10"/>
@@ -2946,7 +2946,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="create#mantle.account.payment.PaymentReview" out-map="created" disable-authz="true"
                     in-map="{previewKindEnumId:previewKindEnumId, statusId:'PrvReview',
                         organizationPartyId:organizationPartyId, paymentId:paymentId, userId:ec.user.userId,
-                        inputFingerprint:inputFingerprint, requestJson:JSON.stringify(request),
+                        inputHash:inputHash, requestJson:JSON.stringify(request),
                         payloadJson:JSON.stringify(payload), createdDate:ec.user.nowTimestamp, expireDate:expireDate,
                         operationKey:operationKey}"/>
             <set field="previewId" from="created.paymentReviewId"/>
@@ -2966,7 +2966,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="review" type="Map"><description>previewId, previewKindEnumId, previewKind (the kind's
-                enumCode), organizationPartyId, paymentId, inputFingerprint, status (the status's statusCode: draft, review
+                enumCode), organizationPartyId, paymentId, inputHash, status (the status's statusCode: draft, review
                 or complete), operationKey, expireDate and canConfirm</description></parameter>
             <parameter name="request" type="Map"/>
             <parameter name="payload" type="Map"/>
@@ -3006,7 +3006,7 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find-one>
             <set field="review" from="{previewId:reviewRow.paymentReviewId, previewKindEnumId:reviewRow.previewKindEnumId,
                     previewKind:kind?.enumCode, codePrefix:codePrefix, organizationPartyId:reviewRow.organizationPartyId,
-                    paymentId:reviewRow.paymentId, inputFingerprint:reviewRow.inputFingerprint, statusId:reviewRow.statusId,
+                    paymentId:reviewRow.paymentId, inputHash:reviewRow.inputHash, statusId:reviewRow.statusId,
                     status:status?.statusCode, operationKey:reviewRow.operationKey, expireDate:reviewRow.expireDate,
                     canConfirm:reviewRow.statusId == 'PrvReview' &amp;&amp;
                         ec.resource.script('component://framework/service/org/moqui/OperationReceipt.js').current(reviewRow.expireDate)}"/>
@@ -3026,7 +3026,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="previewId" required="true"/>
             <parameter name="previewKindEnumIds" type="List" required="true"/>
             <parameter name="organizationPartyId"/>
-            <parameter name="inputFingerprint" required="true"/>
+            <parameter name="inputHash" required="true"/>
             <parameter name="operationKey"/>
         </in-parameters>
         <out-parameters>
@@ -3047,7 +3047,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <set field="replay" from="false"/>
             <if condition="review.statusId == 'PrvComplete'">
-                <if condition="review.operationKey == operationKey &amp;&amp; inputFingerprint == review.inputFingerprint">
+                <if condition="review.operationKey == operationKey &amp;&amp; inputHash == review.inputHash">
                     <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentSettlement.js')
                             .receipt('replay', review, operationKey, result)"/>
                     <set field="replay" from="true"/>
@@ -3059,7 +3059,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true"
                         message="${review.codePrefix}_PREVIEW_CONSUMED: This review was already confirmed"/>
             </if>
-            <if condition="inputFingerprint != review.inputFingerprint">
+            <if condition="inputHash != review.inputHash">
                 <return error="true" message="${review.codePrefix}_PREVIEW_MISMATCH: Confirm the review as it was shown"/>
             </if>
             <if condition="!review.canConfirm">
@@ -3095,7 +3095,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the receipt takes the review as get#PaymentReview answers it (previewId) -->
             <script>ec.resource.script("component://mr-mantle/service/mantle/account/PaymentSettlement.js")
                 .receipt("complete", {previewId:review.paymentReviewId, previewKindEnumId:review.previewKindEnumId,
-                    organizationPartyId:review.organizationPartyId, inputFingerprint:review.inputFingerprint},
+                    organizationPartyId:review.organizationPartyId, inputHash:review.inputHash},
                     operationKey, result)</script>
             <service-call name="update#mantle.account.payment.PaymentReview" disable-authz="true"
                     in-map="{paymentReviewId:previewId, statusId:'PrvComplete', operationKey:operationKey,
@@ -3238,7 +3238,7 @@ along with this software (see the LICENSE.md file). If not, see
             the user may see, and the operation key that confirms it once.</description>
         <out-parameters>
             <parameter name="previewId"/>
-            <parameter name="inputFingerprint"/>
+            <parameter name="inputHash"/>
             <parameter name="organizationPartyId"/>
             <parameter name="partyId"/>
             <parameter name="partyName"/>
@@ -3318,7 +3318,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="partyId" from="retained.request.partyId"/>
             <set field="direction" from="retained.request.direction"/>
             <set field="currencyUomId" from="retained.request.currencyUomId"/>
-            <set field="inputFingerprint" from="retained.review.inputFingerprint"/>
+            <set field="inputHash" from="retained.review.inputHash"/>
             <set field="expireDate" from="retained.review.expireDate"/>
             <set field="status" from="retained.review.status"/>
             <set field="operationKey" from="retained.review.operationKey"/>
@@ -3438,7 +3438,7 @@ along with this software (see the LICENSE.md file). If not, see
         <implements service="mantle.account.PaymentServices.define#SettlementResult"/>
         <in-parameters>
             <parameter name="previewId" required="true"/>
-            <parameter name="inputFingerprint" required="true"/>
+            <parameter name="inputHash" required="true"/>
             <parameter name="operationKey"/>
         </in-parameters>
         <actions>
@@ -3758,11 +3758,11 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="define" noun="PaymentReviewResult" type="interface">
         <description>The retained review of a payment state change or application correction, to be confirmed by
-            change#PaymentState or unapply#ReviewedPayment with its previewId and inputFingerprint.</description>
+            change#PaymentState or unapply#ReviewedPayment with its previewId and inputHash.</description>
         <out-parameters>
             <parameter name="paymentId"/>
             <parameter name="previewId"/>
-            <parameter name="inputFingerprint"/>
+            <parameter name="inputHash"/>
             <parameter name="operationKey"/>
             <parameter name="expiresAt" type="Timestamp"/>
             <parameter name="expireDate" type="Timestamp"/>
@@ -3832,7 +3832,7 @@ along with this software (see the LICENSE.md file). If not, see
             retry return the first result.</description>
         <in-parameters>
             <parameter name="previewId" required="true"/>
-            <parameter name="inputFingerprint" required="true"/>
+            <parameter name="inputHash" required="true"/>
             <parameter name="operationKey" required="true"/>
         </in-parameters>
         <out-parameters>
@@ -3899,7 +3899,7 @@ along with this software (see the LICENSE.md file). If not, see
             changed review; the operation key makes a retry return the first result.</description>
         <in-parameters>
             <parameter name="previewId" required="true"/>
-            <parameter name="inputFingerprint" required="true"/>
+            <parameter name="inputHash" required="true"/>
             <parameter name="operationKey" required="true"/>
         </in-parameters>
         <out-parameters>
@@ -4353,7 +4353,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="previewId"/>
             <parameter name="previewKind"/>
-            <parameter name="inputFingerprint"/>
+            <parameter name="inputHash"/>
             <parameter name="status"><description>review, then complete</description></parameter>
             <parameter name="operationKey"/>
             <parameter name="expireDate" type="Timestamp"/>
@@ -4415,7 +4415,7 @@ along with this software (see the LICENSE.md file). If not, see
                     refund:payment.statusId}[action]"/>
             <set field="request" from="{organizationPartyId:gatewayOut.organizationPartyId, paymentId:paymentId,
                     action:action, amount:String(amount), reason:reason}"/>
-            <set field="inputFingerprint" from="ec.user.singleUseCodeHash(JSON.stringify({request:request,
+            <set field="inputHash" from="ec.user.singleUseCodeHash(JSON.stringify({request:request,
                     statusId:payment.statusId, lastUpdatedStamp:Number(payment.lastUpdatedStamp),
                     refundSummary:action == 'refund' ? gatewayOut.refundSummary : null}))"/>
             <set field="review" from="{organizationPartyId:gatewayOut.organizationPartyId, paymentId:paymentId,
@@ -4425,7 +4425,7 @@ along with this software (see the LICENSE.md file). If not, see
                     refundSummary:action == 'refund' ? gatewayOut.refundSummary : null}"/>
             <service-call name="mantle.account.PaymentServices.store#PaymentReview" out-map="previewOut"
                     in-map="{previewKindEnumId:'PrkGateway', organizationPartyId:gatewayOut.organizationPartyId,
-                        paymentId:paymentId, inputFingerprint:inputFingerprint, request:request, payload:review,
+                        paymentId:paymentId, inputHash:inputHash, request:request, payload:review,
                         expireMinutes:10}"/>
             <service-call name="mantle.account.PaymentServices.get#PaymentGatewayActionPreview" out-map="context"
                     in-map="{previewId:previewOut.previewId}"/>
@@ -4447,7 +4447,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(retained.payload)</script>
             <set field="amount" from="toDecimal(amount)"/>
             <set field="previewKind" from="retained.review.previewKind"/>
-            <set field="inputFingerprint" from="retained.review.inputFingerprint"/>
+            <set field="inputHash" from="retained.review.inputHash"/>
             <set field="status" from="retained.review.status"/>
             <set field="operationKey" from="retained.review.operationKey"/>
             <set field="expireDate" from="retained.review.expireDate"/>
@@ -4466,7 +4466,7 @@ along with this software (see the LICENSE.md file). If not, see
             returns the first result.</description>
         <in-parameters>
             <parameter name="previewId" required="true"/>
-            <parameter name="inputFingerprint" required="true"/>
+            <parameter name="inputHash" required="true"/>
             <parameter name="operationKey" required="true"/>
         </in-parameters>
         <out-parameters>
@@ -4487,7 +4487,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <service-call name="mantle.account.PaymentServices.claim#PaymentReview" out-map="claimed"
-                    in-map="{previewId:previewId, previewKindEnumIds:['PrkGateway'], inputFingerprint:inputFingerprint,
+                    in-map="{previewId:previewId, previewKindEnumIds:['PrkGateway'], inputHash:inputHash,
                         operationKey:operationKey}"/>
             <service-call name="mantle.account.PaymentServices.get#PaymentAccess" out-map="access"
                     in-map="{paymentId:claimed.review.paymentId, organizationPartyId:claimed.review.organizationPartyId}"/>
@@ -4511,7 +4511,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="currentFingerprint" from="ec.user.singleUseCodeHash(JSON.stringify({request:request,
                     statusId:payment.statusId, lastUpdatedStamp:Number(payment.lastUpdatedStamp),
                     refundSummary:action == 'refund' ? gatewayOut.refundSummary : null}))"/>
-            <if condition="currentFingerprint != claimed.review.inputFingerprint || !gatewayOut.actionList.includes(action)">
+            <if condition="currentFingerprint != claimed.review.inputHash || !gatewayOut.actionList.includes(action)">
                 <return error="true"
                         message="STALE_PREVIEW: The payment or its refunds changed; review the gateway action again"/>
             </if>
@@ -4607,7 +4607,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="previewId"/>
             <parameter name="previewKind"/>
-            <parameter name="inputFingerprint"/>
+            <parameter name="inputHash"/>
             <parameter name="status"><description>review, then complete</description></parameter>
             <parameter name="operationKey"/>
             <parameter name="expireDate" type="Timestamp"/>
@@ -4648,7 +4648,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="request" type="Map"/>
             <parameter name="review" type="Map"/>
-            <parameter name="inputFingerprint"/>
+            <parameter name="inputHash"/>
         </out-parameters>
         <actions>
             <service-call name="mantle.account.PaymentServices.get#PaymentRefundSummary" out-map="refundOut"
@@ -4709,7 +4709,7 @@ along with this software (see the LICENSE.md file). If not, see
                     accountingDateText:accountingDateText, reason:reason, referenceNumber:referenceNumber || null,
                     paymentInstrumentEnumId:paymentInstrumentEnumId, organizationMethod:methods.organization,
                     counterpartyMethod:methods.counterparty || null, refundSummary:refundOut.refundSummary}"/>
-            <set field="inputFingerprint" from="ec.user.singleUseCodeHash(JSON.stringify({request:request,
+            <set field="inputHash" from="ec.user.singleUseCodeHash(JSON.stringify({request:request,
                     statusId:payment.statusId, lastUpdatedStamp:Number(payment.lastUpdatedStamp),
                     refundSummary:refundOut.refundSummary, methods:methods}))"/>
         </actions>
@@ -4733,7 +4733,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.account.PaymentServices.get#PaymentRefundPlan" in-map="context" out-map="plan"/>
             <service-call name="mantle.account.PaymentServices.store#PaymentReview" out-map="previewOut"
                     in-map="{previewKindEnumId:'PrkRefund', organizationPartyId:plan.request.organizationPartyId,
-                        paymentId:paymentId, inputFingerprint:plan.inputFingerprint, request:plan.request,
+                        paymentId:paymentId, inputHash:plan.inputHash, request:plan.request,
                         payload:plan.review}"/>
             <service-call name="mantle.account.PaymentServices.get#PaymentRefundPreview" out-map="context"
                     in-map="{previewId:previewOut.previewId}"/>
@@ -4755,7 +4755,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(retained.payload)</script>
             <set field="amount" from="toDecimal(amount)"/>
             <set field="previewKind" from="retained.review.previewKind"/>
-            <set field="inputFingerprint" from="retained.review.inputFingerprint"/>
+            <set field="inputHash" from="retained.review.inputHash"/>
             <set field="status" from="retained.review.status"/>
             <set field="operationKey" from="retained.review.operationKey"/>
             <set field="expireDate" from="retained.review.expireDate"/>
@@ -4775,7 +4775,7 @@ along with this software (see the LICENSE.md file). If not, see
             returns the first result.</description>
         <in-parameters>
             <parameter name="previewId" required="true"/>
-            <parameter name="inputFingerprint" required="true"/>
+            <parameter name="inputHash" required="true"/>
             <parameter name="operationKey" required="true"/>
         </in-parameters>
         <out-parameters>
@@ -4793,7 +4793,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <service-call name="mantle.account.PaymentServices.claim#PaymentReview" out-map="claimed"
-                    in-map="{previewId:previewId, previewKindEnumIds:['PrkRefund'], inputFingerprint:inputFingerprint,
+                    in-map="{previewId:previewId, previewKindEnumIds:['PrkRefund'], inputHash:inputHash,
                         operationKey:operationKey}"/>
             <service-call name="mantle.account.PaymentServices.get#PaymentAccess" out-map="access"
                     in-map="{paymentId:claimed.review.paymentId, organizationPartyId:claimed.review.organizationPartyId}"/>
@@ -4820,7 +4820,7 @@ along with this software (see the LICENSE.md file). If not, see
                         paymentInstrumentEnumId:request.paymentInstrumentEnumId,
                         organizationPaymentMethodId:review.organizationMethod?.paymentMethodId,
                         counterpartyPaymentMethodId:review.counterpartyMethod?.paymentMethodId}"/>
-            <if condition="plan.inputFingerprint != claimed.review.inputFingerprint">
+            <if condition="plan.inputHash != claimed.review.inputHash">
                 <return error="true" message="STALE_PREVIEW: The payment or its refunds changed; review the refund again"/>
             </if>
 
@@ -4996,7 +4996,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find entity-name="mantle.account.method.PaymentGatewayOrganization" list="bindingList"
                     disable-authz="true">
                 <econdition field-name="organizationPartyId"/>
-                <econdition field-name="isEnabled" operator="not-equals" value="N" or-null="true"/>
+                <econdition field-name="disabled" operator="not-equals" value="Y" or-null="true"/>
                 <date-filter/>
                 <select-field field-name="paymentGatewayConfigId"/>
             </entity-find>
@@ -5227,7 +5227,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="request" type="Map"><description>The checked request, to plan again on confirmation</description>
             </parameter>
-            <parameter name="inputFingerprint"/>
+            <parameter name="inputHash"/>
         </out-parameters>
         <actions>
             <service-call name="mantle.account.PaymentServices.check#InternalTransferAccess"
@@ -5362,7 +5362,7 @@ along with this software (see the LICENSE.md file). If not, see
                     currencyUomId:currencyUomId, effectiveDate:Number(effectiveDate), feeAmount:feeAmount,
                     feeGlAccountId:feeGlAccountId, feePartyId:feePartyId, paymentInstrumentEnumId:paymentInstrumentEnumId,
                     referenceNumber:referenceNumber, reason:reason}"/>
-            <set field="inputFingerprint" from="ec.user.singleUseCodeHash(JSON.stringify({request:request,
+            <set field="inputHash" from="ec.user.singleUseCodeHash(JSON.stringify({request:request,
                     ledgerPreview:ledgerPreview}))"/>
         </actions>
     </service>
@@ -5372,7 +5372,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="previewId"/>
             <parameter name="previewKind"/>
-            <parameter name="inputFingerprint"/>
+            <parameter name="inputHash"/>
             <parameter name="status"><description>review, then complete</description></parameter>
             <parameter name="operationKey"/>
             <parameter name="expireDate" type="Timestamp"/>
@@ -5411,7 +5411,7 @@ along with this software (see the LICENSE.md file). If not, see
                     legRows:legRows, ledgerPreview:ledgerPreview}"/>
             <service-call name="mantle.account.PaymentServices.store#PaymentReview" out-map="previewOut"
                     in-map="{previewKindEnumId:'PrkTransfer', organizationPartyId:organizationPartyId,
-                        inputFingerprint:inputFingerprint, request:request, payload:review, expireMinutes:30}"/>
+                        inputHash:inputHash, request:request, payload:review, expireMinutes:30}"/>
             <service-call name="mantle.account.PaymentServices.get#InternalTransferPreview" out-map="context"
                     in-map="{previewId:previewOut.previewId}"/>
         </actions>
@@ -5431,7 +5431,7 @@ along with this software (see the LICENSE.md file). If not, see
                     in-map="{organizationPartyId:retained.review.organizationPartyId}"/>
             <script>ec.context.putAll(retained.payload)</script>
             <set field="previewKind" from="retained.review.previewKind"/>
-            <set field="inputFingerprint" from="retained.review.inputFingerprint"/>
+            <set field="inputHash" from="retained.review.inputHash"/>
             <set field="status" from="retained.review.status"/>
             <set field="operationKey" from="retained.review.operationKey"/>
             <set field="expireDate" from="retained.review.expireDate"/>
@@ -5456,7 +5456,7 @@ along with this software (see the LICENSE.md file). If not, see
             first result.</description>
         <in-parameters>
             <parameter name="previewId" required="true"/>
-            <parameter name="inputFingerprint" required="true"/>
+            <parameter name="inputHash" required="true"/>
             <parameter name="operationKey" required="true"/>
         </in-parameters>
         <out-parameters>
@@ -5476,7 +5476,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <service-call name="mantle.account.PaymentServices.claim#PaymentReview" out-map="claimed"
-                    in-map="{previewId:previewId, previewKindEnumIds:['PrkTransfer'], inputFingerprint:inputFingerprint,
+                    in-map="{previewId:previewId, previewKindEnumIds:['PrkTransfer'], inputHash:inputHash,
                         operationKey:operationKey}"/>
             <set field="organizationPartyId" from="claimed.review.organizationPartyId"/>
             <service-call name="mantle.account.PaymentServices.check#InternalTransferAccess"
@@ -5492,7 +5492,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <service-call name="mantle.account.PaymentServices.get#InternalTransferPlan" out-map="plan"
                     in-map="claimed.request"/>
-            <if condition="plan.inputFingerprint != claimed.review.inputFingerprint">
+            <if condition="plan.inputHash != claimed.review.inputHash">
                 <return error="true" message="STALE_PREVIEW: The methods or accounts of the transfer changed; review it again"/>
             </if>
             <set field="request" from="plan.request"/>

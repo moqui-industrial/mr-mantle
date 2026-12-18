@@ -47,8 +47,20 @@ function site(siteId) {
         policyRevision: 1,
         generation: 1
     })
-    make("mantle.public.PublicSiteApp", {siteId, appMountId: siteId + "_S", appCode: "smithy", pathPrefix: "/code", enabled: "Y"})
-    make("mantle.public.PublicSiteApp", {siteId, appMountId: siteId + "_F", appCode: "forum", pathPrefix: "/forum", enabled: "Y"})
+    make("mantle.public.PublicSiteApp", {
+        siteId,
+        appMountId: siteId + "_S",
+        appCode: "smithy",
+        pathPrefix: "/code",
+        disabled: "N"
+    })
+    make("mantle.public.PublicSiteApp", {
+        siteId,
+        appMountId: siteId + "_F",
+        appCode: "forum",
+        pathPrefix: "/forum",
+        disabled: "N"
+    })
     return siteId
 }
 /* An account: options.member (an active member of the site, with options.siteRole), options.handle (a profile, public

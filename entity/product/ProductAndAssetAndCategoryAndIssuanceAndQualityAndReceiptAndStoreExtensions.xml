@@ -22,8 +22,10 @@ along with this software (see the LICENSE.md file). If not, see
     </extend-entity>
 
     <extend-entity entity-name="ProductCatalogOperation" package="mantle.product">
-        <field name="state" type="text-short" enable-audit-log="true"/>
-        <field name="inputFingerprint" type="text-long" enable-audit-log="true"/>
+        <field name="stateCode" type="text-short" enable-audit-log="true"><description>How far the operation is, a code of its
+            type: an import staged, mapped, validated, partial, complete; labels prepared, rendered, render-failed, printed,
+            print-failed</description></field>
+        <field name="inputHash" type="text-medium" enable-audit-log="true"/>
         <field name="outputContentLocation" type="text-medium" enable-audit-log="true"/>
         <field name="printJobId" type="id" enable-audit-log="true"/>
         <field name="lastError" type="text-long" enable-audit-log="true"/>
@@ -201,6 +203,17 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="physicalInventoryId"/></member-entity>
         <alias-all entity-alias="PHIN"/>
         <alias-all entity-alias="ICNT"><exclude field="physicalInventoryId"/></alias-all>
+    </view-entity>
+
+    <view-entity entity-name="ProductLastCount" package="mantle.product.asset">
+        <description>When each product of a facility was last counted: with statusId PicPosted, last counted and posted
+            (InventoryCountServices.find#DueCounts).</description>
+        <member-entity entity-alias="PIC" entity-name="mantle.product.asset.PhysicalInventoryCount"/>
+        <alias entity-alias="PIC" name="facilityId"/>
+        <alias entity-alias="PIC" name="productId"/>
+        <alias entity-alias="PIC" name="statusId"/>
+        <alias entity-alias="PIC" name="lastCountDate" field="countDate" function="max"/>
+        <alias entity-alias="PIC" name="lastPostedDate" field="postedDate" function="max"/>
     </view-entity>
 
     <extend-entity entity-name="PhysicalInventoryCount" package="mantle.product.asset">

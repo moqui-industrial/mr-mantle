@@ -227,7 +227,7 @@ function storeLeadIntake(p) {
     }
     // one source identity, one intake
     if (sourceId) {
-        const old = one(INTAKE, {sourceKindEnumId, sourceId})
+        const old = one(INTAKE, {sourceKindEnumId, sourceKey: sourceId})
         if (old) {
             if (!userScope && old.organizationPartyId !== organizationPartyId)
                 denied("SOURCE_TAKEN", "This inquiry already came in for another organization")
@@ -286,7 +286,7 @@ function storeLeadIntake(p) {
         organizationPartyId,
         salesOpportunityId,
         sourceKindEnumId,
-        sourceId,
+        sourceKey: sourceId,
         outcomeEnumId: existing ? outcomes.duplicate : outcomes.created,
         operationKey,
         requestHash,

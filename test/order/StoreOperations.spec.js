@@ -225,9 +225,12 @@ spec({
             make("mantle.request.Request", {
                 requestId: ids.change,
                 requestTypeEnumId: "RqtOrderChange",
-                orderChangeKindEnumId: "OckCancel",
-                orderId: ids.placed,
                 statusId: "ReqSubmitted"
+            })
+            make("mantle.order.OrderChangeRequest", {
+                requestId: ids.change,
+                orderId: ids.placed,
+                orderChangeKindEnumId: "OckCancel"
             })
             // a guest-free cart idle for three hours (abandoned) and a paid placement refused ORDER_CHANGED (stuck)
             make("mantle.order.StoreCartAccess", {

@@ -385,12 +385,12 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="autoRenew" type="text-indicator"><description>Y renews by charging the kept method off-session each term;
       N is a prepaid term, renewed only by buying another.</description></field>
     <field name="termsVersion" type="text-short"/>
-    <field name="retryDays" type="text-short"><description>Days after the first failed renewal charge it is tried again,
+    <field name="retryDays" type="text-medium"><description>Days after the first failed renewal charge it is tried again,
       comma separated (default 1,3,7); after the last it waits for the customer.</description></field>
     <field name="fromDate" type="date-time"/>
     <field name="thruDate" type="date-time"/>
     <field name="revision" type="number-integer"/>
-    <field name="changedByUserId" type="id-long"/>
+    <field name="changedByUserId" type="id"/>
     <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.product.store.ProductStore"/>
     <relationship type="one" related="mantle.product.Product"/>
@@ -424,7 +424,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="currencyUomId" type="id"/>
     <field name="autoRenew" type="text-indicator"/>
     <field name="termsVersion" type="text-short"/>
-    <field name="stateEnumId" type="id"/>
+    <field name="statusId" type="id"/>
     <field name="originOrderId" type="id"/>
     <field name="originOrderItemSeqId" type="id"/>
     <field name="baseOrderId" type="id"/>
@@ -459,9 +459,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="Base" related="mantle.order.OrderHeader">
       <key-map field-name="baseOrderId" related="orderId"/>
     </relationship>
-    <relationship type="one" title="StoreContractState" related="moqui.basic.Enumeration">
-      <key-map field-name="stateEnumId" related="enumId"/>
-    </relationship>
+    <relationship type="one" title="StoreContractState" related="moqui.basic.StatusItem"/>
     <index name="ST_RECURRING_CONTRACT_ORG"><index-field name="organizationPartyId"/><index-field name="storeRecurringContractId"/></index>
     <index name="STORE_CONTRACT_CUSTOMER">
       <index-field name="customerPartyId"/>
@@ -475,12 +473,26 @@ along with this software (see the LICENSE.md file). If not, see
       <index-field name="baseOrderId"/>
     </index>
     <seed-data>
-      <moqui.basic.EnumerationType description="Store contract state" enumTypeId="StoreContractState"/>
-      <moqui.basic.Enumeration enumId="ScsActive" description="Active" sequenceNum="1" enumTypeId="StoreContractState"/>
-      <moqui.basic.Enumeration enumId="ScsPastDue" description="Renewal payment due" sequenceNum="2" enumTypeId="StoreContractState"/>
-      <moqui.basic.Enumeration enumId="ScsCancelled" description="Renewal cancelled" sequenceNum="3" enumTypeId="StoreContractState"/>
-      <moqui.basic.Enumeration enumId="ScsEnded" description="Ended" sequenceNum="4" enumTypeId="StoreContractState"/>
-      <moqui.basic.Enumeration enumId="ScsPrepaid" description="Prepaid" sequenceNum="5" enumTypeId="StoreContractState"/>
+      <moqui.basic.StatusType statusTypeId="StoreContractState" description="Store contract state"/>
+      <moqui.basic.StatusItem statusId="ScsActive" statusTypeId="StoreContractState" sequenceNum="1" description="Active"/>
+      <moqui.basic.StatusItem statusId="ScsPastDue" statusTypeId="StoreContractState" sequenceNum="2" description="Renewal payment due"/>
+      <moqui.basic.StatusItem statusId="ScsCancelled" statusTypeId="StoreContractState" sequenceNum="3" description="Renewal cancelled"/>
+      <moqui.basic.StatusItem statusId="ScsEnded" statusTypeId="StoreContractState" sequenceNum="4" description="Ended"/>
+      <moqui.basic.StatusItem statusId="ScsPrepaid" statusTypeId="StoreContractState" sequenceNum="5" description="Prepaid"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ScsActive" toStatusId="ScsPastDue" transitionName="Past Due"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ScsActive" toStatusId="ScsCancelled" transitionName="Cancel"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ScsActive" toStatusId="ScsEnded" transitionName="End"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ScsActive" toStatusId="ScsPrepaid" transitionName="Prepay"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ScsPastDue" toStatusId="ScsActive" transitionName="Pay"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ScsPastDue" toStatusId="ScsCancelled" transitionName="Cancel"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ScsPastDue" toStatusId="ScsEnded" transitionName="End"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ScsPastDue" toStatusId="ScsPrepaid" transitionName="Prepay"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ScsPrepaid" toStatusId="ScsActive" transitionName="Renew"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ScsPrepaid" toStatusId="ScsPastDue" transitionName="Past Due"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ScsPrepaid" toStatusId="ScsCancelled" transitionName="Cancel"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ScsPrepaid" toStatusId="ScsEnded" transitionName="End"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ScsCancelled" toStatusId="ScsActive" transitionName="Start Again"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ScsCancelled" toStatusId="ScsPrepaid" transitionName="Start Again"/>
     </seed-data>
   </entity>
 
@@ -493,7 +505,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
     <field name="storeRecurringContractId" type="id" create-only="true"/>
     <field name="periodStartDate" type="date-time"/>
-    <field name="stateEnumId" type="id"/>
+    <field name="statusId" type="id"/>
     <field name="orderId" type="id"/>
     <field name="paymentId" type="id"/>
     <field name="invoiceId" type="id"/>
@@ -510,9 +522,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" related="mantle.product.subscription.StoreRecurringContract"/>
     <relationship type="one" related="mantle.order.OrderHeader"/>
     <relationship type="one" related="mantle.account.payment.Payment"/>
-    <relationship type="one" title="StoreRenewalState" related="moqui.basic.Enumeration">
-      <key-map field-name="stateEnumId" related="enumId"/>
-    </relationship>
+    <relationship type="one" title="StoreRenewalState" related="moqui.basic.StatusItem"/>
     <index name="ST_RENEWAL_OCCURRENCE_ORG"><index-field name="organizationPartyId"/><index-field name="storeRenewalOccurrenceId"/></index>
     <index name="STORE_RENEWAL_PERIOD" unique="true">
       <index-field name="storeRecurringContractId"/>
@@ -522,19 +532,51 @@ along with this software (see the LICENSE.md file). If not, see
       <index-field name="orderId"/>
     </index>
     <index name="STORE_RENEWAL_DUE">
-      <index-field name="stateEnumId"/>
+      <index-field name="statusId"/>
       <index-field name="nextRetryDate"/>
     </index>
     <seed-data>
-      <moqui.basic.EnumerationType description="Store renewal state" enumTypeId="StoreRenewalState"/>
-      <moqui.basic.Enumeration enumId="SrsClaimed" description="Claimed" sequenceNum="1" enumTypeId="StoreRenewalState"/>
-      <moqui.basic.Enumeration enumId="SrsCharging" description="Payment in progress" sequenceNum="2" enumTypeId="StoreRenewalState"/>
-      <moqui.basic.Enumeration enumId="SrsRetry" description="Payment failed, retrying" sequenceNum="3" enumTypeId="StoreRenewalState"/>
-      <moqui.basic.Enumeration enumId="SrsActionRequired" description="Waiting for the customer" sequenceNum="4" enumTypeId="StoreRenewalState"/>
-      <moqui.basic.Enumeration enumId="SrsPlaced" description="Paid, order placed" sequenceNum="5" enumTypeId="StoreRenewalState"/>
-      <moqui.basic.Enumeration enumId="SrsActivated" description="Renewed" sequenceNum="6" enumTypeId="StoreRenewalState"/>
-      <moqui.basic.Enumeration enumId="SrsFailed" description="Retries exhausted" sequenceNum="7" enumTypeId="StoreRenewalState"/>
-      <moqui.basic.Enumeration enumId="SrsCancelled" description="Not renewed" sequenceNum="8" enumTypeId="StoreRenewalState"/>
+      <moqui.basic.StatusType statusTypeId="StoreRenewalState" description="Store renewal state"/>
+      <moqui.basic.StatusItem statusId="SrsClaimed" statusTypeId="StoreRenewalState" sequenceNum="1" description="Claimed"/>
+      <moqui.basic.StatusItem statusId="SrsCharging" statusTypeId="StoreRenewalState" sequenceNum="2" description="Payment in progress"/>
+      <moqui.basic.StatusItem statusId="SrsRetry" statusTypeId="StoreRenewalState" sequenceNum="3" description="Payment failed, retrying"/>
+      <moqui.basic.StatusItem statusId="SrsActionRequired" statusTypeId="StoreRenewalState" sequenceNum="4" description="Waiting for the customer"/>
+      <moqui.basic.StatusItem statusId="SrsPlaced" statusTypeId="StoreRenewalState" sequenceNum="5" description="Paid, order placed"/>
+      <moqui.basic.StatusItem statusId="SrsActivated" statusTypeId="StoreRenewalState" sequenceNum="6" description="Renewed"/>
+      <moqui.basic.StatusItem statusId="SrsFailed" statusTypeId="StoreRenewalState" sequenceNum="7" description="Retries exhausted"/>
+      <moqui.basic.StatusItem statusId="SrsCancelled" statusTypeId="StoreRenewalState" sequenceNum="8" description="Not renewed"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsClaimed" toStatusId="SrsCharging" transitionName="Charge"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsClaimed" toStatusId="SrsPlaced" transitionName="Place"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsClaimed" toStatusId="SrsActionRequired" transitionName="Ask"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsClaimed" toStatusId="SrsActivated" transitionName="Activate"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsClaimed" toStatusId="SrsRetry" transitionName="Retry"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsClaimed" toStatusId="SrsFailed" transitionName="Fail"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsClaimed" toStatusId="SrsCancelled" transitionName="Cancel"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsCharging" toStatusId="SrsPlaced" transitionName="Place"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsCharging" toStatusId="SrsRetry" transitionName="Retry"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsCharging" toStatusId="SrsFailed" transitionName="Fail"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsCharging" toStatusId="SrsActionRequired" transitionName="Ask"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsCharging" toStatusId="SrsCancelled" transitionName="Cancel"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsCharging" toStatusId="SrsActivated" transitionName="Activate"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsRetry" toStatusId="SrsCharging" transitionName="Charge"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsRetry" toStatusId="SrsActionRequired" transitionName="Ask"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsRetry" toStatusId="SrsActivated" transitionName="Activate"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsRetry" toStatusId="SrsCancelled" transitionName="Cancel"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsRetry" toStatusId="SrsFailed" transitionName="Fail"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsRetry" toStatusId="SrsPlaced" transitionName="Place"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsActionRequired" toStatusId="SrsCharging" transitionName="Charge"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsActionRequired" toStatusId="SrsRetry" transitionName="Retry"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsActionRequired" toStatusId="SrsActivated" transitionName="Activate"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsActionRequired" toStatusId="SrsCancelled" transitionName="Cancel"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsActionRequired" toStatusId="SrsFailed" transitionName="Fail"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsActionRequired" toStatusId="SrsPlaced" transitionName="Place"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsPlaced" toStatusId="SrsActivated" transitionName="Activate"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsPlaced" toStatusId="SrsCharging" transitionName="Charge"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsFailed" toStatusId="SrsRetry" transitionName="Retry"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsFailed" toStatusId="SrsCharging" transitionName="Charge"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsFailed" toStatusId="SrsActionRequired" transitionName="Ask"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsFailed" toStatusId="SrsActivated" transitionName="Activate"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SrsFailed" toStatusId="SrsCancelled" transitionName="Cancel"/>
     </seed-data>
   </entity>
 </entities>

@@ -169,7 +169,7 @@ spec({
             productStandardCostId: "PPC_STD",
             productId: "PPC_FIN",
             organizationPartyId: org,
-            state: "approved",
+            statusId: "PscApproved",
             fromDate: since,
             quantity: 1,
             quantityUomId: "OTH_ea",
@@ -296,8 +296,8 @@ feature(
             // each event references the transaction its movement's hook posted, and posted nothing itself
             const issueEvent = events.find(event => event.productionCostEventId == first.result.productionCostEventId)
             issueEvent.acctgTransId == transOf("assetIssuanceId", first.result.assetIssuanceId).acctgTransId
-            issueEvent.ledgerStatusEnumId == "PclPosted"
-            issueEvent.valuationStatusEnumId == "PcvValued"
+            issueEvent.ledgerStatusId == "PclPosted"
+            issueEvent.valuationStatusId == "PcvValued"
             issueEvent.costComponentEnumId == "PrcMaterial"
             issueEvent.productionRunLineId == first.result.productionRunLineId
             n(issueEvent.amount) == 20
@@ -359,8 +359,8 @@ feature(
         then({issued, returned, recorded, events, returns}) {
             issued.error == ""
             events.length == 1
-            events[0].valuationStatusEnumId == "PcvUnvalued"
-            events[0].ledgerStatusEnumId == "PclNotPosted"
+            events[0].valuationStatusId == "PcvUnvalued"
+            events[0].ledgerStatusId == "PclNotPosted"
             events[0].acctgTransId == null
             events[0].amount == null
             returned.error.includes("COST_UNAVAILABLE")
@@ -444,11 +444,11 @@ feature("a review request sets the run's review status and notifies Accounting w
             expectedRevision: 1
         })
         const after = costs("ppc_estimator", state.reviewRun)
-        const workEffort = one("mantle.work.effort.WorkEffort", {workEffortId: state.reviewRun})
+        const workEffort = one("mantle.work.production.WorkEffortAndProduction", {workEffortId: state.reviewRun})
         const audited = rows("moqui.entity.EntityAuditLog", {
-            changedEntityName: "mantle.work.effort.WorkEffort",
+            changedEntityName: "mantle.work.production.ProductionRun",
             pkPrimaryValue: state.reviewRun,
-            changedFieldName: "productionCostReviewStatusId"
+            changedFieldName: "costReviewStatusId"
         })
         // the review is an approval of the run at its revision (the one approval model, kind WakCostReview)
         const approval = Array.from(

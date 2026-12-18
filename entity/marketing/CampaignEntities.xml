@@ -103,8 +103,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="campaignAssociationId" type="id" is-pk="true"/>
         <field name="marketingCampaignId" type="id"/>
         <field name="associationKindEnumId" type="id"/>
-        <field name="sourceId" type="id"><description>The linked record's id: a ContactList, a MarketSegment, a ProductStorePromotion
-            or a FormPublication</description></field>
+        <field name="recordEntityName" type="text-medium"/>
+        <field name="recordId" type="id"><description>With recordEntityName, the linked record: a ContactList, a MarketSegment, a
+            ProductStorePromotion, a FormPublication or an event (WorkEffort), as the kind says</description></field>
         <field name="purpose" type="text-medium"/>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
@@ -128,6 +129,7 @@ along with this software (see the LICENSE.md file). If not, see
         deleted. MarketingCampaign.actualCost is the sum of a campaign's rows, kept by CampaignServices. -->
     <entity entity-name="CampaignCost" package="mantle.marketing.campaign" cache="never">
         <field name="campaignCostId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id"><description>The campaign's organization when the cost was entered</description></field>
         <field name="marketingCampaignId" type="id"/>
         <field name="costSourceEnumId" type="id"/>
         <field name="invoiceId" type="id"/>
@@ -140,13 +142,17 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="description" type="text-medium"/>
         <field name="reversalOfCostId" type="id"><description>The row this one reverses; a reversed row has reversedByCostId</description></field>
         <field name="reversedByCostId" type="id"/>
-        <field name="operationKey" type="text-medium"/>
+        <field name="operationKey" type="text-medium"><description>The request that made it. Not unique: one request makes
+            several rows, and a repeat is answered by its OperationReceipt</description></field>
         <field name="createdByUserId" type="id"/>
         <field name="createdDate" type="date-time"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.marketing.campaign.MarketingCampaign"/>
         <relationship type="one" title="CampaignCostSource" related="moqui.basic.Enumeration">
             <key-map field-name="costSourceEnumId"/></relationship>
         <relationship type="one" title="Currency" related="moqui.basic.Uom"><key-map field-name="currencyUomId"/></relationship>
+        <index name="CMP_COST_ORG"><index-field name="organizationPartyId"/></index>
         <index name="CMP_COST_INV_ITEM"><index-field name="invoiceId"/><index-field name="invoiceItemSeqId"/></index>
         <index name="CMP_COST_ACCTG_ENTRY"><index-field name="acctgTransId"/><index-field name="acctgTransEntrySeqId"/></index>
         <seed-data>
@@ -261,8 +267,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="contactListId" type="id" enable-audit-log="update"><description>The topic: the Marketing list whose accepted
             members, with its purpose's consent, may receive the send</description></field>
         <field name="purposeEnumId" type="id"><description>The consent purpose checked (PartyConsentPurpose; the topic's)</description></field>
-        <field name="audienceJson" type="text-very-long" enable-audit-log="update"><description>The audience: {listIds, segmentIds,
-            excludeListIds, excludeSegmentIds}, ids of the organization's Marketing lists and segments (none: the topic's members)</description></field>
         <field name="messageTemplateId" type="id"><description>The template its content was copied from, if any</description></field>
         <field name="messageSendingProfileId" type="id" enable-audit-log="update"/>
         <field name="replyToAddress" type="text-medium" enable-audit-log="update"/>
@@ -284,30 +288,16 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="revisedByUserId" type="id"><description>Who made the current revision's change: an author of it, whose own
             approval the separation policy refuses</description></field>
         <field name="duplicatedFromSendId" type="id"/>
-        <!-- the preparation (prepare#Send) -->
-        <field name="preparedRevision" type="number-integer"><description>The sendRevision the preparation was made at</description></field>
-        <field name="preparedDate" type="date-time"/>
-        <field name="preparedByUserId" type="id"/>
-        <field name="contentDate" type="date-time"><description>The content's effective time: when the prepared content was taken</description></field>
-        <field name="marketingPolicyId" type="id"/>
-        <field name="policyFromDate" type="date-time"/>
-        <field name="preparedSubject" type="text-medium"/>
-        <field name="preparedPreheader" type="text-medium"/>
-        <field name="preparedBodyLocation" type="text-medium"><description>The prepared body, a resource of its own that no later
-            change touches</description></field>
-        <field name="preparedTextLocation" type="text-medium"/>
-        <field name="preparedVariablesJson" type="text-very-long"/>
-        <field name="previewKey" type="text-medium"/>
-        <field name="resultDigest" type="text-medium"/>
-        <field name="eligibleCount" type="number-integer"/>
-        <field name="untrackedCount" type="number-integer"/>
-        <field name="bucketCountsJson" type="text-very-long"/>
+        <field name="campaignSendPreparationId" type="id"><description>Its latest preparation (prepare#Send): current while the
+            preparation's sendRevision is the send's</description></field>
         <relationship type="one" related="mantle.marketing.campaign.MarketingCampaign"/>
         <relationship type="one" title="Organization" related="mantle.party.Party"><key-map field-name="organizationPartyId"/></relationship>
         <relationship type="one" title="Topic" related="mantle.marketing.contact.ContactList"><key-map field-name="contactListId"/></relationship>
         <relationship type="one" related="mantle.party.MessageTemplate"/>
         <relationship type="one" related="mantle.party.MessageSendingProfile"/>
         <relationship type="one" title="CampaignSend" related="moqui.basic.StatusItem"/>
+        <!-- no foreign key: each names the other, and the preparation's key to its send is the one checked -->
+        <relationship type="one-nofk" related="mantle.marketing.campaign.CampaignSendPreparation" short-alias="preparation"/>
         <relationship type="one" title="Channel" related="moqui.basic.Enumeration"><key-map field-name="channelEnumId"/></relationship>
         <index name="CMP_SEND_CAMPAIGN"><index-field name="marketingCampaignId"/></index>
         <index name="CMP_SEND_ORG_STATUS"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
@@ -344,6 +334,54 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <entity entity-name="CampaignSendAudience" package="mantle.marketing.campaign" cache="never">
+        <description>A list or segment of a send's audience beside its topic, or one it leaves out (isExcluded); none: the topic's
+            members. A change ends the rows in effect and makes new ones, so the audience of an earlier revision stays.</description>
+        <field name="campaignSendAudienceId" type="id" is-pk="true"/>
+        <field name="campaignSendId" type="id"/>
+        <field name="contactListId" type="id"/>
+        <field name="marketSegmentId" type="id"/>
+        <field name="isExcluded" type="text-indicator"/>
+        <field name="sequenceNum" type="number-integer"/>
+        <field name="fromDate" type="date-time"/>
+        <field name="thruDate" type="date-time"/>
+        <field name="createdByUserId" type="id"/>
+        <relationship type="one" related="mantle.marketing.campaign.CampaignSend"/>
+        <relationship type="one" related="mantle.marketing.contact.ContactList"/>
+        <relationship type="one" related="mantle.marketing.segment.MarketSegment"/>
+        <index name="CMP_SEND_AUDIENCE"><index-field name="campaignSendId"/><index-field name="thruDate"/></index>
+    </entity>
+
+    <entity entity-name="CampaignSendPreparation" package="mantle.marketing.campaign" cache="never">
+        <description>One successful preparation of a send (prepare#Send): who, when, the content, posts and attachments as they were
+            and the audience counted. Never changed: a send prepared again, also at the same revision, gets another row, and its
+            recipients, posts and variants name the one they are of. Superseded ones stay and never dispatch.</description>
+        <field name="campaignSendPreparationId" type="id" is-pk="true"/>
+        <field name="campaignSendId" type="id"/>
+        <field name="sendRevision" type="number-integer"><description>The send's revision it was made at</description></field>
+        <field name="preparedDate" type="date-time"/>
+        <field name="preparedByUserId" type="id"/>
+        <field name="contentDate" type="date-time"><description>The content's effective time: when the prepared content was taken</description></field>
+        <field name="marketingPolicyId" type="id"/>
+        <field name="subject" type="text-medium"/>
+        <field name="preheader" type="text-medium"/>
+        <field name="bodyLocation" type="text-medium"><description>The body, a resource of its own that no later change
+            touches</description></field>
+        <field name="bodyTextLocation" type="text-medium"/>
+        <field name="variablesJson" type="text-very-long"/>
+        <field name="attachmentsJson" type="text-very-long"><description>The attachments: [{recordContentId, contentHash, fileName,
+            contentType}], copies no later change touches</description></field>
+        <field name="previewKey" type="text-medium"/>
+        <field name="resultHash" type="text-medium"/>
+        <field name="eligibleCount" type="number-integer"/>
+        <field name="untrackedCount" type="number-integer"/>
+        <field name="bucketCountsJson" type="text-very-long"/>
+        <relationship type="one" related="mantle.marketing.campaign.CampaignSend"/>
+        <relationship type="one" related="mantle.marketing.campaign.MarketingPolicy"/>
+        <relationship type="one" title="PreparedBy" related="moqui.security.UserAccount"><key-map field-name="preparedByUserId" related="userId"/></relationship>
+        <index name="CMP_SEND_PREP"><index-field name="campaignSendId"/><index-field name="sendRevision"/></index>
+    </entity>
+
     <!-- One recipient of a prepared send (design §14.1 CampaignRecipient): the person, the address chosen and its normalized key, when
         selected, the tracking flag and an execution key of its own (a random value, the delivery's natural key in P9); the selection
         is a fact of the preparation, never a live query. A later preparation (at a new revision, before any hand-off) replaces the
@@ -351,8 +389,9 @@ along with this software (see the LICENSE.md file). If not, see
         the outcome; attempts and receipts are the ledger's. -->
     <entity entity-name="CampaignRecipient" package="mantle.marketing.campaign" cache="never">
         <field name="campaignRecipientId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id"><description>The send's organization</description></field>
         <field name="campaignSendId" type="id"/>
-        <field name="preparedRevision" type="number-integer"/>
+        <field name="campaignSendPreparationId" type="id"><description>The preparation that selected it</description></field>
         <field name="partyId" type="id"/>
         <field name="contactMechId" type="id"/>
         <field name="destinationKey" type="text-medium"/>
@@ -362,13 +401,18 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="executionKey" type="text-short"/>
         <field name="statusId" type="id"/>
         <field name="messageDeliveryId" type="id"><description>The ledger delivery (P9)</description></field>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.marketing.campaign.CampaignSend"/>
+        <relationship type="one" related="mantle.marketing.campaign.CampaignSendPreparation"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.contact.ContactMech"/>
         <relationship type="one" title="CampaignRecipient" related="moqui.basic.StatusItem"/>
         <relationship type="one" title="Delivery" related="mantle.party.MessageDelivery">
             <key-map field-name="messageDeliveryId" related="messageDeliveryId"/></relationship>
+        <index name="CMP_RCPT_ORG"><index-field name="organizationPartyId"/></index>
         <index name="CMP_RCPT_SEND"><index-field name="campaignSendId"/><index-field name="statusId"/></index>
+        <index name="CMP_RCPT_PREP"><index-field name="campaignSendPreparationId"/><index-field name="statusId"/></index>
         <index name="CMP_RCPT_EXEC" unique="true"><index-field name="executionKey"/></index>
         <seed-data>
             <moqui.basic.StatusType description="Campaign Recipient" statusTypeId="CampaignRecipient"/>
@@ -445,7 +489,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- One variant of an experiment (design §14.1 CampaignExperimentVariant): its label and name, and the parts of the send's content
         it changes (an empty part is the send's own: a subject test changes the subject alone), checked as the send's content is; the
-        variant's content prepared with the send (prepared*, at preparedRevision: what its sample and a winner's remainder receive,
+        variant's content prepared with the send (prepared*, of campaignSendPreparationId: what its sample and a winner's remainder receive,
         whatever changes after); its sample counted at the preparation. -->
     <entity entity-name="CampaignExperimentVariant" package="mantle.marketing.campaign" cache="never">
         <field name="campaignExperimentVariantId" type="id" is-pk="true"/>
@@ -458,13 +502,14 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="bodyLocation" type="text-medium" enable-audit-log="update"><description>The variant's body, a .html.fancy-locked
             file of its own per change (empty: the send's)</description></field>
         <field name="bodyTextLocation" type="text-medium" enable-audit-log="update"/>
-        <field name="preparedRevision" type="number-integer"/>
+        <field name="campaignSendPreparationId" type="id"><description>The send's preparation its prepared content is of</description></field>
         <field name="preparedSubject" type="text-medium"/>
         <field name="preparedPreheader" type="text-medium"/>
         <field name="preparedBodyLocation" type="text-medium"/>
         <field name="preparedTextLocation" type="text-medium"/>
         <field name="sampleCount" type="number-integer"/>
         <relationship type="one" related="mantle.marketing.campaign.CampaignExperiment"/>
+        <relationship type="one" related="mantle.marketing.campaign.CampaignSendPreparation"/>
         <index name="CMP_EXPT_VARIANT"><index-field name="campaignExperimentId"/></index>
     </entity>
 
@@ -511,15 +556,15 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="CampaignSendPost" package="mantle.marketing.campaign" cache="never">
-        <field name="campaignSendId" type="id" is-pk="true"/>
-        <field name="preparedRevision" type="number-integer" is-pk="true"/>
+        <field name="campaignSendPreparationId" type="id" is-pk="true"/>
         <field name="wikiBlogId" type="id" is-pk="true"/>
+        <field name="campaignSendId" type="id"/>
         <field name="wikiPageId" type="id"/>
         <field name="versionName" type="text-short"><description>The page's published version the preparation read</description></field>
         <field name="title" type="text-medium"/>
         <field name="publishDate" type="date-time"/>
         <field name="sequenceNum" type="number-integer"/>
-        <field name="preparedDate" type="date-time"/>
+        <relationship type="one" related="mantle.marketing.campaign.CampaignSendPreparation" short-alias="preparation"/>
         <relationship type="one" related="mantle.marketing.campaign.CampaignSend"/>
         <relationship type="one-nofk" related="moqui.resource.wiki.WikiBlog"/>
         <index name="CMP_SEND_POST_BLOG"><index-field name="wikiBlogId"/></index>

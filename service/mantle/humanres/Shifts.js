@@ -198,7 +198,7 @@ function overlappingShifts(partyId, startMs, endMs, exceptId) {
     return Array.from(
         find(SHIFT)
             .condition("partyId", partyId)
-            .condition("statusEnumId", "in", liveStates)
+            .condition("statusId", "in", liveStates)
             .condition("startDate", "less", stamp(endMs))
             .condition("endDate", "greater", stamp(startMs))
             .list()
@@ -219,14 +219,14 @@ function slotsOf(startMs, endMs, zone) {
 }
 const segmentSlots = segment =>
     segment.dayPartEnumId === "LdpMorning" ? ["AM"] : segment.dayPartEnumId === "LdpAfternoon" ? ["PM"] : ["AM", "PM"]
-// The leave of a person (requests in the states given) touching the slots: [{leaveRequestId, statusEnumId}].
+// The leave of a person (requests in the states given) touching the slots: [{leaveRequestId, statusId}].
 function leaveOn(partyId, slots, states) {
     if (!slots.length) return []
     const days = unique(slots.map(slot => slot.slice(0, 10))).sort()
     const requests = Array.from(
         find(REQUEST)
             .condition("partyId", partyId)
-            .condition("statusEnumId", "in", states)
+            .condition("statusId", "in", states)
             .condition("fromDay", "less-equals", days[days.length - 1])
             .condition("thruDay", "greater-equals", days[0])
             .list()
@@ -332,8 +332,8 @@ function shiftRow(row, names, canRoster) {
         personName: names.persons?.[row.partyId] || row.partyId,
         organizationPartyId: row.organizationPartyId,
         organizationName: names.organizations?.[row.organizationPartyId] || row.organizationPartyId,
-        statusEnumId: row.statusEnumId,
-        statusText: statusTexts[row.statusEnumId] || row.statusEnumId,
+        statusId: row.statusId,
+        statusText: statusTexts[row.statusId] || row.statusId,
         shiftDate: lib.calendarDateText(row.shiftDay),
         startText: dayTimeIn(startMs, null),
         endText: dayTimeIn(endMs, null),
@@ -347,7 +347,7 @@ function shiftRow(row, names, canRoster) {
         facilityName: row.facilityId ? names.facilities?.[row.facilityId] || row.facilityId : "",
         comments: row.comments || "",
         started: startMs <= nowMs(),
-        canChange: !!canRoster && row.statusEnumId !== "ShsCancelled" && startMs > nowMs(),
+        canChange: !!canRoster && row.statusId !== "ShsCancelled" && startMs > nowMs(),
         revision: revisionOf(row)
     }
 }
@@ -414,7 +414,7 @@ function leaveDays(partyIds, fromDay, thruDay) {
     const requests = Array.from(
         find(REQUEST)
             .condition("partyId", "in", partyIds)
-            .condition("statusEnumId", "in", approvedLeave)
+            .condition("statusId", "in", approvedLeave)
             .condition("fromDay", "less-equals", thruDay)
             .condition("thruDay", "greater-equals", fromDay)
             .list()
@@ -466,7 +466,7 @@ function getRoster(p) {
                       "in",
                       employments.map(entry => entry.row.partyRelationshipId)
                   )
-                  .condition("statusEnumId", "in", liveStates)
+                  .condition("statusId", "in", liveStates)
                   .condition("startDate", "less", stamp(thruMs))
                   .condition("endDate", "greater", stamp(fromMs))
                   .orderBy("startDate")
@@ -540,7 +540,7 @@ function getRoster(p) {
         const out = shiftRow(row, names, lane?.canRoster)
         // a draft's conflicts now (leave approved since it was set), and a holiday on its day
         const conflicts = []
-        if (row.statusEnumId !== "ShsCancelled") {
+        if (row.statusId !== "ShsCancelled") {
             const slots = slotsOf(ms(row.startDate), ms(row.endDate), row.timeZone || null)
             if (leaveOn(row.partyId, slots, approvedLeave).length)
                 conflicts.push({code: "LEAVE_CONFLICT", message: "The person is on approved leave then"})
@@ -549,7 +549,7 @@ function getRoster(p) {
         }
         return Object.assign(out, {conflicts})
     })
-    const draftCount = shifts.filter(row => row.statusEnumId === "ShsDraft" && laneOf[row.partyRelationshipId]?.canRoster).length
+    const draftCount = shifts.filter(row => row.statusId === "ShsDraft" && laneOf[row.partyRelationshipId]?.canRoster).length
     // the work locations to choose: the lanes' and the employers' own facilities
     const facilityIds = unique(lanes.map(lane => lane.facilityId).filter(Boolean))
     const facilityOptions = employers.length
@@ -658,7 +658,7 @@ function storeShift(p) {
     }
     if (action !== "preview") {
         const earlier = earlierOf()
-        if (earlier) return {shiftAssignmentId: earlier.shiftAssignmentId, statusEnumId: earlier.statusEnumId, repeated: true}
+        if (earlier) return {shiftAssignmentId: earlier.shiftAssignmentId, statusId: earlier.statusId, repeated: true}
     }
     let existing = existingOf()
     if (existing && action !== "preview") {
@@ -666,21 +666,21 @@ function storeShift(p) {
         existing = one(SHIFT, {shiftAssignmentId})
         if (p.expectedRevision != null && p.expectedRevision !== "" && text(p.expectedRevision) !== revisionOf(existing))
             denied("REVISION_CHANGED", "This shift changed since you read it (revision " + revisionOf(existing) + ")")
-        if (existing.statusEnumId === "ShsCancelled") denied("SHIFT_REMOVED", "This shift was removed")
+        if (existing.statusId === "ShsCancelled") denied("SHIFT_REMOVED", "This shift was removed")
         if (ms(existing.startDate) <= nowMs()) denied("SHIFT_STARTED", "This shift has started; it stays as it was")
     }
     if (action === "remove") {
         if (!existing) denied("SHIFT_REQUIRED", "Choose the shift to remove")
         call("update#" + SHIFT, {
             shiftAssignmentId,
-            statusEnumId: "ShsCancelled",
-            statusEnumId_changeReason: text(p.reason) || null
+            statusId: "ShsCancelled",
+            statusId_changeReason: text(p.reason) || null
         })
-        if (existing.statusEnumId === "ShsPublished") tellOne(existing, "a shift removed")
-        return {shiftAssignmentId, statusEnumId: "ShsCancelled"}
+        if (existing.statusId === "ShsPublished") tellOne(existing, "a shift removed")
+        return {shiftAssignmentId, statusId: "ShsCancelled"}
     }
     if (
-        existing?.statusEnumId === "ShsPublished" &&
+        existing?.statusId === "ShsPublished" &&
         text(p.partyRelationshipId) &&
         text(p.partyRelationshipId) !== existing.partyRelationshipId
     )
@@ -693,7 +693,7 @@ function storeShift(p) {
     }
     lockPerson(employment.fromPartyId)
     const earlier = earlierOf()
-    if (earlier) return {shiftAssignmentId: earlier.shiftAssignmentId, statusEnumId: earlier.statusEnumId, repeated: true}
+    if (earlier) return {shiftAssignmentId: earlier.shiftAssignmentId, statusId: earlier.statusId, repeated: true}
     const found = assess(userScope, p, existing)
     if (found.refusals.length) denied(found.refusals[0].code, found.refusals[0].message)
     const values = {
@@ -710,14 +710,14 @@ function storeShift(p) {
     }
     if (existing) {
         call("update#" + SHIFT, Object.assign({shiftAssignmentId, startDate_changeReason: text(p.reason) || null}, values))
-        if (existing.statusEnumId === "ShsPublished") tellOne(Object.assign({}, existing, values), "a shift changed")
-        return {shiftAssignmentId, statusEnumId: existing.statusEnumId}
+        if (existing.statusId === "ShsPublished") tellOne(Object.assign({}, existing, values), "a shift changed")
+        return {shiftAssignmentId, statusId: existing.statusId}
     }
     const created = call(
         "create#" + SHIFT,
-        Object.assign(values, {statusEnumId: "ShsDraft", createdByUserId: ec.user.userId, operationKey})
+        Object.assign(values, {statusId: "ShsDraft", createdByUserId: ec.user.userId, operationKey})
     )
-    return {shiftAssignmentId: created.shiftAssignmentId, statusEnumId: "ShsDraft"}
+    return {shiftAssignmentId: created.shiftAssignmentId, statusId: "ShsDraft"}
 }
 
 // ===== publish#Shifts =====
@@ -729,7 +729,7 @@ function publishShifts(p) {
     const named = Array.from(p.shiftAssignmentIds || [])
         .map(text)
         .filter(Boolean)
-    let query = find(SHIFT).condition("statusEnumId", "ShsDraft")
+    let query = find(SHIFT).condition("statusId", "ShsDraft")
     if (named.length) query = query.condition("shiftAssignmentId", "in", named)
     else {
         const fromDay = dayParam(p.fromDay)
@@ -754,12 +754,12 @@ function publishShifts(p) {
             ec.transaction.runRequireNew(null, "Publishing shift " + draft.shiftAssignmentId + " failed", () => {
                 lockPerson(draft.partyId)
                 const row = one(SHIFT, {shiftAssignmentId: draft.shiftAssignmentId})
-                if (row.statusEnumId !== "ShsDraft") return
+                if (row.statusId !== "ShsDraft") return
                 const found = assess(userScope, {}, row)
                 if (found.refusals.length) denied(found.refusals[0].code, found.refusals[0].message)
                 call("update#" + SHIFT, {
                     shiftAssignmentId: row.shiftAssignmentId,
-                    statusEnumId: "ShsPublished",
+                    statusId: "ShsPublished",
                     publishedDate: ec.user.nowTimestamp,
                     publishedByUserId: ec.user.userId
                 })
@@ -808,7 +808,7 @@ function publishedShifts(reach, fromMs, thruMs) {
     return Array.from(
         find(SHIFT)
             .condition(reach.length === 1 ? reach[0] : factory.makeCondition(reach, "or"))
-            .condition("statusEnumId", "ShsPublished")
+            .condition("statusId", "ShsPublished")
             .condition("startDate", "less", stamp(thruMs))
             .condition("endDate", "greater", stamp(fromMs))
             .orderBy("startDate")
@@ -937,7 +937,7 @@ function shiftDays(partyIds, days) {
     const rowList = Array.from(
         find(SHIFT)
             .condition("partyId", "in", parties)
-            .condition("statusEnumId", "ShsPublished")
+            .condition("statusId", "ShsPublished")
             .condition("shiftDay", "in", days)
             .list()
     )

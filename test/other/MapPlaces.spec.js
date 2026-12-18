@@ -678,7 +678,7 @@ feature("an asset's point, an organization's own point and an address's point ar
         readerSave.reasonCode == "PERMISSION_DENIED"
         addressSave.applied == true
         officeRow.geoPointId != null
-        provenance.addressFingerprint != null
+        provenance.addressHash != null
     }
 })
 

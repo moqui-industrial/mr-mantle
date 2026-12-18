@@ -223,7 +223,7 @@ feature("a first post is held: the issue is its author's and its moderators' unt
         before.told = Array.from(
             ec.entity.find("mantle.forum.ForumDelivery").condition("forumOutboxId", box.forumOutboxId).disableAuthz().list()
         ).map(row => row.partyId)
-        const item = lib.row("mantle.forum.ForumReviewItem", {siteId: SITE, targetTypeCode: "post", targetId: held.rootCommEventId})
+        const item = lib.row("mantle.forum.ForumReviewItem", {siteId: SITE, targetRecordEntityName: "mantle.party.communication.CommunicationEvent", targetRecordId: held.rootCommEventId})
         const decide = username =>
             lib.op(username, SITE, "decideReview", {
                 reviewId: item.forumReviewItemId,
@@ -331,7 +331,7 @@ feature("an edit is counted and ruled as a new post is; an archived repository a
             ruleTypeEnumId: "FrtWord",
             pattern: "smiholdword",
             actionEnumId: "FraApprove",
-            enabled: "Y",
+            disabled: "N",
             priority: 1,
             revision: 1
         })

@@ -1346,12 +1346,16 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- an item keeps its order line and product: another line is added through add#OrderItemToReturn (SEC-BAP-93) -->
                 <exclude field-name="orderId"/><exclude field-name="orderItemSeqId"/><exclude field-name="productId"/>
                 <exclude field-name="itemTypeEnumId"/></auto-parameters>
+            <parameter name="lastUpdatedStamp" type="Timestamp"><description>The return item's, as the form read it: a save of one changed
+                since is refused (REVISION_CHANGED). With none there is no check</description></parameter>
         </in-parameters>
         <actions>
             <!-- a person's call: the return's side, its customer's own while open, or a receiver (ReturnHeaders.js requirePersonWrite) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWriteOf(returnId, {customerOwn: true})</script>
             <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="returnItem"/>
             <if condition="returnItem == null"><return error="true" message="Return item ${returnId}:${returnItemSeqId} not found"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.order.return.ReturnItem',
+                    {returnId:returnId, returnItemSeqId:returnItemSeqId}, lastUpdatedStamp, 'Return item ' + returnId + ':' + returnItemSeqId)</script>
             <!-- a raised quantity of an order line's item meets add#OrderItemToReturn's checks again (SEC-BAP-93): the return still
                 open, or a return authorizer's, and what was billed and, for a sale's shipped product, shipped -->
             <if condition="returnQuantity != null &amp;&amp; returnItem.orderId &amp;&amp;

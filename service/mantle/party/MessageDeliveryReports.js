@@ -126,7 +126,8 @@ function suppress(delivery, receiptEnumId, reportId, detail) {
         destination,
         organizationPartyId: hard ? null : organizationOf(delivery),
         reasonEnumId: hard ? "MsrHardBounce" : "MsrComplaint",
-        sourceRef: "delivery " + delivery.messageDeliveryId + " report " + reportId,
+        sourceMessageDeliveryId: delivery.messageDeliveryId,
+        sourceRef: "report " + reportId,
         evidenceText:
             (hard ? "Hard bounce" : "Complaint") + " of delivery " + delivery.messageDeliveryId + (detail ? ": " + detail : "")
     })
@@ -138,7 +139,7 @@ function reportRow(emailMessageId, kind, received) {
     const made = call("create#" + REPORT, {
         emailMessageId,
         reportKindEnumId: kind,
-        statusEnumId: "MrsFailed",
+        statusId: "MrsFailed",
         attemptCount: 0,
         receivedDate: received || ec.user.nowTimestamp
     })
@@ -159,7 +160,7 @@ function finish(row, values) {
     )
     return {
         reportId: row.messageDeliveryReportId,
-        statusEnumId: values.statusEnumId,
+        statusId: values.statusId,
         deliveryId: values.messageDeliveryId || null,
         receiptEnumId: values.receiptEnumId || null
     }
@@ -170,13 +171,13 @@ function process(p) {
     const message = emailMessageId ? one(MESSAGE, {emailMessageId}) : null
     if (!message) {
         ec.logger.warn("Delivery report intake: email message " + emailMessageId + " is not there")
-        return {statusEnumId: "MrsUnreadable"}
+        return {statusId: "MrsUnreadable"}
     }
     const known = one(REPORT, {emailMessageId})
-    if (known && known.statusEnumId !== "MrsFailed")
+    if (known && known.statusId !== "MrsFailed")
         return {
             reportId: known.messageDeliveryReportId,
-            statusEnumId: known.statusEnumId,
+            statusId: known.statusId,
             deliveryId: known.messageDeliveryId,
             receiptEnumId: known.receiptEnumId,
             duplicate: true
@@ -186,7 +187,7 @@ function process(p) {
     // a received report is read only from a bounce account: another mailbox's message is left alone and nothing is recorded of it
     if (!edge && !(message.emailAccountId && bounceAccountIds().includes(message.emailAccountId))) {
         ec.logger.info("Delivery report intake: email message " + emailMessageId + " is no bounce account's; left")
-        return {statusEnumId: "MrsIgnored", notBounceAccount: true}
+        return {statusId: "MrsIgnored", notBounceAccount: true}
     }
     const row = reportRow(emailMessageId, edge ? "MrkEdge" : "MrkDsn", message.receivedDate || message.sentDate)
     if (edge) {
@@ -196,7 +197,7 @@ function process(p) {
             (text(message.messageId) ? find(D, {providerMessageId: text(message.messageId)}).one() : null)
         if (!delivery) {
             ec.logger.info("Delivery report intake: bounced message " + emailMessageId + " is no delivery's; left")
-            return finish(row, {statusEnumId: "MrsUnknownKey", reasonText: "No delivery sent this message"})
+            return finish(row, {statusId: "MrsUnknownKey", reasonText: "No delivery sent this message"})
         }
         return apply(row, delivery, "MrkEdge", "MdrHardBounce", ("The edge relay: " + text(message.sendError)).slice(0, 255))
     }
@@ -206,7 +207,7 @@ function process(p) {
         ec.logger.warn(
             "Delivery report intake: email message " + emailMessageId + " is not a delivery or abuse report; left in its mailbox"
         )
-        return finish(row, {statusEnumId: "MrsUnreadable", reasonText: "Not a delivery status or abuse report"})
+        return finish(row, {statusId: "MrsUnreadable", reasonText: "Not a delivery status or abuse report"})
     }
     const addresses =
         reportType === "arf"
@@ -218,7 +219,7 @@ function process(p) {
         ec.logger.warn("Delivery report intake: report " + emailMessageId + " names no known delivery; left in its mailbox")
         return finish(row, {
             reportKindEnumId: kindEnumId,
-            statusEnumId: "MrsUnknownKey",
+            statusId: "MrsUnknownKey",
             reasonText: "No delivery has this report's key"
         })
     }
@@ -228,7 +229,7 @@ function process(p) {
             return finish(row, {
                 reportKindEnumId: kindEnumId,
                 messageDeliveryId: delivery.messageDeliveryId,
-                statusEnumId: "MrsIgnored",
+                statusId: "MrsIgnored",
                 reasonText: "A not-spam report"
             })
         return apply(row, delivery, kindEnumId, "MdrComplaint", ("Abuse report: " + (feedbackType || "abuse")).slice(0, 255))
@@ -239,7 +240,7 @@ function process(p) {
         return finish(row, {
             reportKindEnumId: kindEnumId,
             messageDeliveryId: delivery.messageDeliveryId,
-            statusEnumId: "MrsIgnored",
+            statusId: "MrsIgnored",
             reasonText: "The report is about another recipient"
         })
     const {fact, detail} = dsnFact(own)
@@ -247,7 +248,7 @@ function process(p) {
         return finish(row, {
             reportKindEnumId: kindEnumId,
             messageDeliveryId: delivery.messageDeliveryId,
-            statusEnumId: "MrsIgnored",
+            statusId: "MrsIgnored",
             reasonText: "The report names no outcome"
         })
     return apply(row, delivery, kindEnumId, fact, detail)
@@ -262,7 +263,7 @@ function apply(row, delivery, kindEnumId, receiptEnumId, detail) {
         reportKindEnumId: kindEnumId,
         messageDeliveryId: delivery.messageDeliveryId,
         receiptEnumId,
-        statusEnumId: changed ? "MrsApplied" : "MrsNoChange",
+        statusId: changed ? "MrsApplied" : "MrsNoChange",
         reasonText: detail
     })
 }
@@ -294,7 +295,7 @@ function processApart(emailMessageId) {
         } catch (inner) {
             ec.message.clearErrors()
         }
-        return {statusEnumId: "MrsFailed"}
+        return {statusId: "MrsFailed"}
     } finally {
         ec.message.clearErrors()
         ec.message.popErrors()
@@ -349,11 +350,11 @@ function run(p) {
     for (const emailMessageId of candidates) {
         if (read >= limit) break
         const known = one(REPORT, {emailMessageId})
-        if (known && (known.statusEnumId !== "MrsFailed" || Number(known.attemptCount || 0) >= limits.tries)) continue
+        if (known && (known.statusId !== "MrsFailed" || Number(known.attemptCount || 0) >= limits.tries)) continue
         read++
         const out = processApart(emailMessageId)
-        if (out.statusEnumId === "MrsApplied") applied++
-        else if (out.statusEnumId === "MrsFailed") failed++
+        if (out.statusId === "MrsApplied") applied++
+        else if (out.statusId === "MrsFailed") failed++
     }
     return {read, applied, failed}
 }
@@ -400,10 +401,10 @@ function receipts(p) {
     if (!reachable) lib.denied("RECORD_UNAVAILABLE", "Delivery " + text(p.deliveryId) + " is not available")
     // a remote server's diagnostic often names the address: never in this answer
     const noAddress = value => String(value || "").replace(/[^\s<>()\[\];:,"']+@[^\s<>()\[\];:,"']+/g, "[address]")
-    const {enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+    const {enumText, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
     return {
         deliveryId: delivery.messageDeliveryId,
-        stateEnumId: delivery.stateEnumId,
+        statusId: delivery.statusId,
         receiptEnumId: delivery.receiptEnumId || null,
         receiptText: enumText(delivery.receiptEnumId),
         receiptList: Array.from(find(RECEIPT, {messageDeliveryId: delivery.messageDeliveryId}).orderBy("receiptDate").list()).map(
@@ -418,7 +419,7 @@ function receipts(p) {
             row => ({
                 reportId: row.messageDeliveryReportId,
                 kindText: enumText(row.reportKindEnumId),
-                statusText: enumText(row.statusEnumId),
+                statusText: statusText(row.statusId),
                 receivedDate: row.receivedDate
             })
         )

@@ -93,9 +93,10 @@ spec({
             invoices.other = h.invoice(b, "70")
             const set = (invoiceId, fields) =>
                 ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", invoiceId).one().setAll(fields).update()
-            set(invoices.issued, {dueDate: new Date(Number(ec.user.nowTimestamp) - 10 * 86400000)})
-            set(invoices.payroll, {payrollOrigin: "Y", dueDate: new Date(Number(ec.user.nowTimestamp) - 10 * 86400000)})
-            set(invoices.other, {dueDate: new Date(Number(ec.user.nowTimestamp) - 10 * 86400000)})
+            const tenDaysAgo = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").daysAgo(10, a.org)
+            set(invoices.issued, {dueDate: tenDaysAgo})
+            set(invoices.payroll, {payrollOrigin: "Y", dueDate: tenDaysAgo})
+            set(invoices.other, {dueDate: tenDaysAgo})
             ec.search.indexDocuments(
                 Object.values(invoices).flatMap(invoiceId =>
                     Array.from(ec.entity.getDataDocuments("MantleSalesInvoice", {invoiceId}))

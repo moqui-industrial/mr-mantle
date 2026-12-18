@@ -394,8 +394,8 @@ feature("a held first text hides the merge request from all but its author and i
         }
         const item = lib.row("mantle.forum.ForumReviewItem", {
             siteId: SITE,
-            targetTypeCode: "post",
-            targetId: before.author.mergeRequest.topic.rootCommEventId
+            targetRecordEntityName: "mantle.party.communication.CommunicationEvent",
+            targetRecordId: before.author.mergeRequest.topic.rootCommEventId
         })
         const decided = lib.op("SMQ_OWNER", SITE, "decideReview", {
             reviewId: item.forumReviewItemId,

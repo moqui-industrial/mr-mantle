@@ -324,7 +324,7 @@ function sitesOf(store, findings) {
             siteId: row.siteId,
             siteName: site?.name || row.siteId,
             pathPrefix: row.pathPrefix,
-            enabled: row.enabled === "Y",
+            enabled: row.disabled !== "Y",
             state: words().wordOf("siteStatus", site?.statusId)
         }
     })

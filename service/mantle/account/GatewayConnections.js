@@ -386,7 +386,7 @@ const paymentDefinition = {
     listExtra: (parts, key) => {
         const scope = new Set(scopeIds())
         const names = rows(BINDING, {paymentGatewayConfigId: key})
-            .filter(row => scope.has(row.organizationPartyId) && row.isEnabled !== "N" && current(row))
+            .filter(row => scope.has(row.organizationPartyId) && row.disabled !== "Y" && current(row))
             .map(row => organizationName(row.organizationPartyId))
             .sort()
         return {organizationText: names.join(", ")}
@@ -416,7 +416,7 @@ const paymentDefinition = {
         const scope = new Set(scopeIds())
         for (const row of rows(BINDING, {paymentGatewayConfigId: key}).filter(row => scope.has(row.organizationPartyId))) {
             const used = usage(row.organizationPartyId, key)
-            const active = row.isEnabled !== "N" && current(row)
+            const active = row.disabled !== "Y" && current(row)
             found.push({
                 ownerName: "Accounting",
                 recordType: "PaymentGatewayOrganization",
@@ -462,10 +462,10 @@ const bindingRow = row => ({
     organizationName: organizationName(row.organizationPartyId),
     fromDate: iso(row.fromDate),
     thruDate: iso(row.thruDate),
-    isEnabled: row.isEnabled !== "N",
-    active: row.isEnabled !== "N" && current(row),
+    isEnabled: row.disabled !== "Y",
+    active: row.disabled !== "Y" && current(row),
     stateText:
-        row.isEnabled === "N"
+        row.disabled === "Y"
             ? "Not enabled"
             : current(row)
               ? "Permitted"
@@ -704,9 +704,9 @@ function storePaymentGatewayOrganization(p) {
     const given = name => p[name] !== undefined && p[name] !== null && p[name] !== ""
     const {yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
     const ended = !!stored && ms(stored.thruDate) !== null && ms(stored.thruDate) <= now
-    let isEnabled = given("isEnabled") ? (yes(p.isEnabled) ? "Y" : "N") : stored ? (stored.isEnabled === "N" ? "N" : "Y") : "Y"
+    const disabled = given("isEnabled") ? (yes(p.isEnabled) ? "N" : "Y") : stored?.disabled === "Y" ? "Y" : "N"
     // a binding that had ended and is enabled again starts a new period now: its earlier one is in the audit log
-    const reopened = ended && isEnabled === "Y" && yes(p.isEnabled) && !yes(p.remove) && !given("thruDate")
+    const reopened = ended && disabled === "N" && yes(p.isEnabled) && !yes(p.remove) && !given("thruDate")
     let fromDate = given("fromDate") ? dateMs(p.fromDate, "The from date") : stored && !reopened ? ms(stored.fromDate) : now
     let thruDate = given("thruDate") ? dateMs(p.thruDate, "The thru date") : stored && !reopened ? ms(stored.thruDate) : null
     const inUse = used.paymentMethodCount > 0 || used.storeCount > 0
@@ -719,7 +719,7 @@ function storePaymentGatewayOrganization(p) {
         endedProspectively = inUse
     }
     // a binding in use is not ended in the past: methods and stores that name it used it until now
-    const wasActive = !!stored && stored.isEnabled !== "N" && current(stored, now)
+    const wasActive = !!stored && stored.disabled !== "Y" && current(stored, now)
     if (inUse && wasActive && thruDate !== null && thruDate < now) {
         thruDate = now
         endedProspectively = true
@@ -734,32 +734,32 @@ function storePaymentGatewayOrganization(p) {
         if (yes(p.remove)) fromDate = thruDate
         else return refused("DATES_INVALID", "The binding ends before it starts", out({revision}))
     }
-    const fields = {fromDate, thruDate, isEnabled}
+    const fields = {fromDate, thruDate, disabled}
     const changed =
         !stored ||
         ["fromDate", "thruDate"].some(name => ms(stored[name]) !== fields[name]) ||
-        (stored.isEnabled === "N" ? "N" : "Y") !== isEnabled
+        (stored.disabled === "Y" ? "Y" : "N") !== disabled
     if (changed) {
-        lib.auditReason(reason, ["fromDate", "thruDate", "isEnabled", "organizationPartyId", "paymentGatewayConfigId"])
+        lib.auditReason(reason, ["fromDate", "thruDate", "disabled", "organizationPartyId", "paymentGatewayConfigId"])
         lib.write(BINDING, Object.assign({}, key, fields), !stored)
         // the entity audit-logs a change of a value, not the first row nor a value where there was none (an end date
         // set): those are recorded here
         if (!stored)
             lib.auditRow(
                 BINDING,
-                "isEnabled",
+                "disabled",
                 organizationPartyId,
                 paymentGatewayConfigId,
                 null,
-                isEnabled + " from " + iso(fromDate) + (thruDate ? " until " + iso(thruDate) : ""),
+                disabled + " from " + iso(fromDate) + (thruDate ? " until " + iso(thruDate) : ""),
                 reason
             )
         else
-            for (const name of ["fromDate", "thruDate", "isEnabled"])
+            for (const name of ["fromDate", "thruDate", "disabled"])
                 if (
                     (stored[name] === null || stored[name] === undefined) &&
                     fields[name] !== null &&
-                    (name !== "isEnabled" || isEnabled === "N")
+                    (name !== "disabled" || disabled === "Y")
                 )
                     lib.auditRow(
                         BINDING,
@@ -767,12 +767,12 @@ function storePaymentGatewayOrganization(p) {
                         organizationPartyId,
                         paymentGatewayConfigId,
                         null,
-                        name === "isEnabled" ? isEnabled : iso(fields[name]),
+                        name === "disabled" ? disabled : iso(fields[name]),
                         reason
                     )
     }
     const after = map(one(BINDING, key))
-    const stillNamed = inUse && !(after.isEnabled !== "N" && current(after, now + 1))
+    const stillNamed = inUse && !(after.disabled !== "Y" && current(after, now + 1))
     return out({
         applied: true,
         reasonCode: null,
@@ -786,8 +786,8 @@ function storePaymentGatewayOrganization(p) {
         revision: stamp(after),
         fromDate: iso(after.fromDate),
         thruDate: iso(after.thruDate),
-        isEnabled: after.isEnabled !== "N",
-        active: after.isEnabled !== "N" && current(after, now + 1),
+        isEnabled: after.disabled !== "Y",
+        active: after.disabled !== "Y" && current(after, now + 1),
         endedProspectively
     })
 }
