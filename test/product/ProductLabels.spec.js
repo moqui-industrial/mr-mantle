@@ -87,7 +87,7 @@ feature("labels use existing codes, decode packs and preserve independent select
             const before = ec.entity.find("mantle.product.ProductIdentification").disableAuthz().count(),
                 prepared = call(S + "prepare#ProductLabels", {productIds: ["LBL_PACK", "DOES_NOT_EXIST"], copies: 2})
             key = prepared.operationKey
-            token = prepared.inputFingerprint
+            token = prepared.inputHash
             return {
                 prepared,
                 before,
@@ -136,7 +136,7 @@ feature("all approved matrix and linear symbols preserve the selected code and p
         p.labelRows[0].symbology == symbology
         p.findings.length == 0
         const printed = as("lbl_reader", () =>
-            call(S + "get#ProductLabelPrint", {operationKey: p.operationKey, inputFingerprint: p.inputFingerprint})
+            call(S + "get#ProductLabelPrint", {operationKey: p.operationKey, inputHash: p.inputHash})
         )
         printed.printHtml.includes("@page")
         printed.printHtml.includes(p.labelRows[0].idValue)
@@ -149,7 +149,7 @@ feature("identifier changes invalidate a reviewed preview and do not silently re
         )
         return as("lbl_reader", () => ({
             review: call(S + "get#ProductLabels", {operationKey: key}),
-            stale: invoke(S + "render#ProductLabels", {operationKey: key, inputFingerprint: token})
+            stale: invoke(S + "render#ProductLabels", {operationKey: key, inputHash: token})
         }))
     },
     then({review, stale}) {
@@ -161,7 +161,7 @@ feature("rendering freezes a PDF while a missing PDF renderer retains the select
     when() {
         return as("lbl_reader", () => {
             const p = call(S + "prepare#ProductLabels", {productIds: ["LBL_PACK"], symbology: "QR"}),
-                rendered = call(S + "render#ProductLabels", {operationKey: p.operationKey, inputFingerprint: p.inputFingerprint}),
+                rendered = call(S + "render#ProductLabels", {operationKey: p.operationKey, inputHash: p.inputHash}),
                 saved = one("mantle.product.ProductCatalogOperation", {operationKey: p.operationKey}),
                 resource = rendered.rendered ? call(S + "get#ProductLabelResource", {operationKey: p.operationKey}) : null
             return {p, rendered, saved, resource}
@@ -170,11 +170,11 @@ feature("rendering freezes a PDF while a missing PDF renderer retains the select
     then({p, rendered, saved, resource}) {
         saved.requestJson.includes("LBL_PACK")
         if (rendered.rendered) {
-            saved.state == "rendered"
+            saved.stateCode == "rendered"
             resource.contentLocation.startsWith("dbresource://mantle/labels/")
             ec.resource.getLocationReference(resource.contentLocation).exists == true
         } else {
-            saved.state == "render-failed"
+            saved.stateCode == "render-failed"
             rendered.lastError.includes("PDF")
             saved.lastError != null
         }
@@ -192,7 +192,7 @@ feature("a refused local printer retains the exact rendered selection and report
         )
         return as("lbl_reader", () => {
             const p = call(S + "prepare#ProductLabels", {productIds: ["LBL_PACK"], symbology: "QR"}),
-                rendered = call(S + "render#ProductLabels", {operationKey: p.operationKey, inputFingerprint: p.inputFingerprint})
+                rendered = call(S + "render#ProductLabels", {operationKey: p.operationKey, inputHash: p.inputHash})
             if (!rendered.rendered) skip("Printer failure integration requires the configured PDF renderer")
             const sent = call(S + "print#ProductLabels", {operationKey: p.operationKey, networkPrinterId: "LBL_UNREACHABLE"}),
                 saved = one("mantle.product.ProductCatalogOperation", {operationKey: p.operationKey}),
@@ -202,7 +202,7 @@ feature("a refused local printer retains the exact rendered selection and report
     },
     then({p, sent, saved, reopened}) {
         sent.lastError != null
-        saved.state == "print-failed"
+        saved.stateCode == "print-failed"
         saved.outputContentLocation != null
         saved.requestJson.includes("LBL_PACK")
         reopened.labelCount == p.labelCount

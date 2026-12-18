@@ -47,7 +47,7 @@ function create(p) {
         productStoreId: p.productStoreId || null,
         siteId: p.siteId || null,
         contactPartyId: p.contactPartyId || null,
-        returnKeyDigest: p.returnKeyDigest || null,
+        returnKeyHash: p.returnKeyHash || null,
         snapshotHash: p.snapshotHash || null,
         phase: "authorizing",
         checkCount: 0,

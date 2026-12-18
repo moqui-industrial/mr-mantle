@@ -75,6 +75,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="thruDate" type="Timestamp"/>
             <parameter name="rateAmount" type="BigDecimal" required="true"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp"><description>The rate's, as the form read it: a save of one changed
+                since is refused (REVISION_CHANGED). With none there is no check</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="rateAmountId"/></out-parameters>
         <actions>
@@ -92,6 +94,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireMoney()"><return/></if></if>
             <if condition="rate?.ratePurposeEnumId == 'RaprCost'">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/CostingRates.js').execute('checkWrite', {organizationPartyId: rate.organizationPartyId || null})</script></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.humanres.rate.RateAmount',
+                    {rateAmountId:rateAmountId}, lastUpdatedStamp, 'The rate')</script>
             <service-call name="update#mantle.humanres.rate.RateAmount" in-map="context" out-map="context"/>
         </actions>
     </service>

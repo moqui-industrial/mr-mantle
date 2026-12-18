@@ -560,8 +560,8 @@ function rateArticle(p) {
     if (!nonce || nonce.length > 200) fail("Unprocessable", "Reload the page and try again")
     const {article, source} = articleFor(organizationPartyId, p.wikiPageId)
     if (!nonceValid(nonce, p.siteId, article.wikiPageId)) fail("Unprocessable", "Reload the page and try again")
-    const nonceDigest = ec.user.singleUseCodeHash(nonce + ":" + article.wikiPageId)
-    const earlier = one(FEEDBACK, {nonceDigest})
+    const nonceHash = ec.user.singleUseCodeHash(nonce + ":" + article.wikiPageId)
+    const earlier = one(FEEDBACK, {nonceHash})
     if (earlier)
         return {receipt: {helpful: earlier.helpful === "Y", message: L("Thank you for your answer.")}, alreadyApplied: true}
     const helpful =
@@ -575,7 +575,7 @@ function rateArticle(p) {
         wikiPageId: article.wikiPageId,
         versionName: article.versionName,
         helpful,
-        comment: text(plain(p.comment))?.substring(0, 2000) || null,
+        comments: text(plain(p.comment))?.substring(0, 2000) || null,
         organizationPartyId: source.organizationPartyId,
         serviceKnowledgeSourceId: source.serviceKnowledgeSourceId,
         sourceEnumId: "AfsCustomer",
@@ -583,7 +583,7 @@ function rateArticle(p) {
         submittedByPartyId: ec.user.userAccount?.partyId || null,
         submittedDate: now(),
         statusId: "AfbSubmitted",
-        nonceDigest
+        nonceHash
     })
     return {receipt: {helpful: helpful === "Y", message: L("Thank you for your answer.")}, alreadyApplied: false}
 }

@@ -147,7 +147,7 @@ const capability = (recordType, recordId, scopes, token, partyId = customer) =>
         recordType,
         recordId,
         scopes,
-        tokenDigest: ec.user.singleUseCodeHash(token),
+        tokenHash: ec.user.singleUseCodeHash(token),
         fromDate: since,
         thruDate: new Date(Date.now() + 7 * 86400000),
         createdByUserId: ec.user.userId
@@ -255,7 +255,7 @@ spec({
             appMountId: "support",
             appCode: "support",
             pathPrefix: "/support",
-            enabled: "Y",
+            disabled: "N",
             targetId: org
         })
         // the customer's contacts: one invited, one invited as its administrator, one of the same email domain never invited;
@@ -1047,7 +1047,7 @@ feature("an order link's cancel, return and case need the code emailed to the or
         /^[0-9]{8}$/.test(r.first.code)
         // never kept in clear: not on the delivery, and the capability holds its digest over the link
         !String(r.first.delivery.parametersJson || "").includes(r.first.code)
-        r.afterWrong.scopes === "OrderChange" && r.afterWrong.tokenDigest !== ec.user.singleUseCodeHash(r.first.code)
+        r.afterWrong.scopes === "OrderChange" && r.afterWrong.tokenHash !== ec.user.singleUseCodeHash(r.first.code)
         r.wrong.kind === "Unprocessable" && r.wrong.error.includes("not right")
         r.afterWrong.failedTries === 1 && r.afterWrong.revokedDate == null
         r.used.stateText === "Cancellation requested"

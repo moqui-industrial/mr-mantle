@@ -243,13 +243,13 @@ feature("the ledger's template source sends the content in effect with the deliv
         return {sent, mail, needs, otherOrg, ended, after}
     },
     then({sent, mail, needs, otherOrg, ended, after}) {
-        sent.stateEnumId == "MdsSent"
+        sent.statusId == "MdsSent"
         mail.subject == "Last days, Ana"
         mail.body.includes("Free &lt;shipping&gt;") && !mail.body.includes("never")
         mail.bodyText.includes("Dear Ana")
-        needs.stateEnumId == "MdsSuppressed"
-        otherOrg.stateEnumId == "MdsSuppressed"
+        needs.statusId == "MdsSuppressed"
+        otherOrg.statusId == "MdsSuppressed"
         ended.refusal == ""
-        after.stateEnumId == "MdsSuppressed"
+        after.statusId == "MdsSuppressed"
     }
 })

@@ -116,7 +116,7 @@ function refuse(kind, code, message, field) {
 }
 const notAvailable = () => refuse("NotFound", "NOT_AVAILABLE", "This checkout is not available")
 const invalid = (field, message) => refuse("Unprocessable", "VALUE_INVALID", message, field)
-const digest = token => externalAccess().tokenDigest(token)
+const digest = token => externalAccess().tokenHash(token)
 const call = lib.call
 const money = (amount, currencyUomId) => catalog().money(amount, currencyUomId)
 const moneyText = (amount, currencyUomId) => ec.l10n.formatCurrency(dec(amount), currencyUomId)
@@ -194,7 +194,7 @@ function checkoutOfReference(shop, reference, key) {
     const ref = text(reference)
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(ref) || text(key).length < 32 || text(key).length > 128) return null
     const row = one(C, {returnReference: ref})
-    if (!ownership.matches(row, shop.store) || row.siteId !== shop.siteId || !row.returnKeyDigest || row.returnKeyDigest !== digest(text(key))) return null
+    if (!ownership.matches(row, shop.store) || row.siteId !== shop.siteId || !row.returnKeyHash || row.returnKeyHash !== digest(text(key))) return null
     if (row.statusId === "ScoCompleted" && nowMs() - (ms(row.completedDate) ?? 0) > limits.returnReadMs) return null
     if (!openStatuses.includes(row.statusId) && row.statusId !== "ScoCompleted") return null
     return row
@@ -204,7 +204,7 @@ function placedCheckoutOfToken(shop, token) {
     const presented = text(token)
     if (presented.length < 32 || presented.length > 128) return null
     externalAccess().throttle("cart-token", carts().limits.lookups, "Wait a few minutes before opening your cart again")
-    const row = one(A, {capabilityDigest: digest(presented)})
+    const row = one(A, {capabilityHash: digest(presented)})
     if (!ownership.matches(row, shop.store) || row.siteId !== shop.siteId || row.revokeReasonEnumId !== "ScrPlaced") return null
     if (nowMs() - (ms(row.revokedDate) ?? 0) > limits.returnReadMs) return null
     if (row.customerPartyId && row.customerPartyId !== shop.customerPartyId) return null
@@ -355,7 +355,7 @@ function termsOf(shop) {
 function paymentOptions(shop, signedIn) {
     const enabled = Object.fromEntries(
         rows("mantle.account.method.PaymentGatewayOrganization", {organizationPartyId: shop.store.organizationPartyId})
-            .filter(row => row.isEnabled !== "N" && lib.active(row))
+            .filter(row => row.disabled !== "Y" && lib.active(row))
             .map(row => [row.paymentGatewayConfigId, true])
     )
     return rows("mantle.product.store.ProductStorePaymentGateway", {productStoreId: shop.productStoreId})
@@ -1039,7 +1039,7 @@ function submitCheckout(p) {
               }
             : null,
         quoteNeeded: physical(cart.row.orderId),
-        returnKeyDigest: digest(returnKey),
+        returnKeyHash: digest(returnKey),
         optIns: storeTopics().chosenFrom(checkout, askedOptIns),
         visitorKeyHash: visitorKeyHashOf(p.visitorKey, checkout, cart.part)
     })
@@ -1212,7 +1212,7 @@ function freeze(p) {
         reviewJson: null,
         failureCode: null,
         failureMessage: null,
-        returnKeyDigest: p.returnKeyDigest,
+        returnKeyHash: p.returnKeyHash,
         // what the buyer checked of the store's opt-ins (only those; none is ever assumed), recorded at placement
         optInsJson: JSON.stringify({chosen: Array.from(p.optIns || [])}),
         ...recurring.values
@@ -1246,7 +1246,7 @@ function freeze(p) {
         productStoreId: checkout.productStoreId,
         siteId: checkout.siteId,
         contactPartyId: checkout.customerPartyId,
-        returnKeyDigest: p.returnKeyDigest,
+        returnKeyHash: p.returnKeyHash,
         snapshotHash
     })
     call("update#" + C, Object.assign(values, {statusId: "ScoPaymentPending", paymentId}))
@@ -1440,7 +1440,7 @@ function amountMismatch(checkout) {
 function duplicateApproval(checkout) {
     const flagged = Array.from(
         find(R, {paymentId: checkout.paymentId, reasonCode: "DUPLICATE_APPROVAL"})
-            .orderBy("-paymentGatewayResponseId")
+            .orderBy("-transactionDate,-paymentGatewayResponseId")
             .limit(1)
             .list()
     )[0]
@@ -1453,7 +1453,8 @@ function holdPayment(orderId, paymentId, comment) {
     call("mantle.order.OrderServices.hold#Order", {
         orderId,
         holdTypeEnumId: "OhtPayment",
-        sourceId: paymentId,
+        recordEntityName: "mantle.account.payment.Payment",
+        recordId: paymentId,
         holdComment: comment
     })
 }

@@ -18,7 +18,7 @@
 //
 // The buckets partition the matched people, so their counts sum to the matched total. Consent, membership and addresses are read as
 // of the time asked. A preview is no send authority and subscribes no one: its identity (previewKey, from what was asked, and
-// resultDigest, from who is eligible) is what P8 prepares from and compares.
+// resultHash, from who is eligible) is what P8 prepares from and compares.
 //
 // Who may preview: a Marketing reader who manages audiences, writes sends or dispatches them (design §2 AudiencePreview: A, U, D),
 // in the topic's organization (PERMISSION_DENIED, RECORD_UNAVAILABLE). Rows name a person and show the whole address only to an
@@ -498,7 +498,7 @@ function previewAudience(p) {
         previewKey: lib.hash(request),
         // by the address's record, not its text: the digest is an unkeyed hash an author holds, and must not confirm a guessed
         // address (an address changed is a new contact mech, so the digest still moves with it; P5 review)
-        resultDigest: digestOf(eligibleRows)
+        resultHash: digestOf(eligibleRows)
     })
 }
 
@@ -509,10 +509,10 @@ function previewAudience(p) {
 // evaluated) less its exclusions, and classified; the rules across people are settled once over every page. A person of the
 // selection who is not on the topic is never eligible, so is read only when they hold an address a page may send to (their
 // withdrawal blocks it, as in the preview: P8 review). The eligible people are those a preview of the same audience finds eligible,
-// with the same resultDigest; the counts are of the topic's members and those sharers (the other people of a source who are not
+// with the same resultHash; the counts are of the topic's members and those sharers (the other people of a source who are not
 // members, whom a preview counts as not subscribed, are not read). o: userScope, topic (the list
 // row), purposeEnumId, lists, segments, excludeLists, excludeSegments (rows the caller checked), asOf, pageSize (500; at most
-// 1,000). {rows: the eligible, in party id order, counts, untrackedEligible, matchedCount, resultDigest, pages}.
+// 1,000). {rows: the eligible, in party id order, counts, untrackedEligible, matchedCount, resultHash, pages}.
 function evaluateSend(o) {
     const topic = o.topic
     const org = topic.ownerPartyId
@@ -623,7 +623,7 @@ function evaluateSend(o) {
         counts: result.counts,
         untrackedEligible: result.untrackedEligible,
         matchedCount: result.rows.length,
-        resultDigest: digestOf(eligibleRows),
+        resultHash: digestOf(eligibleRows),
         purposeEnumId,
         channelEnumId: channel,
         pages

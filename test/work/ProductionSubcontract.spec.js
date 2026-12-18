@@ -198,7 +198,7 @@ spec({
         call("create#mantle.facility.WarehousePolicy", {
             organizationPartyId: org,
             policyType: "tracking",
-            facilityId: "_NA_",
+            facilityId: null,
             productId: "PSC_FIN",
             fromDate: since,
             inspectionRequired: "Y"
@@ -207,7 +207,7 @@ spec({
             organizationPartyId: org,
             policyType: "operation",
             facilityId: facility,
-            productId: "_NA_",
+            productId: null,
             fromDate: since,
             receiptSteps: 1,
             quarantineLocationSeqId: "QUAR1"
@@ -557,7 +557,7 @@ feature("the output receipt issues the components, holds the output, accepts the
         accruals[0].productionCostEventId == received.result.accrualCostEventId
         n(accruals[0].amount) == 12
         accruals[0].costComponentEnumId == "PrcOutside"
-        accruals[0].ledgerStatusEnumId == "PclAwaitingClose"
+        accruals[0].ledgerStatusId == "PclAwaitingClose"
         accruals[0].operationWorkEffortId == state.first.opId
         status.error == ""
         status.stateText == "Accepted"
@@ -609,7 +609,7 @@ feature("the supplier's bill matches against the accepted quantity and writes th
         variances[0].workEffortId == state.first.runId
         n(variances[0].amount) == 3
         variances[0].invoiceId == invoiceId
-        variances[0].ledgerStatusEnumId == "PclAwaitingClose"
+        variances[0].ledgerStatusId == "PclAwaitingClose"
         rows("mantle.order.OrderItemBilling", {invoiceId}).reduce((sum, row) => sum + n(row.quantity), 0) == 3
     }
 })

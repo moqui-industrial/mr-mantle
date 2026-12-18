@@ -75,7 +75,7 @@ const submit = (values, username = state.uAna) =>
 const decide = (leaveRequestId, decision, username = state.uMgr, extra = {}) =>
     run(username, L + "decide#Request", Object.assign({leaveRequestId, decision}, extra))
 const statusOf = leaveRequestId =>
-    ec.entity.find("mantle.humanres.leave.LeaveRequest").condition({leaveRequestId}).disableAuthz().one()?.statusEnumId
+    ec.entity.find("mantle.humanres.leave.LeaveRequest").condition({leaveRequestId}).disableAuthz().one()?.statusId
 
 spec({
     stepwise: true,
@@ -280,8 +280,8 @@ feature(
             ].join()
             // refused (a reason needed), its reservation goes; then the morning fits and is approved
             out.refusedNoReason = code(decide(state.long, "refuse"))
-            out.refused = decide(state.long, "refuse", state.uMgr, {reason: "Busy week"}).statusEnumId
-            out.approved = decide(state.am, "approve").statusEnumId
+            out.refused = decide(state.long, "refuse", state.uMgr, {reason: "Busy week"}).statusId
+            out.approved = decide(state.am, "approve").statusId
             out.retry = decide(state.am, "approve").repeated
             out.taken = entries({sourceKey: "leave:" + state.am})
             out.projection = Array.from(
@@ -441,8 +441,8 @@ feature("the reason is read on the request by the person, the approver and HR, n
 feature("a cancellation the person asks reverses once when approved, and HR's cancellation reverses at once", {
     when() {
         const out = {}
-        out.asked = decide(state.am, "cancel", state.uAna).statusEnumId
-        out.cancelled = decide(state.am, "approve").statusEnumId
+        out.asked = decide(state.am, "cancel", state.uAna).statusId
+        out.cancelled = decide(state.am, "approve").statusId
         out.retry = decide(state.am, "approve").repeated
         out.reversals = entries({sourceKey: "leave-reversal:" + state.am})
         const effortId = Array.from(
@@ -480,7 +480,7 @@ feature("a cancellation the person asks reverses once when approved, and HR's ca
             ec.entity.find("mantle.work.effort.WorkEffort").condition({workEffortId: pmEffort}).disableAuthz().one()
         out.pmKept = pmEvent().statusId
         out.hrNoReason = code(decide(state.pm, "cancel", state.hr))
-        out.hrCancel = decide(state.pm, "cancel", state.hr, {reason: "Shop closed"}).statusEnumId
+        out.hrCancel = decide(state.pm, "cancel", state.hr, {reason: "Shop closed"}).statusId
         out.pmReversals = entries({sourceKey: "leave-reversal:" + state.pm})
         out.pmCancelled = pmEvent().statusId
         // the person's notice names who cancelled it and why (not the approval before it)
@@ -496,7 +496,7 @@ feature("a cancellation the person asks reverses once when approved, and HR's ca
             fromDate: since
         }).partyRelationshipId
         out.agency = submit({partyRelationshipId: agency, fromDate: "2027-03-05"}, state.hr).error
-        out.hrOwnMade = [own.error, decide(own.leaveRequestId, "approve").statusEnumId].join("|")
+        out.hrOwnMade = [own.error, decide(own.leaveRequestId, "approve").statusId].join("|")
         out.hrOwnCancel = code(decide(own.leaveRequestId, "cancel", state.hr, {reason: "Mine"}))
         out.hrOwnCan = run(state.hr, L + "get#Request", {leaveRequestId: own.leaveRequestId}).canCancel
         // only the person (or who asked) withdraws, and only a request that waits

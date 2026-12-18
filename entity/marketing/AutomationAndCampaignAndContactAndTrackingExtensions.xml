@@ -53,8 +53,6 @@ along with this software (see the LICENSE.md file). If not, see
         rows refer to, the root of the server's own unsubscribe page when the sending profile names no site, and the attachments
         copied at preparation (P8 review F200: a campaign's file changed after approval never reaches a message). -->
     <extend-entity entity-name="CampaignSend" package="mantle.marketing.campaign">
-        <field name="preparedAttachmentsJson" type="text-very-long"><description>The attachments as prepared: [{location, fileName,
-            contentType}], copies of the files made at preparation that no later change touches</description></field>
         <field name="releasedDate" type="date-time" enable-audit-log="update"/>
         <field name="releasedByUserId" type="id"/>
         <field name="releaseDecisionId" type="id"><description>The approval decision (ApprovalDecision of kind MakSend) the release
@@ -191,7 +189,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="siteId" type="id"><description>The PASS site of a public request</description></field>
         <field name="requestGroupId" type="id"><description>The public request this row is a topic of (its first row's id)</description></field>
         <field name="requestKey" type="text-medium"><description>A digest of the site, the address and PASS's request key: a repeat
-            answers the first request</description></field>
+            answers the first request. The topics of one request share it, a row each, so it is unique by topic</description></field>
         <field name="expireDate" type="date-time"><description>A public request is confirmed only before this</description></field>
         <field name="verifiedDate" type="date-time"><description>When the recipient confirmed it</description></field>
         <field name="verificationDeliveryId" type="id"><description>The ledger delivery of its verification message</description></field>
@@ -200,7 +198,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Verification" related="mantle.party.MessageDelivery">
             <key-map field-name="verificationDeliveryId" related="messageDeliveryId"/></relationship>
         <index name="SUBSCR_REQ_GROUP"><index-field name="requestGroupId"/></index>
-        <index name="SUBSCR_REQ_KEY"><index-field name="requestKey"/></index>
+        <index name="SUBSCR_REQ_KEY" unique="true"><index-field name="requestKey"/><index-field name="contactListId"/></index>
     </extend-entity>
 
     <!-- ===== end of Marketing P14 ===== -->

@@ -288,7 +288,7 @@ function assetLabel(asset) {
 }
 
 // ===== points and addresses =====
-function addressFingerprint(address) {
+function addressHash(address) {
     return hash(ADDRESS_FIELDS.map(field => text(address[field])))
 }
 function addressText(address) {
@@ -315,7 +315,7 @@ function pointPlace(geoPointId, fingerprint) {
     const point = geoPointId ? one(GEO_POINT, {geoPointId}) : null
     if (!validPoint(point)) return null
     const provenance = one(PROVENANCE, {geoPointId})
-    if (fingerprint && provenance?.addressFingerprint && provenance.addressFingerprint !== fingerprint) return null
+    if (fingerprint && provenance?.addressHash && provenance.addressHash !== fingerprint) return null
     const confirmed = provenance?.confirmedDate ? dateText(provenance.confirmedDate) : ""
     return {
         geometry: {type: "Point", coordinates: [Number(point.longitude), Number(point.latitude)]},
@@ -332,7 +332,7 @@ const legacySource = () => L("Recorded location") + "; " + L(LEGACY_PRECISION)
 // for the framework's local address match (an installation's own geocoder of Overture addresses, no outside request) and its
 // approximate postal-area position (neither written to the address).
 function addressPlace(address) {
-    const own = pointPlace(address.geoPointId, addressFingerprint(address))
+    const own = pointPlace(address.geoPointId, addressHash(address))
     if (own) return own
     return {
         address1: text(address.address1),
@@ -344,7 +344,7 @@ function addressPlace(address) {
     }
 }
 function addressVersion(address) {
-    return "address:" + address.contactMechId + ":" + addressFingerprint(address).slice(0, 16) + ":" + (address.geoPointId || "-")
+    return "address:" + address.contactMechId + ":" + addressHash(address).slice(0, 16) + ":" + (address.geoPointId || "-")
 }
 // The current postal address links of a contact mechanism, optionally of one purpose.
 function partyLinks(contactMechId, purposeId) {
@@ -886,7 +886,7 @@ function store(kind, p) {
             precisionEnumId,
             confirmedByUserId: who.userId,
             confirmedDate: now(),
-            addressFingerprint: target.address ? addressFingerprint(target.address) : null
+            addressHash: target.address ? addressHash(target.address) : null
         })
         target.apply(created.geoPointId)
         return {applied: true, reasonCode: null, reason: null, recordVersion: targetOf(kind, who, p).version}

@@ -110,7 +110,8 @@ function currentPolicy(contactListId) {
 function offerSites(organizationPartyId) {
     if (!organizationPartyId) return []
     return Array.from(
-        find("mantle.public.PublicSiteApp", {appCode: "marketing", targetId: organizationPartyId, enabled: "Y"})
+        find("mantle.public.PublicSiteApp", {appCode: "marketing", targetId: organizationPartyId})
+            .condition(ec.entity.conditionFactory.makeCondition("disabled", "not-equals", "Y", true))
             .orderBy("siteId")
             .list()
     ).map(mount => ({siteId: mount.siteId, name: one("mantle.public.PublicSite", {siteId: mount.siteId})?.name || mount.siteId}))

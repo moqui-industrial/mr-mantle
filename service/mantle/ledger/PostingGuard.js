@@ -405,7 +405,7 @@ function validate(p, lock = false, known = null) {
         captureAccountingDate: sourceDay && !tx.accountingDate && tx.isPosted !== "Y" ? sourceDay : null,
         debitTotal: debit,
         creditTotal: credit,
-        inputFingerprint: hash(evidence),
+        inputHash: hash(evidence),
         valid: findings.length === 0,
         automatic: automatic(tx)
     }

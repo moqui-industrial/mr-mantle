@@ -20,7 +20,7 @@
 // - Preparation (prepare#Send, a draft, as the user who prepares: classify#Recipients decides "not available" from the calling user,
 //   P5 review): the audience evaluated in pages (MarketingEligibility.js evaluateSend, the user's call of Nov 14), its eligible
 //   people recorded as CampaignRecipient rows (the earlier preparation's replaced), the content kept as a rendered resource of its
-//   own, the content and policy time recorded; a preview identity given (resultDigest) that no longer matches is refused with the
+//   own, the content and policy time recorded; a preview identity given (resultHash) that no longer matches is refused with the
 //   new count (PREVIEW_STALE).
 // - Approval: requested and decided through the approvals at the send's revision; what approval needs (problems): a preparation at
 //   the current revision, an eligible recipient, an approved campaign and a ready promotional sending profile.
@@ -50,11 +50,14 @@ const contents = () => ec.resource.script("component://mr-mantle/service/mantle/
 
 const SEND = "mantle.marketing.campaign.CampaignSend"
 const RECIPIENT = "mantle.marketing.campaign.CampaignRecipient"
+const PREPARATION = "mantle.marketing.campaign.CampaignSendPreparation"
+const AUDIENCE = "mantle.marketing.campaign.CampaignSendAudience"
 const recordFiles = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
 const CAMPAIGN = "mantle.marketing.campaign.MarketingCampaign"
 const LIST = "mantle.marketing.contact.ContactList"
 const TEMPLATE = "mantle.party.MessageTemplate"
 const PROFILE = "mantle.party.MessageSendingProfile"
+const POLICY = "mantle.marketing.campaign.MarketingPolicy"
 const testTemplateId = "MANTLE_CAMPAIGN_SEND_TEST"
 const testDailyLimit = 20
 // P22: a text's length (the messaging bridge's default maxTextLength) and its estimate
@@ -138,17 +141,53 @@ function requireEditable(row) {
         )
 }
 const label = row => row.sendName || row.campaignSendId
+// A send's audience as the services take and answer it, from its rows in effect (none: the topic's members).
 const audienceOf = row => {
-    const found = lib.json(row.audienceJson, {}) || {}
+    const current = Array.from(find(AUDIENCE, {campaignSendId: row.campaignSendId, thruDate: null}).orderBy("sequenceNum").list())
+    const ids = (field, excluded) =>
+        current.filter(entry => entry[field] && (entry.isExcluded === "Y") === excluded).map(entry => entry[field])
     return {
-        listIds: listOf(found.listIds),
-        segmentIds: listOf(found.segmentIds),
-        excludeListIds: listOf(found.excludeListIds),
-        excludeSegmentIds: listOf(found.excludeSegmentIds)
+        listIds: ids("contactListId", false),
+        segmentIds: ids("marketSegmentId", false),
+        excludeListIds: ids("contactListId", true),
+        excludeSegmentIds: ids("marketSegmentId", true)
     }
 }
+// The audience changed: the rows in effect ended, and one made for each list and segment.
+function storeAudience(campaignSendId, audience) {
+    const now = ec.user.nowTimestamp
+    for (const entry of Array.from(find(AUDIENCE, {campaignSendId, thruDate: null}).list()))
+        call("update#" + AUDIENCE, {campaignSendAudienceId: entry.campaignSendAudienceId, thruDate: now})
+    const entries = [
+        ...audience.listIds.map(contactListId => ({contactListId, isExcluded: "N"})),
+        ...audience.segmentIds.map(marketSegmentId => ({marketSegmentId, isExcluded: "N"})),
+        ...audience.excludeListIds.map(contactListId => ({contactListId, isExcluded: "Y"})),
+        ...audience.excludeSegmentIds.map(marketSegmentId => ({marketSegmentId, isExcluded: "Y"}))
+    ]
+    entries.forEach((entry, index) =>
+        call("create#" + AUDIENCE, {
+            campaignSendId,
+            ...entry,
+            sequenceNum: index + 1,
+            fromDate: now,
+            createdByUserId: ec.user.userId
+        })
+    )
+}
 const variablesOf = row => lib.json(row.variablesJson, []) || []
-const preparedCurrent = row => row.preparedRevision != null && Number(row.preparedRevision) === Number(row.sendRevision || 1)
+// The preparation a send names (its latest), and that one only while the send is still at the revision it was made at.
+const preparationOf = row =>
+    row.campaignSendPreparationId ? one(PREPARATION, {campaignSendPreparationId: row.campaignSendPreparationId}) : null
+const currentPreparation = row => {
+    const found = preparationOf(row)
+    return found && Number(found.sendRevision) === Number(row.sendRevision || 1) ? found : null
+}
+const preparedCurrent = row => !!currentPreparation(row)
+// The eligible recipients of the send's current preparation; null without one.
+const eligibleCountOf = row => {
+    const found = currentPreparation(row)
+    return found ? Number(found.eligibleCount || 0) : null
+}
 
 // The campaign a send may belong to: one of the scope, open (CAMPAIGN_CLOSED).
 function campaignFor(userScope, marketingCampaignId) {
@@ -313,13 +352,16 @@ const draftContent = row => ({
     bodyTextLocation: row.bodyTextLocation,
     variables: variablesOf(row)
 })
-const preparedContent = row => ({
-    subject: row.preparedSubject || "",
-    preheader: row.preparedPreheader || "",
-    bodyLocation: row.preparedBodyLocation,
-    bodyTextLocation: row.preparedTextLocation,
-    variables: lib.json(row.preparedVariablesJson, []) || []
-})
+const preparedContent = row => {
+    const prepared = preparationOf(row)
+    return {
+        subject: prepared?.subject || "",
+        preheader: prepared?.preheader || "",
+        bodyLocation: prepared?.bodyLocation,
+        bodyTextLocation: prepared?.bodyTextLocation,
+        variables: lib.json(prepared?.variablesJson, []) || []
+    }
+}
 
 // ===== revisions =====
 // A material change (subject, body, sender, audience, schedule): the revision raised, the approval ended and the send back to draft.
@@ -344,8 +386,9 @@ function revise(row, values, reason) {
 // sending profile that is ready and promotional.
 function sendProblems(row) {
     const problems = []
-    if (!preparedCurrent(row)) problems.push("it needs to be prepared at its current revision")
-    else if (!Number(row.eligibleCount || 0)) problems.push("it has no eligible recipient")
+    const eligibleCount = eligibleCountOf(row)
+    if (eligibleCount == null) problems.push("it needs to be prepared at its current revision")
+    else if (!eligibleCount) problems.push("it has no eligible recipient")
     const campaign = one(CAMPAIGN, {marketingCampaignId: row.marketingCampaignId})
     if (!campaign || !approvedCampaignStatuses.includes(campaign.statusId)) problems.push("its campaign is not approved")
     const profile = row.messageSendingProfileId ? one(PROFILE, {messageSendingProfileId: row.messageSendingProfileId}) : null
@@ -373,7 +416,7 @@ const sendKind = {
     authors: row => Array.from(new Set([row.createdByUserId, row.revisedByUserId].filter(Boolean))),
     label: row => label(row),
     // the recipients counted at the preparation of the current revision (a send of no preparation has no count: never self-approved)
-    recipientCount: row => (preparedCurrent(row) ? Number(row.eligibleCount || 0) : null),
+    recipientCount: eligibleCountOf,
     requestable: row => {
         if (row.statusId !== "CsDraft")
             denied("STATUS_INVALID", "Send " + row.campaignSendId + " is " + statusText(row.statusId).toLowerCase())
@@ -401,6 +444,7 @@ const sendKind = {
 
 // ===== projections =====
 function sendRow(row, extra = {}) {
+    const eligibleCount = eligibleCountOf(row)
     const campaign = one(CAMPAIGN, {marketingCampaignId: row.marketingCampaignId})
     const topic = row.contactListId ? one(LIST, {contactListId: row.contactListId}) : null
     const profile = row.messageSendingProfileId ? one(PROFILE, {messageSendingProfileId: row.messageSendingProfileId}) : null
@@ -425,9 +469,9 @@ function sendRow(row, extra = {}) {
             scheduledDate: row.scheduledDate || null,
             scheduledText: row.scheduledDate ? lib.dateText(row.scheduledDate) : "At release",
             sendRevision: Number(row.sendRevision || 1),
-            prepared: preparedCurrent(row),
-            eligibleCount: preparedCurrent(row) ? Number(row.eligibleCount || 0) : null,
-            eligibleText: preparedCurrent(row) ? String(Number(row.eligibleCount || 0)) : "Not prepared",
+            prepared: eligibleCount != null,
+            eligibleCount,
+            eligibleText: eligibleCount != null ? String(eligibleCount) : "Not prepared",
             createdDateText: lib.dateText(row.createdDate),
             revision: ms(row.lastUpdatedStamp)
         },
@@ -502,7 +546,6 @@ function createSend(p) {
         channelEnumId,
         contactListId: topic.contactListId,
         purposeEnumId: eligibility.purposeOf(topic),
-        audienceJson: JSON.stringify(audience),
         messageTemplateId: template?.row.messageTemplateId || null,
         messageSendingProfileId: profile?.messageSendingProfileId || null,
         localeId: template?.row.localeId || null,
@@ -513,6 +556,7 @@ function createSend(p) {
         createdDate: ec.user.nowTimestamp
     })
     const campaignSendId = made.campaignSendId
+    storeAudience(campaignSendId, audience)
     approvals.contribute("send", campaignSendId, true)
     // P22: a text message send takes a template's text alternative as its text
     if (template && channelEnumId === "MdcSms") {
@@ -559,7 +603,6 @@ function duplicateSend(p) {
         channelEnumId: source.channelEnumId,
         contactListId: source.contactListId,
         purposeEnumId: source.purposeEnumId,
-        audienceJson: source.audienceJson,
         messageTemplateId: source.messageTemplateId,
         messageSendingProfileId: source.messageSendingProfileId,
         replyToAddress: source.replyToAddress,
@@ -619,7 +662,7 @@ function storeSend(p) {
             org
         )
         if (JSON.stringify(audience) !== JSON.stringify(current)) {
-            values.audienceJson = JSON.stringify(audience)
+            storeAudience(row.campaignSendId, audience)
             changed.push("audience")
         }
     }
@@ -766,7 +809,7 @@ function scheduleSend(p) {
 function previewSend(p) {
     const userScope = readScope()
     const row = sendOf(userScope, p.campaignSendId)
-    const usePrepared = (p.prepared === true || p.prepared === "true" || p.prepared === "Y") && row.preparedBodyLocation
+    const usePrepared = (p.prepared === true || p.prepared === "true" || p.prepared === "Y") && preparationOf(row)?.bodyLocation
     // P10: a variant of the send's experiment previewed as it is (its own parts over the send's)
     const variant = blank(p.campaignExperimentVariantId) ? null : experiments().variantOf(row, p.campaignExperimentVariantId)
     const content = variant
@@ -807,7 +850,7 @@ function previewSend(p) {
             renderedPreheader: "",
             safeBody: "",
             renderedText: smsText,
-            smsEstimate: sms().estimate(smsText, profile, preparedCurrent(row) ? Number(row.eligibleCount || 0) : null),
+            smsEstimate: sms().estimate(smsText, profile, eligibleCountOf(row)),
             missingVariables: rendered.missing,
             findings,
             sampleText,
@@ -906,7 +949,7 @@ function testSend(p) {
         },
         sendNow: true
     })
-    return {deliveryId: queued.deliveryId, stateEnumId: queued.stateEnumId, stateText: statusOfDelivery(queued.stateEnumId)}
+    return {deliveryId: queued.deliveryId, statusId: queued.statusId, stateText: statusOfDelivery(queued.statusId)}
 }
 const deliveryStateTexts = {
     MdsQueued: "Queued",
@@ -917,7 +960,7 @@ const deliveryStateTexts = {
     MdsSuppressed: "Refused: the address is suppressed or the message could not be made",
     MdsSending: "Sending"
 }
-const statusOfDelivery = stateEnumId => deliveryStateTexts[stateEnumId] || stateEnumId || "Queued"
+const statusOfDelivery = statusId => deliveryStateTexts[statusId] || statusId || "Queued"
 // build#TestDelivery (the ledger's MdsrcCampaignSendTest): the send's content as it is now with synthetic values, the subject
 // marked TEST and a TEST line on the body; suppressed when the send is gone or another organization's.
 function buildTest(p) {
@@ -972,7 +1015,7 @@ function testRows(campaignSendId) {
         deliveryId: delivery.messageDeliveryId,
         toAddress: delivery.toAddress,
         createdDateText: lib.dateText(delivery.createdDate),
-        stateText: statusOfDelivery(delivery.stateEnumId)
+        stateText: statusOfDelivery(delivery.statusId)
     }))
 }
 
@@ -1010,7 +1053,7 @@ function prepareSend(p) {
     // P14 (design §8 ContentDetail): a send naming a blog category takes its approved posts as of now (POSTS_NONE without one)
     const posts = row.postCategoryId ? contents().postsFor(row.postCategoryId, asOf) : null
     const evaluated = evaluateAudience(userScope, row, {topic, asOf, pageSize: p.pageSize})
-    if (!blank(p.resultDigest) && text(p.resultDigest) !== evaluated.resultDigest)
+    if (!blank(p.resultHash) && text(p.resultHash) !== evaluated.resultHash)
         denied(
             "PREVIEW_STALE",
             "The audience changed since the preview: it now has " +
@@ -1027,10 +1070,57 @@ function prepareSend(p) {
                 policy.audienceLimit
         )
     const revision = Number(row.sendRevision || 1)
+    // the content kept as a resource of its own: what a later read returns, whatever changes after (P14: with the posts it took, each
+    // recorded with the page version it read). Each preparation is a row of its own, also a second one of the same revision: its
+    // audience, posts and files may have changed
+    const campaignSendPreparationId = ec.entity.sequencedIdPrimary(PREPARATION, 0, 50)
+    const files = writeFiles(
+        row.campaignSendId,
+        "prepared-" + campaignSendPreparationId,
+        content.body + (posts ? posts.html : ""),
+        posts && content.bodyText ? content.bodyText + "\n\n" + posts.text : content.bodyText
+    )
+    // P9 (P8 review F200): the attachments copied with it, so a campaign's file its editor changes after approval never reaches a
+    // message
+    const attachments = copyAttachments(row.campaignSendId, campaignSendPreparationId)
+    const request = {
+        organizationPartyId: org,
+        topicListId: topic.contactListId,
+        listIds: audience.listIds.slice().sort(),
+        segmentIds: audience.segmentIds.slice().sort(),
+        excludeListIds: audience.excludeListIds.slice().sort(),
+        excludeSegmentIds: audience.excludeSegmentIds.slice().sort(),
+        channelEnumId: row.channelEnumId,
+        purposeEnumId: evaluated.purposeEnumId,
+        asOf: ms(asOf)
+    }
+    call("create#" + PREPARATION, {
+        campaignSendPreparationId,
+        campaignSendId: row.campaignSendId,
+        sendRevision: revision,
+        preparedDate: asOf,
+        preparedByUserId: ec.user.userId,
+        contentDate: asOf,
+        marketingPolicyId: policy?.marketingPolicyId || null,
+        subject: content.subject,
+        preheader: content.preheader || null,
+        bodyLocation: files.bodyLocation,
+        bodyTextLocation: files.bodyTextLocation,
+        variablesJson: JSON.stringify(content.variables),
+        attachmentsJson: JSON.stringify(attachments),
+        previewKey: lib.hash(request),
+        resultHash: evaluated.resultHash,
+        eligibleCount: evaluated.rows.length,
+        untrackedCount: evaluated.untrackedEligible,
+        bucketCountsJson: JSON.stringify(evaluated.counts)
+    })
+    if (posts) contents().recordPosts(row.campaignSendId, campaignSendPreparationId, posts)
     // P10: the send's experiment: each variant's content checked and kept beside the send's, and each eligible person assigned once,
     // stably (by their address), to a variant's sample or the remainder held for the winner (SAMPLE_TOO_SMALL)
     const experiment = experiments().liveOf(row.campaignSendId)
-    const assigned = experiment ? experiments().prepare(row, experiment, content, revision, evaluated.rows) : null
+    const assigned = experiment
+        ? experiments().prepare(row, experiment, content, campaignSendPreparationId, evaluated.rows)
+        : null
     // the earlier preparation's recipients replaced (none was handed off: a send is released only once approved, P9)
     find(RECIPIENT, {campaignSendId: row.campaignSendId})
         .condition("statusId", "in", ["CrsSelected", "CrsHeld"])
@@ -1045,7 +1135,8 @@ function prepareSend(p) {
                 .makeValue(RECIPIENT)
                 .setAll({
                     campaignSendId: row.campaignSendId,
-                    preparedRevision: revision,
+                    organizationPartyId: org,
+                    campaignSendPreparationId,
                     partyId: recipient.partyId,
                     contactMechId: recipient.contactMechId,
                     destinationKey: recipient.destinationKey,
@@ -1060,49 +1151,8 @@ function prepareSend(p) {
                 .setSequencedIdPrimary()
         })
     )
-    // the content kept as a resource of its own: what a later read returns, whatever changes after (P14: with the posts it took, each
-    // recorded with the page version it read)
-    const files = writeFiles(
-        row.campaignSendId,
-        "prepared-r" + revision,
-        content.body + (posts ? posts.html : ""),
-        posts && content.bodyText ? content.bodyText + "\n\n" + posts.text : content.bodyText
-    )
-    if (posts) contents().recordPosts(row.campaignSendId, revision, posts, asOf)
-    // P9 (P8 review F200): the attachments copied with it, so a campaign's file its editor changes after approval never reaches a
-    // message
-    const preparedAttachments = copyAttachments(row.campaignSendId, revision)
-    const request = {
-        organizationPartyId: org,
-        topicListId: topic.contactListId,
-        listIds: audience.listIds.slice().sort(),
-        segmentIds: audience.segmentIds.slice().sort(),
-        excludeListIds: audience.excludeListIds.slice().sort(),
-        excludeSegmentIds: audience.excludeSegmentIds.slice().sort(),
-        channelEnumId: row.channelEnumId,
-        purposeEnumId: evaluated.purposeEnumId,
-        asOf: ms(asOf)
-    }
-    call("update#" + SEND, {
-        campaignSendId: row.campaignSendId,
-        preparedRevision: revision,
-        preparedDate: asOf,
-        preparedByUserId: ec.user.userId,
-        contentDate: asOf,
-        marketingPolicyId: policy?.marketingPolicyId || null,
-        policyFromDate: policy?.fromDate || null,
-        preparedSubject: content.subject,
-        preparedPreheader: content.preheader || null,
-        preparedBodyLocation: files.bodyLocation,
-        preparedTextLocation: files.bodyTextLocation,
-        preparedVariablesJson: JSON.stringify(content.variables),
-        preparedAttachmentsJson: JSON.stringify(preparedAttachments),
-        previewKey: lib.hash(request),
-        resultDigest: evaluated.resultDigest,
-        eligibleCount: evaluated.rows.length,
-        untrackedCount: evaluated.untrackedEligible,
-        bucketCountsJson: JSON.stringify(evaluated.counts)
-    })
+    // the send names it once it is whole: one refused on the way leaves the earlier one
+    call("update#" + SEND, {campaignSendId: row.campaignSendId, campaignSendPreparationId})
     return {
         campaignSendId: row.campaignSendId,
         preparedRevision: revision,
@@ -1110,7 +1160,7 @@ function prepareSend(p) {
         untrackedCount: evaluated.untrackedEligible,
         matchedCount: evaluated.matchedCount,
         bucketCounts: evaluated.counts,
-        resultDigest: evaluated.resultDigest,
+        resultHash: evaluated.resultHash,
         pages: evaluated.pages,
         sampleCount: assigned ? assigned.sampleCount : null,
         remainderCount: assigned ? assigned.remainderCount : null
@@ -1142,9 +1192,9 @@ function evaluateAudience(userScope, row, o = {}) {
 }
 
 // ===== Marketing P9: the attachments as prepared (P8 review F200) =====
-// Keep the exact bytes approved for this revision, even after the working copy is replaced or purged.
+// Keep the exact bytes of this preparation, even after the working copy is replaced or purged.
 const attachmentLimitBytes = 10 * 1024 * 1024
-function copyAttachments(campaignSendId, revision) {
+function copyAttachments(campaignSendId, campaignSendPreparationId) {
     const copies = []
     let total = 0
     for (const asset of recordFiles.find(SEND, campaignSendId).list()) {
@@ -1161,7 +1211,7 @@ function copyAttachments(campaignSendId, revision) {
         const fileName = String(asset.assetLabel || source.getFileName() || "attachment")
             .replace(/[\\/\r\n]+/g, "-").slice(0, 120) || "attachment"
         const recordContentId = recordFiles.retain(SEND, campaignSendId, {
-            fileName, contentTypeEnumId: asset.contentTypeEnumId, description: fileName, recordRevision: String(revision)
+            fileName, contentTypeEnumId: asset.contentTypeEnumId, description: fileName, recordRevision: campaignSendPreparationId
         }, bytes, "prepared-attachment")
         copies.push({
             recordContentId, contentHash: asset.contentHash, fileName,
@@ -1175,7 +1225,7 @@ function copyAttachments(campaignSendId, revision) {
 // The send of one Send email step of an automation: a CampaignSend of the automation's campaign, topic and sending profile, status
 // CsAutomation (the send services neither list, edit, prepare, approve nor release it), its content the template's published content
 // copied and checked as a preparation checks it (a subject and a body, the safe content, no private link, no required variable no
-// recipient gives) and kept as prepared (preparedRevision 1): approved with the automation, each participant who reaches the step
+// recipient gives) and kept as its preparation: approved with the automation, each participant who reaches the step
 // becomes one of its recipients. o: automation (its row), template ({row, content} of templateFor), stepName. The send's id.
 function stepSend(o) {
     const automation = o.automation
@@ -1209,7 +1259,6 @@ function stepSend(o) {
         channelEnumId: automation.channelEnumId || "MdcEmail",
         contactListId: automation.contactListId,
         purposeEnumId: automation.purposeEnumId,
-        audienceJson: "{}",
         messageTemplateId: o.template.row.messageTemplateId,
         messageSendingProfileId: automation.messageSendingProfileId || null,
         localeId: o.template.row.localeId || null,
@@ -1222,27 +1271,32 @@ function stepSend(o) {
     }).campaignSendId
     approvals.contribute("send", campaignSendId, true)
     const draft = writeFiles(campaignSendId, "draft", isSms ? "" : body, bodyText)
-    const prepared = writeFiles(campaignSendId, "prepared-r1", isSms ? "" : body, bodyText)
+    const campaignSendPreparationId = ec.entity.sequencedIdPrimary(PREPARATION, 0, 50)
+    const prepared = writeFiles(campaignSendId, "prepared-" + campaignSendPreparationId, isSms ? "" : body, bodyText)
     const policy = approvals.policyOf(automation.organizationPartyId)
+    const now = ec.user.nowTimestamp
+    const shown = {subject: isSms ? null : subject, preheader: isSms ? null : content.preheader || null}
+    call("create#" + PREPARATION, {
+        campaignSendPreparationId,
+        campaignSendId,
+        sendRevision: 1,
+        preparedDate: now,
+        preparedByUserId: ec.user.userId,
+        contentDate: now,
+        marketingPolicyId: policy?.marketingPolicyId || null,
+        ...shown,
+        bodyLocation: prepared.bodyLocation,
+        bodyTextLocation: prepared.bodyTextLocation,
+        variablesJson: JSON.stringify(variables),
+        attachmentsJson: "[]"
+    })
     call("update#" + SEND, {
         campaignSendId,
-        subject: isSms ? null : subject,
-        preheader: isSms ? null : content.preheader || null,
+        ...shown,
         bodyLocation: draft.bodyLocation,
         bodyTextLocation: draft.bodyTextLocation,
         variablesJson: JSON.stringify(variables),
-        preparedRevision: 1,
-        preparedDate: ec.user.nowTimestamp,
-        preparedByUserId: ec.user.userId,
-        contentDate: ec.user.nowTimestamp,
-        marketingPolicyId: policy?.marketingPolicyId || null,
-        policyFromDate: policy?.fromDate || null,
-        preparedSubject: isSms ? null : subject,
-        preparedPreheader: isSms ? null : content.preheader || null,
-        preparedBodyLocation: prepared.bodyLocation,
-        preparedTextLocation: prepared.bodyTextLocation,
-        preparedVariablesJson: JSON.stringify(variables),
-        preparedAttachmentsJson: "[]"
+        campaignSendPreparationId
     })
     return campaignSendId
 }
@@ -1269,8 +1323,10 @@ function getSend(p) {
     const profile = row.messageSendingProfileId ? one(PROFILE, {messageSendingProfileId: row.messageSendingProfileId}) : null
     const readiness = profile ? profiles.readinessOf(profile) : null
     const content = contentOf(row)
-    const prepared = preparedCurrent(row)
-    const counts = prepared ? lib.json(row.bucketCountsJson, {}) || {} : {}
+    const latest = preparationOf(row)
+    const current = currentPreparation(row)
+    const prepared = !!current
+    const counts = lib.json(current?.bucketCountsJson, {}) || {}
     // P9: the dispatch's counts and the control's actions for the caller (MarketingDispatch.js)
     const control = dispatch().controlOf(userScope, row)
     // P22: a text message's estimate before approval (the prepared text when current, else the draft; with the opt-out line)
@@ -1278,10 +1334,10 @@ function getSend(p) {
         row.channelEnumId === "MdcSms"
             ? sms().estimate(
                   sms().withOptOut(
-                      prepared && row.preparedTextLocation ? templates.readText(row.preparedTextLocation) : content.bodyText
+                      current?.bodyTextLocation ? templates.readText(current.bodyTextLocation) : content.bodyText
                   ),
                   profile,
-                  prepared ? Number(row.eligibleCount || 0) : null
+                  eligibleCountOf(row)
               )
             : null
     return {
@@ -1300,17 +1356,19 @@ function getSend(p) {
             scheduleTimeZone: row.scheduleTimeZone || "",
             profileReady: readiness ? readiness.ready : false,
             profileReasons: readiness ? readiness.reasons : [],
-            preparedRevision: row.preparedRevision == null ? null : Number(row.preparedRevision),
-            preparedDateText: row.preparedDate ? lib.dateText(row.preparedDate) : "",
-            preparedByName: row.preparedByUserId
-                ? lib.partyNames([userParty(row.preparedByUserId)])[userParty(row.preparedByUserId)] || ""
+            preparedRevision: latest ? Number(latest.sendRevision) : null,
+            preparedDateText: latest?.preparedDate ? lib.dateText(latest.preparedDate) : "",
+            preparedByName: latest?.preparedByUserId
+                ? lib.partyNames([userParty(latest.preparedByUserId)])[userParty(latest.preparedByUserId)] || ""
                 : "",
-            contentDateText: row.contentDate ? lib.dateText(row.contentDate) : "",
-            policyFromDateText: row.policyFromDate ? lib.dateText(row.policyFromDate) : "",
-            untrackedCount: prepared ? Number(row.untrackedCount || 0) : null,
-            previewKey: prepared ? row.previewKey : null,
-            resultDigest: prepared ? row.resultDigest : null,
-            preparedStale: row.preparedRevision != null && !prepared
+            contentDateText: latest?.contentDate ? lib.dateText(latest.contentDate) : "",
+            policyFromDateText: latest?.marketingPolicyId
+                ? lib.dateText(one(POLICY, {marketingPolicyId: latest.marketingPolicyId})?.fromDate)
+                : "",
+            untrackedCount: current ? Number(current.untrackedCount || 0) : null,
+            previewKey: current?.previewKey ?? null,
+            resultHash: current?.resultHash ?? null,
+            preparedStale: !!latest && !current
         }),
         content: {
             subject: content.subject,
@@ -1322,13 +1380,13 @@ function getSend(p) {
                 .map(v => [v.name, v.label, v.fallback, v.required ? "required" : ""].join(" | ").replace(/[ |]+$/, ""))
                 .join("\n")
         },
-        prepared: row.preparedBodyLocation
+        prepared: latest?.bodyLocation
             ? {
-                  subject: row.preparedSubject || "",
-                  preheader: row.preparedPreheader || "",
-                  body: templates.readText(row.preparedBodyLocation),
-                  bodyText: templates.readText(row.preparedTextLocation),
-                  revision: row.preparedRevision == null ? null : Number(row.preparedRevision),
+                  subject: latest.subject || "",
+                  preheader: latest.preheader || "",
+                  body: templates.readText(latest.bodyLocation),
+                  bodyText: templates.readText(latest.bodyTextLocation),
+                  revision: Number(latest.sendRevision),
                   current: prepared
               }
             : null,
@@ -1417,6 +1475,7 @@ const operations = {
         profileFor,
         templateFor,
         stepSend,
+        preparationOf,
         statusText,
         approvedCampaignStatuses
     },
@@ -1426,6 +1485,8 @@ const operations = {
         sendOf,
         requireRevision,
         sendProblems,
+        audienceOf,
+        preparationOf,
         preparedContent,
         render,
         recipientValues,
@@ -1433,6 +1494,7 @@ const operations = {
         statusText,
         statusColors,
         preparedCurrent,
+        eligibleCountOf,
         approvedCampaignStatuses
     },
     // P10: what a send's experiment (MarketingExperiments.js) shares
@@ -1452,7 +1514,9 @@ const operations = {
         sendProblems,
         label,
         statusText,
+        preparationOf,
         preparedCurrent,
+        eligibleCountOf,
         syntheticValues
     },
     execute: (op, parameters) => {

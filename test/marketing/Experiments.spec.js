@@ -218,6 +218,18 @@ feature("variants are content of the send; samples equal, disjoint and stable; i
         const first = assignmentOf(campaignSendId)
         const again = prepare(users.author, campaignSendId)
         const second = assignmentOf(campaignSendId)
+        // two preparations of one revision are two rows, each with its own recipients and files
+        const preparations = rows("mantle.marketing.campaign.CampaignSendPreparation", {campaignSendId})
+        const twice = {
+            revisions: new Set(preparations.map(r => Number(r.sendRevision))).size,
+            count: preparations.length,
+            bodies: new Set(preparations.map(r => r.bodyLocation)).size,
+            replaced: rows(RECIPIENT, {campaignSendId})
+                .filter(r => r.statusId === "CrsReplaced")
+                .map(r => r.campaignSendPreparationId),
+            selected: current(campaignSendId).map(r => r.campaignSendPreparationId),
+            named: sendRow(campaignSendId).campaignSendPreparationId
+        }
         approve(campaignSendId)
         const approvedStatus = sendRow(campaignSendId).statusId
         // a variant's change ends the approval and returns the send to draft
@@ -250,6 +262,7 @@ feature("variants are content of the send; samples equal, disjoint and stable; i
         })
         const shown = as(users.author, D + "get#Send", {campaignSendId})
         return {
+            twice,
             unchanged,
             unchangedStatus,
             observed,
@@ -272,6 +285,7 @@ feature("variants are content of the send; samples equal, disjoint and stable; i
         }
     },
     then({
+        twice,
         unchanged,
         unchangedStatus,
         observed,
@@ -309,6 +323,9 @@ feature("variants are content of the send; samples equal, disjoint and stable; i
         // the same audience prepared again assigns everyone alike
         again.refusal == ""
         JSON.stringify(second) == JSON.stringify(first)
+        twice.count == 2 && twice.revisions == 1 && twice.bodies == 2
+        twice.selected.length == 10 && twice.selected.every(id => id == twice.named)
+        twice.replaced.length == 10 && twice.replaced.every(id => id != twice.named)
         approvedStatus == "CsApproved"
         changed.refusal == "" && changed.approvalEnded == true
         afterChange.statusId == "CsDraft"

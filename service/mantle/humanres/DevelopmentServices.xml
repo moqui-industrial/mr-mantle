@@ -394,7 +394,7 @@ along with this software (see the LICENSE.md file). If not, see
                 organizationName, startDate, startText, endText, whenText, location, facilityId, roomName, roomStatus (booked,
                 requested, refused), roomStatusText, trainerPartyId, trainerName, capacity,
                 enrolledCount, waitingCount, seatsLeft, seatsText, qualificationTypeEnumId, qualificationText, state (scheduled, running,
-                ended, cancelled), stateText, cancelled, myPersonTrainingId, myStatusEnumId, myStatusText, isTrainer, canRequest,
+                ended, cancelled), stateText, cancelled, myPersonTrainingId, myStatusId, myStatusText, isTrainer, canRequest,
                 canManage, revision</description></parameter>
             <parameter name="sessionsCount" type="Integer"/>
             <parameter name="sessionsPageIndex" type="Integer"/>
@@ -432,7 +432,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="canEnrollOthers" type="Boolean"/>
             <parameter name="canRequest" type="Boolean"/>
             <parameter name="canAssess" type="Boolean"/>
-            <parameter name="enrollments" type="List"><description>personTrainingId, partyId, personName, statusEnumId, statusText,
+            <parameter name="enrollments" type="List"><description>personTrainingId, partyId, personName, statusId, statusText,
                 requestedDateText, reason, decisionReason, waitingText, approvalId, recordRevision, canDecide, attended,
                 attendanceText, attendedHours, attemptCount, resultText, completedDateText, qualificationText, hasCertificate,
                 canWithdraw, canMarkAttendance, canAssess, revision</description></parameter>
@@ -538,7 +538,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="personTrainingId"/>
             <parameter name="workEffortId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="statusText"/>
             <parameter name="repeated" type="Boolean"/>
         </out-parameters>
@@ -569,7 +569,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="personTrainingId"/>
             <parameter name="workEffortId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="statusText"/>
             <parameter name="repeated" type="Boolean"/>
         </out-parameters>
@@ -587,10 +587,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="message" type="Map"/>
             <parameter name="notificationMessageId"/>
         </in-parameters>
-        <out-parameters><parameter name="statusEnumId"/><parameter name="repeated" type="Boolean"/></out-parameters>
+        <out-parameters><parameter name="statusId"/><parameter name="repeated" type="Boolean"/></out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Training.js').execute('approveEnrollmentNotice', context)"/>
-            <set field="statusEnumId" from="out.statusEnumId"/>
+            <set field="statusId" from="out.statusId"/>
             <set field="repeated" from="out.repeated"/>
         </actions>
     </service>
@@ -604,10 +604,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="notificationMessageId"/>
             <parameter name="reason"/>
         </in-parameters>
-        <out-parameters><parameter name="statusEnumId"/><parameter name="repeated" type="Boolean"/></out-parameters>
+        <out-parameters><parameter name="statusId"/><parameter name="repeated" type="Boolean"/></out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Training.js').execute('refuseEnrollmentNotice', context)"/>
-            <set field="statusEnumId" from="out.statusEnumId"/>
+            <set field="statusId" from="out.statusId"/>
             <set field="repeated" from="out.repeated"/>
         </actions>
     </service>
@@ -658,7 +658,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="personTrainingId"/>
             <parameter name="personTrainingResultId"/>
             <parameter name="resultEnumId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="partyQualificationId"/>
             <parameter name="repeated" type="Boolean"/>
         </out-parameters>

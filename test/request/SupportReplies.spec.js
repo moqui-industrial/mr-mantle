@@ -149,7 +149,7 @@ function supportSite(on) {
         appMountId: "support",
         appCode: "support",
         pathPrefix: "/support",
-        enabled: "Y",
+        disabled: "N",
         targetId: org
     })
 }

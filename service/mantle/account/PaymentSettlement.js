@@ -479,13 +479,13 @@ function fingerprint(n) {
 const reviewService = "mantle.account.PaymentServices."
 function preview(p) {
     const n = normalized(p),
-        inputFingerprint = fingerprint(n),
+        inputHash = fingerprint(n),
         kindEnumId = p.sourcePaymentId ? "PrkAutoApply" : "PrkSettlement"
     const stored = call(reviewService + "store#PaymentReview", {
         previewKindEnumId: kindEnumId,
         organizationPartyId: n.scope.organizationPartyId,
         paymentId: p.sourcePaymentId,
-        inputFingerprint,
+        inputHash,
         request: n.request,
         payload: {dto: n.payload, plans: n.plans, policyEvidence: n.policyEvidence}
     })
@@ -494,7 +494,7 @@ function preview(p) {
     call("update#mantle.account.payment.PaymentReview", {paymentReviewId: stored.previewId, operationKey})
     return Object.assign({}, n.payload, {
         previewId: stored.previewId,
-        inputFingerprint,
+        inputHash,
         operationKey,
         expireDate: stored.expireDate,
         status: "review"
@@ -657,7 +657,7 @@ function apply(p) {
     const claimed = call(reviewService + "claim#PaymentReview", {
         previewId: p.previewId,
         previewKindEnumIds: ["PrkSettlement", "PrkAutoApply"],
-        inputFingerprint: p.inputFingerprint,
+        inputHash: p.inputHash,
         operationKey: p.operationKey
     })
     if (claimed.replay) {
@@ -665,7 +665,7 @@ function apply(p) {
         return r.scope.capabilities.canReadLedger ? old : redacted(old)
     }
     const n = normalized(claimed.request, true)
-    if (fingerprint(n) !== claimed.review.inputFingerprint)
+    if (fingerprint(n) !== claimed.review.inputHash)
         denied("STALE_PREVIEW", "Balances, accounts or posting policy changed; review again")
     const allocationResults = n.payload.allocationRows.map((row, index) =>
         Object.assign({rowSeq: row.rowSeq}, writeApplication(row, n.plans[index], n.request))
@@ -762,7 +762,7 @@ function previewAuto(p) {
 function autoApply(p) {
     if (!p.previewId) return {invoiceIdList: [], reasonCode: "SETTLEMENT_PREVIEW_REQUIRED", alreadyApplied: false}
     const r = paymentScope(p)
-    if (!p.inputFingerprint) denied("SETTLEMENT_PREVIEW_REQUIRED", "Review automatic application before confirming")
+    if (!p.inputHash) denied("SETTLEMENT_PREVIEW_REQUIRED", "Review automatic application before confirming")
     const reviewed = retained(p, true)
     if (
         reviewed.review.previewKindEnumId !== "PrkAutoApply" ||
@@ -885,7 +885,7 @@ function receipt(action, review, operationKey, result) {
         globalKey: "@payment:" + operationKey,
         callerKey: operationKey,
         scopeKey: review.organizationPartyId,
-        requestHash: hash([review.previewId, review.inputFingerprint])
+        requestHash: hash([review.previewId, review.inputHash])
     }
     const conflict = () => denied("OPERATION_KEY_CONFLICT", "The operation key was used for another request")
     try {

@@ -155,7 +155,7 @@ function cartRecoverySummary(p) {
             for (const field of recoveryCounts) made[field] = 0
             return made
         })
-        const sends = (sendsByOrder[order.orderId] || []).filter(send => send.stateEnumId !== "MdsSuppressed")
+        const sends = (sendsByOrder[order.orderId] || []).filter(send => send.statusId !== "MdsSuppressed")
         const latestSend = Math.max(-Infinity, ...sends.map(send => Number(ms(send.sentDate ?? send.createdDate))))
         const isPlaced = placed.includes(order.statusId)
         const used = cart.recoveryUsedDate ? Number(ms(cart.recoveryUsedDate)) : null
@@ -171,7 +171,7 @@ function cartRecoverySummary(p) {
         if (abandoned) row.abandoned += 1
         if (abandoned && cart.customerPartyId) row.signedIn += 1
         row.sends += sends.length
-        row.delivered += sends.filter(send => send.stateEnumId === "MdsSent").length
+        row.delivered += sends.filter(send => send.statusId === "MdsSent").length
         if (recovered) {
             row.recovered += 1
             row.recoveredValue = row.recoveredValue.add(dec(order.grandTotal))

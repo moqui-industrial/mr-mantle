@@ -89,7 +89,7 @@ feature("a send issues the quote at its revision with its PDF; a file, a note an
         const issue = one("mantle.sales.quote.SalesQuoteIssue", {salesQuoteIssueId: sent.issueId})
         const content = one("mantle.order.OrderContent", {orderContentId: issue.orderContentId})
         const pdf = system(() => ec.resource.getLocationReference(issue.contentLocation).getExists())
-        const states = Object.fromEntries(deliveries(sent.issueId).map(row => [row.recipientPartyId, row.stateEnumId]))
+        const states = Object.fromEntries(deliveries(sent.issueId).map(row => [row.recipientPartyId, row.statusId]))
         const mails = capture.getMessages()
         // a note, a file and a new owner row: the revision the issue binds stays
         system(() => {
@@ -140,7 +140,7 @@ feature("a second send retries only the failed recipient and keeps the one issue
             operationKey: key("again")
         })
         attempt(again.issueId)
-        const stillFailed = deliveries(again.issueId).find(row => row.recipientPartyId == f.contacts.unmailed).stateEnumId
+        const stillFailed = deliveries(again.issueId).find(row => row.recipientPartyId == f.contacts.unmailed).statusId
         // the contact gets an email; the next send reaches them alone
         system(() => fx.email(f.contacts.unmailed, "sqi_unmailed@issue.example.test"))
         const third = as(f.users.rep, "send#Quote", {
@@ -162,7 +162,7 @@ feature("a second send retries only the failed recipient and keeps the one issue
             stillFailed,
             third,
             mails: capture.getMessages(),
-            states: deliveries(third.issueId).map(row => row.stateEnumId),
+            states: deliveries(third.issueId).map(row => row.statusId),
             issues: system(() => ec.entity.find("mantle.sales.quote.SalesQuoteIssue").condition("orderId", orderId).count())
         }
     },
@@ -344,7 +344,7 @@ feature(
         },
         then({sent, noSender, noSenderMails, again, sentMails, noDays, withDays, reminders, before, afterReference, after}) {
             sent.refused == ""
-            noSender.stateEnumId == "MdsFailed" && String(noSender.lastError).includes("no email address to send the quote from")
+            noSender.statusId == "MdsFailed" && String(noSender.lastError).includes("no email address to send the quote from")
             noSenderMails == 0
             again.issueId == sent.issueId && again.recipients[0].retried == true
             sentMails.length == 1 && sentMails[0].fromAddress == "quotes@issue-a.example.test"

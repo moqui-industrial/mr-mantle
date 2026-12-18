@@ -213,6 +213,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="estimatedDeliveryDate" type="Timestamp"/>
             <parameter name="settlementTermId"/>
             <parameter name="tradeTermEnumId"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp"><description>The order's part's, as the form read it: a save of one changed
+                since is refused (REVISION_CHANGED). With none there is no check</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="orderId"/></out-parameters>
         <actions>
@@ -240,6 +242,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="itemDescription"/>
             <parameter name="requiredByDate" type="Timestamp"/>
             <parameter name="costCenterId"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp"><description>The line's, as the form read it: a save of one changed
+                since is refused (REVISION_CHANGED). With none there is no check</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="orderId"/>

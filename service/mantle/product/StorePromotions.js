@@ -209,7 +209,7 @@ function placedUses(conditions, exceptOrderId) {
 // A Shop order's checkout contact email, lower case and trimmed ("" when it has none yet).
 function checkoutEmail(orderId) {
     const checkout = Array.from(
-        find("mantle.order.StoreCheckout", {orderId}).selectField("contactEmail").orderBy("-storeCheckoutId").limit(1).list()
+        find("mantle.order.StoreCheckout", {orderId}).selectField("contactEmail").orderBy("-createdDate,-storeCheckoutId").limit(1).list()
     )[0]
     return String(checkout?.contactEmail || "").trim().toLowerCase()
 }

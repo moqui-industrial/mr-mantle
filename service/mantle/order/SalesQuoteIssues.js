@@ -60,7 +60,7 @@ const responseTypes = {accept: "SqrAccept", decline: "SqrDecline"}
 const ends = {revised: "SqeRevised", withdrawn: "SqeWithdrawn", declined: "SqeDeclined", superseded: "SqeSuperseded"}
 const dayMs = 24 * 60 * 60 * 1000
 
-const {blank, textOrNull: text, yes: flag, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, textOrNull: text, yes: flag, enumText, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
 const nowMs = () => ms(ec.user.nowTimestamp)
 const revisionOf = order => Number(order?.orderRevision ?? 1)
@@ -632,15 +632,15 @@ function sendLedger(quote, issue, recipient, emailTemplateId, subject, note) {
         bodyParameters: {subject, note: text(note)}
     })
     if (queued.created) return {state: "queued", deliveryId: queued.deliveryId}
-    if (["MdsFailed", "MdsRetry"].includes(queued.stateEnumId)) {
+    if (["MdsFailed", "MdsRetry"].includes(queued.statusId)) {
         const again = call("mantle.party.MessageServices.requeue#Delivery", {deliveryId: queued.deliveryId})
         return {
-            state: again.requeued ? "queued" : ledgerStates[again.stateEnumId] || "queued",
+            state: again.requeued ? "queued" : ledgerStates[again.statusId] || "queued",
             deliveryId: queued.deliveryId,
             retried: true
         }
     }
-    return {state: ledgerStates[queued.stateEnumId] || "queued", deliveryId: queued.deliveryId, skipped: true}
+    return {state: ledgerStates[queued.statusId] || "queued", deliveryId: queued.deliveryId, skipped: true}
 }
 // send#Quote: the issue (reused or made) and each recipient's send; previewOnly answers what would go and writes nothing.
 function sendQuote(p) {
@@ -695,7 +695,7 @@ function sendQuote(p) {
     const sentTo = new Map()
     if (standing) {
         for (const row of deliveriesOf(standing.salesQuoteIssueId).filter(row => row.eventKey === eventOf("quote", standing.salesQuoteIssueId)))
-            sentTo.set(row.recipientPartyId, ledgerStates[row.stateEnumId] || "queued")
+            sentTo.set(row.recipientPartyId, ledgerStates[row.statusId] || "queued")
         for (const row of ownSendsOf(standing)) if (sentTo.get(row.partyId) !== "sent") sentTo.set(row.partyId, row.state)
     }
     if (preview)
@@ -756,7 +756,7 @@ function sendQuote(p) {
 // transaction; one that fails is logged by its id and the rest go on.
 function attemptDeliveries(p) {
     let attempted = 0
-    for (const delivery of deliveriesOf(text(p.issueId) || "-").filter(row => row.stateEnumId === "MdsQueued")) {
+    for (const delivery of deliveriesOf(text(p.issueId) || "-").filter(row => row.statusId === "MdsQueued")) {
         ec.message.pushErrors()
         try {
             ec.service
@@ -854,7 +854,7 @@ function sendReminders(p) {
         const order = one(ORDER, {orderId: issue.orderId})
         if (!order || !stands(issue, order, now)) return -1
         const recipients = new Set(
-            rows(DELIVERY, {eventKey: eventOf("quote", issue.salesQuoteIssueId), stateEnumId: "MdsSent"}).map(row => row.recipientPartyId)
+            rows(DELIVERY, {eventKey: eventOf("quote", issue.salesQuoteIssueId), statusId: "MdsSent"}).map(row => row.recipientPartyId)
         )
         for (const row of ownSendsOf(issue)) if (row.state === "sent" && row.partyId) recipients.add(row.partyId)
         const emailTemplateId = text(policyOf(issue.organizationPartyId).reminderEmailTemplateId) || templates.reminder
@@ -981,6 +981,7 @@ function respondTo(quote, p, actor) {
         )
     const created = call("create#" + RESPONSE, {
         salesQuoteIssueId: issue.salesQuoteIssueId,
+        organizationPartyId: quote.organizationPartyId,
         orderId: order.orderId,
         responseTypeEnumId: responseTypes[action],
         responseSourceEnumId: actor.staff ? "SqsStaff" : "SqsPortal",
@@ -1213,8 +1214,8 @@ function getIssues(p) {
                 partyId: row.recipientPartyId,
                 name: nameOf(row.recipientPartyId),
                 kindText: row.eventKey.startsWith("SalesQuoteReminder:") ? L("Reminder") : L("From the organization"),
-                state: ledgerStates[row.stateEnumId] || "queued",
-                stateText: L(enumText(row.stateEnumId)),
+                state: ledgerStates[row.statusId] || "queued",
+                stateText: L(statusText(row.statusId)),
                 error: row.lastError || ""
             }))
             .concat(

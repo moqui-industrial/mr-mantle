@@ -198,7 +198,7 @@ feature("reviewed delivery refuses changed financial header and changed payment 
         h.native("store#PaymentDraft", h.request(f, {paymentId: a, sourceVersion: before.sourceVersion, amount: "65"}))
         const staleHeader = h.rejected("change#PaymentState", {
                 previewId: review.previewId,
-                inputFingerprint: review.inputFingerprint,
+                inputHash: review.inputHash,
                 operationKey: "life-stale-header"
             }),
             b = h.draft(f),
@@ -213,7 +213,7 @@ feature("reviewed delivery refuses changed financial header and changed payment 
         try {
             staleMethod = h.rejected("change#PaymentState", {
                 previewId: methodReview.previewId,
-                inputFingerprint: methodReview.inputFingerprint,
+                inputHash: methodReview.inputHash,
                 operationKey: "life-stale-method"
             })
         } finally {
@@ -327,7 +327,7 @@ feature("simultaneous exact delivery confirmations retain one cash transaction a
                 username: f.users.treasury,
                 request: {
                     previewId: preview.previewId,
-                    inputFingerprint: preview.inputFingerprint,
+                    inputHash: preview.inputHash,
                     operationKey: "life-concurrent-exact"
                 }
             }

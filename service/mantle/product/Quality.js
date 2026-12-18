@@ -708,7 +708,7 @@ function createInspection(userScope, given, gate = null) {
     if (!demandOrderId && !blank(p.workEffortId)) {
         const pegged = rows("mantle.order.OrderItemWorkEffort", {workEffortId: p.workEffortId})[0]
         // or the run's own demand provenance (create#ProductionOrder's sourceOrderId, impl-manufacturing P8, R-SA-10)
-        const run = pegged ? null : one("mantle.work.effort.WorkEffort", {workEffortId: p.workEffortId})
+        const run = pegged ? null : one("mantle.work.production.WorkEffortAndProduction", {workEffortId: p.workEffortId})
         if (pegged) {
             demandOrderId = pegged.orderId
             demandOrderItemSeqId = pegged.orderItemSeqId

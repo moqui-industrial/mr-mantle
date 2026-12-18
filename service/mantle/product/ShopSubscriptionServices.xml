@@ -140,7 +140,7 @@
             <parameter name="customerPartyId"/>
             <parameter name="productId"/>
             <parameter name="subscriptionResourceId"/>
-            <parameter name="stateEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="renewalFromDate" type="Timestamp"/>
             <parameter name="renewalThruDate" type="Timestamp"/>
             <parameter name="pageIndex" type="Integer"/>
@@ -198,7 +198,7 @@
         </in-parameters>
         <out-parameters>
             <parameter name="occurrenceId"/>
-            <parameter name="stateEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="stateText"/>
             <parameter name="attemptCount" type="Integer"/>
             <parameter name="message"/>

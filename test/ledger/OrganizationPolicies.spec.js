@@ -192,7 +192,7 @@ feature("the kit cost is the facility's operation policy, else the organization'
             organizationPartyId: CHILD,
             policyType: "operation",
             facilityId: FACILITY,
-            productId: "_NA_",
+            productId: null,
             fromDate: Number(ec.user.nowTimestamp) - 60000,
             kitCostFromComponents: "N",
             changeReason: "Spec facility"

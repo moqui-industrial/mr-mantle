@@ -117,13 +117,14 @@ function linkCampaign(publicationId, campaign) {
     const existing = rows(ASSOCIATION, {
         marketingCampaignId: campaign.marketingCampaignId,
         associationKindEnumId: "CakForm",
-        sourceId: publicationId
+        recordId: publicationId
     }).find(row => lib.active(row))
     if (existing) return
     call("create#" + ASSOCIATION, {
         marketingCampaignId: campaign.marketingCampaignId,
         associationKindEnumId: "CakForm",
-        sourceId: publicationId,
+        recordEntityName: "mantle.party.FormPublication",
+        recordId: publicationId,
         purpose: "Survey",
         fromDate: ec.user.nowTimestamp,
         createdByUserId: ec.user.userId
@@ -272,7 +273,7 @@ function invitationSends(row) {
             const answered = find(INVITATION, {
                 formPublicationId: row.formPublicationId,
                 recordId: send.campaignSendId,
-                statusEnumId: "FinResponded"
+                statusId: "FinResponded"
             }).count()
             return {
                 campaignSendId: send.campaignSendId,
@@ -381,13 +382,13 @@ function invitationLink(send, recipient, address) {
         invitationKey: "mkt-send:" + send.campaignSendId + ":" + recipient.partyId,
         recordEntityName: SEND,
         recordId: send.campaignSendId,
-        statusEnumId: "FinSent",
+        statusId: "FinSent",
         expireDate: new Date(thruMs)
     })
     const invitation = find(INVITATION, {formInvitationId: made.invitationId}).forUpdate(true).one()
     if (invitation.formResponseId) return {suppress: "The recipient has answered the survey"}
-    if (["FinRevoked", "FinExpired"].includes(invitation.statusEnumId)) return {suppress: "The invitation is withdrawn"}
-    invitation.set("statusEnumId", "FinSent")
+    if (["FinRevoked", "FinExpired"].includes(invitation.statusId)) return {suppress: "The invitation is withdrawn"}
+    invitation.set("statusId", "FinSent")
     invitation.set("lastSentDate", ec.user.nowTimestamp)
     if (!invitation.sentDate) invitation.set("sentDate", ec.user.nowTimestamp)
     invitation.set("attemptCount", Number(invitation.attemptCount || 0) + 1)
@@ -606,8 +607,8 @@ function responseStats(userScope, p) {
         row => row.recordEntityName === SEND && marketingAccess.covers(userScope, row.organizationPartyId)
     )
     const invited = invitations.length
-    const delivered = invitations.filter(row => ["FinSent", "FinResponded"].includes(row.statusEnumId)).length
-    const answeredInvitations = invitations.filter(row => row.statusEnumId === "FinResponded").length
+    const delivered = invitations.filter(row => ["FinSent", "FinResponded"].includes(row.statusId)).length
+    const answeredInvitations = invitations.filter(row => row.statusId === "FinResponded").length
     const questions = new Map()
     let scoredResponses = 0,
         scoreTotal = 0,

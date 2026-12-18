@@ -344,7 +344,7 @@ feature("an obsolete product and a product with no source are exceptions, never 
     then({obsolete, noSource}) {
         obsolete.exceptionCode == "PRODUCT_NOT_USABLE"
         obsolete.canConvert == false
-        obsolete.stateEnumId == "PssException"
+        obsolete.statusId == "PssException"
         noSource.exceptionCode == "NO_SOURCE"
         noSource.quantity == "1"
     }
@@ -399,7 +399,7 @@ feature("converting the make suggestion creates a draft run with its supply link
         })
         const made = (converted.results || []).find(row => row.planningSuggestionId === state.finSuggestionId) || {}
         const buy = (converted.results || []).find(row => row.planningSuggestionId === state.buySuggestionId) || {}
-        const runRow = one("mantle.work.effort.WorkEffort", {workEffortId: made.workEffortId})
+        const runRow = one("mantle.work.production.WorkEffortAndProduction", {workEffortId: made.workEffortId})
         const lines = rows("mantle.work.production.ProductionRunLine", {workEffortId: made.workEffortId})
         const supply = rows("mantle.request.requirement.RequirementSupply", {requirementId: made.requirementId})
         const requirement = one("mantle.request.requirement.Requirement", {requirementId: made.requirementId})
@@ -486,7 +486,7 @@ feature("a new run nets the draft run on the line and supersedes the last, whose
         stale.results[0].reasonCode == "PLAN_STALE"
         firstRun.isCurrent == "N"
         firstRun.supersededByRunId == ran.planningRunId
-        oldSub.stateEnumId == "PssSuperseded"
+        oldSub.statusId == "PssSuperseded"
     }
 })
 
@@ -555,7 +555,7 @@ feature("an active schedule that is due runs as the user who kept it, and its ne
         ec.artifactExecution.disableAuthz()
         const mine = (ran.results || []).find(row => row.organizationPartyId === org) || {}
         const planningRun = one("mantle.request.requirement.PlanningRun", {planningRunId: mine.planningRunId || "_NA_"})
-        const schedule = one("mantle.request.requirement.PlanSchedule", {organizationPartyId: org})
+        const schedule = scheduleRowOf(state.planScheduleId)
         run("spl_planner", S + "store#PlanSchedule", {planScheduleId: state.planScheduleId, active: "N"})
         return {stored, ran, mine, planningRun, schedule}
     },
@@ -697,9 +697,9 @@ feature("a schedule whose user can no longer sign in is named on it, the other s
         ec.artifactExecution.disableAuthz()
         call("update#moqui.security.UserAccount", {userId: "SPL_OUTSIDER", disabled: "N"})
         const results = ran.results || []
-        const otherSchedule = one("mantle.request.requirement.PlanSchedule", {organizationPartyId: other})
+        const otherSchedule = scheduleRowOf(outsider.planScheduleId)
         run("spl_planner", S + "store#PlanSchedule", {planScheduleId: state.planScheduleId, active: "N"})
-        call("update#mantle.request.requirement.PlanSchedule", {planScheduleId: outsider.planScheduleId, active: "N"})
+        call("update#mantle.request.requirement.PlanSchedule", {planScheduleId: outsider.planScheduleId, disabled: "Y"})
         // the run reads the sub-assembly's released BOM as the plan's own, so a runner without METHOD_VIEW plans its make as
         // anyone's run does (no METHOD_INVALID exception, which another plan's makes netted again would have had too)
         const noMethod = plan("spl_nomethod", {productIds: ["SPL_SUB"]})
@@ -788,7 +788,7 @@ feature("a facility is named by one plan schedule of an organization; one under 
         const moved = store({planScheduleId: named.planScheduleId, facilityIds: [warehouse, second]})
         const foreign = run("spl_outsider", S + "delete#PlanSchedule", {planScheduleId: named.planScheduleId})
         const deleted = run("spl_planner", S + "delete#PlanSchedule", {planScheduleId: named.planScheduleId})
-        const runs = one("mantle.request.requirement.PlanSchedule", {planScheduleId: rest.planScheduleId})
+        const runs = scheduleRowOf(rest.planScheduleId)
         run("spl_planner", S + "delete#PlanSchedule", {planScheduleId: rest.planScheduleId})
         const left = rows("mantle.request.requirement.PlanScheduleFacility", {planScheduleId: named.planScheduleId})
         return {taken, under, without, rest, restIds: facilities(rest), secondRest, ownRest, ofRest, ofBoth, named, restAfter, moved,
@@ -926,7 +926,11 @@ function planOrganization(name, demand) {
     }
 }
 const past = () => new Date(Date.now() - 60000)
-const scheduleRowOf = planScheduleId => one("mantle.request.requirement.PlanSchedule", {planScheduleId})
+// a schedule with what its runs wrote
+const scheduleRowOf = planScheduleId => ({
+    ...one("mantle.request.requirement.PlanSchedule", {planScheduleId}).getMap(),
+    ...(one("mantle.request.requirement.PlanScheduleState", {planScheduleId})?.getMap() || {})
+})
 const dueNow = planScheduleId => msOf(scheduleRowOf(planScheduleId).nextRunDate) <= Date.now()
 // the scheduled job's results of an organization, by schedule
 function runDue(organizationPartyId) {
@@ -986,11 +990,12 @@ feature("a facility moved under one whose schedule is not due, or cannot run, is
         const both = runDue(at.organizationPartyId)
         const proposedBoth = at.proposed()
         // the first's user cannot sign in: the second goes on
-        call("update#mantle.request.requirement.PlanSchedule", {planScheduleId: a, nextRunDate: past(), runAsUserId: null})
+        call("update#mantle.request.requirement.PlanSchedule", {planScheduleId: a, runAsUserId: null})
+        call("store#mantle.request.requirement.PlanScheduleState", {planScheduleId: a, nextRunDate: past()})
         at.save(null, {planScheduleId: b, nextRunDate: past()})
         const failed = runDue(at.organizationPartyId)
         for (const planScheduleId of [a, b])
-            call("update#mantle.request.requirement.PlanSchedule", {planScheduleId, active: "N"})
+            call("update#mantle.request.requirement.PlanSchedule", {planScheduleId, disabled: "Y"})
         return {a, b, alone, onlyOwn, run45, both, proposedBoth, failed, afterFailed: at.proposed()}
     },
     then({a, b, alone, onlyOwn, run45, both, proposedBoth, failed, afterFailed}) {
@@ -1083,9 +1088,9 @@ feature("what a run leaves of another plan's facility is netted again with its m
     when() {
         const own = run("spl_nomethod", S + "store#PlanSchedule", {organizationPartyId: org, facilityIds: [line]})
         plan("spl_planner")
-        call("update#mantle.request.requirement.PlanSchedule", {planScheduleId: state.planScheduleId, nextRunDate: later()})
+        call("store#mantle.request.requirement.PlanScheduleState", {planScheduleId: state.planScheduleId, nextRunDate: later()})
         run("spl_planner", S + "delete#PlanSchedule", {planScheduleId: own.planScheduleId})
-        call("update#mantle.request.requirement.PlanSchedule", {planScheduleId: state.planScheduleId, nextRunDate: later()})
+        call("store#mantle.request.requirement.PlanScheduleState", {planScheduleId: state.planScheduleId, nextRunDate: later()})
         plan("spl_planner")
         // an approved requirement of the plan is not the plan's to end
         const approvedId = byProduct(read("spl_planner"), "SPL_RM_C").requirementId
@@ -1121,22 +1126,23 @@ feature("the scheduled job holds no schedule's row between runs: one that fails 
         at.runOf(a)
         const b = at.save(["WH2"], {active: "Y", nextRunDate: later()}).planScheduleId
         // the first's user cannot sign in; the second's cannot read a method, and its run nets the first's plan again
-        call("update#mantle.request.requirement.PlanSchedule", {planScheduleId: a, nextRunDate: past(), runAsUserId: null})
+        call("update#mantle.request.requirement.PlanSchedule", {planScheduleId: a, runAsUserId: null})
+        call("store#mantle.request.requirement.PlanScheduleState", {planScheduleId: a, nextRunDate: past()})
         call("update#mantle.request.requirement.PlanSchedule", {
             planScheduleId: b,
-            nextRunDate: past(),
             runAsUserId: at.plainUser()
         })
+        call("store#mantle.request.requirement.PlanScheduleState", {planScheduleId: b, nextRunDate: past()})
         const started = Date.now()
         const ran = runDue(at.organizationPartyId)
         const seconds = (Date.now() - started) / 1000
         const rowA = scheduleRowOf(a)
         const rowB = scheduleRowOf(b)
         for (const planScheduleId of [a, b])
-            call("update#mantle.request.requirement.PlanSchedule", {planScheduleId, active: "N"})
+            call("update#mantle.request.requirement.PlanSchedule", {planScheduleId, disabled: "Y"})
         // the first plan's make, netted again by the run of a user without METHOD_VIEW: a make, not a METHOD_INVALID exception
         const firstMakes = rows("mantle.request.requirement.PlanningSuggestion", {planningRunId: rowA.lastPlanningRunId})
-            .filter(row => row.productId === makes.productId && ["PssProposed", "PssPartial", "PssException"].includes(row.stateEnumId))
+            .filter(row => row.productId === makes.productId && ["PssProposed", "PssPartial", "PssException"].includes(row.statusId))
             .map(row => row.methodEnumId + ":" + (row.exceptionCode || ""))
         return {a, b, makes, ran, seconds, rowA, rowB, firstMakes,
             run: one("mantle.request.requirement.PlanningRun", {planningRunId: rowB.lastPlanningRunId})}

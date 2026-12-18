@@ -751,7 +751,7 @@ function simulateStoreShipping(p) {
 function enabledGateways(organizationPartyId) {
     return Object.fromEntries(
         rows("mantle.account.method.PaymentGatewayOrganization", {organizationPartyId})
-            .filter(row => row.isEnabled !== "N" && active(row))
+            .filter(row => row.disabled !== "Y" && active(row))
             .map(row => [row.paymentGatewayConfigId, row])
     )
 }
@@ -1100,7 +1100,7 @@ function findCheckoutOptions(p) {
 
 // ===== purchase readiness (StoreAdmin.js readinessChecks) =====
 const shopSites = store =>
-    (admin().shopMounts([store.productStoreId])[store.productStoreId] || []).filter(mount => mount.enabled === "Y")
+    (admin().shopMounts([store.productStoreId])[store.productStoreId] || []).filter(mount => mount.disabled !== "Y")
 // a page binding live now: in its window, bound to a mount, its wiki version the published one (SitePages.js' live rule)
 function livePage(row, at) {
     if (!row.appMountId || !row.versionName || !active(row, at)) return false
@@ -1238,7 +1238,7 @@ const readiness = {
         const missing = sites.filter(
             mount =>
                 !rows("mantle.public.PublicSiteApp", {siteId: mount.siteId, appCode: "support"}).some(
-                    row => row.enabled === "Y" && row.targetId === store.organizationPartyId
+                    row => row.disabled !== "Y" && row.targetId === store.organizationPartyId
                 )
         )
         return missing.length

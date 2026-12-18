@@ -242,7 +242,7 @@ function employmentRows(rows, asOf, withDates) {
                 fromDateText: dateText(row.fromDate),
                 thruDateText: dateText(row.thruDate),
                 terminationReason: reasons[title.terminationReasonEnumId] || "",
-                onLeave: assignment?.stateEnumId === "EasLeave"
+                onLeave: assignment?.statusId === "EasLeave"
             })
         return out
     })
@@ -935,7 +935,7 @@ function team(p) {
         const person = persons.get(row.partyId) || {}
         const inEffect = assigned[row.organizationPartyId + "/" + row.partyId]
         const assignment = inEffect && inEffect.partyRelationshipId === row.partyRelationshipId ? inEffect : null
-        const onLeave = !!assignment && assignment.stateEnumId === "EasLeave"
+        const onLeave = !!assignment && assignment.statusId === "EasLeave"
         const out = Object.assign({}, shown[index], {
             partyId: row.partyId,
             personName: nameOf(person) || row.partyId,

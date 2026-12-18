@@ -282,13 +282,13 @@ feature("the audience is evaluated in pages with the preview's eligible people; 
         const stale = as(users.author, D + "prepare#Send", {
             campaignSendId: ids.send,
             expectedRevision: revisionOf(ids.send),
-            resultDigest: "not-the-preview"
+            resultHash: "not-the-preview"
         })
         // a page of two: three pages for six members
         const prepared = as(users.author, D + "prepare#Send", {
             campaignSendId: ids.send,
             expectedRevision: revisionOf(ids.send),
-            resultDigest: preview.resultDigest,
+            resultHash: preview.resultHash,
             pageSize: 2
         })
         const again = as(users.author, D + "prepare#Send", {campaignSendId: ids.send, expectedRevision: revisionOf(ids.send)})
@@ -311,7 +311,7 @@ feature("the audience is evaluated in pages with the preview's eligible people; 
         const segmentPrepared = as(users.author, D + "prepare#Send", {
             campaignSendId: bySegment.campaignSendId,
             expectedRevision: revisionOf(bySegment.campaignSendId),
-            resultDigest: segmentPreview.resultDigest,
+            resultHash: segmentPreview.resultHash,
             pageSize: 2
         })
         return {preview, stale, prepared, again, recipients, segmentPreview, segmentPrepared}
@@ -320,13 +320,13 @@ feature("the audience is evaluated in pages with the preview's eligible people; 
         segmentPreview.eligibleCount == 2
         segmentPrepared.refusal == ""
         segmentPrepared.eligibleCount == 2
-        segmentPrepared.resultDigest == segmentPreview.resultDigest
+        segmentPrepared.resultHash == segmentPreview.resultHash
         preview.eligibleCount == 5
         stale.refusal.includes("PREVIEW_STALE")
         prepared.refusal == ""
         prepared.pages == 3
         prepared.eligibleCount == 5
-        prepared.resultDigest == preview.resultDigest
+        prepared.resultHash == preview.resultHash
         prepared.bucketCounts.withdrawn == 1
         again.refusal == ""
         // the second preparation replaced the first's rows, which stay
@@ -430,7 +430,7 @@ feature("a withdrawal at a shared address by a source's person who is not on the
         const prepared = as(users.author, D + "prepare#Send", {
             campaignSendId: made.campaignSendId,
             expectedRevision: revisionOf(made.campaignSendId),
-            resultDigest: preview.resultDigest,
+            resultHash: preview.resultHash,
             pageSize: 1
         })
         const recipients = rows(RECIPIENT, {campaignSendId: made.campaignSendId, statusId: "CrsSelected"}).map(r => r.partyId)
@@ -440,7 +440,7 @@ feature("a withdrawal at a shared address by a source's person who is not on the
         preview.eligibleCount == 1
         prepared.refusal == ""
         prepared.eligibleCount == 1
-        prepared.resultDigest == preview.resultDigest
+        prepared.resultHash == preview.resultHash
         recipients.length == 1
         recipients[0] == ids.Jo
     }
@@ -540,7 +540,10 @@ feature("a send attaches its own and its campaign’s files and prepares protect
         const attachment = row("mantle.record.RecordContent", {recordContentId: copyFromCampaign.campaignSendContentId})
         const prepared = command("prepare#Send", {})
         const send = sendRow(campaignSendId)
-        const saved = JSON.parse(send.preparedAttachmentsJson).find(a => a.fileName === "Offer terms")
+        const preparation = row("mantle.marketing.campaign.CampaignSendPreparation", {
+            campaignSendPreparationId: send.campaignSendPreparationId
+        })
+        const saved = JSON.parse(preparation.attachmentsJson).find(a => a.fileName === "Offer terms")
         const copy = row("mantle.record.RecordContent", {recordContentId: saved.recordContentId})
         const digest = system(() => {
             ec.resource.getLocationReference(draft.contentLocation).putText("Replaced")
@@ -554,9 +557,9 @@ feature("a send attaches its own and its campaign’s files and prepares protect
             if (!wrongPurpose) throw new Error("A prepared file was allowed for a different use")
             return ec.resource.digestBytes(files.bytes(SEND, campaignSendId, saved.recordContentId, "prepared-attachment"))
         })
-        return {draft, outside, linked, prepared, send, copy, digest, brochure, attachment}
+        return {draft, outside, linked, prepared, preparation, copy, digest, brochure, attachment}
     },
-    then({draft, outside, linked, prepared, send, copy, digest, brochure, attachment}) {
+    then({draft, outside, linked, prepared, preparation, copy, digest, brochure, attachment}) {
         outside.refusal.includes("ASSET_UNAVAILABLE")
         linked.campaignSendContentId == draft.recordContentId
         prepared.refusal == ""
@@ -564,9 +567,9 @@ feature("a send attaches its own and its campaign’s files and prepares protect
         attachment.recordEntityName == SEND
         attachment.contentLocation != brochure.contentLocation
         attachment.contentHash == brochure.contentHash
-        JSON.parse(send.preparedAttachmentsJson).length == 2
+        JSON.parse(preparation.attachmentsJson).length == 2
         copy.recordContentId != draft.recordContentId
-        copy.recordRevision == String(send.preparedRevision)
+        copy.recordRevision == preparation.campaignSendPreparationId
         copy.isImmutable == "Y"
         digest == draft.contentHash
     }
@@ -652,10 +655,10 @@ feature("a test goes to the allowlist only, marked TEST, refused at a suppressed
         }
     },
     then({before, sent, outside, suppressed, reader, offList, offListMails, message, delivery, after, blockedMails}) {
-        offList.stateEnumId == "MdsSuppressed"
+        offList.statusId == "MdsSuppressed"
         offListMails == 0
         sent.refusal == ""
-        sent.stateEnumId == "MdsSent"
+        sent.statusId == "MdsSent"
         String(message.subject).startsWith("[TEST] Spring is here, Alex")
         String(message.body).includes("TEST: not sent to the audience. Check")
         message.bounceAddress?.startsWith("bounces+")
@@ -664,7 +667,7 @@ feature("a test goes to the allowlist only, marked TEST, refused at a suppressed
         JSON.parse(delivery.consentJson).test == true
         outside.refusal.includes("TEST_ADDRESS_NOT_ALLOWED")
         suppressed.refusal == ""
-        suppressed.stateEnumId == "MdsSuppressed"
+        suppressed.statusId == "MdsSuppressed"
         blockedMails == 0
         reader.refusal.includes("PERMISSION_DENIED")
         after == before

@@ -127,7 +127,7 @@ const claim = (key, name) =>
         requestName: name,
         assetId: soldSerial(key)
     }).requestId
-const revisionOf = requestId => Number(one("mantle.request.Request", {requestId}).claimRevision || 0)
+const revisionOf = requestId => Number(one("mantle.request.support.WarrantyClaim", {requestId})?.revision || 0)
 const decide = (requestId, fields) =>
     run(state.agent, W + "decide#WarrantyClaim", Object.assign({requestId, claimRevision: revisionOf(requestId)}, fields))
 const roots = assetMaintenanceId => rows("mantle.work.maintenance.MaintenanceWorkOrder", {assetMaintenanceId})

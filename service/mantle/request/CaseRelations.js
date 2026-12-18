@@ -210,7 +210,7 @@ function summaryOf(theCase) {
         workCount: rows(WORK, {requestId}).length,
         records,
         recordText: records.map(record => record.recordText).join(", "),
-        openClockCount: clocks.filter(row => runningStates.includes(row.stateEnumId)).length,
+        openClockCount: clocks.filter(row => runningStates.includes(row.statusId)).length,
         breachedClockCount: clocks.filter(row => !!row.breachedDate).length,
         caseRevision: theCase.revision
     }
@@ -262,16 +262,16 @@ function mergeProblems(target, sources) {
 // What the merge carries from a source: its open clocks as obligations and its breaches.
 function carriedOf(source) {
     return rows(EPISODE, {requestId: source.requestId})
-        .filter(row => runningStates.includes(row.stateEnumId) || !!row.breachedDate)
+        .filter(row => runningStates.includes(row.statusId) || !!row.breachedDate)
         .map(row => ({
             requestId: source.requestId,
             clockText:
                 enumText(row.clockEnumId) +
                 (row.clockEnumId === "SlcResolution" && Number(row.sequenceNum) > 1 ? " " + row.sequenceNum : ""),
-            stateText: enumText(row.stateEnumId),
+            stateText: statusText(row.statusId),
             dueText: dateText(row.dueDate),
             breachedText: dateText(row.breachedDate),
-            carriedText: runningStates.includes(row.stateEnumId)
+            carriedText: runningStates.includes(row.statusId)
                 ? L("An obligation on the kept case, due as it was")
                 : L("Its breach stays on the record")
         }))
@@ -840,7 +840,7 @@ function closeResolved(p) {
         const running = new Set(
             ids.length
                 ? Array.from(
-                      find(EPISODE, {}).condition("requestId", "in", ids).condition("stateEnumId", "in", runningStates).list()
+                      find(EPISODE, {}).condition("requestId", "in", ids).condition("statusId", "in", runningStates).list()
                   ).map(row => row.requestId)
                 : []
         )
@@ -880,7 +880,7 @@ function closeOne(p) {
     const profile = request ? one(PROFILE, {requestId: p.requestId}) : null
     if (!profile || request.statusId !== "ReqCompleted" || profile.closedDate) return {closed: false}
     if (nowMs() - finishedAt(request, ["ReqCompleted"]) < Number(p.autoCloseDays) * dayMs) return {closed: false}
-    if (find(EPISODE, {requestId: p.requestId}).condition("stateEnumId", "in", runningStates).count() > 0)
+    if (find(EPISODE, {requestId: p.requestId}).condition("statusId", "in", runningStates).count() > 0)
         denied("CLOCK_OPEN", "Case " + p.requestId + " is resolved with a clock still running; it is not closed")
     call("update#" + PROFILE, {requestId: p.requestId, closedDate: now()})
     return {closed: true}

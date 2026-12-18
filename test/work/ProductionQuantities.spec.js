@@ -118,7 +118,8 @@ function stock(productId, quantity, acquireCost, facilityId = plant) {
     call("update#mantle.product.asset.Asset", {assetId, acquireCostUomId: "USD"})
     return assetId
 }
-const revision = workEffortId => Number(one("mantle.work.effort.WorkEffort", {workEffortId}).productionRevision || 0)
+const revision = workEffortId =>
+    Number(one("mantle.work.production.WorkEffortAndProduction", {workEffortId}).productionRevision || 0)
 const act = (username, workEffortId, action, extra = {}) =>
     run(
         username,
@@ -220,7 +221,7 @@ spec({
             productStandardCostId: "PPQ_STD",
             productId: "PPQ_FIN",
             organizationPartyId: org,
-            state: "approved",
+            statusId: "PscApproved",
             fromDate: since,
             quantity: 1,
             quantityUomId: "OTH_ea",
@@ -393,7 +394,7 @@ feature(
             x.receiptsAfter == x.receiptsBefore
             x.assetAfter == x.assetBefore
             x.costEvent.costEventTypeEnumId == "PcetMaterialScrap"
-            x.costEvent.ledgerStatusEnumId == "PclAwaitingClose"
+            x.costEvent.ledgerStatusId == "PclAwaitingClose"
             x.costEvent.acctgTransId == null
             n(x.costEvent.amount) == 4
             x.scrapped.result.productionCostEventId == x.costEvent.productionCostEventId
@@ -859,7 +860,7 @@ feature("complete is refused until the quantities reconcile, then succeeds, and 
         const planner = act("ppq_planner", r.workEffortId, "complete")
         const last = record("ppq_operator", r.workEffortId, {good: 1})
         // without the completeOnFinalReceipt flag the final receipt leaves the run running
-        const statusAfterLast = one("mantle.work.effort.WorkEffort", {workEffortId: r.workEffortId}).statusId
+        const statusAfterLast = one("mantle.work.production.WorkEffortAndProduction", {workEffortId: r.workEffortId}).statusId
         const completeKey = key()
         const parameters = {
             operationKey: completeKey,
@@ -888,8 +889,8 @@ feature("complete is refused until the quantities reconcile, then succeeds, and 
             events,
             receiptsAfter: rows(RECEIPT, {workEffortId: r.workEffortId}).length,
             eventsAfter: rows(QEVENT, {workEffortId: r.workEffortId}).length,
-            runAfter: one("mantle.work.effort.WorkEffort", {workEffortId: r.workEffortId}),
-            operations: rows("mantle.work.effort.WorkEffort", {parentWorkEffortId: r.workEffortId})
+            runAfter: one("mantle.work.production.WorkEffortAndProduction", {workEffortId: r.workEffortId}),
+            operations: rows("mantle.work.production.WorkEffortAndProduction", {parentWorkEffortId: r.workEffortId})
         }
     },
     then(x) {
@@ -929,7 +930,7 @@ feature("Finish remainder records the rest as an approved loss; unissued materia
             unissued,
             done,
             losses: rows(LOSS, {workEffortId: r.workEffortId}),
-            status: one("mantle.work.effort.WorkEffort", {workEffortId: r.workEffortId}).statusId
+            status: one("mantle.work.production.WorkEffortAndProduction", {workEffortId: r.workEffortId}).statusId
         }
     },
     then(x) {
@@ -950,7 +951,11 @@ feature("under the completeOnFinalReceipt flag the final output receipt complete
         const r = runningRun(4, {facilityId: flagPlant})
         const first = record("ppq_operator", r.workEffortId, {good: 2})
         const final = record("ppq_operator", r.workEffortId, {good: 2})
-        return {first, final, status: one("mantle.work.effort.WorkEffort", {workEffortId: r.workEffortId}).statusId}
+        return {
+            first,
+            final,
+            status: one("mantle.work.production.WorkEffortAndProduction", {workEffortId: r.workEffortId}).statusId
+        }
     },
     then(x) {
         x.first.error == ""

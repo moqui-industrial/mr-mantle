@@ -359,7 +359,7 @@ function getShopPage(p) {
         release: release
             ? {
                   releaseId: release.releaseId,
-                  manifestDigest: release.manifestDigest,
+                  manifestHash: release.manifestHash,
                   engine: release.engine,
                   viewApiVersion: release.viewApiVersion
               }

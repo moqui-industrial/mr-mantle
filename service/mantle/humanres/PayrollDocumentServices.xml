@@ -133,12 +133,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="internalPayroll" value="Y"/>
             </entity-find>
             <set field="taxablePayAmount" from="toDecimal(0)"/>
-            <set field="socialTaxablePayAmount" from="toDecimal(0)"/>
-            <set field="medicalTaxablePayAmount" from="toDecimal(0)"/>
+            <set field="payBases" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/PayBases.js').taxableOf(payHistoryList)"/>
+            <set field="socialTaxablePayAmount" from="payBases.social"/>
+            <set field="medicalTaxablePayAmount" from="payBases.medical"/>
             <iterate list="payHistoryList" entry="payHistory">
                 <set field="taxablePayAmount" from="taxablePayAmount.add(payHistory.taxablePayAmount ?? 0)"/>
-                <set field="socialTaxablePayAmount" from="socialTaxablePayAmount.add(payHistory.socialTaxablePayAmount ?? 0)"/>
-                <set field="medicalTaxablePayAmount" from="medicalTaxablePayAmount.add(payHistory.medicalTaxablePayAmount ?? 0)"/>
                 <set field="currencyUomId" from="payHistory.currencyUomId"/><!-- NOTE: assumes all have same currency -->
             </iterate>
 

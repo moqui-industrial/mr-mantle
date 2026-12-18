@@ -86,7 +86,8 @@ function user(partyId, permissions, organizationPartyId = org) {
         fromDate: since
     })
 }
-const revision = workEffortId => Number(one(WORK, {workEffortId}).productionRevision || 0)
+const revision = workEffortId =>
+    Number(one("mantle.work.production.WorkEffortAndProduction", {workEffortId}).productionRevision || 0)
 const act = (username, workEffortId, action, extra = {}) =>
     run(
         username,
@@ -126,7 +127,7 @@ function runningRun(facilityId) {
         quantity: 6
     })
     if (issued.error) throw new Error("Issue failed: " + issued.error)
-    const operations = rows(WORK, {parentWorkEffortId: workEffortId}).sort(
+    const operations = rows("mantle.work.production.WorkEffortAndProduction", {parentWorkEffortId: workEffortId}).sort(
         (a, b) => Number(a.operationSequenceNum || 0) - Number(b.operationSequenceNum || 0)
     )
     return {workEffortId, assemble: operations[0].workEffortId, pack: operations[1].workEffortId}
@@ -191,7 +192,7 @@ spec({
             productStandardCostId: "PSF_FIN_STD",
             productId: "PSF_FIN",
             organizationPartyId: org,
-            state: "approved",
+            statusId: "PscApproved",
             fromDate: since,
             quantity: 1,
             quantityUomId: "OTH_ea",
@@ -339,7 +340,7 @@ spec({
             rateAmount: 30,
             priceUomId: "USD",
             fromDate: new Date(Date.now() - 2 * 3600000),
-            state: "approved",
+            statusId: "WcrApproved",
             approvedDate: ec.user.nowTimestamp,
             changeReason: "Spec rate"
         })
@@ -426,10 +427,15 @@ feature("the queue shows the operations by state, and a start waits for the skil
         )[0]
         const overrideDecisions = rows("mantle.approval.ApprovalDecision", {approvalId: overrideApproval?.approvalId || "_NA_"})
         // the start reads the override only while its approval holds: a reason changed without one lets nothing pass
-        const approvedReason = one(WORK, {workEffortId: r.assemble}).productionStartOverride
-        call("update#" + WORK, {workEffortId: r.assemble, productionStartOverride: "Changed without approval"})
+        const approvedReason = one("mantle.work.production.WorkEffortAndProduction", {
+            workEffortId: r.assemble
+        }).productionStartOverride
+        call("update#mantle.work.production.ProductionOperation", {
+            workEffortId: r.assemble,
+            startOverride: "Changed without approval"
+        })
         const tampered = read("psf_operator", r.assemble)
-        call("update#" + WORK, {workEffortId: r.assemble, productionStartOverride: approvedReason})
+        call("update#mantle.work.production.ProductionOperation", {workEffortId: r.assemble, startOverride: approvedReason})
         const unread = run("psf_operator", P + "start#ProductionOperation", {
             operationKey: key(),
             operationWorkEffortId: r.assemble
@@ -554,7 +560,7 @@ feature("the queue shows the operations by state, and a start waits for the skil
         x.retried.result.alreadyApplied == true
         x.retried.result.timeEntryId == x.started.result.timeEntryId
         x.timer.workEffortId == x.r.assemble
-        one(WORK, {workEffortId: x.r.assemble}).statusId == "WeInProgress"
+        one("mantle.work.production.WorkEffortAndProduction", {workEffortId: x.r.assemble}).statusId == "WeInProgress"
         x.after.timer.here == true
         check(x.after, "SKILL_MISSING").ok == true
         x.queueAfter.operationRows.find(row => row.operationWorkEffortId == x.r.assemble).state == "running"
@@ -640,14 +646,14 @@ feature("machine runtime is recorded apart from labor, valued at the work center
         Math.abs(n(x.stopped.result.hours) - 1) < 0.01
         x.valuedEvent.costEventTypeEnumId == "PcetMachine"
         x.valuedEvent.costComponentEnumId == "PrcMachine"
-        x.valuedEvent.ledgerStatusEnumId == "PclAwaitingClose"
+        x.valuedEvent.ledgerStatusId == "PclAwaitingClose"
         x.valuedEvent.rateRecordId == "PSF_MRATE"
         Math.abs(n(x.valuedEvent.amount) - 30) < 0.5
         x.valuedEvent.workEffortId == x.r.workEffortId
         x.valuedEvent.operationWorkEffortId == x.r.assemble
         x.early.error == ""
         x.early.result.valued == false
-        x.unvaluedEvent.valuationStatusEnumId == "PcvUnvalued"
+        x.unvaluedEvent.valuationStatusId == "PcvUnvalued"
         x.unvaluedEvent.amount == null
         x.backwards.error.includes("INTERVAL_INVALID")
         x.stock.error.includes("ASSET_INVALID")
@@ -741,8 +747,8 @@ feature(
                 figures,
                 completed,
                 entry: one(TIME, {timeEntryId: entryId}),
-                assemble: one(WORK, {workEffortId: r.assemble}),
-                pack: one(WORK, {workEffortId: r.pack}),
+                assemble: one("mantle.work.production.WorkEffortAndProduction", {workEffortId: r.assemble}),
+                pack: one("mantle.work.production.WorkEffortAndProduction", {workEffortId: r.pack}),
                 losses: rows(LOSS, {workEffortId: r.workEffortId}),
                 receiptsAfter: rows(RECEIPT, {workEffortId: r.workEffortId}).length
             }
@@ -850,8 +856,8 @@ feature(
             x.afterApproval[0].costEventTypeEnumId == "PcetLabor"
             x.afterApproval[0].costComponentEnumId == "PrcLabor"
             x.afterApproval[0].rateRecordId == "PSF_RATE"
-            x.afterApproval[0].valuationStatusEnumId == "PcvValued"
-            x.afterApproval[0].ledgerStatusEnumId == "PclAwaitingClose"
+            x.afterApproval[0].valuationStatusId == "PcvValued"
+            x.afterApproval[0].ledgerStatusId == "PclAwaitingClose"
             x.afterApproval[0].workEffortId == x.r.workEffortId
             x.afterApproval[0].operationWorkEffortId == x.r.assemble
             n(x.afterApproval[0].quantity) == n(x.entry.hours)
@@ -969,7 +975,12 @@ feature("a work order's completion refuses operations not completed on the shop 
         })
         const refused = act("psf_super", off.workEffortId, "complete")
         const closed = act("psf_super", off.workEffortId, "complete", {closeUnreportedOperations: true})
-        return {recorded, refused, closed, operations: rows(WORK, {parentWorkEffortId: off.workEffortId})}
+        return {
+            recorded,
+            refused,
+            closed,
+            operations: rows("mantle.work.production.WorkEffortAndProduction", {parentWorkEffortId: off.workEffortId})
+        }
     },
     then(x) {
         x.recorded.error == ""
@@ -1052,9 +1063,9 @@ function finalReceipt(flag) {
             rootWorkEffortId: m.workEffortId,
             workEffortTypeEnumId: "WetTask",
             workEffortName: "Inspect",
-            statusId: "WeApproved",
-            operationSequenceNum: 0
+            statusId: "WeApproved"
         })
+        call("create#mantle.work.production.ProductionOperation", {workEffortId: m.workEffortId + "_X", sequenceNum: 0})
     })
     run("psf_operator", P + "start#ProductionOperation", {operationKey: key(), operationWorkEffortId: m.pack})
     const midPacked = run("psf_operator", P + "complete#ProductionOperation", {
@@ -1063,8 +1074,8 @@ function finalReceipt(flag) {
         good: 6,
         toLocationSeqId: "PICK1"
     })
-    const midStatus = one(WORK, {workEffortId: m.workEffortId}).statusId
-    const midOpen = one(WORK, {workEffortId: m.workEffortId + "_X"}).statusId
+    const midStatus = one("mantle.work.production.WorkEffortAndProduction", {workEffortId: m.workEffortId}).statusId
+    const midOpen = one("mantle.work.production.WorkEffortAndProduction", {workEffortId: m.workEffortId + "_X"}).statusId
     // the last operation to finish is not the output operation: its completion completes the work order
     const inspectStarted = run("psf_operator", P + "start#ProductionOperation", {
         operationKey: key(),
@@ -1078,13 +1089,13 @@ function finalReceipt(flag) {
         flag,
         started,
         packed,
-        status: one(WORK, {workEffortId: r.workEffortId}).statusId,
+        status: one("mantle.work.production.WorkEffortAndProduction", {workEffortId: r.workEffortId}).statusId,
         midPacked,
         midStatus,
         midOpen,
         inspectStarted,
         inspected,
-        lastStatus: one(WORK, {workEffortId: m.workEffortId}).statusId
+        lastStatus: one("mantle.work.production.WorkEffortAndProduction", {workEffortId: m.workEffortId}).statusId
     }
 }
 
@@ -1099,7 +1110,7 @@ feature("an operator's assignment and a schedule preview read the person's skill
         })
         const workEffortId = created.workEffortId
         const released = act("psf_planner", workEffortId, "release")
-        const assemble = rows(WORK, {parentWorkEffortId: workEffortId}).sort(
+        const assemble = rows("mantle.work.production.WorkEffortAndProduction", {parentWorkEffortId: workEffortId}).sort(
             (a, b) => Number(a.operationSequenceNum || 0) - Number(b.operationSequenceNum || 0)
         )[0]
         const assigned = run("psf_planner", P + "store#ProductionParty", {

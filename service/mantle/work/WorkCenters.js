@@ -321,13 +321,13 @@ function rateRow(row) {
         rateAmount: text(row.rateAmount),
         priceUomId: row.priceUomId,
         rateText: row.rateAmount == null ? "" : ec.l10n.formatCurrency(row.rateAmount, row.priceUomId) + " an hour",
-        state: row.state,
-        stateText: row.state === "approved" ? "Approved" : "Draft",
+        statusId: row.statusId,
+        stateText: row.statusId === "WcrApproved" ? "Approved" : "Draft",
         fromDate: row.fromDate,
         thruDate: row.thruDate || null,
         fromText: dateText(row.fromDate),
         thruText: dateText(row.thruDate),
-        inEffect: row.state === "approved" && lib.active(row),
+        inEffect: row.statusId === "WcrApproved" && lib.active(row),
         changeReason: row.changeReason || ""
     }
 }

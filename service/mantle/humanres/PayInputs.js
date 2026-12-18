@@ -285,10 +285,10 @@ const fingerprintOf = {
             .map(plain)
             .join("|"),
     [ATTENDANCE_DAY]: row =>
-        [row.workedMinutes, row.statusEnumId, row.attendanceCorrectionId, row.flagsText].map(plain).join("|"),
-    [LEAVE_REQUEST]: (request, hours) => [request.statusEnumId, request.leavePolicyId, hours].map(plain).join("|"),
+        [row.workedMinutes, row.statusId, row.attendanceCorrectionId, row.flagsText].map(plain).join("|"),
+    [LEAVE_REQUEST]: (request, hours) => [request.statusId, request.leavePolicyId, hours].map(plain).join("|"),
     [CLAIM]: (claim, invoice) =>
-        [claim.statusEnumId, claim.reservedRouteEnumId, invoice?.invoiceTotal, invoice?.currencyUomId].map(plain).join("|")
+        [claim.statusId, claim.reservedRouteEnumId, invoice?.invoiceTotal, invoice?.currencyUomId].map(plain).join("|")
 }
 
 // ===== evidence =====
@@ -386,8 +386,8 @@ function attendanceEvidence(member, zone) {
         if (!daySet.has(dayText)) continue
         const hours = decimalOf(row.workedMinutes).divide(60, 4, "HALF_UP")
         out.present = out.present.add(hours)
-        const corrected = row.statusEnumId === "AdsCorrected"
-        if (row.statusEnumId === "AdsCorrectionAsked" || (!corrected && !blank(row.flagsText))) {
+        const corrected = row.statusId === "AdsCorrected"
+        if (row.statusId === "AdsCorrectionAsked" || (!corrected && !blank(row.flagsText))) {
             out.unresolved.push(dayText)
             continue
         }
@@ -412,11 +412,11 @@ function leaveEvidence(member) {
     const daySet = new Set(member.days)
     const out = {taken: [], waiting: []}
     for (const request of requests) {
-        if (request.statusEnumId === "LrsRequested") {
+        if (request.statusId === "LrsRequested") {
             out.waiting.push(request)
             continue
         }
-        if (!["LrsApproved", "LrsCancelRequested"].includes(request.statusEnumId)) continue
+        if (!["LrsApproved", "LrsCancelRequested"].includes(request.statusId)) continue
         const policy = request.leavePolicyId ? one(LEAVE_POLICY, {leavePolicyId: request.leavePolicyId}) : null
         const segments = rows(LEAVE_SEGMENT, {leaveRequestId: request.leaveRequestId}).map(row => ({
             fromDay: lib.calendarDateText(row.fromDay),
@@ -439,7 +439,7 @@ function claimEvidence(member, group) {
     )
     const out = {ready: [], conflicts: []}
     for (const claim of claims) {
-        if (claim.statusEnumId !== "EcsApproved") continue
+        if (claim.statusId !== "EcsApproved") continue
         const invoice = one(INVOICE, {invoiceId: claim.invoiceId, organizationPartyId: claim.organizationPartyId, direction: "payable"})
         const taken = !!find(SOURCE)
             .condition({recordEntityName: CLAIM, recordId: claim.invoiceId})

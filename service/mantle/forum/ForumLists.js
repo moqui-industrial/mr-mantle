@@ -74,11 +74,12 @@
         if (!c || c.siteId !== siteId || c.modeEnumId !== "FcmList") return null
         return (
             Array.from(
-                find(F + "ForumMailRoute", {siteId, contactListId, enabled: "Y"})
+                find(F + "ForumMailRoute", {siteId, contactListId})
+                    .condition(ec.entity.conditionFactory.makeCondition("disabled", "not-equals", "Y", true))
                     .orderBy("createdDate,forumMailRouteId")
                     .limit(20)
                     .list()
-            ).find(route => !route.targetTypeCode || route.targetTypeCode === "category") || null
+            ).find(route => !core.isReport(route)) || null
         )
     }
     /* The headers of a list category's mail (RFC 2919, RFC 2369), by its address; null for a category that is no list.
@@ -511,7 +512,7 @@
         // the same archive into the same category again is the same import, run again: what it has is not made twice
         one(S + "PublicSite", {siteId: p.siteId}, true)
         let imp =
-            rows(F + "ForumImportRun", {siteId: p.siteId, checksum}, 50).find(
+            rows(F + "ForumImportRun", {siteId: p.siteId, contentHash: checksum}, 50).find(
                 row => String(row.statusId).startsWith("FirMbox") && json(row.preflightJson, {}).contactListId === p.contactListId
             ) || null
         if (imp?.statusId === "FirMboxImporting") {
@@ -534,7 +535,7 @@
                 siteId: p.siteId,
                 sourceName: String(p.sourceName || name).slice(0, 250),
                 archiveName: name,
-                checksum,
+                contentHash: checksum,
                 preflightJson: JSON.stringify({contactListId: p.contactListId}),
                 reconciliationRevision: 0,
                 createdDate: now(),
@@ -1141,7 +1142,7 @@
     /* Whether mail to a route from an address that is no account's is kept for its sender to claim: a report address,
        and a list's address. */
     const holds = route =>
-        route.targetTypeCode === "issue" ||
+        core.isReport(route) ||
         (!!route.contactListId && one(F + "ForumCategory", {contactListId: route.contactListId})?.modeEnumId === "FcmList")
     /* Keeps a message for its sender to claim, files its review item and answers the sender, once a day an address:
        {heldId, notice}; null when the sender has as many waiting as one may, or the address took its day's count. m: siteId, route, sender, senderName,
@@ -1155,7 +1156,7 @@
             .condition("createdDate", "greater-equals", stamp(millis(now()) - 86400000))
             .count()
         if (today >= HELD_PER_ROUTE_DAY) return null
-        const issue = route.targetTypeCode === "issue"
+        const issue = core.isReport(route)
         const contactListId = (issue ? core.scopeAnswer("heldScope", route) : null) || route.contactListId || null
         const heldId = seqId(HELD)
         const token = id() + id()
@@ -1164,8 +1165,7 @@
             forumReviewItemId: reviewId,
             siteId,
             contactListId,
-            targetTypeCode: "mail",
-            targetId: heldId,
+            ...core.targetOf("mail", heldId),
             targetRevision: 1,
             reasonEnumId: "FrrMailHeld",
             statusId: "FriPending",
@@ -1192,8 +1192,7 @@
             siteId,
             forumMailRouteId: route.forumMailRouteId,
             contactListId,
-            targetTypeCode: issue ? "issue" : "category",
-            targetId: issue ? route.targetId : route.contactListId,
+            ...(issue ? core.targetOf("repository", route.targetRecordId) : core.targetOf("category", route.contactListId)),
             senderAddress: m.sender,
             senderName: String(m.senderName || "").slice(0, 100),
             subject: m.subject,
@@ -1256,7 +1255,7 @@
     function postHeld(held) {
         const out = methods.publishPost({
             siteId: held.siteId,
-            contactListId: held.targetId,
+            contactListId: held.targetRecordId,
             title: String(held.subject || "").replace(/^((re|fwd?|aw):\s*)+/i, "") || "Message by email",
             body: held.body,
             operationId: ("held-" + held.forumHeldMailId).slice(0, 60)
@@ -1269,7 +1268,7 @@
         site(p.siteId)
         return receipt(p, "claimHeldMail", () => {
             const held = heldByToken(p.siteId, p.token, true)
-            if (held.targetTypeCode !== "category") missing()
+            if (core.targetKind(held) !== "category") missing()
             requireSender(held)
             const out = postHeld(held)
             return {postId: out.postId, rootCommEventId: out.rootCommEventId, state: out.state}
@@ -1281,7 +1280,7 @@
         let posted = 0
         const sender = lower(account.emailAddress)
         const waiting = Array.from(
-            find(HELD, {senderAddress: sender, statusId: "FhmHeld", targetTypeCode: "category"})
+            find(HELD, {senderAddress: sender, statusId: "FhmHeld", targetRecordEntityName: "mantle.marketing.contact.ContactList"})
                 .orderBy("createdDate,forumHeldMailId")
                 .limit(HELD_PER_ADDRESS)
                 .list()
@@ -1315,7 +1314,7 @@
     /* release#HeldMail: one held list message posted as the signed-in sender, in a transaction of its own. */
     function releaseOne(heldId) {
         const held = one(HELD, {forumHeldMailId: heldId}, true)
-        if (!held || held.statusId !== "FhmHeld" || held.targetTypeCode !== "category") return {}
+        if (!held || held.statusId !== "FhmHeld" || core.targetKind(held) !== "category") return {}
         requireSender(held)
         return {postId: postHeld(held).postId}
     }
@@ -1371,7 +1370,7 @@
     /* A moderator's decision on a held message: nothing is posted for an address that is no account's, so the only
        decisions are to leave it or to drop it. */
     function decideHeld(r, decision) {
-        const held = one(HELD, {forumHeldMailId: r.targetId}, true)
+        const held = one(HELD, {forumHeldMailId: r.targetRecordId}, true)
         if (decision === "approved") invalid("A held message is posted by its sender, with an account; reject it to drop it")
         if (held && held.statusId === "FhmHeld") update(held, {statusId: "FhmDropped", body: null})
         update(r, {detail: null})

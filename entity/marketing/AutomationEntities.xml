@@ -173,10 +173,13 @@ along with this software (see the LICENSE.md file). If not, see
         duplicate event finds the row already filed and changes nothing. -->
     <entity entity-name="AutomationSourceEvent" package="mantle.marketing.automation" cache="never">
         <field name="automationSourceEventId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id"><description>The automation's organization</description></field>
         <field name="marketingAutomationId" type="id"/>
         <field name="triggerEnumId" type="id"/>
         <field name="sourceKey" type="text-medium"/>
-        <field name="sourceId" type="id"><description>The source record: a subscription request, an order, a cart (its order)</description></field>
+        <field name="recordEntityName" type="text-medium"/>
+        <field name="recordId" type="id"><description>With recordEntityName, the source record: a subscription request, a segment, a form
+            submission, an order or a cart (its order), a registration, or the person staff enrolled</description></field>
         <field name="partyId" type="id"/>
         <field name="eventDate" type="date-time"/>
         <field name="filedDate" type="date-time"/>
@@ -186,9 +189,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="processedDate" type="date-time"/>
         <field name="filedByUserId" type="id"/>
         <field name="evidenceText" type="text-long"><description>A staff enrollment's evidence</description></field>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.marketing.automation.MarketingAutomation"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" title="AutomationSourceEvent" related="moqui.basic.StatusItem"/>
+        <index name="MKT_AUTO_EVENT_ORG"><index-field name="organizationPartyId"/></index>
         <index name="MKT_AUTO_EVENT_KEY" unique="true"><index-field name="marketingAutomationId"/><index-field name="sourceKey"/></index>
         <index name="MKT_AUTO_EVENT_STATUS"><index-field name="statusId"/><index-field name="filedDate"/></index>
         <seed-data>

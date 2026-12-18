@@ -455,7 +455,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="deliveryId"/>
-            <parameter name="stateEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="stateText"/>
             <parameter name="message"/>
             <parameter name="alreadyApplied" type="Boolean"/>
@@ -463,7 +463,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="sent" from="ec.resource.script('component://mr-mantle/service/mantle/order/CartRecovery.js').execute('sendRecovery', context)"/>
             <set field="deliveryId" from="sent.deliveryId"/>
-            <set field="stateEnumId" from="sent.stateEnumId"/>
+            <set field="statusId" from="sent.statusId"/>
             <set field="stateText" from="sent.stateText"/>
             <set field="message" from="sent.message"/>
             <set field="alreadyApplied" from="!!sent.alreadyApplied"/>
@@ -505,7 +505,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="code"/>
             <parameter name="text"/>
             <parameter name="deliveryId"/>
-            <parameter name="stateEnumId"/>
+            <parameter name="statusId"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/CartRecovery.js').execute('queueRecovery', context)"/>
@@ -513,7 +513,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="code" from="out.code"/>
             <set field="text" from="out.text"/>
             <set field="deliveryId" from="out.deliveryId"/>
-            <set field="stateEnumId" from="out.stateEnumId"/>
+            <set field="statusId" from="out.statusId"/>
         </actions>
     </service>
     <service verb="build" noun="CartRecovery" allow-remote="false">

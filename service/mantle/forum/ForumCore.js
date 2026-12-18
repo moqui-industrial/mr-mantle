@@ -120,6 +120,11 @@ function idOf(kind, word) {
     if (WORDS[kind][id] === undefined) invalid('Unknown ' + kind + ': ' + word)
     return id
 }
+/* The records the forum's rows name, and the words its services say for them. */
+const records = ec.resource.script(
+    'component://mr-mantle/service/mantle/forum/ForumRecords.js',
+)
+const { targetOf, targetKind, grantSource } = records
 function wordOf(kind, id) {
     if (!VOCABULARY[kind]) throw new Error('No forum vocabulary ' + kind)
     if (id == null || id === '') return null
@@ -442,20 +447,19 @@ function evaluateCategoryAccess(contactListId, actor, seen) {
               ...rows(S + 'PublicAccessGrant', {
                   siteId: c.siteId,
                   partyId: actor,
-                  targetType: 'category',
-                  targetId: contactListId,
+                  ...targetOf('category', contactListId),
               }),
               ...rows(S + 'PublicAccessGrant', {
                   siteId: c.siteId,
                   partyId: actor,
-                  targetType: 'site',
+                  ...targetOf('site', c.siteId),
               }),
           ].find(
               (g) =>
                   grantActive(g) &&
-                  qualifying.includes(g.sourceType || 'manual') &&
+                  qualifying.includes(grantSource(g)) &&
                   // A grant for the whole site opens only categories that chose their qualifying sources.
-                  (g.targetType === 'category' || !!c.qualifyingSources),
+                  (targetKind(g) === 'category' || !!c.qualifyingSources),
           )
         : null
     const granted = !!grant
@@ -506,7 +510,9 @@ function evaluateCategoryAccess(contactListId, actor, seen) {
         entitlement: grant
             ? {
                   grantId: grant.publicAccessGrantId,
-                  ...pick(grant, 'targetType sourceType fromDate thruDate'),
+                  ...pick(grant, 'fromDate thruDate'),
+                  targetType: targetKind(grant),
+                  sourceType: grantSource(grant),
               }
             : null,
         canDiscover: read,
@@ -552,16 +558,14 @@ function articleReadable(siteId, wikiPageId, partyId) {
     if (
         !one(S + 'PublicSubscriptionBinding', {
             siteId,
-            targetType: 'article',
-            targetId: wikiPageId,
+            ...targetOf('article', wikiPageId),
         })
     )
         return true
     return rows(S + 'PublicAccessGrant', {
         siteId,
         partyId,
-        targetType: 'article',
-        targetId: wikiPageId,
+        ...targetOf('article', wikiPageId),
     }).some(grantActive)
 }
 /* A discussion linked with a narrowing gate is readable only while its source is: an article's comments close
@@ -569,7 +573,7 @@ function articleReadable(siteId, wikiPageId, partyId) {
 function sourceGate(rootCommEventId, partyId = me()) {
     for (const link of rows(S + 'PublicDiscussionLink', {
         rootCommEventId,
-        sourceType: 'article',
+        sourceKindCode: 'article',
         detachedDate: null,
     }))
         // A paid article's discussion is always gated by the article, whatever gate the link was given.
@@ -577,10 +581,9 @@ function sourceGate(rootCommEventId, partyId = me()) {
             (link.gateCode === 'narrow' ||
                 one(S + 'PublicSubscriptionBinding', {
                     siteId: link.siteId,
-                    targetType: 'article',
-                    targetId: link.sourceId,
+                    ...targetOf('article', link.recordId),
                 })) &&
-            !articleReadable(link.siteId, link.sourceId, partyId)
+            !articleReadable(link.siteId, link.recordId, partyId)
         )
             return false
     return true
@@ -803,8 +806,7 @@ function review(
 ) {
     let r = find(F + 'ForumReviewItem', {
         siteId,
-        targetTypeCode: targetType,
-        targetId,
+        ...targetOf(targetType, targetId),
         reasonEnumId: idOf('reviewReason', reasonFamily),
     })
         .condition('statusId', 'in', ['FriPending', 'FriClaimed'])
@@ -823,8 +825,7 @@ function review(
             forumReviewItemId: seqId(F + 'ForumReviewItem'),
             siteId,
             contactListId,
-            targetTypeCode: targetType,
-            targetId,
+            ...targetOf(targetType, targetId),
             targetRevision,
             reasonEnumId: idOf('reviewReason', reasonFamily),
             statusId: 'FriPending',
@@ -848,8 +849,7 @@ function audit(
         siteId,
         contactListId,
         staffPartyId: requireUser(),
-        targetTypeCode: targetType,
-        targetId,
+        ...targetOf(targetType, targetId),
         actionCode: action,
         reason: reason || '',
         beforeRevision: before,
@@ -872,8 +872,7 @@ function systemAudit(
         siteId,
         contactListId,
         staffPartyId: staffPartyId || null,
-        targetTypeCode: targetType,
-        targetId,
+        ...targetOf(targetType, targetId),
         actionCode: action,
         reason: reason || '',
         createdDate: now(),
@@ -882,8 +881,7 @@ function systemAudit(
 function refreshReviews(siteId, postId, targetRevision) {
     for (const r of find(F + 'ForumReviewItem', {
         siteId,
-        targetTypeCode: 'post',
-        targetId: postId,
+        ...targetOf('post', postId),
     })
         .condition('statusId', 'in', ['FriPending', 'FriClaimed'])
         .forUpdate(true)
@@ -1006,7 +1004,7 @@ function forumPrefixes(siteId) {
         forumMounts.set(
             siteId,
             rows(S + 'PublicSiteApp', { siteId, appCode: 'forum' }, 20)
-                .filter((row) => row.enabled === 'Y')
+                .filter((row) => row.disabled !== 'Y')
                 .map((row) => String(row.pathPrefix || '').replace(/\/+$/, '')),
         )
     return forumMounts.get(siteId)
@@ -1653,22 +1651,22 @@ function scopeAnswer(name, ...args) {
     return null
 }
 const heldMail = (r) =>
-    r.targetTypeCode === 'mail'
-        ? one(F + 'ForumHeldMail', { forumHeldMailId: r.targetId })
+    targetKind(r) === 'mail'
+        ? one(F + 'ForumHeldMail', { forumHeldMailId: r.targetRecordId })
         : null
 /* Whether the caller reads and decides a review item of an app's target or of a held message: true or false; null for an
    item that is the forum's own, whose staff decide it. A report on a repository or a group is its scope's Owners' above
    it and the site's staff's; a held report is the Owners' of its repository alone. */
 function reviewScoped(r) {
-    if (TARGET_TYPES.includes(r.targetTypeCode))
+    if (TARGET_TYPES.includes(targetKind(r)))
         return !!scopeAnswer(
             'targetModerator',
-            r.targetTypeCode,
-            r.targetId,
+            targetKind(r),
+            r.targetRecordId,
             me(),
         )
     const held = heldMail(r)
-    if (held && held.targetTypeCode !== 'category')
+    if (held && targetKind(held) !== 'category')
         return !!scopeAnswer('heldReadable', held, me())
     return null
 }
@@ -1748,8 +1746,8 @@ function recordTopic(t) {
 /* Who decides a review item: for a post of a record its moderators by recordAccess (the Owners alone for a confidential
    one), never the category's or the site's staff by that alone; for anything else staff(). */
 function reviewRecord(r) {
-    if (r.targetTypeCode !== 'post') return null
-    const st = one(F + 'ForumPostState', { communicationEventId: r.targetId })
+    if (targetKind(r) !== 'post') return null
+    const st = one(F + 'ForumPostState', { communicationEventId: r.targetRecordId })
     const t = st
         ? one(F + 'ForumTopic', { rootCommEventId: st.rootCommEventId })
         : null
@@ -1770,7 +1768,7 @@ function reviewStaff(siteId, r) {
 /* A review item on a post of a record is its moderators' who may also read that post: a staff post's item, with its
    text and its reports' evidence, is its Owners' alone. */
 const reviewReadable = (r, t) =>
-    !!recordAccess(t.rootCommEventId)?.canModerate && postAccess(r.targetId)
+    !!recordAccess(t.rootCommEventId)?.canModerate && postAccess(r.targetRecordId)
 /* ---- The post gate (mr-pass plan/design-smithy.md §12.2): who writes, the scope, the kind, the text -> allow, hold
    for review, or refuse. publishPost, updatePost, mail in (through publishPost) and every Smithy write of public text
    call it, and gateCommit after the write. ---- */
@@ -1865,7 +1863,8 @@ function applyRules(siteId, contactListId, html) {
     const text = plainText(html) + ' ' + String(html),
         out = { block: null, approve: false, flag: false, body: html }
     for (const r of Array.from(
-        find(F + 'ForumRule', { siteId, enabled: 'Y' })
+        find(F + 'ForumRule', { siteId })
+            .condition(ec.entity.conditionFactory.makeCondition('disabled', 'not-equals', 'Y', true))
             .orderBy('priority,forumRuleId')
             .limit(200)
             .list(),
@@ -2302,6 +2301,7 @@ function privateTopic(t) {
     mailSettingsRefusal,
     reviewScoped,
     TARGET_TYPES,
+    ...records,
     listMember,
     accessMemo,
     withAccessMemo,

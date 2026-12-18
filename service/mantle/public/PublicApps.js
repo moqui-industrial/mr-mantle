@@ -121,9 +121,10 @@ const targets = {
 function mount(siteId, app) {
     const m = ec.entity
         .find('mantle.public.PublicSiteApp')
-        .condition({ siteId, appCode: app, enabled: 'Y' })
+        .condition({ siteId, appCode: app })
         .disableAuthz()
-        .list()[0]
+        .list()
+        .find((row) => row.disabled !== 'Y')
     return m
         ? {
               app,
@@ -153,11 +154,12 @@ function sitesFor(app, targetId) {
     return Array.from(
         ec.entity
             .find('mantle.public.PublicSiteApp')
-            .condition({ appCode: app, targetId, enabled: 'Y' })
+            .condition({ appCode: app, targetId })
             .orderBy('siteId')
             .disableAuthz()
             .list(),
     )
+        .filter((m) => m.disabled !== 'Y')
         .map((m) => m.siteId)
         .filter(
             (siteId) =>

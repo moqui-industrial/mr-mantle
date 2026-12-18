@@ -143,7 +143,7 @@ function fulfillOrder(p) {
 }
 // Each step not yet done, in order; one that fails is recorded on the rows (with the next try) and stops this run.
 function advance(orderId) {
-    const order = () => rows(F, {orderId}).filter(row => row.stepEnumId !== "SifRevoked")
+    const order = () => rows(F, {orderId}).filter(row => row.statusId !== "SifRevoked")
     const run = (name, needed) => {
         if (!needed()) return true
         const done = step(name, {orderId})
@@ -166,7 +166,7 @@ function advance(orderId) {
     // Shop P7: a renewal's notice once its term is activated
     if (ok) subscriptions().renewedNotice(orderId)
     const rowsNow = order()
-    return {fulfilled: rowsNow.length > 0 && rowsNow.every(row => row.stepEnumId === "SifCompleted")}
+    return {fulfilled: rowsNow.length > 0 && rowsNow.every(row => row.statusId === "SifCompleted")}
 }
 // prepare: a row per digital line (the order's Shop checkout names the store, site and recipient).
 function prepareStep(p) {
@@ -182,13 +182,13 @@ function prepareStep(p) {
                 siteId: checkout.siteId,
                 recipientPartyId: checkout.customerPartyId,
                 paymentId: checkout.paymentId || null,
-                stepEnumId: "SifPending",
+                statusId: "SifPending",
                 tries: 0,
                 createdDate: ec.user.nowTimestamp
             })
     return {}
 }
-const lockRows = orderId => Array.from(find(F, {orderId}).forUpdate(true).list()).filter(row => row.stepEnumId !== "SifRevoked")
+const lockRows = orderId => Array.from(find(F, {orderId}).forUpdate(true).list()).filter(row => row.statusId !== "SifRevoked")
 const setRows = (list, values) => {
     for (const row of list) call("update#" + F, Object.assign({storeItemFulfillmentId: row.storeItemFulfillmentId}, values))
 }
@@ -216,7 +216,7 @@ function captureOutcomeStep(p) {
     for (const row of list)
         call("update#" + F, {
             storeItemFulfillmentId: row.storeItemFulfillmentId,
-            stepEnumId: declined ? "SifHeld" : "SifPending",
+            statusId: declined ? "SifHeld" : "SifPending",
             tries: Number(row.tries || 0) + 1,
             failureCode: declined ? "CAPTURE_DECLINED" : "CAPTURE_PENDING",
             failureMessage: declined ? "The payment was not captured" : "The capture's outcome is not known yet",
@@ -242,7 +242,7 @@ function invoiceStep(p) {
     setRows(list, {
         invoiceId,
         invoicedDate: ec.user.nowTimestamp,
-        stepEnumId: "SifInvoiced",
+        statusId: "SifInvoiced",
         failureCode: null,
         failureMessage: null
     })
@@ -260,10 +260,10 @@ function finalizeStep(p) {
     }
     const totals = call("mantle.account.InvoiceServices.get#InvoiceTotal", {invoiceId})
     if (dec(totals.unpaidTotal).compare(0) > 0) {
-        setRows(list, {stepEnumId: "SifHeld", failureCode: "NOT_SETTLED", failureMessage: "The invoice is not paid"})
+        setRows(list, {statusId: "SifHeld", failureCode: "NOT_SETTLED", failureMessage: "The invoice is not paid"})
         return {wait: true}
     }
-    setRows(list, {paidDate: ec.user.nowTimestamp, stepEnumId: "SifPaid", failureCode: null, failureMessage: null})
+    setRows(list, {paidDate: ec.user.nowTimestamp, statusId: "SifPaid", failureCode: null, failureMessage: null})
     return {}
 }
 // complete: the part checked complete, then a grant per downloadable file of each line, once.
@@ -300,7 +300,7 @@ function completeStep(p) {
         call("update#" + F, {
             storeItemFulfillmentId: row.storeItemFulfillmentId,
             completedDate: ec.user.nowTimestamp,
-            stepEnumId: "SifCompleted",
+            statusId: "SifCompleted",
             subscriptionId: activated?.subscriptionIds?.[0] || null,
             failureCode: null,
             failureMessage: null
@@ -310,7 +310,7 @@ function completeStep(p) {
 }
 // failed: the rows' tries counted and the next try set (backoff); past the tries they wait for staff.
 function failedStep(p) {
-    const list = lockRows(p.orderId).filter(row => row.stepEnumId !== "SifCompleted")
+    const list = lockRows(p.orderId).filter(row => row.statusId !== "SifCompleted")
     for (const row of list) {
         const tries = Number(row.tries || 0) + 1
         call("update#" + F, {
@@ -422,7 +422,7 @@ function buildNotice(p) {
 function fulfillDue(p) {
     const due = Array.from(
         find(F)
-            .condition("stepEnumId", "in", openSteps)
+            .condition("statusId", "in", openSteps)
             .condition(
                 ec.entity.conditionFactory.makeCondition(
                     [
@@ -572,7 +572,7 @@ function grantOf(reached, downloadGrantId) {
     const row = text(downloadGrantId) ? one(G, {storeDownloadGrantId: text(downloadGrantId)}) : null
     if (!row || !grantsReached(reached).some(grant => grant.storeDownloadGrantId === row.storeDownloadGrantId)) notAvailable()
     const fulfillment = row.storeItemFulfillmentId ? one(F, {storeItemFulfillmentId: row.storeItemFulfillmentId}) : null
-    if (!activeGrant(row) || !ownership.matches(fulfillment, reached.shop.store) || fulfillment.stepEnumId !== "SifCompleted") notAvailable()
+    if (!activeGrant(row) || !ownership.matches(fulfillment, reached.shop.store) || fulfillment.statusId !== "SifCompleted") notAvailable()
     return row
 }
 // issue#Download (DownloadAction): a capability of ten minutes for one reached grant (SalesOrder, DownloadFile, the grant's
@@ -667,7 +667,7 @@ function reconcileRefunded(p) {
     const payment = p.paymentId ? one(P, {paymentId: p.paymentId}) : null
     const orderId = p.orderId || payment?.orderId
     if (orderId && sourceOf(orderId)) {
-        const fulfilled = rows(F, {orderId}).filter(row => row.stepEnumId !== "SifRevoked")
+        const fulfilled = rows(F, {orderId}).filter(row => row.statusId !== "SifRevoked")
         // a cancelled line
         for (const row of fulfilled) {
             const item = one("mantle.order.OrderItem", {orderId, orderItemSeqId: row.orderItemSeqId})
@@ -698,8 +698,8 @@ function reconcileRefunded(p) {
         if (paidAccess(one(F, target)?.productId, purchased(target.orderId)))
             revoked += subscriptions().revokeLine(target.orderId, target.orderItemSeqId).revoked
         const row = one(F, target)
-        if (row && row.stepEnumId !== "SifRevoked")
-            call("update#" + F, {storeItemFulfillmentId: row.storeItemFulfillmentId, stepEnumId: "SifRevoked", revokedDate: ec.user.nowTimestamp})
+        if (row && row.statusId !== "SifRevoked")
+            call("update#" + F, {storeItemFulfillmentId: row.storeItemFulfillmentId, statusId: "SifRevoked", revokedDate: ec.user.nowTimestamp})
     }
     return {revoked}
 }

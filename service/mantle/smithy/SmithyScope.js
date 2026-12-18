@@ -447,9 +447,9 @@ function decideTarget(targetType, targetId, decision, reason) {
    its repository alone, and by an operator on a page: never the site's moderators. Null for a held message that is no
    report of Smithy's. */
 function heldReadable(held, actorPartyId) {
-    if (held.targetTypeCode !== "issue") return null
+    if (!forum.isReport(held)) return null
     return privileged(() => {
-        const repo = one(M + "SmithyRepository", {repositoryId: held.targetId})
+        const repo = one(M + "SmithyRepository", {repositoryId: held.targetRecordId})
         if (!repo || !core.mounted(repo.siteId)) return false
         const r = core.repositoryRights(repo, core.actorOfParty(actorPartyId))
         return r.canView && r.rank >= RANK.SmrOwner
@@ -457,33 +457,33 @@ function heldReadable(held, actorPartyId) {
 }
 /* The scope category of a report address's repository: where its held reports wait. */
 function heldScope(route) {
-    if (route.targetTypeCode !== "issue") return null
+    if (!forum.isReport(route)) return null
     return privileged(() => {
-        const repo = one(M + "SmithyRepository", {repositoryId: route.targetId})
+        const repo = one(M + "SmithyRepository", {repositoryId: route.targetRecordId})
         return repo ? core.scopeCategory(repo) : null
     })
 }
 /* The page a held report's reply links to (§4.4): it leads to Register or Sign in and back, and files the report. */
 const heldLink = (siteId, token) => publicApps().pageUrl(siteId, "smithy", "/-/held-report/" + encodeURIComponent(token))
 /* The service that files a message to a report address as its confirmed sender. */
-const mailReportService = route => (route.targetTypeCode === "issue" ? "mantle.smithy.SmithyIssueServices.file#MailReport" : null)
+const mailReportService = route => (forum.isReport(route) ? "mantle.smithy.SmithyIssueServices.file#MailReport" : null)
 /* linkCard: an issue, a merge request or a release a forum topic is linked to (PublicDiscussionLink of the source types
    issue, mergeRequest and release), when the caller may read it: its number or tag, title and page. */
 function linkCard(link) {
-    if (link.sourceType === "release") {
+    if (link.sourceKindCode === "release") {
         const card = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").releaseCard(link)
         return card ? {sourceType: "release", title: card.title, path: card.path} : false
     }
-    if (!["issue", "mergeRequest"].includes(link.sourceType)) return null
+    if (!["issue", "mergeRequest"].includes(link.sourceKindCode)) return null
     return privileged(() => {
         const record =
-            link.sourceType === "issue"
-                ? one(M + "SmithyIssue", {workEffortId: link.sourceId})
-                : one(M + "SmithyMergeRequest", {mergeRequestId: link.sourceId})
+            link.sourceKindCode === "issue"
+                ? one(M + "SmithyIssue", {workEffortId: link.recordId})
+                : one(M + "SmithyMergeRequest", {mergeRequestId: link.recordId})
         const h = record ? held(record.rootCommEventId, me()) : null
         const page = h && h.access.canRead && rootReadable(h, me()) ? recordPage(record.rootCommEventId) : null
         if (!page) return false
-        return {sourceType: link.sourceType, title: page.title, path: page.path}
+        return {sourceType: link.sourceKindCode, title: page.title, path: page.path}
     })
 }
 ;({

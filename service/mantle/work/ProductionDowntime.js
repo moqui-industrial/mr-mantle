@@ -24,6 +24,7 @@ const DOWNTIME = "mantle.work.production.ProductionDowntime",
     FACILITY = "mantle.facility.Facility",
     ASSET = "mantle.product.asset.Asset",
     WORK = "mantle.work.effort.WorkEffort",
+    RUN_WORK = "mantle.work.production.WorkEffortAndProduction",
     MAINTENANCE = "mantle.product.maintenance.AssetMaintenance",
     REQUEST = "mantle.request.Request"
 // the reason categories of a stop: downtime (a fault, a changeover) and a hold (waiting for material, an operator, quality)
@@ -66,7 +67,7 @@ function equipmentOf(userScope, assetId, organizationPartyId) {
 // run of the stop's organization.
 function workOf(userScope, organizationPartyId, workEffortId, operationWorkEffortId) {
     if (blank(workEffortId) && blank(operationWorkEffortId)) return {run: null, operation: null}
-    const operation = blank(operationWorkEffortId) ? null : one(WORK, {workEffortId: operationWorkEffortId})
+    const operation = blank(operationWorkEffortId) ? null : one(RUN_WORK, {workEffortId: operationWorkEffortId})
     const runId = blank(workEffortId) ? operation?.rootWorkEffortId || operation?.parentWorkEffortId : workEffortId
     if (operation && (!runId || (operation.parentWorkEffortId !== runId && operation.rootWorkEffortId !== runId)))
         denied("OPERATION_INVALID", "Operation " + operationWorkEffortId + " is not an operation of run " + (runId || ""))
@@ -366,7 +367,7 @@ function displayRows(list, at) {
     }
     const facilityOf = facilityId => cached("f" + facilityId, () => (facilityId ? one(FACILITY, {facilityId}) : null))
     const assetOf = assetId => cached("a" + assetId, () => (assetId ? one(ASSET, {assetId}) : null))
-    const workOfId = workEffortId => cached("w" + workEffortId, () => (workEffortId ? one(WORK, {workEffortId}) : null))
+    const workOfId = workEffortId => cached("w" + workEffortId, () => (workEffortId ? one(RUN_WORK, {workEffortId}) : null))
     const userName = userId =>
         cached("u" + userId, () => {
             const account = userId ? one("moqui.security.UserAccount", {userId}) : null

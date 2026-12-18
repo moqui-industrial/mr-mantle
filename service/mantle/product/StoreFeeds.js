@@ -33,6 +33,7 @@ const publicApps = () => ec.resource.script("component://mr-mantle/service/mantl
 const {find, one, rows, denied, call, ms, access} = lib
 const S = "mantle.product.store."
 const FEED = S + "ProductStoreFeed"
+const FEED_STATE = S + "ProductStoreFeedState"
 const BUILD = S + "ProductStoreFeedBuild"
 const ROLLUP = "mantle.product.category.ProductCategoryRollup"
 const MEMBER = "mantle.product.category.ProductCategoryMember"
@@ -73,7 +74,7 @@ const periodLimitMs = 2 * 366 * 86400000
 const messageLimit = 10000
 
 // ===== values =====
-const {text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, enumText, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
 const unique = list => Array.from(new Set(list.filter(Boolean)))
 const revisionOf = row => ms(row.lastUpdatedStamp)
@@ -361,7 +362,7 @@ function makeBuild(feed, scheduled) {
         productStoreFeedId: feed.productStoreFeedId,
         productStoreId: feed.productStoreId,
         siteId: feed.siteId,
-        buildStatusEnumId: "PsfbComplete",
+        statusId: "PsfbComplete",
         formatEnumId: feed.formatEnumId,
         locale: feed.locale,
         currencyUomId: feed.currencyUomId,
@@ -378,7 +379,7 @@ function makeBuild(feed, scheduled) {
         errorsJson: JSON.stringify(projection.errors.slice(0, limits.errors)),
         sampleJson: JSON.stringify(projection.rows.slice(0, limits.sample)),
         contentType: format.contentType,
-        artifactDigest: ec.resource.digestText(artifact, "sha256"),
+        artifactHash: ec.resource.digestText(artifact, "sha256"),
         artifactSize: artifact.length,
         artifactText: artifact
     }).productStoreFeedBuildId
@@ -391,7 +392,7 @@ function recordFailure(feed, error, scheduled) {
         productStoreFeedId: feed.productStoreFeedId,
         productStoreId: feed.productStoreId,
         siteId: feed.siteId,
-        buildStatusEnumId: "PsfbFailed",
+        statusId: "PsfbFailed",
         formatEnumId: feed.formatEnumId,
         startedDate: ec.user.nowTimestamp,
         completedDate: ec.user.nowTimestamp,
@@ -481,7 +482,7 @@ function servable(build) {
 function activate(feed, build) {
     if (!build || build.productStoreFeedId !== feed.productStoreFeedId)
         denied("RECORD_UNAVAILABLE", "This build is not of the feed")
-    if (build.buildStatusEnumId !== "PsfbComplete") refuse("BUILD_INCOMPLETE", "Only a complete build can be published")
+    if (build.statusId !== "PsfbComplete") refuse("BUILD_INCOMPLETE", "Only a complete build can be published")
     if (build.formatEnumId !== feed.formatEnumId)
         refuse("BUILD_OUTDATED", "The feed's format changed after this build; build it again")
     if (!current(feed)) refuse("FEED_ENDED", "The feed has ended")
@@ -491,7 +492,7 @@ function activate(feed, build) {
             "BUILD_STALE",
             "A product in this build was withdrawn after it was built (" + check.withdrawn.join(", ") + "); build it again"
         )
-    call("update#" + FEED, {
+    call("store#" + FEED_STATE, {
         productStoreFeedId: feed.productStoreFeedId,
         activeBuildId: build.productStoreFeedBuildId,
         activatedDate: ec.user.nowTimestamp,
@@ -520,8 +521,8 @@ function buildSummary(build) {
     if (!build) return null
     return {
         feedBuildId: build.productStoreFeedBuildId,
-        statusText: enumText(build.buildStatusEnumId),
-        complete: build.buildStatusEnumId === "PsfbComplete",
+        statusText: statusText(build.statusId),
+        complete: build.statusId === "PsfbComplete",
         startedDateText: dateText(build.startedDate),
         completedDateText: dateText(build.completedDate),
         completedDate: build.completedDate,
@@ -531,7 +532,7 @@ function buildSummary(build) {
         errorCount: Number(build.errorCount || 0),
         failureCode: build.failureCode || null,
         failureText: build.failureText || null,
-        artifactDigest: build.artifactDigest || null,
+        artifactHash: build.artifactHash || null,
         artifactSize: build.artifactSize == null ? null : Number(build.artifactSize),
         scheduled: build.scheduled === "Y"
     }
@@ -542,7 +543,7 @@ const buildFields = [
     "productStoreFeedId",
     "productStoreId",
     "siteId",
-    "buildStatusEnumId",
+    "statusId",
     "formatEnumId",
     "generation",
     "startedDate",
@@ -553,7 +554,7 @@ const buildFields = [
     "errorCount",
     "failureCode",
     "failureText",
-    "artifactDigest",
+    "artifactHash",
     "artifactSize"
 ]
 const buildsOf = (productStoreFeedId, limit, conditions = {}) =>
@@ -564,13 +565,18 @@ const buildsOf = (productStoreFeedId, limit, conditions = {}) =>
             .limit(limit)
             .list()
     )
+// What a feed serves and when the job last built it.
+const servedState = feed => one(FEED_STATE, {productStoreFeedId: feed.productStoreFeedId}) || {}
 function feedView(feed, store) {
-    const active = feed.activeBuildId ? selecting(find(BUILD, {productStoreFeedBuildId: feed.activeBuildId}), buildFields).one() : null
+    const state = servedState(feed)
+    const active = state.activeBuildId
+        ? selecting(find(BUILD, {productStoreFeedBuildId: state.activeBuildId}), buildFields).one()
+        : null
     const latest = buildsOf(feed.productStoreFeedId, 1)[0] || null
     const complete =
-        latest?.buildStatusEnumId === "PsfbComplete"
+        latest?.statusId === "PsfbComplete"
             ? latest
-            : buildsOf(feed.productStoreFeedId, 1, {buildStatusEnumId: "PsfbComplete"})[0] || null
+            : buildsOf(feed.productStoreFeedId, 1, {statusId: "PsfbComplete"})[0] || null
     const site = one("mantle.public.PublicSite", {siteId: feed.siteId})
     const isCurrent = current(feed)
     return {
@@ -602,7 +608,7 @@ function feedView(feed, store) {
         activeBuild: buildSummary(active),
         latestBuild: buildSummary(latest),
         lastCompleteBuild: buildSummary(complete),
-        activatedDateText: dateText(feed.activatedDate),
+        activatedDateText: dateText(state.activatedDate),
         changeReason: feed.changeReason || null,
         revision: revisionOf(feed)
     }
@@ -710,13 +716,11 @@ function storeStoreFeed(p) {
         )
         call(
             "update#" + FEED,
-            Object.assign(
-                {productStoreFeedId: feed.productStoreFeedId, changeReason},
-                values,
-                rebind ? {activeBuildId: null} : {}
-            )
+            Object.assign({productStoreFeedId: feed.productStoreFeedId, changeReason}, values)
         )
-        return {productStoreFeedId: feed.productStoreFeedId, activeCleared: rebind && !!feed.activeBuildId}
+        const activeCleared = rebind && !!servedState(feed).activeBuildId
+        if (activeCleared) call("update#" + FEED_STATE, {productStoreFeedId: feed.productStoreFeedId, activeBuildId: null})
+        return {productStoreFeedId: feed.productStoreFeedId, activeCleared}
     }
     const store = stores().storeOf(s, text(p.productStoreId))
     const values = checkValues(store, p, null)
@@ -767,9 +771,9 @@ function getFeedBuild(p) {
               ).map(row => [row.productId, row.productName || row.productId])
             : []
     )
-    const complete = build.buildStatusEnumId === "PsfbComplete"
+    const complete = build.statusId === "PsfbComplete"
     const check = complete ? servable(build) : {ok: false, withdrawn: []}
-    const isActive = feed.activeBuildId === build.productStoreFeedBuildId
+    const isActive = servedState(feed).activeBuildId === build.productStoreFeedBuildId
     const out = {
         build: Object.assign(buildSummary(build), {
             productStoreFeedId: feed.productStoreFeedId,
@@ -826,9 +830,10 @@ function runStoreFeeds(p) {
         find(FEED).condition("scheduleEnumId", "in", ["PsfsHourly", "PsfsDaily"]).orderBy("productStoreFeedId").list()
     )
         .filter(feed => current(feed, now))
-        .filter(
-            feed => feed.lastScheduledDate == null || ms(feed.lastScheduledDate) + schedules[feed.scheduleEnumId] <= now + 60000
-        )
+        .filter(feed => {
+            const {lastScheduledDate} = servedState(feed)
+            return lastScheduledDate == null || ms(lastScheduledDate) + schedules[feed.scheduleEnumId] <= now + 60000
+        })
         .slice(0, limit)
     const results = []
     for (const feed of due) {
@@ -854,7 +859,7 @@ function runStoreFeeds(p) {
             }
         }
         try {
-            call("update#" + FEED, {productStoreFeedId: feed.productStoreFeedId, lastScheduledDate: ec.user.nowTimestamp})
+            call("store#" + FEED_STATE, {productStoreFeedId: feed.productStoreFeedId, lastScheduledDate: ec.user.nowTimestamp})
         } catch (error) {
             ec.logger.error("Feed job: feed " + feed.productStoreFeedId + " schedule not recorded: " + error)
         }
@@ -881,16 +886,16 @@ function getShopFeed(p) {
             current(row) &&
             row.productStoreId === shop.productStoreId &&
             destinations[row.destinationEnumId]?.served &&
-            row.activeBuildId
+            servedState(row).activeBuildId
     )
     if (!feed || formats[feed.formatEnumId]?.extension !== extension) notAvailable()
-    const build = one(BUILD, {productStoreFeedBuildId: feed.activeBuildId})
-    if (!build || build.buildStatusEnumId !== "PsfbComplete" || build.formatEnumId !== feed.formatEnumId) notAvailable()
+    const build = one(BUILD, {productStoreFeedBuildId: servedState(feed).activeBuildId})
+    if (!build || build.statusId !== "PsfbComplete" || build.formatEnumId !== feed.formatEnumId) notAvailable()
     if (!servable(build).ok) notAvailable()
     return {
         content: build.artifactText,
         contentType: build.contentType,
-        digest: build.artifactDigest,
+        digest: build.artifactHash,
         generation: shop.publication.generation,
         builtGeneration: Number(build.generation || 0),
         builtDate: ms(build.completedDate)
@@ -1003,11 +1008,12 @@ function getChannelHealth(p) {
         : []
     const feedRows = feeds.map(feed => {
         const view = feedView(feed, {storeName: storeNames[feed.productStoreId]})
-        const failures = find(BUILD, {productStoreFeedId: feed.productStoreFeedId, buildStatusEnumId: "PsfbFailed"})
+        const failures = find(BUILD, {productStoreFeedId: feed.productStoreFeedId, statusId: "PsfbFailed"})
             .condition("startedDate", ">=", new Date(from))
             .condition("startedDate", "<", new Date(thru))
             .count()
-        const active = feed.activeBuildId ? one(BUILD, {productStoreFeedBuildId: feed.activeBuildId}) : null
+        const {activeBuildId} = servedState(feed)
+        const active = activeBuildId ? one(BUILD, {productStoreFeedBuildId: activeBuildId}) : null
         const blocked = active ? !servable(active).ok : false
         return {
             productStoreFeedId: feed.productStoreFeedId,

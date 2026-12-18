@@ -85,7 +85,7 @@ function otherOrganizationStores() {
         appMountId: "billing",
         appCode: "billing",
         pathPrefix: "/billing",
-        enabled: "Y",
+        disabled: "N",
         targetId: orgA
     })
     const storeB = fields =>
@@ -202,7 +202,7 @@ feature("a delivery naming the profile goes out with its relay, sender and bounc
         return {profiled, viaProfile, plain, viaTemplate, attempt}
     },
     then({profiled, viaProfile, plain, viaTemplate, attempt}) {
-        profiled.stateEnumId == "MdsSent"
+        profiled.statusId == "MdsSent"
         const delivery = row("mantle.party.MessageDelivery", {messageDeliveryId: profiled.deliveryId})
         delivery.messageSendingProfileId == profileId && delivery.organizationPartyId == orgA
         viaProfile.fromAddress == "news@profiles.example.test" && viaProfile.fromName == "Retail news"
@@ -211,7 +211,7 @@ feature("a delivery naming the profile goes out with its relay, sender and bounc
         delivery.bounceKey.length >= 8 &&
             viaProfile.bounceAddress == "bounces+" + profiled.deliveryId + "." + delivery.bounceKey + "@" + domain
         row("moqui.basic.email.EmailMessage", {emailMessageId: attempt.emailMessageId}).emailServerId == ids.relay
-        plain.stateEnumId == "MdsSent"
+        plain.statusId == "MdsSent"
         viaTemplate.fromAddress == "template@profiles.example.test" && viaTemplate.bounceAddress == ""
     }
 })
@@ -249,7 +249,7 @@ feature("the profile's quiet hours make a delivery wait, untried; a stale change
     },
     then({quiet, waiting, sent, stale}) {
         quiet.refusal == ""
-        waiting.stateEnumId == "MdsQueued"
+        waiting.statusId == "MdsQueued"
         sent == 0
         const delivery = row("mantle.party.MessageDelivery", {messageDeliveryId: waiting.deliveryId})
         Number(delivery.attemptCount || 0) == 0 && ms(delivery.nextAttemptDate) > Date.now() + 30 * 60000

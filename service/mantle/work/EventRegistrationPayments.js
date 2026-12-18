@@ -330,7 +330,7 @@ function startPayment(eventReservationId, expectedPriceKey = null, visitorKey = 
             productStoreId: offer.productStoreId || null,
             siteId: current.siteId || offer.siteId || null,
             contactPartyId: current.buyerPartyId,
-            returnKeyDigest: ec.user.singleUseCodeHash(returnKey),
+            returnKeyHash: ec.user.singleUseCodeHash(returnKey),
             snapshotHash: lib.hash({
                 orderId: order.orderId,
                 total: order.total.toString(),
@@ -341,7 +341,7 @@ function startPayment(eventReservationId, expectedPriceKey = null, visitorKey = 
             eventReservationId,
             orderId: order.orderId,
             paymentId,
-            returnKeyDigest: ec.user.singleUseCodeHash(returnKey),
+            returnKeyHash: ec.user.singleUseCodeHash(returnKey),
             placementTries: 0,
             failureMessage: null
         })
@@ -417,7 +417,7 @@ function paymentForm(eventReservationId, merchantName) {
     if (!service) denied("RECORD_UNAVAILABLE", "This payment page is not available")
     const returnKey = ec.user.randomString(40).replace(/[^A-Za-z0-9_-]/g, "")
     const keyed = step("Registration payment return key " + eventReservationId, () =>
-        call("update#" + RESERVATION, {eventReservationId, returnKeyDigest: ec.user.singleUseCodeHash(returnKey)})
+        call("update#" + RESERVATION, {eventReservationId, returnKeyHash: ec.user.singleUseCodeHash(returnKey)})
     )
     if (keyed.error) denied("PROVIDER_UNAVAILABLE", "The payment page cannot be opened now; try again in a moment")
     const back = returnUrl(reservation, returnKey)
@@ -490,8 +490,8 @@ function apply(eventReservationId) {
                 )
         }
         // a place cancelled while its payment was out: the refund handed over now
-        for (const row of paid.filter(row => row.statusId === "EvrCancelled" && !row.refundStatusEnumId)) {
-            call("update#" + REGISTRATION, {eventRegistrationId: row.eventRegistrationId, refundStatusEnumId: "ErfRequested"})
+        for (const row of paid.filter(row => row.statusId === "EvrCancelled" && !row.refundStatusId)) {
+            call("update#" + REGISTRATION, {eventRegistrationId: row.eventRegistrationId, refundStatusId: "ErfRequested"})
             places().record(row, "EraRefundRequested", {})
             refundAfterCommit(row.eventRegistrationId)
         }
@@ -566,19 +566,19 @@ const refundAfterCommit = eventRegistrationId =>
 function refundPayment(p) {
     const eventRegistrationId = text(p.registrationId)
     const row = eventRegistrationId ? one(REGISTRATION, {eventRegistrationId}) : null
-    if (!row || row.refundStatusEnumId !== "ErfRequested") return {}
+    if (!row || row.refundStatusId !== "ErfRequested") return {}
     const payment = paymentOf(row)
-    const setRefund = (ids, refundStatusEnumId, values = {}, note = "") => {
+    const setRefund = (ids, refundStatusId, values = {}, note = "") => {
         for (const id of ids) {
             const target = one(REGISTRATION, {eventRegistrationId: id})
-            if (!target || target.refundStatusEnumId !== "ErfRequested") continue
-            call("update#" + REGISTRATION, Object.assign({eventRegistrationId: id, refundStatusEnumId}, values))
+            if (!target || target.refundStatusId !== "ErfRequested") continue
+            call("update#" + REGISTRATION, Object.assign({eventRegistrationId: id, refundStatusId}, values))
             places().record(target, "EraRefunded", {reason: note})
         }
     }
     if (!payment || !approvedStatuses.includes(payment.statusId)) {
         setRefund([eventRegistrationId], "ErfNone", {}, "Nothing was taken")
-        return {refundStatusEnumId: "ErfNone"}
+        return {refundStatusId: "ErfNone"}
     }
     const ofPayment = rows(REGISTRATION, {paymentId: payment.paymentId})
     const success = responseId => {
@@ -586,9 +586,9 @@ function refundPayment(p) {
         return response?.resultSuccess === "Y"
     }
     if (payment.statusId === "PmntAuthorized") {
-        if (ofPayment.some(other => other.statusId !== "EvrCancelled")) return {refundStatusEnumId: "ErfRequested", waiting: true}
+        if (ofPayment.some(other => other.statusId !== "EvrCancelled")) return {refundStatusId: "ErfRequested", waiting: true}
         const requested = ofPayment
-            .filter(other => other.refundStatusEnumId === "ErfRequested")
+            .filter(other => other.refundStatusId === "ErfRequested")
             .map(other => other.eventRegistrationId)
         let out
         try {
@@ -606,12 +606,12 @@ function refundPayment(p) {
         if (success(out?.paymentGatewayResponseId))
             setRefund(requested, "ErfRefunded", {}, "The payment's authorization was released")
         else setRefund(requested, "ErfFailed", {}, "The release was not confirmed; Accounting finishes it")
-        return {refundStatusEnumId: one(REGISTRATION, {eventRegistrationId}).refundStatusEnumId}
+        return {refundStatusId: one(REGISTRATION, {eventRegistrationId}).refundStatusId}
     }
     const share = shareOf(row)
     if (share.compare(dec(0)) <= 0) {
         setRefund([eventRegistrationId], "ErfNone", {}, "A free place")
-        return {refundStatusEnumId: "ErfNone"}
+        return {refundStatusId: "ErfNone"}
     }
     // the percentage decided at the cancellation (none kept: a cancellation before follow-up 1, refunded in full)
     const percent = row.refundPercent == null ? dec(100) : dec(row.refundPercent)
@@ -619,7 +619,7 @@ function refundPayment(p) {
         percent.compare(dec(100)) >= 0 ? share : roundMoney(share.multiply(percent).divide(dec(100)), payment.amountUomId)
     if (amount.compare(dec(0)) <= 0) {
         setRefund([eventRegistrationId], "ErfNone", {}, "Not refundable under the terms")
-        return {refundStatusEnumId: "ErfNone"}
+        return {refundStatusId: "ErfNone"}
     }
     let out
     try {
@@ -643,7 +643,7 @@ function refundPayment(p) {
             "Refunded " + moneyText(amount, payment.amountUomId)
         )
     else setRefund([eventRegistrationId], "ErfFailed", {}, "The refund was not confirmed; Accounting finishes it")
-    return {refundStatusEnumId: one(REGISTRATION, {eventRegistrationId}).refundStatusEnumId}
+    return {refundStatusId: one(REGISTRATION, {eventRegistrationId}).refundStatusId}
 }
 // The order of cancelled places cancelled through the order's own service once none of them is left (an unplaced order too). An order
 // already invoiced (approved, its payment captured; follow-up 1) is left as it is: its places' refunds are Accounting's payments.
@@ -734,7 +734,7 @@ function invoiceOrder(p) {
             ec.logger.error("Registration order " + orderId + " invoice " + invoiceId + " was not finalized: " + out.error)
     }
     // a partial cancellation's refund that waited for the capture
-    for (const row of rows(REGISTRATION, {orderId, refundStatusEnumId: "ErfRequested"})) {
+    for (const row of rows(REGISTRATION, {orderId, refundStatusId: "ErfRequested"})) {
         const out = step("Registration refund " + row.eventRegistrationId, () =>
             refundPayment({registrationId: row.eventRegistrationId})
         )
@@ -798,12 +798,12 @@ function reconcile(p) {
             ec.logger.error("Registration order " + orderId + " invoice: " + String(error?.message || error).split("\n")[0])
         }
     }
-    for (const row of Array.from(find(REGISTRATION, {refundStatusEnumId: "ErfRequested"}).limit(limits.batch).list()))
+    for (const row of Array.from(find(REGISTRATION, {refundStatusId: "ErfRequested"}).limit(limits.batch).list()))
         try {
             const out = step("Registration refund " + row.eventRegistrationId, () =>
                 refundPayment({registrationId: row.eventRegistrationId})
             )
-            if (out.result?.refundStatusEnumId === "ErfRefunded") refunded++
+            if (out.result?.refundStatusId === "ErfRefunded") refunded++
         } catch (error) {
             ec.logger.error(
                 "Registration " + row.eventRegistrationId + " refund: " + String(error?.message || error).split("\n")[0]

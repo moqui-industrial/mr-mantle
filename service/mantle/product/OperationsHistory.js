@@ -140,9 +140,9 @@ function documentIds(userScope, p, facilityIds, dates) {
     const read = extra => {
         let query = find(SEGMENT_VIEW).condition(factory.makeCondition(base.concat(extra), "and"))
         for (const row of query
-            .selectField("shipmentId")
+            .selectField("shipmentId,entryDate")
             .distinct(true)
-            .orderBy("-shipmentId")
+            .orderBy("-entryDate,-shipmentId")
             .limit(shipmentLimit + 1)
             .list())
             found.add(row.shipmentId)

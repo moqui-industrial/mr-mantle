@@ -254,14 +254,14 @@ feature("a price list keeps its counterparty through a merge, published or not, 
         const P = "mantle.product.ProductPriceList"
         for (const state of ["draft", "published"]) {
             const priceListId = "PMRG_" + state
-            call("create#" + P, {productPriceListId: priceListId, organizationPartyId: org, direction: "sales", state: "draft", fromDate: now})
+            call("create#" + P, {productPriceListId: priceListId, organizationPartyId: org, direction: "sales", statusId: "PplDraft", fromDate: now})
             call("create#" + P + "Party", {
                 productPriceListId: priceListId,
                 partyId: parties.fromPartyId,
                 roleTypeId: "Customer",
                 changeReason: "First customer"
             })
-            call("update#" + P, {productPriceListId: priceListId, state})
+            call("update#" + P, {productPriceListId: priceListId, statusId: state === "draft" ? "PplDraft" : "PplPublished"})
         }
         const key = {productPriceListId: "PMRG_published", partyId: parties.fromPartyId, roleTypeId: "Customer"}
         const removed = refused("delete#" + P + "Party", key)

@@ -26,7 +26,9 @@ const REVIEW_KIND = "WakCostReview"
 const reviewRequired = run =>
     ec.resource.script("component://mr-mantle/service/mantle/work/ProductionPolicy.js").runPolicy(run).closeApproval === "Y"
 
+const records = () => ec.resource.script("component://mr-mantle/service/mantle/work/RunRecords.js")
 const WORK = "mantle.work.effort.WorkEffort",
+    RUN_WORK = "mantle.work.production.WorkEffortAndProduction",
     EVENT = "mantle.work.production.ProductionCostEvent",
     ALLOCATION = "mantle.work.production.ProductionCostAllocation",
     POLICY = "mantle.work.production.ProductionAllocationPolicy",
@@ -110,7 +112,7 @@ function organizationOf(p) {
 }
 // A production run of the user's organizations (the organization given, when one is), locked when asked.
 function runOf(p, lock = false) {
-    const run = blank(p.workEffortId) ? null : find(WORK, {workEffortId: p.workEffortId}).forUpdate(lock).one()
+    const run = blank(p.workEffortId) ? null : records().read(p.workEffortId, lock)
     if (
         !run ||
         run.purposeEnumId !== "WepProductionRun" ||
@@ -301,7 +303,7 @@ function superseded(event, events) {
 // variance and scrap.
 function ledgerWip(events, allocations) {
     const posted = events
-        .filter(event => event.ledgerStatusEnumId === "PclPosted")
+        .filter(event => event.ledgerStatusId === "PclPosted")
         .reduce((sum, event) => sum.add(dec(event.amount)), zero())
     return allocations
         .filter(row => wipDestinations.includes(row.destinationEnumId))
@@ -312,7 +314,7 @@ function ledgerWip(events, allocations) {
 function unapprovedTime(run) {
     const workEffortIds = [
         run.workEffortId,
-        ...rows(WORK, {parentWorkEffortId: run.workEffortId}).map(operation => operation.workEffortId)
+        ...rows(RUN_WORK, {parentWorkEffortId: run.workEffortId}).map(operation => operation.workEffortId)
     ]
     const entries = Array.from(find(TIME).condition("workEffortId", "in", workEffortIds).limit(2000).list())
     const sheets = new Map()
@@ -341,7 +343,7 @@ function centerRate(facilityId, at) {
     const when = ms(at)
     return (
         rows("mantle.work.production.WorkCenterRate", {facilityId, componentTypeEnumId: "PccOverhead"})
-            .filter(row => row.state === "approved" && current(row, when))
+            .filter(row => row.statusId === "WcrApproved" && current(row, when))
             .sort((a, b) => ms(a.fromDate) - ms(b.fromDate))
             .at(-1) || null
     )
@@ -380,7 +382,7 @@ function overheadOf(run, absorbed, allEvents, policy, currency, warnings) {
         if (!carries) continue
         const hours = hoursOf(line.event)
         if (hours == null || hours.isZero()) continue
-        const operation = line.operationWorkEffortId ? one(WORK, {workEffortId: line.operationWorkEffortId}) : null
+        const operation = line.operationWorkEffortId ? one(RUN_WORK, {workEffortId: line.operationWorkEffortId}) : null
         const facilityId = operation?.facilityId || run.facilityId
         const rate = facilityId ? centerRate(facilityId, line.event.eventDate || ec.user.nowTimestamp) : null
         const rateAmount = rate ? dec(rate.rateAmount) : policy.overheadRate != null ? dec(policy.overheadRate) : null
@@ -529,7 +531,7 @@ function calculate(p, lock = false) {
     const allocations = allocationsOf(run.workEffortId)
     // what keeps it from closing: unvalued events (F70, unvalued machine runtime), events their movement did not post, other
     // currencies, time on an unapproved timesheet
-    const unvalued = events.filter(event => event.valuationStatusEnumId === "PcvUnvalued" && !superseded(event, events))
+    const unvalued = events.filter(event => event.valuationStatusId === "PcvUnvalued" && !superseded(event, events))
     if (unvalued.length)
         finding(
             "UNVALUED_EVENTS",
@@ -537,8 +539,8 @@ function calculate(p, lock = false) {
         )
     const notPosted = events.filter(
         event =>
-            event.ledgerStatusEnumId === "PclNotPosted" &&
-            event.valuationStatusEnumId === "PcvValued" &&
+            event.ledgerStatusId === "PclNotPosted" &&
+            event.valuationStatusId === "PcvValued" &&
             !dec(event.amount).isZero() &&
             !superseded(event, events)
     )
@@ -554,9 +556,7 @@ function calculate(p, lock = false) {
     // the events not yet in the GL, by component; the reversal of a variance whose bill match was unapplied (F115)
     const awaiting = events.filter(
         event =>
-            event.ledgerStatusEnumId === "PclAwaitingClose" &&
-            !event.closeAcctgTransId &&
-            event.valuationStatusEnumId === "PcvValued"
+            event.ledgerStatusId === "PclAwaitingClose" && !event.closeAcctgTransId && event.valuationStatusId === "PcvValued"
     )
     const absorbed = awaiting
         .filter(event => event.costEventTypeEnumId !== "PcetMaterialScrap")
@@ -615,7 +615,7 @@ function calculate(p, lock = false) {
                 event =>
                     event.costComponentEnumId === "PrcOutput" &&
                     event.productionRunLineId === line.productionRunLineId &&
-                    event.ledgerStatusEnumId === "PclPosted"
+                    event.ledgerStatusId === "PclPosted"
             )
             .reduce((total, event) => total.subtract(dec(event.amount)), zero())
     const receivedOf = line =>
@@ -726,8 +726,8 @@ function calculate(p, lock = false) {
         events: events.map(event => [
             event.productionCostEventId,
             String(event.amount ?? ""),
-            event.ledgerStatusEnumId,
-            event.valuationStatusEnumId,
+            event.ledgerStatusId,
+            event.valuationStatusId,
             ms(event.lastUpdatedStamp)
         ]),
         allocations: allocations.map(row => row.productionCostAllocationId).sort(),
@@ -752,7 +752,7 @@ function calculate(p, lock = false) {
         findings,
         warnings,
         totals: {before, absorbedTotal, overheadTotal, scrapTotal, residual, runCost},
-        inputFingerprint: hash(evidence)
+        inputHash: hash(evidence)
     }
 }
 // The preview as the screen and post#CostClose's caller read it.
@@ -812,7 +812,7 @@ function shape(out) {
         warnings: out.warnings,
         blocked: out.findings.length > 0,
         canPost: out.findings.length === 0 && has("PRODUCTION_COST_POST"),
-        inputFingerprint: out.inputFingerprint
+        inputHash: out.inputHash
     }
 }
 function preview(p) {
@@ -824,10 +824,10 @@ function preview(p) {
 function post(p) {
     requireAny(["PRODUCTION_COST_POST"])
     const run0 = runOf(p)
-    if (blank(p.inputFingerprint)) denied("PREVIEW_REQUIRED", "Preview the cost close before posting it")
+    if (blank(p.inputHash)) denied("PREVIEW_REQUIRED", "Preview the cost close before posting it")
     const request = {
         workEffortId: run0.workEffortId,
-        inputFingerprint: p.inputFingerprint,
+        inputHash: p.inputHash,
         accountingDate: p.accountingDate || null
     }
     const op = entityLib.operation(p, "production-cost-close", run0.ownerPartyId, request)
@@ -836,8 +836,7 @@ function post(p) {
     // the organization, then the run: the order every close locks in
     find("mantle.party.Party", {partyId: run0.ownerPartyId}).forNoKeyUpdate(true).one()
     const out = calculate(p, true)
-    if (out.inputFingerprint !== p.inputFingerprint)
-        denied("STALE_PREVIEW", "The run's costs changed since the preview; preview again")
+    if (out.inputHash !== p.inputHash) denied("STALE_PREVIEW", "The run's costs changed since the preview; preview again")
     if (out.findings.length) denied(out.findings[0].code, out.findings.map(row => row.message).join("; "))
     const {run, org, currency} = out
     const why = String(p.changeReason || "").trim() || (out.mode === "adjustment" ? "Cost adjustment" : "Cost close")
@@ -930,7 +929,7 @@ function post(p) {
     const closed = eventId =>
         call("update#" + EVENT, {
             productionCostEventId: eventId,
-            ledgerStatusEnumId: "PclClosePosted",
+            ledgerStatusId: "PclClosePosted",
             closeAcctgTransId: acctgTransId
         })
     for (const line of out.absorbed) {
@@ -988,7 +987,7 @@ function post(p) {
         })
     let transition = null
     if (out.mode === "close") {
-        call("update#" + WORK, {
+        records().update({
             workEffortId: run.workEffortId,
             productionCostClosedDate: now,
             productionCostCloseTransId: acctgTransId,
@@ -1012,7 +1011,7 @@ function post(p) {
     } catch (error) {
         ec.logger.error("Work order " + run.workEffortId + " cost review notices were not cleared: " + error.message)
     }
-    const after = one(WORK, {workEffortId: run.workEffortId})
+    const after = one(RUN_WORK, {workEffortId: run.workEffortId})
     const result = {
         resultCode: out.mode === "adjustment" ? "ADJUSTED" : "CLOSED",
         workEffortId: run.workEffortId,
@@ -1101,7 +1100,7 @@ function returnReview(p) {
             () => approvals().decide(REVIEW_KIND, run.workEffortId, run, "return", note.slice(0, 255)),
             "this cost review"
         )
-    call("update#" + WORK, {
+    records().update({
         workEffortId: run.workEffortId,
         productionCostReviewStatusId: "PcrReturned",
         productionCostReviewNote: note.slice(0, 255)
@@ -1124,7 +1123,7 @@ function closeCheck(p) {
     const afterMs = ms(c.afterStamp)
     const runsOf = statuses =>
         Array.from(
-            find(WORK, {purposeEnumId: "WepProductionRun"})
+            find(RUN_WORK, {purposeEnumId: "WepProductionRun"})
                 .condition("ownerPartyId", "in", c.organizations)
                 .condition("statusId", "in", statuses)
                 .orderBy("workEffortId")
@@ -1147,7 +1146,7 @@ function closeCheck(p) {
         }
         for (const run of runsOf(["WeClosed"])) {
             const late = eventsOf(run.workEffortId).filter(
-                event => event.ledgerStatusEnumId === "PclAwaitingClose" && (ms(event.eventDate) ?? 0) < afterMs
+                event => event.ledgerStatusId === "PclAwaitingClose" && (ms(event.eventDate) ?? 0) < afterMs
             )
             if (late.length)
                 items.push({
@@ -1164,7 +1163,10 @@ function closeCheck(p) {
         const valuation = ec.resource.script("component://mr-mantle/service/mantle/product/InventoryValuation.js")
         for (const org of c.organizations) {
             const runs = Array.from(
-                find(WORK, {purposeEnumId: "WepProductionRun", ownerPartyId: org}).selectField("workEffortId").limit(5000).list()
+                find(RUN_WORK, {purposeEnumId: "WepProductionRun", ownerPartyId: org})
+                    .selectField("workEffortId")
+                    .limit(5000)
+                    .list()
             ).map(row => row.workEffortId)
             let runWip = zero()
             const open = []
@@ -1196,7 +1198,7 @@ function closeCheck(p) {
                     recordKind: "productionCostClose",
                     recordId: row.workEffortId,
                     text: "Work order " + row.workEffortId + " holds " + ec.l10n.formatCurrency(row.wip, currency) + " of WIP",
-                    detail: statusText(one(WORK, {workEffortId: row.workEffortId})?.statusId)
+                    detail: statusText(one(RUN_WORK, {workEffortId: row.workEffortId})?.statusId)
                 })
         }
         return {count: items.length, items: items.slice(0, 20)}

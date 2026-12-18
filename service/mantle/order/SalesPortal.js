@@ -586,7 +586,7 @@ function orderInvoices(o, siteId) {
         return {
             invoiceId: invoice.invoiceId,
             invoiceDateText: dayText(invoice.invoiceDate),
-            dueText: dayText(invoice.dueDate),
+            dueText: invoice.dueDate == null ? "" : ec.l10n.format(invoice.dueDate, "d MMM yyyy", null, "UTC"),
             totalText: moneyText(totals.invoiceTotal ?? 0, invoice.currencyUomId),
             openText: open.compare(0) > 0 ? moneyText(open, invoice.currencyUomId) : "",
             paid: open.compare(0) <= 0,
@@ -603,7 +603,7 @@ function orderActions(o, siteId) {
     // (a mount serving this organization: another organization's Support or Billing would not know the order)
     const support = apps().mount(siteId, "support")?.targetId === o.organizationPartyId
     const supportUrl = path => (support ? apps().pageUrl(siteId, "support", path) : null)
-    const openCancel = rows("mantle.request.Request", {
+    const openCancel = rows("mantle.order.RequestAndOrderChange", {
         orderId: o.order.orderId,
         requestTypeEnumId: "RqtOrderChange",
         orderChangeKindEnumId: "OckCancel"

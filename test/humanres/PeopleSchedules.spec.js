@@ -335,7 +335,7 @@ feature("A line changed from a date keeps the weeks before it, and a later chang
         out.leave = [leave.error, leave.applied].join("/")
         out.carried = rows("mantle.humanres.employment.EmploymentAssignment", {partyRelationshipId: state.anaEmp})
             .filter(row => row.thruDate == null)
-            .map(row => [row.stateEnumId, row.workingScheduleId === state.four, row.holidayCategoryId === state.c3].join("/"))
+            .map(row => [row.statusId, row.workingScheduleId === state.four, row.holidayCategoryId === state.c3].join("/"))
             .join(";")
         return out
     },

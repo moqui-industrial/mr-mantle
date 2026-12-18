@@ -454,7 +454,7 @@ feature("customer aging by due date and the latest received payment are by curre
             const saved = invoice("store#InvoiceDraft", {
                 invoiceId: record.invoiceId,
                 lastUpdatedStamp: record.lastUpdatedStamp,
-                dueDate: Number(ec.user.nowTimestamp) - days * 86400000
+                dueDate: helper().lib.entityLib.daysAgo(days, f.org)
             })
             invoice("change#InvoiceState", {
                 invoiceId: record.invoiceId,

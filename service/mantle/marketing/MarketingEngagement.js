@@ -225,7 +225,7 @@ function sends(context) {
             organizationName: organizationName(send.organizationPartyId),
             selectedDateText: dateText(recipient.selectedDate),
             recipientStatusText: statusText(recipient.statusId),
-            deliveryText: delivery ? enumText(delivery.receiptEnumId) || enumText(delivery.stateEnumId) : ""
+            deliveryText: delivery ? enumText(delivery.receiptEnumId) || statusText(delivery.statusId) : ""
         }
     })
 }

@@ -63,9 +63,13 @@ const fieldLabels = {
     price: "Price"
 }
 const dateFields = ["fromDate", "thruDate"]
-const {blank, textOrNull: text, quantityText, enumText, statusText} = ec.resource.script(
-    "component://framework/service/org/moqui/ScriptLib.js"
-)
+const {
+    blank,
+    textOrNull: text,
+    quantityText,
+    enumText,
+    statusText
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // a field the caller gave: an empty text clears it, a missing one (undefined or null, as a screen passes a field its form
 // does not have) leaves it
 const given = (p, field) => p[field] !== undefined && p[field] !== null
@@ -313,6 +317,7 @@ function store(p) {
     // the buyer's close or cancel
     if (!blank(p.statusId) && p.statusId !== pa.agreement.statusId) return changeStatus(pa, String(p.statusId), reason)
     requireEditable(pa)
+    lib.asRead(AGREEMENT, {agreementId: pa.agreementId}, p.lastUpdatedStamp, "Agreement " + pa.agreementId)
     const changes = {}
     if (given(p, "otherPartyId") && !blank(p.otherPartyId) && p.otherPartyId !== pa.agreement.otherPartyId) {
         orders().supplierOf(pa.organizationPartyId, String(p.otherPartyId))
@@ -539,6 +544,13 @@ function storeItem(p) {
         : one(ITEM, {agreementId: pa.agreementId, agreementItemSeqId: p.agreementItemSeqId})
     if (!blank(p.agreementItemSeqId) && !item)
         denied("ITEM_UNAVAILABLE", "Item " + p.agreementItemSeqId + " is not on agreement " + pa.agreementId)
+    if (item)
+        lib.asRead(
+            ITEM,
+            {agreementId: pa.agreementId, agreementItemSeqId: item.agreementItemSeqId},
+            p.lastUpdatedStamp,
+            "Item " + item.agreementItemSeqId + " of agreement " + pa.agreementId
+        )
     // an item never approved and never released is removed; any other is ended with a through date
     if (item && (p.remove === true || p.remove === "true" || p.remove === "Y")) {
         if (pa.agreement.approvedRevision != null || releasesOf(pa.agreementId, item.agreementItemSeqId).length)
@@ -900,6 +912,7 @@ function release(p) {
     })
     const created = call("create#" + RELEASE, {
         agreementId: pa.agreementId,
+        organizationPartyId: pa.organizationPartyId,
         agreementItemSeqId: item.agreementItemSeqId,
         orderId,
         orderItemSeqId: line.orderItemSeqId,
@@ -1023,20 +1036,31 @@ function decide(p) {
 function storeApprovedPdf(agreementId, revision) {
     const printed = printOf(agreementRow(agreementId), null)
     const location = "dbresource://mantle/content/agreement/" + agreementId + "/approved/" + printed.fileName
-    const existing = files.find(AGREEMENT, agreementId).condition("contentTypeEnumId", "AcntApprovedVersion")
-        .condition("recordRevision", String(revision)).condition("isImmutable", "Y").limit(1).list()[0]
+    const existing = files
+        .find(AGREEMENT, agreementId)
+        .condition("contentTypeEnumId", "AcntApprovedVersion")
+        .condition("recordRevision", String(revision))
+        .condition("isImmutable", "Y")
+        .limit(1)
+        .list()[0]
     if (existing) {
         files.bytes(AGREEMENT, agreementId, existing.recordContentId, "approved-agreement")
         return existing.recordContentId
     }
     const pdf = ec.resource.xslFoTransform(printed.printHtml, null, null, "application/pdf")
-    return files.retain(AGREEMENT, agreementId, {
-        recordRevision: String(revision),
-        contentTypeEnumId: "AcntApprovedVersion",
-        description: "Agreement " + agreementId + " revision " + revision + " as approved",
-        contentDate: ec.user.nowTimestamp,
-        userId: ec.user.userId
-    }, pdf, "approved-agreement")
+    return files.retain(
+        AGREEMENT,
+        agreementId,
+        {
+            recordRevision: String(revision),
+            contentTypeEnumId: "AcntApprovedVersion",
+            description: "Agreement " + agreementId + " revision " + revision + " as approved",
+            contentDate: ec.user.nowTimestamp,
+            userId: ec.user.userId
+        },
+        pdf,
+        "approved-agreement"
+    )
 }
 
 // ===== history and the print as of a time =====

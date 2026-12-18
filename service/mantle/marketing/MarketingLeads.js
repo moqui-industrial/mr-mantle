@@ -22,7 +22,7 @@
 //   others. Nothing here subscribes anyone or records a consent.
 // - The handoff counts (get#LeadHandoffs) are Marketing's own capture rows, for any Marketing reader (MARKETING_VIEW alone gives the
 //   counts and no pipeline, F66); a capture names its Sales lead only to a caller who can open that lead in Sales.
-// - P18 (the user's call, Nov 15): a rule's source may instead be an event registration offer (MlsRegistrationOffer, sourceId the
+// - P18 (the user's call, Nov 15): a rule's source may instead be an event registration offer (MlsRegistrationOffer, recordId the
 //   offer, one occurrence's EventRegistrationOffer of the organization) with the trigger "registered" (MltRegistered: each attendee's
 //   place confirmed) or "attended" (MltAttended: each attendance checked in at the door), one current rule per offer and trigger. Its
 //   capture is one per rule and registration (MlcsRegistration, MlcsAttendance), made by the capture job, and hands Sales the
@@ -152,7 +152,7 @@ function ruleAt(publicationId, at = ec.user.nowTimestamp) {
     if (!publicationId) return null
     return (
         Array.from(
-            find(RULE, {sourceKindEnumId: SOURCE_PUBLICATION, sourceId: publicationId}).orderBy("-fromDate").limit(20).list()
+            find(RULE, {sourceKindEnumId: SOURCE_PUBLICATION, recordId: publicationId}).orderBy("-fromDate").limit(20).list()
         ).find(rule => lib.active(rule, at)) || null
     )
 }
@@ -172,7 +172,7 @@ function offerRuleAt(eventRegistrationOfferId, triggerEnumId, at = ec.user.nowTi
     if (!eventRegistrationOfferId) return null
     return (
         Array.from(
-            find(RULE, {sourceKindEnumId: SOURCE_OFFER, sourceId: eventRegistrationOfferId, triggerEnumId})
+            find(RULE, {sourceKindEnumId: SOURCE_OFFER, recordId: eventRegistrationOfferId, triggerEnumId})
                 .orderBy("-fromDate")
                 .limit(20)
                 .list()
@@ -281,8 +281,8 @@ function getLeadHandoffs(p) {
 function ruleView(rule, fieldTitles = null) {
     const titleOf = name => (name ? fieldTitles?.[name] || name : "")
     const offerRule = rule.sourceKindEnumId === SOURCE_OFFER
-    const publication = offerRule ? null : one(PUBLICATION, {formPublicationId: rule.sourceId})
-    const offer = offerRule ? one(OFFER, {eventRegistrationOfferId: rule.sourceId}) : null
+    const publication = offerRule ? null : one(PUBLICATION, {formPublicationId: rule.recordId})
+    const offer = offerRule ? one(OFFER, {eventRegistrationOfferId: rule.recordId}) : null
     const queue = queueOf(rule)
     const current = lib.active(rule)
     const ended = rule.thruDate != null && Number(ms(rule.thruDate)) <= nowMs()
@@ -292,14 +292,14 @@ function ruleView(rule, fieldTitles = null) {
         organizationPartyId: rule.organizationPartyId,
         organizationName: partyName(rule.organizationPartyId),
         offerRule,
-        publicationId: offerRule ? null : rule.sourceId,
-        eventRegistrationOfferId: offerRule ? rule.sourceId : null,
+        publicationId: offerRule ? null : rule.recordId,
+        eventRegistrationOfferId: offerRule ? rule.recordId : null,
         triggerEnumId: rule.triggerEnumId,
         publicationText: offerRule
             ? offerText(offer) + " · " + enumText(rule.triggerEnumId).toLowerCase()
             : publication
               ? publication.titleText || publication.description || publication.formPublicationId
-              : rule.sourceId,
+              : rule.recordId,
         publicationState: publication ? publications().stateOf(publication) : "",
         sourceKindText: enumText(rule.sourceKindEnumId),
         triggerText: enumText(rule.triggerEnumId),
@@ -349,7 +349,7 @@ function findLeadRules(p) {
         .orderBy("-fromDate")
         .limit(limits.rows)
     if (!blank(p.organizationPartyId)) query = query.condition("organizationPartyId", text(p.organizationPartyId))
-    if (!blank(p.publicationId)) query = query.condition("sourceId", text(p.publicationId))
+    if (!blank(p.publicationId)) query = query.condition("recordId", text(p.publicationId))
     if (!blank(p.marketingCampaignId)) query = query.condition("marketingCampaignId", text(p.marketingCampaignId))
     let found = Array.from(query.list())
     if (!yes(p.includeEnded)) found = found.filter(rule => rule.thruDate == null || Number(ms(rule.thruDate)) > nowMs())
@@ -409,8 +409,8 @@ function getLeadRule(p) {
         form = null
     if (!blank(p.leadRuleId)) {
         rule = ruleOf(userScope, p.leadRuleId)
-        if (rule.sourceKindEnumId === SOURCE_OFFER) return offerRuleDetail(userScope, rule, rule.sourceId, rule.triggerEnumId)
-        ;({row: publication, form} = leadPublication(rule.sourceId))
+        if (rule.sourceKindEnumId === SOURCE_OFFER) return offerRuleDetail(userScope, rule, rule.recordId, rule.triggerEnumId)
+        ;({row: publication, form} = leadPublication(rule.recordId))
     } else if (!blank(p.eventRegistrationOfferId)) {
         return offerRuleDetail(userScope, null, p.eventRegistrationOfferId, offerTriggerOf(p.triggerEnumId))
     } else if (!blank(p.publicationId)) {
@@ -557,7 +557,7 @@ function checkRouting(values, previous, org) {
 // store#LeadRule of an event offer (P18): a new rule of the offer and trigger (none current: RULE_EXISTS), a change of a current one
 // (a new rule from now replacing it, at the revision read), or its end.
 function storeOfferRule(userScope, previous, p) {
-    const offer = offerRow(previous ? previous.sourceId : p.eventRegistrationOfferId)
+    const offer = offerRow(previous ? previous.recordId : p.eventRegistrationOfferId)
     const org = offer.organizationPartyId
     if (!marketingAccess.covers(userScope, org))
         denied("RECORD_UNAVAILABLE", "Event offer " + (p.eventRegistrationOfferId || "") + " is not available")
@@ -583,7 +583,8 @@ function storeOfferRule(userScope, previous, p) {
         Object.assign(values, {
             organizationPartyId: org,
             sourceKindEnumId: SOURCE_OFFER,
-            sourceId: offer.eventRegistrationOfferId,
+            recordEntityName: OFFER,
+            recordId: offer.eventRegistrationOfferId,
             triggerEnumId,
             fromDate: now,
             createdDate: now,
@@ -612,7 +613,7 @@ function storeLeadRule(p) {
     // P18: an event offer's rule
     if (previous ? previous.sourceKindEnumId === SOURCE_OFFER : !blank(p.eventRegistrationOfferId))
         return storeOfferRule(userScope, previous, p)
-    const {row: publication, form} = leadPublication(previous ? previous.sourceId : p.publicationId)
+    const {row: publication, form} = leadPublication(previous ? previous.recordId : p.publicationId)
     const org = publication.organizationPartyId
     if (!marketingAccess.covers(userScope, org))
         denied("RECORD_UNAVAILABLE", "Lead form publication " + (p.publicationId || "") + " is not available")
@@ -652,7 +653,8 @@ function storeLeadRule(p) {
         Object.assign(values, {
             organizationPartyId: org,
             sourceKindEnumId: SOURCE_PUBLICATION,
-            sourceId: publication.formPublicationId,
+            recordEntityName: PUBLICATION,
+            recordId: publication.formPublicationId,
             triggerEnumId: TRIGGER_FORM,
             marketingCampaignId: campaignOfPublication(publication),
             fromDate: now,
@@ -678,7 +680,7 @@ function inquiryOf(rule, submission, publication, {sample = null, fields = null}
         !submission ||
         !publication ||
         publication.purposeEnumId !== LEAD_PURPOSE ||
-        rule.sourceId !== publication.formPublicationId ||
+        rule.recordId !== publication.formPublicationId ||
         rule.organizationPartyId !== publication.organizationPartyId ||
         submission.organizationPartyId !== publication.organizationPartyId ||
         submission.formPublicationId !== publication.formPublicationId
@@ -784,7 +786,7 @@ function inquiryOfRegistration(rule, registration) {
         !rule ||
         rule.sourceKindEnumId !== SOURCE_OFFER ||
         !offer ||
-        rule.sourceId !== offer.eventRegistrationOfferId ||
+        rule.recordId !== offer.eventRegistrationOfferId ||
         rule.organizationPartyId !== offer.organizationPartyId ||
         (attended ? !one(ATTENDANCE, {eventRegistrationId: registration.eventRegistrationId}) : registration.confirmedDate == null)
     )
@@ -856,9 +858,9 @@ function handCapture(p) {
         let inquiry
         if (Object.values(OFFER_TRIGGERS).includes(capture.sourceKindEnumId)) {
             // P18: an event offer's registration or attendance
-            inquiry = inquiryOfRegistration(rule, one(REGISTRATION, {eventRegistrationId: capture.sourceId}))
+            inquiry = inquiryOfRegistration(rule, one(REGISTRATION, {eventRegistrationId: capture.recordId}))
         } else {
-            const submission = one(SUBMISSION, {formSubmissionId: capture.sourceId})
+            const submission = one(SUBMISSION, {formSubmissionId: capture.recordId})
             const publication = submission ? one(PUBLICATION, {formPublicationId: submission.formPublicationId}) : null
             inquiry = inquiryOf(rule, submission, publication)
         }
@@ -911,7 +913,7 @@ function ensureCapture(rule, submission, publication) {
     const existing = one(CAPTURE, {
         marketingLeadRuleId: rule.marketingLeadRuleId,
         sourceKindEnumId: SOURCE_SUBMISSION,
-        sourceId: submission.formSubmissionId
+        recordId: submission.formSubmissionId
     })
     if (existing) return {capture: existing, created: false}
     const leadCaptureId = ec.entity.sequencedIdPrimary(CAPTURE, 0, 50)
@@ -920,7 +922,8 @@ function ensureCapture(rule, submission, publication) {
         marketingLeadRuleId: rule.marketingLeadRuleId,
         organizationPartyId: publication.organizationPartyId,
         sourceKindEnumId: SOURCE_SUBMISSION,
-        sourceId: submission.formSubmissionId,
+        recordEntityName: SUBMISSION,
+        recordId: submission.formSubmissionId,
         formPublicationId: publication.formPublicationId,
         formResponseId: submission.formResponseId,
         marketingCampaignId: campaignOfPublication(publication),
@@ -936,10 +939,10 @@ function ensureCapture(rule, submission, publication) {
 function captureRegistration(p) {
     const rule = blank(p.leadRuleId) ? null : one(RULE, {marketingLeadRuleId: text(p.leadRuleId)})
     const registration = blank(p.registrationId) ? null : one(REGISTRATION, {eventRegistrationId: text(p.registrationId)})
-    if (!rule || rule.sourceKindEnumId !== SOURCE_OFFER || !registration || registration.eventRegistrationOfferId !== rule.sourceId)
+    if (!rule || rule.sourceKindEnumId !== SOURCE_OFFER || !registration || registration.eventRegistrationOfferId !== rule.recordId)
         return {captured: false}
     const sourceKindEnumId = OFFER_TRIGGERS[rule.triggerEnumId]
-    let capture = one(CAPTURE, {marketingLeadRuleId: rule.marketingLeadRuleId, sourceKindEnumId, sourceId: registration.eventRegistrationId})
+    let capture = one(CAPTURE, {marketingLeadRuleId: rule.marketingLeadRuleId, sourceKindEnumId, recordId: registration.eventRegistrationId})
     if (capture) {
         if ([statuses.handedOff, statuses.skipped, statuses.failed].includes(capture.statusId))
             return {captured: false, statusId: capture.statusId}
@@ -950,7 +953,8 @@ function captureRegistration(p) {
             marketingLeadRuleId: rule.marketingLeadRuleId,
             organizationPartyId: rule.organizationPartyId,
             sourceKindEnumId,
-            sourceId: registration.eventRegistrationId,
+            recordEntityName: REGISTRATION,
+            recordId: registration.eventRegistrationId,
             formResponseId: registration.formResponseId || null,
             marketingCampaignId: registration.marketingCampaignId || null,
             statusId: statuses.pending,
@@ -1018,7 +1022,7 @@ function runLeadCaptures(p) {
             // captured a run; the rest the next run)
             let attempted = 0
             for (let page = 0; page < limits.pagesPerRule && attempted < limits.submissionsPerRule; page++) {
-                let submissions = find(SUBMISSION, {formPublicationId: rule.sourceId})
+                let submissions = find(SUBMISSION, {formPublicationId: rule.recordId})
                     .condition("submittedDate", "greater-equals", new Date(from))
                     .orderBy(["submittedDate", "formSubmissionId"])
                     .offset(page * limits.submissionsPerRule)
@@ -1030,13 +1034,13 @@ function runLeadCaptures(p) {
                     Array.from(
                         find(CAPTURE, {marketingLeadRuleId: rule.marketingLeadRuleId, sourceKindEnumId: SOURCE_SUBMISSION})
                             .condition(
-                                "sourceId",
+                                "recordId",
                                 "in",
                                 found.map(row => row.formSubmissionId)
                             )
-                            .selectField("sourceId")
+                            .selectField("recordId")
                             .list()
-                    ).map(row => row.sourceId)
+                    ).map(row => row.recordId)
                 )
                 for (const submission of found.filter(row => !captured.has(row.formSubmissionId))) {
                     if (attempted >= limits.submissionsPerRule) break
@@ -1080,7 +1084,7 @@ function runLeadCaptures(p) {
             const from = new Date(Math.max(Number(ms(rule.fromDate) ?? 0), Number(ms(since))))
             let attempted = 0
             for (let page = 0; page < limits.pagesPerRule && attempted < limits.submissionsPerRule; page++) {
-                let query = find(attended ? ATTENDANCE : REGISTRATION, {eventRegistrationOfferId: rule.sourceId})
+                let query = find(attended ? ATTENDANCE : REGISTRATION, {eventRegistrationOfferId: rule.recordId})
                     .condition(dateField, "greater-equals", from)
                     .orderBy([dateField, "eventRegistrationId"])
                     .offset(page * limits.submissionsPerRule)
@@ -1093,13 +1097,13 @@ function runLeadCaptures(p) {
                     Array.from(
                         find(CAPTURE, {marketingLeadRuleId: rule.marketingLeadRuleId, sourceKindEnumId: OFFER_TRIGGERS[rule.triggerEnumId]})
                             .condition(
-                                "sourceId",
+                                "recordId",
                                 "in",
                                 found.map(row => row.eventRegistrationId)
                             )
-                            .selectField("sourceId")
+                            .selectField("recordId")
                             .list()
-                    ).map(row => row.sourceId)
+                    ).map(row => row.recordId)
                 )
                 for (const row of found.filter(row => !captured.has(row.eventRegistrationId))) {
                     if (attempted >= limits.submissionsPerRule) break
@@ -1267,10 +1271,10 @@ function previewLeadRule(p) {
     if (!blank(p.leadRuleId)) rule = ruleOf(userScope, p.leadRuleId)
     if (rule ? rule.sourceKindEnumId === SOURCE_OFFER : !blank(p.eventRegistrationOfferId))
         return previewOfferRule(userScope, rule, p)
-    const {row: publication, form} = leadPublication(rule ? rule.sourceId : p.publicationId)
+    const {row: publication, form} = leadPublication(rule ? rule.recordId : p.publicationId)
     if (!marketingAccess.covers(userScope, publication.organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Lead form publication " + (p.publicationId || "") + " is not available")
-    const draft = Object.assign({}, rule ? lib.map(rule) : {}, {sourceId: publication.formPublicationId})
+    const draft = Object.assign({}, rule ? lib.map(rule) : {}, {recordId: publication.formPublicationId})
     for (const name of RULE_FIELDS) if (p[name] !== undefined && p[name] !== null) draft[name] = text(p[name])
     draft.organizationPartyId = publication.organizationPartyId
     const audience = !!userScope.capabilities.audienceRead
@@ -1320,7 +1324,7 @@ function previewLeadRule(p) {
             ? one(CAPTURE, {
                   marketingLeadRuleId: rule.marketingLeadRuleId,
                   sourceKindEnumId: SOURCE_SUBMISSION,
-                  sourceId: submission.formSubmissionId
+                  recordId: submission.formSubmissionId
               })
             : null
     const request = inquiry.request || {}
@@ -1357,13 +1361,13 @@ function previewLeadRule(p) {
 // P18: what an event offer's rule (saved, or the values given for a new one) would hand to Sales: for an audience reader the latest
 // registration it takes (confirmed, or checked in), else a sample made of words. Changes nothing.
 function previewOfferRule(userScope, rule, p) {
-    const offer = offerRow(rule ? rule.sourceId : p.eventRegistrationOfferId)
+    const offer = offerRow(rule ? rule.recordId : p.eventRegistrationOfferId)
     if (!marketingAccess.covers(userScope, offer.organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Event offer " + (p.eventRegistrationOfferId || "") + " is not available")
     const triggerEnumId = rule ? rule.triggerEnumId : offerTriggerOf(p.triggerEnumId)
     const draft = Object.assign({}, rule ? lib.map(rule) : {}, {
         sourceKindEnumId: SOURCE_OFFER,
-        sourceId: offer.eventRegistrationOfferId,
+        recordId: offer.eventRegistrationOfferId,
         triggerEnumId,
         organizationPartyId: offer.organizationPartyId
     })
@@ -1403,7 +1407,7 @@ function previewOfferRule(userScope, rule, p) {
             ? one(CAPTURE, {
                   marketingLeadRuleId: rule.marketingLeadRuleId,
                   sourceKindEnumId: OFFER_TRIGGERS[triggerEnumId],
-                  sourceId: registration.eventRegistrationId
+                  recordId: registration.eventRegistrationId
               })
             : null
     const shown = value => (value == null ? "" : String(value))

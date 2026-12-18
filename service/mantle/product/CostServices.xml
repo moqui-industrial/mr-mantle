@@ -8,7 +8,7 @@
             <parameter name="productId" type="String" />
             <parameter name="organizationPartyId" type="String" />
             <parameter name="facilityId" type="String" />
-            <parameter name="state" type="String" />
+            <parameter name="statusId" type="String" />
             <parameter name="quantity" type="BigDecimal" />
             <parameter name="quantityUomId" type="String" />
             <parameter name="priceUomId" type="String" />
@@ -58,7 +58,7 @@
             <parameter name="productId" type="String" />
             <parameter name="organizationPartyId" type="String" />
             <parameter name="facilityId" type="String" />
-            <parameter name="state" type="String" />
+            <parameter name="statusId" type="String" />
             <parameter name="quantity" type="BigDecimal" />
             <parameter name="quantityUomId" type="String" />
             <parameter name="priceUomId" type="String" />
@@ -102,7 +102,7 @@
             <parameter name="record" type="Map" />
             <parameter name="canChange" type="Boolean" />
             <parameter name="calculationId" type="String" />
-            <parameter name="inputFingerprint" type="String" />
+            <parameter name="inputHash" type="String" />
             <parameter name="stale" type="Boolean" />
             <parameter name="findings" type="List" />
             <parameter name="complete" type="Boolean" />
@@ -129,7 +129,7 @@
             <parameter name="overheadPercent" type="BigDecimal" />
             <parameter name="productFeatureIds" type="List" />
             <parameter name="calculationId" type="String" />
-            <parameter name="inputFingerprint" type="String" />
+            <parameter name="inputHash" type="String" />
             <parameter name="changeReason" type="String" />
         </in-parameters>
         <out-parameters>
@@ -140,7 +140,7 @@
             <parameter name="pathTotals" type="Map" />
             <parameter name="findings" type="List" />
             <parameter name="complete" type="Boolean" />
-            <parameter name="inputFingerprint" type="String" />
+            <parameter name="inputHash" type="String" />
             <parameter name="calculationId" type="String" />
             <parameter name="estimateRevision" type="String" />
             <parameter name="costAccess" type="Map" />

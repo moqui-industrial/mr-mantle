@@ -46,7 +46,7 @@ function gateway(id, authorize, details) {
         organizationPartyId: f.org,
         paymentGatewayConfigId: id,
         fromDate: 0,
-        isEnabled: "Y"
+        disabled: "N"
     })
 }
 const payThrough = paymentGatewayConfigId =>
@@ -124,7 +124,7 @@ feature("AR issues an invoice's capability in its organization; AP, another orga
     then({issued, row, draftRefused, scopeRefused, apRefused, otherRefused, check}) {
         issued.token.length == 48
         issued.url == "https://billing.portal.example.test/billing/InvoicePay?token=" + issued.token
-        row.tokenDigest != issued.token
+        row.tokenHash != issued.token
         row.organizationPartyId == f.org
         row.partyId == f.customer
         row.createdByUserId == f.users.ar

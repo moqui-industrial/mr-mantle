@@ -304,7 +304,7 @@ spec({
             partyRelationshipId: state.EMPEmp,
             partyId: state.EMP,
             organizationPartyId: state.org,
-            statusEnumId: "EcsApproved",
+            statusId: "EcsApproved",
             routeEnumId: "EcrPayroll",
             reservedRouteEnumId: "EcrPayroll",
             reservedReference: "Payroll",
@@ -349,7 +349,7 @@ spec({
             organizationPartyId: state.org,
             currencyUomId: "USD",
             amount: "40",
-            statusEnumId: "EasApproved",
+            statusId: "EasApproved",
             invoiceId: prefix + "_ADVBILL"
         })
         call("create#mantle.account.payment.Payment", {

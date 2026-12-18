@@ -25,6 +25,23 @@ along with this software (see the LICENSE.md file). If not, see
     </view-entity>
     -->
 
+    <view-entity entity-name="WorkEffortAndMethod" package="mantle.work.method">
+        <description>Routings, their operations and the operation templates with their method facts (WorkEffortMethod), for a
+            list that filters on them. A screen or service that shows them reads them with WorkMethods.js.</description>
+        <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort"/>
+        <member-entity entity-alias="WEM" entity-name="mantle.work.method.WorkEffortMethod" join-from-alias="WEFF" join-optional="true">
+            <key-map field-name="workEffortId"/></member-entity>
+        <alias entity-alias="WEFF" name="workEffortId"/>
+        <alias entity-alias="WEFF" name="workEffortName"/>
+        <alias entity-alias="WEFF" name="purposeEnumId"/>
+        <alias entity-alias="WEFF" name="parentWorkEffortId"/>
+        <alias entity-alias="WEFF" name="ownerPartyId"/>
+        <alias entity-alias="WEFF" name="organizationPartyId"/>
+        <alias entity-alias="WEM" name="draft"/>
+        <alias entity-alias="WEM" name="removed"/>
+        <alias entity-alias="WEM" name="archived"/>
+    </view-entity>
+
     <view-entity entity-name="MaintenanceWorkOrderDetail" package="mantle.work.maintenance">
         <description>A work order with its root WorkEffort, for the scoped lists (find#MaintenanceWorkOrders): the scope, the
             filters, the order and the page are in the query.</description>

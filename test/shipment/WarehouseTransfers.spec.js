@@ -124,8 +124,8 @@ spec({
             filterDate: ec.user.nowTimestamp
         })
         // the organization's operation policy asks for the stock request check (P15 review B3); WTR_OTHER has none
-        call("create#mantle.facility.WarehousePolicy", {organizationPartyId: org, policyType: "operation", facilityId: "_NA_",
-            productId: "_NA_", fromDate: since, inventoryRequestCheck: "Y", changeReason: "Stock requests name a facility"})
+        call("create#mantle.facility.WarehousePolicy", {organizationPartyId: org, policyType: "operation", facilityId: null,
+            productId: null, fromDate: since, inventoryRequestCheck: "Y", changeReason: "Stock requests name a facility"})
         user("WTR_MOVER", ["STOCK_MOVE"])
         user("WTR_ISSUER", ["STOCK_ISSUE", "SHIPMENT_PICK"])
         user("WTR_RECEIVER", ["STOCK_RECEIVE", "ACCOUNTING_VIEW"])

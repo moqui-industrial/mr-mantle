@@ -124,7 +124,7 @@ function site(siteId, productStoreId, hostname) {
         appMountId: "shop",
         appCode: "shop",
         pathPrefix: "/shop",
-        enabled: "Y",
+        disabled: "N",
         targetId: productStoreId
     })
     make("mantle.public.PublicSiteApp", {
@@ -132,7 +132,7 @@ function site(siteId, productStoreId, hostname) {
         appMountId: "account",
         appCode: "account",
         pathPrefix: "/account",
-        enabled: "Y",
+        disabled: "N",
         targetId: ids.org
     })
 }
@@ -179,7 +179,7 @@ function cart(name, {partyId, productStoreId = ids.store, siteId = ids.site, min
         currencyUomId: "USD",
         customerPartyId: partyId || null,
         guestPartyId: guest ? orderId + "_G" : null,
-        capabilityDigest: ec.user.singleUseCodeHash(orderId + "-capability"),
+        capabilityHash: ec.user.singleUseCodeHash(orderId + "-capability"),
         lastActivityDate: new Date(Date.now() - minutesIdle * MINUTE),
         expireDate: new Date(Date.now() + 30 * 1440 * MINUTE),
         createdDate: ec.user.nowTimestamp
@@ -397,9 +397,9 @@ feature("the job sends one recovery to the opted-in idle cart and no other; a fa
         r.mails[0].toList.includes("crcv_buyer@crcv.example.test")
         r.mails[0].body.includes("Recover?recoveryToken=")
         r.mails[0].body.includes("/account/EmailPreferences")
-        r.ok.length == 1 && r.ok[0].stateEnumId == "MdsSent"
+        r.ok.length == 1 && r.ok[0].statusId == "MdsSent"
         JSON.parse(r.ok[0].consentJson).granted == true
-        r.broken.length == 1 && r.broken[0].stateEnumId == "MdsFailed"
+        r.broken.length == 1 && r.broken[0].statusId == "MdsFailed"
         r.others == [0, 0, 0, 0]
         r.second.queued == 0
         // the two carts handled for this visit are marked and not read again (F133); the unconsented one still is
@@ -440,7 +440,7 @@ feature("the link restores the cart for its own account once, repriced with the 
         system(() =>
             call("update#mantle.order.StoreCartAccess", {
                 storeCartAccessId: carts.active,
-                recoveryTokenDigest: ec.user.singleUseCodeHash("x".repeat(48)),
+                recoveryTokenHash: ec.user.singleUseCodeHash("x".repeat(48)),
                 recoveryExpireDate: new Date(Date.now() - MINUTE)
             })
         )
@@ -466,11 +466,11 @@ feature("the link restores the cart for its own account once, repriced with the 
         r.restored.result.unavailableItems == ["Recovery " + ids.pen]
         r.restored.result.cart.items.find(item => item.productId == ids.mug).unitPrice.amount == "10.00"
         code(r.again) == "NOT_AVAILABLE"
-        r.access.recoveryTokenDigest == null
+        r.access.recoveryTokenHash == null
         r.access.recoveryUsedDate != null
         // the restored visit clears the job's mark (F133)
         r.access.recoveryHandledDate == null
-        r.access.capabilityDigest == ec.user.singleUseCodeHash(r.restored.result.token)
+        r.access.capabilityHash == ec.user.singleUseCodeHash(r.restored.result.token)
         code(r.expired) == "NOT_AVAILABLE"
         r.history.sends[0].redeemed == true
         r.history.redeemedText != ""
@@ -571,22 +571,22 @@ feature(
         },
         then(r) {
             r.queued.queued == true
-            r.attempted.stateEnumId == "MdsSuppressed"
-            r.late.stateEnumId == "MdsSuppressed"
+            r.attempted.statusId == "MdsSuppressed"
+            r.late.statusId == "MdsSuppressed"
             code(r.reader) == "PERMISSION_DENIED"
             code(r.noReason) == "REASON_REQUIRED"
             r.preview.canSend == true
             r.preview.preview.subject == "Your cart is waiting"
             r.preview.preview.body.includes("You left items in your cart at Recovery store")
             r.preview.preview.body.includes("LINK-MADE-WHEN-SENT")
-            r.sent.error == "" && r.sent.stateEnumId == "MdsSent"
+            r.sent.error == "" && r.sent.statusId == "MdsSent"
             r.retry.alreadyApplied == true && r.retry.deliveryId == r.sent.deliveryId
             code(r.secondKey) == "ALREADY_SENT"
             code(r.guest) == "GUEST"
             code(r.outsiderRead) == "RECORD_UNAVAILABLE"
             code(r.outsiderSend) == "RECORD_UNAVAILABLE"
-            r.backQueued.queued == true && r.backAttempt.stateEnumId == "MdsSuppressed"
-            r.withdrawnQueued.queued == true && r.withdrawnAttempt.stateEnumId == "MdsSuppressed"
+            r.backQueued.queued == true && r.backAttempt.statusId == "MdsSuppressed"
+            r.withdrawnQueued.queued == true && r.withdrawnAttempt.statusId == "MdsSuppressed"
             r.backError == "The shopper came back to the cart"
             r.withdrawnError == "No consent for this message"
             r.mails == 1

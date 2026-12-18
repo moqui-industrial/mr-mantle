@@ -726,7 +726,7 @@ feature("fully applied invoices with a retained sent status stay outside unpaid 
         // Imported legacy records may retain a sent status after an application. Balance remains authoritative for queues.
         const stored = helper().lib.one(helper().lib.invoiceEntity, {invoiceId: invoice.invoiceId})
         stored.set("statusId", "InvoiceSent")
-        stored.set("dueDate", Number(ec.user.nowTimestamp) - 86400000)
+        stored.set("dueDate", helper().lib.entityLib.daysAgo(1, f.org))
         stored.update()
         const all = native("find#Receivables", {organizationPartyId: f.org, invoiceId: invoice.invoiceId})
         const unpaid = native("find#Receivables", {organizationPartyId: f.org, invoiceId: invoice.invoiceId, queue: "unpaid"})
@@ -770,7 +770,7 @@ feature("an invoice due today is not yet overdue; one with an instalment past du
                 login("john.doe")
                 pin()
                 if (day)
-                    helper().call("update#mantle.account.invoice.Invoice", {invoiceId, dueDate: policy.dayStartOf(day, f.org)})
+                    helper().call("update#mantle.account.invoice.Invoice", {invoiceId, dueDate: day})
                 else {
                     // with no due date, as an imported invoice may be: the stored row, without the rule that fills one from
                     // the term (InvoiceSetDueDate)

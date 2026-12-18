@@ -94,7 +94,7 @@ spec({
                 appMountId: "marketing",
                 appCode: "marketing",
                 pathPrefix: "/marketing",
-                enabled: "Y",
+                disabled: "N",
                 targetId: orgA
             })
             // a ready transactional profile of A for the notices
@@ -392,7 +392,7 @@ feature(
                     organizationPartyId: orgA,
                     paymentGatewayConfigId: "TEST_APPROVE",
                     fromDate: new Date(Date.now() - dayMs),
-                    isEnabled: "Y"
+                    disabled: "N"
                 })
             )
             const stale = as(users.manager, E + "publish#Registration", {eventRegistrationOfferId: id, expectedRevision: 1})

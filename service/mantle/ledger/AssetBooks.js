@@ -63,7 +63,7 @@ function calculate(p, lock = false) {
         throw new Error("Revaluation scope does not match this estimate")
     if (facilityId) policy().facility(facilityId, s)
     if (h.facilityId && facilityId !== h.facilityId) throw new Error("A facility estimate applies only to its own facility")
-    if (h.state !== "approved" || !policy().active(h, date))
+    if (h.statusId !== "PscApproved" || !policy().active(h, date))
         throw new Error("Choose an approved estimate effective on the posting date")
     if (!Number.isFinite(ms(date)) || ms(date) > ms(now)) throw new Error("Revaluation cannot be future-dated")
     const preference = one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: s.organizationPartyId})
@@ -204,7 +204,7 @@ function calculate(p, lock = false) {
         totalAmount: String(total),
         quantity: String(quantity),
         amountUomId: currency,
-        inputFingerprint: hash({request, evidence, bookRows, findings})
+        inputHash: hash({request, evidence, bookRows, findings})
     }
 }
 function preview(p) {
@@ -222,7 +222,7 @@ function preview(p) {
         createdDate: now,
         expireDate: new Date(ms(now) + 1800000).toISOString(),
         requestJson: JSON.stringify(out.request),
-        inputFingerprint: out.inputFingerprint,
+        inputHash: out.inputHash,
         complete: out.complete ? "Y" : "N"
     })
     return Object.assign(out, {previewId})
@@ -233,10 +233,10 @@ function getPreview(p) {
     scope(c)
     if (c.userId !== ec.user.userId) throw new Error("Review your own revaluation")
     const out = calculate(JSON.parse(c.requestJson)),
-        stale = out.inputFingerprint !== c.inputFingerprint || ms(c.expireDate) < ms(ec.user.nowTimestamp)
+        stale = out.inputHash !== c.inputHash || ms(c.expireDate) < ms(ec.user.nowTimestamp)
     return Object.assign(out, {
         previewId: c.assetRevaluationPreviewId,
-        inputFingerprint: c.inputFingerprint,
+        inputHash: c.inputHash,
         stale,
         complete: out.complete && !stale
     })
@@ -259,7 +259,7 @@ function post(p) {
         throw new Error("Revaluation date changed; preview again")
     const requestHash = hash({
             previewId: p.previewId,
-            inputFingerprint: p.inputFingerprint,
+            inputHash: p.inputHash,
             changeReason: p.changeReason || JSON.parse(c.requestJson).changeReason
         }),
         operation = one(O, {operationKey: p.operationKey})
@@ -279,20 +279,20 @@ function post(p) {
     return operations.confirmPosting(
         {
             operationType: "inventory-revaluation", operationKey: p.operationKey,
-            organizationPartyId: c.organizationPartyId, requestHash, fingerprint: p.inputFingerprint, previewId: p.previewId
+            organizationPartyId: c.organizationPartyId, requestHash, fingerprint: p.inputHash, previewId: p.previewId
         },
         c,
         () => {
             if (p.changeReason && p.changeReason !== args.changeReason) throw new Error("Revaluation reason changed; preview again")
             find("mantle.product.cost.ProductStandardCost", {productStandardCostId: c.productStandardCostId}).forUpdate(true).one()
             out = calculate(args, true)
-            return out.inputFingerprint
+            return out.inputHash
         },
         () => postReviewed(p, c, args, requestHash, out),
         {
             inclusiveEnd: true,
             expired: "Review the exact current revaluation before posting",
-            changed: p.inputFingerprint === c.inputFingerprint
+            changed: p.inputHash === c.inputHash
                 ? "Revaluation inputs changed; preview again"
                 : "Review the exact current revaluation before posting"
         }
@@ -310,7 +310,7 @@ function postReviewed(p, c, args, requestHash, out) {
         submittedDate: ec.user.nowTimestamp,
         requestHash,
         previewId: p.previewId,
-        previewFingerprint: c.inputFingerprint,
+        previewHash: c.inputHash,
         status: "posting"
     })
     const forwardCosts = ec.resource.script("component://mr-mantle/service/mantle/ledger/ForwardInventoryCosts.js")

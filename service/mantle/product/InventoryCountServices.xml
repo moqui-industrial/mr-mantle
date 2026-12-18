@@ -322,7 +322,7 @@ along with this software (see the LICENSE.md file). If not, see
             (PERIOD_CLOSED), and no earlier variance of this count (ALREADY_POSTED); the summed delta through
             change#AssetQuantity, or for stock found a new asset (create#ProductAssetAdHoc, at an open location) with its
             AssetDetail; a decrease beyond on hand is QUANTITY_EXCEEDS_ON_HAND. Each line is marked posted with the asset and
-            AssetDetail, and FacilityLocation.lastCountDate and ProductFacility.lastCountDate take its count time. Needs
+            AssetDetail, and FacilityLocation.lastCountDate takes its count time. Needs
             STOCK_ADJUST.</description>
         <in-parameters>
             <parameter name="physicalInventoryId" required="true"/>

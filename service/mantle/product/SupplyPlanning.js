@@ -50,11 +50,14 @@ const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/f
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, oneWith, rows, ms, denied, call, probe, dateText, access} = lib
 
+// the identity of a run's facility set: its sorted ids, however many, as one hash
+const setHash = setKey => ec.resource.digestText(setKey, "sha256")
 const RUN = "mantle.request.requirement.PlanningRun",
     RUN_FACILITY = "mantle.request.requirement.PlanningRunFacility",
     SUGGESTION = "mantle.request.requirement.PlanningSuggestion",
     SUPPLY = "mantle.request.requirement.RequirementSupply",
     SCHEDULE = "mantle.request.requirement.PlanSchedule",
+    SCHEDULE_STATE = "mantle.request.requirement.PlanScheduleState",
     SCHEDULE_FACILITY = "mantle.request.requirement.PlanScheduleFacility",
     REQUIREMENT = "mantle.request.requirement.Requirement",
     REQUIREMENT_PARTY = "mantle.request.requirement.RequirementParty",
@@ -84,7 +87,7 @@ const demandSupplyType = "RstOperationDemand"
 const productLimit = 500
 const facilityDepth = 4
 
-const {blank, dec, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, dec, enumText, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const str = value => (blank(value) ? null : String(value))
 const zero = () => toDecimal(0)
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
@@ -188,7 +191,7 @@ const scheduleFor = (schedules, facilityIds) =>
 function runNow(schedules, facilityIds) {
     for (const schedule of schedules)
         if (facilityIds.some(id => schedule.owned.has(id)))
-            call("update#" + SCHEDULE, {planScheduleId: schedule.row.planScheduleId, nextRunDate: ec.user.nowTimestamp})
+            call("store#" + SCHEDULE_STATE, {planScheduleId: schedule.row.planScheduleId, nextRunDate: ec.user.nowTimestamp})
 }
 // A plan schedule of one of the user's organizations.
 function requireSchedule(planScheduleId) {
@@ -793,10 +796,10 @@ function runPlan(p) {
         policy,
         netHeld: schedule?.row.netHeldQuantity === "Y"
     })
-    const revision = find(RUN, {organizationPartyId, facilitySetKey: setKey}).count() + 1
+    const revision = find(RUN, {organizationPartyId, facilitySetHash: setHash(setKey)}).count() + 1
     const planningRunId = call("create#" + RUN, {
         organizationPartyId,
-        facilitySetKey: setKey,
+        facilitySetHash: setHash(setKey),
         productScope: productScope.length ? productScope.join(",") : null,
         planDate,
         horizonDate: new Date(ctx.horizonMs),
@@ -828,7 +831,7 @@ function runPlan(p) {
     })
     // the last run of a schedule is one of its own facility set
     if (ownRun)
-        call("update#" + SCHEDULE, {
+        call("store#" + SCHEDULE_STATE, {
             planScheduleId: schedule.row.planScheduleId,
             lastRunDate: now,
             lastPlanningRunId: planningRunId,
@@ -933,7 +936,7 @@ function contextFor(run, nodes, planDate, {horizonDays, netHeldQuantity} = {}) {
 }
 // A plan's counts and findings after a part of it was netted again.
 function refreshRun({planningRunId, findingsJson}, ctx, fields = {}) {
-    const suggestions = rows(SUGGESTION, {planningRunId}).filter(row => row.stateEnumId !== "PssSuperseded")
+    const suggestions = rows(SUGGESTION, {planningRunId}).filter(row => row.statusId !== "PssSuperseded")
     const findings = Array.from(new Set(lib.json(findingsJson, []).concat(ctx.findings).map(each => JSON.stringify(each))))
     call("update#" + RUN, {
         planningRunId,
@@ -1001,10 +1004,10 @@ function regroup(facilityIds) {
 }
 // The open suggestions of a plan's nodes ended; the requirements only they stand on are kept in reusable for the new ones.
 const openSuggestions = planningRunId =>
-    Array.from(find(SUGGESTION, {planningRunId}).condition("stateEnumId", "in", openSuggestionStates).list())
+    Array.from(find(SUGGESTION, {planningRunId}).condition("statusId", "in", openSuggestionStates).list())
 function endSuggestions(planningRunId, matches, reusable) {
     for (const suggestion of openSuggestions(planningRunId).filter(matches)) {
-        call("update#" + SUGGESTION, {planningSuggestionId: suggestion.planningSuggestionId, stateEnumId: "PssSuperseded"})
+        call("update#" + SUGGESTION, {planningSuggestionId: suggestion.planningSuggestionId, statusId: "PssSuperseded"})
         const requirement = suggestion.requirementId ? one(REQUIREMENT, {requirementId: suggestion.requirementId}) : null
         // an outside-processing requirement is the planner's request, not the plan's: planned again, never rejected
         if (suggestion.methodEnumId === "PsmOutside") continue
@@ -1328,7 +1331,7 @@ function writeSuggestion(ctx, planningRunId, suggestion, reusable) {
         productId: suggestion.productId,
         facilityId: suggestion.facilityId,
         methodEnumId: suggestion.methodEnumId || null,
-        stateEnumId: suggestion.exceptionCode ? "PssException" : "PssProposed",
+        statusId: suggestion.exceptionCode ? "PssException" : "PssProposed",
         quantity: suggestion.quantity,
         quantityUomId: suggestion.quantityUomId,
         grossQuantity: suggestion.grossQuantity,
@@ -1444,8 +1447,8 @@ function suggestionRow(row, run, stale, names) {
         facilityName: names.facility(row.facilityId),
         methodEnumId: row.methodEnumId || null,
         methodText: row.methodEnumId ? enumText(row.methodEnumId) : "No source",
-        stateEnumId: row.stateEnumId,
-        stateText: enumText(row.stateEnumId),
+        statusId: row.statusId,
+        stateText: statusText(row.statusId),
         quantity: text(row.quantity),
         quantityUomId: row.quantityUomId || null,
         uomText: row.quantityUomId ? one("moqui.basic.Uom", {uomId: row.quantityUomId})?.abbreviation || row.quantityUomId : "",
@@ -1491,9 +1494,9 @@ function suggestionRow(row, run, stale, names) {
             row.methodEnumId === "PsmBuy" && !!row.requirementId && routes().customerLines(row.requirementId).length > 0,
         stateColor: row.exceptionCode
             ? "negative"
-            : row.stateEnumId === "PssConverted"
+            : row.statusId === "PssConverted"
               ? "positive"
-              : row.stateEnumId === "PssSuperseded"
+              : row.statusId === "PssSuperseded"
                 ? "grey"
                 : warnings.length
                   ? "warning"
@@ -1504,7 +1507,7 @@ function suggestionRow(row, run, stale, names) {
             !!permission &&
             access.has(permission) &&
             !row.exceptionCode &&
-            row.stateEnumId !== "PssSuperseded" &&
+            row.statusId !== "PssSuperseded" &&
             remaining.compare(0) > 0
     }
 }
@@ -1544,7 +1547,7 @@ function runOf(p) {
     if (runs[0] && runs.every(run => run?.planningRunId === runs[0].planningRunId)) return runs[0]
     return (
         Array.from(
-            find(RUN, {organizationPartyId, facilitySetKey: setKey, isCurrent: "Y"}).orderBy("-startedDate").limit(1).list()
+            find(RUN, {organizationPartyId, facilitySetHash: setHash(setKey), isCurrent: "Y"}).orderBy("-startedDate").limit(1).list()
         )[0] || null
     )
 }
@@ -1571,6 +1574,7 @@ function scheduleRow(organizationPartyId, schedule, names = nameCache()) {
     if (!schedule)
         return {organizationPartyId, exists: false, active: "N", netHeldQuantity: "N", facilityIds: [], intervalHours: 24}
     const row = schedule.row
+    const state = one(SCHEDULE_STATE, {planScheduleId: row.planScheduleId}) || {}
     return {
         planScheduleId: row.planScheduleId,
         organizationPartyId,
@@ -1586,14 +1590,14 @@ function scheduleRow(organizationPartyId, schedule, names = nameCache()) {
         // names no facility: it plans what the organization's other schedules do not
         plansRest: !schedule.named.length,
         intervalHours: row.intervalHours,
-        nextRunDate: row.nextRunDate,
-        nextRunText: dateText(row.nextRunDate),
+        nextRunDate: state.nextRunDate,
+        nextRunText: dateText(state.nextRunDate),
         horizonDays: row.horizonDays,
-        active: row.active || "N",
+        active: row.disabled === "Y" ? "N" : "Y",
         netHeldQuantity: row.netHeldQuantity || "N",
-        lastRunText: dateText(row.lastRunDate),
-        lastPlanningRunId: row.lastPlanningRunId || null,
-        lastRunMessage: row.lastRunMessage || null,
+        lastRunText: dateText(state.lastRunDate),
+        lastPlanningRunId: state.lastPlanningRunId || null,
+        lastRunMessage: state.lastRunMessage || null,
         changeReason: row.changeReason || null
     }
 }
@@ -1657,7 +1661,7 @@ function getPlan(p) {
     }
     let query = find(SUGGESTION, {planningRunId: run.planningRunId})
     // a current run's ended suggestions are of facilities another run plans now, or were netted again
-    if (run.isCurrent === "Y") query = query.condition("stateEnumId", "not-equal", "PssSuperseded")
+    if (run.isCurrent === "Y") query = query.condition("statusId", "not-equal", "PssSuperseded")
     if (!blank(p.methodEnumId)) query = query.condition("methodEnumId", p.methodEnumId)
     if (!blank(p.productId)) query = query.condition("productId", p.productId)
     if (p.exceptionsOnly === true || p.exceptionsOnly === "true" || p.exceptionsOnly === "Y")
@@ -1757,15 +1761,20 @@ function storeSchedule(p) {
         value == null || value === "" ? fallback : value === true || value === "Y" ? "Y" : "N"
     const fields = {
         intervalHours,
-        nextRunDate: p.nextRunDate || existing?.nextRunDate || ec.user.nowTimestamp,
         horizonDays,
-        active: indicator(p.active, existing?.active || "N"),
+        disabled: indicator(p.active, existing && existing.disabled !== "Y" ? "Y" : "N") === "Y" ? "N" : "Y",
         netHeldQuantity: indicator(p.netHeldQuantity, existing?.netHeldQuantity || "N"),
         runAsUserId: ec.user.userId,
         changeReason: str(p.changeReason)
     }
     const planScheduleId = existing?.planScheduleId || call("create#" + SCHEDULE, {...fields, organizationPartyId}).planScheduleId
     if (existing) call("update#" + SCHEDULE, {...fields, planScheduleId})
+    // when it runs next: the time given, else the one it has, else now
+    const state = existing ? one(SCHEDULE_STATE, {planScheduleId}) : null
+    call("store#" + SCHEDULE_STATE, {
+        planScheduleId,
+        nextRunDate: p.nextRunDate || state?.nextRunDate || ec.user.nowTimestamp
+    })
     for (const facilityId of before?.named || [])
         if (!named.includes(facilityId)) call("delete#" + SCHEDULE_FACILITY, {planScheduleId, facilityId})
     for (const facilityId of named)
@@ -1787,6 +1796,7 @@ function deleteSchedule(p) {
     const {owned} = schedulesOf(organizationPartyId).find(each => each.row.planScheduleId === planScheduleId)
     for (const {facilityId} of rows(SCHEDULE_FACILITY, {planScheduleId}))
         call("delete#" + SCHEDULE_FACILITY, {planScheduleId, facilityId})
+    if (one(SCHEDULE_STATE, {planScheduleId})) call("delete#" + SCHEDULE_STATE, {planScheduleId})
     call("delete#" + SCHEDULE, {planScheduleId})
     runNow(schedulesOf(organizationPartyId), Array.from(owned))
     return {organizationPartyId}
@@ -1797,7 +1807,9 @@ function deleteSchedule(p) {
 // may write it (runNow), and from a person saving it.
 function runScheduled() {
     const now = ec.user.nowTimestamp
-    const due = Array.from(find(SCHEDULE, {active: "Y"}).condition("nextRunDate", "less-equals", now).list())
+    const due = Array.from(find(SCHEDULE_STATE).condition("nextRunDate", "less-equals", now).orderBy("nextRunDate").list())
+        .map(state => one(SCHEDULE, {planScheduleId: state.planScheduleId}))
+        .filter(row => row && row.disabled !== "Y")
     const results = []
     const previousUsername = ec.user.username
     for (const schedule of due) {
@@ -1836,7 +1848,7 @@ function runScheduled() {
             })
         }
         try {
-            probe("update#" + SCHEDULE, {
+            probe("store#" + SCHEDULE_STATE, {
                 planScheduleId: schedule.planScheduleId,
                 nextRunDate: new Date(ms(now) + Number(schedule.intervalHours || 24) * 3600000),
                 lastRunMessage: message
@@ -1998,8 +2010,8 @@ function convertOne(p) {
     const stale = staleOf(run, suggestion)
     if (stale.stale) denied("PLAN_STALE", stale.reason + "; recalculate the plan")
     if (suggestion.exceptionCode) denied("SUGGESTION_EXCEPTION", suggestion.exceptionMessage || "The suggestion has an exception")
-    if (!["PssProposed", "PssPartial"].includes(suggestion.stateEnumId))
-        denied("SUGGESTION_CLOSED", "The suggestion is " + enumText(suggestion.stateEnumId))
+    if (!["PssProposed", "PssPartial"].includes(suggestion.statusId))
+        denied("SUGGESTION_CLOSED", "The suggestion is " + statusText(suggestion.statusId))
     const reason = usable(suggestion.productId, "Produce", remaining, suggestion.facilityId)
     if (reason) denied("PRODUCT_NOT_USABLE", suggestion.productId + " cannot be produced: " + reason)
     const facilityId = str(p.facilityId) || runFacilityOf(suggestion, run)
@@ -2038,7 +2050,7 @@ function convertOne(p) {
     if (["RqmtStProposed", "RqmtStCreated"].includes(requirement.statusId))
         call("update#" + REQUIREMENT, {requirementId: requirement.requirementId, statusId: "RqmtStApproved"})
     call("update#" + REQUIREMENT, {requirementId: requirement.requirementId, statusId: "RqmtStOrdered"})
-    call("update#" + SUGGESTION, {planningSuggestionId: suggestion.planningSuggestionId, stateEnumId: "PssConverted"})
+    call("update#" + SUGGESTION, {planningSuggestionId: suggestion.planningSuggestionId, statusId: "PssConverted"})
     return {
         resultCode: created.existing ? "EXISTING" : "CREATED",
         requirementId: requirement.requirementId,
@@ -2097,11 +2109,11 @@ function requirementSupplierOf(requirementId) {
 // open suggestion of it there is brought up to date, none is written when it was converted or nothing is left to cover.
 function writeOutsideSuggestion(planningRunId, requirement, facilityId) {
     const kept = rows(SUGGESTION, {planningRunId, requirementId: requirement.requirementId})
-    if (kept.some(row => row.stateEnumId === "PssConverted")) return false
-    const open = kept.find(row => openSuggestionStates.includes(row.stateEnumId)) || null
+    if (kept.some(row => row.statusId === "PssConverted")) return false
+    const open = kept.find(row => openSuggestionStates.includes(row.statusId)) || null
     const remaining = dec(requirement.quantity).subtract(coveredOf(requirement.requirementId))
     if (remaining.compare(0) <= 0) {
-        if (open) call("update#" + SUGGESTION, {planningSuggestionId: open.planningSuggestionId, stateEnumId: "PssSuperseded"})
+        if (open) call("update#" + SUGGESTION, {planningSuggestionId: open.planningSuggestionId, statusId: "PssSuperseded"})
         return false
     }
     const demand = rows(SUPPLY, {requirementId: requirement.requirementId, supplyTypeEnumId: demandSupplyType})[0]
@@ -2128,7 +2140,7 @@ function writeOutsideSuggestion(planningRunId, requirement, facilityId) {
         productId: requirement.productId,
         facilityId: requirement.facilityId || facilityId,
         methodEnumId: "PsmOutside",
-        stateEnumId: supplierPartyId ? "PssProposed" : "PssException",
+        statusId: supplierPartyId ? "PssProposed" : "PssException",
         quantity: remaining,
         quantityUomId: requirement.quantityUomId || null,
         grossQuantity: remaining,
@@ -2164,8 +2176,8 @@ function planOutside(requirementId) {
 function convertOutside(p, suggestion, run, requirement, remaining) {
     if (suggestion.exceptionCode || !suggestion.supplierPartyId)
         denied("SUGGESTION_EXCEPTION", suggestion.exceptionMessage || "Choose the supplier of the outside processing")
-    if (!["PssProposed", "PssPartial"].includes(suggestion.stateEnumId))
-        denied("SUGGESTION_CLOSED", "The suggestion is " + enumText(suggestion.stateEnumId))
+    if (!["PssProposed", "PssPartial"].includes(suggestion.statusId))
+        denied("SUGGESTION_CLOSED", "The suggestion is " + statusText(suggestion.statusId))
     const demand = rows(SUPPLY, {requirementId: requirement.requirementId, supplyTypeEnumId: demandSupplyType})[0]
     const operation = demand?.workEffortId ? one(WORK, {workEffortId: demand.workEffortId}) : null
     if (!operation)
@@ -2210,7 +2222,7 @@ function convertOutside(p, suggestion, run, requirement, remaining) {
     if (["RqmtStProposed", "RqmtStCreated"].includes(requirement.statusId))
         call("update#" + REQUIREMENT, {requirementId: requirement.requirementId, statusId: "RqmtStApproved"})
     call("update#" + REQUIREMENT, {requirementId: requirement.requirementId, statusId: "RqmtStOrdered"})
-    call("update#" + SUGGESTION, {planningSuggestionId: suggestion.planningSuggestionId, stateEnumId: "PssConverted"})
+    call("update#" + SUGGESTION, {planningSuggestionId: suggestion.planningSuggestionId, statusId: "PssConverted"})
     for (const subcontract of rows("mantle.work.production.ProductionSubcontract", {requirementId: requirement.requirementId}))
         call("update#mantle.work.production.ProductionSubcontract", {
             productionSubcontractId: subcontract.productionSubcontractId,
@@ -2339,7 +2351,7 @@ function convertBuy(p, suggestion, run, requirement, remaining) {
     if (["RqmtStProposed", "RqmtStCreated"].includes(requirement.statusId))
         call("update#" + REQUIREMENT, {requirementId: requirement.requirementId, statusId: "RqmtStApproved"})
     call("update#" + REQUIREMENT, {requirementId: requirement.requirementId, statusId: "RqmtStOrdered"})
-    call("update#" + SUGGESTION, {planningSuggestionId: suggestion.planningSuggestionId, stateEnumId: "PssConverted"})
+    call("update#" + SUGGESTION, {planningSuggestionId: suggestion.planningSuggestionId, statusId: "PssConverted"})
     return {
         resultCode: "CREATED",
         requirementId: requirement.requirementId,
@@ -2357,8 +2369,8 @@ function buyChecks(suggestion, run, remaining) {
     if (stale.stale) denied("PLAN_STALE", stale.reason + "; recalculate the plan")
     if (suggestion.exceptionCode || !suggestion.supplierPartyId)
         denied("SUGGESTION_EXCEPTION", suggestion.exceptionMessage || "The buy suggestion has no supplier")
-    if (!["PssProposed", "PssPartial"].includes(suggestion.stateEnumId))
-        denied("SUGGESTION_CLOSED", "The suggestion is " + enumText(suggestion.stateEnumId))
+    if (!["PssProposed", "PssPartial"].includes(suggestion.statusId))
+        denied("SUGGESTION_CLOSED", "The suggestion is " + statusText(suggestion.statusId))
     const reason = usable(suggestion.productId, "Purchase", remaining, suggestion.facilityId)
     if (reason) denied("PRODUCT_NOT_USABLE", suggestion.productId + " cannot be bought: " + reason)
 }

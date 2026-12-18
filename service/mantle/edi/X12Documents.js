@@ -651,7 +651,7 @@ function invoice(p) {
             n1For("ST", inv.toPartyId, rows(PART, {orderId: orderIds[0]})[0]?.postalContactMechId, c)
         ]
     }
-    if (inv.dueDate) body.ITD = [{elements: ["ITD", "01", "3", "", "", "", x.x12Date(inv.dueDate)]}]
+    if (inv.dueDate) body.ITD = [{elements: ["ITD", "01", "3", "", "", "", x.x12Day(inv.dueDate)]}]
     body.IT1 = it1s
     body.TDS = [{elements: ["TDS", x.toN2(invoiceTotal)]}]
     if (taxes.length) body.TXI = taxes

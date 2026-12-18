@@ -716,7 +716,7 @@ function contractRows(userScope, p) {
     ).map(contract => {
         const subs = shop().subscriptionsOf(contract.storeRecurringContractId)
         const hasAccess = subs.some(shop().accessActive)
-        const renews = contract.autoRenew === "Y" && shop().renewableStates.includes(contract.stateEnumId)
+        const renews = contract.autoRenew === "Y" && shop().renewableStates.includes(contract.statusId)
         const store = storeOf[contract.productStoreId]
         return {
             rowKey: "C" + contract.storeRecurringContractId,
@@ -736,7 +736,7 @@ function contractRows(userScope, p) {
             renewalText: renews
                 ? lib.dateText(contract.nextRenewalDate) + " · " + moneyText(contract.priceAmount ?? 0, contract.currencyUomId)
                 : "",
-            billingText: shop().stateTexts[contract.stateEnumId] || enumText(contract.stateEnumId),
+            billingText: shop().stateTexts[contract.statusId] || statusText(contract.statusId),
             billed: true,
             accessText: hasAccess ? L("Access") : L("No access now"),
             hasAccess,

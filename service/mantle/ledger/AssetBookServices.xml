@@ -9,12 +9,12 @@
             <parameter name="eventDate" type="Timestamp" />
             <parameter name="changeReason" type="String" />
             <parameter name="previewId" type="String" />
-            <parameter name="inputFingerprint" type="String" />
+            <parameter name="inputHash" type="String" />
             <parameter name="operationKey" type="String" />
         </in-parameters>
         <out-parameters><parameter name="eventDateText" type="String"/><parameter name="revaluationEnabled" type="Boolean"/>
             <parameter name="previewId" type="String" />
-            <parameter name="inputFingerprint" type="String" />
+            <parameter name="inputHash" type="String" />
             <parameter name="bookRows" type="List" />
             <parameter name="findings" type="List" />
             <parameter name="complete" type="Boolean" />
@@ -40,12 +40,12 @@
             <parameter name="eventDate" type="Timestamp" />
             <parameter name="changeReason" type="String" />
             <parameter name="previewId" type="String" />
-            <parameter name="inputFingerprint" type="String" />
+            <parameter name="inputHash" type="String" />
             <parameter name="operationKey" type="String" />
         </in-parameters>
         <out-parameters><parameter name="eventDateText" type="String"/><parameter name="revaluationEnabled" type="Boolean"/>
             <parameter name="previewId" type="String" />
-            <parameter name="inputFingerprint" type="String" />
+            <parameter name="inputHash" type="String" />
             <parameter name="bookRows" type="List" />
             <parameter name="findings" type="List" />
             <parameter name="complete" type="Boolean" />
@@ -71,12 +71,12 @@
             <parameter name="eventDate" type="Timestamp" />
             <parameter name="changeReason" type="String" />
             <parameter name="previewId" type="String" />
-            <parameter name="inputFingerprint" type="String" />
+            <parameter name="inputHash" type="String" />
             <parameter name="operationKey" type="String" />
         </in-parameters>
         <out-parameters><parameter name="eventDateText" type="String"/><parameter name="revaluationEnabled" type="Boolean"/>
             <parameter name="previewId" type="String" />
-            <parameter name="inputFingerprint" type="String" />
+            <parameter name="inputHash" type="String" />
             <parameter name="bookRows" type="List" />
             <parameter name="findings" type="List" />
             <parameter name="complete" type="Boolean" />
@@ -102,12 +102,12 @@
             <parameter name="eventDate" type="Timestamp" />
             <parameter name="changeReason" type="String" />
             <parameter name="previewId" type="String" />
-            <parameter name="inputFingerprint" type="String" />
+            <parameter name="inputHash" type="String" />
             <parameter name="operationKey" type="String" />
         </in-parameters>
         <out-parameters><parameter name="eventDateText" type="String"/><parameter name="revaluationEnabled" type="Boolean"/>
             <parameter name="previewId" type="String" />
-            <parameter name="inputFingerprint" type="String" />
+            <parameter name="inputHash" type="String" />
             <parameter name="bookRows" type="List" />
             <parameter name="findings" type="List" />
             <parameter name="complete" type="Boolean" />
@@ -183,7 +183,7 @@
         <description>Each receipt line's share of a charge line by the basis, split by the receipt's stock still on hand
             (raising its asset's cost, also an asset a revaluation split it into) and already issued (to cost of goods sold,
             or production variance for stock issued to work), with the accounts, the new unit costs, the findings that keep
-            it from posting and the inputFingerprint post#LandedCost takes. Refuses a bill the user may not read, a line
+            it from posting and the inputHash post#LandedCost takes. Refuses a bill the user may not read, a line
             that is not the bill's and no receipts.</description>
         <implements service="mantle.ledger.AssetBookServices.define#LandedCostParameters"/>
         <out-parameters>
@@ -199,7 +199,7 @@
             <parameter name="totalAmount" type="BigDecimal"/>
             <parameter name="amountUomId"/>
             <parameter name="chargeGlAccountId"/>
-            <parameter name="inputFingerprint"/>
+            <parameter name="inputHash"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/AssetCosts.js')
@@ -216,7 +216,7 @@
             <set field="totalAmount" from="out.totalAmount"/>
             <set field="amountUomId" from="out.amountUomId"/>
             <set field="chargeGlAccountId" from="out.chargeGlAccountId"/>
-            <set field="inputFingerprint" from="out.inputFingerprint"/>
+            <set field="inputHash" from="out.inputHash"/>
         </actions>
     </service>
     <service verb="post" noun="LandedCost" allow-remote="false">
@@ -228,7 +228,7 @@
             already allocated, findings, a closed period and a posting the ledger refuses.</description>
         <implements service="mantle.ledger.AssetBookServices.define#LandedCostParameters"/>
         <in-parameters>
-            <parameter name="inputFingerprint" required="true"/>
+            <parameter name="inputHash" required="true"/>
             <parameter name="operationKey" required="true"/>
             <parameter name="changeReason" required="true"/>
         </in-parameters>

@@ -158,7 +158,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="acctgTransId"/>
             <parameter name="previewId"/>
-            <parameter name="inputFingerprint"/>
+            <parameter name="inputHash"/>
             <parameter name="valid" type="Boolean"/>
             <parameter name="findings" type="List"/>
             <parameter name="debitTotal" type="BigDecimal"/>
@@ -178,7 +178,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId"/>
             <parameter name="acctgTransId"/>
             <parameter name="previewId"/>
-            <parameter name="inputFingerprint"/>
+            <parameter name="inputHash"/>
             <parameter name="operationKey"/>
             <parameter name="changeReason"/>
         </in-parameters>
@@ -311,7 +311,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="previewId"/>
-            <parameter name="inputFingerprint"/>
+            <parameter name="inputHash"/>
             <parameter name="valid" type="Boolean"/>
             <parameter name="findings" type="List"/>
             <parameter name="debitTotal" type="BigDecimal"/>
@@ -329,10 +329,10 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <set field="guard" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js')"/>
             <set field="current" from="policy.pick(guard.validate({acctgTransId:journalEntry.acctgTransId}),
-                    ['valid', 'inputFingerprint', 'findings', 'debitTotal', 'creditTotal'])"/>
-            <set field="inputFingerprint" from="reviewed.inputFingerprint"/>
+                    ['valid', 'inputHash', 'findings', 'debitTotal', 'creditTotal'])"/>
+            <set field="inputHash" from="reviewed.inputHash"/>
             <set field="expired" from="policy.ms(reviewed.expireDate) &lt;= policy.ms(ec.user.nowTimestamp)"/>
-            <set field="changed" from="current.inputFingerprint !== reviewed.inputFingerprint"/>
+            <set field="changed" from="current.inputHash !== reviewed.inputHash"/>
             <set field="valid" from="current.valid &amp;&amp; !changed &amp;&amp; !expired"/>
             <set field="findings" from="Array.from(current.findings || [])"/>
             <if condition="expired"><then>

@@ -273,7 +273,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="rootCommEventId" type="id"><description>The record topic</description></field>
         <field name="authorPartyId" type="id"/>
         <field name="agreementStateEnumId" type="id"><description>SmithyAgreementState</description></field>
-        <field name="agreementDetail" type="text-long"><description>JSON: who is missing what</description></field>
+        <field name="agreementDetail" type="text-very-long"><description>JSON: who is missing what</description></field>
         <field name="agreementCommitId" type="text-medium"><description>The head it was computed for; while it is not the merge
             request's head the result is not that head's, and reads as unsigned</description></field>
         <field name="agreementCheckedDate" type="date-time"><description>When recheckAgreement last ran: once a minute</description></field>
@@ -295,10 +295,11 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A cache of the contributor agreement check (design-smithy §9.4, step 3): a signature line of a list of
             the agreement file at a branch, with the commit that added it and that commit's author when it is an account.
             Rebuilt from the file when its blob at the branch is another.</description>
-        <field name="repositoryId" type="id" is-pk="true"/>
-        <field name="refName" type="text-medium" is-pk="true"><description>The branch</description></field>
-        <field name="listEnumId" type="id" is-pk="true"><description>SmithyAgreementList</description></field>
-        <field name="login" type="text-medium" is-pk="true"><description>Lower case</description></field>
+        <field name="smithyAgreementSignatureId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.smithy.SmithyAgreementSignature')"/>
+        <field name="repositoryId" type="id" not-null="true"/>
+        <field name="refName" type="text-medium" not-null="true"><description>The branch</description></field>
+        <field name="listEnumId" type="id" not-null="true"><description>SmithyAgreementList</description></field>
+        <field name="login" type="text-medium" not-null="true"><description>Lower case</description></field>
         <field name="siteId" type="id"/>
         <field name="lineText" type="text-medium"/>
         <field name="commitId" type="text-medium"><description>The commit that added the line; empty when none was found</description></field>
@@ -309,6 +310,7 @@ along with this software (see the LICENSE.md file). If not, see
             commit that added the line was found, so whose it is cannot be said</description></field>
         <field name="blobId" type="text-short"><description>The file's blob the row was read from</description></field>
         <field name="checkedDate" type="date-time"/>
+        <index name="SMITHY_SIGNATURE" unique="true"><index-field name="repositoryId"/><index-field name="refName"/><index-field name="listEnumId"/><index-field name="login"/></index>
     </entity>
 
     <entity entity-name="SmithyGithubLink" package="mantle.smithy">
@@ -361,8 +363,9 @@ along with this software (see the LICENSE.md file). If not, see
             the group or the namespace is now, until the path is taken. Another party may take it 90 days after
             createdDate, the party it belongs to at once (SmithyCore.js pathHeld). A repository's own old path is the
             framework's GitRepositoryPathRedirect.</description>
-        <field name="siteId" type="id" is-pk="true"/>
-        <field name="oldPath" type="text-medium" is-pk="true"><description>Lower case</description></field>
+        <field name="smithyPathRedirectId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.smithy.SmithyPathRedirect')"/>
+        <field name="siteId" type="id" not-null="true"/>
+        <field name="oldPath" type="text-medium" not-null="true"><description>Lower case</description></field>
         <field name="redirectKindEnumId" type="id"><description>SmithyRedirectKind: SrkGroup, SrkAccount</description></field>
         <field name="smithyGroupId" type="id"><description>The group that had the path</description></field>
         <field name="partyId" type="id"><description>The account that had the handle</description></field>
@@ -372,6 +375,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.party.Party"/>
         <relationship type="one-nofk" title="SmithyRedirectKind" related="moqui.basic.Enumeration">
             <key-map field-name="redirectKindEnumId" related="enumId"/></relationship>
+        <index name="SMITHY_REDIRECT_PATH" unique="true"><index-field name="siteId"/><index-field name="oldPath"/></index>
         <index name="SMITHY_REDIRECT_GROUP"><index-field name="smithyGroupId"/></index>
         <index name="SMITHY_REDIRECT_PARTY"><index-field name="siteId"/><index-field name="partyId"/></index>
     </entity>
@@ -390,7 +394,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="contentLocation" type="text-medium"><description>Where the file is; empty for an image's name</description></field>
         <field name="imageName" type="text-medium"><description>A container image's name</description></field>
         <field name="sizeBytes" type="number-integer"/>
-        <field name="sha256" type="text-medium"/>
+        <field name="contentHash" type="text-medium"/>
         <field name="pipelineRunId" type="id"><description>The run that uploaded it, when one did</description></field>
         <field name="gitRunArtifactId" type="id"><description>The run's artifact it was copied from, when it was</description></field>
         <field name="uploadedByPartyId" type="id"/>
@@ -415,7 +419,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="oldPath" type="text-medium"><description>The path as it was, starting with /, without a query</description></field>
         <field name="targetPath" type="text-medium"><description>A path of the site, or an absolute https address of one of its hosts</description></field>
         <field name="sourceEnumId" type="id"><description>SmithyRedirectSource: SrsSite, SrsForum, SrsGithub, SrsManual</description></field>
-        <field name="note" type="text-medium"/>
+        <field name="comments" type="text-medium"/>
         <field name="createdByPartyId" type="id"/>
         <field name="createdDate" type="date-time"/>
         <relationship type="one" related="mantle.public.PublicSite"/>
@@ -437,7 +441,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sourceRepository" type="text-medium"><description>owner/name, as typed</description></field>
         <field name="tokenRemoteId" type="id"><description>The SystemMessageRemote whose password is the token, encrypted;
             empty once the run ended</description></field>
-        <field name="options" type="text-long"><description>JSON: issues, pullRequests</description></field>
+        <field name="options" type="text-very-long"><description>JSON: issues, pullRequests</description></field>
         <field name="statusId" type="id"><description>Status type SmithyImport: the stage</description></field>
         <field name="cursorJson" type="text-very-long"><description>Where to resume: the stage's phase and page, the source's facts</description></field>
         <field name="countsJson" type="text-very-long"><description>By type: imported, source (seen at GitHub), failed</description></field>

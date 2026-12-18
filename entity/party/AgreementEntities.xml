@@ -239,6 +239,7 @@ along with this software (see the LICENSE.md file). If not, see
             read from its line: the released quantity less the line's cancelled quantity, none once the order is cancelled
             or rejected, so an expired, closed or cancelled agreement keeps its fulfilled history.</description>
         <field name="agreementReleaseId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id"><description>The agreement's organization</description></field>
         <field name="agreementId" type="id" not-null="true"/>
         <field name="agreementItemSeqId" type="id" not-null="true"/>
         <field name="orderId" type="id" not-null="true"/>
@@ -254,14 +255,22 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="releaseDate" type="date-time"/>
         <field name="releasedByUserId" type="id"/>
         <field name="operationKey" type="text-medium"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.party.agreement.Agreement" short-alias="agreement"/>
         <relationship type="one" related="mantle.party.agreement.AgreementItem" short-alias="agreementItem">
             <key-map field-name="agreementId"/><key-map field-name="agreementItemSeqId"/></relationship>
         <relationship type="one" related="mantle.order.OrderHeader" short-alias="order"/>
         <relationship type="one-nofk" related="mantle.order.OrderItem" short-alias="orderItem">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></relationship>
+        <relationship type="one" title="Currency" related="moqui.basic.Uom">
+            <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" related="mantle.product.ProductPrice"/>
+        <relationship type="one-nofk" title="ReleasedBy" related="moqui.security.UserAccount">
+            <key-map field-name="releasedByUserId" related="userId"/></relationship>
         <relationship type="one-nofk" title="Quantity" related="moqui.basic.Uom" short-alias="quantityUom">
             <key-map field-name="quantityUomId" related="uomId"/></relationship>
+        <index name="AGR_RELEASE_ORG"><index-field name="organizationPartyId"/></index>
         <index name="AGR_RELEASE_AGR"><index-field name="agreementId"/><index-field name="agreementItemSeqId"/></index>
         <index name="AGR_RELEASE_ORDER"><index-field name="orderId"/><index-field name="orderItemSeqId"/></index>
         <seed-data>

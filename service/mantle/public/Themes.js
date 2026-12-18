@@ -492,10 +492,10 @@ function getThemeDraft(p) {
             )
         ),
         validation: {
-            validationDigest: theme.validationDigest || null,
+            validationHash: theme.validationHash || null,
             validatedRevision: theme.validatedRevision == null ? null : Number(theme.validatedRevision),
             ok: theme.validationOk === "Y",
-            current: theme.validationDigest === packageDigest(files, theme.engineCode)
+            current: theme.validationHash === packageDigest(files, theme.engineCode)
         },
         releases: Array.from(find(RELEASE, {publicThemeId: theme.publicThemeId}).orderBy("-releaseSeq").limit(50).list()).map(release => ({
             releaseId: release.publicThemeReleaseId,
@@ -514,11 +514,11 @@ function validateTheme(p) {
     const entries = draftFiles(theme)
     const files = Object.fromEntries(entries.map(entry => [entry.path, entry.text]))
     const result = validatePackage(files)
-    const validationDigest = packageDigest(entries, result.engine)
+    const validationHash = packageDigest(entries, result.engine)
     call("update#" + THEME, {
         publicThemeId: theme.publicThemeId,
         engineCode: result.engine || null,
-        validationDigest,
+        validationHash,
         validatedRevision: Number(theme.draftRevision || 0),
         validationOk: result.ok ? "Y" : "N",
         validatedDate: ec.user.nowTimestamp
@@ -526,7 +526,7 @@ function validateTheme(p) {
     return {
         ok: result.ok,
         engine: result.engine,
-        validationDigest,
+        validationHash,
         draftRevision: Number(theme.draftRevision || 0),
         diagnostics: result.diagnostics
     }
@@ -590,7 +590,7 @@ function publishTheme(p) {
     const op = operationOf(p, "ThemePublish", store, {
         themeId: theme.publicThemeId,
         siteId: site.siteId,
-        validationDigest: text(p.validationDigest),
+        validationHash: text(p.validationHash),
         expectedActiveRevision: Number(p.expectedActiveRevision)
     })
     const again = lib.previous(op)
@@ -598,8 +598,8 @@ function publishTheme(p) {
     const entries = draftFiles(theme)
     const files = Object.fromEntries(entries.map(entry => [entry.path, entry.text]))
     const result = validatePackage(files)
-    const validationDigest = packageDigest(entries, result.engine)
-    if (text(p.validationDigest) !== validationDigest)
+    const validationHash = packageDigest(entries, result.engine)
+    if (text(p.validationHash) !== validationHash)
         refuse("VALIDATION_STALE", "The theme changed since it was validated; validate it again", "Conflict")
     if (!result.ok)
         refuse(
@@ -613,12 +613,12 @@ function publishTheme(p) {
             "Unprocessable"
         )
     const held = lockedBinding(site.siteId, mount.appMountId, p.expectedActiveRevision)
-    const release = makeRelease(theme, entries, files, result.engine, validationDigest)
+    const release = makeRelease(theme, entries, files, result.engine, validationHash)
     const activated = activate(site, mount, held, release, "publish")
-    return completed(op, Object.assign(activated, {themeId: theme.publicThemeId, manifestDigest: release.manifestDigest}))
+    return completed(op, Object.assign(activated, {themeId: theme.publicThemeId, manifestHash: release.manifestHash}))
 }
 // The immutable release of a draft: its pinned files and its manifest with digest.
-function makeRelease(theme, entries, files, engine, validationDigest) {
+function makeRelease(theme, entries, files, engine, validationHash) {
     const last = find(RELEASE, {publicThemeId: theme.publicThemeId}).orderBy("-releaseSeq").limit(1).list()[0]
     const releaseSeq = last ? Number(last.releaseSeq || 0) + 1 : 1
     const renderer = renderers[engine]
@@ -631,7 +631,7 @@ function makeRelease(theme, entries, files, engine, validationDigest) {
         engineCode: engine,
         rendererVersion: renderer.rendererVersion,
         viewApiVersion,
-        validationDigest,
+        validationHash,
         draftRevision: Number(theme.draftRevision || 0),
         createdByUserId: ec.user.userId,
         createdDate: ec.user.nowTimestamp
@@ -668,7 +668,7 @@ function makeRelease(theme, entries, files, engine, validationDigest) {
         engine,
         rendererVersion: renderer.rendererVersion,
         viewApiVersion,
-        validationDigest,
+        validationHash,
         files: fileRows,
         schemas,
         settings,
@@ -676,9 +676,9 @@ function makeRelease(theme, entries, files, engine, validationDigest) {
         composition
     }
     const manifestText = JSON.stringify(manifest)
-    const manifestDigest = digestOf(manifestText)
-    call("update#" + RELEASE, {publicThemeReleaseId: releaseId, manifestText, manifestDigest})
-    return {publicThemeReleaseId: releaseId, publicThemeId: theme.publicThemeId, manifestDigest}
+    const manifestHash = digestOf(manifestText)
+    call("update#" + RELEASE, {publicThemeReleaseId: releaseId, manifestText, manifestHash})
+    return {publicThemeReleaseId: releaseId, publicThemeId: theme.publicThemeId, manifestHash}
 }
 // restore#ThemeRelease: make an earlier release of the store's the active one of a site's Shop mount. Its pinned files
 // must still match their digests (RELEASE_DAMAGED) and validate on this authority's engine (RELEASE_INVALID); the site's
@@ -705,7 +705,7 @@ function restoreThemeRelease(p) {
         refuse("RELEASE_INVALID", "Release " + release.publicThemeReleaseId + " does not validate on this renderer", "Unprocessable")
     const held = lockedBinding(site.siteId, mount.appMountId, p.expectedActiveRevision)
     const activated = activate(site, mount, held, release, "restore")
-    return completed(op, Object.assign(activated, {themeId: theme.publicThemeId, manifestDigest: release.manifestDigest}))
+    return completed(op, Object.assign(activated, {themeId: theme.publicThemeId, manifestHash: release.manifestHash}))
 }
 // export#ThemeRelease: a release's manifest (files with versions and digests, schemas, settings, composition, engine,
 // renderer and view API versions, validation digest) and, when asked, its files' text. A package holds no secret: it is
@@ -715,21 +715,21 @@ function exportThemeRelease(p) {
     const release = p.releaseId ? one(RELEASE, {publicThemeReleaseId: p.releaseId}) : null
     if (!release) refuse("RECORD_UNAVAILABLE", "Release " + (p.releaseId || "") + " is not available")
     themeOf(s, release.publicThemeId)
-    const out = {releaseId: release.publicThemeReleaseId, manifestDigest: release.manifestDigest, manifest: parsed(release.manifestText, {})}
+    const out = {releaseId: release.publicThemeReleaseId, manifestHash: release.manifestHash, manifest: parsed(release.manifestText, {})}
     if (p.includeFiles === true || p.includeFiles === "true") out.files = releaseFiles(release)
     return out
 }
 
 // ===== live reads (the Shop frontend; anonymous, the site from the facade) =====
 const shopContext = () => ec.resource.script("component://mr-mantle/service/mantle/product/ShopContext.js")
-// The active release of a site's mount: {releaseId, manifestDigest, engine, viewApiVersion, revision}, or null.
+// The active release of a site's mount: {releaseId, manifestHash, engine, viewApiVersion, revision}, or null.
 function activeRelease(siteId, appMountId) {
     const binding = one(BINDING, {siteId, appMountId})
     const release = binding ? one(RELEASE, {publicThemeReleaseId: binding.publicThemeReleaseId}) : null
     if (!release) return null
     return {
         releaseId: release.publicThemeReleaseId,
-        manifestDigest: release.manifestDigest,
+        manifestHash: release.manifestHash,
         engine: release.engineCode,
         rendererVersion: Number(release.rendererVersion || 0),
         viewApiVersion: Number(release.viewApiVersion || 0),
@@ -747,7 +747,7 @@ function liveRelease(p) {
 // getShopThemeRelease: the active release's manifest text and digest, for a frontend to verify and fetch its files.
 function getShopThemeRelease(p) {
     const release = liveRelease(p)
-    return {releaseId: release.publicThemeReleaseId, manifestDigest: release.manifestDigest, manifestText: release.manifestText}
+    return {releaseId: release.publicThemeReleaseId, manifestHash: release.manifestHash, manifestText: release.manifestText}
 }
 // getShopThemeFiles: files of the active release (at most filesPerRead a call): a text file's text with its digest, a
 // binary file by reference, {path, digest, size, contentType}, its bytes read by getShopThemeAsset (Shop F55; a release
@@ -799,12 +799,12 @@ function getShopThemeAsset(p) {
 function getSiteGeneration(p) {
     const site = p.siteId ? one(SITE, {siteId: p.siteId}) : null
     if (!site || site.statusId !== "PsiPublished") refuse("NOT_AVAILABLE", "This site is not available", "NotFound")
-    const mount = rows(SITE_APP, {siteId: site.siteId, appCode: "shop", enabled: "Y"})[0]
+    const mount = rows(SITE_APP, {siteId: site.siteId, appCode: "shop"}).find(row => row.disabled !== "Y")
     const release = mount ? activeRelease(site.siteId, mount.appMountId) : null
     return {
         siteId: site.siteId,
         generation: Number(site.generation || 0),
-        release: release ? {releaseId: release.publicThemeReleaseId, manifestDigest: release.manifestDigest} : null
+        release: release ? {releaseId: release.publicThemeReleaseId, manifestHash: release.manifestHash} : null
     }
 }
 

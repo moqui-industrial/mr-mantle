@@ -41,6 +41,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="resolvedDate" type="date-time"/>
     <field name="resolutionNote" type="text-long"><description>The reviewer's evidence and reason for the outcome recorded on an
       uncertain delivery</description></field>
+    <relationship type="one-nofk" title="ResolvedBy" related="moqui.security.UserAccount">
+        <key-map field-name="resolvedByUserId" related="userId"/></relationship>
   </extend-entity>
 
   <!-- ===== end of Marketing P9 ===== -->
@@ -54,6 +56,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="segmentCost" type="currency-precise"><description>An SMS profile's configured cost of one segment, for the estimate
       shown before approval</description></field>
     <field name="segmentCostUomId" type="id"/>
+    <relationship type="one" title="SegmentCost" related="moqui.basic.Uom">
+        <key-map field-name="segmentCostUomId" related="uomId"/></relationship>
   </extend-entity>
 
 <!-- Purchasing's supplier pages (design-purchasing §13; impl-purchasing P16): the PASS Supplier app's QuoteResponse and

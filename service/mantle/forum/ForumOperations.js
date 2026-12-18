@@ -290,7 +290,7 @@
             out.topicCount = topicFind(p.siteId, p.contactListId).count()
         if (p.operation === 'retry-deliveries')
             out.deliveryCount = mailFind(p.siteId)
-                .condition('stateEnumId', 'MdsFailed')
+                .condition('statusId', 'MdsFailed')
                 .count()
         if (p.operation === 'retention') {
             out.retention = retentionCounts(p.siteId)
@@ -391,7 +391,7 @@
                 )
             case 'op-retry-deliveries':
                 return after(
-                    mailFind(run.siteId).condition('stateEnumId', 'MdsFailed'),
+                    mailFind(run.siteId).condition('statusId', 'MdsFailed'),
                     'messageDeliveryId',
                 )
             case 'op-retention':
@@ -444,7 +444,7 @@
                     if (
                         d?.siteId === run.siteId &&
                         MAIL_SOURCES.includes(d.sourceEnumId) &&
-                        d.stateEnumId === 'MdsFailed'
+                        d.statusId === 'MdsFailed'
                     )
                         ec.service
                             .sync()
@@ -501,7 +501,7 @@
             )
             if (!st || !['FpsDeleted', 'FpsRejected'].includes(st.statusId)) return
             if (
-                find(F + 'ForumReviewItem', { siteId, targetTypeCode: 'post', targetId: key })
+                find(F + 'ForumReviewItem', { siteId, ...core.targetOf('post', key) })
                     .condition('statusId', 'in', ['FriPending', 'FriClaimed'])
                     .count()
             )
@@ -634,7 +634,8 @@
                 pick(h, 'hostname canonical'),
             ),
             mounts: rows(S + 'PublicSiteApp', { siteId }).map((m) => ({
-                ...pick(m, 'appMountId pathPrefix enabled'),
+                ...pick(m, 'appMountId pathPrefix'),
+                enabled: m.disabled === 'Y' ? 'N' : 'Y',
                 app: m.appCode ?? null,
             })),
         })
@@ -658,12 +659,12 @@
         )
         writeJson(
             dir + '/tags.json',
-            rows(F + 'ForumTag', { siteId }, 5000).map((t) =>
-                pick(
-                    t,
-                    'tagId=forumTagId name normalizedName description allowedCategories',
+            rows(F + 'ForumTag', { siteId }, 5000).map((t) => ({
+                ...pick(t, 'tagId=forumTagId name normalizedName description'),
+                allowedCategories: rows(F + 'ForumTagCategory', { forumTagId: t.forumTagId }, 50).map(
+                    (row) => row.contactListId,
                 ),
-            ),
+            })),
         )
         writeJson(
             dir + '/mail-routes.json',
@@ -673,7 +674,10 @@
                         !r.contactListId ||
                         startedModerates(run, config, r.contactListId),
                 )
-                .map((r) => pick(r, 'routeId=forumMailRouteId address contactListId enabled')),
+                .map((r) => ({
+                    ...pick(r, 'routeId=forumMailRouteId address contactListId'),
+                    enabled: r.disabled === 'Y' ? 'N' : 'Y',
+                })),
         )
         // The effective policy, without credentials: policy sections hold limits and rules only.
         writeJson(dir + '/policy.json', core.policy(siteId))
@@ -712,7 +716,7 @@
             location,
             filename,
             mimeType: 'application/zip',
-            checksum: ec.resource.digest(location, 'sha256'),
+            contentHash: ec.resource.digest(location, 'sha256'),
             byteSize: Number(ref.size ?? 0),
             schemaVersion: SCHEMA_VERSION,
             statusId: 'FexComplete',
@@ -784,7 +788,10 @@
                     { siteId, partyId },
                     200,
                 ).map((g) => ({
-                    ...pick(g, 'targetType targetId sourceType fromDate thruDate'),
+                    ...pick(g, 'fromDate thruDate'),
+                    targetType: core.targetKind(g),
+                    targetId: core.targetIdOf(g),
+                    sourceType: core.grantSource(g),
                     revokedAt: g.revokedDate ?? null,
                 })),
             }
@@ -812,7 +819,7 @@
         else if (section === 'bookmarks')
             value = pagedRows(() => find(F + 'ForumBookmark', { siteId, partyId }), 'forumBookmarkId').map(
                 (b) => ({
-                    ...pick(b, 'bookmarkId=forumBookmarkId rootCommEventId communicationEventId note'),
+                    ...pick(b, 'bookmarkId=forumBookmarkId rootCommEventId communicationEventId note=comments'),
                     remindAt: b.remindDate ?? null,
                     createdAt: b.createdDate ?? null,
                 }),
@@ -915,9 +922,9 @@
                 .call()
             mailFind(siteId)
                 .condition('recipientPartyId', partyId)
-                .condition('stateEnumId', 'in', ['MdsQueued', 'MdsRetry'])
+                .condition('statusId', 'in', ['MdsQueued', 'MdsRetry'])
                 .updateAll({
-                    stateEnumId: 'MdsSuppressed',
+                    statusId: 'MdsSuppressed',
                     lastError: 'Erasure',
                 })
             find(F + 'ForumDelivery', { siteId, partyId })
@@ -1375,7 +1382,7 @@
             ).map((x) => ({
                 ...pick(
                     x,
-                    'exportId=forumExportId filename byteSize checksum createdDate expireDate',
+                    'exportId=forumExportId filename byteSize checksum=contentHash createdDate expireDate',
                 ),
                 kind: x.kindCode ?? null,
             })),
@@ -1394,7 +1401,7 @@
         if (x.kindCode === 'site') site(p.siteId, true)
         else if (x.kindCode !== 'personal') staff(p.siteId, x.contactListId || null)
         return {
-            export: pick(x, 'exportId=forumExportId filename mimeType byteSize checksum'),
+            export: pick(x, 'exportId=forumExportId filename mimeType byteSize checksum=contentHash'),
             location: x.location,
         }
     }
@@ -1576,7 +1583,7 @@
             )
             for (const m of mail)
                 deliveries.push({
-                    state: MAIL_STATES[m.stateEnumId] || m.stateEnumId,
+                    state: MAIL_STATES[m.statusId] || m.statusId,
                 })
             const byState = {}
             for (const d of deliveries.slice(0, 100000))
@@ -1669,8 +1676,8 @@
                 .map((v) => [
                     new Date(millis(v.createdDate)).toISOString(),
                     v.actionCode,
-                    v.targetTypeCode,
-                    v.targetId,
+                    core.targetKind(v),
+                    core.targetIdOf(v),
                     handleOf(p.siteId, v.staffPartyId) ||
                         (v.staffPartyId ? 'staff' : 'system'),
                     v.reason,
@@ -1717,7 +1724,7 @@
                         : '',
                     m.messageDeliveryId,
                     m.sourceEnumId === 'MdsrcForumDigest' ? 'digest' : 'email',
-                    MAIL_STATES[m.stateEnumId] || m.stateEnumId,
+                    MAIL_STATES[m.statusId] || m.statusId,
                     (() => {
                         try {
                             return (
@@ -1744,7 +1751,7 @@
             location,
             filename: p.report + '-' + p.siteId + '.csv',
             mimeType: 'text/csv',
-            checksum: ec.resource.digest(location, 'sha256'),
+            contentHash: ec.resource.digest(location, 'sha256'),
             byteSize,
             schemaVersion: SCHEMA_VERSION,
             statusId: 'FexComplete',

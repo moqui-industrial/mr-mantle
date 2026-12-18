@@ -337,10 +337,13 @@ function validate(p) {
             const estimates = rows("mantle.product.cost.ProductStandardCost", {productId: product.productId}).filter(
                 r => (s.systemAdmin || s.organizationPartyIds.includes(r.organizationPartyId)) && active(r, date)
             )
-            if (product.productTypeEnumId !== "PtVirtual" && !estimates.some(r => r.state === "approved" && r.unitCost != null))
+            if (
+                product.productTypeEnumId !== "PtVirtual" &&
+                !estimates.some(r => r.statusId === "PscApproved" && r.unitCost != null)
+            )
                 add(product, "estimates", "warning", "No effective approved standard estimate", "Review standard costs")
             for (const r of estimates)
-                if (r.state === "draft" || r.unitCost == null)
+                if (r.statusId === "PscDraft" || r.unitCost == null)
                     add(product, "estimates", "warning", "An estimate needs completion or approval", "Review standard costs")
         })
         run(product, "legacyPacks", () => {

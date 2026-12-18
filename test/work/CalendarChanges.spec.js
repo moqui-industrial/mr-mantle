@@ -207,7 +207,7 @@ feature("get#InvitationDigest: who has the latest invitation, as send#EventInvit
         sent.digest == before.digest
         sent.pendingPartyIdList == []
         sent.attendeeList.every((attendee) => attendee.upToDate == true)
-        umarRow.invitationDigest == sent.digest
+        umarRow.invitationHash == sent.digest
         changed.digest != sent.digest
         changed.pendingPartyIdList.length == 3
         changed.attendeeList.every((attendee) => attendee.sentBefore == true && attendee.upToDate == false)

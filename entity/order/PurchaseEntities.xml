@@ -41,6 +41,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" related="mantle.product.receipt.AssetReceipt" short-alias="assetReceipt"/>
         <relationship type="one" related="mantle.product.quality.QualityInspection" short-alias="qualityInspection"/>
+        <relationship type="one" title="Quantity" related="moqui.basic.Uom">
+            <key-map field-name="quantityUomId" related="uomId"/></relationship>
         <relationship type="one" related="mantle.order.OrderContent" short-alias="orderContent"/>
         <index name="SERVACCEPT_ITEM"><index-field name="orderId"/><index-field name="orderItemSeqId"/></index>
     </entity>
@@ -180,6 +182,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.account.invoice.SettlementTerm"/>
         <relationship type="one-nofk" title="Incoterm" related="moqui.basic.Enumeration" short-alias="incotermEnum">
             <key-map field-name="incotermEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one-nofk" title="PurchaseUnapprovedSupplier" related="moqui.basic.Enumeration"
                 short-alias="unapprovedSupplierEnum"><key-map field-name="unapprovedSupplierEnumId" related="enumId"/>
         </relationship>

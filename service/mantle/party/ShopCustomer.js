@@ -291,7 +291,7 @@ function shipmentsOf(order) {
 function actionsOf(shop, order, via) {
     const support = publicApps().mount(shop.siteId, "support")
     const supportUrl = path => (support ? publicApps().pageUrl(shop.siteId, "support", path) : null)
-    const openCancel = rows("mantle.request.Request", {
+    const openCancel = rows("mantle.order.RequestAndOrderChange", {
         orderId: order.orderId,
         requestTypeEnumId: "RqtOrderChange",
         orderChangeKindEnumId: "OckCancel"
@@ -679,7 +679,7 @@ function endAddress(p) {
 function setupGateway(shop) {
     const enabled = new Set(
         rows("mantle.account.method.PaymentGatewayOrganization", {organizationPartyId: shop.store.organizationPartyId})
-            .filter(row => row.isEnabled !== "N" && lib.active(row))
+            .filter(row => row.disabled !== "Y" && lib.active(row))
             .map(row => row.paymentGatewayConfigId)
     )
     for (const row of rows("mantle.product.store.ProductStorePaymentGateway", {productStoreId: shop.productStoreId})) {
@@ -695,7 +695,7 @@ function setupGateway(shop) {
 // that renew with it: what ending it affects.
 function contractsOf(paymentMethodId) {
     const shopContracts = rows("mantle.product.subscription.StoreRecurringContract", {paymentMethodId})
-        .filter(row => ["ScsActive", "ScsPastDue"].includes(row.stateEnumId) && row.autoRenew === "Y")
+        .filter(row => ["ScsActive", "ScsPastDue"].includes(row.statusId) && row.autoRenew === "Y")
         .map(row => ({
             contractId: row.storeRecurringContractId,
             orderId: row.baseOrderId || null,

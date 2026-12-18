@@ -39,7 +39,11 @@ const items = targetType =>
     Array.from(
         ec.entity
             .find("mantle.forum.ForumReviewItem")
-            .condition({siteId: SITE, targetTypeCode: targetType, targetId: targetType === "group" ? ids.groupId : ids.repositoryId})
+            .condition({
+                siteId: SITE,
+                targetRecordEntityName: targetType === "group" ? "mantle.smithy.SmithyGroup" : "moqui.resource.GitRepository",
+                targetRecordId: targetType === "group" ? ids.groupId : ids.repositoryId
+            })
             .disableAuthz()
             .list()
     )
@@ -88,7 +92,7 @@ feature("a report files one item in the queue of the scope above its target, and
             reason: "Spam",
             operationId: "smt-report-6"
         })
-        const secretItem = lib.row("mantle.forum.ForumReviewItem", {siteId: SITE, targetTypeCode: "group", targetId: ids.secretGroup})
+        const secretItem = lib.row("mantle.forum.ForumReviewItem", {siteId: SITE, targetRecordEntityName: "mantle.smithy.SmithyGroup", targetRecordId: ids.secretGroup})
         const secretView = op("SMT_MOD", "getReview", {reviewId: secretItem.forumReviewItemId})
         const secretHide = (username, hidden) =>
             op(username, "hideSmithyTarget", {
@@ -227,7 +231,7 @@ feature(
                 log: Array.from(
                     ec.entity
                         .find("mantle.forum.ForumModerationAction")
-                        .condition({siteId: SITE, targetTypeCode: "repository", targetId: ids.repositoryId})
+                        .condition({siteId: SITE, targetRecordEntityName: "moqui.resource.GitRepository", targetRecordId: ids.repositoryId})
                         .condition("actionCode", "in", ["hide", "hide-staff", "unhide"])
                         .orderBy("createdDate")
                         .disableAuthz()

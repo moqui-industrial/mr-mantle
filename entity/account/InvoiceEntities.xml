@@ -72,7 +72,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="billingAccountId" type="id" deprecated="true"/>
         <field name="invoiceDate" type="date-time" enable-audit-log="update"/>
-        <field name="dueDate" type="date-time" enable-audit-log="update"/>
+        <field name="dueDate" type="date" enable-audit-log="update"><description>The calendar day it is due, in its
+            organization's books: the same day for every reader, overdue from the day after</description></field>
         <field name="settlementTermId" type="id"/>
         <field name="invoiceMessage" type="text-long"/>
         <field name="referenceNumber" type="text-medium" enable-audit-log="update">
@@ -658,6 +659,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="workEffortId"/></relationship>
         <relationship type="one" title="CollectionOutcome" related="moqui.basic.Enumeration">
             <key-map field-name="outcomeEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="Customer" related="mantle.party.Party">
+            <key-map field-name="customerPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <index name="COLLECTION_ACTIVITY_CUSTOMER">
             <index-field name="organizationPartyId"/><index-field name="customerPartyId"/></index>
         <seed-data>
@@ -699,7 +704,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="currencyUomId" type="id"/>
         <field name="amount" type="currency-amount" enable-audit-log="true"/>
         <field name="promisedDate" type="date" enable-audit-log="true"/>
-        <field name="note" type="text-medium"/>
+        <field name="comments" type="text-medium"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="createdByUserId" type="id"/>
         <field name="createdDate" type="date-time"/>
@@ -710,6 +715,13 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="currencyUomId" related="uomId"/></relationship>
         <relationship type="many" related="mantle.account.invoice.CollectionPromiseInvoice" short-alias="invoices">
             <key-map field-name="collectionPromiseId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one" title="Customer" related="mantle.party.Party">
+            <key-map field-name="customerPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" related="mantle.work.effort.WorkEffort"/>
         <index name="COLLECTION_PROMISE_CUSTOMER">
             <index-field name="organizationPartyId"/><index-field name="customerPartyId"/></index>
         <seed-data>
@@ -751,6 +763,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="createdByUserId" type="id" create-only="true"/>
         <field name="previousLevelId" type="id"><description>The row this one replaced.</description></field>
         <relationship type="one" related="moqui.basic.email.EmailTemplate"/>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="PreviousLevel" related="mantle.account.invoice.DunningLevel">
+            <key-map field-name="previousLevelId" related="dunningLevelId"/></relationship>
         <index name="DUNNING_LEVEL_ORG"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
     </entity>
 
@@ -769,6 +787,12 @@ along with this software (see the LICENSE.md file). If not, see
             takes.</description></field>
         <relationship type="one" title="DunningRun" related="moqui.basic.StatusItem">
             <key-map field-name="statusId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="SentBy" related="moqui.security.UserAccount">
+            <key-map field-name="sentByUserId" related="userId"/></relationship>
         <relationship type="many" related="mantle.account.invoice.DunningNotice" short-alias="notices">
             <key-map field-name="dunningRunId"/></relationship>
         <index name="DUNNING_RUN_ORG"><index-field name="organizationPartyId"/><index-field name="createdDate"/></index>
@@ -812,6 +836,11 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.invoice.DunningLevel"/>
         <relationship type="one" title="DunningNotice" related="moqui.basic.StatusItem">
             <key-map field-name="statusId"/></relationship>
+        <relationship type="one" title="Currency" related="moqui.basic.Uom">
+            <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <relationship type="one" title="Customer" related="mantle.party.Party">
+            <key-map field-name="customerPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="moqui.basic.email.EmailMessage"/>
         <relationship type="many" related="mantle.account.invoice.DunningNoticeInvoice" short-alias="invoices">
             <key-map field-name="dunningRunId"/><key-map field-name="dunningNoticeSeqId"/></relationship>
         <index name="DUNNING_NOTICE_KEY"><index-field name="noticeKey"/><index-field name="statusId"/></index>
@@ -884,6 +913,11 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Interval" related="moqui.basic.Uom">
             <key-map field-name="intervalUomId" related="uomId"/></relationship>
         <relationship type="one" related="mantle.account.invoice.SettlementTerm"/>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" title="InvoiceSchedule" related="moqui.basic.StatusItem">
             <key-map field-name="statusId"/></relationship>
         <index name="INVOICE_SCHEDULE_DUE"><index-field name="statusId"/><index-field name="nextDate"/></index>
@@ -946,6 +980,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="releasedDate" type="date-time" enable-audit-log="true"/>
         <field name="releaseComment" type="text-medium" enable-audit-log="true"/>
         <relationship type="one" related="mantle.account.invoice.Invoice"/>
+        <relationship type="one-nofk" title="PlacedBy" related="moqui.security.UserAccount">
+            <key-map field-name="placedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="ReleaseRequestedBy" related="moqui.security.UserAccount">
+            <key-map field-name="releaseRequestedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="ReleasedBy" related="moqui.security.UserAccount">
+            <key-map field-name="releasedByUserId" related="userId"/></relationship>
         <relationship type="one" title="InvoiceHoldReason" related="moqui.basic.Enumeration">
             <key-map field-name="holdReasonEnumId" related="enumId"/>
         </relationship>
@@ -990,6 +1030,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one" related="mantle.account.invoice.SettlementTerm"/>
         <index name="SETTLEMENT_TERM_LINE_TERM"><index-field name="settlementTermId"/><index-field name="fromDate"/></index>
         <seed-data>
@@ -1047,6 +1089,12 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.invoice.Invoice"/>
         <relationship type="one" related="mantle.order.OrderHeader"/>
         <relationship type="one" related="mantle.party.ExternalAccessCapability"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="SubmittedBy" related="moqui.security.UserAccount">
+            <key-map field-name="submittedByUserId" related="userId"/></relationship>
+        <relationship type="one" title="Supplier" related="mantle.party.Party">
+            <key-map field-name="supplierPartyId" related="partyId"/></relationship>
         <index name="SUPP_BILL_SUB_REF"><index-field name="organizationPartyId"/><index-field name="supplierPartyId"/>
             <index-field name="referenceNumber"/></index>
         <index name="SUPP_BILL_SUB_OP"><index-field name="operationId"/></index>
@@ -1101,6 +1149,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="InvoiceMatchAction" related="moqui.basic.Enumeration">
             <key-map field-name="varianceActionEnumId" related="enumId"/>
         </relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <seed-data>
             <moqui.basic.EnumerationType description="Invoice Match Basis" enumTypeId="InvoiceMatchBasis"/>
             <moqui.basic.Enumeration description="Accepted receipts (three-way)" enumId="ImbReceived"
@@ -1151,6 +1201,11 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="many" related="mantle.account.invoice.InvoiceMatchLine">
             <key-map field-name="invoiceMatchId"/>
         </relationship>
+        <relationship type="one-nofk" title="AppliedBy" related="moqui.security.UserAccount">
+            <key-map field-name="appliedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" related="mantle.account.invoice.InvoiceHold"/>
+        <relationship type="one-nofk" title="UnappliedBy" related="moqui.security.UserAccount">
+            <key-map field-name="unappliedByUserId" related="userId"/></relationship>
         <seed-data>
             <moqui.basic.StatusType description="Invoice Match" statusTypeId="InvoiceMatch"/>
             <moqui.basic.StatusItem description="Applied" sequenceNum="1" statusId="ImApplied" statusTypeId="InvoiceMatch"/>
@@ -1208,6 +1263,12 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.order.OrderItem"/>
         <relationship type="one" related="mantle.product.receipt.AssetReceipt"/>
         <relationship type="one" related="mantle.account.invoice.InvoiceMatchPolicy"/>
+        <relationship type="one" title="BillBasis" related="moqui.basic.Enumeration">
+            <key-map field-name="billBasisEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="Currency" related="moqui.basic.Uom">
+            <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" related="mantle.order.OrderItemBilling"/>
+        <relationship type="one-nofk" related="mantle.shipment.Shipment"/>
         <relationship type="one" title="InvoiceMatchException" related="moqui.basic.Enumeration">
             <key-map field-name="exceptionEnumId" related="enumId"/>
         </relationship>
@@ -1274,6 +1335,20 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.ledger.transaction.AcctgTrans"/>
         <relationship type="one" title="LandedCostBasis" related="moqui.basic.Enumeration">
             <key-map field-name="basisEnumId"/></relationship>
+        <relationship type="one" title="Amount" related="moqui.basic.Uom">
+            <key-map field-name="amountUomId" related="uomId"/></relationship>
+        <relationship type="one" title="Asset" related="mantle.ledger.account.GlAccount">
+            <key-map field-name="assetGlAccountId" related="glAccountId"/></relationship>
+        <relationship type="one" title="Charge" related="mantle.ledger.account.GlAccount">
+            <key-map field-name="chargeGlAccountId" related="glAccountId"/></relationship>
+        <relationship type="one" title="Issued" related="mantle.ledger.account.GlAccount">
+            <key-map field-name="issuedGlAccountId" related="glAccountId"/></relationship>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="PostedBy" related="moqui.security.UserAccount">
+            <key-map field-name="postedByUserId" related="userId"/></relationship>
+        <relationship type="one" related="mantle.product.Product"/>
+        <relationship type="one" related="mantle.shipment.Shipment"/>
         <relationship type="one" title="LandedCostAllocation" related="moqui.basic.StatusItem">
             <key-map field-name="statusId"/></relationship>
         <index name="LCA_INVOICE_ITEM"><index-field name="invoiceId"/><index-field name="invoiceItemSeqId"/></index>

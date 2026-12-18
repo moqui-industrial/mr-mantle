@@ -193,7 +193,7 @@ function capability(recordType, recordId, scopes, token, partyId, extra = {}) {
                 recordType,
                 recordId,
                 scopes,
-                tokenDigest: ec.user.singleUseCodeHash(token),
+                tokenHash: ec.user.singleUseCodeHash(token),
                 fromDate: ec.user.nowTimestamp,
                 thruDate: new Date(Date.now() + 30 * 86400000),
                 createdByUserId: ec.user.userId
@@ -407,7 +407,7 @@ feature(
                 item,
                 notices,
                 prices,
-                drafts: rows("mantle.order.SupplierPortalResponse", {orderId: state.quoteA, state: "draft"})
+                drafts: rows("mantle.order.SupplierPortalResponse", {orderId: state.quoteA, submittedDate: null})
             }
         },
         then({unconfirmed, first, repeat, after, order, part, item, notices, prices, drafts}) {
@@ -540,7 +540,7 @@ feature("A signed-in contact sees only its supplier's documents; a cancel revoke
             orderHoldReasonId: prefix + "_CHANGE",
             orderId: prefix + "_PO",
             holdTypeEnumId: "OhtChange",
-            sourceId: prefix + "_CHANGE",
+            startedRevision: 2,
             appliedRevision: 3,
             returnStatusId: "OrderSent",
             placedDate: ec.user.nowTimestamp

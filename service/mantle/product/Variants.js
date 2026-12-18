@@ -4,7 +4,7 @@ const P = "mantle.product.",
     PS = P + "ProductServices."
 const find = (n, p) => ec.entity.find(n).condition(p || {})
 const one = (n, p) => find(n, p).one()
-const rows = (n, p) => Array.from(find(n, p).list())
+const rows = (n, p) => Array.from(find(n, p).orderByKey().list())
 const map = r => (r.getMap ? r.getMap() : Object.assign({}, r))
 const effective = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").active
 const call = (n, p) => {

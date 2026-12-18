@@ -74,7 +74,7 @@ function user(partyId, permissions, organizationPartyId = org) {
         fromDate: since
     })
 }
-const runOf = workEffortId => one("mantle.work.effort.WorkEffort", {workEffortId})
+const runOf = workEffortId => one("mantle.work.production.WorkEffortAndProduction", {workEffortId})
 const linesOf = workEffortId => rows("mantle.work.production.ProductionRunLine", {workEffortId})
 const lineOf = (workEffortId, productId) => linesOf(workEffortId).find(row => row.productId === productId)
 const revisionOf = workEffortId => n(runOf(workEffortId).productionRevision)

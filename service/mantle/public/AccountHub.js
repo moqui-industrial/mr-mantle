@@ -103,8 +103,8 @@ function siteStores(siteId) {
 function siteOrganizations(siteId) {
     const kinds = publicApps().apps
     const organizations = new Set()
-    for (const m of rows("mantle.public.PublicSiteApp", {siteId, enabled: "Y"})) {
-        if (!m.targetId) continue
+    for (const m of rows("mantle.public.PublicSiteApp", {siteId})) {
+        if (m.disabled === "Y" || !m.targetId) continue
         const target = kinds[m.appCode]?.target
         if (target === "organization") organizations.add(m.targetId)
         else if (target === "productStore") {

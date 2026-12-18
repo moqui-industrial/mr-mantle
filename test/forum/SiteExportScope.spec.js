@@ -50,8 +50,8 @@ function topic(contactListId, subject, body) {
         forumModerationActionId: rootCommEventId + "_A",
         siteId: SITE,
         contactListId,
-        targetTypeCode: "topic",
-        targetId: rootCommEventId,
+        targetRecordEntityName: "mantle.forum.ForumTopic",
+        targetRecordId: rootCommEventId,
         actionCode: "pin",
         reason: subject + " pinned",
         createdDate: ec.user.nowTimestamp

@@ -62,7 +62,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="createdDate" type="date-time" enable-audit-log="true"/>
         <field name="expireDate" type="date-time" enable-audit-log="true"/>
         <field name="requestJson" type="text-very-long" enable-audit-log="true"/>
-        <field name="inputFingerprint" type="text-long" enable-audit-log="true"/>
+        <field name="inputHash" type="text-medium" enable-audit-log="true"/>
         <field name="complete" type="text-indicator" enable-audit-log="true"/>
         <field name="postedAcctgTransId" type="id" enable-audit-log="true"/>
     </entity>

@@ -36,7 +36,9 @@ const productionPolicy = () => ec.resource.script("component://mr-mantle/service
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionApprovals.js")
 const KIND = "WakScheduleChange"
 
+const records = () => ec.resource.script("component://mr-mantle/service/mantle/work/RunRecords.js")
 const WORK = "mantle.work.effort.WorkEffort",
+    RUN_WORK = "mantle.work.production.WorkEffortAndProduction",
     CHANGE = "mantle.work.production.ProductionScheduleChange",
     PARTY = "mantle.work.effort.WorkEffortParty",
     ASSIGN = "mantle.work.effort.WorkEffortAssetAssign",
@@ -75,12 +77,12 @@ function requireAny(permissions) {
 // ===== the operation, its run and its neighbors =====
 // A released operation of the user's organizations (locked when asked), and its run.
 function operationOf(ctx, userScope, workEffortId, lock = false) {
-    const operation = blank(workEffortId) ? null : find(WORK, {workEffortId}).forUpdate(lock).one()
+    const operation = blank(workEffortId) ? null : records().read(workEffortId, lock)
     const run = operation && operation.workEffortTypeEnumId === "WetTask" ? time.runOfOperation(ctx, operation) : null
     if (!run || !facilityScope.owns(userScope, run.organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Operation " + (workEffortId || "") + " is not available")
     if (lock) {
-        const locked = find(WORK, {workEffortId: run.workEffortId}).forUpdate(true).one()
+        const locked = records().read(run.workEffortId, true)
         ctx.runs.set(run.workEffortId, locked)
         return {operation, run: locked}
     }
@@ -96,7 +98,7 @@ function lockReason(operation, run) {
 // The run's operation children.
 const siblingsOf = run =>
     Array.from(
-        find(WORK)
+        find(RUN_WORK)
             .condition("rootWorkEffortId", run.workEffortId)
             .condition("workEffortTypeEnumId", "WetTask")
             .condition("statusId", "not-equals", "WeCancelled")
@@ -106,7 +108,14 @@ const siblingsOf = run =>
 function compOf(ctx, operation, run) {
     const id = operation.routingOperationWorkEffortId
     if (!id) return {routingOperation: null, comp: null}
-    const routingOperation = time.runOf(ctx, id)
+    // read once a pass, with its method facts (its work center and source)
+    if (!ctx.routingOperations) ctx.routingOperations = new Map()
+    if (!ctx.routingOperations.has(id))
+        ctx.routingOperations.set(
+            id,
+            ec.resource.script("component://mr-mantle/service/mantle/work/WorkMethods.js").withMethod(time.runOf(ctx, id))
+        )
+    const routingOperation = ctx.routingOperations.get(id)
     const date = run.productionMethodDate || run.productionReleaseDate
     return {routingOperation, comp: standards.forOperation(routingOperation, date, ctx.standards)}
 }
@@ -279,7 +288,7 @@ function evaluate(ctx, userScope, operation, run, target) {
             if (row.workEffortId === run.workEffortId) return false
             if (row.statusId === "WeaaRequestDenied" || (row.thruDate != null && ms(row.fromDate) >= ms(row.thruDate))) return false
             if ((ms(row.fromDate) ?? -Infinity) >= target.thruMs || (ms(row.thruDate) ?? Infinity) <= target.fromMs) return false
-            const other = one(WORK, {workEffortId: row.workEffortId})
+            const other = one(RUN_WORK, {workEffortId: row.workEffortId})
             return other?.purposeEnumId === "WepProductionRun" && openRunStatuses.concat("WeInPlanning").includes(other.statusId)
         })
         if (clash) conflicts.push(conflict("EQUIPMENT", label + " is assigned to work order " + clash.workEffortId + " then"))
@@ -437,7 +446,7 @@ const approvalKinds = {
     WakScheduleChange: {
         run: scheduleChangeId => {
             const change = one(CHANGE, {productionScheduleChangeId: scheduleChangeId})
-            return change ? one(WORK, {workEffortId: change.runWorkEffortId}) : null
+            return change ? one(RUN_WORK, {workEffortId: change.runWorkEffortId}) : null
         },
         revision: scheduleChangeId => {
             const change = one(CHANGE, {productionScheduleChangeId: scheduleChangeId})
@@ -445,7 +454,7 @@ const approvalKinds = {
         },
         describe: scheduleChangeId => {
             const change = one(CHANGE, {productionScheduleChangeId: scheduleChangeId})
-            const operation = change ? one(WORK, {workEffortId: change.workEffortId}) : null
+            const operation = change ? one(RUN_WORK, {workEffortId: change.workEffortId}) : null
             const facility = change?.toFacilityId ? one(FACILITY, {facilityId: change.toFacilityId}) : null
             const conflicts = lib.json(change?.conflictsJson, [])
             return {
@@ -480,7 +489,7 @@ const requestFields = [
 // Write the move or unschedule, its change row and its notice.
 function writeChange(operation, run, target, kind, p, checked, overrideApplied, request) {
     const unschedule = kind === "SckUnschedule"
-    call("update#" + WORK, {
+    records().update({
         workEffortId: operation.workEffortId,
         workCenterFacilityId: unschedule ? operation.workCenterFacilityId : target.facilityId,
         estimatedStartDate: unschedule ? null : new Date(target.fromMs),
@@ -702,7 +711,7 @@ function refuse(p) {
     const settled = posting.settled(begun.op)
     if (settled) return settled
     if (blank(p.reason)) denied("REASON_REQUIRED", "Give the reason for the refusal")
-    const run = one(WORK, {workEffortId: request.runWorkEffortId})
+    const run = one(RUN_WORK, {workEffortId: request.runWorkEffortId})
     const decided = approvals().refusingOwn(
         () => approvals().decide(KIND, request.productionScheduleChangeId, run, "refuse", str(p.reason)),
         "schedule override " + request.productionScheduleChangeId
@@ -726,7 +735,7 @@ function schedule(p) {
 // ===== get#ProductionSchedule =====
 // A requested change for the schedule's list.
 function requestRow(ctx, userScope, change, approval = null) {
-    const operation = one(WORK, {workEffortId: change.workEffortId})
+    const operation = one(RUN_WORK, {workEffortId: change.workEffortId})
     let conflicts = lib.json(change.conflictsJson, [])
     return {
         scheduleChangeId: change.productionScheduleChangeId,

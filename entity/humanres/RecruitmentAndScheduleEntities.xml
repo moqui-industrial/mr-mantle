@@ -130,7 +130,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="payAmount" type="currency-amount" ai-opt-out="true" enable-audit-log="update"/>
         <field name="currencyUomId" type="id"/>
         <field name="timePeriodTypeId" type="id"><description>The pay frequency: a Payroll time period type</description></field>
-        <field name="note" type="text-long"><description>A paragraph of the letter</description></field>
+        <field name="comments" type="text-long"><description>A paragraph of the letter</description></field>
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="decisionReason" type="text-long"><description>Why approval was refused, or why it was withdrawn</description></field>
         <field name="submittedDate" type="date-time"/>
@@ -325,7 +325,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyRelationshipId" type="id"><description>The employment</description></field>
         <field name="partyId" type="id"/>
         <field name="organizationPartyId" type="id"/>
-        <field name="statusEnumId" type="id" enable-audit-log="update"><description>ShiftAssignmentStatus</description></field>
+        <field name="statusId" type="id" enable-audit-log="update"><description>ShiftAssignmentStatus</description></field>
         <field name="shiftDay" type="date"><description>The local day of the start in timeZone, the day it counts on</description></field>
         <field name="startDate" type="date-time" enable-audit-log="update"/>
         <field name="endDate" type="date-time" enable-audit-log="update"/>
@@ -338,17 +338,20 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="publishedDate" type="date-time"/>
         <field name="publishedByUserId" type="id"/>
         <field name="operationKey" type="text-medium"><description>The creating request's key: a retry answers the first</description></field>
-        <relationship type="one" title="ShiftAssignmentStatus" related="moqui.basic.Enumeration" short-alias="status">
-            <key-map field-name="statusEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="ShiftAssignmentStatus" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one-nofk" related="mantle.facility.Facility" short-alias="facility"/>
         <index name="SHIFT_PARTY"><index-field name="partyId"/><index-field name="startDate"/></index>
         <index name="SHIFT_ORG"><index-field name="organizationPartyId"/><index-field name="shiftDay"/></index>
         <index name="SHIFT_EMPL"><index-field name="partyRelationshipId"/></index>
         <seed-data>
-            <moqui.basic.EnumerationType description="Shift Assignment Status" enumTypeId="ShiftAssignmentStatus"/>
-            <moqui.basic.Enumeration enumId="ShsDraft" description="Draft" sequenceNum="1" enumTypeId="ShiftAssignmentStatus"/>
-            <moqui.basic.Enumeration enumId="ShsPublished" description="Published" sequenceNum="2" enumTypeId="ShiftAssignmentStatus"/>
-            <moqui.basic.Enumeration enumId="ShsCancelled" description="Removed" sequenceNum="3" enumTypeId="ShiftAssignmentStatus"/>
+            <moqui.basic.StatusType statusTypeId="ShiftAssignmentStatus" description="Shift Assignment Status"/>
+            <moqui.basic.StatusItem statusId="ShsDraft" statusTypeId="ShiftAssignmentStatus" sequenceNum="1" description="Draft"/>
+            <moqui.basic.StatusItem statusId="ShsPublished" statusTypeId="ShiftAssignmentStatus" sequenceNum="2" description="Published"/>
+            <moqui.basic.StatusItem statusId="ShsCancelled" statusTypeId="ShiftAssignmentStatus" sequenceNum="3" description="Removed"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ShsDraft" toStatusId="ShsPublished" transitionName="Publish"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ShsDraft" toStatusId="ShsCancelled" transitionName="Remove"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ShsPublished" toStatusId="ShsDraft" transitionName="Change"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ShsPublished" toStatusId="ShsCancelled" transitionName="Remove"/>
         </seed-data>
     </entity>
 </entities>

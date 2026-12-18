@@ -204,7 +204,7 @@ function findThemes(p) {
         const live = bindings.filter(binding => binding.publicThemeId === theme.publicThemeId)
         const latest = find(RELEASE, {publicThemeId: theme.publicThemeId}).orderBy("-releaseSeq").limit(1).list()[0]
         const validated = theme.validatedRevision != null && Number(theme.validatedRevision) === Number(theme.draftRevision || 0)
-        const validation = !theme.validationDigest
+        const validation = !theme.validationHash
             ? "unvalidated"
             : !validated
               ? "changed"
@@ -956,8 +956,8 @@ function getThemeHistory(p) {
             name: release.name,
             createdByName: userName(release.createdByUserId),
             createdDateText: dateText(release.createdDate),
-            manifestDigest: release.manifestDigest,
-            validationDigest: release.validationDigest,
+            manifestHash: release.manifestHash,
+            validationHash: release.validationHash,
             draftRevision: release.draftRevision == null ? null : Number(release.draftRevision),
             previousReleaseId: releases[index + 1]?.publicThemeReleaseId || null,
             activeSiteIds: bindings
@@ -1065,7 +1065,7 @@ function createThemePreview(p) {
         siteId: site.siteId,
         appMountId: mount.appMountId,
         userId: ec.user.userId,
-        tokenDigest: digestOf(token),
+        tokenHash: digestOf(token),
         pageKindCode: pageKind,
         targetId,
         locale,
@@ -1108,7 +1108,7 @@ function getThemePreviewPage(p) {
     const notFound = () => refuse("NOT_AVAILABLE", "This preview is not available", "NotFound")
     const token = text(p.token)
     if (!/^[A-Za-z0-9]{20,80}$/.test(token)) notFound()
-    const preview = one(PREVIEW, {tokenDigest: digestOf(token)})
+    const preview = one(PREVIEW, {tokenHash: digestOf(token)})
     if (!preview || preview.siteId !== p.siteId || lib.ms(preview.expireDate) <= lib.ms(ec.user.nowTimestamp)) notFound()
     if (!getPreviewHost(p).preview) notFound()
     // the maker as they are now (SEC-PSS-90): an account disabled or ended by its terminateDate has no preview; a change of

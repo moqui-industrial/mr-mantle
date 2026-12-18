@@ -272,7 +272,7 @@ feature(
             started.error == ""
             statusOf(state.orderId) == "OrderHold"
             hold.holdTypeEnumId == "OhtChange"
-            hold.sourceId == String(state.r1)
+            hold.startedRevision == state.r1
             hold.returnStatusId == "OrderApproved"
             revisionOf(state.orderId) == state.r1
             otherStarted.error == ""

@@ -130,15 +130,17 @@ function releaseParties(row, approval) {
     for (const userId of approval?.decidedByUserIds || []) ids.add(userId)
     return ids
 }
+// The send's preparation as a condition on its recipients: none for a send never prepared.
+const preparationId = row => row.campaignSendPreparationId || "_NA_"
 const preparedCount = row =>
-    find(RECIPIENT, {campaignSendId: row.campaignSendId, preparedRevision: Number(row.preparedRevision || 0)})
+    find(RECIPIENT, {campaignSendId: row.campaignSendId, campaignSendPreparationId: preparationId(row)})
         .condition("statusId", "in", ["CrsSelected", "CrsHandedOff", "CrsSkipped", "CrsHeld"])
         .count()
 // The deliveries of a send in the ledger, counted by state (one query by the send's event key).
 function deliveryCounts(campaignSendId) {
     const counts = {MdsQueued: 0, MdsRetry: 0, MdsSending: 0, MdsSent: 0, MdsFailed: 0, MdsUncertain: 0, MdsSuppressed: 0}
     for (const state of Object.keys(counts))
-        counts[state] = find(D, {sourceEnumId: SOURCE, stateEnumId: state})
+        counts[state] = find(D, {sourceEnumId: SOURCE, statusId: state})
             .condition("eventKey", "like", eventPrefix(campaignSendId) + "%")
             .count()
     return counts
@@ -147,7 +149,7 @@ function recipientCounts(row) {
     const counts = {}
     for (const statusId of ["CrsSelected", "CrsHandedOff", "CrsSkipped", "CrsCancelled", "CrsHeld"])
         counts[statusId] = find(RECIPIENT, {campaignSendId: row.campaignSendId, statusId})
-            .condition("preparedRevision", Number(row.preparedRevision || 0))
+            .condition("campaignSendPreparationId", preparationId(row))
             .count()
     return counts
 }
@@ -240,11 +242,15 @@ function releaseSend(p) {
     const count = find(RECIPIENT, {
         campaignSendId: row.campaignSendId,
         statusId: "CrsSelected",
-        preparedRevision: revision
+        campaignSendPreparationId: preparationId(row)
     }).count()
     if (!count) denied("EMPTY_AUDIENCE", "Send " + row.campaignSendId + " has no eligible recipient to release to")
     // P10: an experiment's release sends its samples; the remainder held for the winner counts toward the limits all the same
-    const held = find(RECIPIENT, {campaignSendId: row.campaignSendId, statusId: "CrsHeld", preparedRevision: revision}).count()
+    const held = find(RECIPIENT, {
+        campaignSendId: row.campaignSendId,
+        statusId: "CrsHeld",
+        campaignSendPreparationId: preparationId(row)
+    }).count()
     const total = count + held
     const policy = approvals.policyOf(row.organizationPartyId)
     if (policy?.audienceLimit != null && total > Number(policy.audienceLimit))
@@ -260,8 +266,8 @@ function releaseSend(p) {
             "You wrote, submitted or approved send " + row.campaignSendId + "; another dispatcher releases it"
         )
     // the single-use lists among its topic and sources, reserved for it (each refusal names the list)
-    const audience = lib.json(row.audienceJson, {}) || {}
-    for (const contactListId of Array.from(new Set([row.contactListId].concat(Array.from(audience.listIds || []))))) {
+    const audience = sends().audienceOf(row)
+    for (const contactListId of Array.from(new Set([row.contactListId].concat(audience.listIds)))) {
         const list = one(LIST, {contactListId})
         if (list?.singleUse !== "Y") continue
         const reserved = call("mantle.marketing.AudienceServices.reserve#SingleUseList", {
@@ -535,7 +541,7 @@ function claimPage(p) {
     const factory = ec.entity.conditionFactory
     const waiting = Array.from(
         find(RECIPIENT, {campaignSendId: row.campaignSendId, statusId: "CrsSelected"})
-            .condition("preparedRevision", Number(row.preparedRevision || 0))
+            .condition("campaignSendPreparationId", preparationId(row))
             .condition(
                 factory.makeCondition(
                     [
@@ -652,7 +658,7 @@ function checkRecipients(row, recipients, keyOf) {
                     "in",
                     recipients.map(recipient => recipient.partyId)
                 )
-                .condition("stateEnumId", "in", ["MdsQueued", "MdsRetry", "MdsSending", "MdsSent", "MdsUncertain"])
+                .condition("statusId", "in", ["MdsQueued", "MdsRetry", "MdsSending", "MdsSent", "MdsUncertain"])
                 .condition("createdDate", "greater-equals", since)
                 .selectField("recipientPartyId")
                 .selectField("eventKey")
@@ -743,14 +749,14 @@ function sweep(p) {
     if (!row) return {completed: false}
     if (row.statusId !== "CsSending") return {completed: false}
     const waiting = find(RECIPIENT, {campaignSendId: row.campaignSendId, statusId: "CrsSelected"})
-        .condition("preparedRevision", Number(row.preparedRevision || 0))
+        .condition("campaignSendPreparationId", preparationId(row))
         .count()
     if (waiting) return {completed: false}
     const counts = deliveryCounts(row.campaignSendId)
     if (openDeliveryStates.some(state => counts[state] > 0)) return {completed: false}
     // P10: an experiment's sample settled while its remainder waits for the winner: Sample sent, not completed
     const held = find(RECIPIENT, {campaignSendId: row.campaignSendId, statusId: "CrsHeld"})
-        .condition("preparedRevision", Number(row.preparedRevision || 0))
+        .condition("campaignSendPreparationId", preparationId(row))
         .count()
     if (held) {
         call("update#" + SEND, {
@@ -860,10 +866,7 @@ function findRecipients(p) {
     const userScope = readerScope()
     const row = sends().sendOf(userScope, p.campaignSendId)
     const unmasked = !!userScope.capabilities.audienceRead
-    let query = find(RECIPIENT, {campaignSendId: row.campaignSendId}).condition(
-        "preparedRevision",
-        Number(row.preparedRevision || 0)
-    )
+    let query = find(RECIPIENT, {campaignSendId: row.campaignSendId}).condition("campaignSendPreparationId", preparationId(row))
     const state = text(p.state)
     const recipientStates = {
         waiting: "CrsSelected",
@@ -884,7 +887,7 @@ function findRecipients(p) {
         const deliveryIds = Array.from(
             find(D, {sourceEnumId: SOURCE})
                 .condition("eventKey", "like", eventPrefix(row.campaignSendId) + "%")
-                .condition("stateEnumId", "in", deliveryStates[state])
+                .condition("statusId", "in", deliveryStates[state])
                 .selectField("messageDeliveryId")
                 .limit(5000)
                 .list()
@@ -931,8 +934,8 @@ function recipientRows(recipientRows, unmasked) {
             addressText: unmasked ? address : suppressions.mask(address),
             statusId: recipient.statusId,
             statusText: recipientTexts[recipient.statusId] || recipient.statusId,
-            deliveryStateEnumId: delivery?.stateEnumId || null,
-            deliveryStateText: delivery ? deliveryStateTexts[delivery.stateEnumId] || delivery.stateEnumId : "",
+            deliveryStatusId: delivery?.statusId || null,
+            deliveryStateText: delivery ? deliveryStateTexts[delivery.statusId] || delivery.statusId : "",
             attempts: delivery ? Number(delivery.attemptCount || 0) : 0,
             receiptText: delivery?.receiptEnumId
                 ? one("moqui.basic.Enumeration", {enumId: delivery.receiptEnumId})?.description || ""
@@ -940,8 +943,8 @@ function recipientRows(recipientRows, unmasked) {
             reasonText: recipient.skipReasonCode ? reasonText(recipient.skipReasonCode) : noAddress(delivery?.lastError || ""),
             handedOffDateText: recipient.handedOffDate ? lib.dateText(recipient.handedOffDate) : "",
             sentDateText: delivery?.sentDate ? lib.dateText(delivery.sentDate) : "",
-            uncertain: delivery?.stateEnumId === "MdsUncertain",
-            retryable: delivery?.stateEnumId === "MdsFailed" && lastOutcome(delivery) === "retryable",
+            uncertain: delivery?.statusId === "MdsUncertain",
+            retryable: delivery?.statusId === "MdsFailed" && lastOutcome(delivery) === "retryable",
             variantText: recipient.campaignExperimentVariantId
                 ? (variantLabels[recipient.campaignExperimentVariantId] || "") +
                   (recipient.experimentRemainder === "Y" ? " (winner, to the remainder)" : "")
@@ -1011,7 +1014,7 @@ function getRecipient(p) {
             topicName: one(LIST, {contactListId: row.contactListId})?.contactListName || row.contactListId,
             partyId: unmasked ? recipient.partyId : null,
             selectedDateText: lib.dateText(recipient.selectedDate),
-            preparedRevision: Number(recipient.preparedRevision || 0),
+            preparedRevision: Number(sends().preparationOf(recipient)?.sendRevision || 0),
             tracked: recipient.tracked === "Y",
             clicksText:
                 recipient.tracked !== "Y"
@@ -1030,7 +1033,7 @@ function getRecipient(p) {
                     : (consent.granted ? "Consent granted" : "No consent") + (consent.at ? " at " + consent.at : "")
                 : "",
             deliveryId: delivery?.messageDeliveryId || null,
-            deliveryStateText: delivery ? deliveryStateTexts[delivery.stateEnumId] || delivery.stateEnumId : "",
+            deliveryStateText: delivery ? deliveryStateTexts[delivery.statusId] || delivery.statusId : "",
             providerMessageId: delivery?.providerMessageId || "",
             resolvedText: delivery?.resolvedDate
                 ? "Resolved " +
@@ -1045,7 +1048,7 @@ function getRecipient(p) {
         receiptList,
         capabilities: {
             canReconcile:
-                !!caps.dispatch && ec.user.hasPermission("MESSAGE_DELIVERY_REVIEW") && delivery?.stateEnumId === "MdsUncertain",
+                !!caps.dispatch && ec.user.hasPermission("MESSAGE_DELIVERY_REVIEW") && delivery?.statusId === "MdsUncertain",
             canRetry: !!caps.dispatch && shown.retryable && row.statusId !== "CsCancelled"
         }
     }
@@ -1072,7 +1075,7 @@ function retryRecipients(p) {
     const deliveries = new Map(
         handed.length
             ? Array.from(
-                  find(D, {stateEnumId: "MdsFailed"})
+                  find(D, {statusId: "MdsFailed"})
                       .condition("messageDeliveryId", "in", handed.map(recipient => recipient.messageDeliveryId).filter(Boolean))
                       .list()
               ).map(delivery => [delivery.messageDeliveryId, delivery])
@@ -1150,7 +1153,7 @@ function reconcileRecipient(p) {
     if (!evidence) denied("EVIDENCE_REQUIRED", "Give the provider's record or what the investigation found")
     if (!reason) denied("REASON_REQUIRED", "Give the reason for the outcome")
     const delivery = recipient.messageDeliveryId ? one(D, {messageDeliveryId: recipient.messageDeliveryId}) : null
-    if (!delivery || delivery.stateEnumId !== "MdsUncertain")
+    if (!delivery || delivery.statusId !== "MdsUncertain")
         denied("NOT_UNCERTAIN", "Only an uncertain delivery is reconciled; a failure is retried instead")
     if (!blank(p.expectedRevision) && ms(p.expectedRevision) !== ms(delivery.lastUpdatedStamp))
         denied("STALE_REVISION", "Delivery " + delivery.messageDeliveryId + " changed since it was read")
@@ -1191,7 +1194,7 @@ function reconcileRecipient(p) {
             ec.logger.warn("Delivery " + delivery.messageDeliveryId + " waits for the ledger's job")
         }
     dispatchAfterCommit(row.campaignSendId)
-    return {campaignRecipientId: recipient.campaignRecipientId, stateEnumId: out.stateEnumId}
+    return {campaignRecipientId: recipient.campaignRecipientId, statusId: out.statusId}
 }
 
 // ===== build#CampaignDelivery (the ledger's MdsrcCampaignSend) =====
@@ -1291,14 +1294,14 @@ function buildDelivery(p) {
     if (bodyText && !bodyText.includes(url))
         bodyText += "\n\n--\nYou receive this email because you subscribed to " + topicName + ". Unsubscribe: " + url + "\n"
     const attachments = []
-    for (const file of lib.json(row.preparedAttachmentsJson, []) || []) {
+    for (const file of lib.json(sends().preparationOf(row)?.attachmentsJson, []) || []) {
         const files = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
         const saved = files.one(SEND, row.campaignSendId, file.recordContentId)
         if (
             !saved ||
             saved.isImmutable !== "Y" ||
             saved.contentHash !== file.contentHash ||
-            saved.recordRevision !== String(row.preparedRevision)
+            saved.recordRevision !== row.campaignSendPreparationId
         )
             return {suppress: "An attachment of the prepared send cannot be verified"}
         const contentBytes = files.bytes(SEND, row.campaignSendId, file.recordContentId, "prepared-attachment")

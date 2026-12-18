@@ -11,7 +11,9 @@ const posting = ec.resource.script("component://mr-mantle/service/mantle/shipmen
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {find, one, rows, call, denied, access} = lib
 
+const records = () => ec.resource.script("component://mr-mantle/service/mantle/work/RunRecords.js")
 const WORK = "mantle.work.effort.WorkEffort",
+    RUN_WORK = "mantle.work.production.WorkEffortAndProduction",
     LINE = "mantle.work.production.ProductionRunLine",
     ASSET = "mantle.product.asset.Asset",
     PRODUCT = "mantle.product.Product",
@@ -138,7 +140,7 @@ function draftOperations(run, lines) {
     const out = []
     for (const routingId of production().routingsOf(run, lines))
         for (const standard of standards.forRouting(routingId, methodDate)) {
-            const op = one(WORK, {workEffortId: standard.routingOperationWorkEffortId})
+            const op = one(RUN_WORK, {workEffortId: standard.routingOperationWorkEffortId})
             out.push({value: standard.routingOperationWorkEffortId, label: op?.workEffortName || standard.routingOperationWorkEffortId})
         }
     return out
@@ -165,7 +167,7 @@ function materials(p) {
         "uomId",
         material.map(line => line.stockUomId)
     )
-    const children = rows(WORK, {parentWorkEffortId: run.workEffortId})
+    const children = rows(RUN_WORK, {parentWorkEffortId: run.workEffortId})
     const operationNames = new Map(children.map(op => [op.workEffortId, op.workEffortName || op.workEffortId]))
     const routingOperations = draft ? draftOperations(run, lines) : []
     const routingNames = new Map(routingOperations.map(op => [op.value, op.label]))
@@ -198,7 +200,7 @@ function materials(p) {
                 ? operationNames.get(line.operationWorkEffortId) || line.operationWorkEffortId
                 : routingNames.get(line.routingOperationWorkEffortId) ||
                   (line.routingOperationWorkEffortId
-                      ? one(WORK, {workEffortId: line.routingOperationWorkEffortId})?.workEffortName || ""
+                      ? one(RUN_WORK, {workEffortId: line.routingOperationWorkEffortId})?.workEffortName || ""
                       : ""),
             required: text(line.stockQuantity),
             allowance: text(allowance),
@@ -374,7 +376,7 @@ function storeMaterial(p) {
     }
     // planning reads the WeptConsume rows (R-SA-05); a staged approval was given at the old revision and is asked again
     production().writeProducts(run.workEffortId, production().linesOf(run.workEffortId))
-    call("update#" + WORK, {workEffortId: run.workEffortId, productionRevision: revisionOf(run) + 1})
+    records().update({workEffortId: run.workEffortId, productionRevision: revisionOf(run) + 1})
     return posting.complete(begun.op, run.ownerPartyId, LINE, productionRunLineId, {
         resultCode,
         workEffortId: run.workEffortId,
@@ -395,7 +397,7 @@ function plan(userScope, p) {
     const policy = productionPolicy().runPolicy(run)
     const operationWorkEffortId = str(p.operationWorkEffortId)
     if (operationWorkEffortId) {
-        const op = one(WORK, {workEffortId: operationWorkEffortId})
+        const op = one(RUN_WORK, {workEffortId: operationWorkEffortId})
         if (!op || op.parentWorkEffortId !== run.workEffortId)
             denied(
                 "OPERATION_INVALID",
@@ -549,7 +551,7 @@ function backflush(p) {
 function shortages(p) {
     requireAny(["PRODUCTION_VIEW"])
     const userScope = posting.scope()
-    let query = find(WORK, {purposeEnumId: "WepProductionRun"}).condition("statusId", "in", openStatuses)
+    let query = find(RUN_WORK, {purposeEnumId: "WepProductionRun"}).condition("statusId", "in", openStatuses)
     if (userScope.organizationPartyIds) query = query.condition("organizationPartyId", "in", userScope.organizationPartyIds)
     if (!blank(p.facilityId)) {
         const lineIds = Array.from(find(FACILITY, {parentFacilityId: p.facilityId}).selectField("facilityId").list()).map(

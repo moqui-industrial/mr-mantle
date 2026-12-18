@@ -351,7 +351,7 @@ function invite(row, recipient) {
         ...identity,
         emailAddress: text(recipient.emailAddress),
         invitationKey,
-        statusEnumId: recipient.statusEnumId || "FinScheduled",
+        statusId: recipient.statusId || "FinScheduled",
         scheduledDate: ec.user.nowTimestamp,
         expireDate: recipient.expireDate || row.thruDate || null,
         reminderCount: 0,
@@ -374,7 +374,7 @@ function createInvitations(p) {
     return out
 }
 // A canonical digest of submitted values: the keys in order, each value as text (a list joined).
-function payloadDigest(values) {
+function payloadHash(values) {
     const entries = Object.keys(values || {})
         .sort()
         .map(key => {
@@ -398,12 +398,12 @@ function acceptSubmission(p) {
         denied("REQUEST_KEY_INVALID", "Reload the page and try again")
     const values = Object.assign({}, p.values || {})
     const requestKey = ec.user.singleUseCodeHash("form-submission:" + publication.formPublicationId + ":" + requestKeyText)
-    const digest = payloadDigest(values)
+    const digest = payloadHash(values)
     // a repeat of the request key: the same answers answer the first; others are refused
     const repeat = () => {
         const earlier = one(SUBMISSION, {requestKey})
         if (!earlier) return null
-        if (earlier.payloadDigest !== digest)
+        if (earlier.payloadHash !== digest)
             denied("REQUEST_KEY_REUSED", "This page was already sent with other answers; reload it")
         return {formSubmissionId: earlier.formSubmissionId, formResponseId: earlier.formResponseId, alreadyApplied: true}
     }
@@ -484,14 +484,14 @@ function acceptSubmission(p) {
         partyId: invitation?.partyId || text(p.partyId),
         siteId: text(p.siteId),
         requestKey,
-        payloadDigest: digest,
+        payloadHash: digest,
         submittedDate,
-        statusEnumId: "FsbAccepted"
+        statusId: "FsbAccepted"
     }).formSubmissionId
     if (invitation) {
         invitation.set("formResponseId", formResponseId)
         invitation.set("responseDate", submittedDate)
-        invitation.set("statusEnumId", "FinResponded")
+        invitation.set("statusId", "FinResponded")
         invitation.set("nextReminderDate", null)
         invitation.update()
     }
@@ -501,7 +501,7 @@ function acceptSubmission(p) {
 function recordEffects(formSubmissionId, failed, effectsText) {
     call("update#" + SUBMISSION, {
         formSubmissionId,
-        statusEnumId: failed ? "FsbEffectFailed" : "FsbApplied",
+        statusId: failed ? "FsbEffectFailed" : "FsbApplied",
         effectsText: text(effectsText) ? String(effectsText).substring(0, 255) : null
     })
 }
@@ -531,7 +531,7 @@ const operations = {openPublication, storePublication, previewPublication, close
     invite,
     acceptSubmission,
     recordEffects,
-    payloadDigest,
+    payloadHash,
     execute(op, parameters) {
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown form publication operation " + op)
         const wasDisabled = ec.artifactExecution.disableAuthz()

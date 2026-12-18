@@ -970,7 +970,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             notifiedUserIdList = []
             const status = ec.entity.find('moqui.resource.GitCommitStatus').condition('commitStatusId', commitStatusId).disableAuthz().one()
-            if (status == null || !['failure', 'error'].includes(status.state)) return
+            if (status == null || !['failure', 'error'].includes(status.stateCode)) return
             const repositoryId = status.repositoryId
             ec.message.pushErrors()
             try {
@@ -1010,7 +1010,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (wanted.length) {
                     ec.makeNotificationMessage().topic('CommitStatusFailed').userIds(wanted).message({repositoryId, commitId: status.commitId,
                         shortId: commit.shortId || String(status.commitId).substring(0, 10), summary: commit.summary || '', checkContext: status.context || 'default',
-                        state: status.state, stateLabel: status.state === 'error' ? 'errored' : 'failed', description: status.description || null,
+                        state: status.stateCode, stateLabel: status.stateCode === 'error' ? 'errored' : 'failed', description: status.description || null,
                         targetUrl: status.targetUrl || null}).send()
                     notifiedUserIdList = wanted
                 }

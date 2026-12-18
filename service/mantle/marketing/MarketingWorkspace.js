@@ -84,7 +84,7 @@ function troubledSends(context) {
             .list()
     )) {
         const count = state =>
-            find("mantle.party.MessageDelivery", {sourceEnumId: "MdsrcCampaignSend", stateEnumId: state})
+            find("mantle.party.MessageDelivery", {sourceEnumId: "MdsrcCampaignSend", statusId: state})
                 .condition("eventKey", "like", "CampaignSend:" + row.campaignSendId + ":%")
                 .count()
         const failed = count("MdsFailed"),

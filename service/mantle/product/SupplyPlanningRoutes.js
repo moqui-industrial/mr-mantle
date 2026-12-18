@@ -288,7 +288,7 @@ function covered(requirement, suggestion, c) {
     if (full) call("update#" + REQUIREMENT, {requirementId: requirement.requirementId, statusId: "RqmtStOrdered"})
     call("update#" + SUGGESTION, {
         planningSuggestionId: suggestion.planningSuggestionId,
-        stateEnumId: full ? "PssConverted" : "PssPartial"
+        statusId: full ? "PssConverted" : "PssPartial"
     })
 }
 // The purchase requests a call made, each sent to its approval in its own transaction; a failure is named on the

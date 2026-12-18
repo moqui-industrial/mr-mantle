@@ -14,6 +14,139 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+<!-- What a production run (a WorkEffort of purpose WepProductionRun) and its operations (its WetTask children) have beside a
+    work effort's own fields (plans/archive/Data-Model-Review2.md step 3). RunRecords.js reads them with the work effort, through the view
+    WorkEffortAndProduction, and writes them. A run the legacy services made has no ProductionRun row until a production
+    service writes one of its fields. -->
+    <entity entity-name="ProductionRun" package="mantle.work.production" cache="never">
+        <field name="workEffortId" type="id" is-pk="true"/>
+        <field name="revision" type="number-integer" enable-audit-log="true"><description>Goes up by one with each change of
+            the run; a command names the one it was made from</description></field>
+        <field name="methodDate" type="date-time" enable-audit-log="true"><description>The date its lines were read as of
+            (its BOM, routing and the standards of both)</description></field>
+        <field name="releaseDate" type="date-time" enable-audit-log="true"/>
+        <field name="gatesDate" type="date-time"><description>When its quality gates were written, at its release: a run with
+            this date reads its gates only, so a template published after the release adds no gate to it</description></field>
+        <field name="productBomId" type="id" enable-audit-log="true"/>
+        <field name="routingWorkEffortId" type="id" enable-audit-log="true"/>
+        <field name="productStandardCostId" type="id" enable-audit-log="true"><description>The frozen standard cost, the
+            product's approved one in effect at the release</description></field>
+        <field name="demandOrderId" type="id" enable-audit-log="true"/>
+        <field name="demandOrderItemSeqId" type="id" enable-audit-log="true"/>
+        <field name="demandRequirementId" type="id" enable-audit-log="true"/>
+        <field name="sourceWorkEffortId" type="id" enable-audit-log="true"><description>The run a split, backorder or clone
+            came from</description></field>
+        <field name="sourceEnumId" type="id" enable-audit-log="true"/>
+        <!-- the cost close (post#CostClose); close (transition#ProductionOrder) is refused until costClosedDate is set -->
+        <field name="costClosedDate" type="date-time" enable-audit-log="true"/>
+        <field name="costCloseTransId" type="id" enable-audit-log="true"><description>Its transaction, none when nothing was
+            left to post</description></field>
+        <field name="productionAllocationPolicyId" type="id" enable-audit-log="true"><description>The policy row the close
+            applied</description></field>
+        <!-- the cost review (review#ProductionCosts). Who asked for it, when and at which revision are its approval's (kind
+            WakCostReview), which the cost close decides -->
+        <field name="costReviewStatusId" type="id" enable-audit-log="true"><description>Empty until requested</description></field>
+        <field name="costAccountingDate" type="date" enable-audit-log="true"><description>The accounting date the review
+            proposes</description></field>
+        <field name="costReviewNote" type="text-medium" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.product.bom.ProductBom" short-alias="productBom"/>
+        <relationship type="one" title="Routing" related="mantle.work.effort.WorkEffort" short-alias="routing">
+            <key-map field-name="routingWorkEffortId" related="workEffortId"/></relationship>
+        <relationship type="one" related="mantle.product.cost.ProductStandardCost" short-alias="productStandardCost"/>
+        <relationship type="one-nofk" title="Demand" related="mantle.order.OrderHeader" short-alias="demandOrder">
+            <key-map field-name="demandOrderId" related="orderId"/></relationship>
+        <relationship type="one-nofk" title="Demand" related="mantle.request.requirement.Requirement" short-alias="demandRequirement">
+            <key-map field-name="demandRequirementId" related="requirementId"/></relationship>
+        <relationship type="one-nofk" title="Source" related="mantle.work.effort.WorkEffort" short-alias="sourceRun">
+            <key-map field-name="sourceWorkEffortId" related="workEffortId"/></relationship>
+        <relationship type="one" title="ProductionSourceOrigin" related="moqui.basic.Enumeration" short-alias="sourceOrigin">
+            <key-map field-name="sourceEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="CostClose" related="mantle.ledger.transaction.AcctgTrans" short-alias="costCloseTrans">
+            <key-map field-name="costCloseTransId" related="acctgTransId"/></relationship>
+        <relationship type="one" related="mantle.work.production.ProductionAllocationPolicy" short-alias="allocationPolicy"/>
+        <relationship type="one" title="ProductionCostReview" related="moqui.basic.StatusItem" short-alias="costReviewStatus">
+            <key-map field-name="costReviewStatusId" related="statusId"/></relationship>
+        <relationship type="many" related="mantle.work.production.ProductionRunMethod" short-alias="methods"/>
+        <index name="PRODRUN_DEMAND_ORDER"><index-field name="demandOrderId"/></index>
+        <index name="PRODRUN_RELEASE"><index-field name="releaseDate"/></index>
+    </entity>
+    <entity entity-name="ProductionRunMethod" package="mantle.work.production" cache="never">
+        <description>A method the run's lines were read from: a BOM (its own and its phantoms') or a routing (the phantoms'
+            first, its own last), in order. Its operations come from these routings whether or not a line names one, and a
+            release of any of them after the run's method date is looked for at its own release.</description>
+        <field name="workEffortId" type="id" is-pk="true"/>
+        <field name="sequenceNum" type="number-integer" is-pk="true"/>
+        <field name="productBomId" type="id"/>
+        <field name="routingWorkEffortId" type="id"/>
+        <relationship type="one" related="mantle.work.production.ProductionRun"/>
+        <relationship type="one" related="mantle.product.bom.ProductBom" short-alias="productBom"/>
+        <relationship type="one" title="Routing" related="mantle.work.effort.WorkEffort" short-alias="routing">
+            <key-map field-name="routingWorkEffortId" related="workEffortId"/></relationship>
+    </entity>
+    <entity entity-name="ProductionOperation" package="mantle.work.production" cache="never">
+        <description>An operation child of a released run: the routing operation it was made from, its place and work center,
+            its schedule revision, what its completion reported and a supervisor's start override.</description>
+        <field name="workEffortId" type="id" is-pk="true"/>
+        <field name="routingOperationWorkEffortId" type="id" enable-audit-log="true"/>
+        <field name="sequenceNum" type="number-integer" enable-audit-log="true"/>
+        <field name="workCenterFacilityId" type="id" enable-audit-log="true"/>
+        <field name="scheduleRevision" type="number-integer" enable-audit-log="true"><description>schedule#ProductionOperation
+            takes it as the expected revision and adds one with each change of the operation's work center or dates</description></field>
+        <!-- what complete#ProductionOperation reported, whether or not it is the operation that receives the output -->
+        <field name="goodQuantity" type="number-decimal" enable-audit-log="true"/>
+        <field name="lossQuantity" type="number-decimal" enable-audit-log="true"/>
+        <!-- override#ProductionOperationStart. Who asked for it and the supervisor who gave it are its approval's (kind
+            WakStartOverride), which the start reads it by -->
+        <field name="startOverride" type="text-medium" enable-audit-log="true"><description>A supervisor's reason that lets the
+            operation start without the required skills or acknowledgment</description></field>
+        <field name="startOverrideChecks" type="text-short" enable-audit-log="true"><description>The checks the
+            override lets pass: SKILL_MISSING, and ACKNOWLEDGMENT_REQUIRED when the supervisor also waived the
+            acknowledgment</description></field>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" title="RoutingOperation" related="mantle.work.effort.WorkEffort" short-alias="routingOperation">
+            <key-map field-name="routingOperationWorkEffortId" related="workEffortId"/></relationship>
+        <relationship type="one" title="WorkCenter" related="mantle.facility.Facility" short-alias="workCenterFacility">
+            <key-map field-name="workCenterFacilityId" related="facilityId"/></relationship>
+    </entity>
+    <view-entity entity-name="WorkEffortAndProduction" package="mantle.work.production">
+        <description>A work effort with its run's or operation's fields, under the names the production services use
+            (RunRecords.js). Any work effort is in it: one that is neither has them empty.</description>
+        <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort"/>
+        <member-entity entity-alias="PRUN" entity-name="mantle.work.production.ProductionRun" join-from-alias="WEFF" join-optional="true">
+            <key-map field-name="workEffortId"/></member-entity>
+        <member-entity entity-alias="POP" entity-name="mantle.work.production.ProductionOperation" join-from-alias="WEFF" join-optional="true">
+            <key-map field-name="workEffortId"/></member-entity>
+        <alias-all entity-alias="WEFF"/>
+        <alias entity-alias="WEFF" name="lastUpdatedStamp"/>
+        <alias entity-alias="PRUN" name="productionRevision" field="revision"/>
+        <alias entity-alias="PRUN" name="productionMethodDate" field="methodDate"/>
+        <alias entity-alias="PRUN" name="productionReleaseDate" field="releaseDate"/>
+        <alias entity-alias="PRUN" name="productionGatesDate" field="gatesDate"/>
+        <alias entity-alias="PRUN" name="productBomId"/>
+        <alias entity-alias="PRUN" name="productionRoutingId" field="routingWorkEffortId"/>
+        <alias entity-alias="PRUN" name="productStandardCostId"/>
+        <alias entity-alias="PRUN" name="demandOrderId"/>
+        <alias entity-alias="PRUN" name="demandOrderItemSeqId"/>
+        <alias entity-alias="PRUN" name="demandRequirementId"/>
+        <alias entity-alias="PRUN" name="productionSourceRunId" field="sourceWorkEffortId"/>
+        <alias entity-alias="PRUN" name="productionSourceEnumId" field="sourceEnumId"/>
+        <alias entity-alias="PRUN" name="productionCostClosedDate" field="costClosedDate"/>
+        <alias entity-alias="PRUN" name="productionCostCloseTransId" field="costCloseTransId"/>
+        <alias entity-alias="PRUN" name="productionAllocationPolicyId"/>
+        <alias entity-alias="PRUN" name="productionCostReviewStatusId" field="costReviewStatusId"/>
+        <alias entity-alias="PRUN" name="productionCostAccountingDate" field="costAccountingDate"/>
+        <alias entity-alias="PRUN" name="productionCostReviewNote" field="costReviewNote"/>
+        <alias entity-alias="POP" name="routingOperationWorkEffortId"/>
+        <alias entity-alias="POP" name="operationSequenceNum" field="sequenceNum"/>
+        <alias entity-alias="POP" name="workCenterFacilityId"/>
+        <alias entity-alias="POP" name="scheduleRevision"/>
+        <alias entity-alias="POP" name="productionGoodQuantity" field="goodQuantity"/>
+        <alias entity-alias="POP" name="productionLossQuantity" field="lossQuantity"/>
+        <alias entity-alias="POP" name="productionStartOverride" field="startOverride"/>
+        <alias entity-alias="POP" name="productionStartOverrideChecks" field="startOverrideChecks"/>
+    </view-entity>
+
 <!-- Controlled changes of a production run (design-manufacturing Components Substitute, SplitWorkOrder, WorkOrderDetail's
     cancellation and clone, BillOfMaterialsCompare's amendment; §12.1 amend#ProductionOrder; impl-manufacturing P9;
     ProductionChanges.js): a substitution or amendment request with its reviews, the line a substitute or an amendment
@@ -123,7 +256,7 @@ along with this software (see the LICENSE.md file). If not, see
         amount is signed for the run's WIP: what adds to it is positive, what relieves it negative, in amountUomId, at
         rateAmount from its rate row (rateRecordEntityName, rateRecordId: the asset's acquire cost, the frozen standard, a
         WorkCenterRate or RateAmount). An event with no value (no cost on the asset, no rate in effect) is PcvUnvalued.
-        ledgerStatusEnumId says where it is in the GL: posted by its stock movement's hook (acctgTransId), not posted by it,
+        ledgerStatusId says where it is in the GL: posted by its stock movement's hook (acctgTransId), not posted by it,
         awaiting the cost close, or posted at the close (closeAcctgTransId); the events not yet in the GL are those awaiting
         the close. afterClose marks an event recorded once the run was closed (an adjustment). -->
     <entity entity-name="ProductionCostEvent" package="mantle.work.production" cache="never">
@@ -149,8 +282,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="rateRecordId" type="id"/>
         <field name="amount" type="currency-precise"/>
         <field name="amountUomId" type="id"/>
-        <field name="valuationStatusEnumId" type="id" enable-audit-log="true"/>
-        <field name="ledgerStatusEnumId" type="id" enable-audit-log="true"/>
+        <field name="valuationStatusId" type="id" enable-audit-log="true"/>
+        <field name="ledgerStatusId" type="id" enable-audit-log="true"/>
         <field name="acctgTransId" type="id"/>
         <field name="closeAcctgTransId" type="id" enable-audit-log="true"/>
         <field name="assetId" type="id"/>
@@ -179,10 +312,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="costEventTypeEnumId"/></relationship>
         <relationship type="one" title="ProductionCostComponent" related="moqui.basic.Enumeration" short-alias="component">
             <key-map field-name="costComponentEnumId"/></relationship>
-        <relationship type="one" title="ProductionCostValuation" related="moqui.basic.Enumeration" short-alias="valuation">
-            <key-map field-name="valuationStatusEnumId"/></relationship>
-        <relationship type="one" title="ProductionCostLedger" related="moqui.basic.Enumeration" short-alias="ledgerStatus">
-            <key-map field-name="ledgerStatusEnumId"/></relationship>
+        <relationship type="one" title="ProductionCostValuation" related="moqui.basic.StatusItem" short-alias="valuation">
+            <key-map field-name="valuationStatusId" related="statusId"/></relationship>
+        <relationship type="one" title="ProductionCostLedger" related="moqui.basic.StatusItem" short-alias="ledgerStatus">
+            <key-map field-name="ledgerStatusId" related="statusId"/></relationship>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
         <relationship type="one" title="Quantity" related="moqui.basic.Uom" short-alias="quantityUom">
             <key-map field-name="quantityUomId"/></relationship>
@@ -647,7 +780,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productionLossId" type="id"/>
         <field name="reasonCode" type="id"/>
         <field name="reason" type="text-medium"/>
-        <field name="approvalStatusEnumId" type="id" enable-audit-log="true"><description>An overproduction request's state
+        <field name="approvalStatusId" type="id" enable-audit-log="true"><description>An overproduction request's state
             (PapPending, PapApproved, PapRefused), moved by its approval (kind WakOverproduction), which holds who decided it,
             when and why</description></field>
         <field name="eventDate" type="date-time"/>
@@ -658,8 +791,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.work.production.ProductionRunLine" short-alias="productionRunLine"/>
         <relationship type="one" title="ProductionQuantityEventType" related="moqui.basic.Enumeration" short-alias="eventType">
             <key-map field-name="quantityEventTypeEnumId"/></relationship>
-        <relationship type="one" title="ProductionApproval" related="moqui.basic.Enumeration" short-alias="approvalStatus">
-            <key-map field-name="approvalStatusEnumId"/></relationship>
+        <relationship type="one" title="ProductionApproval" related="moqui.basic.StatusItem" short-alias="approvalStatus">
+            <key-map field-name="approvalStatusId" related="statusId"/></relationship>
         <relationship type="one" related="mantle.product.receipt.AssetReceipt" short-alias="assetReceipt"/>
         <relationship type="one" related="mantle.work.production.ProductionLoss" short-alias="productionLoss"/>
         <index name="PRODQTYEVT_RUN"><index-field name="workEffortId"/></index>
@@ -783,7 +916,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="rateAmount" type="currency-precise"/>
         <field name="amount" type="currency-precise"/>
         <field name="amountUomId" type="id"/>
-        <field name="valuationStatusEnumId" type="id" enable-audit-log="true"/>
+        <field name="valuationStatusId" type="id" enable-audit-log="true"/>
         <field name="productionCostEventId" type="id"/>
         <field name="startedByUserId" type="id"/>
         <field name="stoppedByUserId" type="id"/>
@@ -800,8 +933,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.work.production.WorkCenterRate" short-alias="workCenterRate"/>
         <relationship type="one" title="Amount" related="moqui.basic.Uom" short-alias="amountUom">
             <key-map field-name="amountUomId" related="uomId"/></relationship>
-        <relationship type="one" title="ProductionCostValuation" related="moqui.basic.Enumeration" short-alias="valuation">
-            <key-map field-name="valuationStatusEnumId"/></relationship>
+        <relationship type="one" title="ProductionCostValuation" related="moqui.basic.StatusItem" short-alias="valuation">
+            <key-map field-name="valuationStatusId" related="statusId"/></relationship>
         <index name="MACHRUNEVT_OPERATION"><index-field name="operationWorkEffortId"/></index>
         <index name="MACHRUNEVT_RUN"><index-field name="workEffortId"/></index>
     </entity>
@@ -939,12 +1072,19 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="priceUomId" type="id" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <field name="state" type="text-short" enable-audit-log="true"/>
+        <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="approvedDate" type="date-time" enable-audit-log="true"/>
         <field name="approvedByUserId" type="id" enable-audit-log="true"/>
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
         <relationship type="one" related="mantle.work.production.WorkCenter"/>
         <relationship type="one" title="Currency" related="moqui.basic.Uom"><key-map field-name="priceUomId" related="uomId"/></relationship>
+        <relationship type="one" title="WorkCenterRate" related="moqui.basic.StatusItem" short-alias="status"/>
+        <seed-data>
+            <moqui.basic.StatusType statusTypeId="WorkCenterRate" description="Work center rate"/>
+            <moqui.basic.StatusItem statusId="WcrDraft" statusTypeId="WorkCenterRate" sequenceNum="1" description="Draft"/>
+            <moqui.basic.StatusItem statusId="WcrApproved" statusTypeId="WorkCenterRate" sequenceNum="2" description="Approved"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="WcrDraft" toStatusId="WcrApproved" transitionName="Approve"/>
+        </seed-data>
     </entity>
 
     <entity entity-name="WorkCenterCapacity" package="mantle.work.production" cache="never">

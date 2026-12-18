@@ -271,7 +271,7 @@ feature("a note and a send that failed do not meet first response; a sent reply 
         message(state.caseA, "Email", state.agent, "ES_SENT", null, "RecInternal")
         // an automatic acknowledgement, sent, is no response
         const acknowledgement = message(state.caseA, "Email", state.agent, "ES_SENT", "CpAcknowledgement")
-        const before = clock(state.caseA, "SlcFirstResponse").stateEnumId
+        const before = clock(state.caseA, "SlcFirstResponse").statusId
         assert(acknowledgement)
         now("2026-11-10", "09:45")
         message(state.caseA, "Email", state.agent, "ES_SENT")
@@ -279,7 +279,7 @@ feature("a note and a send that failed do not meet first response; a sent reply 
     },
     then({before, after, kinds}) {
         before == "SlsRunning"
-        after.stateEnumId == "SlsMet"
+        after.statusId == "SlsMet"
         at(after.actualDate) == chicago("2026-11-10", "09:45")
         kinds.filter(kind => kind == "SetResponse").length == 1
     }
@@ -299,7 +299,7 @@ feature(
             const resumed = clock(state.caseA, "SlcResolution")
             const replied = one("mantle.request.Request", {requestId: state.caseA}).statusId
             move(state.caseA, "ReqOnHold", {reason: "Waiting on the warehouse"})
-            const held = clock(state.caseA, "SlcResolution").stateEnumId
+            const held = clock(state.caseA, "SlcResolution").statusId
             // a move by another path (the Request entity, as Projects' triage and complete#RequestFromWork write it)
             call("update#mantle.request.Request", {requestId: state.caseA, statusId: "ReqInProgress"})
             const pause = rows(EVENT, {requestId: state.caseA, eventTypeEnumId: "SetPause"})[0]
@@ -319,11 +319,11 @@ feature(
         },
         then({waiting, paused, pausedDue, resumed, replied, held, pause, statuses}) {
             waiting.error == ""
-            paused.stateEnumId == "SlsPaused"
+            paused.statusId == "SlsPaused"
             pausedDue == null
             pause.reasonText == "Asked for the serial number"
             // 14.5 h were left at the pause; from Wednesday 10:00 that is Thursday 16:30; 8 h of working time paused
-            resumed.stateEnumId == "SlsRunning"
+            resumed.statusId == "SlsRunning"
             at(resumed.dueDate) == chicago("2026-11-12", "16:30")
             resumed.pausedMinutes == 480
             replied == "ReqInProgress"
@@ -370,10 +370,10 @@ feature(
             caseC == replaced.serviceLevelPolicyId
             caseB == state.standard
             reopened.error == ""
-            first.stateEnumId == "SlsUnmet"
+            first.statusId == "SlsUnmet"
             at(first.breachedDate) == chicago("2026-11-10", "12:30")
-            resolved.stateEnumId == "SlsMet"
-            second.stateEnumId == "SlsRunning"
+            resolved.statusId == "SlsMet"
+            second.statusId == "SlsRunning"
             second.serviceLevelPolicyId == state.standard
             at(second.startDate) == chicago("2026-11-10", "14:00")
         }
@@ -428,7 +428,7 @@ feature("the scan names a clock that fails and warns the rest, once", {
             requestId: prefix + "_NOT_A_CASE",
             clockEnumId: "SlcResolution",
             sequenceNum: 1,
-            stateEnumId: "SlsRunning",
+            statusId: "SlsRunning",
             startDate: new Date(chicago("2026-11-01", "09:00")),
             dueDate: new Date(chicago("2026-11-02", "09:00"))
         }).caseSlaEpisodeId

@@ -163,8 +163,8 @@ along with this software (see the LICENSE.md file). If not, see
             or superseded, is stale: its suggestions cannot be converted.</description>
         <field name="planningRunId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
-        <field name="facilitySetKey" type="text-medium"><description>The facility ids of the run, sorted and joined with
-            commas: the identity of its facility set</description></field>
+        <field name="facilitySetHash" type="text-medium"><description>The SHA-256 of the run's facility ids, sorted and
+            joined with commas: the identity of its facility set (the set itself is in PlanningRunFacility)</description></field>
         <field name="productScope" type="text-long"><description>The product ids the run was limited to, comma separated;
             empty for every product with demand</description></field>
         <field name="planDate" type="date-time"><description>As of when demand, supply and methods were read</description></field>
@@ -193,7 +193,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="planningRunId"/></relationship>
         <relationship type="many" related="mantle.request.requirement.PlanningSuggestion" short-alias="suggestions">
             <key-map field-name="planningRunId"/></relationship>
-        <index name="PLANRUN_ORG_SET"><index-field name="organizationPartyId"/><index-field name="facilitySetKey"/>
+        <index name="PLANRUN_ORG_SET"><index-field name="organizationPartyId"/><index-field name="facilitySetHash"/>
             <index-field name="isCurrent"/></index>
     </entity>
 
@@ -227,7 +227,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productId" type="id"/>
         <field name="facilityId" type="id"><description>The facility of the run's set the supply is for</description></field>
         <field name="methodEnumId" type="id"><description>PlanningSuggestionMethod: make, buy or transfer</description></field>
-        <field name="stateEnumId" type="id"><description>PlanningSuggestionState</description></field>
+        <field name="statusId" type="id"><description>PlanningSuggestionState</description></field>
         <field name="quantity" type="number-decimal"><description>The net quantity, in the stock unit</description></field>
         <field name="quantityUomId" type="id"/>
         <field name="grossQuantity" type="number-decimal"><description>The demand of the product in the facility over the
@@ -249,7 +249,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="routingWorkEffortId" type="id"/>
         <field name="supplierPartyId" type="id"/>
         <field name="sourceFacilityId" type="id"><description>A transfer's facility of origin</description></field>
-        <field name="exceptionCode" type="id"><description>A reason the suggestion cannot be converted, as a code
+        <field name="exceptionCode" type="text-short"><description>A reason the suggestion cannot be converted, as a code
             (PRODUCT_NOT_USABLE, NO_SOURCE, METHOD_INVALID, BOM_CYCLE, UNIT_CONVERSION)</description></field>
         <field name="exceptionMessage" type="text-long"/>
         <field name="warningCodes" type="text-medium"><description>LATE_RELEASE, INSIDE_TIME_FENCE: shown, not
@@ -268,8 +268,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="supplierPartyId" related="partyId"/></relationship>
         <relationship type="one" title="PlanningSuggestionMethod" related="moqui.basic.Enumeration" short-alias="method">
             <key-map field-name="methodEnumId"/></relationship>
-        <relationship type="one" title="PlanningSuggestionState" related="moqui.basic.Enumeration" short-alias="state">
-            <key-map field-name="stateEnumId"/></relationship>
+        <relationship type="one" title="PlanningSuggestionState" related="moqui.basic.StatusItem" short-alias="state"/>
         <relationship type="one" title="Quantity" related="moqui.basic.Uom">
             <key-map field-name="quantityUomId" related="uomId"/></relationship>
         <relationship type="one-nofk" related="mantle.product.bom.ProductBom"/>
@@ -281,17 +280,19 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="PsmBuy" description="Buy" sequenceNum="2" enumTypeId="PlanningSuggestionMethod"/>
             <moqui.basic.Enumeration enumId="PsmTransfer" description="Transfer" sequenceNum="3"
                     enumTypeId="PlanningSuggestionMethod"/>
-            <moqui.basic.EnumerationType description="Planning Suggestion State" enumTypeId="PlanningSuggestionState"/>
-            <moqui.basic.Enumeration enumId="PssProposed" description="Proposed" sequenceNum="1"
-                    enumTypeId="PlanningSuggestionState"/>
-            <moqui.basic.Enumeration enumId="PssPartial" description="Partly converted" sequenceNum="2"
-                    enumTypeId="PlanningSuggestionState"/>
-            <moqui.basic.Enumeration enumId="PssConverted" description="Converted" sequenceNum="3"
-                    enumTypeId="PlanningSuggestionState"/>
-            <moqui.basic.Enumeration enumId="PssException" description="Exception" sequenceNum="4"
-                    enumTypeId="PlanningSuggestionState"/>
-            <moqui.basic.Enumeration enumId="PssSuperseded" description="Superseded" sequenceNum="5"
-                    enumTypeId="PlanningSuggestionState"/>
+            <moqui.basic.StatusType statusTypeId="PlanningSuggestionState" description="Planning Suggestion State"/>
+            <moqui.basic.StatusItem statusId="PssProposed" statusTypeId="PlanningSuggestionState" sequenceNum="1" description="Proposed"/>
+            <moqui.basic.StatusItem statusId="PssPartial" statusTypeId="PlanningSuggestionState" sequenceNum="2" description="Partly converted"/>
+            <moqui.basic.StatusItem statusId="PssConverted" statusTypeId="PlanningSuggestionState" sequenceNum="3" description="Converted"/>
+            <moqui.basic.StatusItem statusId="PssException" statusTypeId="PlanningSuggestionState" sequenceNum="4" description="Exception"/>
+            <moqui.basic.StatusItem statusId="PssSuperseded" statusTypeId="PlanningSuggestionState" sequenceNum="5" description="Superseded"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PssProposed" toStatusId="PssPartial" transitionName="Convert in Part"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PssProposed" toStatusId="PssConverted" transitionName="Convert"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PssProposed" toStatusId="PssSuperseded" transitionName="Supersede"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PssPartial" toStatusId="PssConverted" transitionName="Convert"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PssPartial" toStatusId="PssSuperseded" transitionName="Supersede"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PssException" toStatusId="PssConverted" transitionName="Convert"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PssException" toStatusId="PssSuperseded" transitionName="Supersede"/>
         </seed-data>
     </entity>
 
@@ -341,8 +342,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="PlanSchedule" package="mantle.request.requirement" cache="never">
         <description>When an organization's supply is planned for some of its facilities (D20; it replaces Purchasing's
-            proposed ReorderSchedule): its facilities (PlanScheduleFacility), how often (every intervalHours) and when next,
-            the horizon, whether it is active, and the option to net held quantity whose inspection is due within the lead
+            proposed ReorderSchedule): its facilities (PlanScheduleFacility), how often (every intervalHours; when next
+            is PlanScheduleState's), the horizon, whether it is active, and the option to net held quantity whose inspection is due within the lead
             time (off by default). An organization may have several. A facility is the schedule's that names it, else of the
             one that names its nearest parent, else of the one that names none (the rest; at most one of an organization): no
             facility is in two, whatever is moved or paused. Written by store#PlanSchedule; the run_ScheduledSupplyPlans job
@@ -350,14 +351,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="planScheduleId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
         <field name="intervalHours" type="number-integer" enable-audit-log="true"/>
-        <field name="nextRunDate" type="date-time" enable-audit-log="true"/>
         <field name="horizonDays" type="number-integer" enable-audit-log="true"><description>Empty: the production
             policy's planning horizon</description></field>
-        <field name="active" type="text-indicator" enable-audit-log="true"/>
+        <field name="disabled" type="text-indicator" enable-audit-log="true"><description>Y: the schedule is paused; empty or N: it runs (the services' active, inverted)</description></field>
         <field name="netHeldQuantity" type="text-indicator" enable-audit-log="true"/>
-        <field name="lastRunDate" type="date-time"/>
-        <field name="lastPlanningRunId" type="id"/>
-        <field name="lastRunMessage" type="text-long"/>
         <field name="runAsUserId" type="id" enable-audit-log="true"><description>The user who last saved the schedule: its
             runs have that user's permissions and organizations</description></field>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
@@ -368,6 +365,20 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="many" related="mantle.request.requirement.PlanScheduleFacility" short-alias="facilities">
             <key-map field-name="planScheduleId"/></relationship>
         <index name="PLANSCHED_ORG"><index-field name="organizationPartyId"/></index>
+    </entity>
+
+    <entity entity-name="PlanScheduleState" package="mantle.request.requirement" cache="never">
+        <description>When a plan schedule runs next and what its last run was, which each run writes: apart from its settings, whose
+            changes are audit-logged.</description>
+        <field name="planScheduleId" type="id" is-pk="true"/>
+        <field name="nextRunDate" type="date-time"/>
+        <field name="lastRunDate" type="date-time"/>
+        <field name="lastPlanningRunId" type="id"/>
+        <field name="lastRunMessage" type="text-long"/>
+        <relationship type="one" related="mantle.request.requirement.PlanSchedule" short-alias="schedule"/>
+        <relationship type="one-nofk" title="Last" related="mantle.request.requirement.PlanningRun" short-alias="lastRun">
+            <key-map field-name="lastPlanningRunId" related="planningRunId"/></relationship>
+        <index name="PLANSCHED_NEXT"><index-field name="nextRunDate"/></index>
     </entity>
 
     <entity entity-name="PlanScheduleFacility" package="mantle.request.requirement" cache="never">

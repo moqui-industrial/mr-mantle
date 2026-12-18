@@ -183,9 +183,13 @@ function sentAtOf(orderId) {
 // The latest published RFQ PDF (RequestContent), or null.
 function publishedOf(requestId) {
     return (
-        Array.from(ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js").find("mantle.request.Request", requestId).condition("contentTypeEnumId", "RqCntRfqPublished").list()).sort(
-            (a, b) => ms(b.contentDate) - ms(a.contentDate)
-        )[0] || null
+        Array.from(
+            ec.resource
+                .script("component://mr-mantle/service/mantle/record/RecordContent.js")
+                .find("mantle.request.Request", requestId)
+                .condition("contentTypeEnumId", "RqCntRfqPublished")
+                .list()
+        ).sort((a, b) => ms(b.contentDate) - ms(a.contentDate))[0] || null
     )
 }
 
@@ -262,6 +266,7 @@ function update(p) {
     requirePermission("PURCHASE_ORDER_EDIT")
     const rfq = rfqOf(p.requestId, true)
     requireOpen(rfq)
+    lib.asRead(REQUEST, {requestId: rfq.requestId}, p.lastUpdatedStamp, "RFQ " + rfq.requestId)
     const changes = {}
     if (given(p, "requestName")) {
         if (blank(p.requestName)) denied("NAME_REQUIRED", "Name the RFQ")
@@ -450,10 +455,12 @@ function invite(p) {
         const reason = text(p.reason)
         if (!reason) denied("REASON_REQUIRED", "Give the supplier's reason")
         call("mantle.order.OrderServices.update#OrderStatus", {orderId: invitation.orderId, statusId: "OrderRejected"})
-        ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create("mantle.order.OrderHeader", invitation.orderId, {
-            audienceEnumId: "RecInternal",
-            body: "Declined: " + reason
-        })
+        ec.resource
+            .script("component://mr-mantle/service/mantle/record/RecordNotes.js")
+            .create("mantle.order.OrderHeader", invitation.orderId, {
+                audienceEnumId: "RecInternal",
+                body: "Declined: " + reason
+            })
         return {requestId: rfq.requestId, orderId: invitation.orderId, statusId: "OrderRejected"}
     }
     const supplierPartyId = text(p.supplierPartyId)
@@ -638,17 +645,25 @@ function send(p) {
     const key = printed.contentHash.replace(/[^A-Za-z0-9]/g, "").slice(0, 24)
     const location = "dbresource://mantle/content/rfq-published/" + rfq.requestId + "/" + key + "/" + printed.fileName
     const attachments = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
-    let requestContentId = attachments.find("mantle.request.Request", rfq.requestId)
-        .condition("contentTypeEnumId", "RqCntRfqPublished").condition("contentLocation", location).list()[0]?.recordContentId
+    let requestContentId = attachments
+        .find("mantle.request.Request", rfq.requestId)
+        .condition("contentTypeEnumId", "RqCntRfqPublished")
+        .condition("contentLocation", location)
+        .list()[0]?.recordContentId
     if (!requestContentId) {
         const rendered = ec.resource.xslFoTransform(printed.printHtml, null, null, "application/pdf")
-        requestContentId = attachments.retain("mantle.request.Request", rfq.requestId, {
-            contentTypeEnumId: "RqCntRfqPublished",
-            contentLocation: location,
-            contentDate: ec.user.nowTimestamp,
-            userId: ec.user.userId,
-            description: "RFQ " + rfq.requestId + " as published " + dateText(ec.user.nowTimestamp)
-        }, rendered)
+        requestContentId = attachments.retain(
+            "mantle.request.Request",
+            rfq.requestId,
+            {
+                contentTypeEnumId: "RqCntRfqPublished",
+                contentLocation: location,
+                contentDate: ec.user.nowTimestamp,
+                userId: ec.user.userId,
+                description: "RFQ " + rfq.requestId + " as published " + dateText(ec.user.nowTimestamp)
+            },
+            rendered
+        )
     }
     // A retry mails the same PDF, even if a working copy changed after publication.
     const pdfBytes = attachments.bytes("mantle.request.Request", rfq.requestId, requestContentId)
@@ -813,6 +828,7 @@ function storeQuote(p) {
         created = true
     } else {
         po = quoteOf(p.orderId, true)
+        lib.asRead(PART, {orderId: po.orderId, orderPartSeqId: po.orderPartSeqId}, p.lastUpdatedStamp, "Quote " + po.orderId)
     }
     const partValues = {}
     if (given(p, "otherPartyOrderId")) partValues.otherPartyOrderId = text(p.otherPartyOrderId)

@@ -461,6 +461,7 @@ function storeParty(p) {
 const associationKinds = {
     CakList: {
         name: "List",
+        entityName: "mantle.marketing.contact.ContactList",
         organization: sourceId => {
             const list = one("mantle.marketing.contact.ContactList", {contactListId: sourceId})
             return list && list.contactListTypeEnumId !== "MAILBOX"
@@ -470,6 +471,7 @@ const associationKinds = {
     },
     CakSegment: {
         name: "Segment",
+        entityName: "mantle.marketing.segment.MarketSegment",
         organization: sourceId => {
             const segment = one("mantle.marketing.segment.MarketSegment", {marketSegmentId: sourceId})
             return segment ? {owner: segment.ownerPartyId, label: segment.description} : null
@@ -477,6 +479,7 @@ const associationKinds = {
     },
     CakPromotion: {
         name: "Promotion",
+        entityName: "mantle.product.store.ProductStorePromotion",
         organization: sourceId => {
             const promotion = one("mantle.product.store.ProductStorePromotion", {storePromotionId: sourceId})
             const store = promotion ? one("mantle.product.store.ProductStore", {productStoreId: promotion.productStoreId}) : null
@@ -503,6 +506,7 @@ const associationKinds = {
     },
     CakForm: {
         name: "Form",
+        entityName: "mantle.party.FormPublication",
         organization: sourceId => {
             const publication = one("mantle.party.FormPublication", {formPublicationId: sourceId})
             return publication ? {owner: publication.organizationPartyId, label: publication.formPublicationId} : null
@@ -510,6 +514,7 @@ const associationKinds = {
     },
     CakEvent: {
         name: "Event",
+        entityName: "mantle.work.effort.WorkEffort",
         organization: sourceId =>
             ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrations.js").organizationOfEvent(sourceId)
     }
@@ -523,7 +528,7 @@ function storeAssociation(p) {
         const link = one(ASSOCIATION, {campaignAssociationId: text(p.campaignAssociationId)})
         if (!link || link.marketingCampaignId !== row.marketingCampaignId || !lib.active(link))
             denied("RECORD_UNAVAILABLE", "That link is not a current link of the campaign")
-        associationKinds[link.associationKindEnumId]?.guard?.(link.sourceId)
+        associationKinds[link.associationKindEnumId]?.guard?.(link.recordId)
         call("update#" + ASSOCIATION, {campaignAssociationId: link.campaignAssociationId, thruDate: ec.user.nowTimestamp})
         return {campaignAssociationId: link.campaignAssociationId}
     }
@@ -542,13 +547,14 @@ function storeAssociation(p) {
     const existing = rows(ASSOCIATION, {
         marketingCampaignId: row.marketingCampaignId,
         associationKindEnumId: kindId,
-        sourceId
+        recordId: sourceId
     }).find(link => lib.active(link))
     if (existing) return {campaignAssociationId: existing.campaignAssociationId}
     const campaignAssociationId = call("create#" + ASSOCIATION, {
         marketingCampaignId: row.marketingCampaignId,
         associationKindEnumId: kindId,
-        sourceId,
+        recordEntityName: associationKinds[kindId].entityName,
+        recordId: sourceId,
         purpose: text(p.purpose) || null,
         fromDate: ec.user.nowTimestamp,
         createdByUserId: ec.user.userId
@@ -565,7 +571,7 @@ function findAssociations(p) {
     const kindId = text(p.associationKindEnumId)
     if (!Object.hasOwn(associationKinds, kindId)) denied("KIND_UNAVAILABLE", "A campaign cannot link this kind of record")
     const sourceId = text(p.sourceId)
-    const links = sourceId ? rows(ASSOCIATION, {associationKindEnumId: kindId, sourceId}).filter(link => lib.active(link)) : []
+    const links = sourceId ? rows(ASSOCIATION, {associationKindEnumId: kindId, recordId: sourceId}).filter(link => lib.active(link)) : []
     const campaigns = Object.fromEntries(
         (links.length
             ? Array.from(
@@ -710,7 +716,7 @@ function duplicate(p) {
     // the current links whose record is still the organization's (P2 review: one re-owned since is left behind)
     const stillOwned = link => {
         try {
-            return associationKinds[link.associationKindEnumId]?.organization(link.sourceId)?.owner === source.organizationPartyId
+            return associationKinds[link.associationKindEnumId]?.organization(link.recordId)?.owner === source.organizationPartyId
         } catch (error) {
             ec.logger.error(
                 "Campaign " + source.marketingCampaignId + " link " + link.campaignAssociationId + ": " + error.message
@@ -724,7 +730,8 @@ function duplicate(p) {
         call("create#" + ASSOCIATION, {
             marketingCampaignId: created.marketingCampaignId,
             associationKindEnumId: link.associationKindEnumId,
-            sourceId: link.sourceId,
+            recordEntityName: link.recordEntityName,
+            recordId: link.recordId,
             purpose: link.purpose,
             fromDate: now,
             createdByUserId: ec.user.userId
@@ -764,9 +771,9 @@ function get(p) {
         .filter(link => (lib.ms(link.fromDate) ?? 0) <= asOfMs)
         .map(link => {
             const kind = associationKinds[link.associationKindEnumId]
-            let label = link.sourceId
+            let label = link.recordId
             try {
-                label = kind?.organization(link.sourceId)?.label || link.sourceId
+                label = kind?.organization(link.recordId)?.label || link.recordId
             } catch (error) {
                 ec.logger.error("Campaign " + id + " link " + link.campaignAssociationId + ": " + error.message)
             }
@@ -774,7 +781,7 @@ function get(p) {
                 campaignAssociationId: link.campaignAssociationId,
                 associationKindEnumId: link.associationKindEnumId,
                 kindText: kind?.name || link.associationKindEnumId,
-                sourceId: link.sourceId,
+                sourceId: link.recordId,
                 label,
                 purpose: link.purpose || "",
                 fromDateText: lib.dateText(link.fromDate),

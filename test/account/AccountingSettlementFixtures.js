@@ -131,7 +131,7 @@ function confirm(preview, operationKey = null) {
     return native(
         "apply#Settlement",
         Object.assign(
-            {previewId: preview.previewId, inputFingerprint: preview.inputFingerprint},
+            {previewId: preview.previewId, inputHash: preview.inputHash},
             operationKey ? {operationKey} : {}
         )
     )

@@ -399,7 +399,7 @@ function eventIds(organizationPartyIds) {
                 .limit(1000)
                 .list()
         ))
-            if (row.sourceId) ids.add(row.sourceId)
+            if (row.recordId) ids.add(row.recordId)
     return Array.from(ids)
 }
 // The organization each event is Marketing's for: its registration event's, else its campaign's.
@@ -591,7 +591,7 @@ const todaySources = [
                     .list()
             )) {
                 const count = state =>
-                    find("mantle.party.MessageDelivery", {sourceEnumId: "MdsrcCampaignSend", stateEnumId: state})
+                    find("mantle.party.MessageDelivery", {sourceEnumId: "MdsrcCampaignSend", statusId: state})
                         .condition("eventKey", "like", "CampaignSend:" + row.campaignSendId + ":%")
                         .count()
                 const failed = count("MdsFailed")

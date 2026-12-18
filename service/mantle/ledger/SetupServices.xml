@@ -219,7 +219,7 @@ along with this software (see the LICENSE.md file). If not, see
                         disable-authz="true">
                     <econdition field-name="organizationPartyId" from="scope.organizationPartyId"/>
                     <econdition field-name="paymentGatewayConfigId" from="policyValues.invoicePayGatewayConfigId"/>
-                    <econdition field-name="isEnabled" operator="not-equals" value="N" or-null="true"/>
+                    <econdition field-name="disabled" operator="not-equals" value="Y" or-null="true"/>
                     <date-filter/>
                 </entity-find>
                 <if condition="!payBindingList.length">
@@ -334,11 +334,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="sourceOrganizationPartyId"/>
             <parameter name="mappingKinds" type="List"/>
             <parameter name="apply" type="Boolean"/>
-            <parameter name="inputFingerprint"/>
+            <parameter name="inputHash"/>
             <parameter name="changeReason"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="inputFingerprint"/>
+            <parameter name="inputHash"/>
             <parameter name="conflicts" type="List"/>
             <parameter name="copyCount" type="Integer"/>
             <parameter name="complete" type="Boolean"/>
@@ -447,7 +447,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find entity-name="mantle.account.method.PaymentGatewayOrganization" list="enabledGateways"
                     disable-authz="true">
                 <econdition field-name="organizationPartyId" from="scope.organizationPartyId"/>
-                <econdition field-name="isEnabled" value="Y"/>
+                <econdition field-name="disabled" operator="not-equals" value="Y" or-null="true"/>
                 <date-filter/>
             </entity-find>
             <entity-find entity-name="mantle.account.method.PaymentGatewayConfig" list="gatewayConfigs" disable-authz="true">
@@ -498,7 +498,7 @@ along with this software (see the LICENSE.md file). If not, see
                         disable-authz="true">
                     <econdition field-name="organizationPartyId" from="scope.organizationPartyId"/>
                     <econdition field-name="paymentGatewayConfigId"/>
-                    <econdition field-name="isEnabled" value="Y"/>
+                    <econdition field-name="disabled" operator="not-equals" value="Y" or-null="true"/>
                     <date-filter/>
                 </entity-find-count>
                 <if condition="!permittedCount">
@@ -1032,7 +1032,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="importedList.length">
                 <set field="imported" from="importedList[0]"/>
                 <if condition="!toDecimal(imported.invoiceTotal ?? 0).eq(amount)
-                        || policy.lib.bookDay(null, imported.dueDate, organizationPartyId) !== dueDay">
+                        || policy.calendarDateText(imported.dueDate) !== dueDay">
                     <set field="refusal" from="'OPEN_ITEM_CONFLICT: Document ' + documentNumber + ' was imported as invoice '
                             + imported.invoiceId + ' with another amount or due date'"/>
                     <return error="true" message="${refusal}"/>
@@ -1049,7 +1049,7 @@ along with this software (see the LICENSE.md file). If not, see
                     in-map="{fromPartyId:(receivable ? organizationPartyId : partyId),
                         toPartyId:(receivable ? partyId : organizationPartyId),
                         invoiceTypeEnumId:'InvoiceSales',
-                        invoiceDate:activation.dayStamp(documentDay, organizationPartyId), dueDate:activation.dayStamp(dueDay, organizationPartyId),
+                        invoiceDate:activation.dayStamp(documentDay, organizationPartyId), dueDate:dueDay,
                         currencyUomId:currencyUomId, referenceNumber:documentNumber,
                         description:(description || 'Opening balance ' + documentNumber),
                         openingSetupRunId:setupRun.accountingSetupRunId}"/>

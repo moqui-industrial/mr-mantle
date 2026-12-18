@@ -125,9 +125,9 @@ feature("a suppressed destination is refused at the ledger's attempt, however it
         added.created == true
         row("mantle.party.MessageSuppression", {messageSuppressionId: blockId}).destinationKey == "blocked@suppress.example.test"
         again.created == false && again.suppressionId == blockId
-        blocked.stateEnumId == "MdsSuppressed"
+        blocked.statusId == "MdsSuppressed"
         attempt.outcome == "suppressed"
-        open.stateEnumId == "MdsSent"
+        open.statusId == "MdsSent"
         sent == 1
     }
 })
@@ -247,7 +247,7 @@ feature("a complaint or staff block stops promotional deliveries only; a transac
                         organizationPartyId ? {organizationPartyId} : {}
                     )
                 )
-            ).stateEnumId
+            ).statusId
         return {
             complaintNotice: queue("spec:complaint-notice", "noisy@suppress.example.test", false),
             complaintPromo: queue("spec:complaint-promo", "noisy@suppress.example.test", true),

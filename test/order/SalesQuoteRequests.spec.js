@@ -570,9 +570,9 @@ feature("a warranty claim's chargeable line becomes a quote without its diagnosi
                     requestTypeEnumId: "RqtWarranty",
                     statusId: "ReqSubmitted",
                     requestName: "Counter display dead: water damage",
-                    description: "Diagnosis: liquid ingress, not covered",
-                    claimRevision: 1
+                    description: "Diagnosis: liquid ingress, not covered"
                 })
+                make("mantle.request.support.WarrantyClaim", {requestId, revision: 1})
                 make("mantle.request.RequestParty", {requestId, partyId: ids.account, roleTypeId: "Customer", fromDate: 0})
                 make("mantle.request.RequestParty", {requestId, partyId: users.agent, roleTypeId: "Assignee", fromDate: 0})
                 make("mantle.request.RequestItem", {
@@ -754,7 +754,7 @@ feature("an organization that turns it on acknowledges a mailed request once, to
             automaticDeliveries: ackOf(automatic.requestId),
             strangerDeliveries: ackOf(stranger.requestId),
             built: JSON.parse(JSON.stringify(built)),
-            attempted: rowsOf(D, {messageDeliveryId: first.acknowledgementDeliveryId || "-"})[0]?.stateEnumId || attempted.refused,
+            attempted: rowsOf(D, {messageDeliveryId: first.acknowledgementDeliveryId || "-"})[0]?.statusId || attempted.refused,
             mails
         }
     },

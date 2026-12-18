@@ -89,7 +89,7 @@ function monday() {
 const dayText = offset => new Date(state.monday.getTime() + offset * 86400000).toISOString().slice(0, 10)
 const at = (offset, clock) => ec.l10n.parseTimestamp(dayText(offset) + " " + clock + ":00.000", "yyyy-MM-dd HH:mm:ss.SSS")
 const wallText = (offset, clock) => dayText(offset) + " " + clock
-const operation = workEffortId => one("mantle.work.effort.WorkEffort", {workEffortId})
+const operation = workEffortId => one("mantle.work.production.WorkEffortAndProduction", {workEffortId})
 const runRevision = workEffortId => Number(operation(workEffortId).productionRevision || 0)
 const scheduleRevision = workEffortId => Number(operation(workEffortId).scheduleRevision || 0)
 // a schedule call on an operation at its current revisions
@@ -129,17 +129,14 @@ function releasedRun(assemble, test) {
         expectedRevision: runRevision(created.workEffortId)
     })
     if (released.error) throw new Error("Release failed: " + released.error)
-    const children = rows("mantle.work.effort.WorkEffort", {rootWorkEffortId: created.workEffortId}).sort(
+    const children = rows("mantle.work.production.WorkEffortAndProduction", {rootWorkEffortId: created.workEffortId}).sort(
         (a, b) => Number(a.operationSequenceNum) - Number(b.operationSequenceNum)
     )
-    ;[assemble, test].forEach(([facilityId, from, thru], index) =>
-        call("update#mantle.work.effort.WorkEffort", {
-            workEffortId: children[index].workEffortId,
-            workCenterFacilityId: facilityId,
-            estimatedStartDate: from,
-            estimatedCompletionDate: thru
-        })
-    )
+    ;[assemble, test].forEach(([facilityId, from, thru], index) => {
+        const workEffortId = children[index].workEffortId
+        call("update#mantle.work.effort.WorkEffort", {workEffortId, estimatedStartDate: from, estimatedCompletionDate: thru})
+        call("update#mantle.work.production.ProductionOperation", {workEffortId, workCenterFacilityId: facilityId})
+    })
     return {runId: created.workEffortId, assemble: children[0].workEffortId, test: children[1].workEffortId}
 }
 

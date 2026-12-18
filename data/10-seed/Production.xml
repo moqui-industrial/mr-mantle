@@ -67,20 +67,20 @@
 
     <!-- an event without a value (no cost on the asset, no rate in effect on its date) waits for review, and the cost close
         refuses a run that has one (impl-manufacturing §4) -->
-    <moqui.basic.EnumerationType description="Production Cost Valuation" enumTypeId="ProductionCostValuation"/>
-    <moqui.basic.Enumeration description="Valued" enumId="PcvValued" enumTypeId="ProductionCostValuation" sequenceNum="1"/>
-    <moqui.basic.Enumeration description="Not valued" enumId="PcvUnvalued" enumTypeId="ProductionCostValuation"
-            sequenceNum="2"/>
+    <moqui.basic.StatusType statusTypeId="ProductionCostValuation" description="Production Cost Valuation"/>
+    <moqui.basic.StatusItem statusId="PcvValued" statusTypeId="ProductionCostValuation" sequenceNum="1" description="Valued"/>
+    <moqui.basic.StatusItem statusId="PcvUnvalued" statusTypeId="ProductionCostValuation" sequenceNum="2" description="Not valued"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PcvUnvalued" toStatusId="PcvValued" transitionName="Value"/>
 
-    <moqui.basic.EnumerationType description="Production Cost Ledger Status" enumTypeId="ProductionCostLedger"/>
-    <moqui.basic.Enumeration description="Posted with its stock movement" enumId="PclPosted" enumTypeId="ProductionCostLedger"
-            sequenceNum="1"/>
-    <moqui.basic.Enumeration description="Not posted by its stock movement" enumId="PclNotPosted"
-            enumTypeId="ProductionCostLedger" sequenceNum="2"/>
-    <moqui.basic.Enumeration description="Awaiting the cost close" enumId="PclAwaitingClose" enumTypeId="ProductionCostLedger"
-            sequenceNum="3"/>
-    <moqui.basic.Enumeration description="Posted at the cost close" enumId="PclClosePosted" enumTypeId="ProductionCostLedger"
-            sequenceNum="4"/>
+    <moqui.basic.StatusType statusTypeId="ProductionCostLedger" description="Production Cost Ledger Status"/>
+    <moqui.basic.StatusItem statusId="PclPosted" statusTypeId="ProductionCostLedger" sequenceNum="1" description="Posted with its stock movement"/>
+    <moqui.basic.StatusItem statusId="PclNotPosted" statusTypeId="ProductionCostLedger" sequenceNum="2" description="Not posted by its stock movement"/>
+    <moqui.basic.StatusItem statusId="PclAwaitingClose" statusTypeId="ProductionCostLedger" sequenceNum="3" description="Awaiting the cost close"/>
+    <moqui.basic.StatusItem statusId="PclClosePosted" statusTypeId="ProductionCostLedger" sequenceNum="4" description="Posted at the cost close"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PclNotPosted" toStatusId="PclPosted" transitionName="Post"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PclNotPosted" toStatusId="PclAwaitingClose" transitionName="Wait"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PclNotPosted" toStatusId="PclClosePosted" transitionName="Post at Close"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PclAwaitingClose" toStatusId="PclClosePosted" transitionName="Post at Close"/>
 
     <moqui.basic.EnumerationType description="Production Cost Destination" enumTypeId="ProductionCostDestination"/>
     <moqui.basic.Enumeration description="Work in process" enumId="PcdWip" enumTypeId="ProductionCostDestination"
@@ -251,11 +251,12 @@
     <moqui.basic.Enumeration description="Overproduction requested" enumId="PqetOverproduction"
             enumTypeId="ProductionQuantityEventType" sequenceNum="7"/>
 
-    <moqui.basic.EnumerationType description="Production Approval" enumTypeId="ProductionApproval"/>
-    <moqui.basic.Enumeration description="Waiting for a supervisor" enumId="PapPending" enumTypeId="ProductionApproval"
-            sequenceNum="1"/>
-    <moqui.basic.Enumeration description="Approved" enumId="PapApproved" enumTypeId="ProductionApproval" sequenceNum="2"/>
-    <moqui.basic.Enumeration description="Refused" enumId="PapRefused" enumTypeId="ProductionApproval" sequenceNum="3"/>
+    <moqui.basic.StatusType statusTypeId="ProductionApproval" description="Production Approval"/>
+    <moqui.basic.StatusItem statusId="PapPending" statusTypeId="ProductionApproval" sequenceNum="1" description="Waiting for a supervisor"/>
+    <moqui.basic.StatusItem statusId="PapApproved" statusTypeId="ProductionApproval" sequenceNum="2" description="Approved"/>
+    <moqui.basic.StatusItem statusId="PapRefused" statusTypeId="ProductionApproval" sequenceNum="3" description="Refused"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PapPending" toStatusId="PapApproved" transitionName="Approve"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PapPending" toStatusId="PapRefused" transitionName="Refuse"/>
 
     <moqui.basic.EnumerationType description="Production Loss Type" enumTypeId="ProductionLossType"/>
     <moqui.basic.Enumeration description="Issued component scrapped" enumId="PltComponentScrap"

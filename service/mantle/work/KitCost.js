@@ -22,7 +22,7 @@ function enabled(organizationPartyId, facilityId = null) {
         .script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
         .rollupChain(organizationPartyId)
     for (const partyId of chain) {
-        const scopes = partyId === organizationPartyId && facilityId ? [facilityId, "_NA_"] : ["_NA_"]
+        const scopes = partyId === organizationPartyId && facilityId ? [facilityId, null] : [null]
         for (const scope of scopes) {
             const row = lib.rowInEffect(
                 Array.from(
@@ -30,7 +30,7 @@ function enabled(organizationPartyId, facilityId = null) {
                         organizationPartyId: partyId,
                         policyType: "operation",
                         facilityId: scope,
-                        productId: "_NA_"
+                        productId: null
                     }).list()
                 )
             )

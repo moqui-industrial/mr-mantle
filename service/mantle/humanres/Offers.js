@@ -182,7 +182,7 @@ function offerRow(userScope, offer, kinds) {
             fromDateText: dateText(offer.fromDate),
             thruDateText: dateText(offer.thruDate),
             expireDateText: dateText(offer.expireDate),
-            note: offer.note || "",
+            note: offer.comments || "",
             statusId: offer.statusId,
             stateId: state,
             stateText: statusTexts[state] || state,
@@ -338,7 +338,7 @@ function storeOffer(p) {
         else if (field === "note") {
             const note = text(p.note)
             if (note.includes("${")) denied("NO_EXPRESSIONS", "A note is text, not an expression")
-            values.note = note.substring(0, 4000) || null
+            values.comments = note.substring(0, 4000) || null
         } else values[field] = text(p[field]) || null
     }
     const payGiven = payFields.some(field => p[field] != null)
@@ -403,7 +403,7 @@ function offerLetter(offer, withPay, draft) {
                 " at " +
                 organizationName +
                 ", on the terms below.",
-            offer.note || ""
+            offer.comments || ""
         ],
         terms: [
             ["Position", names.positionName],

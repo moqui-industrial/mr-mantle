@@ -20,7 +20,7 @@ const stamp = value => (lib.ms(value) == null ? null : new Date(lib.ms(value)).t
 const events = {
     PriceListPublished(recordId) {
         const list = one("mantle.product.ProductPriceList", {productPriceListId: recordId})
-        if (!list || list.state !== "published" || !list.organizationPartyId) return null
+        if (!list || list.statusId !== "PplPublished" || !list.organizationPartyId) return null
         return {
             organizationPartyId: list.organizationPartyId,
             text: "Price list published: " + (list.listName || list.productPriceListId),

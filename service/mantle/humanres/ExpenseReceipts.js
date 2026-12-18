@@ -7,7 +7,7 @@ const CONTENT = "mantle.record.RecordContent",
     EVIDENCE = CLAIM + "ReceiptEvidence"
 const unavailable = () => denied("RECORD_UNAVAILABLE", "This receipt is not available")
 const use = recordId => ({recordEntityName: CLAIM, recordId, purpose: "claim-receipt", audience: "internal"})
-const draft = claim => ["EcsDraft", "EcsReturned"].includes(claim.statusEnumId)
+const draft = claim => ["EcsDraft", "EcsReturned"].includes(claim.statusId)
 function bytesOf(invoiceId, row) {
     if (
         !row ||

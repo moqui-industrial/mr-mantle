@@ -11,7 +11,7 @@ function report(p) {
         quantity = toDecimal(p.quantity ?? 1)
     if (!Number.isFinite(policy().ms(asOfDate)) || quantity.compare(0) <= 0)
         throw new Error("Choose a valid as-of date and positive quantity")
-    if (list.state !== "published" || !policy().at(list, asOfDate))
+    if (list.statusId !== "PplPublished" || !policy().at(list, asOfDate))
         throw new Error("Choose a published price list effective on the report date")
     const ids = (Array.isArray(p.productIds) ? p.productIds : [p.productIds])
         .flatMap(v => String(v || "").split(/[\s,]+/))

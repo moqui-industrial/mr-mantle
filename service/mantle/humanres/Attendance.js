@@ -253,7 +253,7 @@ function dayRow(employment, attendanceDate, zone) {
         punchCount: 0,
         punchedMinutes: 0,
         workedMinutes: 0,
-        statusEnumId: "AdsRecorded"
+        statusId: "AdsRecorded"
     })
     return one(DAY, {attendanceDayId: created.attendanceDayId})
 }
@@ -624,7 +624,7 @@ function findClocking(p) {
 // ===== find#Attendance and get#Day =====
 // The flags a day shows now: its punches' (an in-punch not closed is "clocked in" while the shift is young), none once corrected.
 function flagsNow(day, now) {
-    if (day.statusEnumId === "AdsCorrected") return []
+    if (day.statusId === "AdsCorrected") return []
     const flags = text(day.flagsText) ? text(day.flagsText).split(",") : []
     if (flags.includes("MISSING_OUT") && day.firstInDate != null) {
         const lastIn = Array.from(
@@ -635,7 +635,7 @@ function flagsNow(day, now) {
     return flags
 }
 const waitingCorrection = attendanceDayId =>
-    first(find(CORRECTION, {attendanceDayId, statusEnumId: "AcsRequested"}).orderBy("-requestedDate"))
+    first(find(CORRECTION, {attendanceDayId, statusId: "AcsRequested"}).orderBy("-requestedDate"))
 function dayLine(day, names, organizations, now, kinds, toDecide) {
     const date = lib.calendarDateText(day.attendanceDay)
     const zone = day.timeZone || null
@@ -658,12 +658,12 @@ function dayLine(day, names, organizations, now, kinds, toDecide) {
         workedHours: Math.round((Number(day.workedMinutes || 0) / 60) * 100) / 100,
         flags,
         flagsText: flags.map(flag => flagTexts[flag] || flag).join(", "),
-        exception: exceptionFlags.length > 0 || day.statusEnumId === "AdsCorrectionAsked",
-        statusEnumId: day.statusEnumId,
-        statusText: dayStatusTexts[day.statusEnumId] || day.statusEnumId,
+        exception: exceptionFlags.length > 0 || day.statusId === "AdsCorrectionAsked",
+        statusId: day.statusId,
+        statusText: dayStatusTexts[day.statusId] || day.statusId,
         timeZone: zone,
         toDecide: !!toDecide,
-        canCorrect: kinds.some(kind => correctsKinds.includes(kind)) && day.statusEnumId !== "AdsCorrectionAsked"
+        canCorrect: kinds.some(kind => correctsKinds.includes(kind)) && day.statusId !== "AdsCorrectionAsked"
     }
 }
 // The days the caller reads, as a query condition: their own employments' (self), their reports' employments at the line's employers
@@ -734,10 +734,10 @@ function findAttendance(p) {
                 factory.makeCondition(
                     factory.makeCondition("flagsText", "is-not-null", null),
                     "and",
-                    factory.makeCondition("statusEnumId", "not-equals", "AdsCorrected")
+                    factory.makeCondition("statusId", "not-equals", "AdsCorrected")
                 ),
                 "or",
-                factory.makeCondition("statusEnumId", "equals", "AdsCorrectionAsked")
+                factory.makeCondition("statusId", "equals", "AdsCorrectionAsked")
             )
         )
     }
@@ -763,8 +763,8 @@ function correctionLine(correction, zone, date, names) {
         : null
     return {
         attendanceCorrectionId: correction.attendanceCorrectionId,
-        statusEnumId: correction.statusEnumId,
-        statusText: correctionStatusTexts[correction.statusEnumId] || correction.statusEnumId,
+        statusId: correction.statusId,
+        statusText: correctionStatusTexts[correction.statusId] || correction.statusId,
         intervalsText: intervals
             .map(row => timeOnDay(ms(row.fromDate), date, zone) + " to " + timeOnDay(ms(row.thruDate), date, zone))
             .join(", "),
@@ -829,7 +829,7 @@ function getDay(p) {
         .filter(Boolean)
     const requesterNames = people.personNames(unique(requesters))
     const corrections = correctionRows.map(row => correctionLine(row, zone, date, requesterNames))
-    const waiting = correctionRows.find(row => row.statusEnumId === "AcsRequested") || null
+    const waiting = correctionRows.find(row => row.statusId === "AcsRequested") || null
     const waitingLine = waiting ? corrections.find(row => row.attendanceCorrectionId === waiting.attendanceCorrectionId) : null
     return {
         day: line,
@@ -930,7 +930,7 @@ function requestCorrection(p) {
         organizationPartyId: employment.toPartyId,
         departmentPartyId: departmentAt(employment.partyRelationshipId, noonMs),
         attendanceDay: date,
-        statusEnumId: "AcsRequested",
+        statusId: "AcsRequested",
         workedMinutes,
         reason,
         requestedByUserId: ec.user.userId || null,
@@ -945,7 +945,7 @@ function requestCorrection(p) {
             thruDate: stamp(row.thruMs)
         })
     )
-    call("update#" + DAY, {attendanceDayId: day.attendanceDayId, statusEnumId: "AdsCorrectionAsked"})
+    call("update#" + DAY, {attendanceDayId: day.attendanceDayId, statusId: "AdsCorrectionAsked"})
     const correction = one(CORRECTION, {attendanceCorrectionId: created.attendanceCorrectionId})
     approvals().request({
         approvalKindEnumId: attendanceKind,
@@ -960,8 +960,8 @@ function requestCorrection(p) {
 const correctionAnswer = correction => ({
     attendanceCorrectionId: correction.attendanceCorrectionId,
     attendanceDayId: correction.attendanceDayId,
-    statusEnumId: correction.statusEnumId,
-    statusText: correctionStatusTexts[correction.statusEnumId] || correction.statusEnumId
+    statusId: correction.statusId,
+    statusText: correctionStatusTexts[correction.statusId] || correction.statusId
 })
 
 // ===== decide#Correction and the topic's services =====
@@ -985,11 +985,10 @@ function decideCorrection(p) {
     if (action === "withdraw") {
         if (!kinds.includes("self") && correction.requestedByUserId !== ec.user.userId)
             denied("NOT_YOURS", "Only the person or who asked for it withdraws a correction")
-        if (correction.statusEnumId !== "AcsRequested")
-            denied("NOT_PENDING", "Only a correction waiting for approval is withdrawn")
+        if (correction.statusId !== "AcsRequested") denied("NOT_PENDING", "Only a correction waiting for approval is withdrawn")
         call("update#" + CORRECTION, {
             attendanceCorrectionId: correction.attendanceCorrectionId,
-            statusEnumId: "AcsWithdrawn",
+            statusId: "AcsWithdrawn",
             decidedDate: ec.user.nowTimestamp
         })
         approvals().recordChanged(attendanceKind, correction.attendanceCorrectionId)
@@ -998,7 +997,7 @@ function decideCorrection(p) {
             repeated: false
         })
     }
-    const asked = correction.statusEnumId
+    const asked = correction.statusId
     const decided = call("mantle.humanres.PeopleApprovalServices.record#Decision", {
         approvalKindEnumId: attendanceKind,
         approvalId: text(p.approvalId) || null,
@@ -1018,7 +1017,7 @@ function decideCorrection(p) {
     if (decided.complete) {
         call("update#" + CORRECTION, {
             attendanceCorrectionId: correction.attendanceCorrectionId,
-            statusEnumId: "AcsApproved",
+            statusId: "AcsApproved",
             decidedDate: ec.user.nowTimestamp
         })
         call("update#" + DAY, {attendanceDayId: day.attendanceDayId, attendanceCorrectionId: correction.attendanceCorrectionId})
@@ -1026,7 +1025,7 @@ function decideCorrection(p) {
     } else if (decided.statusId === "ApvRefused") {
         call("update#" + CORRECTION, {
             attendanceCorrectionId: correction.attendanceCorrectionId,
-            statusEnumId: "AcsRefused",
+            statusId: "AcsRefused",
             decidedDate: ec.user.nowTimestamp
         })
         settleDay(day.attendanceDayId)
@@ -1039,12 +1038,12 @@ function decideCorrection(p) {
 // correction is in effect, else recorded; its minutes again.
 function settleDay(attendanceDayId) {
     const day = one(DAY, {attendanceDayId})
-    const statusEnumId = waitingCorrection(attendanceDayId)
+    const statusId = waitingCorrection(attendanceDayId)
         ? "AdsCorrectionAsked"
         : day.attendanceCorrectionId
           ? "AdsCorrected"
           : "AdsRecorded"
-    call("update#" + DAY, {attendanceDayId, statusEnumId})
+    call("update#" + DAY, {attendanceDayId, statusId})
     refreshDay(attendanceDayId)
 }
 function decideNotice(p, decision) {
@@ -1177,8 +1176,8 @@ function employmentResolver(organizationPartyId) {
 }
 const importAnswer = batch => ({
     attendanceImportId: batch.attendanceImportId,
-    statusEnumId: batch.statusEnumId,
-    statusText: importStatusTexts[batch.statusEnumId] || batch.statusEnumId,
+    statusId: batch.statusId,
+    statusText: importStatusTexts[batch.statusId] || batch.statusId,
     rowCount: Number(batch.rowCount || 0),
     readyCount: Number(batch.readyCount || 0),
     importedCount: Number(batch.importedCount || 0),
@@ -1251,7 +1250,7 @@ function previewImport(p) {
         timeZone: zone,
         workerIdKind,
         mappingJson: JSON.stringify(columns),
-        statusEnumId: "AisPreviewed",
+        statusId: "AisPreviewed",
         rowCount: parsed.rows.length,
         createdByUserId: ec.user.userId || null,
         createdDate: ec.user.nowTimestamp
@@ -1336,7 +1335,7 @@ function importRecords(p) {
     if (!batch || !canEditAt(userScope, batch.organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Attendance import " + text(p.attendanceImportId) + " is not available")
     batch = find(IMPORT, {attendanceImportId: batch.attendanceImportId}).forUpdate(true).one()
-    if (batch.statusEnumId === "AisImported") return Object.assign(importAnswer(batch), {repeated: true})
+    if (batch.statusId === "AisImported") return Object.assign(importAnswer(batch), {repeated: true})
     const ready = Array.from(
         find(IMPORT_ROW, {attendanceImportId: batch.attendanceImportId, outcome: "ready"})
             .orderBy(["partyRelationshipId", "punchDate", "rowSeqId"])
@@ -1395,7 +1394,7 @@ function importRecords(p) {
     }
     call("update#" + IMPORT, {
         attendanceImportId: batch.attendanceImportId,
-        statusEnumId: "AisImported",
+        statusId: "AisImported",
         importedCount: imported,
         skippedCount: skipped,
         errorCount: Number(batch.errorCount || 0) + failed,
@@ -1430,7 +1429,7 @@ function getImport(p) {
             createdByName: creator?.userFullName || creator?.username || "",
             createdDateText: dateText(batch.createdDate),
             importedDateText: dateText(batch.importedDate),
-            canImport: batch.statusEnumId === "AisPreviewed" && Number(batch.readyCount || 0) > 0 && canImport(userScope, batch)
+            canImport: batch.statusId === "AisPreviewed" && Number(batch.readyCount || 0) > 0 && canImport(userScope, batch)
         }),
         rows: rowList.map(row => ({
             rowSeqId: row.rowSeqId,
@@ -1490,8 +1489,8 @@ function findImportRuns(p) {
             fileLabel: row.fileName || "Attendance file",
             scopeKey: row.organizationPartyId,
             scopeTitle: organizations[row.organizationPartyId] || row.organizationPartyId,
-            state: row.statusEnumId === "AisImported" ? "complete" : "open",
-            stateText: importStatusTexts[row.statusEnumId] || null,
+            state: row.statusId === "AisImported" ? "complete" : "open",
+            stateText: importStatusTexts[row.statusId] || null,
             startedDate: ms(row.createdDate),
             userName: userName(row.importedByUserId || row.createdByUserId),
             rowCount: Number(row.rowCount || 0),

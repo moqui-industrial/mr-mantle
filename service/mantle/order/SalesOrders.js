@@ -1059,7 +1059,7 @@ function sendConfirmation(p) {
             transactional: true,
             sendNow: true
         })
-        return {queued: !!out.created, deliveryId: out.deliveryId, stateEnumId: out.stateEnumId}
+        return {queued: !!out.created, deliveryId: out.deliveryId, statusId: out.statusId}
     } catch (error) {
         ec.logger.error("Order " + p.orderId + "'s confirmation was not sent: " + String(error.message).split("\n")[0])
         ec.message.clearErrors()

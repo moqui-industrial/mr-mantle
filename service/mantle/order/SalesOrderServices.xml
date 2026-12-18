@@ -412,13 +412,13 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="queued" type="Boolean"/>
             <parameter name="deliveryId"/>
-            <parameter name="stateEnumId"/>
+            <parameter name="statusId"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrders.js').execute('sendConfirmation', context)"/>
             <set field="queued" from="!!out.queued"/>
             <set field="deliveryId" from="out.deliveryId"/>
-            <set field="stateEnumId" from="out.stateEnumId"/>
+            <set field="statusId" from="out.statusId"/>
         </actions>
     </service>
     <service verb="build" noun="OrderConfirmationMessage" allow-remote="false">
