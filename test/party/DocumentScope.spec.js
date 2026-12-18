@@ -91,6 +91,9 @@ function found(username, activeOrganizationPartyId = null, read = null) {
             lines: ids("mantle.other.budget.BudgetItem", "budgetId"),
             periods: ids("mantle.other.budget.BudgetAndTimePeriod", "budgetId"),
             statements: ids("mantle.other.tax.TaxStatement", "taxStatementId"),
+            purchasePolicies: ids("mantle.order.purchase.PurchasePolicy", "purchasePolicyId"),
+            returnPolicies: ids("mantle.order.return.ReturnPolicy", "returnPolicyId"),
+            returnReasons: ids("mantle.order.return.ReturnReasonPolicy", "returnReasonPolicyId"),
             returns: ids("mantle.order.return.ReturnHeader", "returnId"),
             items: ids("mantle.order.return.ReturnItem", "returnId")
         }
@@ -135,6 +138,9 @@ spec({
                 make("mantle.other.budget.Budget", {budgetId: id, timePeriodId: id, statusId: "BudgetDraft"})
                 make("mantle.other.budget.BudgetItem", {budgetId: id, budgetItemSeqId: "01", amount: 12})
                 make("mantle.other.tax.TaxStatement", {taxStatementId: id, timePeriodId: id, partyId: users.none})
+                make("mantle.order.purchase.PurchasePolicy", {purchasePolicyId: id, organizationPartyId: partyId, fromDate: 0})
+                make("mantle.order.return.ReturnPolicy", {returnPolicyId: id, organizationPartyId: partyId})
+                make("mantle.order.return.ReturnReasonPolicy", {returnReasonPolicyId: id, organizationPartyId: partyId})
                 make("mantle.order.return.ReturnHeader", {returnId: id, vendorPartyId: partyId, customerPartyId: external,
                     statusId: "ReturnCreated"})
                 make("mantle.order.return.ReturnItem", {returnId: id, returnItemSeqId: "01"})
