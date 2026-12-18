@@ -256,7 +256,8 @@ along with this software (see the LICENSE.md file). If not, see
             mailbox posts, wiki pages, chat, drive files, other indexes and the telemetry stores are searched by their own
             screens, whose access rules this search does not have; another type finds nothing, with a message). Under the user's
             organization limit (SearchScope.js, as search#Universal has it) each type shows only its records of the user's
-            organizations, by the type's own organization, user and party fields, and a type with none is left out, saying so
+            organizations, by the type's own organization, user and party fields (a party row only while it is current, its thru
+            date empty or later than now), and a type with none is left out, saying so
             when it is the one asked for. A party that is another user's personal contact is never found. Each hit is then
             kept only when its record is there for the user and not kept from them inside their organizations (SearchScope.js
             hitHidden and financeHidden, search#Universal's per-hit rules: an HR case, a hidden applicant, a protected or

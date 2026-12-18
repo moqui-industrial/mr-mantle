@@ -5,7 +5,7 @@ const effectiveTime = Date.now()
 const dayMillis = 86400000
 const word = "Zyxwvut"
 const searchTypes = "MantleProject,MantleTask,MantleEvent,MantleRequest,MantleCommunicationEvent"
-const records = ["MantleTask:USS-T1", "MantleTask:USS-T2", "MantleTask:USS-T3", "MantleTask:USS-T4", "MantleEvent:USS-E1",
+const records = ["MantleTask:USS-T1", "MantleTask:USS-T2", "MantleTask:USS-T3", "MantleTask:USS-T4", "MantleTask:USS-T5", "MantleEvent:USS-E1",
     "MantleProject:USSP1", "MantleRequest:USS-R1", "MantleCommunicationEvent:USS-C1", "MantleCommunicationEvent:USS-C2"]
 let partyAId, partyBId
 const num = (value) => value == null ? 0 : Number(String(value))
@@ -48,6 +48,7 @@ feature("two employees of an organization whose search authz carries the user or
         call("create#moqui.security.UserGroup", { userGroupId: "USS_SEARCH", description: "Universal search scope test" })
         call("create#moqui.security.ArtifactGroup", { artifactGroupId: "USS_SEARCH", description: "Universal search" })
         for (const artifactName of ["mantle.search.UniversalSearchServices.search#Universal", "mantle.GeneralServices.lookup#ById",
+            "mantle.GeneralServices.search#MantleFiltered",
             "mantle.order.OrderInfoServices.get#OrderDisplayInfo"]) {
             call("create#moqui.security.ArtifactGroupMember", { artifactGroupId: "USS_SEARCH", artifactTypeEnumId: "AT_SERVICE",
                 artifactName, nameIsPattern: "N", inheritAuthz: "Y" })
@@ -80,12 +81,16 @@ feature("two employees of an organization whose search authz carries the user or
 
 feature("tasks, an event, a project, a request and messages, some naming the first employee, indexed", {
     when() {
-        // the first employee is assigned to USS-T1, and was assigned to USS-T2 until yesterday; USS-T3 is the organization's
-        // and USS-T4 its parent's, which the employees are not part of; the creator, john.doe, owns USS-T1 and USS-T2
+        // the first employee is assigned to USS-T1, was assigned to USS-T2 until yesterday and is assigned to USS-T5 until
+        // tomorrow; USS-T3 is the organization's and USS-T4 its parent's, which the employees are not part of; the creator,
+        // john.doe, owns USS-T1, USS-T2 and USS-T5
         call("mantle.work.TaskServices.create#Task", { workEffortId: "USS-T1", workEffortName: `${word} assigned task`, assignToPartyId: partyAId })
         call("mantle.work.TaskServices.create#Task", { workEffortId: "USS-T2", workEffortName: `${word} unassigned task` })
         call("create#mantle.work.effort.WorkEffortParty", { workEffortId: "USS-T2", partyId: partyAId, roleTypeId: "Assignee",
                 fromDate: effectiveTime - 3 * dayMillis, thruDate: effectiveTime - dayMillis, statusId: "WeptAssigned" })
+        call("mantle.work.TaskServices.create#Task", { workEffortId: "USS-T5", workEffortName: `${word} ending task` })
+        call("create#mantle.work.effort.WorkEffortParty", { workEffortId: "USS-T5", partyId: partyAId, roleTypeId: "Assignee",
+                fromDate: effectiveTime - 3 * dayMillis, thruDate: effectiveTime + dayMillis, statusId: "WeptAssigned" })
         call("mantle.work.TaskServices.create#Task", { workEffortId: "USS-T3", workEffortName: `${word} organization task`, ownerPartyId: "ORG_ZIZI_RETAIL" })
         call("mantle.work.TaskServices.create#Task", { workEffortId: "USS-T4", workEffortName: `${word} parent organization task`, ownerPartyId: "ORG_ZIZI_CORP" })
         // an event the first employee owns, and a project the organization is the vendor of
@@ -103,16 +108,19 @@ feature("tasks, an event, a project, a request and messages, some naming the fir
                 statusId: "CeSent", fromPartyId: "EX_JOHN_DOE", toPartyId: "ORG_ZIZI_CORP", subject: `${word} update`, body: "To the parent", entryDate: effectiveTime })
         call("create#mantle.party.communication.CommunicationEventParty", { communicationEventId: "USS-C2", partyId: partyBId, roleTypeId: "Watcher" })
 
-        indexRecords("MantleTask", "workEffortId", ["USS-T1", "USS-T2", "USS-T3", "USS-T4"])
+        indexRecords("MantleTask", "workEffortId", ["USS-T1", "USS-T2", "USS-T3", "USS-T4", "USS-T5"])
         indexRecords("MantleEvent", "workEffortId", ["USS-E1"])
         indexRecords("MantleProject", "workEffortId", ["USSP1"])
         indexRecords("MantleRequest", "requestId", ["USS-R1"])
         indexRecords("MantleCommunicationEvent", "communicationEventId", ["USS-C1", "USS-C2"])
         const expired = ec.search.getDocument("MantleTask", "USS-T2")
+        const ending = ec.search.getDocument("MantleTask", "USS-T5")
         const request = ec.search.getDocument("MantleRequest", "USS-R1")
-        return { expired, request }
+        return { expired, ending, request }
     },
-    then({ expired, request }) {
+    then({ expired, ending, request }) {
+        ending.parties.length == 1
+        ending.parties[0].partyThruDate != null
         expired.parties.length == 1
         expired.parties[0].partyId == partyAId
         expired.parties[0].partyThruDate != null
@@ -121,14 +129,37 @@ feature("tasks, an event, a project, a request and messages, some naming the fir
     },
 })
 
-// USS-T2 matches in the index (any party row counts there, as it cannot compare partyThruDate), and is left out by the
-// task's own rule, as the first employee's assignment ended yesterday
+// only a current party row counts (SearchScope.js thru): USS-T2, which the first employee was on until yesterday, is no
+// hit; USS-T5, which they are on until tomorrow, is one, as is the request whose party row has no thru date
 feature("with the organization filter on, the first employee finds what names them and the organization's records", {
     when() { return searchAs("uss.avery") },
     then({ orgIds, found }) {
         orgIds.includes("ORG_ZIZI_RETAIL")
         found == ["MantleCommunicationEvent:USS-C1", "MantleEvent:USS-E1", "MantleProject:USSP1", "MantleRequest:USS-R1",
-            "MantleTask:USS-T1", "MantleTask:USS-T3"]
+            "MantleTask:USS-T1", "MantleTask:USS-T3", "MantleTask:USS-T5"]
+    },
+})
+
+// Marble's general search has the same scope clauses (SearchScope.js scopeClauses): the task of the ended party row is no
+// hit and is not counted, the one of the row that ends tomorrow is
+feature("the general search finds a task by a current party row only, as the universal search does", {
+    when() {
+        login("uss.avery", "moqui1!!")
+        call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
+        ec.artifactExecution.enableAuthz()
+        try {
+            const out = call("mantle.GeneralServices.search#MantleFiltered",
+                { indexName: "mantle", documentType: "MantleTask", queryString: word, pageSize: 100 })
+            return { count: num(out.documentListCount), found: (out.documentList || []).map((document) => document._id).sort() }
+        } finally {
+            ec.artifactExecution.disableAuthz()
+            for (const name of ["userOrgIds", "filterOrgIds", "activeOrgId"]) delete ec.user.context[name]
+            login("john.doe")
+        }
+    },
+    then({ count, found }) {
+        found == ["USS-T1", "USS-T3", "USS-T5"]
+        count == 3
     },
 })
 
