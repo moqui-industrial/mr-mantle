@@ -242,6 +242,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="returnId"/><key-map field-name="returnItemSeqId"/></relationship>
         <relationship type="many" related="mantle.shipment.ShipmentItemSource" short-alias="shipmentSources">
             <key-map field-name="returnId"/><key-map field-name="returnItemSeqId"/></relationship>
+        <relationship type="one-nofk" title="ReturnCustomer" related="mantle.party.Party">
+            <key-map field-name="returnCustomerPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="ReturnVendor" related="mantle.party.Party">
+            <key-map field-name="returnVendorPartyId" related="partyId"/></relationship>
         <relationship type="many" related="mantle.order.return.ReturnItemBilling" short-alias="billings">
             <key-map field-name="returnId"/><key-map field-name="returnItemSeqId"/></relationship>
 
@@ -289,6 +293,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.order.return.ReturnItem"/>
         <relationship type="one" related="mantle.account.invoice.InvoiceItem"/>
+        <relationship type="one-nofk" title="ReturnCustomer" related="mantle.party.Party">
+            <key-map field-name="returnCustomerPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="ReturnVendor" related="mantle.party.Party">
+            <key-map field-name="returnVendorPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.product.receipt.AssetReceipt"/>
         <index name="RETURN_ITEM_BILLING_ORG"><index-field name="organizationPartyId"/><index-field name="returnId"/></index>
     </entity>
@@ -351,6 +359,12 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.product.category.ProductCategory" short-alias="category"/>
         <relationship type="one-nofk" title="ReturnWindowFrom" related="moqui.basic.Enumeration" short-alias="windowFrom">
             <key-map field-name="windowFromEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one" title="Exception" related="moqui.security.UserGroup">
+            <key-map field-name="exceptionUserGroupId" related="userGroupId"/></relationship>
+        <relationship type="one-nofk" title="Previous" related="mantle.order.return.ReturnPolicy">
+            <key-map field-name="previousReturnPolicyId" related="returnPolicyId"/></relationship>
         <relationship type="one-nofk" title="Destination" related="mantle.facility.Facility" short-alias="destination">
             <key-map field-name="destinationFacilityId" related="facilityId"/></relationship>
         <index name="RETURN_POLICY_ORG"><index-field name="organizationPartyId"/></index>
@@ -384,6 +398,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="returnReasonEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" title="SuggestedResponse" related="moqui.basic.Enumeration" short-alias="response">
             <key-map field-name="suggestedResponseEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="RETURN_REASON_ORG"><index-field name="organizationPartyId"/></index>
     </entity>
 
@@ -403,6 +419,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.order.return.ReturnHeader" short-alias="returnHeader"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
+        <relationship type="one-nofk" title="ReturnCustomer" related="mantle.party.Party">
+            <key-map field-name="returnCustomerPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="ReturnVendor" related="mantle.party.Party">
+            <key-map field-name="returnVendorPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.party.RoleType" short-alias="role"/>
         <index name="RETURN_PARTY_DATE"><index-field name="returnId"/><index-field name="roleTypeId"/><index-field name="partyId"/><index-field name="fromDate"/></index>
         <index name="RETURN_PARTY_ORG"><index-field name="organizationPartyId"/><index-field name="returnId"/></index>

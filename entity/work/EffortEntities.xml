@@ -510,9 +510,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="allocatedCost" type="currency-amount"/>
+        <field name="decidedByUserId" type="id"><description>Who approved or denied a booking that waited for approval</description></field>
+        <field name="decidedDate" type="date-time"/>
         <field name="comments" type="text-medium"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset"/>
+        <relationship type="one" title="DecidedBy" related="moqui.security.UserAccount" short-alias="decidedByUser">
+            <key-map field-name="decidedByUserId"/></relationship>
         <relationship type="one" title="WorkEffortAssetAssign" related="moqui.basic.StatusItem" short-alias="status"/>
         <index name="WE_ASSET_WORK"><index-field name="workEffortId"/><index-field name="assetId"/>
             <index-field name="fromDate"/></index>
@@ -725,9 +729,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="facilityId" type="id" is-pk="true"/>
         <field name="typeEnumId" type="id"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
+        <field name="decidedByUserId" type="id"><description>Who approved or denied a booking that waited for approval</description></field>
+        <field name="decidedDate" type="date-time"/>
         <field name="comments" type="text-medium"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
+        <relationship type="one" title="DecidedBy" related="moqui.security.UserAccount" short-alias="decidedByUser">
+            <key-map field-name="decidedByUserId"/></relationship>
         <relationship type="one" title="WorkEffortFacilityType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="typeEnumId"/></relationship>
         <relationship type="one" title="WorkEffortFacility" related="moqui.basic.StatusItem" short-alias="status"/>

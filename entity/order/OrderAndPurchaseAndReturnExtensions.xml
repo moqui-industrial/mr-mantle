@@ -16,6 +16,8 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
     <extend-entity entity-name="OrderItem" package="mantle.order">
         <field name="costCenterId" type="id" enable-audit-log="update"/>
+        <relationship type="one" title="CostCenter" related="mantle.party.Party">
+            <key-map field-name="costCenterId" related="partyId"/></relationship>
     </extend-entity>
 
 <!-- Cart recovery (impl-commerce P10; design-commerce §6 CartDetail, §8 RecoveryPolicy; service/mantle/order/CartRecovery.js):
@@ -162,6 +164,8 @@ along with this software (see the LICENSE.md file). If not, see
             free line replaces the calculated one.</description></field>
         <field name="priceOverrideUserId" type="id" enable-audit-log="update"><description>Who entered the price or free line.</description></field>
         <field name="priceOverrideDate" type="date-time"><description>When the price or free line was entered.</description></field>
+        <relationship type="one-nofk" title="PriceOverride" related="moqui.security.UserAccount">
+            <key-map field-name="priceOverrideUserId" related="userId"/></relationship>
     </extend-entity>
 
 <!-- Sales' quote templates (IronStone Sales design §5 QuoteTemplates and QuoteTemplateDetail, §17 SAL-TEMPLATE; impl-sales P12, §4
@@ -279,6 +283,9 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="recurringConsentTerms" type="text-short"><description>The offer's terms version the consent is for.</description></field>
     <field name="recurringConsentEvidence" type="text-medium"><description>What was shown and accepted: the hash of the
       offer's price, currency, term and terms version with the visit.</description></field>
+    <relationship type="one-nofk" title="Renew" related="mantle.product.subscription.StoreRecurringContract">
+        <key-map field-name="renewStoreRecurringContractId" related="storeRecurringContractId"/></relationship>
+    <relationship type="one" related="mantle.product.subscription.StoreRecurringOffer"/>
   </extend-entity>
 
 <!-- The comparison and award of supplier quotes (design-purchasing §5 QuoteComparison, Award; impl-purchasing P12, §4, F19):
@@ -379,6 +386,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="originalInvoiceId" related="invoiceId"/>
             <key-map field-name="originalInvoiceItemSeqId" related="invoiceItemSeqId"/>
         </relationship>
+        <relationship type="one-nofk" title="ApprovedBy" related="moqui.security.UserAccount">
+            <key-map field-name="approvedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="SettledBy" related="moqui.security.UserAccount">
+            <key-map field-name="settledByUserId" related="userId"/></relationship>
         <index name="RETURN_BILLING_ORIGINAL">
             <index-field name="originalInvoiceId"/>
             <index-field name="originalInvoiceItemSeqId"/>

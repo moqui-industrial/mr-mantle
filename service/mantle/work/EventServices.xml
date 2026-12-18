@@ -2360,6 +2360,8 @@ along with this software (see the LICENSE.md file). If not, see
             if (facilityId) {
                 if (existing != null) {
                     existing.set('statusId', statusId)
+                    existing.set('decidedByUserId', null)
+                    existing.set('decidedDate', null)
                     if (comments != null) existing.set('comments', comments || null)
                     existing.update()
                 } else {
@@ -2546,7 +2548,13 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.message.addError(Array.from(byResource).map(([name, events]) => `${name} is booked then: ${events.join(', ')}`).join('; '))
                 return
             }
-            for (const [row, statusId] of changes) { row.set('statusId', statusId); row.update(); rerequestedCount++ }
+            for (const [row, statusId] of changes) {
+                row.set('statusId', statusId)
+                row.set('decidedByUserId', null)
+                row.set('decidedDate', null)
+                row.update()
+                rerequestedCount++
+            }
             // a moved booking waiting for approval, asked again or still waiting, tells its approvers of the new time (impl-maintenance
             // P16): their older notice of it leaves the inbox, its span no longer the meeting's
             if (reapprove) {

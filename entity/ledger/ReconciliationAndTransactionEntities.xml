@@ -81,6 +81,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.party.time.TimePeriod"/>
         <relationship type="one" title="AccountingCloseRun" related="moqui.basic.StatusItem" short-alias="status"/>
+        <relationship type="one-nofk" title="ClosedBy" related="moqui.security.UserAccount">
+            <key-map field-name="closedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="ReopenedBy" related="moqui.security.UserAccount">
+            <key-map field-name="reopenedByUserId" related="userId"/></relationship>
         <relationship type="one-nofk" title="NetIncome" related="mantle.ledger.account.GlAccount">
             <key-map field-name="netIncomeGlAccountId" related="glAccountId"/></relationship>
         <index name="ACCTG_CLOSE_RUN_PERIOD"><index-field name="timePeriodId"/></index>
@@ -133,6 +137,18 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="AccountingPeriodRun" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="many" related="mantle.ledger.transaction.AccountingPeriodRunResult" short-alias="results">
             <key-map field-name="accountingPeriodRunId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one" title="Currency" related="moqui.basic.Uom">
+            <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="PostedBy" related="moqui.security.UserAccount">
+            <key-map field-name="postedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="ReverseOfRun" related="mantle.ledger.transaction.AccountingPeriodRun">
+            <key-map field-name="reverseOfRunId" related="accountingPeriodRunId"/></relationship>
+        <relationship type="one-nofk" title="ReversedByRun" related="mantle.ledger.transaction.AccountingPeriodRun">
+            <key-map field-name="reversedByRunId" related="accountingPeriodRunId"/></relationship>
+        <relationship type="one-nofk" title="SupersededByRun" related="mantle.ledger.transaction.AccountingPeriodRun">
+            <key-map field-name="supersededByRunId" related="accountingPeriodRunId"/></relationship>
         <index name="ACCTG_PERIOD_RUN_ORG"><index-field name="organizationPartyId"/><index-field name="timePeriodId"/></index>
         <seed-data>
             <moqui.basic.StatusType statusTypeId="AccountingPeriodRun" description="Period run"/>
@@ -180,6 +196,12 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.ledger.transaction.AccountingPeriodRun"/>
         <relationship type="one" title="AccountingPeriodRunResult" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one-nofk" related="mantle.ledger.transaction.AcctgTrans"/>
+        <relationship type="one" title="Credit" related="mantle.ledger.account.GlAccount">
+            <key-map field-name="creditGlAccountId" related="glAccountId"/></relationship>
+        <relationship type="one" title="Debit" related="mantle.ledger.account.GlAccount">
+            <key-map field-name="debitGlAccountId" related="glAccountId"/></relationship>
+        <relationship type="one-nofk" title="Reversal" related="mantle.ledger.transaction.AcctgTrans">
+            <key-map field-name="reversalAcctgTransId" related="acctgTransId"/></relationship>
         <seed-data>
             <moqui.basic.StatusType statusTypeId="AccountingPeriodRunResult" description="Period run result"/>
             <moqui.basic.StatusItem statusId="PrrReady" description="Ready" sequenceNum="1"
@@ -209,6 +231,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="glJournalId" type="id"/>
         <field name="requestJson" type="text-very-long"/>
         <field name="resultJson" type="text-very-long"/>
+        <relationship type="one-nofk" related="mantle.ledger.transaction.AcctgTrans"/>
+        <relationship type="one-nofk" related="mantle.ledger.transaction.GlJournal"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="moqui.security.UserAccount"/>
     </entity>
 
     <entity entity-name="AcctgTransTemplate" package="mantle.ledger.transaction" cache="never">
@@ -224,6 +251,16 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="templateFamilyId" type="id" enable-audit-log="true"/>
         <field name="replacesTemplateId" type="id" enable-audit-log="true"/>
         <field name="templateVersion" type="number-integer" enable-audit-log="true"/>
+        <relationship type="one" title="AcctgTransType" related="moqui.basic.Enumeration">
+            <key-map field-name="acctgTransTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="Amount" related="moqui.basic.Uom">
+            <key-map field-name="amountUomId" related="uomId"/></relationship>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="ReplacesTemplate" related="mantle.ledger.transaction.AcctgTransTemplate">
+            <key-map field-name="replacesTemplateId" related="acctgTransTemplateId"/></relationship>
+        <relationship type="one-nofk" title="TemplateFamily" related="mantle.ledger.transaction.AcctgTransTemplate">
+            <key-map field-name="templateFamilyId" related="acctgTransTemplateId"/></relationship>
     </entity>
 
     <entity entity-name="AcctgTransTemplateEntry" package="mantle.ledger.transaction" cache="never">
@@ -239,6 +276,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productId" type="id" enable-audit-log="true"/>
         <field name="assetId" type="id" enable-audit-log="true"/>
         <field name="description" type="text-medium" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.product.asset.Asset"/>
+        <relationship type="one" title="CostCenter" related="mantle.party.Party">
+            <key-map field-name="costCenterId" related="partyId"/></relationship>
+        <relationship type="one" related="mantle.facility.Facility"/>
+        <relationship type="one" related="mantle.ledger.account.GlAccount"/>
+        <relationship type="one" related="mantle.product.Product"/>
     </entity>
 
     <!-- ========================================================= -->
@@ -512,5 +555,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="resultRecordEntityName" type="text-medium" enable-audit-log="true"/>
         <field name="resultRecordId" type="id" enable-audit-log="true"/>
         <field name="completedDate" type="date-time" enable-audit-log="true"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Preview" related="mantle.ledger.transaction.JournalPreview">
+            <key-map field-name="previewId" related="journalPreviewId"/></relationship>
+        <relationship type="one-nofk" related="moqui.security.UserAccount"/>
     </entity>
 </entities>

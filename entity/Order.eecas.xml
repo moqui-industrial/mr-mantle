@@ -25,6 +25,17 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- Order Revision Triggers (note OrderItem handled in handle#OrderItemChange, OrderPart handled in handle#OrderPartChange) -->
     <!-- a file and a note are not commercial changes where the order counts those only (increment#OrderRevision); the
         issued purchase order's own PDF never counts (send#PurchaseOrder) -->
+    <!-- The hash of an order's file, taken when its location is written (save#OrderContentFile writes it for a file replaced
+        in place), so what was sent or received can be checked later -->
+    <eeca id="OrderContentHash" entity="mantle.order.OrderContent" on-create="true" on-update="true" run-before="true"
+            run-on-error="false" get-original-value="true">
+        <condition><expression>!!entityValue.contentLocation &amp;&amp; !entityValue.isFieldModified('contentHash')
+                &amp;&amp; entityValue.contentLocation !== originalValue?.contentLocation</expression></condition>
+        <actions><script>
+            const file = ec.resource.getLocationReference(entityValue.contentLocation)
+            entityValue.contentHash = file.getExists() &amp;&amp; file.isFile() ? ec.resource.digest(entityValue.contentLocation, 'sha256') : null
+        </script></actions>
+    </eeca>
     <eeca id="OrderContentRevision" entity="mantle.order.OrderContent" on-create="true" on-update="true" on-delete="true" run-on-error="false">
         <actions><service-call name="mantle.order.OrderServices.increment#OrderRevision"
                 in-map="{orderId:orderId, revisionKind:(orderContentTypeEnumId == 'OctPurchaseOrderIssued' ? 'issued' : 'content')}"/></actions></eeca>

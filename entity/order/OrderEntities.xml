@@ -36,6 +36,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyId" type="id"><description>The Party the content is for</description></field>
         <field name="roleTypeId" type="id"/>
         <field name="contentLocation" type="text-medium"/>
+        <field name="contentHash" type="text-medium"><description>SHA-256 of the file at contentLocation as it was stored, lowercase
+            hex (Order.eecas.xml OrderContentHash)</description></field>
         <field name="description" type="text-long"/>
         <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
         <field name="viewedDate" type="date-time" enable-audit-log="true"/>
@@ -414,6 +416,9 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></relationship>
         <relationship type="many" related="mantle.order.OrderItemBilling" short-alias="billings">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></relationship>
+        <relationship type="one-nofk" related="mantle.product.ProductPriceList"/>
+        <relationship type="one-nofk" related="mantle.product.ProductPriceRule"/>
+        <relationship type="one-nofk" related="mantle.product.cost.ProductStandardCost"/>
 
         <index name="ORDITMEXT_ID_IDX"><index-field name="externalItemSeqId"/></index>
         <seed-data>
@@ -576,6 +581,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="orderId"/><key-map field-name="orderPartSeqId"/></relationship>
         <relationship type="many" related="mantle.account.payment.Payment" short-alias="payments">
             <key-map field-name="orderId"/><key-map field-name="orderPartSeqId"/></relationship>
+        <relationship type="one-nofk" title="DontCancelSet" related="moqui.security.UserAccount">
+            <key-map field-name="dontCancelSetUserId" related="userId"/></relationship>
 
         <index name="ORDPTOPTY_ID_IDX"><index-field name="otherPartyOrderId"/></index>
     </entity>
@@ -661,6 +668,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="releasedDate" type="date-time" enable-audit-log="true"/>
         <field name="releaseComment" type="text-medium" enable-audit-log="true"/>
         <relationship type="one" related="mantle.order.OrderHeader"/>
+        <relationship type="one-nofk" title="PlacedBy" related="moqui.security.UserAccount">
+            <key-map field-name="placedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="ReleasedBy" related="moqui.security.UserAccount">
+            <key-map field-name="releasedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="Return" related="moqui.basic.StatusItem">
+            <key-map field-name="returnStatusId" related="statusId"/></relationship>
         <relationship type="one" title="OrderHoldType" related="moqui.basic.Enumeration">
             <key-map field-name="holdTypeEnumId" related="enumId"/></relationship>
         <index name="ORDER_HOLD_REASON_ORDER"><index-field name="orderId"/><index-field name="releasedDate"/></index>
@@ -724,6 +737,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="revokeReasonEnumId" type="id"/>
     <field name="mergedToStoreCartAccessId" type="id"/>
     <field name="createdDate" type="date-time"/>
+    <relationship type="one-nofk" related="mantle.public.PublicSiteApp"/>
     <relationship type="one" title="Organization" related="mantle.party.Party">
         <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     <relationship type="one" related="mantle.order.OrderHeader"/>
@@ -738,6 +752,10 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="StoreCartRevokeReason" related="moqui.basic.Enumeration">
       <key-map field-name="revokeReasonEnumId" related="enumId"/>
     </relationship>
+    <relationship type="one" title="Currency" related="moqui.basic.Uom">
+        <key-map field-name="currencyUomId" related="uomId"/></relationship>
+    <relationship type="one-nofk" title="MergedTo" related="mantle.order.StoreCartAccess">
+        <key-map field-name="mergedToStoreCartAccessId" related="storeCartAccessId"/></relationship>
     <index name="ST_CART_ACCESS_ORG"><index-field name="organizationPartyId"/><index-field name="storeCartAccessId"/></index>
     <index name="STORE_CART_DIGEST" unique="true">
       <index-field name="capabilityHash"/>
@@ -833,6 +851,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="expireDate" type="date-time"/>
     <field name="createdDate" type="date-time"/>
     <field name="completedDate" type="date-time"/>
+    <relationship type="one-nofk" related="mantle.public.PublicSiteApp"/>
     <relationship type="one" title="Organization" related="mantle.party.Party">
         <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     <relationship type="one" related="mantle.order.OrderHeader"/>
@@ -843,6 +862,27 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="StoreCheckout" related="moqui.basic.StatusItem">
       <key-map field-name="statusId"/>
     </relationship>
+    <relationship type="one" title="Billing" related="mantle.party.contact.ContactMech">
+        <key-map field-name="billingContactMechId" related="contactMechId"/></relationship>
+    <relationship type="one" title="Carrier" related="mantle.party.Party">
+        <key-map field-name="carrierPartyId" related="partyId"/></relationship>
+    <relationship type="one" title="Currency" related="moqui.basic.Uom">
+        <key-map field-name="currencyUomId" related="uomId"/></relationship>
+    <relationship type="one" title="Customer" related="mantle.party.Party">
+        <key-map field-name="customerPartyId" related="partyId"/></relationship>
+    <relationship type="one" title="Email" related="mantle.party.contact.ContactMech">
+        <key-map field-name="emailContactMechId" related="contactMechId"/></relationship>
+    <relationship type="one-nofk" title="OrderCapability" related="mantle.party.ExternalAccessCapability">
+        <key-map field-name="orderCapabilityId" related="externalAccessCapabilityId"/></relationship>
+    <relationship type="one" related="mantle.account.method.PaymentGatewayConfig"/>
+    <relationship type="one" title="PaymentInstrument" related="moqui.basic.Enumeration">
+        <key-map field-name="paymentInstrumentEnumId" related="enumId"/></relationship>
+    <relationship type="one" title="ShipmentMethod" related="moqui.basic.Enumeration">
+        <key-map field-name="shipmentMethodEnumId" related="enumId"/></relationship>
+    <relationship type="one" title="Shipping" related="mantle.party.contact.ContactMech">
+        <key-map field-name="shippingContactMechId" related="contactMechId"/></relationship>
+    <relationship type="one-nofk" title="TermsSitePage" related="mantle.public.PublicSitePage">
+        <key-map field-name="termsSitePageId" related="publicSitePageId"/></relationship>
     <index name="ST_CHECKOUT_ORG"><index-field name="organizationPartyId"/><index-field name="storeCheckoutId"/></index>
     <index name="STORE_CHECKOUT_CART">
       <index-field name="storeCartAccessId"/>
@@ -924,6 +964,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="savedDate" type="date-time"/>
         <field name="submittedDate" type="date-time"/>
         <relationship type="one" related="mantle.order.OrderHeader"/>
+        <relationship type="one" title="Contact" related="mantle.party.Party">
+            <key-map field-name="contactPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="Supplier" related="mantle.party.Party">
+            <key-map field-name="supplierPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" related="mantle.party.ExternalAccessCapability"/>
         <index name="SUP_PORTAL_RESP_ORDER"><index-field name="orderId"/><index-field name="responseKind"/></index>
         <index name="SUP_PORTAL_RESP_OPERATION"><index-field name="operationId"/></index>

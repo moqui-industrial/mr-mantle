@@ -52,6 +52,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one-nofk" title="Bound" related="mantle.party.ExternalAccessCapability">
             <key-map field-name="boundCapabilityId" related="externalAccessCapabilityId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="RevokedBy" related="moqui.security.UserAccount">
+            <key-map field-name="revokedByUserId" related="userId"/></relationship>
         <index name="EXT_ACCESS_TOKEN" unique="true"><index-field name="tokenHash"/></index>
         <index name="EXT_ACCESS_RECORD"><index-field name="recordType"/><index-field name="recordId"/></index>
         <index name="EXT_ACCESS_BOUND"><index-field name="boundCapabilityId"/></index>
@@ -124,6 +128,13 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="accessEnumId" related="enumId"/></relationship>
         <relationship type="one" title="FormPublicationRepeat" related="moqui.basic.Enumeration" short-alias="repeat">
             <key-map field-name="repeatEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="ClosedBy" related="moqui.security.UserAccount">
+            <key-map field-name="closedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="PublishedBy" related="moqui.security.UserAccount">
+            <key-map field-name="publishedByUserId" related="userId"/></relationship>
+        <relationship type="one" related="mantle.public.PublicSite"/>
         <index name="FORM_PUB_ORG"><index-field name="organizationPartyId"/><index-field name="purposeEnumId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Form Publication Purpose" enumTypeId="FormPublicationPurpose"/>
@@ -173,6 +184,8 @@ along with this software (see the LICENSE.md file). If not, see
             change one (PURPOSE_UNAVAILABLE, impl-people P16 review)</description></field>
         <relationship type="one-nofk" title="DbFormPurpose" related="moqui.basic.Enumeration" short-alias="purpose">
             <key-map field-name="purposeEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="FieldAudience" related="moqui.basic.Enumeration">
+            <key-map field-name="fieldAudienceEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" title="FormPublicationPurpose" related="moqui.basic.Enumeration" short-alias="publicationPurpose">
             <key-map field-name="publicationPurposeEnumId" related="enumId"/></relationship>
         <seed-data>
@@ -212,6 +225,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="moqui.screen.form.FormResponse" short-alias="response"/>
         <relationship type="one-nofk" related="mantle.party.FormInvitation" short-alias="invitation"/>
         <relationship type="one-nofk" related="mantle.party.Party" short-alias="party"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" related="mantle.public.PublicSite"/>
         <relationship type="one" title="FormSubmissionStatus" related="moqui.basic.StatusItem" short-alias="status"/>
         <index name="FORM_SUB_KEY" unique="true"><index-field name="requestKey"/></index>
         <index name="FORM_SUB_RESPONSE"><index-field name="formResponseId"/></index>
@@ -275,6 +291,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="contactPartyId" related="partyId"/></relationship>
         <relationship type="one" title="FormInvitationStatus" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one-nofk" related="moqui.screen.form.FormResponse" short-alias="response"/>
+        <relationship type="one-nofk" related="moqui.basic.email.EmailMessage"/>
         <index name="FORM_INV_KEY" unique="true"><index-field name="invitationKey"/></index>
         <index name="FORM_INV_RECORD"><index-field name="recordEntityName"/><index-field name="recordId"/></index>
         <index name="FORM_INV_RESPONSE"><index-field name="formResponseId"/></index>
@@ -365,6 +382,14 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="inviterUserId" related="userId"/></relationship>
         <relationship type="many" related="mantle.party.UserInvitationGroup" short-alias="groups">
             <key-map field-name="userInvitationId"/></relationship>
+        <relationship type="one-nofk" title="Accept" related="moqui.server.Visit">
+            <key-map field-name="acceptVisitId" related="visitId"/></relationship>
+        <relationship type="one-nofk" related="moqui.security.UserAuthcFactor"/>
+        <relationship type="one" title="RelationshipType" related="moqui.basic.Enumeration">
+            <key-map field-name="relationshipTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="RevokedBy" related="moqui.security.UserAccount">
+            <key-map field-name="revokedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" related="moqui.security.UserAccount"/>
         <index name="USER_INVITE_TOKEN" unique="true"><index-field name="tokenHash"/></index>
         <index name="USER_INVITE_OPKEY" unique="true"><index-field name="operationKey"/></index>
         <index name="USER_INVITE_EMAIL"><index-field name="emailAddress"/></index>
@@ -419,6 +444,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.basic.StatusItem"/>
         <relationship type="one" title="RequestedBy" related="moqui.security.UserAccount">
             <key-map field-name="requestedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
         <relationship type="many" related="mantle.party.UserLifecycleOperationStep" short-alias="steps">
             <key-map field-name="userLifecycleOperationId"/></relationship>
         <index name="USER_LIFE_OPKEY" unique="true"><index-field name="operationKey"/></index>
@@ -462,6 +488,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.basic.StatusItem"/>
         <relationship type="one" title="NewOwner" related="moqui.security.UserAccount">
             <key-map field-name="toUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="LastAttemptBy" related="moqui.security.UserAccount">
+            <key-map field-name="lastAttemptByUserId" related="userId"/></relationship>
     </entity>
 
 <!-- The one outbound delivery ledger (design-crosscut CX-DELIVERY, X8; Comms' contract, built with mr-pass impl-shop P6, F24;
@@ -555,6 +583,12 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="MessageDeliveryReceipt" related="moqui.basic.Enumeration">
       <key-map field-name="receiptEnumId" related="enumId"/>
     </relationship>
+    <relationship type="one" title="ConsentPurpose" related="moqui.basic.Enumeration">
+        <key-map field-name="consentPurposeEnumId" related="enumId"/></relationship>
+    <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+        <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+    <relationship type="one-nofk" related="mantle.product.store.ProductStore"/>
+    <relationship type="one-nofk" related="mantle.public.PublicSite"/>
     <index name="MESSAGE_DELIVERY_EVENT" unique="true">
       <index-field name="eventKey"/>
       <index-field name="recipientPartyId"/>
@@ -634,6 +668,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="emailMessageId" type="id"/>
     <field name="error" type="text-medium"/>
     <relationship type="one" related="mantle.party.MessageDelivery"/>
+    <relationship type="one-nofk" related="moqui.basic.email.EmailMessage"/>
     <!-- the mail queue finds the attempt of a stored message by the key its header carries (find#MailOutcomeOwners) -->
     <index name="MESSAGE_ATTEMPT_KEY">
       <index-field name="attemptKey"/>
@@ -682,6 +717,10 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="MessageSuppressionSource" related="moqui.basic.Enumeration">
       <key-map field-name="sourceEnumId" related="enumId"/>
     </relationship>
+    <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+        <key-map field-name="createdByUserId" related="userId"/></relationship>
+    <relationship type="one-nofk" title="EndedBy" related="moqui.security.UserAccount">
+        <key-map field-name="endedByUserId" related="userId"/></relationship>
     <index name="MESSAGE_SUPPRESSION_DEST">
       <index-field name="channelEnumId"/>
       <index-field name="destinationKey"/>
@@ -733,6 +772,10 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="MessageTemplatePurpose" related="moqui.basic.Enumeration">
       <key-map field-name="purposeEnumId" related="enumId"/>
     </relationship>
+    <relationship type="one-nofk" title="CopiedFromTemplate" related="mantle.party.MessageTemplate">
+        <key-map field-name="copiedFromTemplateId" related="messageTemplateId"/></relationship>
+    <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+        <key-map field-name="createdByUserId" related="userId"/></relationship>
     <relationship type="one" related="moqui.basic.email.EmailTemplate"/>
     <index name="MESSAGE_TEMPLATE_ORG">
       <index-field name="organizationPartyId"/>
@@ -766,6 +809,12 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="publishedByUserId" type="id"/>
     <field name="publishReason" type="text-medium"/>
     <relationship type="one" related="mantle.party.MessageTemplate"/>
+    <relationship type="one-nofk" title="ChangedBy" related="moqui.security.UserAccount">
+        <key-map field-name="changedByUserId" related="userId"/></relationship>
+    <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+        <key-map field-name="createdByUserId" related="userId"/></relationship>
+    <relationship type="one-nofk" title="PublishedBy" related="moqui.security.UserAccount">
+        <key-map field-name="publishedByUserId" related="userId"/></relationship>
   </entity>
 
   <!-- Comms' sending profiles: the business use of infrastructure Admin approved (an outgoing relay, an EmailServer no mail account
@@ -806,6 +855,13 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="MessageTrackingPolicy" related="moqui.basic.Enumeration">
       <key-map field-name="trackingPolicyEnumId" related="enumId"/>
     </relationship>
+    <relationship type="one" title="Channel" related="moqui.basic.Enumeration">
+        <key-map field-name="channelEnumId" related="enumId"/></relationship>
+    <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+        <key-map field-name="createdByUserId" related="userId"/></relationship>
+    <relationship type="one" title="Purpose" related="moqui.basic.Enumeration">
+        <key-map field-name="purposeEnumId" related="enumId"/></relationship>
+    <relationship type="one" related="mantle.public.PublicSite"/>
     <index name="MESSAGE_PROFILE_ORG">
       <index-field name="organizationPartyId"/>
     </index>
@@ -828,6 +884,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="messageDeliveryReportId" type="id"/>
     <field name="detail" type="text-medium"/>
     <relationship type="one" related="mantle.party.MessageDelivery"/>
+    <relationship type="one-nofk" related="mantle.party.MessageDeliveryReport"/>
     <relationship type="one" title="MessageDeliveryReceipt" related="moqui.basic.Enumeration">
       <key-map field-name="receiptEnumId" related="enumId"/>
     </relationship>
@@ -860,6 +917,9 @@ along with this software (see the LICENSE.md file). If not, see
       <key-map field-name="reportKindEnumId" related="enumId"/>
     </relationship>
     <relationship type="one" title="MessageDeliveryReportStatus" related="moqui.basic.StatusItem"/>
+    <relationship type="one-nofk" related="moqui.basic.email.EmailMessage"/>
+    <relationship type="one" title="Receipt" related="moqui.basic.Enumeration">
+        <key-map field-name="receiptEnumId" related="enumId"/></relationship>
     <index name="MESSAGE_REPORT_MESSAGE" unique="true">
       <index-field name="emailMessageId"/>
     </index>
@@ -958,6 +1018,8 @@ along with this software (see the LICENSE.md file). If not, see
 
         <relationship type="many" related="moqui.security.UserAccount" short-alias="userAccounts">
             <key-map field-name="partyId"/></relationship>
+        <relationship type="one-nofk" title="MergedTo" related="mantle.party.Party">
+            <key-map field-name="mergedToPartyId" related="partyId"/></relationship>
 
         <index name="PARTY_ID_PSEUDO" unique="true"><index-field name="pseudoId"/><index-field name="ownerPartyId"/></index>
         <index name="PARTY_ID_EXT"><index-field name="externalId"/></index>
@@ -1323,6 +1385,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="partyContentTypeEnumId"/></relationship>
         <relationship type="one" title="PartyIdType" related="moqui.basic.Enumeration" short-alias="partyIdTypeEnum">
             <key-map field-name="partyIdTypeEnumId"/></relationship>
+        <relationship type="one-nofk" related="moqui.security.UserAccount"/>
         <relationship type="one" title="Original" related="mantle.party.PartyContent" short-alias="originalPartyContent">
             <key-map field-name="originalPartyContentId"/></relationship>
 

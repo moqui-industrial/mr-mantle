@@ -86,6 +86,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.financial.FinancialAccount" short-alias="financialAccount"/>
 
         <relationship type="one-nofk" related="mantle.account.method.BankAccount" short-alias="bankAccount" mutable="true"/>
+        <relationship type="one" title="LoanPaymentPeriod" related="moqui.basic.Uom">
+            <key-map field-name="loanPaymentPeriodUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="Original" related="mantle.account.method.PaymentMethod">
+            <key-map field-name="originalPaymentMethodId" related="paymentMethodId"/></relationship>
         <relationship type="one-nofk" related="mantle.account.method.CreditCard" short-alias="creditCard" mutable="true"/>
 
 
@@ -469,6 +473,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.payment.Payment"/>
         <relationship type="one" related="mantle.account.method.PaymentMethod"/>
         <relationship type="one" related="mantle.account.financial.FinancialAccount"/>
+        <relationship type="one" related="mantle.account.method.PaymentGatewayConfig"/>
 
         <index name="PMT_GTWR_REFNUM"><index-field name="referenceNum"/></index>
 
@@ -539,6 +544,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="StatementImport" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one" title="Currency" related="moqui.basic.Uom" short-alias="currency">
             <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="CommittedBy" related="moqui.security.UserAccount">
+            <key-map field-name="committedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="STATEMENT_IMPORT_BANK"><index-field name="paymentMethodId"/><index-field name="createdDate"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Statement Import Format" enumTypeId="StatementImportFormat"/>
@@ -594,6 +603,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="currencyUomId" related="uomId"/></relationship>
         <relationship type="many" related="mantle.account.method.BankReconciliationLine" short-alias="lines">
             <key-map field-name="bankReconciliationId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="FinishedBy" related="moqui.security.UserAccount">
+            <key-map field-name="finishedByUserId" related="userId"/></relationship>
         <index name="BANK_REC_BANK_PERIOD">
             <index-field name="paymentMethodId"/><index-field name="statementFromDate"/></index>
         <seed-data>
@@ -616,6 +629,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="clearedByUserId" type="id"/>
         <field name="clearedDate" type="date-time"/>
         <relationship type="one" related="mantle.account.method.BankReconciliation" short-alias="reconciliation"/>
+        <relationship type="one-nofk" title="ClearedBy" related="moqui.security.UserAccount">
+            <key-map field-name="clearedByUserId" related="userId"/></relationship>
         <relationship type="one" related="mantle.account.method.PaymentMethodTrans" short-alias="trans"/>
         <index name="BANK_REC_LINE_REC"><index-field name="bankReconciliationId"/></index>
     </entity>
@@ -648,6 +663,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.method.PaymentMethod" short-alias="paymentMethod"/>
         <relationship type="one" title="BankMatchDirection" related="moqui.basic.Enumeration" short-alias="direction">
             <key-map field-name="directionEnumId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one" title="Suggested" related="mantle.party.Party" short-alias="party">
             <key-map field-name="partyId"/></relationship>
         <index name="BANK_MATCH_RULE_ORG"><index-field name="organizationPartyId"/></index>
@@ -734,5 +751,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="systemMessageRemoteId" type="id"/>
         <field name="accessToken" type="text-medium" encrypt="true"/>
         <field name="expireDate" type="date-time"><description>When the token expires.</description></field>
+        <relationship type="one" related="moqui.service.message.SystemMessageRemote"/>
     </entity>
 </entities>

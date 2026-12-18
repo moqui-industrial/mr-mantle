@@ -114,6 +114,10 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- P6: the deal's dated parties (owner, team, contacts, organization), which the pipeline dataset's document reads -->
         <relationship type="many" related="mantle.sales.opportunity.SalesOpportunityParty" short-alias="parties">
             <key-map field-name="salesOpportunityId"/></relationship>
+        <relationship type="one-nofk" title="ClosedBy" related="moqui.security.UserAccount">
+            <key-map field-name="closedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="ConvertedBy" related="moqui.security.UserAccount">
+            <key-map field-name="convertedByUserId" related="userId"/></relationship>
         <index name="SALES_OPP_ORG_TYPE" unique="false"><index-field name="organizationPartyId"/><index-field name="typeEnumId"/></index>
         <index name="SALES_OPP_IMPORT_KEY" unique="false"><index-field name="organizationPartyId"/><index-field name="importSourceKey"/></index>
     </entity>
@@ -219,6 +223,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="strengths" type="text-long"/>
         <field name="weaknesses" type="text-long"/>
         <relationship type="one" related="mantle.sales.opportunity.SalesOpportunity"/>
+        <relationship type="one" title="Position" related="moqui.basic.Enumeration">
+            <key-map field-name="positionEnumId" related="enumId"/></relationship>
     </entity>
 
     <entity entity-name="SalesOpportunityTracking" package="mantle.sales.opportunity">
@@ -271,6 +277,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.marketing.campaign.MarketingCampaign"/>
         <relationship type="one" related="mantle.marketing.tracking.TrackingCode"/>
         <relationship type="one" related="moqui.basic.DataSource"/>
+        <relationship type="one-nofk" title="ReceivedBy" related="moqui.security.UserAccount">
+            <key-map field-name="receivedByUserId" related="userId"/></relationship>
         <relationship type="one" title="Team" related="mantle.party.Party">
             <key-map field-name="teamPartyId"/></relationship>
         <index name="SALES_LINT_SOURCE" unique="true"><index-field name="sourceKindEnumId"/><index-field name="sourceKey"/></index>
@@ -362,6 +370,14 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="defaultFacilityId" related="facilityId"/></relationship>
         <relationship type="one-nofk" title="DefaultTeam" related="mantle.party.Party" short-alias="defaultTeam">
             <key-map field-name="defaultTeamPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Confirmation" related="moqui.basic.email.EmailTemplate">
+            <key-map field-name="confirmationEmailTemplateId" related="emailTemplateId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="Quote" related="moqui.basic.email.EmailTemplate">
+            <key-map field-name="quoteEmailTemplateId" related="emailTemplateId"/></relationship>
+        <relationship type="one-nofk" title="Reminder" related="moqui.basic.email.EmailTemplate">
+            <key-map field-name="reminderEmailTemplateId" related="emailTemplateId"/></relationship>
         <relationship type="many" related="mantle.sales.policy.SalesPolicyThreshold" short-alias="thresholds">
             <key-map field-name="salesPolicyId"/></relationship>
         <index name="SAL_POL_ORG"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
@@ -484,6 +500,11 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="customerPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" title="SalesQuoteIssueEnd" related="moqui.basic.Enumeration" short-alias="endReason">
             <key-map field-name="endReasonEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="moqui.resource.ProtectedContentUse"/>
+        <relationship type="one-nofk" title="EndedBy" related="moqui.security.UserAccount">
+            <key-map field-name="endedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="IssuedBy" related="moqui.security.UserAccount">
+            <key-map field-name="issuedByUserId" related="userId"/></relationship>
         <index name="SAL_QISS_ORDER"><index-field name="orderId"/><index-field name="orderRevision"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Sales quote issue end" enumTypeId="SalesQuoteIssueEnd"/>
@@ -530,6 +551,12 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="responseSourceEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" title="ResultStatus" related="moqui.basic.StatusItem" short-alias="resultStatus">
             <key-map field-name="resultStatusId" related="statusId"/></relationship>
+        <relationship type="one-nofk" title="Evidence" related="moqui.basic.email.EmailMessage">
+            <key-map field-name="evidenceEmailMessageId" related="emailMessageId"/></relationship>
+        <relationship type="one-nofk" title="Evidence" related="mantle.order.OrderContent">
+            <key-map field-name="evidenceOrderContentId" related="orderContentId"/></relationship>
+        <relationship type="one-nofk" title="RecordedBy" related="moqui.security.UserAccount">
+            <key-map field-name="recordedByUserId" related="userId"/></relationship>
         <index name="SAL_QRSP_ORG"><index-field name="organizationPartyId"/></index>
         <index name="SAL_QRSP_ISSUE"><index-field name="salesQuoteIssueId"/></index>
         <seed-data>

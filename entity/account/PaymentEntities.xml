@@ -462,6 +462,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.method.PaymentMethodFile"/>
         <relationship type="many" related="mantle.account.payment.PaymentRunItem" short-alias="items">
             <key-map field-name="paymentRunId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="ExecutedBy" related="moqui.security.UserAccount">
+            <key-map field-name="executedByUserId" related="userId"/></relationship>
         <index name="PAYMENT_RUN_ORG"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <seed-data>
             <moqui.basic.StatusType description="Payment Run" statusTypeId="PaymentRun"/>
@@ -542,6 +546,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="excludeReasonEnumId" related="enumId"/></relationship>
         <relationship type="one" title="PaymentRunResult" related="moqui.basic.Enumeration">
             <key-map field-name="resultEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="Discount" related="mantle.account.invoice.Invoice">
+            <key-map field-name="discountInvoiceId" related="invoiceId"/></relationship>
         <index name="PAYMENT_RUN_ITEM_INVOICE"><index-field name="invoiceId"/></index>
         <index name="PAYMENT_RUN_ITEM_PAYMENT"><index-field name="paymentId"/></index>
         <seed-data>
@@ -604,6 +610,13 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.invoice.Invoice"/>
         <!-- a checkout attempt's store, whose organization scopes Commerce's payment attempts dataset (BOSS impl-insights F30) -->
         <relationship type="one-nofk" related="mantle.product.store.ProductStore" short-alias="productStore"/>
+        <relationship type="one" title="Contact" related="mantle.party.Party">
+            <key-map field-name="contactPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="mantle.party.ExternalAccessCapability"/>
+        <relationship type="one" related="mantle.order.OrderHeader"/>
+        <relationship type="one" related="mantle.public.PublicSite"/>
+        <relationship type="one-nofk" related="mantle.order.StoreCheckout"/>
+        <relationship type="one-nofk" related="mantle.product.subscription.StoreRenewalOccurrence"/>
         <relationship type="one" title="PaymentAttemptPurpose" related="moqui.basic.Enumeration">
             <key-map field-name="purposeEnumId" related="enumId"/></relationship>
         <index name="PORTAL_PAY_INVOICE"><index-field name="invoiceId"/></index>
@@ -642,6 +655,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.method.PaymentMethod" short-alias="paymentMethod"/>
         <relationship type="one" title="Currency" related="moqui.basic.Uom" short-alias="currency">
             <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="many" related="mantle.account.payment.Payment" short-alias="payments">
             <key-map field-name="paymentDepositId"/></relationship>
         <index name="PAYMENT_DEPOSIT_BANK"><index-field name="paymentMethodId"/><index-field name="depositDate"/></index>
@@ -708,6 +723,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="validationPolicyJson" type="text-very-long"/>
         <field name="sourceValidationEventId" type="id"/>
         <relationship type="one" related="mantle.account.payment.Payment" short-alias="payment"/>
+        <relationship type="one-nofk" title="After" related="moqui.basic.StatusItem">
+            <key-map field-name="afterStatusId" related="statusId"/></relationship>
+        <relationship type="one-nofk" title="Before" related="moqui.basic.StatusItem">
+            <key-map field-name="beforeStatusId" related="statusId"/></relationship>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="SourceValidationEvent" related="mantle.account.payment.PaymentLifecycleEvent">
+            <key-map field-name="sourceValidationEventId" related="paymentLifecycleEventId"/></relationship>
+        <relationship type="one-nofk" related="moqui.security.UserAccount"/>
         <index name="PAYMENT_EVENT_RECORD">
             <index-field name="paymentId"/>
             <index-field name="createdDate"/>
