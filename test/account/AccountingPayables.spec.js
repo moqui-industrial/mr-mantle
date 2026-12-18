@@ -735,16 +735,21 @@ feature("a bill's file is read by the documents model into a draft a person chec
             const before = bills()
             const read = native("read#Bill", {organizationPartyId: org, contentFile: file()})
             const afterRead = bills()
-            const upload = referenceNumber =>
+            const upload = (referenceNumber, operationKey = null) =>
                 native("import#Bill", {
                     organizationPartyId: org,
                     supplierPartyId: supplier,
                     referenceNumber,
                     readBill: true,
-                    contentFile: file()
+                    contentFile: file(),
+                    operationKey
                 })
             const typed = upload("READ-1")
-            const filled = upload(null)
+            const filled = upload(null, "bill-read-spec-1")
+            // a retry with the same key answers the first bill without reading the file again: with no model bound now, a
+            // second reading would have filled nothing and the reference would be required
+            remove()
+            const retried = upload(null, "bill-read-spec-1")
             const bill = out => one("mantle.account.invoice.Invoice", {invoiceId: out.invoiceId})
             return {
                 off,
@@ -756,6 +761,7 @@ feature("a bill's file is read by the documents model into a draft a person chec
                 afterRead,
                 typed,
                 filled,
+                retried,
                 typedDraft: bill(typed),
                 filledDraft: bill(filled)
             }
@@ -764,7 +770,7 @@ feature("a bill's file is read by the documents model into a draft a person chec
             login("john.doe")
         }
     },
-    then({off, offRead, noIntake, on, read, before, afterRead, typed, filled, typedDraft, filledDraft}) {
+    then({off, offRead, noIntake, on, read, before, afterRead, typed, filled, retried, typedDraft, filledDraft}) {
         off.available == false && off.message.includes("extract feature")
         offRead.available == false && Object.keys(offRead.proposal).length == 0
         noIntake.includes("PERMISSION_DENIED")
@@ -781,5 +787,6 @@ feature("a bill's file is read by the documents model into a draft a person chec
         filled.readFields.join() == "referenceNumber" && filled.readMessage.includes("Check them")
         filledDraft.referenceNumber == "text" && filledDraft.statusId == "InvoiceIncoming"
         filledDraft.description.includes("read from its file by a model")
+        retried.invoiceId == filled.invoiceId && retried.alreadyApplied == true
     }
 })

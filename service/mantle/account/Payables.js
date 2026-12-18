@@ -230,7 +230,13 @@ function importBill(p) {
     supplier(p.supplierPartyId)
     if (!p.readBill) return billCore(p, organizationPartyId)
     // readBill: the values the person left empty are filled from the model's reading of the file; the bill stays a
-    // draft that says so, for a person to check before anyone approves it
+    // draft that says so, for a person to check before anyone approves it. The operation key is keyed by the person's own
+    // values and looked up first, so a retry answers the first result and never sends the file to the model again.
+    const keyRequest = Object.assign(billRequest(p, organizationPartyId), {readBill: true})
+    if (p.operationKey) {
+        const earlier = lib.operation(p, "BillImport", organizationPartyId, keyRequest, false, false)
+        if (earlier.old) return lib.previous(earlier)
+    }
     const read = readBill(p)
     const filled = Object.keys(billFields).filter(field => blank(p[field]) && read.proposal[field])
     const given = Object.assign({}, p)
@@ -244,7 +250,7 @@ function importBill(p) {
             "Supplier bill " +
             String(given.referenceNumber || "").trim() +
             ", read from its file by a model: check it before approving"
-    const result = billCore(given, organizationPartyId)
+    const result = billCore(given, organizationPartyId, keyRequest)
     return Object.assign({}, result, {
         readFields: filled,
         readMessage: !read.available
@@ -260,16 +266,21 @@ function portalBill(p) {
     find("mantle.party.Party", {partyId: p.organizationPartyId}).forNoKeyUpdate(true).one()
     return billCore(p, p.organizationPartyId)
 }
-// The intake both share: the key, the receipt's self-billed draft, the order check and the incoming draft bill.
-function billCore(p, organizationPartyId) {
-    const reference = String(p.referenceNumber || "").trim()
-    const request = {
+// What an operation key of an intake is keyed by: the request as its caller gave it.
+function billRequest(p, organizationPartyId) {
+    return {
         organizationPartyId,
         supplierPartyId: p.supplierPartyId,
-        referenceNumber: reference,
+        referenceNumber: String(p.referenceNumber || "").trim(),
         shipmentId: p.shipmentId || null,
         amount: p.amount == null ? null : String(p.amount)
     }
+}
+// The intake both share: the key, the receipt's self-billed draft, the order check and the incoming draft bill. keyRequest
+// is what the operation key is keyed by when it is not the values given (a read bill's: the person's own values).
+function billCore(p, organizationPartyId, keyRequest = null) {
+    const reference = String(p.referenceNumber || "").trim()
+    const request = keyRequest || billRequest(p, organizationPartyId)
     const operation = p.operationKey ? lib.operation(p, "BillImport", organizationPartyId, request, false) : null
     if (operation?.old) return lib.previous(operation)
     if (!reference) denied("REFERENCE_REQUIRED", "Enter the supplier's bill reference")
