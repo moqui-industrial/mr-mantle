@@ -644,6 +644,12 @@ function update(p) {
         if (!(priority >= 1 && priority <= 9)) denied("PRIORITY_INVALID", "A priority is 1 (highest) to 9 (lowest)")
         if (priority !== Number(theCase.request.priority)) fields.priority = priority
     }
+    // Big-Reviews1 6.11 (B-8): the case's type, one its organization service-enables
+    if (!blank(p.requestTypeEnumId) && p.requestTypeEnumId !== theCase.request.requestTypeEnumId) {
+        if (typeOf(theCase.organizationPartyId, p.requestTypeEnumId)?.serviceEnabled !== "Y")
+            denied("TYPE_UNAVAILABLE", "Type " + p.requestTypeEnumId + " is not a case type of the case's organization")
+        fields.requestTypeEnumId = p.requestTypeEnumId
+    }
     if (Object.keys(fields).length) call("update#" + REQUEST, Object.assign({requestId: theCase.requestId}, fields))
     let assigned = false
     if (p.assigneePartyId !== undefined && p.assigneePartyId !== null) {

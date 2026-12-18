@@ -193,15 +193,17 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="Case">
-        <description>A case's queue, priority and assignee (an empty assigneePartyId unassigns; an absent one leaves it)
+        <description>A case's queue, priority, type and assignee (an empty assigneePartyId unassigns; an absent one leaves it)
             under its queue (crosscut CaseServiceFacts): another queue of the case's organization (QUEUE_UNAVAILABLE), a
-            priority of 1 to 9, an assignee of the queue's team (ASSIGNEE_UNAVAILABLE), told on SupportCaseAssigned. Needs
+            priority of 1 to 9, a type the organization service-enables (TYPE_UNAVAILABLE; Big-Reviews1 6.11, B-8), an
+            assignee of the queue's team (ASSIGNEE_UNAVAILABLE), told on SupportCaseAssigned. Needs
             SUPPORT_CASE_EDIT, and SUPPORT_CASE_MANAGE for a case assigned to another agent; refuses a closed case
             (CASE_CLOSED) and, with caseRevision, a case changed since (STALE_CASE).</description>
         <in-parameters>
             <parameter name="requestId" required="true"/>
             <parameter name="requestCategoryId"/>
             <parameter name="priority"/>
+            <parameter name="requestTypeEnumId"/>
             <parameter name="assigneePartyId"/>
             <parameter name="caseRevision"/>
         </in-parameters>

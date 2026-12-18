@@ -652,7 +652,16 @@ feature("update#Case, its moves and tags: another agent's case a manager's only;
             requestCategoryId: state.billing,
             caseRevision: toAgent2.revision
         })
+        // Big-Reviews1 6.11 (B-8): a type the organization service-enables, and not another (then put back)
+        const typeBefore = one(REQUEST, {requestId: state.case}).requestTypeEnumId
+        const offType = run(state.admin, S + "update#Case", {requestId: state.case, requestTypeEnumId: "RqtMaintenance"})
+        const newType = run(state.admin, S + "update#Case", {requestId: state.case, requestTypeEnumId: "RqtPrivacy"})
+        const typeAfter = one(REQUEST, {requestId: state.case}).requestTypeEnumId
+        run(state.admin, S + "update#Case", {requestId: state.case, requestTypeEnumId: typeBefore})
         return {
+            offType,
+            newType,
+            typeAfter,
             outsideTeam,
             toAgent2,
             notMine,
@@ -677,6 +686,8 @@ feature("update#Case, its moves and tags: another agent's case a manager's only;
         r.request.priority == 2
         r.request.requestCategoryId == state.billing
         r.assignee.partyId == state.agent2
+        code(r.offType) == "TYPE_UNAVAILABLE"
+        r.newType.error == "" && r.typeAfter == "RqtPrivacy"
     }
 })
 
