@@ -519,22 +519,31 @@ along with this software (see the LICENSE.md file). If not, see
             otherwise considered external pay used only for YTD calculations in payroll adjustments</description></field>
         <field name="payAmount" type="number-decimal" ai-opt-out="true"/>
         <field name="taxablePayAmount" type="number-decimal" ai-opt-out="true"/>
-        <field name="socialTaxablePayAmount" type="number-decimal" ai-opt-out="true"/>
-        <field name="medicalTaxablePayAmount" type="number-decimal" ai-opt-out="true"/>
         <field name="netPayAmount" type="number-decimal" ai-opt-out="true"/>
         <field name="disposablePayAmount" type="number-decimal" ai-opt-out="true"/>
         <field name="taxableYtdIncome" type="number-decimal" ai-opt-out="true"/>
-        <field name="socialTaxableYtdIncome" type="number-decimal" ai-opt-out="true"/>
-        <field name="medicalTaxableYtdIncome" type="number-decimal" ai-opt-out="true"/>
         <field name="currencyUomId" type="id"/>
         <relationship type="one" related="mantle.humanres.employment.Employment"/>
         <relationship type="one" related="mantle.party.time.TimePeriod"/>
         <relationship type="one" related="mantle.account.invoice.Invoice"/>
         <relationship type="one" title="Currency" related="moqui.basic.Uom">
             <key-map field-name="currencyUomId"/></relationship>
+        <relationship type="many" related="mantle.humanres.employment.EmploymentPayBasis" short-alias="bases"/>
         <index name="EMP_PAY_DATE"><index-field name="partyRelationshipId"/><index-field name="payDate"/></index>
         <index name="EMP_PAY_SOURCE" unique="true"><index-field name="partyRelationshipId"/>
             <index-field name="sourceSystem"/><index-field name="externalRecordId"/></index>
+    </entity>
+
+    <entity entity-name="EmploymentPayBasis" package="mantle.humanres.employment" use="transactional">
+        <description>The pay a tax other than income tax was figured on, and the year to date, by basis (PayrollRateBasis:
+            PrbsSocial, PrbsMedical, or another country's). The income tax basis is on EmploymentPayHistory.</description>
+        <field name="employmentPayHistoryId" type="id" is-pk="true"/>
+        <field name="basisEnumId" type="id" is-pk="true"/>
+        <field name="taxablePayAmount" type="number-decimal" ai-opt-out="true"/>
+        <field name="taxableYtdIncome" type="number-decimal" ai-opt-out="true"/>
+        <relationship type="one" related="mantle.humanres.employment.EmploymentPayHistory"/>
+        <relationship type="one" title="PayrollRateBasis" related="moqui.basic.Enumeration" short-alias="basis">
+            <key-map field-name="basisEnumId" related="enumId"/></relationship>
     </entity>
 
     <entity entity-name="EmploymentPayDetail" package="mantle.humanres.employment" use="transactional">

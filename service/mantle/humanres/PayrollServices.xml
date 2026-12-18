@@ -217,11 +217,14 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find-count>
             <if condition="approvedCount &gt; 0"><return error="true" message="Found ${approvedCount} invoices in Approved or later status, cannot re-open period"/></if>
 
-            <!-- delete all EmploymentPayHistory and EmploymentPayDetail records -->
+            <!-- delete all EmploymentPayHistory, EmploymentPayBasis and EmploymentPayDetail records -->
             <entity-find entity-name="mantle.humanres.employment.EmploymentPayHistory" list="payHistoryList">
                 <econdition field-name="timePeriodId"/></entity-find>
             <iterate list="payHistoryList" entry="payHistory">
                 <entity-delete-by-condition entity-name="mantle.humanres.employment.EmploymentPayDetail">
+                    <econdition field-name="employmentPayHistoryId" from="payHistory.employmentPayHistoryId"/>
+                </entity-delete-by-condition>
+                <entity-delete-by-condition entity-name="mantle.humanres.employment.EmploymentPayBasis">
                     <econdition field-name="employmentPayHistoryId" from="payHistory.employmentPayHistoryId"/>
                 </entity-delete-by-condition>
                 <entity-delete value-field="payHistory"/>
@@ -535,14 +538,15 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="toDecimal(netPayAmount ?? 0).compare(totalOut.invoiceTotal ?? 0) !== 0">
                 <return error="true" message="For employment [${partyRelationshipId}] invoice total [${totalOut.invoiceTotal}] did not match net pay [${netPayAmount}]"/></if>
 
-            <!-- create EmploymentPayHistory and EmploymentPayDetail records -->
+            <!-- create EmploymentPayHistory, EmploymentPayBasis and EmploymentPayDetail records -->
             <service-call name="create#mantle.humanres.employment.EmploymentPayHistory" out-map="context"
                     in-map="{partyRelationshipId:partyRelationshipId, payDate:payDate, timePeriodId:timePeriodId,
                         invoiceId:invoiceId, internalPayroll:'Y', payAmount:payAmount, taxablePayAmount:taxablePayAmount,
-                        socialTaxablePayAmount:socialTaxablePayAmount, medicalTaxablePayAmount:medicalTaxablePayAmount,
                         netPayAmount:netPayAmount, disposablePayAmount:disposablePayAmount, taxableYtdIncome:taxableYtdIncome,
-                        socialTaxableYtdIncome:socialTaxableYtdIncome, medicalTaxableYtdIncome:medicalTaxableYtdIncome,
                         currencyUomId:currencyUomId}"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayBases.js').store(employmentPayHistoryId,
+                {socialTaxablePayAmount:socialTaxablePayAmount, medicalTaxablePayAmount:medicalTaxablePayAmount,
+                    socialTaxableYtdIncome:socialTaxableYtdIncome, medicalTaxableYtdIncome:medicalTaxableYtdIncome})</script>
             <iterate list="adjustmentList" entry="adjustment">
                 <!-- add records for all adjustments, including employer paid (this is the only detail record we have of employer paid) -->
                 <service-call name="create#mantle.humanres.employment.EmploymentPayDetail"
@@ -744,8 +748,6 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- calc taxableYtdIncome, socialTaxableYtdIncome, medicalTaxableYtdIncome -->
             <set field="taxableYtdIncome" from="toDecimal(0)"/>
-            <set field="socialTaxableYtdIncome" from="toDecimal(0)"/>
-            <set field="medicalTaxableYtdIncome" from="toDecimal(0)"/>
             <!-- the range is epoch millis, which a date condition converts -->
             <set field="thisYearList" from="ec.user.getPeriodRange('year', '0')"/>
             <set field="yearStart" from="String(thisYearList[0])"/>
@@ -757,9 +759,10 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <iterate list="payHistoryList" entry="payHistory">
                 <set field="taxableYtdIncome" from="taxableYtdIncome.add(payHistory.taxablePayAmount ?? 0)"/>
-                <set field="socialTaxableYtdIncome" from="socialTaxableYtdIncome.add(payHistory.socialTaxablePayAmount ?? 0)"/>
-                <set field="medicalTaxableYtdIncome" from="medicalTaxableYtdIncome.add(payHistory.medicalTaxablePayAmount ?? 0)"/>
             </iterate>
+            <set field="priorBases" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/PayBases.js').taxableOf(payHistoryList)"/>
+            <set field="socialTaxableYtdIncome" from="priorBases.social"/>
+            <set field="medicalTaxableYtdIncome" from="priorBases.medical"/>
 
             <!-- get homePostalAddress -->
             <service-call name="mantle.party.ContactServices.get#PartyContactInfo" out-map="employeeHomeContactInfo"

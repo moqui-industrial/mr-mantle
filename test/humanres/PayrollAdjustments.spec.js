@@ -93,15 +93,18 @@ feature("process the pay: employee, tax authority and payee invoices", {
         const other = invoices.find(i => i.invoiceTypeEnumId == "InvoiceGarnishment" || i.invoiceTypeEnumId == "InvoicePayrollOther")
         const history = Array.from(ec.entity.find("mantle.humanres.employment.EmploymentPayHistory").condition("partyRelationshipId", relId).list())[0]
         const detailRows = Array.from(ec.entity.find("mantle.humanres.employment.EmploymentPayDetail").condition("employmentPayHistoryId", history.employmentPayHistoryId).list())
-        return { out, pay, items, tax, other, history, detailRows, total: call("mantle.account.InvoiceServices.get#InvoiceTotal", { invoiceId: pay.invoiceId }) }
+        const bases = Array.from(ec.entity.find("mantle.humanres.employment.EmploymentPayBasis").condition("employmentPayHistoryId", history.employmentPayHistoryId).orderBy("basisEnumId").list())
+                .map(row => row.basisEnumId + " " + n(row.taxablePayAmount) + " " + n(row.taxableYtdIncome))
+        return { out, pay, items, tax, other, history, bases, detailRows, total: call("mantle.account.InvoiceServices.get#InvoiceTotal", { invoiceId: pay.invoiceId }) }
     },
-    then({ out, pay, items, tax, other, history, detailRows, total }) {
+    then({ out, pay, items, tax, other, history, bases, detailRows, total }) {
         n(out.totalPayAmount) == 5000
         n(total.invoiceTotal) == 5000 - 310 - 100 - 1147.5
         items.length == 4
         tax != null
         other != null
         n(history.payAmount) == 5000
+        bases.join() == "PrbsMedical 5000 5000,PrbsSocial 5000 5000"
         detailRows.length == 4
     },
 })
