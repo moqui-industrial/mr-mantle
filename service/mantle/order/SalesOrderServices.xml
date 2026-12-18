@@ -415,6 +415,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="statusId"/>
         </out-parameters>
         <actions>
+            <if condition="!ec.artifactExecution.authzDisabled()">
+                <return error="true" message="Only an order event can dispatch this confirmation"/></if>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrders.js').execute('sendConfirmation', context)"/>
             <set field="queued" from="!!out.queued"/>
             <set field="deliveryId" from="out.deliveryId"/>
@@ -440,6 +442,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="attachments" type="List"/>
         </out-parameters>
         <actions>
+            <if condition="!ec.artifactExecution.authzDisabled()">
+                <return error="true" message="Only the delivery ledger can build this confirmation"/></if>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrders.js').execute('buildConfirmation', context)"/>
             <set field="suppress" from="out.suppress || null"/>
             <set field="toAddress" from="out.toAddress || null"/>

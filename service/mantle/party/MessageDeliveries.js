@@ -91,6 +91,15 @@ function queue(p) {
         throw new Error("A delivery needs its event, recipient and template")
     const source = one("moqui.basic.Enumeration", {enumId: p.sourceEnumId})
     if (!source || source.enumTypeId !== "MessageDeliverySource") throw new Error("Unknown delivery source " + p.sourceEnumId)
+    // The order rule derives the recipient, template and revision. A direct queue request must
+    // never turn a caller's choice of order and address into a bearer link. Retries use the saved row.
+    if (source.enumId === "MdsrcSalesOrderConfirmation") {
+        const sender = ec.artifactExecution.getStack()[1]
+        if (!ec.artifactExecution.authzDisabled() || sender?.typeEnumId !== "AT_SERVICE" ||
+            sender.name !== "mantle.order.SalesOrderServices.send#OrderConfirmation" ||
+            key.channelEnumId !== "MdcEmail" || text(p.toAddress))
+            throw new Error("Only an order event can queue a sales order confirmation")
+    }
     const existing = one(D, key)
     if (existing) return {deliveryId: existing.messageDeliveryId, created: false, statusId: existing.statusId}
     const inTransaction = p.inTransaction === true || p.inTransaction === "true"
@@ -355,10 +364,25 @@ function attempt(p) {
         recordStep(handoff, out)
     )
 }
+// A customer who placed an order cannot edit the delivery ledger. Only the internal, immediate
+// confirmation attempt records its claim and outcome for that delivery on the customer's behalf.
+function writeAttempt(delivery, name, parameters) {
+    if (delivery.sourceEnumId === "MdsrcSalesOrderConfirmation" && delivery.messageDeliveryId === parameters.messageDeliveryId &&
+        ["update#" + D, "create#" + ATTEMPT, "update#" + ATTEMPT].includes(name) && ec.artifactExecution.authzDisabled()) {
+        const stack = ec.artifactExecution.getStack()
+        const at = (index, name) => stack[index]?.typeEnumId === "AT_SERVICE" && stack[index].name === name
+        if (at(0, "mantle.party.MessageServices.attempt#Delivery") &&
+            at(1, "mantle.party.MessageServices.queue#Delivery") &&
+            at(2, "mantle.order.SalesOrderServices.send#OrderConfirmation"))
+            return ec.service.sync().name(name).parameters(parameters).disableAuthz().throwOnError(true).call()
+    }
+    return call(name, parameters)
+}
 // The writer of an attempt's outcome: the delivery's state with the attempt's row (created, or the claimed one updated).
 function outcomeWriter(delivery, attempts, consent, claimedSeqId) {
     return (statusId, outcome, values = {}) => {
-        call(
+        writeAttempt(
+            delivery,
             "update#" + D,
             Object.assign(
                 {
@@ -381,8 +405,8 @@ function outcomeWriter(delivery, attempts, consent, claimedSeqId) {
             emailMessageId: values.emailMessageId || null,
             error: values.lastError || null
         }
-        if (claimedSeqId) call("update#" + ATTEMPT, row)
-        else call("create#" + ATTEMPT, Object.assign(row, {attemptDate: ec.user.nowTimestamp}))
+        if (claimedSeqId) writeAttempt(delivery, "update#" + ATTEMPT, row)
+        else writeAttempt(delivery, "create#" + ATTEMPT, Object.assign(row, {attemptDate: ec.user.nowTimestamp}))
         return {statusId}
     }
 }
@@ -461,7 +485,7 @@ function prepareStep(deliveryId) {
     // the claim: written here and committed with this step, before anything leaves
     const attemptKey = newAttemptKey()
     const attemptSeqId = seqOf(attempts)
-    call("update#" + D, {
+    writeAttempt(delivery, "update#" + D, {
         messageDeliveryId: delivery.messageDeliveryId,
         statusId: "MdsSending",
         attemptCount: attempts,
@@ -472,7 +496,7 @@ function prepareStep(deliveryId) {
         // the address it goes to, when its source gives it at the attempt (the forum's): what a bounce's block is of
         ...(text(delivery.toAddress) ? {} : {toAddress})
     })
-    call("create#" + ATTEMPT, {
+    writeAttempt(delivery, "create#" + ATTEMPT, {
         messageDeliveryId: delivery.messageDeliveryId,
         attemptSeqId,
         attemptDate: ec.user.nowTimestamp,
@@ -512,7 +536,7 @@ function fenceStep(h) {
         (ms(delivery.leaseExpireDate) ?? 0) > nowMs() &&
         ["pending", "pending-unstored"].includes(attemptRow?.outcome)
     if (allowed)
-        call("update#" + D, {messageDeliveryId: h.deliveryId, leaseExpireDate: new Date(nowMs() + limits.leaseMinutes * 60000)})
+        writeAttempt(delivery, "update#" + D, {messageDeliveryId: h.deliveryId, leaseExpireDate: new Date(nowMs() + limits.leaseMinutes * 60000)})
     else
         ec.logger.warn(
             "Message delivery " + h.deliveryId + " attempt " + h.attemptSeqId + " is no longer its own: not handed off"
@@ -614,7 +638,7 @@ function recordStep(h, out) {
     const record = current
         ? outcomeWriter(delivery, h.attempts, null, h.attemptSeqId)
         : (statusId, outcome, values = {}) => {
-              call("update#" + ATTEMPT, {
+              writeAttempt(delivery, "update#" + ATTEMPT, {
                   messageDeliveryId: h.deliveryId,
                   attemptSeqId: h.attemptSeqId,
                   outcome,

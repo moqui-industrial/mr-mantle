@@ -147,6 +147,18 @@ spec({
             fromDate: since
         })
         state.agent = user("AGENT", ["SUPPORT_CASE_EDIT", "PRICE_VIEW"], org)
+        // The mail client registers a claimed draft on commit. Give the agent a real grant
+        // on the checked resend operation, which the worker can verify again before sending.
+        const artifactGroupId = prefix + "_RESEND"
+        call("create#moqui.security.ArtifactGroup", {artifactGroupId, description: "Spec order confirmation resend"})
+        call("create#moqui.security.ArtifactGroupMember", {
+            artifactGroupId, artifactTypeEnumId: "AT_SERVICE", artifactName: S + "resend#OrderConfirmation",
+            nameIsPattern: "N", inheritAuthz: "Y"
+        })
+        call("create#moqui.security.ArtifactAuthz", {
+            artifactAuthzId: artifactGroupId, artifactGroupId, userGroupId: state.agent,
+            authzTypeEnumId: "AUTHZT_ALLOW", authzActionEnumId: "AUTHZA_ALL"
+        })
         state.reader = user("READER", [], org)
         state.outsider = user("OUTSIDER", ["SUPPORT_CASE_EDIT"], otherOrg)
         state.noAccount = user("NOACCOUNT", ["SUPPORT_CASE_EDIT"], org)
