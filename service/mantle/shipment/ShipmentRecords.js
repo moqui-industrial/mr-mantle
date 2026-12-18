@@ -297,6 +297,17 @@ function requirePersonCancel(shipmentId) {
     if (shipment.statusId === "ShipShipped") posting.requirePermission("SHIPMENT_UNSHIP")
     if (["ShipPacked", "ShipShipped"].includes(shipment.statusId)) posting.requirePermission(["SHIPMENT_PACK", "SHIPMENT_SHIP"])
 }
+// Whether the address is one of the shipment's own (a route segment's origin or destination), for one who works it.
+function coversAddress(shipmentId, contactMechId) {
+    posting.requirePermission(WORK)
+    shipmentOf(shipmentId, false)
+    return (
+        !blank(contactMechId) &&
+        rows("mantle.shipment.ShipmentRouteSegment", {shipmentId}).some(row =>
+            [row.originPostalContactMechId, row.destPostalContactMechId].includes(String(contactMechId))
+        )
+    )
+}
 // Whether the shipment was taken back from delivered (unship#Shipment's UNDELIVERED): a delivery after that is the same
 // delivery again, so the Delivered rules (the store's email, the review requests) do not run twice (Big-Reviews1 E:C1-6).
 function wasUndelivered(shipmentId) {
@@ -315,6 +326,7 @@ function wasUndelivered(shipmentId) {
     setAddress,
     storeAddress,
     coversParty,
+    coversAddress,
     requirePersonUpdate,
     requirePersonPack,
     requirePersonPackSource,

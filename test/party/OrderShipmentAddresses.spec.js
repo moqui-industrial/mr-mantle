@@ -925,3 +925,40 @@ feature("a person's payment update keeps its parties and status, its amount whil
         r.purposeOnly.error == "" && lineOf(partOf(SALE).postalContactMechId) == "29 Seller Street"
     }
 })
+
+// Big-Reviews1 E:C1-9, the rest of NEW-1: a person's validate#PostalAddress naming neither a party nor a facility takes the
+// right to an owner of the address, and a gateway named is one their organizations use; refused, the gateway is not asked
+// and the address's trust is as it was
+feature("a person's address check needs the right to an owner of the address, and a gateway of their organizations", {
+    when() {
+        const V = "mantle.shipment.CarrierServices.validate#PostalAddress"
+        const trust = () =>
+            ec.entity
+                .find("mantle.party.contact.ContactMech")
+                .condition({contactMechId: ids.old})
+                .useCache(false)
+                .disableAuthz()
+                .one().trustLevelEnumId
+        const before = trust()
+        const unnamed = as(stock, V, {contactMechId: ids.old, shippingGatewayConfigId: "TEST_SHIPPING"})
+        const otherGateway = as(account, V, {contactMechId: ids.old, partyId: customer, shippingGatewayConfigId: "TEST_SHIPPING"})
+        // a party the contact admin may change, whose address it is not
+        const notItsParty = as(setup, V, {contactMechId: ids.old, partyId: prefix + "_SUPP2"})
+        const afterRefusals = trust()
+        const owner = as(account, V, {contactMechId: ids.old})
+        // Warehouse's Ship: the shipment's own destination, for one who works the shipment, with no party named
+        const destination = segmentOf(SHIP).destPostalContactMechId
+        const shipmentOwn = as(stock, V, {contactMechId: destination, shipmentId: SHIP})
+        const otherShipment = as(stock, V, {contactMechId: destination, shipmentId: OTHER_SHIP})
+        return {before, unnamed, otherGateway, notItsParty, afterRefusals, owner, shipmentOwn, otherShipment}
+    },
+    then(r) {
+        r.unnamed.error.includes("PERMISSION_DENIED")
+        r.otherGateway.error.includes("GATEWAY_INVALID")
+        r.notItsParty.error.includes("ADDRESS_UNAVAILABLE")
+        r.afterRefusals == r.before
+        r.owner.error == ""
+        r.shipmentOwn.error == ""
+        r.otherShipment.error.includes("RECORD_UNAVAILABLE")
+    }
+})
