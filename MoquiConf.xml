@@ -44,7 +44,10 @@
     <!-- rate-provider: the exchange rate provider the daily fetch job asks (fetch_ExchangeRates, run#RateFetch; Big-Reviews1
         C1-11), the service of an ExchangeRateProvider enumeration (mantle.ledger.CurrencyServices.get#EcbRates, the European
         Central Bank's reference rates). Empty, the job asks nothing; the job is also seeded paused. It proposes the day's
-        rates to each organization whose accounting policy names the same provider; a finance user accepts them. -->
+        rates to each organization whose accounting policy names the same provider; a finance user accepts them. The
+        European Central Bank's file is fetched with internal addresses refused, which the HTTP client does only directly,
+        never through a proxy named in HTTPS_PROXY: a server that reaches the internet only through a proxy gets no rates
+        from the job, and a finance user uploads the bank's file on the Currencies screen instead (refresh#Rates' sourceText). -->
     <mantle smithy-github-api="https://api.github.com" smithy-agreement-max-commits="" calendar-email-from=""
             content-root="dbresource://mantle/content" content-large-root="dbresource://mantle/content"
             shop-payment-calls="120" shop-payment-forms="10" shop-renewal-resumes="2"

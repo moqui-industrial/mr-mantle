@@ -537,7 +537,8 @@ const ECB_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
 function ecbRates(p) {
     let text = p.sourceText
     if (!text) {
-        // the bank's public address only: an internal address is refused, a redirect to one included
+        // the bank's public address only: an internal address is refused, a redirect to one included. Such a request goes
+        // direct, never through HTTPS_PROXY (the client does not do both): behind a proxy only, the file is uploaded instead
         const response = ec.service.rest().method("GET").uri(ECB_URL).timeout(20).denyInternal().call()
         const status = Number(response.getStatusCode())
         if (status < 200 || status >= 300) denied("RATE_PROVIDER_FAILED", "The European Central Bank answered HTTP " + status)
