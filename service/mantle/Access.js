@@ -15,7 +15,8 @@ const adminMember = () => !!ec.user.userId && ec.user.isInGroup("ADMIN")
 // any of that reach off for agents. A check of every organization in one domain asks that domain's *_ALL_ORGANIZATIONS
 // through has() instead.
 function systemAdmin() {
-    return adminMember() && !reach().some(permission => ec.user.isPermissionWithheld(permission))
+    return adminMember() && !ec.user.isPermissionWithheld("INSTANCE_ADMIN") &&
+        !Array.from(ec.user.withheldArtifactGroupIds() || []).length && !reach().some(permission => ec.user.isPermissionWithheld(permission))
 }
 // A permission as the domain reads it: an administrator holds every one, except one they turned off for agents in an
 // agent's run or a narrow credential's floor withholds (ec.user.isPermissionWithheld, docs/ai/Assist.md), which no one
@@ -66,4 +67,24 @@ function heldBy(userIds, any = [], all = []) {
         )
     })
 }
-;({systemAdmin, has, managesMoney, heldBy, reach})
+// Only an active-only grant on an application's registered root carries every-organization reach. A dual
+// binding (for example a personal spreadsheet) is member-scoped. Check the actual screen decision too.
+function areaAdmin(area = null) {
+    if (!ec.user.userId || ec.user.hasPermission("PROJECT_CLIENT") || ec.user.isPermissionWithheld("INSTANCE_ADMIN")) return false
+    if (systemAdmin()) return true
+    const guard = ec.resource.script("component://framework/service/org/moqui/admin/GrantGuard.js")
+    const withheld = new Set(ec.user.withheldArtifactGroupIds() || [])
+    const groups = Array.from(ec.user.getUserGroupIdSet() || [])
+    for (const row of guard.protectedRows(groups, area)) {
+        if (!row.authorizationArea || row.authzServiceName || row.applyCond || withheld.has(row.artifactGroupId) ||
+            row.authzActionEnumId !== "AUTHZA_ALL") continue
+        const screens = ec.entity.find("moqui.security.ArtifactGroupMember")
+            .condition({artifactGroupId: row.artifactGroupId, artifactTypeEnumId: "AT_XML_SCREEN"}).disableAuthz().list()
+        for (const screen of Array.from(screens)) {
+            if (screen.nameIsPattern === "Y" || screen.filterMap) continue
+            if (ec.artifactExecution.isPermittedOwn(screen.artifactName, "AT_XML_SCREEN", "AUTHZA_VIEW", row.artifactAuthzId)) return true
+        }
+    }
+    return false
+}
+;({systemAdmin, has, managesMoney, heldBy, reach, areaAdmin})
