@@ -4,6 +4,18 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## The sales invoice document carries payrollOrigin: reindex it (Big-Reviews1 D-1, December 2026)
+
+The `MantleSalesInvoice` data document (`data/15-seed-initial/SalesDocumentsAndReports.xml`) has a new field,
+`payrollOrigin`, which the invoice datasets `mantle-sales-invoices` and `mantle-sales-invoices-due` filter on. The
+changed shape makes the first start after the upgrade drop and recreate that document's store empty, on the default
+Postgres search as on OpenSearch (`search store shape changed` or `search index shape changed ... must be reindexed` in
+the log), and until it is indexed again the sales summaries (`SalesReportServices`), the sales invoice search and the
+invoice datasets find no invoice. After the first start, index the document once, as an administrator from Tools ›
+Data › Documents › Index (feed `MantleSales`, document `MantleSalesInvoice`), or by
+`org.moqui.search.SearchServices.index#DataFeedDocuments` with `dataFeedId` `MantleSales` and `dataDocumentId`
+`MantleSalesInvoice`. A new database needs nothing.
+
 ## A calendar names the People holidays it follows (Big-Reviews1 3.8, December 2026)
 
 `mantle.work.calendar.Calendar` has a new field, `holidayCategoryId`: the People holiday calendar (a `WcatHoliday`
