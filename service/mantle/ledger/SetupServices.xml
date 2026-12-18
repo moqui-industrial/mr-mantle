@@ -219,7 +219,7 @@ along with this software (see the LICENSE.md file). If not, see
                         disable-authz="true">
                     <econdition field-name="organizationPartyId" from="scope.organizationPartyId"/>
                     <econdition field-name="paymentGatewayConfigId" from="policyValues.invoicePayGatewayConfigId"/>
-                    <econdition field-name="isEnabled" operator="not-equals" value="N" or-null="true"/>
+                    <econdition field-name="disabled" operator="not-equals" value="Y" or-null="true"/>
                     <date-filter/>
                 </entity-find>
                 <if condition="!payBindingList.length">
@@ -334,11 +334,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="sourceOrganizationPartyId"/>
             <parameter name="mappingKinds" type="List"/>
             <parameter name="apply" type="Boolean"/>
-            <parameter name="inputFingerprint"/>
+            <parameter name="inputHash"/>
             <parameter name="changeReason"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="inputFingerprint"/>
+            <parameter name="inputHash"/>
             <parameter name="conflicts" type="List"/>
             <parameter name="copyCount" type="Integer"/>
             <parameter name="complete" type="Boolean"/>
@@ -447,7 +447,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find entity-name="mantle.account.method.PaymentGatewayOrganization" list="enabledGateways"
                     disable-authz="true">
                 <econdition field-name="organizationPartyId" from="scope.organizationPartyId"/>
-                <econdition field-name="isEnabled" value="Y"/>
+                <econdition field-name="disabled" operator="not-equals" value="Y" or-null="true"/>
                 <date-filter/>
             </entity-find>
             <entity-find entity-name="mantle.account.method.PaymentGatewayConfig" list="gatewayConfigs" disable-authz="true">
@@ -498,7 +498,7 @@ along with this software (see the LICENSE.md file). If not, see
                         disable-authz="true">
                     <econdition field-name="organizationPartyId" from="scope.organizationPartyId"/>
                     <econdition field-name="paymentGatewayConfigId"/>
-                    <econdition field-name="isEnabled" value="Y"/>
+                    <econdition field-name="disabled" operator="not-equals" value="Y" or-null="true"/>
                     <date-filter/>
                 </entity-find-count>
                 <if condition="!permittedCount">

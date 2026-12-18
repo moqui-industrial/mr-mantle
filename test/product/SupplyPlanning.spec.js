@@ -699,7 +699,7 @@ feature("a schedule whose user can no longer sign in is named on it, the other s
         const results = ran.results || []
         const otherSchedule = one("mantle.request.requirement.PlanSchedule", {organizationPartyId: other})
         run("spl_planner", S + "store#PlanSchedule", {planScheduleId: state.planScheduleId, active: "N"})
-        call("update#mantle.request.requirement.PlanSchedule", {planScheduleId: outsider.planScheduleId, active: "N"})
+        call("update#mantle.request.requirement.PlanSchedule", {planScheduleId: outsider.planScheduleId, disabled: "Y"})
         // the run reads the sub-assembly's released BOM as the plan's own, so a runner without METHOD_VIEW plans its make as
         // anyone's run does (no METHOD_INVALID exception, which another plan's makes netted again would have had too)
         const noMethod = plan("spl_nomethod", {productIds: ["SPL_SUB"]})
@@ -990,7 +990,7 @@ feature("a facility moved under one whose schedule is not due, or cannot run, is
         at.save(null, {planScheduleId: b, nextRunDate: past()})
         const failed = runDue(at.organizationPartyId)
         for (const planScheduleId of [a, b])
-            call("update#mantle.request.requirement.PlanSchedule", {planScheduleId, active: "N"})
+            call("update#mantle.request.requirement.PlanSchedule", {planScheduleId, disabled: "Y"})
         return {a, b, alone, onlyOwn, run45, both, proposedBoth, failed, afterFailed: at.proposed()}
     },
     then({a, b, alone, onlyOwn, run45, both, proposedBoth, failed, afterFailed}) {
@@ -1133,7 +1133,7 @@ feature("the scheduled job holds no schedule's row between runs: one that fails 
         const rowA = scheduleRowOf(a)
         const rowB = scheduleRowOf(b)
         for (const planScheduleId of [a, b])
-            call("update#mantle.request.requirement.PlanSchedule", {planScheduleId, active: "N"})
+            call("update#mantle.request.requirement.PlanSchedule", {planScheduleId, disabled: "Y"})
         // the first plan's make, netted again by the run of a user without METHOD_VIEW: a make, not a METHOD_INVALID exception
         const firstMakes = rows("mantle.request.requirement.PlanningSuggestion", {planningRunId: rowA.lastPlanningRunId})
             .filter(row => row.productId === makes.productId && ["PssProposed", "PssPartial", "PssException"].includes(row.statusId))

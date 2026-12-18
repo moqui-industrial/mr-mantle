@@ -38,7 +38,7 @@ spec({
             organizationPartyId: f.org,
             paymentGatewayConfigId: f.gateways.approve,
             fromDate: 0,
-            isEnabled: "Y"
+            disabled: "N"
         })
     },
     setup() {
@@ -79,7 +79,7 @@ function review(paymentId, action, extra = {}) {
 function execute(preview, operationKey = helper().key("gw-")) {
     return helper().native("execute#PaymentGatewayAction", {
         previewId: preview.previewId,
-        inputFingerprint: preview.inputFingerprint,
+        inputHash: preview.inputHash,
         operationKey
     })
 }
@@ -102,7 +102,7 @@ feature("treasury authorizes a reviewed payment once; a retry with the same key 
             retry = execute(preview, operationKey),
             otherKey = h.rejected("execute#PaymentGatewayAction", {
                 previewId: preview.previewId,
-                inputFingerprint: preview.inputFingerprint,
+                inputHash: preview.inputHash,
                 operationKey: h.key("gw-other-")
             }),
             serviceRetry = h.native("authorize#SinglePayment", {paymentId, operationKey}),
@@ -318,7 +318,7 @@ feature("a receivables user reads the payment but neither reviews gateway action
             }),
             confirmRefused = h.rejected("execute#PaymentGatewayAction", {
                 previewId: preview.previewId,
-                inputFingerprint: preview.inputFingerprint,
+                inputHash: preview.inputHash,
                 operationKey: h.key("gw-ar-")
             }),
             listRefused = h.rejected("find#PaymentGatewayTransactions", {organizationPartyId: f.org})

@@ -688,7 +688,7 @@ along with this software (see the LICENSE.md file). If not, see
 
 <!-- Shop carts' public ownership (mr-pass impl-shop P4; design-shop §4.2, §7.1, §14.2; mantle.order.ShopCartServices,
     service/mantle/order/ShopCart.js). A cart is an ordinary open OrderHeader; its access row adds who may reach it from a
-    public site: the presentation session's capability (only its digest is kept, ExternalAccess.js tokenDigest), the scope
+    public site: the presentation session's capability (only its digest is kept, ExternalAccess.js tokenHash), the scope
     it can never leave (site, mount, store, currency), the verified customer once a signed-in account attaches it, and its
     activity, expiry and retirement. It keeps no lines or totals of its own; its revision is the order's orderRevision. -->
   <entity entity-name="StoreCartAccess" package="mantle.order" cache="never">
@@ -710,9 +710,9 @@ along with this software (see the LICENSE.md file). If not, see
       attached the cart; empty for a guest's.</description></field>
     <field name="guestPartyId" type="id"><description>The anonymous customer party begin#Checkout made for a guest's cart
       (none before its checkout begins, SEC-PSS-05), kept on the order part so the sales commercial revision applies.</description></field>
-    <field name="capabilityDigest" type="text-medium"><description>The digest of the presentation session's capability;
+    <field name="capabilityHash" type="text-medium"><description>The digest of the presentation session's capability;
       the capability itself is never stored.</description></field>
-    <field name="recoveryTokenDigest" type="text-medium"><description>A one-time recovery link's token digest (Commerce
+    <field name="recoveryTokenHash" type="text-medium"><description>A one-time recovery link's token digest (Commerce
       P10); empty once spent.</description></field>
     <field name="recoveryUsedDate" type="date-time"/>
     <field name="lastActivityDate" type="date-time"><description>The last shopper action (an add, change, removal, code
@@ -739,10 +739,10 @@ along with this software (see the LICENSE.md file). If not, see
     </relationship>
     <index name="ST_CART_ACCESS_ORG"><index-field name="organizationPartyId"/><index-field name="storeCartAccessId"/></index>
     <index name="STORE_CART_DIGEST" unique="true">
-      <index-field name="capabilityDigest"/>
+      <index-field name="capabilityHash"/>
     </index>
     <index name="STORE_CART_RECOVERY">
-      <index-field name="recoveryTokenDigest"/>
+      <index-field name="recoveryTokenHash"/>
     </index>
     <index name="STORE_CART_ORDER">
       <index-field name="orderId"/>
@@ -817,7 +817,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="paymentId" type="id"><description>The payment of the current attempt.</description></field>
     <field name="returnReference" type="id"><description>The reference a provider's return and the result page carry
       (with its key).</description></field>
-    <field name="returnKeyDigest" type="text-medium"/>
+    <field name="returnKeyHash" type="text-medium"/>
     <field name="placementIntentDate" type="date-time"><description>Recorded, and committed, before place#Order is
       called; recovery reads the order's status.</description></field>
     <field name="placementTries" type="number-integer"/>

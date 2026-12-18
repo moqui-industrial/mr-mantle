@@ -492,7 +492,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="paymentGatewayConfigId" type="id" enable-audit-log="update" is-pk="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="update"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
-        <field name="isEnabled" type="text-indicator" enable-audit-log="update" default="'Y'"/>
+        <field name="disabled" type="text-indicator" enable-audit-log="update"><description>Y: the organization may not use the gateway; empty or N: it may (the services' isEnabled, inverted)</description></field>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/>
         </relationship>

@@ -407,7 +407,7 @@ along with this software (see the LICENSE.md file). If not, see
         points as well. A point with no row is a recorded one of unknown provenance (one recorded before these adapters). A
         companion of the point rather than fields on GeoPoint: update#PartyPostalAddress clones a GeoPoint with the values it is
         given, so a typed latitude would carry a confirmation it never had, while a new point has no row. An address changed since
-        (Mantle's address update makes a new PostalAddress that keeps the geoPointId) no longer matches addressFingerprint, and
+        (Mantle's address update makes a new PostalAddress that keeps the geoPointId) no longer matches addressHash, and
         its point is then taken as stale and not shown as the address's place. -->
     <entity entity-name="GeoPointProvenance" package="mantle.party.contact" cache="never">
         <field name="geoPointId" type="id" is-pk="true"/>
@@ -415,7 +415,7 @@ along with this software (see the LICENSE.md file). If not, see
             postal area or place estimate</description></field>
         <field name="confirmedByUserId" type="id"/>
         <field name="confirmedDate" type="date-time"/>
-        <field name="addressFingerprint" type="text-medium"><description>For an address's point: the fingerprint of the address
+        <field name="addressHash" type="text-medium"><description>For an address's point: the fingerprint of the address
             (its street, city, region, country and postal code) it was chosen for</description></field>
         <relationship type="one" related="moqui.basic.GeoPoint" short-alias="geoPoint"/>
         <relationship type="one-nofk" title="GeoPointPrecision" related="moqui.basic.Enumeration" short-alias="precision">

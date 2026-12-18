@@ -151,7 +151,7 @@ spec({
                 appMountId: "shop",
                 appCode: "shop",
                 pathPrefix: "/shop",
-                enabled: "Y",
+                disabled: "N",
                 targetId: storeA
             })
             state.publisher = user("publisher", orgA, ["COMMERCE_VIEW", "COMMERCE_THEME_PUBLISH"])
@@ -204,12 +204,12 @@ feature("the validation digest follows the draft, and a template naming ec fails
         return (
             first.error === "" &&
             first.ok === true &&
-            /^[0-9a-f]{64}$/.test(first.validationDigest) &&
-            again.validationDigest === first.validationDigest &&
+            /^[0-9a-f]{64}$/.test(first.validationHash) &&
+            again.validationHash === first.validationHash &&
             stale.validation.current === false &&
             stale.files.length === Object.keys(packageFiles("x")).length &&
             changed.ok === true &&
-            changed.validationDigest !== first.validationDigest &&
+            changed.validationHash !== first.validationHash &&
             changed.draftRevision === first.draftRevision + 1 &&
             naming.ok === false &&
             forbidden.file === "sections/main.html.fancy-locked" &&
@@ -222,21 +222,21 @@ feature("the validation digest follows the draft, and a template naming ec fails
 
 feature("publish pins the files and advances the revision and generation; restore switches back with an audit record", {
     when() {
-        const digest = run(state.publisher, T + "validate#Theme", {themeId: state.themeId}).validationDigest
+        const digest = run(state.publisher, T + "validate#Theme", {themeId: state.themeId}).validationHash
         const before = generation()
         state.firstKey = key()
         const first = run(state.publisher, T + "publish#Theme", {
             operationKey: state.firstKey,
             themeId: state.themeId,
             siteId: site,
-            validationDigest: digest,
+            validationHash: digest,
             expectedActiveRevision: 0
         })
         const retried = run(state.publisher, T + "publish#Theme", {
             operationKey: state.firstKey,
             themeId: state.themeId,
             siteId: site,
-            validationDigest: digest,
+            validationHash: digest,
             expectedActiveRevision: 0
         })
         const afterFirst = generation()
@@ -245,12 +245,12 @@ feature("publish pins the files and advances the revision and generation; restor
         change(state.themeId, {
             "templates/home.json": JSON.stringify({sections: {main: {type: "main", settings: {heading: "Second"}}}})
         })
-        const digest2 = run(state.publisher, T + "validate#Theme", {themeId: state.themeId}).validationDigest
+        const digest2 = run(state.publisher, T + "validate#Theme", {themeId: state.themeId}).validationHash
         const second = run(state.publisher, T + "publish#Theme", {
             operationKey: key(),
             themeId: state.themeId,
             siteId: site,
-            validationDigest: digest2,
+            validationHash: digest2,
             expectedActiveRevision: 1
         })
         const restored = run(state.publisher, T + "restore#ThemeRelease", {
@@ -291,7 +291,7 @@ feature("publish pins the files and advances the revision and generation; restor
             retried.releaseId === first.releaseId &&
             afterFirst === before + 1 &&
             first.generation === afterFirst &&
-            release.manifestDigest === ec.resource.digestText(release.manifestText, "sha256") &&
+            release.manifestHash === ec.resource.digestText(release.manifestText, "sha256") &&
             manifest.engine === "js-fancy" &&
             manifest.viewApiVersion === 1 &&
             manifest.composition.home.sections.main.type === "main" &&
@@ -314,14 +314,14 @@ feature("publish pins the files and advances the revision and generation; restor
 
 feature("a stale active revision or validation digest is refused and nothing changes", {
     when() {
-        const digest = run(state.publisher, T + "validate#Theme", {themeId: state.themeId}).validationDigest
+        const digest = run(state.publisher, T + "validate#Theme", {themeId: state.themeId}).validationHash
         const before = generation()
         const held = binding()
         const staleRevision = run(state.publisher, T + "publish#Theme", {
             operationKey: key(),
             themeId: state.themeId,
             siteId: site,
-            validationDigest: digest,
+            validationHash: digest,
             expectedActiveRevision: 1
         })
         change(state.themeId, {"assets/store.css": "body { color: #333; }"})
@@ -329,7 +329,7 @@ feature("a stale active revision or validation digest is refused and nothing cha
             operationKey: key(),
             themeId: state.themeId,
             siteId: site,
-            validationDigest: digest,
+            validationHash: digest,
             expectedActiveRevision: 3
         })
         const staleRestore = run(state.publisher, T + "restore#ThemeRelease", {
@@ -355,13 +355,13 @@ feature("a stale active revision or validation digest is refused and nothing cha
 
 feature("a designer cannot publish, another organization cannot see the theme, another store's theme is refused", {
     when() {
-        const digest = run(state.publisher, T + "validate#Theme", {themeId: state.themeId}).validationDigest
+        const digest = run(state.publisher, T + "validate#Theme", {themeId: state.themeId}).validationHash
         const revision = Number(binding().revision)
         const designer = run(state.designer, T + "publish#Theme", {
             operationKey: key(),
             themeId: state.themeId,
             siteId: site,
-            validationDigest: digest,
+            validationHash: digest,
             expectedActiveRevision: revision
         })
         const outsider = run(state.outsider, T + "validate#Theme", {themeId: state.themeId})
@@ -369,16 +369,16 @@ feature("a designer cannot publish, another organization cannot see the theme, a
             operationKey: key(),
             themeId: state.themeId,
             siteId: site,
-            validationDigest: digest,
+            validationHash: digest,
             expectedActiveRevision: revision
         })
         const other = draft(storeA2, packageFiles("Other store"))
-        const otherDigest = run(state.publisher, T + "validate#Theme", {themeId: other}).validationDigest
+        const otherDigest = run(state.publisher, T + "validate#Theme", {themeId: other}).validationHash
         const mismatch = run(state.publisher, T + "publish#Theme", {
             operationKey: key(),
             themeId: other,
             siteId: site,
-            validationDigest: otherDigest,
+            validationHash: otherDigest,
             expectedActiveRevision: revision
         })
         Object.assign(state, {designer, outsider, outsiderPublish, mismatch})
@@ -436,7 +436,7 @@ feature("the live reads give only the active release, and the page view keeps to
         const {active, release, files, inactive, page, unknownKind, contract} = state
         const text = JSON.stringify(page.view)
         return (
-            release.manifestDigest === ec.resource.digestText(release.manifestText, "sha256") &&
+            release.manifestHash === ec.resource.digestText(release.manifestText, "sha256") &&
             files.files.length === 2 &&
             files.files.every(file => file.digest === ec.resource.digestText(file.text, "sha256")) &&
             /RELEASE_NOT_ACTIVE/.test(inactive.error) &&
@@ -477,12 +477,12 @@ feature("a release's image is read by digest, immutable; a release published bef
             }
         }
         change(state.themeId, {"assets/hero.png": png})
-        const digest = run(state.publisher, T + "validate#Theme", {themeId: state.themeId}).validationDigest
+        const digest = run(state.publisher, T + "validate#Theme", {themeId: state.themeId}).validationHash
         const published = run(state.publisher, T + "publish#Theme", {
             operationKey: key(),
             themeId: state.themeId,
             siteId: site,
-            validationDigest: digest,
+            validationHash: digest,
             expectedActiveRevision: Number(binding().revision)
         })
         const releaseId = published.releaseId

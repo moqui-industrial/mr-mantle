@@ -752,7 +752,7 @@ function calculate(p, lock = false) {
         findings,
         warnings,
         totals: {before, absorbedTotal, overheadTotal, scrapTotal, residual, runCost},
-        inputFingerprint: hash(evidence)
+        inputHash: hash(evidence)
     }
 }
 // The preview as the screen and post#CostClose's caller read it.
@@ -812,7 +812,7 @@ function shape(out) {
         warnings: out.warnings,
         blocked: out.findings.length > 0,
         canPost: out.findings.length === 0 && has("PRODUCTION_COST_POST"),
-        inputFingerprint: out.inputFingerprint
+        inputHash: out.inputHash
     }
 }
 function preview(p) {
@@ -824,10 +824,10 @@ function preview(p) {
 function post(p) {
     requireAny(["PRODUCTION_COST_POST"])
     const run0 = runOf(p)
-    if (blank(p.inputFingerprint)) denied("PREVIEW_REQUIRED", "Preview the cost close before posting it")
+    if (blank(p.inputHash)) denied("PREVIEW_REQUIRED", "Preview the cost close before posting it")
     const request = {
         workEffortId: run0.workEffortId,
-        inputFingerprint: p.inputFingerprint,
+        inputHash: p.inputHash,
         accountingDate: p.accountingDate || null
     }
     const op = entityLib.operation(p, "production-cost-close", run0.ownerPartyId, request)
@@ -836,8 +836,7 @@ function post(p) {
     // the organization, then the run: the order every close locks in
     find("mantle.party.Party", {partyId: run0.ownerPartyId}).forNoKeyUpdate(true).one()
     const out = calculate(p, true)
-    if (out.inputFingerprint !== p.inputFingerprint)
-        denied("STALE_PREVIEW", "The run's costs changed since the preview; preview again")
+    if (out.inputHash !== p.inputHash) denied("STALE_PREVIEW", "The run's costs changed since the preview; preview again")
     if (out.findings.length) denied(out.findings[0].code, out.findings.map(row => row.message).join("; "))
     const {run, org, currency} = out
     const why = String(p.changeReason || "").trim() || (out.mode === "adjustment" ? "Cost adjustment" : "Cost close")

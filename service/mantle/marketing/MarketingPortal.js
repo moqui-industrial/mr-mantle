@@ -343,7 +343,7 @@ function buildVerification(p) {
     const rendered = templates().render(content, {listName: names.join(", ")})
     const token = ec.user.randomString(40).replace(/[^A-Za-z0-9_-]/g, "")
     call("create#" + TOKEN, {
-        tokenDigest: ec.user.singleUseCodeHash(token),
+        tokenHash: ec.user.singleUseCodeHash(token),
         requestGroupId: group,
         createdDate: ec.user.nowTimestamp,
         thruDate: first.expireDate || null
@@ -479,7 +479,7 @@ function requestOfToken(siteId, token) {
     throttleLookup()
     const value = text(token)
     if (!value || !/^[A-Za-z0-9_-]{20,80}$/.test(value)) unavailable()
-    const found = one(TOKEN, {tokenDigest: ec.user.singleUseCodeHash(value)})
+    const found = one(TOKEN, {tokenHash: ec.user.singleUseCodeHash(value)})
     if (!found || (found.thruDate != null && ms(found.thruDate) <= nowMs())) unavailable()
     const rowsOfGroup = rows(REQUEST, {requestGroupId: found.requestGroupId}).sort((a, b) =>
         String(a.subscriptionRequestId).localeCompare(String(b.subscriptionRequestId))
@@ -815,7 +815,7 @@ const embedPattern = /<p>\s*\[\[(subscribe|form|event)\s+([A-Za-z0-9_-]{1,40})\]
 const embedLimit = 5
 // The site's marketing mount row (its appMountId), the one served.
 const marketingMountOf = siteId =>
-    Array.from(find("mantle.public.PublicSiteApp", {siteId, appCode: "marketing", enabled: "Y"}).list())[0] || null
+    Array.from(find("mantle.public.PublicSiteApp", {siteId, appCode: "marketing"}).list()).find(row => row.disabled !== "Y") || null
 // A page's parts in order: its clean HTML (the site page services' markdown, cleaned) between the embedded components it names. The
 // page renders each component through its own operation (getMarketingPublication, getMarketingForm), which answers only a list
 // offered or a form open on this site, so naming a draft or another organization's record shows nothing.
@@ -973,7 +973,7 @@ function reach(p, scope = "RegistrationView") {
     } else if (!blank(p.reference) && !blank(p.key)) {
         throttleLookup()
         const row = one(RESERVATION, {eventReservationId: text(p.reference)})
-        if (!row || !row.returnKeyDigest || row.returnKeyDigest !== ec.user.singleUseCodeHash(String(p.key))) unavailable()
+        if (!row || !row.returnKeyHash || row.returnKeyHash !== ec.user.singleUseCodeHash(String(p.key))) unavailable()
         // the return reads while the payment is pending or for a day after it settled, as Billing's does (SEC-PSS-94)
         const attempt = row.paymentId ? one("mantle.account.payment.PortalPaymentAttempt", {paymentId: row.paymentId}) : null
         if (attempt?.settledDate && nowMs() - Number(ms(attempt.settledDate)) > DAY) unavailable()

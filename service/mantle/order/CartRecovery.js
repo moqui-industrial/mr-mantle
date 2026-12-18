@@ -415,7 +415,7 @@ function buildRecovery(p) {
     const message = messageOf(store, facts, found.email, shopLink(facts.access.siteId, token))
     call("update#" + A, {
         storeCartAccessId: facts.access.storeCartAccessId,
-        recoveryTokenDigest: externalAccess().tokenDigest(token),
+        recoveryTokenHash: externalAccess().tokenHash(token),
         recoveryUsedDate: null,
         recoveryExpireDate: new Date(key.windowMs + pol.retentionDays * DAY_MS)
     })
@@ -434,7 +434,7 @@ function recoverCart(p) {
     if (presented.length < 32 || presented.length > 128) notAvailable()
     externalAccess().throttle("cart-recovery", limits.lookups, "Wait a few minutes before opening a cart link again")
     if (!shop.customerPartyId) refuse("AuthenticationRequired", "SIGN_IN_REQUIRED", "Sign in to open your saved cart")
-    const row = one(A, {recoveryTokenDigest: externalAccess().tokenDigest(presented)})
+    const row = one(A, {recoveryTokenHash: externalAccess().tokenHash(presented)})
     if (
         !row ||
         row.recoveryUsedDate ||
@@ -446,8 +446,8 @@ function recoverCart(p) {
     // spent first, under the order's lock, so a second use of the same link finds it spent
     find(ORDER, {orderId: row.orderId}).forUpdate(true).one()
     const fresh = one(A, {storeCartAccessId: row.storeCartAccessId})
-    if (fresh.recoveryUsedDate || fresh.recoveryTokenDigest !== row.recoveryTokenDigest) notAvailable()
-    call("update#" + A, {storeCartAccessId: row.storeCartAccessId, recoveryTokenDigest: null, recoveryUsedDate: ec.user.nowTimestamp})
+    if (fresh.recoveryUsedDate || fresh.recoveryTokenHash !== row.recoveryTokenHash) notAvailable()
+    call("update#" + A, {storeCartAccessId: row.storeCartAccessId, recoveryTokenHash: null, recoveryUsedDate: ec.user.nowTimestamp})
     const cart = shopCart.loaded(row)
     const pending = shopCart.pendingCheckout(cart)
     const missing = pending ? [] : shopCart.reprice(shop, cart)

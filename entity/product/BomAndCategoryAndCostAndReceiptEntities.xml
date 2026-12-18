@@ -278,7 +278,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="complete" type="text-indicator" enable-audit-log="true"/>
         <field name="findingsJson" type="text-very-long" enable-audit-log="true"/>
         <field name="productCostCalculationId" type="id" enable-audit-log="true"/>
-        <field name="inputFingerprint" type="text-long" enable-audit-log="true"/>
+        <field name="inputHash" type="text-medium" enable-audit-log="true"/>
         <field name="draftedByUserId" type="id" enable-audit-log="true"/>
         <field name="lastEditedByUserId" type="id" enable-audit-log="true"/>
         <!-- who approved it is its approval's (kind AakStandardCost of the one approval model); approvedDate is when the estimate
@@ -342,7 +342,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="priceUomId" type="id" enable-audit-log="true"/>
         <field name="sourceRecordEntityName" type="text-medium" enable-audit-log="true"/>
         <field name="sourceRecordId" type="id" enable-audit-log="true"/>
-        <field name="sourceFingerprint" type="text-long" enable-audit-log="true"/>
+        <field name="sourceHash" type="text-medium" enable-audit-log="true"/>
         <field name="costAllocationFactor" type="number-decimal" enable-audit-log="true"/>
         <field name="sourceRequiredCapability" type="text-short" enable-audit-log="true"/>
         <field name="createdByUserId" type="id" enable-audit-log="true"/>
@@ -362,7 +362,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="createdDate" type="date-time" enable-audit-log="true"/>
         <field name="expireDate" type="date-time" enable-audit-log="true"/>
         <field name="requestJson" type="text-very-long" enable-audit-log="true"/>
-        <field name="inputFingerprint" type="text-long" enable-audit-log="true"/>
+        <field name="inputHash" type="text-medium" enable-audit-log="true"/>
         <field name="complete" type="text-indicator" enable-audit-log="true"/>
         <field name="savedProductStandardCostId" type="id" enable-audit-log="true"/>
         <relationship type="one" related="mantle.product.Product">

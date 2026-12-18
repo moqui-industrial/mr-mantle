@@ -378,7 +378,7 @@ function makeBuild(feed, scheduled) {
         errorsJson: JSON.stringify(projection.errors.slice(0, limits.errors)),
         sampleJson: JSON.stringify(projection.rows.slice(0, limits.sample)),
         contentType: format.contentType,
-        artifactDigest: ec.resource.digestText(artifact, "sha256"),
+        artifactHash: ec.resource.digestText(artifact, "sha256"),
         artifactSize: artifact.length,
         artifactText: artifact
     }).productStoreFeedBuildId
@@ -531,7 +531,7 @@ function buildSummary(build) {
         errorCount: Number(build.errorCount || 0),
         failureCode: build.failureCode || null,
         failureText: build.failureText || null,
-        artifactDigest: build.artifactDigest || null,
+        artifactHash: build.artifactHash || null,
         artifactSize: build.artifactSize == null ? null : Number(build.artifactSize),
         scheduled: build.scheduled === "Y"
     }
@@ -553,7 +553,7 @@ const buildFields = [
     "errorCount",
     "failureCode",
     "failureText",
-    "artifactDigest",
+    "artifactHash",
     "artifactSize"
 ]
 const buildsOf = (productStoreFeedId, limit, conditions = {}) =>
@@ -890,7 +890,7 @@ function getShopFeed(p) {
     return {
         content: build.artifactText,
         contentType: build.contentType,
-        digest: build.artifactDigest,
+        digest: build.artifactHash,
         generation: shop.publication.generation,
         builtGeneration: Number(build.generation || 0),
         builtDate: ms(build.completedDate)

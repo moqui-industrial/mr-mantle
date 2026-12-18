@@ -331,7 +331,7 @@ feature("an edit is counted and ruled as a new post is; an archived repository a
             ruleTypeEnumId: "FrtWord",
             pattern: "smiholdword",
             actionEnumId: "FraApprove",
-            enabled: "Y",
+            disabled: "N",
             priority: 1,
             revision: 1
         })

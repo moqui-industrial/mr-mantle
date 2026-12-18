@@ -107,7 +107,7 @@ feature("a receipt of 60 and a credit of 25 settle an invoice of 100 through the
     then({retained, applications, postings}) {
         reviewed.operationKey == "settle-" + reviewed.previewId
         retained.operationKey == reviewed.operationKey
-        retained.inputFingerprint == reviewed.inputFingerprint
+        retained.inputHash == reviewed.inputHash
         retained.beforeBalances.find(row => row.sourceId === invoiceId).remaining == "100"
         result.operationKey == reviewed.operationKey
         result.applicationIds.length == 2
@@ -128,7 +128,7 @@ feature("a retry with the review's operation key answers the first result and a 
             receipt: ec.entity.find("moqui.service.OperationReceipt")
                 .condition("operationKey", "@payment:" + reviewed.operationKey).disableAuthz().one()?.getMap(),
             replay: h.confirm(reviewed),
-            bad: h.rejected("apply#Settlement", {previewId: reviewed.previewId, inputFingerprint: "changed"})
+            bad: h.rejected("apply#Settlement", {previewId: reviewed.previewId, inputHash: "changed"})
         }
     },
     then({receipt, replay, bad}) {
@@ -331,7 +331,7 @@ feature("automatic application is a retained review of oldest due invoices, and 
             organizationPartyId: f.org,
             paymentId: p,
             previewId: preview.previewId,
-            inputFingerprint: preview.inputFingerprint
+            inputHash: preview.inputHash
         }
         const first = h.native("autoApply#Payment", params),
             retry = h.native("autoApply#Payment", params)
@@ -375,7 +375,7 @@ feature("retained posting lines are hidden once the owner loses ledger view, and
         return {
             preview,
             retained: h.native("get#SettlementPreview", {previewId: preview.previewId}),
-            expired: h.rejected("apply#Settlement", {previewId: preview.previewId, inputFingerprint: preview.inputFingerprint}),
+            expired: h.rejected("apply#Settlement", {previewId: preview.previewId, inputHash: preview.inputHash}),
             foreign: (login(f.users.ar), h.rejected("get#SettlementPreview", {previewId: preview.previewId}))
         }
     },
@@ -498,7 +498,7 @@ feature("a caller failure after a complete settlement rolls back its application
                     if (result.applicationIds.length !== 2) throw new Error("Unexpected result")
                     throw new Error("CALLER_FAILURE_AFTER_SETTLEMENT")
                 },
-                {previewId: preview.previewId, inputFingerprint: preview.inputFingerprint},
+                {previewId: preview.previewId, inputHash: preview.inputHash},
                 {transaction: true, timeout: 30}
             )
         )

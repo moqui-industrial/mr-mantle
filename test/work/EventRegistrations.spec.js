@@ -209,7 +209,7 @@ function siteFor(siteId, host, org, gatewayId = gateway) {
         appMountId: "marketing",
         appCode: "marketing",
         pathPrefix: "/marketing",
-        enabled: "Y",
+        disabled: "N",
         targetId: org
     })
     make("moqui.basic.email.EmailAccount", {
@@ -234,7 +234,7 @@ function siteFor(siteId, host, org, gatewayId = gateway) {
         organizationPartyId: org,
         paymentGatewayConfigId: gatewayId,
         fromDate: 0,
-        isEnabled: "Y"
+        disabled: "N"
     })
 }
 
@@ -498,7 +498,7 @@ feature("a cancellation releases its seat once and hands its refund to Accountin
         r.cancelled.refusal == "" && r.cancelled.statusId == "EvrCancelled" && r.cancelled.refundStatusId == "ErfRequested"
         code(r.twice) == "STATUS_INVALID"
         r.takenBefore - r.takenAfter == 1
-        r.after.refundStatusId == "ErfRefunded" && !r.after.credentialDigest
+        r.after.refundStatusId == "ErfRefunded" && !r.after.credentialHash
         r.refunds.length == 1 && toDecimal(r.refunds[0].amount).eq(toDecimal("42.40"))
         r.found.registrationList.length == 2
         // the answers keep their names (K3: the row's key is eventRegistrationId, the parameter and answer registrationId)
@@ -1314,7 +1314,7 @@ feature(
         },
         then(r) {
             !!r.first?.code && r.first.code == r.second.code && r.first.code.startsWith("EV") && r.first.code.length == 26
-            r.stored.credentialRevision == 1 && r.stored.credentialDigest != r.first.code
+            r.stored.credentialRevision == 1 && r.stored.credentialHash != r.first.code
             !JSON.stringify(r.stored).includes(r.first.code) && !JSON.stringify(r.actions).includes(r.first.code)
             r.actions.filter(action => action.actionEnumId == "EraTicketShown").length == 2
             r.found?.eventRegistrationId == r.stored.eventRegistrationId && r.foundTyped?.eventRegistrationId == r.stored.eventRegistrationId

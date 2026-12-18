@@ -304,7 +304,7 @@ function create(p) {
         recordType: p.recordType,
         recordId: p.recordId,
         scopes: scopes.join(","),
-        tokenDigest: ec.user.singleUseCodeHash(token),
+        tokenHash: ec.user.singleUseCodeHash(token),
         issuerKind: p.issuerKind === "contact" ? "contact" : "organization",
         recordRevision: p.recordRevision == null || p.recordRevision === "" ? null : Number(p.recordRevision),
         fromDate: ec.user.nowTimestamp,
@@ -330,7 +330,7 @@ const TOKEN_LOOKUPS = 100
 // of a scope counts against the requester's limit in a ten-minute window, in its own transaction, before the lookup, and
 // one over it is refused (Tarpit, RATE_LIMITED). Shop P4 (impl-shop F16) exports both for StoreCartAccess (ShopCart.js),
 // so a cart's capability uses the same digest and throttle as a link's.
-const tokenDigest = token => ec.user.singleUseCodeHash(String(token))
+const tokenHash = token => ec.user.singleUseCodeHash(String(token))
 function throttle(scope, limit, message) {
     const allowed = ec.service
         .sync()
@@ -348,7 +348,7 @@ function throttle(scope, limit, message) {
 function tokenCapability(token) {
     throttle("access-token", TOKEN_LOOKUPS)
     const text = String(token || "")
-    const row = text.length >= 32 && text.length <= 128 ? one(C, {tokenDigest: tokenDigest(text)}) : null
+    const row = text.length >= 32 && text.length <= 128 ? one(C, {tokenHash: tokenHash(text)}) : null
     return row && !row.revokedDate && lib.entityLib.active(row) ? row : null
 }
 // A signed-in user's contact grant (ExternalAccessContact, in effect): made by redeeming an invitation for one app of
@@ -426,7 +426,7 @@ function check(p) {
 // (mintChangeCode) and only its digest, over the link and the code, is kept.
 const CHANGE_CODE_MINUTES = 15
 const CHANGE_CODE_TRIES = 5
-const changeCodeDigest = (linkCapabilityId, code) => tokenDigest("order-change:" + linkCapabilityId + ":" + code)
+const changeCodeDigest = (linkCapabilityId, code) => tokenHash("order-change:" + linkCapabilityId + ":" + code)
 // A new code's capability for a link (check()'s answer for a token), in a transaction of its own so the delivery's attempt
 // sees it; the link's earlier codes end. Its capabilityId.
 function openChangeCode(link) {
@@ -462,7 +462,7 @@ function mintChangeCode(capabilityId) {
     const row = openCode(capabilityId, true)
     if (!row) return null
     const code = ec.user.randomCode(8)
-    call("update#" + C, {externalAccessCapabilityId: row.externalAccessCapabilityId, tokenDigest: changeCodeDigest(row.boundCapabilityId, code)})
+    call("update#" + C, {externalAccessCapabilityId: row.externalAccessCapabilityId, tokenHash: changeCodeDigest(row.boundCapabilityId, code)})
     return {
         code,
         thruDate: row.thruDate,
@@ -476,13 +476,13 @@ function mintChangeCode(capabilityId) {
 // of the link may be used: none asked, used, ended or expired).
 function useChangeCode(linkCapabilityId, code) {
     const open = rows(C, {boundCapabilityId: linkCapabilityId})
-        .filter(row => row.tokenDigest && openCode(row.externalAccessCapabilityId))
+        .filter(row => row.tokenHash && openCode(row.externalAccessCapabilityId))
         .sort((a, b) => lib.ms(b.fromDate) - lib.ms(a.fromDate))[0]
     if (!open) return "expired"
     const given = String(code ?? "").trim()
-    if (/^[0-9]{8}$/.test(given) && open.tokenDigest === changeCodeDigest(linkCapabilityId, given)) {
+    if (/^[0-9]{8}$/.test(given) && open.tokenHash === changeCodeDigest(linkCapabilityId, given)) {
         const locked = openCode(open.externalAccessCapabilityId, true)
-        if (!locked || locked.tokenDigest !== open.tokenDigest) return "expired"
+        if (!locked || locked.tokenHash !== open.tokenHash) return "expired"
         call("update#" + C, {externalAccessCapabilityId: locked.externalAccessCapabilityId, revokedDate: ec.user.nowTimestamp})
         return "ok"
     }
@@ -727,7 +727,7 @@ function bindContact(partyId, scopes) {
     check,
     tokenCapability,
     // Shop P4 (F16): the capability digest and the lookup throttle, for StoreCartAccess
-    tokenDigest,
+    tokenHash,
     throttle,
     contactOf,
     contactParties,

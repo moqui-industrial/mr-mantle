@@ -997,7 +997,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="failureCode" type="text-short"/>
         <field name="failureText" type="text-medium"/>
         <field name="contentType" type="text-short"/>
-        <field name="artifactDigest" type="text-medium"/>
+        <field name="artifactHash" type="text-medium"/>
         <field name="artifactSize" type="number-integer"/>
         <field name="artifactText" type="text-very-long"/>
         <relationship type="one" related="mantle.product.store.ProductStoreFeed" short-alias="feed"/>

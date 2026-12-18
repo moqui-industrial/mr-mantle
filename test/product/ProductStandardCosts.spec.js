@@ -314,7 +314,7 @@ feature("a reviewed roll-up refuses changed source inputs, and a saved calculati
         const stale = as("cst_writer", () =>
             invoke(S + "save#ProductCostRollup", {
                 calculationId: old.calculationId,
-                inputFingerprint: old.inputFingerprint,
+                inputHash: old.inputHash,
                 changeReason: "Stale save refused"
             })
         )
@@ -329,14 +329,14 @@ feature("a reviewed roll-up refuses changed source inputs, and a saved calculati
             saved = as("cst_writer", () =>
                 call(S + "save#ProductCostRollup", {
                     calculationId: fresh.calculationId,
-                    inputFingerprint: fresh.inputFingerprint,
+                    inputHash: fresh.inputHash,
                     changeReason: "Reviewed standard basis"
                 })
             ),
             again = as("cst_writer", () =>
                 call(S + "save#ProductCostRollup", {
                     calculationId: fresh.calculationId,
-                    inputFingerprint: fresh.inputFingerprint,
+                    inputHash: fresh.inputHash,
                     changeReason: "Retry reviewed save"
                 })
             )
@@ -364,7 +364,7 @@ feature("missing material inputs remain unvalued and incomplete estimates cannot
             saved = as("cst_writer", () =>
                 call(S + "save#ProductCostRollup", {
                     calculationId: preview.calculationId,
-                    inputFingerprint: preview.inputFingerprint,
+                    inputHash: preview.inputHash,
                     changeReason: "Incomplete review draft"
                 })
             ),
@@ -850,7 +850,7 @@ feature("Accounting reviews owned quantities separately from estimates and refus
 feature("the reviewed Accounting posting is balanced, value-only, atomic and idempotent", {
     when() {
         return as("cst_approver", () => {
-            const args = {previewId: reval.previewId, inputFingerprint: reval.inputFingerprint, operationKey: "CST_REVAL_ONCE"},
+            const args = {previewId: reval.previewId, inputHash: reval.inputHash, operationKey: "CST_REVAL_ONCE"},
                 posted = invoke(BOOK + "post#Revaluation", args),
                 again = invoke(BOOK + "post#Revaluation", args),
                 conflict = invoke(BOOK + "post#Revaluation", Object.assign({}, args, {changeReason: "A changed request"})),
@@ -900,7 +900,7 @@ feature("closed periods and changed stock block revaluation before ledger or boo
             call("update#mantle.product.asset.Asset", {assetId: "CST_STOCK", quantityOnHandTotal: 6})
             const stale = invoke(BOOK + "post#Revaluation", {
                 previewId: p.previewId,
-                inputFingerprint: p.inputFingerprint,
+                inputHash: p.inputHash,
                 operationKey: "CST_REVAL_STALE"
             })
             call("update#mantle.product.asset.Asset", {assetId: "CST_STOCK", quantityOnHandTotal: 5})
@@ -1130,7 +1130,7 @@ feature("partly issued stock splits on revaluation while its earlier issue and o
                 }),
                 posted = call(BOOK + "post#Revaluation", {
                     previewId: preview.previewId,
-                    inputFingerprint: preview.inputFingerprint,
+                    inputHash: preview.inputHash,
                     operationKey: "CST_REVAL_SPLIT"
                 }),
                 event = one("mantle.product.asset.AssetBookEvent", {operationKey: "CST_REVAL_SPLIT"})
@@ -1309,7 +1309,7 @@ feature("non-phantom requirements use stocked subassemblies and their approved c
             })
             const stale = invoke(S + "save#ProductCostRollup", {
                     calculationId: rolled.calculationId,
-                    inputFingerprint: rolled.inputFingerprint,
+                    inputHash: rolled.inputHash,
                     changeReason: "Changed efficiency refused"
                 }),
                 efficient = call(S + "preview#ProductCostRollup", {
@@ -1490,7 +1490,7 @@ feature("revaluation refuses future and pre-movement dates, negative stock, and 
             call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: "CST_ORG", settings: {inventoryRevaluationEnabled: "N"}, changeReason: "Spec switch"})
             const disabled = invoke(BOOK + "post#Revaluation", {
                 previewId: p.previewId,
-                inputFingerprint: p.inputFingerprint,
+                inputHash: p.inputHash,
                 operationKey: "CST_DISABLED_POST"
             })
             call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: "CST_ORG", settings: {inventoryRevaluationEnabled: "Y"}, changeReason: "Spec switch"})
@@ -1575,7 +1575,7 @@ feature("a partly issued asset split carries outstanding reservations and preser
                 })
             call(BOOK + "post#Revaluation", {
                 previewId: p.previewId,
-                inputFingerprint: p.inputFingerprint,
+                inputHash: p.inputHash,
                 operationKey: "CST_RESERVED_SPLIT"
             })
             const event = one("mantle.product.asset.AssetBookEvent", {operationKey: "CST_RESERVED_SPLIT"}),
@@ -1724,7 +1724,7 @@ feature("a forward unit-cost change below one ledger currency unit still applies
                 }),
                 posted = call(BOOK + "post#Revaluation", {
                     previewId: p.previewId,
-                    inputFingerprint: p.inputFingerprint,
+                    inputHash: p.inputHash,
                     operationKey: "CST_TINY_REVAL"
                 }),
                 transaction = one("mantle.ledger.transaction.AcctgTrans", {acctgTransId: posted.acctgTransId}),

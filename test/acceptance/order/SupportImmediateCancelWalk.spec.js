@@ -161,7 +161,7 @@ spec({
             appMountId: "support",
             appCode: "support",
             pathPrefix: "/support",
-            enabled: "Y",
+            disabled: "N",
             targetId: org
         })
         // the customer's invited contact

@@ -123,7 +123,7 @@ spec({
                 appMountId: "sales",
                 appCode: "sales",
                 pathPrefix: "/sales",
-                enabled: "Y",
+                disabled: "N",
                 targetId: f.orgA
             })
             // another customer of A, and an account invited for A's account (a contact grant, as redeeming Invite to Sales makes)
@@ -496,7 +496,7 @@ feature(
                     appMountId: "shop",
                     appCode: "shop",
                     pathPrefix: "/shop",
-                    enabled: "Y",
+                    disabled: "N",
                     targetId: "SPT_STORE"
                 })
                 return null
@@ -553,7 +553,7 @@ feature(
                     appMountId: "billing",
                     appCode: "billing",
                     pathPrefix: "/billing",
-                    enabled: "Y",
+                    disabled: "N",
                     targetId: f.orgA
                 })
             )

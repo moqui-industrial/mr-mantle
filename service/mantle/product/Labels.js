@@ -180,7 +180,7 @@ function calculate(request) {
         findings,
         labelCount: labelRows.reduce((n, r) => n + r.copies, 0),
         complete: findings.length === 0,
-        inputFingerprint: hash({request, sources, findings}),
+        inputHash: hash({request, sources, findings}),
         template
     }
 }
@@ -208,7 +208,7 @@ function prepare(p) {
         submittedByUserId: ec.user.userId,
         submittedDate: ec.user.nowTimestamp,
         requestJson: JSON.stringify(request),
-        inputFingerprint: result.inputFingerprint,
+        inputHash: result.inputHash,
         stateCode: "prepared"
     })
     for (let i = 0; i < request.items.length; i++) {
@@ -234,8 +234,8 @@ function get(p) {
     return Object.assign({}, result, {
         operationKey: p.operationKey,
         request: g.request,
-        inputFingerprint: g.row.inputFingerprint,
-        stale: result.inputFingerprint !== g.row.inputFingerprint,
+        inputHash: g.row.inputHash,
+        stale: result.inputHash !== g.row.inputHash,
         state: g.row.stateCode,
         lastError: g.row.lastError,
         printJobId: g.row.printJobId,
@@ -285,11 +285,7 @@ function render(p) {
     g.row = map(find(J, {operationKey: p.operationKey}).forUpdate(true).one())
     if (g.row.outputContentLocation) return {operationKey: p.operationKey, rendered: true, artifactAvailable: true}
     const result = calculate(g.request)
-    if (
-        !p.inputFingerprint ||
-        p.inputFingerprint !== g.row.inputFingerprint ||
-        result.inputFingerprint !== g.row.inputFingerprint
-    )
+    if (!p.inputHash || p.inputHash !== g.row.inputHash || result.inputHash !== g.row.inputHash)
         throw new Error("Label inputs changed; prepare and review a new selection")
     if (!result.labelRows.length) throw new Error("No valid labels are available to render")
     try {
@@ -314,7 +310,7 @@ function render(p) {
 function printable(p) {
     const g = job(p),
         result = calculate(g.request)
-    if (p.inputFingerprint !== g.row.inputFingerprint || result.inputFingerprint !== g.row.inputFingerprint)
+    if (p.inputHash !== g.row.inputHash || result.inputHash !== g.row.inputHash)
         throw new Error("Label inputs changed; prepare and review a new selection")
     return {printHtml: html(g.request, result)}
 }

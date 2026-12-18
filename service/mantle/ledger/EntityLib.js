@@ -314,7 +314,7 @@ function confirmPosting(op, preview, recalculate, post, errors) {
             authorized: () => preview.userId === ec.user.userId && preview.organizationPartyId === op.organizationPartyId,
             lockPreview: () => ({
                 expireDate: preview.expireDate,
-                fingerprint: preview.inputFingerprint,
+                fingerprint: preview.inputHash,
                 inclusiveEnd: errors.inclusiveEnd
             }),
             recalculate,

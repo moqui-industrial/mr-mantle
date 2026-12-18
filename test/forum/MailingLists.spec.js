@@ -52,7 +52,7 @@ function category(name, mode, address) {
             siteId: SITE,
             address,
             contactListId,
-            enabled: "Y",
+            disabled: "N",
             revision: 1,
             createdDate: ec.user.nowTimestamp
         })
@@ -366,7 +366,7 @@ feature(
                 siteId: SITE,
                 address: "talk@" + LISTS,
                 contactListId: ids.plain,
-                enabled: "Y",
+                disabled: "N",
                 revision: 1,
                 createdDate: ec.user.nowTimestamp
             })

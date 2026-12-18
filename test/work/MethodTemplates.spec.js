@@ -164,7 +164,7 @@ feature("an engineer keeps operation templates and publishes dated instructions;
         weld.error == ""
         weld.template.methodRequiredEvidence == "Photo of the joint"
         first.error == ""
-        first.instructionRows[0].contentChecksum.length == 64
+        first.instructionRows[0].contentHash.length == 64
         second.error == ""
         second.instructionRows.length == 2
         // the first is in effect until the second starts
@@ -174,7 +174,7 @@ feature("an engineer keeps operation templates and publishes dated instructions;
         replaced.error.includes("cannot be changed")
         forged.error.includes("store#OperationInstruction")
         kept.contentLocation == first.instructionRows[0].contentLocation
-        kept.contentChecksum == first.instructionRows[0].contentChecksum
+        kept.contentHash == first.instructionRows[0].contentHash
         noUnit.error.includes("unit")
         reader.found.error == ""
         reader.found.templateRows.length == 1

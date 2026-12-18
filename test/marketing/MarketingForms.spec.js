@@ -94,7 +94,7 @@ spec({
                     appMountId: "marketing",
                     appCode: "marketing",
                     pathPrefix: "/marketing",
-                    enabled: "Y",
+                    disabled: "N",
                     targetId: target
                 })
             }

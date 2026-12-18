@@ -189,7 +189,7 @@ function storePromise(p) {
         currencyUomId,
         amount,
         promisedDate: promisedDay,
-        note:
+        comments:
             String(p.note || "")
                 .trim()
                 .slice(0, 255) || null,

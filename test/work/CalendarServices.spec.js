@@ -550,7 +550,7 @@ feature("send#EventInvitations goes to new or changed attendees only: users by n
         benUpdate.some((notice) => notice.titleText.startsWith("Ada Calendarspec updated Design review, Mon, May 10, 2027 10:30 AM"))
         fourth.sentPartyIdList.length == 0
         rowOf(we.review, party.Xena).invitationSentDate != null
-        rowOf(we.review, party.Xena).invitationDigest.length == 8
+        rowOf(we.review, party.Xena).invitationHash.length == 8
     },
 })
 

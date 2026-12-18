@@ -472,7 +472,7 @@ function calculate(p, lock = false) {
         complete: findings.length === 0 && allocationRows.length > 0,
         totalAmount: total,
         amountUomId: currency,
-        inputFingerprint: lib.hash({
+        inputHash: lib.hash({
             request,
             evidence,
             allocationRows: allocationRows.map(r =>
@@ -506,7 +506,7 @@ function shape(out) {
         totalAmount: out.totalAmount,
         amountUomId: out.amountUomId,
         chargeGlAccountId: out.chargeGlAccountId,
-        inputFingerprint: out.inputFingerprint
+        inputHash: out.inputHash
     }
 }
 function preview(p) {
@@ -516,11 +516,11 @@ function post(p) {
     const {org, scope} = billOf(p)
     if (!scope.capabilities.glPost) denied("PERMISSION_DENIED", "Accounting glPost authority is required")
     const why = lib.reason(p)
-    if (!p.inputFingerprint) denied("PREVIEW_REQUIRED", "Preview the allocation before posting it")
+    if (!p.inputHash) denied("PREVIEW_REQUIRED", "Preview the allocation before posting it")
     const requestKey = {
         invoiceId: p.invoiceId,
         invoiceItemSeqId: p.invoiceItemSeqId,
-        inputFingerprint: p.inputFingerprint,
+        inputHash: p.inputHash,
         changeReason: why
     }
     const op = lib.lib.operation(p, "landed-cost", org, requestKey)
@@ -532,7 +532,7 @@ function post(p) {
     if (rows(ALLOCATION, {invoiceId: p.invoiceId, invoiceItemSeqId: p.invoiceItemSeqId, statusId: "LcaPosted"}).length)
         denied("ALREADY_ALLOCATED", "This charge line is already allocated")
     const out = calculate(p, true)
-    if (out.inputFingerprint !== p.inputFingerprint) denied("STALE_PREVIEW", "The receipts or the charge changed; preview again")
+    if (out.inputHash !== p.inputHash) denied("STALE_PREVIEW", "The receipts or the charge changed; preview again")
     if (!out.complete) denied("ALLOCATION_INCOMPLETE", out.findings.map(f => f.message).join("; ") || "Nothing to allocate")
     const stamp = postingStamp(org, out.request.accountingDate)
     const transaction = call("mantle.ledger.LedgerServices.create#AcctgTrans", {

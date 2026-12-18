@@ -170,14 +170,14 @@ function issueCode(eventRegistrationId, actionEnumId = null, operationKey = null
     if (!row || row.statusId !== "EvrConfirmed" || !entryCodeKey) return null
     let revision = Math.max(Number(row.credentialRevision || 0), 1)
     let code = codeOf(entryCodeKey, eventRegistrationId, revision)
-    if (row.credentialDigest !== codeDigest(code)) {
-        if (row.credentialDigest) {
+    if (row.credentialHash !== codeDigest(code)) {
+        if (row.credentialHash) {
             revision += 1
             code = codeOf(entryCodeKey, eventRegistrationId, revision)
         }
         call("update#" + REGISTRATION, {
             eventRegistrationId,
-            credentialDigest: codeDigest(code),
+            credentialHash: codeDigest(code),
             credentialRevision: revision,
             credentialDate: ec.user.nowTimestamp
         })
@@ -196,7 +196,7 @@ function reissueCode(eventRegistrationId, reason, operationKey = null) {
     const code = codeOf(entryCodeKey, eventRegistrationId, revision)
     call("update#" + REGISTRATION, {
         eventRegistrationId,
-        credentialDigest: codeDigest(code),
+        credentialHash: codeDigest(code),
         credentialRevision: revision,
         credentialDate: ec.user.nowTimestamp
     })
@@ -210,8 +210,8 @@ function registrationOfCode(code) {
     // a derived code is "EV" and upper-case hex: one typed in lower case is the same code (a code made before follow-up 1, random
     // and mixed case, still matches exactly)
     return (
-        one(REGISTRATION, {credentialDigest: codeDigest(value)}) ||
-        (value !== value.toUpperCase() ? one(REGISTRATION, {credentialDigest: codeDigest(value.toUpperCase())}) : null) ||
+        one(REGISTRATION, {credentialHash: codeDigest(value)}) ||
+        (value !== value.toUpperCase() ? one(REGISTRATION, {credentialHash: codeDigest(value.toUpperCase())}) : null) ||
         null
     )
 }
@@ -595,8 +595,8 @@ function cancelPlaces(registrationIds, reason, operationKey = null, percentOf = 
                     cancelledDate: ec.user.nowTimestamp,
                     cancelReason: reason ? String(reason).slice(0, limits.reason) : null,
                     holdExpireDate: null,
-                    credentialDigest: null,
-                    credentialRevision: row.credentialDigest ? Number(row.credentialRevision || 0) + 1 : row.credentialRevision,
+                    credentialHash: null,
+                    credentialRevision: row.credentialHash ? Number(row.credentialRevision || 0) + 1 : row.credentialRevision,
                     refundStatusId: paid ? "ErfRequested" : row.refundStatusId || null,
                     refundPercent
                 },
@@ -922,7 +922,7 @@ function getRegistration(p) {
             paymentText: payments().paymentText(row),
             formResponseId: row.formResponseId || "",
             credentialRevision: row.credentialRevision,
-            credentialText: row.credentialDigest
+            credentialText: row.credentialHash
                 ? L("Entry code") + " " + row.credentialRevision + " " + L("issued") + " " + lib.dateText(row.credentialDate)
                 : row.statusId === "EvrConfirmed"
                   ? L("No entry code issued yet")
@@ -1110,13 +1110,13 @@ function correctRegistration(p) {
         eventRegistrationId: row.eventRegistrationId,
         attendeePartyId: party.partyId,
         attendeeName: person.name,
-        credentialDigest: null,
-        credentialRevision: row.credentialDigest ? Number(row.credentialRevision || 0) + 1 : row.credentialRevision
+        credentialHash: null,
+        credentialRevision: row.credentialHash ? Number(row.credentialRevision || 0) + 1 : row.credentialRevision
     })
     record(row, substituted ? "EraSubstituted" : "EraCorrected", {
         // a history kept for others to read: a personal contact by its ID, whoever writes it
         reason: reason + (substituted ? " (was " + lib.partyName(row.attendeePartyId, {stored: true}) + ")" : ""),
-        credentialRevision: row.credentialDigest ? Number(row.credentialRevision || 0) + 1 : row.credentialRevision
+        credentialRevision: row.credentialHash ? Number(row.credentialRevision || 0) + 1 : row.credentialRevision
     })
     // the new revision's code in a ticket of its own (a key apart from the first ticket's, which the ledger keeps once)
     if (row.statusId === "EvrConfirmed") notices().afterCommit("ticket", row.eventRegistrationId, "corrected-" + nowMs())

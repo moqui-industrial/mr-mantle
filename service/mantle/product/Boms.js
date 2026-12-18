@@ -498,7 +498,7 @@ function release(p) {
         fromDate: iso(date),
         approvalId: approval.approvalId,
         changeReason: why,
-        inputFingerprint: p.expectedRevision,
+        inputHash: p.expectedRevision,
         auditRefsJson: JSON.stringify({header: policy().capture(B, g.bom.productBomId, headerFields)})
     })
     for (let i = 0; i < stamped.length; i++)

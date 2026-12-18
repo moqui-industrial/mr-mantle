@@ -429,7 +429,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="approvalId" type="id" enable-audit-log="true"><description>The release's approval (an approved
             mantle.approval.Approval of the method)</description></field>
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
-        <field name="inputFingerprint" type="text-long" enable-audit-log="true"/>
+        <field name="inputHash" type="text-medium" enable-audit-log="true"/>
         <field name="auditRefsJson" type="text-very-long" enable-audit-log="true"/>
         <relationship type="one" related="mantle.approval.Approval" short-alias="approval"/>
     </entity>

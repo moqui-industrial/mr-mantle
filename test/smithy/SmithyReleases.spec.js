@@ -194,7 +194,7 @@ feature("an asset downloads for who views the release, and is Not Found to a str
         asset.contentLocation == null
         asset.gitRunArtifactId == "SST_ARTIFACT"
         asset.pipelineRunId == "SST_RUN"
-        asset.sha256 == ids.sha256
+        asset.contentHash == ids.sha256
         artifact.keep == "Y"
         image.assetId != null
         taken.reason == "nameTaken"
@@ -216,7 +216,7 @@ feature("notes keep the site's rules, an artifact of another commit is not a rel
             ruleTypeEnumId: "FrtWord",
             pattern: "frobnicate",
             actionEnumId: "FraCensor",
-            enabled: "Y",
+            disabled: "N",
             priority: 1
         })
         let censored, source, strangersSource
@@ -228,7 +228,7 @@ feature("notes keep the site's rules, an artifact of another commit is not a rel
             // the edit form's Markdown, as the rules left it, is a Maintainer's
             source = op("SST_MAINT", "getRelease", {tag: "v1.2.0"}).notes
         } finally {
-            lib.set("mantle.forum.ForumRule", {forumRuleId: "SST_CENSOR"}, {enabled: "N"})
+            lib.set("mantle.forum.ForumRule", {forumRuleId: "SST_CENSOR"}, {disabled: "Y"})
         }
         // a successful run of another commit, with an artifact
         const at = ec.user.nowTimestamp
@@ -262,7 +262,7 @@ feature("notes keep the site's rules, an artifact of another commit is not a rel
             name: "old",
             blobId: ids.sha256,
             sizeBytes: ARTIFACT_TEXT.length,
-            sha256: ids.sha256,
+            contentHash: ids.sha256,
             createdDate: at
         })
         const otherCommit = op("SST_MAINT", "addReleaseAsset", {tag: "v1.2.0", artifactId: "SST_ARTIFACT_OLD", operationId: "sst-asset-old"})

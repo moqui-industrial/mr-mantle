@@ -294,7 +294,7 @@ function plan(p) {
         maskedMethods: {from: from.row, to: to.row},
         ledgerPreview
     }
-    return {request, review, inputFingerprint: hash({request, ledgerPreview, due: String(found.due)})}
+    return {request, review, inputHash: hash({request, ledgerPreview, due: String(found.due)})}
 }
 function create(review) {
     const {fromOrganizationPartyId: fromPartyId, toOrganizationPartyId: toPartyId} = review

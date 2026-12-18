@@ -142,7 +142,7 @@ spec({
                 appMountId: "shop",
                 appCode: "shop",
                 pathPrefix: "/shop",
-                enabled: "Y",
+                disabled: "N",
                 targetId: ids.store
             })
             make("mantle.public.PublicSiteApp", {
@@ -150,7 +150,7 @@ spec({
                 appMountId: "billing",
                 appCode: "billing",
                 pathPrefix: "/billing",
-                enabled: "Y",
+                disabled: "N",
                 targetId: ids.org
             })
             const T = "mantle.account.PaymentTestServices."
@@ -166,7 +166,7 @@ spec({
                 organizationPartyId: ids.org,
                 paymentGatewayConfigId: ids.hosted,
                 fromDate: 0,
-                isEnabled: "Y"
+                disabled: "N"
             })
             make(S + "ProductStorePaymentGateway", {
                 productStoreId: ids.store,
@@ -500,7 +500,7 @@ feature("a signed-in customer turns a store's cart reminders on and off; a guest
                 appMountId: "account",
                 appCode: "account",
                 pathPrefix: "/account",
-                enabled: "Y"
+                disabled: "N"
             })
             make("mantle.public.PublicSiteParty", {siteId: ids.site, partyId: ids.buyer, statusId: "PspActive"})
             const contactListId = call("create#mantle.marketing.contact.ContactList", {

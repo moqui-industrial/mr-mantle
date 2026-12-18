@@ -74,7 +74,8 @@
         if (!c || c.siteId !== siteId || c.modeEnumId !== "FcmList") return null
         return (
             Array.from(
-                find(F + "ForumMailRoute", {siteId, contactListId, enabled: "Y"})
+                find(F + "ForumMailRoute", {siteId, contactListId})
+                    .condition(ec.entity.conditionFactory.makeCondition("disabled", "not-equals", "Y", true))
                     .orderBy("createdDate,forumMailRouteId")
                     .limit(20)
                     .list()
@@ -511,7 +512,7 @@
         // the same archive into the same category again is the same import, run again: what it has is not made twice
         one(S + "PublicSite", {siteId: p.siteId}, true)
         let imp =
-            rows(F + "ForumImportRun", {siteId: p.siteId, checksum}, 50).find(
+            rows(F + "ForumImportRun", {siteId: p.siteId, contentHash: checksum}, 50).find(
                 row => String(row.statusId).startsWith("FirMbox") && json(row.preflightJson, {}).contactListId === p.contactListId
             ) || null
         if (imp?.statusId === "FirMboxImporting") {
@@ -534,7 +535,7 @@
                 siteId: p.siteId,
                 sourceName: String(p.sourceName || name).slice(0, 250),
                 archiveName: name,
-                checksum,
+                contentHash: checksum,
                 preflightJson: JSON.stringify({contactListId: p.contactListId}),
                 reconciliationRevision: 0,
                 createdDate: now(),

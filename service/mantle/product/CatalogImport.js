@@ -196,7 +196,7 @@ function configure(p) {
     call("update#" + J, {
         operationKey: p.operationKey,
         requestJson: JSON.stringify(next),
-        inputFingerprint: null,
+        inputHash: null,
         stateCode: "mapped",
         lastError: null
     })
@@ -389,18 +389,18 @@ function validate(p) {
                 })
         }
     }
-    const inputFingerprint = hash({
+    const inputHash = hash({
         mappingRevision: revision(g.request),
         items: rows(I, {operationKey: p.operationKey})
             .sort((a, b) => Number(a.itemSeqId) - Number(b.itemSeqId))
             .map(r => ({itemSeqId: r.itemSeqId, request: JSON.parse(r.requestJson)}))
     })
-    call("update#" + J, {operationKey: p.operationKey, inputFingerprint, stateCode: "validated", lastError: null})
+    call("update#" + J, {operationKey: p.operationKey, inputHash, stateCode: "validated", lastError: null})
     return get(p)
 }
 function applyItem(p) {
     const g = job(p, true, true)
-    if (!p.inputFingerprint || p.inputFingerprint !== g.row.inputFingerprint)
+    if (!p.inputHash || p.inputHash !== g.row.inputHash)
         throw new Error("Validation changed; review the import again")
     const row = find(I, {operationKey: p.operationKey, itemSeqId: p.itemSeqId}).forUpdate(true).one()
     if (!row) throw new Error("Import row is not available")
@@ -457,7 +457,7 @@ function failedItem(p) {
 }
 function apply(p) {
     const g = job(p, true)
-    if (!p.inputFingerprint || p.inputFingerprint !== g.row.inputFingerprint)
+    if (!p.inputHash || p.inputHash !== g.row.inputHash)
         throw new Error("Validate and review this import before applying")
     const selected =
         p.selectedRowIds == null
@@ -481,7 +481,7 @@ function apply(p) {
             const out = fresh("mantle.product.ProductImportServices.apply#CatalogImportItem", {
                 operationKey: p.operationKey,
                 itemSeqId: row.itemSeqId,
-                inputFingerprint: p.inputFingerprint
+                inputHash: p.inputHash
             })
             if (out.applied) changedRows++
         } catch (e) {
@@ -534,7 +534,7 @@ function get(p) {
         dateFormat: g.request.dateFormat,
         columns: g.cfg.columns,
         mappingRevision: revision(g.request),
-        inputFingerprint: g.row.inputFingerprint,
+        inputHash: g.row.inputHash,
         rowCount: all.length,
         validCount: all.filter(r => r.result === "valid").length,
         appliedCount: all.filter(r => r.result === "applied").length,

@@ -578,7 +578,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="siteId" type="id"/>
         <field name="externalAccessCapabilityId" type="id"/>
         <field name="contactPartyId" type="id"/>
-        <field name="returnKeyDigest" type="text-medium"/>
+        <field name="returnKeyHash" type="text-medium"/>
         <field name="createdDate" type="date-time"/>
         <field name="settledDate" type="date-time"><description>When the payment stopped being pending; the return
             reference reads the attempt for a day after it.</description></field>
@@ -660,7 +660,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="paymentId" type="id"><description>The payment reviewed, or the source of an automatic
             application.</description></field>
         <field name="userId" type="id"/>
-        <field name="inputFingerprint" type="text-long"/>
+        <field name="inputHash" type="text-medium"/>
         <field name="requestJson" type="text-very-long"/>
         <field name="payloadJson" type="text-very-long"/>
         <field name="createdDate" type="date-time"/>

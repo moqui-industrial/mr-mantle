@@ -736,7 +736,7 @@ landed costs and repairs cost data. Every read checks Accounting's report read i
   left, which goes by issue kind to the asset type's issuance account (cost of goods sold) or `GatProductionVariance`
   (issued to work). The inventory posts quantity × the unit change at the cost's four decimals; the rest of the share
   goes to cost of goods sold, so the stock and the account move alike. The preview's
-  `inputFingerprint` covers the line, receipts, stock and accounts; the post locks the organization, the bill and the
+  `inputHash` covers the line, receipts, stock and accounts; the post locks the organization, the bill and the
   assets, refuses a stale preview, findings, a line already allocated (`ALREADY_ALLOCATED`, checked after the operation
   key's earlier answer) and an account not active for the organization, posts one `AttLandedCost` transaction and keeps
   a `LandedCostAllocation` row per receipt.

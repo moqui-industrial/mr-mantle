@@ -282,13 +282,13 @@ feature("the audience is evaluated in pages with the preview's eligible people; 
         const stale = as(users.author, D + "prepare#Send", {
             campaignSendId: ids.send,
             expectedRevision: revisionOf(ids.send),
-            resultDigest: "not-the-preview"
+            resultHash: "not-the-preview"
         })
         // a page of two: three pages for six members
         const prepared = as(users.author, D + "prepare#Send", {
             campaignSendId: ids.send,
             expectedRevision: revisionOf(ids.send),
-            resultDigest: preview.resultDigest,
+            resultHash: preview.resultHash,
             pageSize: 2
         })
         const again = as(users.author, D + "prepare#Send", {campaignSendId: ids.send, expectedRevision: revisionOf(ids.send)})
@@ -311,7 +311,7 @@ feature("the audience is evaluated in pages with the preview's eligible people; 
         const segmentPrepared = as(users.author, D + "prepare#Send", {
             campaignSendId: bySegment.campaignSendId,
             expectedRevision: revisionOf(bySegment.campaignSendId),
-            resultDigest: segmentPreview.resultDigest,
+            resultHash: segmentPreview.resultHash,
             pageSize: 2
         })
         return {preview, stale, prepared, again, recipients, segmentPreview, segmentPrepared}
@@ -320,13 +320,13 @@ feature("the audience is evaluated in pages with the preview's eligible people; 
         segmentPreview.eligibleCount == 2
         segmentPrepared.refusal == ""
         segmentPrepared.eligibleCount == 2
-        segmentPrepared.resultDigest == segmentPreview.resultDigest
+        segmentPrepared.resultHash == segmentPreview.resultHash
         preview.eligibleCount == 5
         stale.refusal.includes("PREVIEW_STALE")
         prepared.refusal == ""
         prepared.pages == 3
         prepared.eligibleCount == 5
-        prepared.resultDigest == preview.resultDigest
+        prepared.resultHash == preview.resultHash
         prepared.bucketCounts.withdrawn == 1
         again.refusal == ""
         // the second preparation replaced the first's rows, which stay
@@ -430,7 +430,7 @@ feature("a withdrawal at a shared address by a source's person who is not on the
         const prepared = as(users.author, D + "prepare#Send", {
             campaignSendId: made.campaignSendId,
             expectedRevision: revisionOf(made.campaignSendId),
-            resultDigest: preview.resultDigest,
+            resultHash: preview.resultHash,
             pageSize: 1
         })
         const recipients = rows(RECIPIENT, {campaignSendId: made.campaignSendId, statusId: "CrsSelected"}).map(r => r.partyId)
@@ -440,7 +440,7 @@ feature("a withdrawal at a shared address by a source's person who is not on the
         preview.eligibleCount == 1
         prepared.refusal == ""
         prepared.eligibleCount == 1
-        prepared.resultDigest == preview.resultDigest
+        prepared.resultHash == preview.resultHash
         recipients.length == 1
         recipients[0] == ids.Jo
     }

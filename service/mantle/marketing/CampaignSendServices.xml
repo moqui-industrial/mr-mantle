@@ -222,11 +222,11 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingSends.js').execute('buildTest', context))</script></actions>
     </service>
     <service verb="prepare" noun="Send" allow-remote="false">
-        <description>Prepares a draft send at the revision read (design §5 SendDetail; STATUS_INVALID, REVISION_REQUIRED, STALE_REVISION), as the user who prepares (who is "not available" is decided from them, P5 review): its content checked again, with its subject and body (SUBJECT_REQUIRED, BODY_REQUIRED) and every required variable a recipient's value (VARIABLE_UNKNOWN); its audience evaluated in pages over its topic's members (pageSize, 500 by default; the user's call of Nov 14: no 5,000 cap), each eligible person a CampaignRecipient (address, normalized key, tracking flag, execution key), the earlier preparation's replaced; the content kept as a resource of its own (what get#Send returns as prepared, whatever changes after); the content and policy time, the preview identity (previewKey, resultDigest) and the counts recorded. A resultDigest given (from the preview the author reviewed) that no longer matches is refused with the new count (PREVIEW_STALE); a count over the policy's audience limit AUDIENCE_LIMIT. An empty eligible audience is prepared and cannot be approved. With an experiment (P10, MarketingExperiments.js) its two variants' contents are checked (VARIANTS_SAME when they do not differ) and kept beside the send's, and each eligible person is assigned once, by their normalized address in the experiment's seeded order, to variant A's sample, variant B's (equal) or the remainder held for the winner (SAMPLE_TOO_SMALL when one would get no one). Needs MARKETING_SEND_EDIT on a send of the scope.</description>
+        <description>Prepares a draft send at the revision read (design §5 SendDetail; STATUS_INVALID, REVISION_REQUIRED, STALE_REVISION), as the user who prepares (who is "not available" is decided from them, P5 review): its content checked again, with its subject and body (SUBJECT_REQUIRED, BODY_REQUIRED) and every required variable a recipient's value (VARIABLE_UNKNOWN); its audience evaluated in pages over its topic's members (pageSize, 500 by default; the user's call of Nov 14: no 5,000 cap), each eligible person a CampaignRecipient (address, normalized key, tracking flag, execution key), the earlier preparation's replaced; the content kept as a resource of its own (what get#Send returns as prepared, whatever changes after); the content and policy time, the preview identity (previewKey, resultHash) and the counts recorded. A resultHash given (from the preview the author reviewed) that no longer matches is refused with the new count (PREVIEW_STALE); a count over the policy's audience limit AUDIENCE_LIMIT. An empty eligible audience is prepared and cannot be approved. With an experiment (P10, MarketingExperiments.js) its two variants' contents are checked (VARIANTS_SAME when they do not differ) and kept beside the send's, and each eligible person is assigned once, by their normalized address in the experiment's seeded order, to variant A's sample, variant B's (equal) or the remainder held for the winner (SAMPLE_TOO_SMALL when one would get no one). Needs MARKETING_SEND_EDIT on a send of the scope.</description>
         <in-parameters>
             <parameter name="campaignSendId" required="true"/>
             <parameter name="expectedRevision"/>
-            <parameter name="resultDigest"/>
+            <parameter name="resultHash"/>
             <parameter name="pageSize" type="Integer"/>
         </in-parameters>
         <out-parameters>
@@ -236,7 +236,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="untrackedCount" type="Integer"/>
             <parameter name="matchedCount" type="Integer"/>
             <parameter name="bucketCounts" type="Map"/>
-            <parameter name="resultDigest"/>
+            <parameter name="resultHash"/>
             <parameter name="pages" type="Integer"/>
             <!-- P10: with an experiment, the samples (both variants) and the remainder held for the winner -->
             <parameter name="sampleCount" type="Integer"/>

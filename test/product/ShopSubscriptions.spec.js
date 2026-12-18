@@ -205,7 +205,7 @@ spec({
                 appMountId: "shop",
                 appCode: "shop",
                 pathPrefix: "/shop",
-                enabled: "Y",
+                disabled: "N",
                 targetId: ids.store
             })
             const T = "mantle.account.PaymentTestServices."
@@ -229,7 +229,7 @@ spec({
                     organizationPartyId: ids.org,
                     paymentGatewayConfigId,
                     fromDate: 0,
-                    isEnabled: "Y"
+                    disabled: "N"
                 })
             make(S + "ProductStorePaymentGateway", {
                 productStoreId: ids.store,

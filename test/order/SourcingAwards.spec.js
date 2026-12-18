@@ -452,7 +452,7 @@ feature(
                 recordType: "Order",
                 recordId: state.quoteC,
                 scopes: "QuoteResponse",
-                tokenDigest: "spec",
+                tokenHash: "spec",
                 fromDate: since
             })
             const preview = run(state.buyer, S + "close#QuoteRequest", {requestId: state.requestId, preview: true})

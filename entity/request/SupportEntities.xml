@@ -565,7 +565,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="dueDate" type="date-time"/>
         <field name="actionEnumId" type="id"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
-        <field name="note" type="text-long"/>
+        <field name="comments" type="text-long"/>
         <field name="createdDate" type="date-time"/>
         <field name="closedDate" type="date-time"/>
         <field name="updatedByUserId" type="id"/>
@@ -658,7 +658,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="wikiPageId" type="id"/>
         <field name="versionName" type="text-short"><description>The version read (the published one when it was given)</description></field>
         <field name="helpful" type="text-indicator"/>
-        <field name="comment" type="text-long"><description>Plain text, no markup kept</description></field>
+        <field name="comments" type="text-long"><description>Plain text, no markup kept</description></field>
         <field name="requestId" type="id"/>
         <field name="organizationPartyId" type="id"/>
         <field name="serviceKnowledgeSourceId" type="id"/>

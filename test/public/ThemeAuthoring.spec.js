@@ -161,7 +161,7 @@ spec({
                 appMountId: "shop",
                 appCode: "shop",
                 pathPrefix: "/",
-                enabled: "Y",
+                disabled: "N",
                 targetId: storeA
             })
             state.designer = user("designer", orgA, ["COMMERCE_VIEW", "COMMERCE_THEME_EDIT"])
@@ -383,7 +383,7 @@ feature("an image must be its type and is scanned; an export of a release with a
             operationKey: key(),
             themeId: state.themeId,
             siteId: site,
-            validationDigest: validated.validationDigest,
+            validationHash: validated.validationHash,
             expectedActiveRevision: 0
         })
         const exported = run(state.publisher, T + "export#ThemeRelease", {releaseId: published.releaseId, includeFiles: true})
@@ -505,7 +505,7 @@ feature("a preview needs the site's preview host and answers only its token on t
         made.error === ""
         made.previewHost === previewHost
         tokenShaped
-        row.tokenDigest === ec.resource.digestText(token, "sha256")
+        row.tokenHash === ec.resource.digestText(token, "sha256")
         !JSON.stringify(row.getMap()).includes(token)
         page.error === ""
         page.pageKind === "cart"

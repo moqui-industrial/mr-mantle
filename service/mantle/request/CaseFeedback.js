@@ -888,7 +888,7 @@ function recordFollowUp(p) {
     if (!blank(p.note)) {
         const line =
             "[" + ec.l10n.format(new Date(nowMs()), "yyyy-MM-dd HH:mm") + " " + (ec.user.username || "") + "] " + text(p.note)
-        changes.note = (row.note ? row.note + "\n" : "") + line.substring(0, 2000)
+        changes.comments = (row.comments ? row.comments + "\n" : "") + line.substring(0, 2000)
     }
     if (!blank(p.statusId)) {
         if (!["FfsOpen", "FfsAcknowledged", "FfsDone"].includes(p.statusId))

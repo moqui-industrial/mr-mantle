@@ -370,7 +370,7 @@ feature("reorder-rule rows import through store#ProductFacilityPolicy with a row
             })
             const applied = call(I + "apply#CatalogImport", {
                 operationKey: staged.operationKey,
-                inputFingerprint: validated.inputFingerprint
+                inputHash: validated.inputHash
             })
             const report = call(I + "get#CatalogImportReport", {operationKey: staged.operationKey, errorsOnly: true})
             return {validated, applied, report}

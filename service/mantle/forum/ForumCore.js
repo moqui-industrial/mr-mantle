@@ -1006,7 +1006,7 @@ function forumPrefixes(siteId) {
         forumMounts.set(
             siteId,
             rows(S + 'PublicSiteApp', { siteId, appCode: 'forum' }, 20)
-                .filter((row) => row.enabled === 'Y')
+                .filter((row) => row.disabled !== 'Y')
                 .map((row) => String(row.pathPrefix || '').replace(/\/+$/, '')),
         )
     return forumMounts.get(siteId)
@@ -1865,7 +1865,8 @@ function applyRules(siteId, contactListId, html) {
     const text = plainText(html) + ' ' + String(html),
         out = { block: null, approve: false, flag: false, body: html }
     for (const r of Array.from(
-        find(F + 'ForumRule', { siteId, enabled: 'Y' })
+        find(F + 'ForumRule', { siteId })
+            .condition(ec.entity.conditionFactory.makeCondition('disabled', 'not-equals', 'Y', true))
             .orderBy('priority,forumRuleId')
             .limit(200)
             .list(),

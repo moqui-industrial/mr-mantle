@@ -67,7 +67,7 @@ function refuse(kind, code, message, field) {
     throw error
 }
 const notAvailable = () => refuse("NotFound", "NOT_AVAILABLE", "This cart is not available")
-const digest = token => externalAccess().tokenDigest(token)
+const digest = token => externalAccess().tokenHash(token)
 const newToken = () => ec.user.randomString(48)
 const days = count => new Date(nowMs() + count * DAY_MS)
 
@@ -112,7 +112,7 @@ function tokenRow(shop, token) {
     if (!presented) return null
     externalAccess().throttle("cart-token", limits.lookups, "Wait a few minutes before opening your cart again")
     if (presented.length < 32 || presented.length > 128) return null
-    const row = one(A, {capabilityDigest: digest(presented)})
+    const row = one(A, {capabilityHash: digest(presented)})
     if (!usable(shop, row)) return null
     if (row.customerPartyId && row.customerPartyId !== shop.customerPartyId) return null
     return row
@@ -209,7 +209,7 @@ function createCart(shop) {
         productStoreId: shop.productStoreId,
         currencyUomId: shop.currencyUomId,
         customerPartyId: shop.customerPartyId || null,
-        capabilityDigest: digest(token),
+        capabilityHash: digest(token),
         lastActivityDate: ec.user.nowTimestamp,
         expireDate: days(shop.customerPartyId ? limits.accountDays : limits.guestDays),
         createdDate: ec.user.nowTimestamp
@@ -222,7 +222,7 @@ function rotate(row, extra) {
     const token = newToken()
     lib.call(
         "update#" + A,
-        Object.assign({storeCartAccessId: row.storeCartAccessId, capabilityDigest: digest(token), rotatedDate: ec.user.nowTimestamp}, extra)
+        Object.assign({storeCartAccessId: row.storeCartAccessId, capabilityHash: digest(token), rotatedDate: ec.user.nowTimestamp}, extra)
     )
     return token
 }
@@ -641,7 +641,7 @@ function merge(shop, from, into) {
         revokedDate: ec.user.nowTimestamp,
         revokeReasonEnumId: "ScrMerged",
         mergedToStoreCartAccessId: into.row.storeCartAccessId,
-        capabilityDigest: digest(newToken())
+        capabilityHash: digest(newToken())
     })
     lib.call("mantle.order.OrderServices.cancel#Order", {orderId: from.row.orderId})
     return missing

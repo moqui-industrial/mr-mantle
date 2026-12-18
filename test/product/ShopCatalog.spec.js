@@ -132,7 +132,7 @@ spec({
                 appMountId: "shop",
                 appCode: "shop",
                 pathPrefix: "/shop",
-                enabled: "Y",
+                disabled: "N",
                 targetId: ids.store
             })
             make("mantle.product.category.ProductCategory", {productCategoryId: ids.root, categoryName: "Catalog root"})

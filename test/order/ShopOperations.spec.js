@@ -99,8 +99,8 @@ function user(kind, organizationPartyId, permissions) {
 function cart() {
     const added = op(CART + "add#CartItem", {productId: ids.book, quantity: "1"})
     const token = added.result.token
-    const digest = ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js").tokenDigest(token)
-    return {token, access: one("mantle.order.StoreCartAccess", {capabilityDigest: digest})}
+    const digest = ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js").tokenHash(token)
+    return {token, access: one("mantle.order.StoreCartAccess", {capabilityHash: digest})}
 }
 // a guest's cart with its checkout begun, which gives it its guest party (SEC-PSS-05): {token, access}
 function begun(c) {
@@ -185,7 +185,7 @@ spec({
                 appMountId: "shop",
                 appCode: "shop",
                 pathPrefix: "/shop",
-                enabled: "Y",
+                disabled: "N",
                 targetId: ids.store
             })
             const T = "mantle.account.PaymentTestServices."
@@ -203,7 +203,7 @@ spec({
                 organizationPartyId: ids.org,
                 paymentGatewayConfigId: ids.hosted,
                 fromDate: 0,
-                isEnabled: "Y"
+                disabled: "N"
             })
             make(S + "ProductStorePaymentGateway", {
                 productStoreId: ids.store,
@@ -429,7 +429,7 @@ feature(
     {
         when() {
             const open = submitted()
-            system(() => call("update#mantle.public.PublicSiteApp", {siteId: ids.site, appMountId: "shop", enabled: "N"}))
+            system(() => call("update#mantle.public.PublicSiteApp", {siteId: ids.site, appMountId: "shop", disabled: "Y"}))
             system(() =>
                 call("update#mantle.account.payment.PortalPaymentAttempt", {
                     paymentId: open.checkout.paymentId,
@@ -438,7 +438,7 @@ feature(
                 })
             )
             const reconciled = system(() => call(CHECKOUT + "reconcile#Checkouts", {limit: 500}))
-            system(() => call("update#mantle.public.PublicSiteApp", {siteId: ids.site, appMountId: "shop", enabled: "Y"}))
+            system(() => call("update#mantle.public.PublicSiteApp", {siteId: ids.site, appMountId: "shop", disabled: "N"}))
             const placed = checkoutOf(open)
             // approved with no fulfillment row, as when the approval's commit is followed by a crash before its SECA
             system(() => {

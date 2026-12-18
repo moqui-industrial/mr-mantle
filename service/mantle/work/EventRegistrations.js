@@ -286,7 +286,7 @@ function gatewayOf(offer) {
         )
     const bindings = rows("mantle.account.method.PaymentGatewayOrganization", {
         organizationPartyId: offer.organizationPartyId
-    }).filter(row => row.isEnabled !== "N" && lib.active(row))
+    }).filter(row => row.disabled !== "Y" && lib.active(row))
     const preferred = ec.resource
         .script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
         .accounting(offer.organizationPartyId).invoicePayGatewayConfigId
@@ -312,7 +312,9 @@ function profileOf(offer) {
 // The sites an offer of the organization may be on: an enabled Marketing mount targeting it (published or not; publishing asks a
 // published one).
 const mountedSiteIds = organizationPartyId =>
-    rows("mantle.public.PublicSiteApp", {appCode: "marketing", enabled: "Y", targetId: organizationPartyId}).map(row => row.siteId)
+    rows("mantle.public.PublicSiteApp", {appCode: "marketing", targetId: organizationPartyId})
+        .filter(row => row.disabled !== "Y")
+        .map(row => row.siteId)
 const publishedSiteIds = organizationPartyId => apps().sitesFor("marketing", organizationPartyId)
 const currentTickets = eventRegistrationOfferId =>
     rows(TICKET, {eventRegistrationOfferId})

@@ -17,7 +17,7 @@
             <parameter name="locale" type="String" />
             <parameter name="asOfDate" type="Timestamp" />
             <parameter name="operationKey" type="String" />
-            <parameter name="inputFingerprint" type="String" />
+            <parameter name="inputHash" type="String" />
             <parameter name="networkPrinterId" type="String" />
             <parameter name="retry" type="Boolean" />
         </in-parameters>
@@ -30,7 +30,7 @@
             <parameter name="findings" type="List" />
             <parameter name="labelCount" type="Integer" />
             <parameter name="complete" type="Boolean" />
-            <parameter name="inputFingerprint" type="String" />
+            <parameter name="inputHash" type="String" />
             <parameter name="template" type="Map" />
             <parameter name="request" type="Map" />
             <parameter name="templateOptions" type="List" />
@@ -48,7 +48,7 @@
             <parameter name="findings" type="List" />
             <parameter name="labelCount" type="Integer" />
             <parameter name="complete" type="Boolean" />
-            <parameter name="inputFingerprint" type="String" />
+            <parameter name="inputHash" type="String" />
             <parameter name="template" type="Map" />
             <parameter name="request" type="Map" />
             <parameter name="templateOptions" type="List" />

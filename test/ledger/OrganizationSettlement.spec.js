@@ -74,7 +74,7 @@ let key = 0
 function settle(input) {
     const {call} = helper()
     const review = call(S + "preview#OrganizationSettlement", input)
-    const confirm = {previewId: review.previewId, inputFingerprint: review.inputFingerprint, operationKey: "org-settle-" + ++key}
+    const confirm = {previewId: review.previewId, inputHash: review.inputHash, operationKey: "org-settle-" + ++key}
     return {review, confirm, made: call(S + "create#OrganizationSettlement", confirm)}
 }
 // Each book's posted lines of a payment, as account, side and base amount
@@ -189,7 +189,7 @@ feature("a chosen amount and a day limit what is settled, and the same days are 
         owe(a, b, "1")
         const stale = rejected(S + "create#OrganizationSettlement", {
             previewId: review.previewId,
-            inputFingerprint: review.inputFingerprint,
+            inputHash: review.inputHash,
             operationKey: "org-settle-stale"
         })
         return {more, fine, part, rest, done, stale, left: due(a)[0]}

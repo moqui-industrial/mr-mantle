@@ -916,7 +916,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productIdTypeEnumId" type="id" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <field name="enabled" type="text-indicator" enable-audit-log="true"/>
+        <field name="disabled" type="text-indicator" enable-audit-log="true"><description>Y: no product is given an identifier of the type; empty or N: it may be (the services' enabled, inverted)</description></field>
         <field name="format" type="text-short" enable-audit-log="true"/>
         <field name="uniquenessScope" type="text-short" enable-audit-log="true"/>
         <field name="generationRule" type="text-short" enable-audit-log="true"/>

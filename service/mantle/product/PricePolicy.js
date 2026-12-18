@@ -294,7 +294,7 @@ function store(p) {
         if (
             !op ||
             op.operationType !== "import" ||
-            !op.inputFingerprint ||
+            !op.inputHash ||
             !["validated", "partial"].includes(op.stateCode) ||
             op.ownerPartyId !== org ||
             (op.submittedByUserId !== ec.user.userId && !has("ADMIN"))

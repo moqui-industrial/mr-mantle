@@ -235,7 +235,7 @@ feature("a gateway payment between two organizations is made in the side named, 
             const paymentId = payment(forId, "OK")
             const preview = call(service + "preview#PaymentGatewayAction", {organizationPartyId, paymentId, action: "capture", reason: "Due"})
             return {paymentId, refused: rejected(service + "execute#PaymentGatewayAction", {previewId: preview.previewId,
-                inputFingerprint: preview.inputFingerprint, operationKey: "bill-gw-" + paymentId})}
+                inputHash: preview.inputHash, operationKey: "bill-gw-" + paymentId})}
         }
         const bought = review(buyer.org), sold = review(seller.org)
         // a customer's payment to the seller is not the buyer's user to charge

@@ -354,7 +354,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="nextRunDate" type="date-time" enable-audit-log="true"/>
         <field name="horizonDays" type="number-integer" enable-audit-log="true"><description>Empty: the production
             policy's planning horizon</description></field>
-        <field name="active" type="text-indicator" enable-audit-log="true"/>
+        <field name="disabled" type="text-indicator" enable-audit-log="true"><description>Y: the schedule is paused; empty or N: it runs (the services' active, inverted)</description></field>
         <field name="netHeldQuantity" type="text-indicator" enable-audit-log="true"/>
         <field name="lastRunDate" type="date-time"/>
         <field name="lastPlanningRunId" type="id"/>

@@ -292,7 +292,7 @@ feature(
                 forumMailRouteId: "SMC_ROUTE",
                 siteId: SITE,
                 address: "issues@smithy.test",
-                enabled: "Y",
+                disabled: "N",
                 revision: 1,
                 createdDate: ec.user.nowTimestamp
             })

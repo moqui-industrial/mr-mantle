@@ -1112,7 +1112,7 @@ function storeChecklist(rootId) {
                     workEffortId: rootId,
                     contentTypeEnumId: "WectCompletedChecklist",
                     contentLocation: location,
-                    contentChecksum: ec.resource.digest(location, "sha256"),
+                    contentHash: ec.resource.digest(location, "sha256"),
                     description: "Completed checklist of work order " + rootId,
                     contentDate: ec.user.nowTimestamp,
                     userId: ec.user.userId

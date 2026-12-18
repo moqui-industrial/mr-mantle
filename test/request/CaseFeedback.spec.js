@@ -126,7 +126,7 @@ function link(invitationId, token) {
         recordType: "FormInvitation",
         recordId: invitationId,
         scopes: "CaseFeedback",
-        tokenDigest: ec.user.singleUseCodeHash(token),
+        tokenHash: ec.user.singleUseCodeHash(token),
         fromDate: ec.user.nowTimestamp,
         thruDate: new Date(Date.now() + 7 * 86400000),
         createdByUserId: ec.user.userId
@@ -182,7 +182,7 @@ spec({
             appMountId: "support",
             appCode: "support",
             pathPrefix: "/support",
-            enabled: "Y",
+            disabled: "N",
             targetId: org
         })
         // another organization's site with the Support app: a link of the organization's is not its
@@ -201,7 +201,7 @@ spec({
             appMountId: "support",
             appCode: "support",
             pathPrefix: "/support",
-            enabled: "Y",
+            disabled: "N",
             targetId: otherOrg
         })
     },
@@ -487,7 +487,7 @@ feature("the follow-up is the manager's or its team's; the framework services ca
         refusedAgent == "RECORD_UNAVAILABLE"
         followUp.statusId == "FfsDone"
         followUp.closedDate != null
-        String(followUp.note).includes("the replacement ships tomorrow")
+        String(followUp.comments).includes("the replacement ships tomorrow")
         update == "RESPONSE_LOCKED"
         remove == "RESPONSE_LOCKED"
         unlink == "RESPONSE_LOCKED"

@@ -226,7 +226,7 @@ function storeRecurringOffer(p) {
 function subscriptionAddresses(productStoreId) {
     const offered = currentOffers(productStoreId).length > 0
     for (const mount of admin().shopMounts([productStoreId])[productStoreId] || []) {
-        if (mount.enabled !== "Y") continue
+        if (mount.disabled === "Y") continue
         try {
             const site = one("mantle.public.PublicSite", {siteId: mount.siteId})
             const ours = publicApps().pageUrl(mount.siteId, "shop", "/Subscriptions")
@@ -259,7 +259,7 @@ function readiness(store) {
     if (offers.some(offer => offer.autoRenew === "Y") && !offSessionGateways(store.productStoreId).length)
         problems.push("no payment gateway charges a kept card for renewals")
     for (const mount of admin().shopMounts([store.productStoreId])[store.productStoreId] || []) {
-        if (mount.enabled !== "Y") continue
+        if (mount.disabled === "Y") continue
         const site = one("mantle.public.PublicSite", {siteId: mount.siteId})
         const kept = text(site?.subscriptionUrl)
         if (!kept) problems.push(mount.siteId + " has no subscription address")

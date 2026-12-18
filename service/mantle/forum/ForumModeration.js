@@ -1384,7 +1384,7 @@
                 ruleTypeEnumId: core.idOf('ruleType', p.ruleType),
                 pattern: p.pattern,
                 actionEnumId: core.idOf('ruleAction', p.action),
-                enabled: p.active === false ? 'N' : 'Y',
+                disabled: p.active === false ? 'Y' : 'N',
                 priority: Number(p.sequenceNum || 0),
                 revision: Number(r?.revision || 0) + 1,
             }
@@ -1418,7 +1418,8 @@
                     .list(),
             ).map((r) => {
                 const row = {
-                    ...pick(r, 'ruleId=forumRuleId contactListId pattern enabled priority revision'),
+                    ...pick(r, 'ruleId=forumRuleId contactListId pattern priority revision'),
+                    enabled: r.disabled === 'Y' ? 'N' : 'Y',
                     ruleType: core.wordOf('ruleType', r.ruleTypeEnumId),
                     action: core.wordOf('ruleAction', r.actionEnumId),
                 }

@@ -124,7 +124,7 @@ function site(siteId, productStoreId, hostname) {
         appMountId: "shop",
         appCode: "shop",
         pathPrefix: "/shop",
-        enabled: "Y",
+        disabled: "N",
         targetId: productStoreId
     })
     make("mantle.public.PublicSiteApp", {
@@ -132,7 +132,7 @@ function site(siteId, productStoreId, hostname) {
         appMountId: "account",
         appCode: "account",
         pathPrefix: "/account",
-        enabled: "Y",
+        disabled: "N",
         targetId: ids.org
     })
 }
@@ -179,7 +179,7 @@ function cart(name, {partyId, productStoreId = ids.store, siteId = ids.site, min
         currencyUomId: "USD",
         customerPartyId: partyId || null,
         guestPartyId: guest ? orderId + "_G" : null,
-        capabilityDigest: ec.user.singleUseCodeHash(orderId + "-capability"),
+        capabilityHash: ec.user.singleUseCodeHash(orderId + "-capability"),
         lastActivityDate: new Date(Date.now() - minutesIdle * MINUTE),
         expireDate: new Date(Date.now() + 30 * 1440 * MINUTE),
         createdDate: ec.user.nowTimestamp
@@ -440,7 +440,7 @@ feature("the link restores the cart for its own account once, repriced with the 
         system(() =>
             call("update#mantle.order.StoreCartAccess", {
                 storeCartAccessId: carts.active,
-                recoveryTokenDigest: ec.user.singleUseCodeHash("x".repeat(48)),
+                recoveryTokenHash: ec.user.singleUseCodeHash("x".repeat(48)),
                 recoveryExpireDate: new Date(Date.now() - MINUTE)
             })
         )
@@ -466,11 +466,11 @@ feature("the link restores the cart for its own account once, repriced with the 
         r.restored.result.unavailableItems == ["Recovery " + ids.pen]
         r.restored.result.cart.items.find(item => item.productId == ids.mug).unitPrice.amount == "10.00"
         code(r.again) == "NOT_AVAILABLE"
-        r.access.recoveryTokenDigest == null
+        r.access.recoveryTokenHash == null
         r.access.recoveryUsedDate != null
         // the restored visit clears the job's mark (F133)
         r.access.recoveryHandledDate == null
-        r.access.capabilityDigest == ec.user.singleUseCodeHash(r.restored.result.token)
+        r.access.capabilityHash == ec.user.singleUseCodeHash(r.restored.result.token)
         code(r.expired) == "NOT_AVAILABLE"
         r.history.sends[0].redeemed == true
         r.history.redeemedText != ""

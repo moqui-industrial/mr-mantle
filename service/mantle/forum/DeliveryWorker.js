@@ -695,11 +695,11 @@ function mailBuild(siteId, partyId, scope, build, needsForum = true) {
     const token = ec.user.randomString(64),
         host = one(S + 'PublicSiteHost', { siteId, canonical: 'Y' }),
         mountBase = (app) => {
-            const m = one(S + 'PublicSiteApp', {
-                siteId,
-                appCode: app,
-                enabled: 'Y',
-            })
+            const m = Array.from(
+                find(S + 'PublicSiteApp', { siteId, appCode: app }).list(),
+            ).find(
+                (row) => row.disabled !== 'Y',
+            )
             return m ? (m.pathPrefix === '/' ? '' : m.pathPrefix) : null
         },
         accountBase = mountBase('account'),

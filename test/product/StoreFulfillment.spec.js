@@ -68,8 +68,8 @@ function buy(productId, {authorizeOnly = false} = {}) {
     checkout("set#CheckoutContact", {token, emailAddress: "gwen@shfu.example.test", name: "Gwen Guest"})
     checkout("select#Payment", {token, paymentOptionId: "PiCreditCard"})
     const view = checkout("get#Checkout", {token}).result
-    const digest = ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js").tokenDigest(token)
-    const access = one("mantle.order.StoreCartAccess", {capabilityDigest: digest})
+    const digest = ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js").tokenHash(token)
+    const access = one("mantle.order.StoreCartAccess", {capabilityHash: digest})
     if (authorizeOnly)
         system(() =>
             call("update#mantle.order.StoreCheckout", {
@@ -179,7 +179,7 @@ spec({
                 appMountId: "shop",
                 appCode: "shop",
                 pathPrefix: "/shop",
-                enabled: "Y",
+                disabled: "N",
                 targetId: ids.store
             })
             const T = "mantle.account.PaymentTestServices."
@@ -205,7 +205,7 @@ spec({
                     organizationPartyId: ids.org,
                     paymentGatewayConfigId,
                     fromDate: 0,
-                    isEnabled: "Y"
+                    disabled: "N"
                 })
             make(S + "ProductStorePaymentGateway", {
                 productStoreId: ids.store,

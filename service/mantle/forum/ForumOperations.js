@@ -634,7 +634,8 @@
                 pick(h, 'hostname canonical'),
             ),
             mounts: rows(S + 'PublicSiteApp', { siteId }).map((m) => ({
-                ...pick(m, 'appMountId pathPrefix enabled'),
+                ...pick(m, 'appMountId pathPrefix'),
+                enabled: m.disabled === 'Y' ? 'N' : 'Y',
                 app: m.appCode ?? null,
             })),
         })
@@ -673,7 +674,10 @@
                         !r.contactListId ||
                         startedModerates(run, config, r.contactListId),
                 )
-                .map((r) => pick(r, 'routeId=forumMailRouteId address contactListId enabled')),
+                .map((r) => ({
+                    ...pick(r, 'routeId=forumMailRouteId address contactListId'),
+                    enabled: r.disabled === 'Y' ? 'N' : 'Y',
+                })),
         )
         // The effective policy, without credentials: policy sections hold limits and rules only.
         writeJson(dir + '/policy.json', core.policy(siteId))
@@ -712,7 +716,7 @@
             location,
             filename,
             mimeType: 'application/zip',
-            checksum: ec.resource.digest(location, 'sha256'),
+            contentHash: ec.resource.digest(location, 'sha256'),
             byteSize: Number(ref.size ?? 0),
             schemaVersion: SCHEMA_VERSION,
             statusId: 'FexComplete',
@@ -812,7 +816,7 @@
         else if (section === 'bookmarks')
             value = pagedRows(() => find(F + 'ForumBookmark', { siteId, partyId }), 'forumBookmarkId').map(
                 (b) => ({
-                    ...pick(b, 'bookmarkId=forumBookmarkId rootCommEventId communicationEventId note'),
+                    ...pick(b, 'bookmarkId=forumBookmarkId rootCommEventId communicationEventId note=comments'),
                     remindAt: b.remindDate ?? null,
                     createdAt: b.createdDate ?? null,
                 }),
@@ -1375,7 +1379,7 @@
             ).map((x) => ({
                 ...pick(
                     x,
-                    'exportId=forumExportId filename byteSize checksum createdDate expireDate',
+                    'exportId=forumExportId filename byteSize checksum=contentHash createdDate expireDate',
                 ),
                 kind: x.kindCode ?? null,
             })),
@@ -1394,7 +1398,7 @@
         if (x.kindCode === 'site') site(p.siteId, true)
         else if (x.kindCode !== 'personal') staff(p.siteId, x.contactListId || null)
         return {
-            export: pick(x, 'exportId=forumExportId filename mimeType byteSize checksum'),
+            export: pick(x, 'exportId=forumExportId filename mimeType byteSize checksum=contentHash'),
             location: x.location,
         }
     }
@@ -1744,7 +1748,7 @@
             location,
             filename: p.report + '-' + p.siteId + '.csv',
             mimeType: 'text/csv',
-            checksum: ec.resource.digest(location, 'sha256'),
+            contentHash: ec.resource.digest(location, 'sha256'),
             byteSize,
             schemaVersion: SCHEMA_VERSION,
             statusId: 'FexComplete',

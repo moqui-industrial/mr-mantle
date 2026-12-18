@@ -172,10 +172,10 @@ along with this software (see the LICENSE.md file). If not, see
     </extend-entity>
 
     <extend-entity entity-name="ArticleFeedback" package="mantle.request.support">
-        <field name="nonceDigest" type="text-medium">
+        <field name="nonceHash" type="text-medium">
             <description>The digest of the help page's rating nonce (a customer's rating, AfsCustomer): one rating per page
                 view, a repeat answering the first.</description></field>
-        <index name="ARTICLE_FEEDBACK_NONCE" unique="true"><index-field name="nonceDigest"/></index>
+        <index name="ARTICLE_FEEDBACK_NONCE" unique="true"><index-field name="nonceHash"/></index>
     </extend-entity>
 
     <!-- a clock a merge carried onto the case kept: the source's episode it copies and the merge's relation; a case's own

@@ -246,7 +246,7 @@ function storeReport(p) {
             workEffortId: root.workEffortId,
             contentTypeEnumId: REPORT,
             contentLocation: location,
-            contentChecksum: ec.resource.digest(location, "sha256"),
+            contentHash: ec.resource.digest(location, "sha256"),
             description: "Intervention report of work order " + root.workEffortId,
             contentDate: ec.user.nowTimestamp,
             userId: ec.user.userId

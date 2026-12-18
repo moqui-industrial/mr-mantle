@@ -299,7 +299,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="preparedTextLocation" type="text-medium"/>
         <field name="preparedVariablesJson" type="text-very-long"/>
         <field name="previewKey" type="text-medium"/>
-        <field name="resultDigest" type="text-medium"/>
+        <field name="resultHash" type="text-medium"/>
         <field name="eligibleCount" type="number-integer"/>
         <field name="untrackedCount" type="number-integer"/>
         <field name="bucketCountsJson" type="text-very-long"/>

@@ -679,7 +679,7 @@ function endAddress(p) {
 function setupGateway(shop) {
     const enabled = new Set(
         rows("mantle.account.method.PaymentGatewayOrganization", {organizationPartyId: shop.store.organizationPartyId})
-            .filter(row => row.isEnabled !== "N" && lib.active(row))
+            .filter(row => row.disabled !== "Y" && lib.active(row))
             .map(row => row.paymentGatewayConfigId)
     )
     for (const row of rows("mantle.product.store.ProductStorePaymentGateway", {productStoreId: shop.productStoreId})) {

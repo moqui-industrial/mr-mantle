@@ -29,7 +29,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A retained review of a settlement between two organizations and, once confirmed, its result.</description>
         <out-parameters>
             <parameter name="previewId"/>
-            <parameter name="inputFingerprint"/>
+            <parameter name="inputHash"/>
             <parameter name="status"><description>review, then complete</description></parameter>
             <parameter name="operationKey"/>
             <parameter name="expireDate" type="Timestamp"/>
@@ -81,7 +81,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="plan" from="ec.resource.script('component://mr-mantle/service/mantle/account/OrganizationSettlements.js').plan(context)"/>
             <service-call name="mantle.account.PaymentServices.store#PaymentReview" out-map="previewOut"
                     in-map="{previewKindEnumId:'PrkOrgSettlement', organizationPartyId:plan.review.fromOrganizationPartyId,
-                        inputFingerprint:plan.inputFingerprint, request:plan.request, payload:plan.review, expireMinutes:30}"/>
+                        inputHash:plan.inputHash, request:plan.request, payload:plan.review, expireMinutes:30}"/>
             <service-call name="mantle.account.OrganizationSettlementServices.get#OrganizationSettlementPreview" out-map="context"
                     in-map="{previewId:previewOut.previewId}"/>
         </actions>
@@ -99,7 +99,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrganizationSettlements.js')
                 .authority(retained.payload.fromOrganizationPartyId, retained.payload.toOrganizationPartyId)
                 ec.context.putAll(retained.payload)</script>
-            <set field="inputFingerprint" from="retained.review.inputFingerprint"/>
+            <set field="inputHash" from="retained.review.inputHash"/>
             <set field="status" from="retained.review.status"/>
             <set field="operationKey" from="retained.review.operationKey"/>
             <set field="expireDate" from="retained.review.expireDate"/>
@@ -120,7 +120,7 @@ along with this software (see the LICENSE.md file). If not, see
             post. Confirming again with the same operation key returns the first result.</description>
         <in-parameters>
             <parameter name="previewId" required="true"/>
-            <parameter name="inputFingerprint" required="true"/>
+            <parameter name="inputHash" required="true"/>
             <parameter name="operationKey" required="true"/>
         </in-parameters>
         <out-parameters>
@@ -135,7 +135,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <service-call name="mantle.account.PaymentServices.claim#PaymentReview" out-map="claimed"
-                    in-map="{previewId:previewId, previewKindEnumIds:['PrkOrgSettlement'], inputFingerprint:inputFingerprint,
+                    in-map="{previewId:previewId, previewKindEnumIds:['PrkOrgSettlement'], inputHash:inputHash,
                         operationKey:operationKey}"/>
             <set field="settlements" from="ec.resource.script('component://mr-mantle/service/mantle/account/OrganizationSettlements.js')"/>
             <set field="pair" from="[claimed.payload.fromOrganizationPartyId, claimed.payload.toOrganizationPartyId]"/>
@@ -150,7 +150,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <script>settlements.lockOrganizations(...pair)</script>
             <set field="plan" from="settlements.plan(claimed.request)"/>
-            <if condition="plan.inputFingerprint != claimed.review.inputFingerprint">
+            <if condition="plan.inputHash != claimed.review.inputHash">
                 <return error="true" message="STALE_PREVIEW: What is due, a method or an account changed; review the settlement again"/>
             </if>
             <set field="result" from="Object.assign({fromOrganizationPartyId:pair[0], toOrganizationPartyId:pair[1],

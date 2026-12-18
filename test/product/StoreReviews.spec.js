@@ -234,7 +234,7 @@ spec({
                     appMountId,
                     appCode: appMountId,
                     pathPrefix,
-                    enabled: "Y",
+                    disabled: "N",
                     targetId
                 })
             make("mantle.product.Product", {

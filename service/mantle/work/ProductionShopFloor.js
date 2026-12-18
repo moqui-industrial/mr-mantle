@@ -629,7 +629,7 @@ function readInstructions(p) {
             title: row.description || read.fileName || "Instruction " + (index + 1),
             fileName: read.fileName,
             body: read.body,
-            contentChecksum: row.contentChecksum || null,
+            contentHash: row.contentHash || null,
             fromText: when(row.fromDate),
             acknowledged: !!mine,
             acknowledgedText: mine ? "Acknowledged " + when(mine.acknowledgedDate) : "Not acknowledged yet"

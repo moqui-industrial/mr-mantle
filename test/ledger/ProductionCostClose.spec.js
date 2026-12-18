@@ -214,7 +214,7 @@ const post = (username, previewed, extra = {}) =>
                 operationKey: key(),
                 workEffortId: previewed.workEffortId,
                 accountingDate: previewed.accountingDate,
-                inputFingerprint: previewed.inputFingerprint
+                inputHash: previewed.inputHash
             },
             extra
         )

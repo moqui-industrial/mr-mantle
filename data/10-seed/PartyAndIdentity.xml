@@ -187,7 +187,7 @@
             sourceService="mantle.party.IdentityServices.find#IdentityChanges"
             primaryKeyTitle="Organization" linkKey="adminOrganization" sequenceNum="626"/>
     <moqui.server.AuditProjection auditProjectionId="GatewayOrgEnabled" changedEntityName="mantle.account.method.PaymentGatewayOrganization"
-            changedFieldName="isEnabled" category="connection" description="Payment gateway enabled for an organization" valueMode="show"
+            changedFieldName="disabled" category="connection" description="Payment gateway disabled for an organization" valueMode="show"
             sourceService="mantle.party.IdentityServices.find#IdentityChanges"
             primaryKeyTitle="Organization" secondaryKeyTitle="Gateway" linkKey="adminOrganization" sequenceNum="627"/>
     <moqui.server.AuditProjection auditProjectionId="GatewayOrgThru" changedEntityName="mantle.account.method.PaymentGatewayOrganization"

@@ -617,7 +617,7 @@ feature("held stock of a bought product is netted within its supplier's lead tim
         const notNetted = suggestionOf(plan([prefix + "_HELD"]), prefix + "_HELD")
         const {planScheduleId} = call("create#mantle.request.requirement.PlanSchedule", {
             organizationPartyId: org,
-            active: "N",
+            disabled: "Y",
             netHeldQuantity: "Y"
         })
         call("create#mantle.request.requirement.PlanScheduleFacility", {planScheduleId, facilityId: warehouse})

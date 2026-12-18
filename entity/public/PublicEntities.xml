@@ -56,7 +56,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="appMountId" type="id" is-pk="true"/>
     <field name="appCode" type="id"><description>The registered app mounted (public/PublicApps.js): forum, shop, smithy, account and the others</description></field>
     <field name="pathPrefix" type="text-medium"/>
-    <field name="enabled" type="text-indicator"/>
+    <field name="disabled" type="text-indicator"><description>Y: the site does not serve the app; empty or N: it does</description></field>
     <field name="targetId" type="id"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
   </entity>
@@ -398,13 +398,13 @@ along with this software (see the LICENSE.md file). If not, see
 
   <entity entity-name="PublicThemePreview" package="mantle.public">
     <description>A preview of a theme's draft on a site's Shop mount for one actor (create#ThemePreview), until expireDate:
-      the page kind and representative record it shows. tokenDigest is the SHA-256 of the token the preview URL carries.</description>
+      the page kind and representative record it shows. tokenHash is the SHA-256 of the token the preview URL carries.</description>
     <field name="publicThemePreviewId" type="id" is-pk="true"/>
     <field name="publicThemeId" type="id"/>
     <field name="siteId" type="id"/>
     <field name="appMountId" type="id"/>
     <field name="userId" type="id-long"/>
-    <field name="tokenDigest" type="text-medium"/>
+    <field name="tokenHash" type="text-medium"/>
     <field name="pageKindCode" type="text-short"/>
     <field name="targetId" type="id"><description>The product, category or page (publicSitePageId) the page shows, when it shows one.</description></field>
     <field name="locale" type="text-short"/>
@@ -414,7 +414,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" related="mantle.public.PublicTheme"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <index name="PASS_THEME_PREVIEW_TOKEN" unique="true">
-      <index-field name="tokenDigest"/>
+      <index-field name="tokenHash"/>
     </index>
     <seed-data>
       <moqui.basic.EnumerationType description="Public Site Host Kind" enumTypeId="PublicSiteHostKind"/>
@@ -438,7 +438,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="starterKey" type="text-medium"><description>The starter package it was copied from (component/name).</description></field>
     <field name="sourceReleaseId" type="id"><description>The release it was copied from, when it started from one.</description></field>
     <field name="draftRevision" type="number-integer"/>
-    <field name="validationDigest" type="text-medium"/>
+    <field name="validationHash" type="text-medium"/>
     <field name="validatedRevision" type="number-integer"/>
     <field name="validationOk" type="text-indicator"/>
     <field name="validatedDate" type="date-time"/>
@@ -453,7 +453,7 @@ along with this software (see the LICENSE.md file). If not, see
   <entity entity-name="PublicThemeRelease" package="mantle.public">
     <description>An immutable release of a theme: manifestText (JSON: the files with versions and digests, the section and
       block schemas, the global settings, the templates' composition, the engine, renderer and view API versions and the
-      validation digest) and its SHA-256, manifestDigest. Written once by publish#Theme; never updated.</description>
+      validation digest) and its SHA-256, manifestHash. Written once by publish#Theme; never updated.</description>
     <field name="publicThemeReleaseId" type="id" is-pk="true"/>
     <field name="publicThemeId" type="id"/>
     <field name="releaseSeq" type="number-integer"/>
@@ -461,8 +461,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="engineCode" type="id"/>
     <field name="rendererVersion" type="number-integer"/>
     <field name="viewApiVersion" type="number-integer"/>
-    <field name="validationDigest" type="text-medium"/>
-    <field name="manifestDigest" type="text-medium"/>
+    <field name="validationHash" type="text-medium"/>
+    <field name="manifestHash" type="text-medium"/>
     <field name="manifestText" type="text-very-long"/>
     <field name="draftRevision" type="number-integer"><description>The draft's revision the release was made from.</description></field>
     <field name="createdByUserId" type="id"/>

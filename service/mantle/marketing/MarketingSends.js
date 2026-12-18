@@ -20,7 +20,7 @@
 // - Preparation (prepare#Send, a draft, as the user who prepares: classify#Recipients decides "not available" from the calling user,
 //   P5 review): the audience evaluated in pages (MarketingEligibility.js evaluateSend, the user's call of Nov 14), its eligible
 //   people recorded as CampaignRecipient rows (the earlier preparation's replaced), the content kept as a rendered resource of its
-//   own, the content and policy time recorded; a preview identity given (resultDigest) that no longer matches is refused with the
+//   own, the content and policy time recorded; a preview identity given (resultHash) that no longer matches is refused with the
 //   new count (PREVIEW_STALE).
 // - Approval: requested and decided through the approvals at the send's revision; what approval needs (problems): a preparation at
 //   the current revision, an eligible recipient, an approved campaign and a ready promotional sending profile.
@@ -1010,7 +1010,7 @@ function prepareSend(p) {
     // P14 (design §8 ContentDetail): a send naming a blog category takes its approved posts as of now (POSTS_NONE without one)
     const posts = row.postCategoryId ? contents().postsFor(row.postCategoryId, asOf) : null
     const evaluated = evaluateAudience(userScope, row, {topic, asOf, pageSize: p.pageSize})
-    if (!blank(p.resultDigest) && text(p.resultDigest) !== evaluated.resultDigest)
+    if (!blank(p.resultHash) && text(p.resultHash) !== evaluated.resultHash)
         denied(
             "PREVIEW_STALE",
             "The audience changed since the preview: it now has " +
@@ -1098,7 +1098,7 @@ function prepareSend(p) {
         preparedVariablesJson: JSON.stringify(content.variables),
         preparedAttachmentsJson: JSON.stringify(preparedAttachments),
         previewKey: lib.hash(request),
-        resultDigest: evaluated.resultDigest,
+        resultHash: evaluated.resultHash,
         eligibleCount: evaluated.rows.length,
         untrackedCount: evaluated.untrackedEligible,
         bucketCountsJson: JSON.stringify(evaluated.counts)
@@ -1110,7 +1110,7 @@ function prepareSend(p) {
         untrackedCount: evaluated.untrackedEligible,
         matchedCount: evaluated.matchedCount,
         bucketCounts: evaluated.counts,
-        resultDigest: evaluated.resultDigest,
+        resultHash: evaluated.resultHash,
         pages: evaluated.pages,
         sampleCount: assigned ? assigned.sampleCount : null,
         remainderCount: assigned ? assigned.remainderCount : null
@@ -1309,7 +1309,7 @@ function getSend(p) {
             policyFromDateText: row.policyFromDate ? lib.dateText(row.policyFromDate) : "",
             untrackedCount: prepared ? Number(row.untrackedCount || 0) : null,
             previewKey: prepared ? row.previewKey : null,
-            resultDigest: prepared ? row.resultDigest : null,
+            resultHash: prepared ? row.resultHash : null,
             preparedStale: row.preparedRevision != null && !prepared
         }),
         content: {

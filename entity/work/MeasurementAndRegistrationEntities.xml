@@ -311,7 +311,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="marketingCampaignId" type="id"/>
         <field name="formResponseId" type="id"/>
         <field name="termsRevision" type="number-integer"/>
-        <field name="credentialDigest" type="text-medium"/>
+        <field name="credentialHash" type="text-medium"/>
         <field name="credentialRevision" type="number-integer"/>
         <field name="credentialDate" type="date-time"/>
         <field name="waitlistDate" type="date-time"><description>When it joined the waitlist: places are offered in this order, then
@@ -339,7 +339,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="EVENT_REG_OFFER"><index-field name="eventRegistrationOfferId"/><index-field name="statusId"/></index>
         <index name="EVENT_REG_RESERVATION"><index-field name="eventReservationId"/></index>
         <index name="EVENT_REG_ORDER"><index-field name="orderId"/></index>
-        <index name="EVENT_REG_CREDENTIAL"><index-field name="credentialDigest"/></index>
+        <index name="EVENT_REG_CREDENTIAL"><index-field name="credentialHash"/></index>
         <seed-data>
             <moqui.basic.StatusType description="Event Registration" statusTypeId="EventRegistration"/>
             <moqui.basic.StatusItem statusId="EvrHeld" description="Held" sequenceNum="1" statusTypeId="EventRegistration" statusColor="warning"/>
@@ -407,7 +407,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="completedDate" type="date-time"/>
         <field name="orderId" type="id"/>
         <field name="paymentId" type="id"/>
-        <field name="returnKeyDigest" type="text-medium"/>
+        <field name="returnKeyHash" type="text-medium"/>
         <field name="placementTries" type="number-integer"/>
         <field name="failureMessage" type="text-medium"/>
         <field name="createdByUserId" type="id"/>

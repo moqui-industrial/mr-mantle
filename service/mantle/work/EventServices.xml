@@ -1753,7 +1753,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             What an event's invitation tells, as a digest (8 hex digits of a hash of its name, time, place, meeting rooms,
             recurrence and whether it is cancelled): send#EventInvitations keeps it on each attendee's WorkEffortParty
-            (invitationDigest, with invitationSentDate) when it sends one, and a changed event has another digest. Per
+            (invitationHash, with invitationSentDate) when it sends one, and a changed event has another digest. Per
             attendee (the current WorkEffortParty parties but the organizer and the current user, as send#EventInvitations
             sends) whether that attendee has the latest invitation: upToDate when one was sent and its digest is the
             event's now; pendingPartyIdList are the others (none sent, or the event changed since). roomIdList are the
@@ -1764,7 +1764,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="digest"/>
             <parameter name="roomIdList" type="List"/>
             <parameter name="attendeeList" type="List"><parameter name="attendee" type="Map"><description>partyId,
-                invitationSentDate, invitationDigest, sentBefore, upToDate</description></parameter></parameter>
+                invitationSentDate, invitationHash, sentBefore, upToDate</description></parameter></parameter>
             <parameter name="pendingPartyIdList" type="List"/>
         </out-parameters>
         <actions><script><![CDATA[
@@ -1808,9 +1808,9 @@ along with this software (see the LICENSE.md file). If not, see
             }
             for (const [partyId, rows] of byParty) {
                 const sent = rows.filter((row) => row.invitationSentDate != null)
-                const upToDate = rows.every((row) => row.invitationSentDate != null && row.invitationDigest === digest)
+                const upToDate = rows.every((row) => row.invitationSentDate != null && row.invitationHash === digest)
                 const last = sent.sort((a, b) => toMillis(b.invitationSentDate) - toMillis(a.invitationSentDate))[0] || null
-                attendeeList.push({partyId: partyId, invitationSentDate: last?.invitationSentDate ?? null, invitationDigest: last?.invitationDigest ?? null,
+                attendeeList.push({partyId: partyId, invitationSentDate: last?.invitationSentDate ?? null, invitationHash: last?.invitationHash ?? null,
                     sentBefore: sent.length > 0, upToDate: upToDate})
                 if (!upToDate) pendingPartyIdList.push(partyId)
             }
@@ -1820,7 +1820,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             Sends the invitations of an event (edit access) to its new or changed attendees only: the current
             WorkEffortParty parties other than the organizer and the current user whose last invitation (invitationSentDate)
-            is missing, or whose invitationDigest differs from the event's now (its name, time, place, rooms, recurrence and
+            is missing, or whose invitationHash differs from the event's now (its name, time, place, rooms, recurrence and
             whether it is cancelled); partyIdList limits it to those parties, resendAll sends to every attendee. A party with
             a user account gets a notification on the topic EventInvitation (update true when it had one before); a party
             without one gets an email to its primary address (template MANTLE_CALENDAR_EMAIL, from the organizer's address),
@@ -1937,7 +1937,7 @@ along with this software (see the LICENSE.md file). If not, see
             const now = ec.user.nowTimestamp
             for (const [partyId, rows] of rowsByParty) {
                 const sentBefore = rows.some((row) => row.invitationSentDate != null)
-                const current = rows.every((row) => row.invitationSentDate != null && row.invitationDigest === digest)
+                const current = rows.every((row) => row.invitationSentDate != null && row.invitationHash === digest)
                 // a removed attendee who never had an invitation has nothing to cancel
                 if (removal ? !sentBefore : (current && !resendAll && !only)) continue
                 ec.message.pushErrors()
@@ -1946,7 +1946,7 @@ along with this software (see the LICENSE.md file). If not, see
                             .disableAuthz().list()).map((account) => account.userId)
                     let sent = false
                     if (userIds.length && outsideOnly && !removal) {
-                        for (const row of rows) { row.set('invitationSentDate', now); row.set('invitationDigest', digest); row.update() }
+                        for (const row of rows) { row.set('invitationSentDate', now); row.set('invitationHash', digest); row.update() }
                         continue
                     }
                     if (userIds.length) {
@@ -1983,7 +1983,7 @@ along with this software (see the LICENSE.md file). If not, see
                         sent = true
                     }
                     if (sent) {
-                        if (!removal) for (const row of rows) { row.set('invitationSentDate', now); row.set('invitationDigest', digest); row.update() }
+                        if (!removal) for (const row of rows) { row.set('invitationSentDate', now); row.set('invitationHash', digest); row.update() }
                         sentPartyIdList.push(partyId)
                     }
                 } catch (err) {

@@ -29,7 +29,7 @@ feature("a transfer with a fee is one payment posted on both sides through trans
             other = h.preview(f, {amount: "25"}),
             reused = h.lifecycle.rejected("create#InternalTransfer", {
                 previewId: other.previewId,
-                inputFingerprint: other.inputFingerprint,
+                inputHash: other.inputHash,
                 operationKey: "xfer-fifty-fee-two"
             })
         return {
@@ -110,7 +110,7 @@ feature("a posting failure on the incoming side rolls back the whole transfer, a
         try {
             failure = h.lifecycle.rejected("create#InternalTransfer", {
                 previewId: review.previewId,
-                inputFingerprint: review.inputFingerprint,
+                inputHash: review.inputHash,
                 operationKey: "xfer-atomic"
             })
         } finally {

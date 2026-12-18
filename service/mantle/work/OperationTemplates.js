@@ -71,7 +71,7 @@ function instructionRow(row) {
               "workEffortContentId",
               "description",
               "contentLocation",
-              "contentChecksum",
+              "contentHash",
               "fromDate",
               "thruDate",
               "userId"
@@ -269,7 +269,7 @@ function storeInstruction(p) {
         workEffortId: g.template.workEffortId,
         contentTypeEnumId: INSTRUCTION,
         contentLocation: location,
-        contentChecksum: checksum,
+        contentHash: checksum,
         description: String(p.description || name).slice(0, 4000),
         fromDate: iso(date),
         contentDate: now,
@@ -381,14 +381,14 @@ function guardInstruction(p) {
     if (p.eecaOperation === "delete") throw new Error("A published instruction cannot be removed; publish the next one")
     if (p.eecaOperation === "create") {
         if (
-            !candidate.contentChecksum ||
+            !candidate.contentHash ||
             !String(candidate.contentLocation || "").startsWith("dbresource://mantle/content/workEffort/") ||
             !candidate.fromDate
         )
             throw new Error("An instruction is published with store#OperationInstruction")
         return {}
     }
-    for (const field of ["workEffortId", "contentTypeEnumId", "contentLocation", "contentChecksum", "fromDate"]) {
+    for (const field of ["workEffortId", "contentTypeEnumId", "contentLocation", "contentHash", "fromDate"]) {
         const before = original?.[field],
             after = candidate[field]
         if (field === "fromDate" ? ms(before) !== ms(after) : String(before ?? "") !== String(after ?? ""))

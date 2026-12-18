@@ -261,7 +261,7 @@ feature("changed operation requests and stale previews are refused", {
         staleFixture = {
             acctgTransId: draft,
             previewId: before.previewId,
-            inputFingerprint: before.inputFingerprint,
+            inputHash: before.inputHash,
             operationKey: "native-stale-post",
             changeReason: "Stale request",
         }
@@ -585,7 +585,7 @@ feature("concurrent retries post exactly one reviewed journal", {
             acctgTransId: id,
             organizationPartyId: org,
             previewId: view.previewId,
-            inputFingerprint: view.inputFingerprint,
+            inputHash: view.inputHash,
             operationKey: "native-concurrent-post",
             changeReason: "Concurrent retry",
         }
@@ -954,7 +954,7 @@ feature(
                 "SetupServices.clone#Preferences",
                 Object.assign({}, p, {
                     apply: true,
-                    inputFingerprint: view.inputFingerprint,
+                    inputHash: view.inputHash,
                     changeReason: "Stale clone",
                 }),
             )
@@ -1133,7 +1133,7 @@ feature(
             const view = native("SetupServices.clone#Preferences", p)
             native(
                 "SetupServices.clone#Preferences",
-                Object.assign({}, p, { apply: true, inputFingerprint: view.inputFingerprint, changeReason: "K2 clone" }),
+                Object.assign({}, p, { apply: true, inputHash: view.inputHash, changeReason: "K2 clone" }),
             )
             const cloned = lib().rows(VARIANCE, { organizationPartyId: target, varianceReasonEnumId: "InVrLost" })
             return { template, copied, first, stale, saved, cloned }
@@ -1245,7 +1245,7 @@ feature("a clone keeps the dates of the maintenance expense rows it copies", {
         const view = native("SetupServices.clone#Preferences", p)
         native(
             "SetupServices.clone#Preferences",
-            Object.assign({}, p, { apply: true, inputFingerprint: view.inputFingerprint, changeReason: "Maintenance clone" }),
+            Object.assign({}, p, { apply: true, inputHash: view.inputHash, changeReason: "Maintenance clone" }),
         )
         const dates = (organizationPartyId) =>
             lib()
@@ -1519,7 +1519,7 @@ feature(
                     organizationPartyId: org,
                     paymentGatewayConfigId: "TEST_APPROVE",
                     fromDate: 0,
-                    isEnabled: "Y",
+                    disabled: "N",
                 },
             )
             const saved = native("SetupServices.store#PaymentMethod", {

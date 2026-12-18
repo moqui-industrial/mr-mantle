@@ -204,7 +204,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="acctgTransId" type="id" enable-audit-log="true"/>
         <field name="userId" type="id" enable-audit-log="true"/>
-        <field name="inputFingerprint" type="text-long" enable-audit-log="true"/>
+        <field name="inputHash" type="text-medium" enable-audit-log="true"/>
         <field name="expireDate" type="date-time" enable-audit-log="true"/>
         <field name="glJournalId" type="id"/>
         <field name="requestJson" type="text-very-long"/>
@@ -507,7 +507,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="submittedDate" type="date-time" enable-audit-log="true"/>
         <field name="requestHash" type="text-medium" enable-audit-log="true"/>
         <field name="previewId" type="id" enable-audit-log="true"/>
-        <field name="previewFingerprint" type="text-long" enable-audit-log="true"/>
+        <field name="previewHash" type="text-medium" enable-audit-log="true"/>
         <field name="status" type="text-short" enable-audit-log="true"/>
         <field name="resultRecordEntityName" type="text-medium" enable-audit-log="true"/>
         <field name="resultRecordId" type="id" enable-audit-log="true"/>

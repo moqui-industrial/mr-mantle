@@ -39,7 +39,7 @@ const headerFields = [
         "priceUomId",
         "sourceRecordEntityName",
         "sourceRecordId",
-        "sourceFingerprint",
+        "sourceHash",
         "sourceRequiredCapability",
         "costAllocationFactor"
     ]
@@ -468,7 +468,7 @@ function approve(p) {
         const calculation = one(P, {productCostCalculationId: h.productCostCalculationId})
         if (!calculation) throw new Error("The source calculation is unavailable")
         const current = calculate(JSON.parse(calculation.requestJson))
-        if (!current.complete || current.inputFingerprint !== h.inputFingerprint)
+        if (!current.complete || current.inputHash !== h.inputHash)
             throw new Error("Cost inputs changed; preview and save the roll-up again")
     }
     validateHeader(h, g.scope)
@@ -547,7 +547,7 @@ function material(productId, quantity, unit, request, s, evidence) {
             amount: String(entered.quantity.multiply(fx.amount)),
             sourceRecordEntityName: H,
             sourceRecordId: cost.productStandardCostId,
-            sourceFingerprint: policy().fingerprint(map(cost))
+            sourceHash: policy().fingerprint(map(cost))
         }
     }
     if (basis === "supplier" || basis === "average") {
@@ -631,7 +631,7 @@ function material(productId, quantity, unit, request, s, evidence) {
             amount: String(toDecimal(quantity).multiply(fx.amount)),
             sourceRecordEntityName: entity,
             sourceRecordId: price.productPriceId || price.priceRuleId,
-            sourceFingerprint: policy().fingerprint(map(source)),
+            sourceHash: policy().fingerprint(map(source)),
             sourceRequiredCapability: basis === "supplier" ? "supplierRead" : null
         }
     }
@@ -685,7 +685,7 @@ function material(productId, quantity, unit, request, s, evidence) {
             amount: String(entered.quantity.multiply(fx.amount)),
             sourceRecordEntityName: "mantle.product.receipt.AssetReceipt",
             sourceRecordId: selected.assetReceiptId,
-            sourceFingerprint: policy().fingerprint([map(selected), String(asset.acquireCost), asset.acquireCostUomId])
+            sourceHash: policy().fingerprint([map(selected), String(asset.acquireCost), asset.acquireCostUomId])
         }
     }
     throw new Error("Choose approved standard, main supplier, average cost or last receipt as material basis")
@@ -885,7 +885,7 @@ function calculate(p) {
                     priceUomId: request.priceUomId,
                     sourceRecordEntityName: "mantle.product.bom.ProductBom",
                     sourceRecordId: child.header.productBomId,
-                    sourceFingerprint: policy().fingerprint(children),
+                    sourceHash: policy().fingerprint(children),
                     sourceRequiredCapability: "methodRead",
                     costAllocationFactor: "1"
                 })
@@ -930,7 +930,7 @@ function calculate(p) {
                         priceUomId: request.priceUomId,
                         sourceRecordEntityName: "mantle.work.production.WorkCenterRate",
                         sourceRecordId: row.workCenterRateId,
-                        sourceFingerprint: policy().fingerprint(map(rate)),
+                        sourceHash: policy().fingerprint(map(rate)),
                         sourceRequiredCapability: "methodRead",
                         costAllocationFactor: "1"
                     })
@@ -1050,7 +1050,7 @@ function calculate(p) {
         allocationRows,
         findings,
         complete: findings.length === 0,
-        inputFingerprint: fingerprint
+        inputHash: fingerprint
     }
 }
 // The amount of each BOM path and its branch: a line counts toward its own path and every path above it.
@@ -1081,7 +1081,7 @@ function preview(p) {
         createdDate: now,
         expireDate: new Date(ms(now) + 1800000).toISOString(),
         requestJson: JSON.stringify(result.request),
-        inputFingerprint: result.inputFingerprint,
+        inputHash: result.inputHash,
         complete: result.complete ? "Y" : "N"
     })
     return Object.assign(result, {calculationId: id})
@@ -1093,7 +1093,7 @@ function savePreview(p) {
     if (calculation.userId !== ec.user.userId) throw new Error("Review your own calculation before saving")
     const why = policy().reason(p)
     if (calculation.savedProductStandardCostId) return detail({productStandardCostId: calculation.savedProductStandardCostId})
-    if (!p.inputFingerprint || p.inputFingerprint !== calculation.inputFingerprint)
+    if (!p.inputHash || p.inputHash !== calculation.inputHash)
         throw new Error("Review the exact calculation before saving")
     // The calculation is the key. A retry may change the reason, and reads today's authorized detail.
     const receipts = ec.resource.script("component://framework/service/org/moqui/OperationReceipt.js")
@@ -1102,16 +1102,16 @@ function savePreview(p) {
         {
             receiptKind: "cost", operationType: "ProductCostRollup", scopeKey: calculation.organizationPartyId,
             callerKey: p.calculationId, previewId: p.calculationId,
-            fingerprint: p.inputFingerprint, requestHash: p.inputFingerprint
+            fingerprint: p.inputHash, requestHash: p.inputHash
         },
         {
             authorized: () => calculation.userId === ec.user.userId,
             lockPreview: () => ({
-                expireDate: calculation.expireDate, fingerprint: calculation.inputFingerprint, inclusiveEnd: true
+                expireDate: calculation.expireDate, fingerprint: calculation.inputHash, inclusiveEnd: true
             }),
             recalculate() {
                 result = calculate(JSON.parse(calculation.requestJson))
-                return result.inputFingerprint
+                return result.inputHash
             },
             apply: () => ({applied: true, resultEntityName: H, resultId: saveCalculation(p, result, why)})
         }
@@ -1128,12 +1128,12 @@ function saveCalculation(p, result, why) {
         complete: result.complete ? "Y" : "N",
         findingsJson: JSON.stringify(result.findings),
         productCostCalculationId: p.calculationId,
-        inputFingerprint: result.inputFingerprint,
+        inputHash: result.inputHash,
         draftedByUserId: ec.user.userId,
         lastEditedByUserId: ec.user.userId,
         changeReason: why
     })
-    policy().audit([...headerFields, ...totalsFields, "complete", "productCostCalculationId", "inputFingerprint", "changeReason"], why)
+    policy().audit([...headerFields, ...totalsFields, "complete", "productCostCalculationId", "inputHash", "changeReason"], why)
     const out = call("create#" + H, h),
         id = out.productStandardCostId
     for (let i = 0; i < result.componentRows.length; i++) {
@@ -1161,7 +1161,7 @@ function clone(p) {
     const out = call(
             "create#" + H,
             Object.assign(
-                pick(source, [...headerFields, ...totalsFields, "complete", "findingsJson", "productCostCalculationId", "inputFingerprint"]),
+                pick(source, [...headerFields, ...totalsFields, "complete", "findingsJson", "productCostCalculationId", "inputHash"]),
                 {statusId: "PscDraft", draftedByUserId: ec.user.userId, lastEditedByUserId: ec.user.userId, changeReason: why}
             )
         ),
@@ -1184,7 +1184,7 @@ function reviewed(p) {
     const s = policy().scope(c)
     if (c.userId !== ec.user.userId && !s.systemAdmin) throw new Error("Review your own calculation")
     const result = calculate(JSON.parse(c.requestJson)),
-        stale = result.inputFingerprint !== c.inputFingerprint || ms(c.expireDate) < ms(ec.user.nowTimestamp)
+        stale = result.inputHash !== c.inputHash || ms(c.expireDate) < ms(ec.user.nowTimestamp)
     if (stale) {
         result.complete = false
         result.findings.push({
@@ -1192,7 +1192,7 @@ function reviewed(p) {
             message: "Inputs changed or this review expired. Preview again before saving."
         })
     }
-    return Object.assign(result, {calculationId: c.productCostCalculationId, inputFingerprint: c.inputFingerprint, stale})
+    return Object.assign(result, {calculationId: c.productCostCalculationId, inputHash: c.inputHash, stale})
 }
 function previewMany(p) {
     const results = []

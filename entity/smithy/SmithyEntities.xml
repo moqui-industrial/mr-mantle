@@ -390,7 +390,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="contentLocation" type="text-medium"><description>Where the file is; empty for an image's name</description></field>
         <field name="imageName" type="text-medium"><description>A container image's name</description></field>
         <field name="sizeBytes" type="number-integer"/>
-        <field name="sha256" type="text-medium"/>
+        <field name="contentHash" type="text-medium"/>
         <field name="pipelineRunId" type="id"><description>The run that uploaded it, when one did</description></field>
         <field name="gitRunArtifactId" type="id"><description>The run's artifact it was copied from, when it was</description></field>
         <field name="uploadedByPartyId" type="id"/>
@@ -415,7 +415,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="oldPath" type="text-medium"><description>The path as it was, starting with /, without a query</description></field>
         <field name="targetPath" type="text-medium"><description>A path of the site, or an absolute https address of one of its hosts</description></field>
         <field name="sourceEnumId" type="id"><description>SmithyRedirectSource: SrsSite, SrsForum, SrsGithub, SrsManual</description></field>
-        <field name="note" type="text-medium"/>
+        <field name="comments" type="text-medium"/>
         <field name="createdByPartyId" type="id"/>
         <field name="createdDate" type="date-time"/>
         <relationship type="one" related="mantle.public.PublicSite"/>

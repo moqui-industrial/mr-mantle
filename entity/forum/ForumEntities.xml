@@ -834,7 +834,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="siteId" type="id"/>
     <field name="address" type="text-medium"/>
     <field name="contactListId" type="id"/>
-    <field name="enabled" type="text-indicator"/>
+    <field name="disabled" type="text-indicator"><description>Y: mail to the address is not taken; empty or N: it is</description></field>
     <field name="revision" type="number-integer"/>
     <field name="createdDate" type="date-time"/>
     <field name="targetTypeCode" type="id"><description>Empty or category: mail to the address is a topic of contactListId (a
@@ -982,14 +982,14 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="ruleTypeEnumId" type="id"/>
     <field name="pattern" type="text-medium"/>
     <field name="actionEnumId" type="id"/>
-    <field name="enabled" type="text-indicator"/>
+    <field name="disabled" type="text-indicator"><description>Y: the rule is not applied; empty or N: it is</description></field>
     <field name="priority" type="number-integer"/>
     <field name="revision" type="number-integer"/>
     <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <index name="FORUM_RULE_SITE">
       <index-field name="siteId"/>
-      <index-field name="enabled"/>
+      <index-field name="disabled"/>
       <index-field name="priority"/>
     </index>
     <relationship type="one" title="ForumRuleType" related="moqui.basic.Enumeration">
@@ -1038,7 +1038,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="location" type="text-medium"/>
     <field name="filename" type="text-medium"/>
     <field name="mimeType" type="text-short"/>
-    <field name="checksum" type="text-medium"/>
+    <field name="contentHash" type="text-medium"/>
     <field name="byteSize" type="number-integer"/>
     <field name="schemaVersion" type="number-integer"/>
     <field name="statusId" type="id"/>
@@ -1110,7 +1110,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="siteId" type="id"/>
     <field name="sourceName" type="text-medium"/>
     <field name="archiveName" type="text-medium"/>
-    <field name="checksum" type="text-medium"/>
+    <field name="contentHash" type="text-medium"/>
     <field name="discourseVersion" type="text-short"/>
     <field name="schemaVersion" type="text-short"/>
     <field name="statusId" type="id"/>
@@ -1243,7 +1243,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="partyId" type="id"/>
     <field name="rootCommEventId" type="id"/>
     <field name="communicationEventId" type="id"/>
-    <field name="note" type="text-long"/>
+    <field name="comments" type="text-long"/>
     <field name="remindDate" type="date-time"/>
     <field name="remindedDate" type="date-time"/>
     <field name="createdDate" type="date-time"/>

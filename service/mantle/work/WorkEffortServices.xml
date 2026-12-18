@@ -401,7 +401,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="roleTypeId"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffortParty" include="nonpk">
                 <exclude field-name="workEffortId"/><exclude field-name="partyId"/><exclude field-name="roleTypeId"/>
-                <exclude field-name="fromDate"/><exclude field-name="invitationSentDate"/><exclude field-name="invitationDigest"/>
+                <exclude field-name="fromDate"/><exclude field-name="invitationSentDate"/><exclude field-name="invitationHash"/>
             </auto-parameters>
         </in-parameters>
         <actions>

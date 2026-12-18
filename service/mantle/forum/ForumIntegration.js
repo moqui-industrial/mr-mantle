@@ -370,7 +370,7 @@
        view tree; impl-shop P3, F28). */
     function productPublic(siteId, productId) {
         const mount = rows(S + 'PublicSiteApp', { siteId, appCode: 'shop' }).find(
-            (row) => row.enabled === 'Y' && !!row.targetId,
+            (row) => row.disabled !== 'Y' && !!row.targetId,
         )
         const store = mount
             ? one('mantle.product.store.ProductStore', {
@@ -389,7 +389,7 @@
        moderator only such a product, and a reader only one the Shop sells now (productPublic). */
     function siteProduct(siteId, productId) {
         const mount = rows(S + 'PublicSiteApp', { siteId, appCode: 'shop' }).find(
-            (row) => row.enabled === 'Y' && !!row.targetId,
+            (row) => row.disabled !== 'Y' && !!row.targetId,
         )
         // a row of the store and product not ended: the key is dated, so a find-one by the two found no row or failed on
         // several (plans/archive/Data-Model-Review.md, fault B3)

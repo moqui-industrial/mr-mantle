@@ -85,7 +85,7 @@ function otherOrganizationStores() {
         appMountId: "billing",
         appCode: "billing",
         pathPrefix: "/billing",
-        enabled: "Y",
+        disabled: "N",
         targetId: orgA
     })
     const storeB = fields =>

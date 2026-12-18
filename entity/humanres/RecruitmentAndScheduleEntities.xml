@@ -130,7 +130,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="payAmount" type="currency-amount" ai-opt-out="true" enable-audit-log="update"/>
         <field name="currencyUomId" type="id"/>
         <field name="timePeriodTypeId" type="id"><description>The pay frequency: a Payroll time period type</description></field>
-        <field name="note" type="text-long"><description>A paragraph of the letter</description></field>
+        <field name="comments" type="text-long"><description>A paragraph of the letter</description></field>
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="decisionReason" type="text-long"><description>Why approval was refused, or why it was withdrawn</description></field>
         <field name="submittedDate" type="date-time"/>

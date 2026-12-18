@@ -668,7 +668,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" enable-audit-log="true"><description>For a published production instruction
             (WectInstruction): when it takes effect; a publish ends the one before at this date</description></field>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <field name="contentChecksum" type="text-medium"><description>The SHA-256 of the file at contentLocation, taken when
+        <field name="contentHash" type="text-medium"><description>The SHA-256 of the file at contentLocation, taken when
             it was stored; the file is never written again</description></field>
         <relationship type="one" related="mantle.work.effort.WorkEffort"/>
         <relationship type="one" title="WorkEffortContentType" related="moqui.basic.Enumeration" short-alias="type">
@@ -773,7 +773,7 @@ along with this software (see the LICENSE.md file). If not, see
             the work effort's dates and the other parties' Today stay as they are</description></field>
         <field name="invitationSentDate" type="date-time"><description>When the last invitation to the event went to this
             attendee (mantle.work.EventServices.send#EventInvitations)</description></field>
-        <field name="invitationDigest" type="text-short"><description>A digest of the event's name, time, place and recurrence
+        <field name="invitationHash" type="text-short"><description>A digest of the event's name, time, place and recurrence
             as that invitation had them: a different digest now means the attendee gets an updated invitation</description></field>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>

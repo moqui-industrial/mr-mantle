@@ -330,7 +330,7 @@ function startPayment(eventReservationId, expectedPriceKey = null, visitorKey = 
             productStoreId: offer.productStoreId || null,
             siteId: current.siteId || offer.siteId || null,
             contactPartyId: current.buyerPartyId,
-            returnKeyDigest: ec.user.singleUseCodeHash(returnKey),
+            returnKeyHash: ec.user.singleUseCodeHash(returnKey),
             snapshotHash: lib.hash({
                 orderId: order.orderId,
                 total: order.total.toString(),
@@ -341,7 +341,7 @@ function startPayment(eventReservationId, expectedPriceKey = null, visitorKey = 
             eventReservationId,
             orderId: order.orderId,
             paymentId,
-            returnKeyDigest: ec.user.singleUseCodeHash(returnKey),
+            returnKeyHash: ec.user.singleUseCodeHash(returnKey),
             placementTries: 0,
             failureMessage: null
         })
@@ -417,7 +417,7 @@ function paymentForm(eventReservationId, merchantName) {
     if (!service) denied("RECORD_UNAVAILABLE", "This payment page is not available")
     const returnKey = ec.user.randomString(40).replace(/[^A-Za-z0-9_-]/g, "")
     const keyed = step("Registration payment return key " + eventReservationId, () =>
-        call("update#" + RESERVATION, {eventReservationId, returnKeyDigest: ec.user.singleUseCodeHash(returnKey)})
+        call("update#" + RESERVATION, {eventReservationId, returnKeyHash: ec.user.singleUseCodeHash(returnKey)})
     )
     if (keyed.error) denied("PROVIDER_UNAVAILABLE", "The payment page cannot be opened now; try again in a moment")
     const back = returnUrl(reservation, returnKey)

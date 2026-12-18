@@ -239,7 +239,7 @@ kit => {
             ? {
                   routeId: route.forumMailRouteId,
                   address: route.address,
-                  enabled: route.enabled === "Y",
+                  enabled: route.disabled !== "Y",
                   repositoryPath: repo?.repositoryPath || null,
                   revision: Number(route.revision || 1)
               }
@@ -427,14 +427,14 @@ kit => {
         if (taken && taken.forumMailRouteId !== route?.forumMailRouteId) invalid("nameTaken[address]: That address is already routed")
         const enable = flag(p.enabled)
         // an Owner names the address; the site's staff turn it on, and on again when what it does changes
-        const same = route?.enabled === "Y" && route.address === address && route.targetId === repositoryId
+        const same = route && route.disabled !== "Y" && route.address === address && route.targetId === repositoryId
         if (enable && !access.staff && !same) denied("The site's staff turn a report address on")
         const fields = {
             address,
             contactListId,
             targetTypeCode: "issue",
             targetId: repositoryId,
-            enabled: enable ? "Y" : "N",
+            disabled: enable ? "N" : "Y",
             revision: before + 1
         }
         const routeId = route?.forumMailRouteId || seqId(F + "ForumMailRoute")
@@ -470,7 +470,7 @@ kit => {
     /* file#MailReport (the forum's mail in, for a report address): as the account whose confirmed address sent it. */
     function fileMailReport(p) {
         const route = one(F + "ForumMailRoute", {forumMailRouteId: p.routeId})
-        if (!route || route.targetTypeCode !== "issue" || route.enabled !== "Y") invalid("This address takes no reports now")
+        if (!route || route.targetTypeCode !== "issue" || route.disabled === "Y") invalid("This address takes no reports now")
         // as the sender's account, and then as who was signed in again (a request's own user is never signed out)
         return forum.asUser(p.username, () =>
             receipt(

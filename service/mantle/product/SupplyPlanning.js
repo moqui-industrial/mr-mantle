@@ -1589,7 +1589,7 @@ function scheduleRow(organizationPartyId, schedule, names = nameCache()) {
         nextRunDate: row.nextRunDate,
         nextRunText: dateText(row.nextRunDate),
         horizonDays: row.horizonDays,
-        active: row.active || "N",
+        active: row.disabled === "Y" ? "N" : "Y",
         netHeldQuantity: row.netHeldQuantity || "N",
         lastRunText: dateText(row.lastRunDate),
         lastPlanningRunId: row.lastPlanningRunId || null,
@@ -1759,7 +1759,7 @@ function storeSchedule(p) {
         intervalHours,
         nextRunDate: p.nextRunDate || existing?.nextRunDate || ec.user.nowTimestamp,
         horizonDays,
-        active: indicator(p.active, existing?.active || "N"),
+        disabled: indicator(p.active, existing && existing.disabled !== "Y" ? "Y" : "N") === "Y" ? "N" : "Y",
         netHeldQuantity: indicator(p.netHeldQuantity, existing?.netHeldQuantity || "N"),
         runAsUserId: ec.user.userId,
         changeReason: str(p.changeReason)
@@ -1797,7 +1797,7 @@ function deleteSchedule(p) {
 // may write it (runNow), and from a person saving it.
 function runScheduled() {
     const now = ec.user.nowTimestamp
-    const due = Array.from(find(SCHEDULE, {active: "Y"}).condition("nextRunDate", "less-equals", now).list())
+    const due = Array.from(find(SCHEDULE).condition("nextRunDate", "less-equals", now).list()).filter(row => row.disabled !== "Y")
     const results = []
     const previousUsername = ec.user.username
     for (const schedule of due) {

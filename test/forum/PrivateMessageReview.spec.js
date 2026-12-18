@@ -229,7 +229,7 @@ feature("a site owner's regex rule matches in linear time, and look-around is no
             ruleTypeEnumId: "FrtRegex",
             pattern: "pmrold(?=x)",
             actionEnumId: "FraFlag",
-            enabled: "N",
+            disabled: "Y",
             priority: 900,
             revision: 1
         })

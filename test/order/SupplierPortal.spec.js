@@ -193,7 +193,7 @@ function capability(recordType, recordId, scopes, token, partyId, extra = {}) {
                 recordType,
                 recordId,
                 scopes,
-                tokenDigest: ec.user.singleUseCodeHash(token),
+                tokenHash: ec.user.singleUseCodeHash(token),
                 fromDate: ec.user.nowTimestamp,
                 thruDate: new Date(Date.now() + 30 * 86400000),
                 createdByUserId: ec.user.userId

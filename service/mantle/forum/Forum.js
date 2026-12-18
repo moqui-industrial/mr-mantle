@@ -2305,10 +2305,9 @@ methods.checkReadiness = (p) => {
         {
             name: 'mounts',
             ready:
-                find(S + 'PublicSiteApp', {
-                    siteId: p.siteId,
-                    enabled: 'Y',
-                }).count() > 0,
+                rows(S + 'PublicSiteApp', { siteId: p.siteId }).some(
+                    (m) => m.disabled !== 'Y',
+                ),
         },
         {
             name: 'mail',
@@ -2338,10 +2337,8 @@ methods.checkReadiness = (p) => {
     const registry = ec.resource.script(
         'component://mr-mantle/service/mantle/public/PublicApps.js',
     )
-    for (const m of rows(S + 'PublicSiteApp', {
-        siteId: p.siteId,
-        enabled: 'Y',
-    })) {
+    for (const m of rows(S + 'PublicSiteApp', { siteId: p.siteId })) {
+        if (m.disabled === 'Y') continue
         const service = registry.apps[m.appCode]?.readiness
         if (!service) continue
         try {
@@ -2488,7 +2485,7 @@ methods.storeMounts = (p) => {
         const values = {
             appCode: m.app,
             pathPrefix: m.pathPrefix,
-            enabled: m.enabled === false ? 'N' : 'Y',
+            disabled: m.enabled === false ? 'Y' : 'N',
             targetId: m.targetId || null,
         }
         const old = matched.get(i)
@@ -3168,10 +3165,9 @@ methods.getSiteInfo = (p) => {
             ...siteView(s),
             registrationMode: wordOf('registrationMode', s.registrationModeEnumId),
         },
-        mounts: rows(S + 'PublicSiteApp', {
-            siteId: p.siteId,
-            enabled: 'Y',
-        }).map((v) => ({ app: v.appCode, pathPrefix: v.pathPrefix })),
+        mounts: rows(S + 'PublicSiteApp', { siteId: p.siteId })
+            .filter((v) => v.disabled !== 'Y')
+            .map((v) => ({ app: v.appCode, pathPrefix: v.pathPrefix })),
         authenticated: !!ec.user.userId,
         membershipState: wordOf('memberStatus', member(p.siteId)?.statusId),
         recoveryKey: ec.user.userId
@@ -3878,11 +3874,10 @@ methods.getFeed = (p) => {
     }
     const host = one(S + 'PublicSiteHost', { siteId: p.siteId, canonical: 'Y' })
     if (!host) missing()
-    const mount = one(S + 'PublicSiteApp', {
+    const mount = rows(S + 'PublicSiteApp', {
         siteId: p.siteId,
         appCode: 'forum',
-        enabled: 'Y',
-    })
+    }).find((row) => row.disabled !== 'Y')
     if (!mount && scopeBase == null) missing()
     const base =
         'https://' +
@@ -4604,7 +4599,7 @@ methods.storeBookmark = (p) => {
     else if (Number(p.expectedRevision || 0) !== 0)
         fail('Conflict', 'Bookmark changed; reload')
     const fields = {
-        note: p.note ?? b?.note ?? '',
+        comments: p.note ?? b?.comments ?? '',
         remindDate: p.remindDate ?? null,
         remindedDate: null,
         revision: Number(b?.revision || 0) + 1,
@@ -4646,7 +4641,7 @@ methods.findBookmarks = (p) =>
             bookmarkList: list.slice(0, pg.limit).map((b) => {
                 const base = pick(
                     b,
-                    'bookmarkId=forumBookmarkId note remindDate createdDate revision',
+                    'bookmarkId=forumBookmarkId note=comments remindDate createdDate revision',
                 )
                 try {
                     const { root } = bookmarkTarget(
@@ -5312,7 +5307,7 @@ methods.storeRoute = (p) =>
         const fields = {
             address,
             contactListId: p.contactListId || null,
-            enabled: p.active === false ? 'N' : 'Y',
+            disabled: p.active === false ? 'Y' : 'N',
             revision: Number(r?.revision || 0) + 1,
         }
         r = r
@@ -5342,8 +5337,9 @@ methods.findRoutes = (p) => {
             (r) => ({
                 ...pick(
                     r,
-                    'routeId=forumMailRouteId address contactListId enabled revision targetId',
+                    'routeId=forumMailRouteId address contactListId revision targetId',
                 ),
+                enabled: r.disabled === 'Y' ? 'N' : 'Y',
                 targetType: r.targetTypeCode ?? null,
             }),
         ),
@@ -5417,7 +5413,8 @@ function replyAddress(
     // The category's first route, else a site-wide route; the oldest wins so the address is stable.
     const first = (fields) =>
         Array.from(
-            find(F + 'ForumMailRoute', { siteId, enabled: 'Y', ...fields })
+            find(F + 'ForumMailRoute', { siteId, ...fields })
+                .condition(ec.entity.conditionFactory.makeCondition('disabled', 'not-equals', 'Y', true))
                 .orderBy('createdDate,forumMailRouteId')
                 .limit(1)
                 .list(),
@@ -5577,7 +5574,7 @@ function processInbound(ctx) {
         const r = one(F + 'ForumMailRoute', {
             address: (m[1] + '@' + m[3]).toLowerCase(),
         })
-        if (r && r.enabled === 'Y') {
+        if (r && r.disabled !== 'Y') {
             route = r
             tag = m[2] || null
             break

@@ -295,7 +295,7 @@ function findStores(p) {
             localeCurrencyText: [row.defaultLocale, row.defaultCurrencyUomId].filter(Boolean).join(" · "),
             siteCount: sites.length,
             siteText: sites.length ? sites.map(mount => siteText(mount.siteId)).join(", ") : "No site",
-            siteColor: sites.some(mount => mount.enabled === "Y") ? "positive" : "grey-7"
+            siteColor: sites.some(mount => mount.disabled !== "Y") ? "positive" : "grey-7"
         }
     })
     const result = {stores, storesCount: count}
@@ -577,8 +577,8 @@ function getStoreSites(p) {
             canonicalHost: canonical?.hostname || "",
             hostsText: hosts.map(host => host.hostname).join(", "),
             pathPrefix: mount.pathPrefix || "/",
-            enabled: mount.enabled === "Y",
-            readinessText: !canonical ? "No canonical host" : mount.enabled !== "Y" ? "Mount disabled" : "Served"
+            enabled: mount.disabled !== "Y",
+            readinessText: !canonical ? "No canonical host" : mount.disabled === "Y" ? "Mount disabled" : "Served"
         }
     })
     return {productStoreId: store.productStoreId, sites}
@@ -1429,7 +1429,7 @@ const readinessChecks = [
         label: "Site",
         fix: "sites",
         check: store => {
-            const mounts = (shopMounts([store.productStoreId])[store.productStoreId] || []).filter(mount => mount.enabled === "Y")
+            const mounts = (shopMounts([store.productStoreId])[store.productStoreId] || []).filter(mount => mount.disabled !== "Y")
             return mounts.length
                 ? {ready: true, message: "Sold on " + mounts.map(mount => siteText(mount.siteId)).join(", ")}
                 : {ready: false, message: "No site sells from this store; a site operator mounts the shop for it"}
@@ -1503,7 +1503,7 @@ const readinessChecks = [
         fix: "sites",
         severity: "warning",
         check: store => {
-            const mounts = (shopMounts([store.productStoreId])[store.productStoreId] || []).filter(mount => mount.enabled === "Y")
+            const mounts = (shopMounts([store.productStoreId])[store.productStoreId] || []).filter(mount => mount.disabled !== "Y")
             if (!mounts.length) return null
             const themes = ec.resource.script("component://mr-mantle/service/mantle/public/Themes.js")
             const missing = mounts.filter(mount => {

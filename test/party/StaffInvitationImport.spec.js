@@ -237,7 +237,7 @@ feature(
                 out.madeByPreview = invitationsOf("ana").length
                 out.applied = step("apply#Import", {
                     operationKey: out.staged.operationKey,
-                    inputFingerprint: out.validated.inputFingerprint
+                    inputHash: out.validated.inputHash
                 })
             })
             // an apply that stopped before a row's result was kept: the row reads valid again, and its invitation is there
@@ -248,7 +248,7 @@ feature(
                 const current = step("get#Transfer", {operationKey: out.staged.operationKey})
                 out.resumed = step("apply#Import", {
                     operationKey: out.staged.operationKey,
-                    inputFingerprint: current.inputFingerprint
+                    inputHash: current.inputHash
                 })
             })
             // another organization's importer, who holds every permission, does not read this organization's import

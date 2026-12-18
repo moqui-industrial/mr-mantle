@@ -30,7 +30,7 @@ along with this software (see the LICENSE.md file). If not, see
             <description>Invoice or Order; the record types ExternalAccess.js knows.</description></field>
         <field name="recordId" type="id"/>
         <field name="scopes" type="text-medium"/>
-        <field name="tokenDigest" type="text-medium"/>
+        <field name="tokenHash" type="text-medium"/>
         <field name="issuerKind" type="id">
             <description>organization (an internal user's link) or contact (a signed-in contact's shared
                 link).</description></field>
@@ -41,7 +41,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="createdByUserId" type="id"/>
         <field name="boundCapabilityId" type="id">
             <description>An emailed code's capability (the OrderChange scope, SEC-PSS-23): the order link it was asked with,
-                which alone may use it; its tokenDigest binds the code to that link.</description></field>
+                which alone may use it; its tokenHash binds the code to that link.</description></field>
         <field name="failedTries" type="number-integer">
             <description>An emailed code's wrong tries; the fifth ends it.</description></field>
         <relationship type="one" title="Organization" related="mantle.party.Party">
@@ -50,7 +50,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one-nofk" title="Bound" related="mantle.party.ExternalAccessCapability">
             <key-map field-name="boundCapabilityId" related="externalAccessCapabilityId"/></relationship>
-        <index name="EXT_ACCESS_TOKEN" unique="true"><index-field name="tokenDigest"/></index>
+        <index name="EXT_ACCESS_TOKEN" unique="true"><index-field name="tokenHash"/></index>
         <index name="EXT_ACCESS_RECORD"><index-field name="recordType"/><index-field name="recordId"/></index>
         <index name="EXT_ACCESS_BOUND"><index-field name="boundCapabilityId"/></index>
     </entity>
@@ -189,7 +189,7 @@ along with this software (see the LICENSE.md file). If not, see
             form as of submittedDate), the invitation it answered when invited, the party verified for it (an invitation's
             recipient or a signed-in account's own party; never one an email field names), the site, the request identity
             (requestKey: a digest of the page's request key, unique, so a repeat answers the first) with the digest of what was
-            sent (payloadDigest: the same key with other answers is refused), and the state of its effects after acceptance (a
+            sent (payloadHash: the same key with other answers is refused), and the state of its effects after acceptance (a
             subscription choice, an automation, a lead handoff), each separate and replay-safe. Its response is kept as
             submitted, as an invited one is (FormPublication.eecas.xml).</description>
         <field name="formSubmissionId" type="id" is-pk="true"/>
@@ -201,7 +201,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyId" type="id"/>
         <field name="siteId" type="id"/>
         <field name="requestKey" type="text-medium"/>
-        <field name="payloadDigest" type="text-medium"/>
+        <field name="payloadHash" type="text-medium"/>
         <field name="submittedDate" type="date-time"/>
         <field name="statusId" type="id"/>
         <field name="effectsText" type="text-medium"><description>What its effects did, or why one failed (no answer text)</description></field>

@@ -428,7 +428,7 @@ function release(p) {
         fromDate: iso(date),
         approvalId: approval.approvalId,
         changeReason: why,
-        inputFingerprint: p.expectedRevision,
+        inputHash: p.expectedRevision,
         auditRefsJson: JSON.stringify(refs)
     })
     for (const row of previous) {
