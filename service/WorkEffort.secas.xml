@@ -31,19 +31,26 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- A recurring task completed, or cancelled to skip it, makes the next one (design-projects.md §5 "Recurring work items");
         a failure there is logged and leaves the status change as it is -->
     <seca id="WorkEffortRecurringTaskNext" service="update#mantle.work.effort.WorkEffort" when="post-service">
-        <condition><expression>statusChanged &amp;&amp; ['WeComplete', 'WeCancelled'].includes(statusId)</expression></condition>
+        <!-- A non-recurring task, including one closed by a commit, needs no scheduling grant.
+             Only check for a recurrence here. Making the next task still requires authorization. -->
+        <condition><expression>statusChanged &amp;&amp; ['WeComplete', 'WeCancelled'].includes(statusId)
+            &amp;&amp; ['WorkEffortRecurrence', 'WorkEffortRecurrenceInstance'].some(entity =>
+                ec.entity.find('mantle.work.effort.' + entity).condition('workEffortId', workEffortId).disableAuthz().one() != null)</expression></condition>
         <actions><service-call name="mantle.work.TaskServices.make#NextRecurringTask" in-map="{workEffortId:workEffortId}" ignore-error="true"/></actions>
     </seca>
-    <!-- A party assigned to a task of a project: its users are told on the topic WorkItemAssigned -->
+    <!-- The authorized assignment is the source of both IDs. The internal notification keeps the
+         current actor and checks each recipient's visibility, including Smithy and lifecycle work. -->
     <seca id="WorkEffortPartyAssignedNotify" service="create#mantle.work.effort.WorkEffortParty" when="post-service">
         <condition><expression>roleTypeId == 'Assignee' &amp;&amp; !['WeptDeclined', 'WeptUnassigned'].includes(statusId)</expression></condition>
-        <actions><service-call name="mantle.work.TaskServices.notify#TaskAssigned" in-map="{workEffortId:workEffortId, partyId:partyId}"/></actions>
+        <actions><service-call name="mantle.work.TaskServices.notify#TaskAssigned" disable-authz="true"
+                in-map="{workEffortId:workEffortId, partyId:partyId}"/></actions>
     </seca>
 
-    <!-- Shipment Ship/Load Status Check - based on associated Shipment Status -->
+    <!-- Validate every task completion, including Git's. This read-only constraint on the
+         pending write must run even if the actor cannot open the shipment module. -->
     <seca id="WorkEffortShipLoadStatusCheck" service="update#mantle.work.effort.WorkEffort" when="pre-validate">
         <condition><expression>workEffortId &amp;&amp; ['WeComplete', 'WeClosed', 'WeCancelled'].includes(statusId)</expression></condition>
-        <actions><service-call name="mantle.work.ShipmentWorkServices.check#ShipmentLoadStatusChange"
+        <actions><service-call name="mantle.work.ShipmentWorkServices.check#ShipmentLoadStatusChange" disable-authz="true"
                 in-map="{workEffortId:workEffortId, statusId:statusId}"/></actions>
     </seca>
     <!-- Shipment Ship/Load Auto Status based on associated Shipment Status -->
