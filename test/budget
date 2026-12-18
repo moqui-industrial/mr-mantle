@@ -23,4 +23,6 @@
 # rounded up. A review of regression vs acceptance is due.
 # Dec 16, 2026: server raised with the user's agreement to the quiet ./moq test-apps after the security fix pass of
 # Big-Reviews1 and Security-Review2 (its new regression specs): 915.7 s measured, rounded up.
-server = 916
+server = 1589
+# Dec 17, 2026: server raised with the user's agreement to the quiet ./moq test-apps after Big-Reviews1's steps 1 to 6
+# and the Assist-Upgrades2 merge (measured on a machine that Spotlight was indexing): server 1588.6 s, rounded up.
