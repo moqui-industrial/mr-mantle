@@ -134,6 +134,15 @@ function hitHidden(documentId, current, userPartyId) {
             .call()
         if (smithy?.hidden !== false) return true
         if (script("work/MaintenanceAccess.js").workHidden(current.workEffortId, userPartyId)) return true
+        // a task the user may not name by the record's own rule: sharing the organization does not open a members-only
+        // project's task, nor a restricted or confidential one to more than its parties and its project's managers; so no
+        // count of a search tells that one matches (Big-Reviews1 small faults 2)
+        const access = ec.service
+            .sync()
+            .name("mantle.party.CommunicationServices.get#RecordLinkInfo")
+            .parameters({recordEntityName: "mantle.work.effort.WorkEffort", recordId: current.workEffortId, checkOnly: true})
+            .call()
+        if (access?.recordVisible !== true) return true
     }
     if (
         documentId === "MantleRequest" &&
