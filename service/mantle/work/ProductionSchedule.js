@@ -106,7 +106,14 @@ const siblingsOf = run =>
 function compOf(ctx, operation, run) {
     const id = operation.routingOperationWorkEffortId
     if (!id) return {routingOperation: null, comp: null}
-    const routingOperation = time.runOf(ctx, id)
+    // read once a pass, with its method facts (its work center and source)
+    if (!ctx.routingOperations) ctx.routingOperations = new Map()
+    if (!ctx.routingOperations.has(id))
+        ctx.routingOperations.set(
+            id,
+            ec.resource.script("component://mr-mantle/service/mantle/work/WorkMethods.js").withMethod(time.runOf(ctx, id))
+        )
+    const routingOperation = ctx.routingOperations.get(id)
     const date = run.productionMethodDate || run.productionReleaseDate
     return {routingOperation, comp: standards.forOperation(routingOperation, date, ctx.standards)}
 }

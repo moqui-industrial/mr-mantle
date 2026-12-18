@@ -102,7 +102,7 @@ function planGates(run, lines, operations, asOf) {
     const gates = [],
         problems = []
     for (const op of operations) {
-        const routingOp = one(WORK, {workEffortId: op.workEffortId})
+        const routingOp = ec.resource.script("component://mr-mantle/service/mantle/work/WorkMethods.js").one(op.workEffortId)
         if (!routingOp) continue
         let template = null
         if (routingOp.methodInspectionTemplateId) {

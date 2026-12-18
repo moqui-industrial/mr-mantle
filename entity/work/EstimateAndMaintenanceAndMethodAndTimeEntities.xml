@@ -445,6 +445,52 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.work.method.MethodReleaseDecision"/>
     </entity>
 
+    <!-- What a work effort of purpose WepRouting (a routing: draft, changeReason) or WepRoutingTask (its operation, or with no
+        parent an operation template) has beside a work effort's own fields. Read and written with it by WorkMethods.js, under
+        the parameter names of the routing services (methodDraft and the rest). -->
+    <entity entity-name="WorkEffortMethod" package="mantle.work.method" cache="never">
+        <field name="workEffortId" type="id" is-pk="true"/>
+        <field name="draft" type="text-indicator" enable-audit-log="true"><description>Y while it has changes no release has
+            stamped</description></field>
+        <field name="removed" type="text-indicator" enable-audit-log="true"><description>Y for an operation the next release
+            ends</description></field>
+        <field name="archived" type="text-indicator" enable-audit-log="true"><description>Y for an operation template
+            that no new routing operation may be copied from; the operations already copied keep their standards</description></field>
+        <field name="fromDate" type="date-time" enable-audit-log="true"><description>When the last release of the operation
+            takes effect</description></field>
+        <field name="batchQuantity" type="number-decimal" enable-audit-log="true"/>
+        <field name="quantityUomId" type="id" enable-audit-log="true"/>
+        <field name="machineSetupTime" type="number-decimal" enable-audit-log="true"/>
+        <field name="machineRunTime" type="number-decimal" enable-audit-log="true"/>
+        <field name="workCenterFacilityId" type="id" enable-audit-log="true"/>
+        <field name="sourceWorkEffortId" type="id" enable-audit-log="true"><description>For a routing operation, the
+            operation template or the other routing's operation it was copied from (RoutingServices.copy#RoutingOperations);
+            the copy keeps no link that changes it when the source changes</description></field>
+        <field name="requiredEvidence" type="text-medium" enable-audit-log="true"><description>For an operation
+            template or a routing operation, the evidence an operator records to complete it (a photo, a measurement, a
+            signature), as text</description></field>
+        <field name="inspectionTemplateId" type="id" enable-audit-log="true"><description>For an operation template
+            or a routing operation, the production InspectionTemplate its output is checked with</description></field>
+        <field name="changeReason" type="text-medium" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" title="Quantity" related="moqui.basic.Uom" short-alias="quantityUom">
+            <key-map field-name="quantityUomId" related="uomId"/></relationship>
+        <relationship type="one" related="mantle.work.production.WorkCenter" short-alias="workCenter">
+            <key-map field-name="workCenterFacilityId" related="facilityId"/></relationship>
+        <relationship type="one-nofk" title="Source" related="mantle.work.effort.WorkEffort" short-alias="source">
+            <key-map field-name="sourceWorkEffortId" related="workEffortId"/></relationship>
+        <relationship type="one" related="mantle.product.quality.InspectionTemplate" short-alias="inspectionTemplate"/>
+        <relationship type="many" related="mantle.work.method.WorkEffortMethodPredecessor" short-alias="predecessors"/>
+    </entity>
+    <entity entity-name="WorkEffortMethodPredecessor" package="mantle.work.method" cache="never">
+        <description>A draft operation's predecessor in its routing. A release stamps them as RoutingOperationPredecessor.</description>
+        <field name="workEffortId" type="id" is-pk="true"/>
+        <field name="predecessorWorkEffortId" type="id" is-pk="true" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.work.method.WorkEffortMethod"/>
+        <relationship type="one" title="Predecessor" related="mantle.work.effort.WorkEffort" short-alias="predecessor">
+            <key-map field-name="predecessorWorkEffortId" related="workEffortId"/></relationship>
+    </entity>
+
     <entity entity-name="RoutingOperationStandard" package="mantle.work.method" cache="never">
         <description>One operation under one routing approval. A later release closes its period and stamps new standards.</description>
         <field name="routingOperationStandardId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.method.RoutingOperationStandard')"/>

@@ -1270,7 +1270,8 @@ function missingSkills(run, partyId) {
     const operations = operationsOfRun(run.workEffortId)
     const templateIds = operations.map(op => op.routingOperationWorkEffortId).filter(Boolean)
     if (!templateIds.length) return []
-    const sources = Array.from(find(WORK).condition("workEffortId", "in", templateIds).list())
+    const methods = ec.resource.script("component://mr-mantle/service/mantle/work/WorkMethods.js")
+    const sources = methods.read(find(WORK).condition("workEffortId", "in", templateIds).list())
     const standardIds = Array.from(new Set([...templateIds, ...sources.map(row => row.methodSourceWorkEffortId).filter(Boolean)]))
     const required = Array.from(
         new Set(
@@ -1393,6 +1394,7 @@ function operations(p) {
     const run = production().runOf(posting.scope(), p.workEffortId)
     const lines = production().linesOf(run.workEffortId)
     const methodDate = run.productionMethodDate || ec.user.nowTimestamp
+    const methods = ec.resource.script("component://mr-mantle/service/mantle/work/WorkMethods.js")
     // the routing operations' sequence, predecessors and work center as of the method date
     const routingIds = production().routingsOf(run, lines)
     const comps = new Map()
@@ -1411,7 +1413,7 @@ function operations(p) {
         ? Array.from(comps.values())
               .sort((a, b) => Number(a.sequenceNum || 0) - Number(b.sequenceNum || 0))
               .map(standard => {
-                  const op = one(WORK, {workEffortId: standard.routingOperationWorkEffortId})
+                  const op = methods.one(standard.routingOperationWorkEffortId)
                   return {
                       workEffortId: null,
                       routingOperationWorkEffortId: standard.routingOperationWorkEffortId,

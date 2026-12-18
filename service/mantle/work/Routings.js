@@ -3,6 +3,7 @@ const policy = () => ec.resource.script("component://mr-mantle/service/mantle/pr
 const {STANDARD, PREDECESSOR, releases, decisionAt, forRouting} = ec.resource.script(
     "component://mr-mantle/service/mantle/work/RoutingStandards.js"
 )
+const methods = () => ec.resource.script("component://mr-mantle/service/mantle/work/WorkMethods.js")
 const W = "mantle.work.effort.WorkEffort",
     D = "mantle.work.method.MethodReleaseDecision",
     DI = "mantle.work.method.MethodReleaseItem",
@@ -36,9 +37,9 @@ const names = ["workEffortName", "description"],
 // not release what they wrote since its last release (WakRoutingRelease; plans/archive/Data-Model-Review.md M5).
 const author = id => ec.resource.script("component://mr-mantle/service/mantle/work/WorkApprovals.js").contribute(W, id)
 function get(id, need = "read") {
-    const r = one(W, {workEffortId: id})
+    const r = methods().one(id)
     if (!r || r.purposeEnumId !== "WepRouting") throw new Error("Routing is not available")
-    return {routing: map(r), scope: policy().scope({organizationPartyId: r.organizationPartyId}, need)}
+    return {routing: r, scope: policy().scope({organizationPartyId: r.organizationPartyId}, need)}
 }
 function planningRouting(id, organizationPartyId) {
     const r = id && one(W, {workEffortId: id})
@@ -48,13 +49,13 @@ function planningRouting(id, organizationPartyId) {
 }
 const plannedRouting = (id, date, organizationPartyId) => released(id, date, decisionAt(id, date), organizationPartyId)
 function ops(id) {
-    return rows(W, {parentWorkEffortId: id, purposeEnumId: "WepRoutingTask"})
-        .map(map)
+    return methods()
+        .read(rows(W, {parentWorkEffortId: id, purposeEnumId: "WepRoutingTask"}))
         .sort((a, b) => Number(a.sequenceNum || 0) - Number(b.sequenceNum || 0) || a.workEffortId.localeCompare(b.workEffortId))
 }
 function revision(r) {
     return policy().fingerprint({
-        routing: pick(r, [...names, "workEffortId", "lastUpdatedStamp"]),
+        routing: pick(r, [...names, "workEffortId", "lastUpdatedStamp", "methodStamp"]),
         operations: ops(r.workEffortId),
         resources: ops(r.workEffortId).map(o => ({
             id: o.workEffortId,
@@ -69,7 +70,7 @@ function revision(r) {
     })
 }
 function lock(g, expected, required = false) {
-    g.routing = map(find(W, {workEffortId: g.routing.workEffortId}).forUpdate(true).one())
+    g.routing = methods().withMethod(find(W, {workEffortId: g.routing.workEffortId}).forUpdate(true).one())
     if (required && !expected) throw new Error("Review the routing and provide its expected revision")
     if (expected && revision(g.routing) !== expected) throw new Error("Routing changed; reload and review")
 }
@@ -198,9 +199,9 @@ function list(p) {
         )
     }
     return {
-        routingRows: Array.from(query.orderBy("workEffortName").list()).map(r => {
+        routingRows: methods().read(query.orderBy("workEffortName").list()).map(r => {
             const operations = ops(r.workEffortId).filter(o => o.methodRemoved !== "Y")
-            return Object.assign(pick(map(r), ["workEffortId", ...names, "ownerPartyId", "methodDraft"]), {
+            return Object.assign(pick(r, ["workEffortId", ...names, "ownerPartyId", "methodDraft"]), {
                 lastReleaseDate: releases(r.workEffortId)[0]?.fromDate || null,
                 operationCount: operations.length,
                 draftOperationCount: ops(r.workEffortId).filter(o => o.methodDraft === "Y").length
@@ -215,9 +216,9 @@ function store(p) {
         why = policy().reason(p)
     if (old) lock(old, p.expectedRevision)
     if (!String(p.workEffortName || old?.routing.workEffortName || "").trim()) throw new Error("Give the routing a name")
-    policy().audit([...names, "methodChangeReason"], why)
-    const out = call(
-        (old ? "update#" : "create#") + W,
+    policy().audit(names, why)
+    const id = methods().store(
+        !old,
         Object.assign(pick(p, names), {
             workEffortId: p.workEffortId,
             workEffortTypeEnumId: "WetTask",
@@ -226,9 +227,9 @@ function store(p) {
             isTemplate: "Y",
             methodDraft: "Y",
             methodChangeReason: why
-        })
+        }),
+        why
     )
-    const id = p.workEffortId || out.workEffortId
     policy().recordAudit(W, {workEffortId: id}, names, old?.routing || {}, map(one(W, {workEffortId: id})), why)
     author(id)
     return detail({workEffortId: id})
@@ -246,19 +247,10 @@ function validateOperation(data, g) {
         policy().facility(data.methodWorkCenterId, g.scope)
         if (!one(WC, {facilityId: data.methodWorkCenterId})) throw new Error("Configure the work center before selecting it")
     }
-    data.methodPredecessorIds = [
-        ...new Set(
-            String(data.methodPredecessorIds || "")
-                .split(",")
-                .map(v => v.trim())
-                .filter(Boolean)
-        )
-    ]
-        .sort()
-        .join(",")
+    data.methodPredecessorIds = methods().idsOf(data.methodPredecessorIds).join(",")
 }
 function operation(p) {
-    const old = p.operationWorkEffortId ? one(W, {workEffortId: p.operationWorkEffortId}) : null,
+    const old = methods().one(p.operationWorkEffortId),
         id = old?.parentWorkEffortId || p.workEffortId || p.routingWorkEffortId,
         g = get(id, "edit"),
         why = policy().reason(p)
@@ -281,15 +273,15 @@ function operation(p) {
             sequenceNum: 10,
             methodRemoved: "N"
         },
-        old ? pick(map(old), opFields) : {},
+        old ? pick(old, opFields) : {},
         pick(p, opFields)
     )
     if (data.sequenceNum == null) data.sequenceNum = 10
     validateOperation(data, g)
     const operationWorkEffortId = old?.workEffortId || ec.entity.sequencedIdPrimary(W, 0, 50)
-    policy().audit([...opFields, "methodChangeReason"], why)
-    call(
-        (old ? "update#" : "create#") + W,
+    policy().audit(opFields, why)
+    methods().store(
+        !old,
         Object.assign(data, {
             workEffortId: operationWorkEffortId,
             parentWorkEffortId: id,
@@ -299,13 +291,14 @@ function operation(p) {
             isTemplate: "Y",
             methodDraft: "Y",
             methodChangeReason: why
-        })
+        }),
+        why
     )
     policy().recordAudit(
         W,
         {workEffortId: operationWorkEffortId},
         [...names, "sequenceNum", "estimatedSetupTime", "timeUomId"],
-        old ? map(old) : {},
+        old || {},
         map(one(W, {workEffortId: operationWorkEffortId})),
         why
     )
@@ -337,10 +330,10 @@ function resource(p) {
     for (const f of fields)
         if (data[f] != null && toDecimal(data[f]).compare(0) < 0)
             throw new Error("Resource quantities and durations cannot be negative")
-    policy().audit([...fields, "methodChangeReason"], why)
+    policy().audit(fields, why)
     call((existing ? "update#" : "create#") + entity, Object.assign(key, data))
     policy().recordAudit(entity, key, fields, existing ? map(existing) : {}, map(one(entity, key)), why)
-    call("update#" + W, {workEffortId: op.workEffortId, methodDraft: "Y", methodChangeReason: why})
+    methods().store(false, {workEffortId: op.workEffortId, methodDraft: "Y", methodChangeReason: why}, why)
     author(op.parentWorkEffortId)
     return detail({workEffortId: op.parentWorkEffortId})
 }
@@ -353,16 +346,12 @@ function validate(p) {
     for (const o of operations)
         try {
             validateOperation(o, g)
-            for (const id of String(o.methodPredecessorIds || "")
-                .split(",")
-                .filter(Boolean))
+            for (const id of methods().idsOf(o.methodPredecessorIds))
                 if (!ids.has(id)) throw new Error("Predecessor " + id + " is not in this routing")
             function walk(id, path) {
                 if (path.includes(id)) throw new Error("Operation dependency cycle")
                 const r = operations.find(r => r.workEffortId === id)
-                for (const next of String(r?.methodPredecessorIds || "")
-                    .split(",")
-                    .filter(Boolean))
+                for (const next of methods().idsOf(r?.methodPredecessorIds))
                     walk(next, [...path, id])
             }
             walk(o.workEffortId, [])
@@ -430,7 +419,7 @@ function release(p) {
             valid: true,
             findings: []
         })
-    policy().audit(["thruDate", "fromDate", "sequenceNum", "methodDraft", "methodFromDate", "methodChangeReason"], why)
+    policy().audit(["thruDate", "fromDate", "sequenceNum"], why)
     const previous = forRouting(g.routing.workEffortId, date)
     call("create#" + D, {
         methodReleaseDecisionId: id,
@@ -464,12 +453,16 @@ function release(p) {
                 workCenterFacilityId: op.methodWorkCenterId,
                 methodReleaseDecisionId: id
             })
-            const predecessors = String(op.methodPredecessorIds || "").split(",").filter(Boolean)
+            const predecessors = methods().idsOf(op.methodPredecessorIds)
             for (const [index, predecessorWorkEffortId] of predecessors.entries())
                 links.push({routingOperationStandardId, predecessorWorkEffortId, sequenceNum: index + 1})
             stamped.push({lineId: routingOperationStandardId, action: "start"})
         }
-        call("update#" + W, {workEffortId: op.workEffortId, methodDraft: "N", methodFromDate: iso(date), methodChangeReason: why})
+        methods().store(
+            false,
+            {workEffortId: op.workEffortId, methodDraft: "N", methodFromDate: iso(date), methodChangeReason: why},
+            why
+        )
     }
     for (const link of links) call("create#" + PREDECESSOR, link)
     for (let i = 0; i < stamped.length; i++)
@@ -477,7 +470,7 @@ function release(p) {
             "create#" + DI,
             Object.assign({methodReleaseDecisionId: id, itemSeqId: i + 1, lineEntityName: STANDARD, fromDate: iso(date)}, stamped[i])
         )
-    call("update#" + W, {workEffortId: g.routing.workEffortId, methodDraft: "N", methodChangeReason: why})
+    methods().store(false, {workEffortId: g.routing.workEffortId, methodDraft: "N", methodChangeReason: why}, why)
     // the release decides what was asked for: its approvers' RoutingRelease notices are read (MethodReleases.js)
     ec.resource.script("component://mr-mantle/service/mantle/product/MethodReleases.js").clear(W, g.routing.workEffortId)
     return Object.assign(detail({workEffortId: g.routing.workEffortId, asOfDate: date}), {

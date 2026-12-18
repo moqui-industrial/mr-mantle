@@ -232,7 +232,7 @@ feature("a routing is built from two templates; archive blocks new copies; only 
         copied.copiedOperationIds.length == 2
         copied.operationRows.length == 2
         copied.operationRows.map(o => o.workEffortName).join(",") == "Cut,Weld"
-        one("mantle.work.effort.WorkEffort", {workEffortId: copied.copiedOperationIds[1]}).methodSourceWorkEffortId == weldId
+        one("mantle.work.method.WorkEffortMethod", {workEffortId: copied.copiedOperationIds[1]}).sourceWorkEffortId == weldId
         archived.error == ""
         blocked.error.includes("archived")
         release.error.includes("approve authority")

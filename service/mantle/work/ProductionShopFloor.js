@@ -134,8 +134,9 @@ const operationsOfRun = workEffortId =>
         )
 // The routing operation a run's operation was released from, and the operation template it was copied from.
 function methodOf(op) {
-    const routingOp = op.routingOperationWorkEffortId ? one(WORK, {workEffortId: op.routingOperationWorkEffortId}) : null
-    const template = routingOp?.methodSourceWorkEffortId ? one(WORK, {workEffortId: routingOp.methodSourceWorkEffortId}) : null
+    const methods = ec.resource.script("component://mr-mantle/service/mantle/work/WorkMethods.js")
+    const routingOp = methods.one(op.routingOperationWorkEffortId)
+    const template = methods.one(routingOp?.methodSourceWorkEffortId)
     return {routingOp, template, ids: [routingOp?.workEffortId, template?.workEffortId].filter(Boolean)}
 }
 // The operation's named predecessors as of the method date, resolved to this run's operations.
