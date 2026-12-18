@@ -1,5 +1,5 @@
 // The method facts of a routing, its operations and the operation templates: WorkEffortMethod, the extension of the work
-// effort that holds them, and WorkEffortMethodPredecessor (plans/Data-Model-Review2.md step 3). A work effort is read here
+// effort that holds them, and WorkEffortMethodPredecessor (plans/archive/Data-Model-Review2.md step 3). A work effort is read here
 // with them under the names the routing services take and answer (methodDraft, methodWorkCenterId, methodPredecessorIds as
 // comma separated text), and a write under those names is parted between the entities. The caller checks access and locks
 // the routing.

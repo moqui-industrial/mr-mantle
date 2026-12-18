@@ -1,6 +1,6 @@
 // The records of a production run and its operations: the work effort with what only a run has (ProductionRun, and the
 // methods it was read from, ProductionRunMethod) or only its operation (ProductionOperation), the extensions of
-// plans/Data-Model-Review2.md step 3. They are read with the work effort in one view, WorkEffortAndProduction, under the
+// plans/archive/Data-Model-Review2.md step 3. They are read with the work effort in one view, WorkEffortAndProduction, under the
 // names the production services take and answer (productionRevision, productionReleaseDate, operationSequenceNum), and a
 // write under those names is parted between the entities. A run made by the legacy services has neither row until a
 // production service writes one of their fields. The caller checks access.

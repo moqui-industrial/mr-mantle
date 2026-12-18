@@ -15,7 +15,7 @@ along with this software (see the LICENSE.md file). If not, see
 <entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
 <!-- What a production run (a WorkEffort of purpose WepProductionRun) and its operations (its WetTask children) have beside a
-    work effort's own fields (plans/Data-Model-Review2.md step 3). RunRecords.js reads them with the work effort, through the view
+    work effort's own fields (plans/archive/Data-Model-Review2.md step 3). RunRecords.js reads them with the work effort, through the view
     WorkEffortAndProduction, and writes them. A run the legacy services made has no ProductionRun row until a production
     service writes one of its fields. -->
     <entity entity-name="ProductionRun" package="mantle.work.production" cache="never">
