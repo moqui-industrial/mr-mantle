@@ -59,6 +59,12 @@ along with this software (see the LICENSE.md file). If not, see
         <condition><expression>workEffortTypeEnumId == 'WetTask' &amp;&amp; originalValue != null &amp;&amp; originalValue.statusId != statusId</expression></condition>
         <actions><service-call name="mantle.request.RequestServices.complete#RequestFromWork" in-map="{workEffortId:workEffortId}"/></actions>
     </eeca>
+    <!-- a work requirement follows the work that meets it (WorkRequirementFulfillment): any kind of work effort, as a
+        maintenance work order, a production run and a work item all meet one -->
+    <eeca id="WorkEffortRequirementFromWork" entity="mantle.work.effort.WorkEffort" on-update="true" get-original-value="true">
+        <condition><expression>originalValue != null &amp;&amp; statusId != null &amp;&amp; originalValue.statusId != statusId</expression></condition>
+        <actions><service-call name="mantle.request.WorkRequirementServices.update#RequirementFromWork" in-map="{workEffortId:workEffortId}"/></actions>
+    </eeca>
     <!-- A release creates the standards and their dependencies before it stamps the release items. -->
     <eeca id="RoutingOperationStandardRelease" entity="mantle.work.method.RoutingOperationStandard"
             on-create="true" on-update="true" on-delete="true" run-before="true"

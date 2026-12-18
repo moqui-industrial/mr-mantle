@@ -21,11 +21,25 @@ spec({
         login("john.doe")
         // set an effective date so data check works, etc
         ec.user.setEffectiveTime(effectiveTime)
+        // the depreciation and the useful life below are counted for an organization in UTC: Retail's own working-hours
+        // calendar (BOSS demo data) puts it in Chicago, so its zone is set to UTC for this spec
+        setRetailZone("UTC")
     },
+    cleanupSpec() { setRetailZone(null) },
     setup() { ec.artifactExecution.disableAuthz() },
     cleanup() { ec.artifactExecution.enableAuthz() },
 })
 
+const RETAIL_ZONE = { partyId: customerPartyId, partySettingTypeId: "OrganizationTimeZone" }
+function setRetailZone(zone) {
+    const already = ec.artifactExecution.disableAuthz()
+    try {
+        ec.entity.find("mantle.party.PartySetting").condition(RETAIL_ZONE).deleteAll()
+        if (zone) ec.entity.makeValue("mantle.party.PartySetting").setAll(RETAIL_ZONE).set("settingValue", zone).create()
+    } finally {
+        if (!already) ec.artifactExecution.enableAuthz()
+    }
+}
 function svc(name, params) { return call(name, params) }
 function check(xml) {
     const dataCheckErrors = checkData(xml)
@@ -777,13 +791,12 @@ feature("a useful life is counted in the zone of the organization that owns the 
         }
         const asked = () => [years("UTC"), years("US/Central"), years("Asia/Tokyo")].join()
         const own = ec.user.timeZone
-        const setting = { partyId: customerPartyId, partySettingTypeId: "OrganizationTimeZone" }
         try {
             const inUtc = asked()
-            call("create#mantle.party.PartySetting", Object.assign({ settingValue: "America/Chicago" }, setting))
+            setRetailZone("America/Chicago")
             return { inUtc, inChicago: asked() }
         } finally {
-            ec.entity.find("mantle.party.PartySetting").condition(setting).deleteAll()
+            setRetailZone("UTC")
             ec.user.setTimeZone(own)
         }
     },
