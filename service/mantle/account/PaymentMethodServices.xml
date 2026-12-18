@@ -775,14 +775,24 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="cancel" noun="PaymentMethodFile">
         <description>Cancel PaymentMethodFile, makes sure no SystemMessage already sent, cancels any unsent SystemMessages,
             clears paymentMethodFileId on all related Payment records, and if Enumeration.optionIndicator == 'Y' resets Payment
-            status from Delivered to outgoingStatusId or incomingStatusId</description>
+            status from Delivered to outgoingStatusId or incomingStatusId. Cancelling puts the file's payments back to be paid
+            again, so a direct caller needs what making the file needs: payment run approval (PAYMENT_RUN_APPROVE) in the bank
+            account's organization (check#BankAccess runApprove); a caller with authorization off (a job, a payment run's own
+            code) is not checked. Refuses a file that is not found.</description>
         <in-parameters>
             <parameter name="paymentMethodFileId" required="true"/>
             <parameter name="outgoingStatusId" default-value="PmntAuthorized"/>
             <parameter name="incomingStatusId" default-value="PmntAuthorized"/>
         </in-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.account.method.PaymentMethodFile" value-field="paymentMethodFile"/>
+            <entity-find-one entity-name="mantle.account.method.PaymentMethodFile" value-field="paymentMethodFile" disable-authz="true"/>
+            <if condition="paymentMethodFile == null"><return error="true" message="File with ID ${paymentMethodFileId} not found"/></if>
+            <!-- Big-Reviews1 C1-10: the authority of generate#NachaFile and generate#PositivePayFile, for the file's bank account -->
+            <if condition="!ec.artifactExecution.authzDisabled()">
+                <service-call name="mantle.account.ReconciliationServices.check#BankAccess"
+                        in-map="{paymentMethodId:paymentMethodFile.paymentMethodId, need:'runApprove'}"/>
+                <if condition="ec.message.hasError()"><return/></if>
+            </if>
             <if condition="paymentMethodFile.isCancelled == 'Y'">
                 <return type="danger" message="File ${paymentMethodFileId} already cancelled"/></if>
 
@@ -826,7 +836,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="produce" noun="PaymentMethodFileSystemMessage">
-        <description>Send PaymentMethodFile by queueing a SystemMessage</description>
+        <description>Send PaymentMethodFile by queueing a SystemMessage. Sending tells the bank to pay, so a direct caller needs
+            what making the file needs: payment run approval (PAYMENT_RUN_APPROVE) in the bank account's organization
+            (check#BankAccess runApprove); a caller with authorization off (a job, a payment run's own code) is not checked.</description>
         <in-parameters>
             <parameter name="paymentMethodFileId" required="true"/>
             <parameter name="systemMessageTypeId"><description>If not specified looked up in PaymentMethodFileType</description></parameter>
@@ -836,6 +848,12 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.account.method.PaymentMethodFile" value-field="paymentMethodFile"/>
             <if condition="paymentMethodFile == null"><return type="danger" message="File with ID ${paymentMethodFileId} not found"/></if>
+            <!-- Big-Reviews1 C1-10: the authority of generate#NachaFile and generate#PositivePayFile, for the file's bank account -->
+            <if condition="!ec.artifactExecution.authzDisabled()">
+                <service-call name="mantle.account.ReconciliationServices.check#BankAccess"
+                        in-map="{paymentMethodId:paymentMethodFile.paymentMethodId, need:'runApprove'}"/>
+                <if condition="ec.message.hasError()"><return/></if>
+            </if>
 
             <if condition="!systemMessageTypeId || !systemMessageRemoteId">
                 <set field="paymentMethodFileType" from="paymentMethodFile.paymentMethodFileType"/>
