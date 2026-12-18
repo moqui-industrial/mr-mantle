@@ -169,6 +169,22 @@ feature("an all-day instance changed by a user in one zone is the same instance 
     },
 })
 
+feature("an all-day instance keyed at the midnight of its changer's zone, as older keys are, is read as that day from UTC-10 to UTC+13", {
+    where: [{ zone: "Pacific/Honolulu" }, { zone: "Pacific/Tongatapu" }],
+    when({ zone }) {
+        return asTess(() => {
+            const id = event("Older key " + zone, { allDayStart: "2027-02-01", rrule: "FREQ=WEEKLY;BYDAY=MO;COUNT=3" })
+            const changed = event("Older key, changed", { allDayStart: "2027-02-09" })
+            call("create#mantle.work.effort.WorkEffortRecurrenceInstance", { workEffortId: changed, seriesWorkEffortId: id,
+                recurrenceDate: ec.l10n.parseTimestamp("2027-02-08 00:00", "yyyy-MM-dd HH:mm", null, zone) })
+            return { shown: shownAs(id, "2027-01-31T00:00:00Z", "2027-02-20T00:00:00Z") }
+        })
+    },
+    then({ shown }) {
+        shown == ["2027-02-01", "2027-02-09", "2027-02-15"]
+    },
+})
+
 feature("a monthly series moved by an instance names the day it lands on: over a week's edge, over a month's edge, onto a day some months lack, and back a week", {
     where: [
         // the second Tuesday moved to the Monday after it, the third Monday of February

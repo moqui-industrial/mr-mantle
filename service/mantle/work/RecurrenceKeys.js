@@ -5,7 +5,8 @@
 // - An all-day series: the day, which is the same day in every zone. It is stored as that day's midnight in UTC. The
 //   services that expand the rule (EventServices.get#EventInstances) give an all-day instance's start as the midnight of
 //   its day in the user's zone; startOf turns a stored key into that start and storedKey a start into the key. A key
-//   stored at some zone's own midnight reads as the day of the nearest UTC midnight.
+//   stored at some zone's own midnight reads as that zone's day for the zones from UTC-10 to UTC+13 (a midnight at UTC-11
+//   is the same instant as the next day's at UTC+13, which wins).
 const DAY_MS = 86400000
 const PATTERN = "yyyy-MM-dd HH:mm:ss.SSS"
 
@@ -26,7 +27,7 @@ function isAllDay(workEffort) {
 // The day (yyyy-MM-dd) of an all-day series' stored key.
 function keyDay(stored) {
     const millis = millisOf(stored)
-    return millis == null ? null : new Date(Math.round(millis / DAY_MS) * DAY_MS).toISOString().substring(0, 10)
+    return millis == null ? null : new Date(Math.round((millis + 3600000) / DAY_MS) * DAY_MS).toISOString().substring(0, 10)
 }
 // The stored key (a Date) of the instance the rule starts at `start`: epoch millis, for an all-day series the midnight
 // of its day in the user's zone, as get#EventInstances gives it.
