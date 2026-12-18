@@ -1014,9 +1014,12 @@ feature(
         when() {
             freshLimits()
             // the storeless order approved at its payment's result above: invoiced once, its authorization captured
+            // the first made: a later feature reserves from the same offer
             const paidOrder = rows("mantle.work.registration.EventReservation", {
                 eventRegistrationOfferId: ids.paid.eventRegistrationOfferId
-            }).find(found => !!found.orderId)
+            })
+                .sort((a, b) => Number(a.createdDate) - Number(b.createdDate))
+                .find(found => !!found.orderId)
             const paidInvoices = billedInvoices(paidOrder.orderId)
             const paidPayment = row(P, {paymentId: paidOrder.paymentId})
             const again = system(

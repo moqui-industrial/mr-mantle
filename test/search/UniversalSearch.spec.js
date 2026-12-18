@@ -325,9 +325,9 @@ feature("a task the user may not name is no hit and no count", {
     when() {
         call("mantle.work.ProjectServices.create#Project", { workEffortId: "USSP2", workEffortName: "Rtyuiop project", vendorPartyId: "ORG_ZIZI_RETAIL",
                 visibilityEnumId: "WevGeneral" })
-        call("mantle.work.TaskServices.create#Task", { workEffortId: "USS-T5", rootWorkEffortId: "USSP2", workEffortName: "Rtyuiop confidential task",
+        call("mantle.work.TaskServices.create#Task", { workEffortId: "USS-T6", rootWorkEffortId: "USSP2", workEffortName: "Rtyuiop confidential task",
                 ownerPartyId: "ORG_ZIZI_RETAIL", visibilityEnumId: "WevConfidential" })
-        indexRecords("MantleTask", "workEffortId", ["USS-T5"])
+        indexRecords("MantleTask", "workEffortId", ["USS-T6"])
         login("uss.blake", "moqui1!!")
         call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
         ec.artifactExecution.enableAuthz()
