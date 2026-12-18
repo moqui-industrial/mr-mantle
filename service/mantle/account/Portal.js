@@ -68,7 +68,7 @@ function invoiceView(invoiceId, organizationPartyId = null) {
         fromName: name(invoice.fromPartyId),
         toName: name(invoice.toPartyId),
         invoiceDateText: day(invoice.invoiceDate, org),
-        dueDateText: day(invoice.dueDate, org),
+        dueDateText: invoice.dueDate == null ? null : lib.entityLib.calendarDateText(invoice.dueDate),
         currencyUomId: currency,
         statusText: totals.unpaidTotal.compare(0) <= 0 ? "Paid" : "Open",
         lines,

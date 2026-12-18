@@ -1516,9 +1516,7 @@ function advanceBill(advance) {
         quantity: 1,
         amount: advance.amount
     })
-    const dueDate = advance.requiredDay
-        ? ec.l10n.parseTimestamp(lib.calendarDateText(advance.requiredDay) + " 00:00:00", "yyyy-MM-dd HH:mm:ss")
-        : null
+    const dueDate = advance.requiredDay ? lib.calendarDateText(advance.requiredDay) : null
     if (dueDate) call("update#" + INVOICE, {invoiceId: created.invoiceId, dueDate})
     call("mantle.account.InvoiceServices.update#InvoiceOrganization", {
         invoiceId: created.invoiceId, organizationPartyId: advance.organizationPartyId, direction: "payable", statusId: "InvoiceReceived"

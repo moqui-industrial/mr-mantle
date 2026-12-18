@@ -601,7 +601,10 @@ along with this software (see the LICENSE.md file). If not, see
                             return days < 0 ? 0 : Math.min(Math.floor(days / Number(periodDays)) + 1, 5)
                         }
                         const invoiceDateIdx = agingIndex(invoice.invoiceDate)
-                        const dueDateIdx = agingIndex(invoice.dueDate)
+                        // the due day by the calendar, to the as-of day in the organization's zone
+                        const entityLib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+                        const dueDateIdx = invoice.dueDate == null ? null : agingIndex(entityLib.dayStartOf(
+                            entityLib.calendarDateText(invoice.dueDate), invoice.organizationPartyId))
 
                         if (invoiceDateIdx != null) receivableAgingList[invoiceDateIdx] = receivableAgingList[invoiceDateIdx].add(line.unpaidTotal)
                         if (dueDateIdx != null) receivableDueAgingList[dueDateIdx] = receivableDueAgingList[dueDateIdx].add(line.unpaidTotal)
@@ -792,7 +795,7 @@ along with this software (see the LICENSE.md file). If not, see
             update#Invoice. A lastUpdatedStamp given is the stale guard, as update#Invoice's (STALE_REVISION).</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
-            <parameter name="dueDate" type="Timestamp"/>
+            <parameter name="dueDate" type="Date"/>
             <parameter name="settlementTermId"/>
             <parameter name="paidDate" type="Timestamp"/>
             <parameter name="invoiceMessage"/>
@@ -868,17 +871,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.account.invoice.SettlementTerm" value-field="settlementTerm">
                     <field-map field-name="settlementTermId" from="invoice.settlementTermId"/></entity-find-one>
                 <script><![CDATA[
-                    // The due date is a calendar day in the zone of the invoice's internal organization (the instance's
-                    // default zone without one) at the invoice's time of day: the days are counted on the day text with UTC
-                    // dates, never with the local Date setters, whose local-to-UTC conversion is off by an hour on a DST
-                    // change day, nor with 24-hour days.
-                    const organization = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
-                        .internalOrganizationOf(invoice)
-                    const zone = ec.resource.script('component://mr-mantle/service/mantle/party/TimeZones.js')
-                        .organizationZone(organization)
-                    const pattern = 'yyyy-MM-dd HH:mm:ss.SSS'
-                    const local = ec.l10n.format(new Date(Number(invoiceDate)), pattern, null, zone)
-                    const [year, month, date] = local.slice(0, 10).split('-').map(Number)
+                    // The due date is a calendar day counted from the invoice's day in the zone of its internal organization
+                    // (the instance's default zone without one), on the day text with UTC dates.
+                    const entityLib = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                    const local = entityLib.bookDay(null, invoiceDate, entityLib.internalOrganizationOf(invoice))
+                    const [year, month, date] = local.split('-').map(Number)
                     const invoiceDay = Date.UTC(year, month - 1, date)
                     const termValue = settlementTerm.termValue == null ? null : Math.trunc(toDecimal(settlementTerm.termValue).toNumber())
                     // the term's day of a month (month index, may be 12), at most the month's last day
@@ -895,11 +892,8 @@ along with this software (see the LICENSE.md file). If not, see
                         dueDay = dayOfMonth(due.getUTCFullYear(), due.getUTCMonth() + 1)
                     }
                     const dueText = new Date(dueDay).toISOString().slice(0, 10)
-                    const parsed = ec.l10n.parseTimestamp(dueText + local.slice(10), pattern, null, zone)
-                    const dueDate = /^-?\d+$/.test(String(parsed)) ? Number(parsed) : Date.parse(String(parsed))
-
-                    if (origDueDate == null || Number(origDueDate) !== dueDate) {
-                        invoice.dueDate = dueDate
+                    if (entityLib.calendarDateText(origDueDate) !== dueText) {
+                        invoice.dueDate = dueText
                         invoice.update()
                     }
                 ]]></script>
@@ -3284,7 +3278,6 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- look back moments as epoch millis text, whole days of 24 hours back from now -->
             <set field="nowMillis" from="Number(ec.user.nowTimestamp)"/>
-            <set field="dueLookBack" from="String(nowMillis - Number(daysPastDue) * 86400000)"/>
             <set field="invoiceLookBack" from="String(nowMillis - Number(daysPastInvoice) * 86400000)"/>
 
             <if condition="!organizationPartyIdList?.length">
@@ -3296,6 +3289,8 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- do a query for each organizationPartyId to simplify and handle larger data a bit better -->
             <iterate list="organizationPartyIdList" entry="organizationPartyId">
+                <set field="dueLookBackDay" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                    .daysAgo(daysPastDue, organizationPartyId)"/>
                 <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="invoiceToPtyList" distinct="true">
                     <econdition field-name="organizationPartyId"/>
                     <econdition field-name="direction" value="receivable"/>
@@ -3304,7 +3299,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="unpaidTotal" operator="greater" from="toDecimal(0)"/>
                     <econdition field-name="statusId" operator="not-in" value="InvoiceInProcess,InvoiceWriteOff,InvoiceCancelled"/>
                     <econditions combine="or">
-                        <econdition field-name="dueDate" operator="less" from="dueLookBack"/>
+                        <econdition field-name="dueDate" operator="less-equals" from="dueLookBackDay"/>
                         <econdition field-name="invoiceDate" operator="less" from="invoiceLookBack"/>
                     </econditions>
                     <select-field field-name="toPartyId"/>
@@ -3335,7 +3330,6 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- look back moments as epoch millis text, whole days of 24 hours back from now -->
             <set field="nowMillis" from="Number(ec.user.nowTimestamp)"/>
-            <set field="dueLookBack" from="String(nowMillis - Number(daysPastDue) * 86400000)"/>
             <set field="invoiceLookBack" from="String(nowMillis - Number(daysPastInvoice) * 86400000)"/>
 
             <entity-find-one entity-name="mantle.party.PartyDetail" value-field="toParty">
@@ -3360,6 +3354,8 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- unpaid invoices past due -->
+            <set field="dueLookBackDay" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                .daysAgo(daysPastDue, fromPartyId)"/>
             <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="invoiceList">
                 <econdition field-name="organizationPartyId" from="fromPartyId"/>
                 <econdition field-name="direction" value="receivable"/>
@@ -3368,13 +3364,13 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="unpaidTotal" operator="greater" from="toDecimal(0)"/>
                 <econdition field-name="statusId" operator="not-in" value="InvoiceInProcess,InvoiceWriteOff,InvoiceCancelled"/>
                 <econditions combine="or">
-                    <econdition field-name="dueDate" operator="less" from="dueLookBack"/>
+                    <econdition field-name="dueDate" operator="less-equals" from="dueLookBackDay"/>
                     <econdition field-name="invoiceDate" operator="less" from="invoiceLookBack"/>
                 </econditions>
                 <order-by field-name="invoiceDate"/>
             </entity-find>
             <if condition="!invoiceList?.length">
-                <return type="warning" message="No past due invoices found for customer ${toPartyId} and org ${fromPartyId} with due before ${ec.l10n.format(dueLookBack, 'yyyy-MM-dd HH:mm:ss')} or invoice before ${ec.l10n.format(invoiceLookBack, 'yyyy-MM-dd HH:mm:ss')}, not sending past due invoices email"/>
+                <return type="warning" message="No past due invoices found for customer ${toPartyId} and org ${fromPartyId} with due by ${dueLookBackDay} or invoice before ${ec.l10n.format(invoiceLookBack, 'yyyy-MM-dd HH:mm:ss')}, not sending past due invoices email"/>
             </if>
             <set field="unpaidInvoiceTotal" from="Array.from(invoiceList).reduce((total, it) => total.add(it.unpaidTotal ?? 0), toDecimal(0))"/>
 
@@ -3664,7 +3660,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId"/>
             <parameter name="lastUpdatedStamp" type="Timestamp" required="true"/>
             <parameter name="invoiceDate" type="Timestamp"/>
-            <parameter name="dueDate" type="Timestamp"/>
+            <parameter name="dueDate" type="Date"/>
             <parameter name="settlementTermId"/>
             <parameter name="referenceNumber"/>
             <parameter name="description"/>
@@ -4153,7 +4149,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="invoiceTypeEnumId" default-value="InvoiceSales"/>
             <parameter name="currencyUomId"/>
             <parameter name="invoiceDate" type="Timestamp" default="ec.user.nowTimestamp"/>
-            <parameter name="dueDate" type="Timestamp"/>
+            <parameter name="dueDate" type="Date"/>
             <parameter name="settlementTermId"/>
             <parameter name="referenceNumber"/>
             <parameter name="description"/>

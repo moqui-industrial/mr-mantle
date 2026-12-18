@@ -171,7 +171,7 @@ feature("an invoice from the approved time: an item per entry at its rate, Net 3
         invoice.fromPartyId == "ORG_ZIZI_SERVICES" && invoice.toPartyId == CLIENT
         dec(invoice.invoiceTotal) == "1425.00"
         invoice.settlementTermId == "Net30"
-        Math.round((Number(String(invoice.dueDate)) - Number(String(invoice.invoiceDate))) / 86400000) == 30
+        (Number(String(invoice.dueDate)) - Number(String(invoice.accountingDate))) / 86400000 == 30
         items.length == 3 && items.every((item) => item.itemTypeEnumId === "ItemTimeEntry")
         dec(items[0].amount) == "175.00" && dec(items[0].quantity) == "3.00"
         link != null

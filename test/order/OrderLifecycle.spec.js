@@ -108,7 +108,7 @@ feature("order content text and the 50/50 payment split", {
         const orderFileId = call("mantle.order.OrderServices.create#OrderContent", { orderId, orderContentTypeEnumId: "OctOther", contentFile: uploadedFile("po.txt", "purchase order") }).orderContentId
         call("mantle.order.OrderServices.update#OrderContent", { orderContentId: orderFileId, contentFile: uploadedFile("po2.txt", "purchase order 2") })
         call("mantle.order.OrderServices.create#OrderPayments50Split", { orderId, orderPartSeqId: partSeqId, fromPartyId: customerPartyId, toPartyId: vendorPartyId, amount: 100, paymentInstrumentEnumId: "PiCompanyCheck",
-                dueDate: effectiveTime + 30 * 86400000 })
+                dueDate: ec.l10n.format(new Date(effectiveTime + 30 * 86400000), "yyyy-MM-dd") })
         const payments = Array.from(ec.entity.find("mantle.account.payment.Payment").condition("orderId", orderId).list())
         return { contentId, payments }
     },

@@ -5,7 +5,6 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/account/Inv
 const {find, one, rows, call, denied, has} = lib
 const {blank, text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const I = lib.invoiceEntity
-const dayMs = 86400000
 const queues = ["incoming", "review", "held", "approved", "due", "overdue", "credits", "expenses", "all"]
 
 // The bills of an organization the user may read: its supplier bills, the linked credits of its bills and supplier
@@ -47,10 +46,9 @@ function payableQuery(p) {
         ["dueFromDate", "dueDate", "greater-equals"],
         ["dueThruDate", "dueDate", "less"]
     ])
-        if (p[input]) add(field, op, p[input])
+        if (p[input]) add(field, op, field === "dueDate" ? lib.entityLib.rangeDay(p[input]) : p[input])
     const queue = p.queue || "all"
     if (!queues.includes(queue)) denied("QUEUE_INVALID", "Unknown bills queue")
-    const now = Number(ec.user.nowTimestamp)
     if (queue === "incoming") add("statusId", "equals", "InvoiceIncoming")
     else if (queue === "review") add("statusId", "equals", "InvoiceReceived")
     else if (queue === "held") add("heldInvoiceId", "is-not-null", null)
@@ -98,7 +96,7 @@ function payableQuery(p) {
         incomplete = overdue.incomplete
         conditions.push(
             queue === "due"
-                ? any([cf.makeCondition("dueDate", "less", new Date(now + 7 * dayMs)), overdue.condition])
+                ? any([cf.makeCondition("dueDate", "less-equals", lib.entityLib.addDays(lib.entityLib.todayOf(organizationPartyId), 7)), overdue.condition])
                 : overdue.condition
         )
     }

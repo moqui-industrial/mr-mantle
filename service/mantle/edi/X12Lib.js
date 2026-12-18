@@ -182,6 +182,9 @@ function x12Date(value, pattern = "yyyyMMdd") {
     if (value == null || value === "") return ""
     return ec.l10n.format(new Date(ms(value)), pattern)
 }
+// A calendar day field as an X12 date: its own day, in no zone.
+const x12Day = value =>
+    ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").calendarDateText(value).replace(/-/g, "")
 // An X12 date (CCYYMMDD) as a timestamp at noon, as mantle-edi read them; null for one that is not a date.
 function parseDate(value) {
     if (!/^\d{8}$/.test(value)) return null
@@ -219,6 +222,7 @@ function purchaseOrderOf(orderId) {
 
 ;({
     lib,
+    x12Day,
     E,
     IN,
     OUT,

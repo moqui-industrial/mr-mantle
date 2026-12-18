@@ -245,7 +245,7 @@ function preview(p) {
             partyId,
             partyName: parties[partyId] || partyId,
             documentDateText: entityLib.bookDay(null, row.invoiceDate, org),
-            dueDateText: entityLib.bookDay(null, row.dueDate, org)
+            dueDateText: entityLib.calendarDateText(row.dueDate)
         })
     })
     out.openItemsCount = paged.recordCount

@@ -72,7 +72,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="billingAccountId" type="id" deprecated="true"/>
         <field name="invoiceDate" type="date-time" enable-audit-log="update"/>
-        <field name="dueDate" type="date-time" enable-audit-log="update"/>
+        <field name="dueDate" type="date" enable-audit-log="update"><description>The calendar day it is due, in its
+            organization's books: the same day for every reader, overdue from the day after</description></field>
         <field name="settlementTermId" type="id"/>
         <field name="invoiceMessage" type="text-long"/>
         <field name="referenceNumber" type="text-medium" enable-audit-log="update">

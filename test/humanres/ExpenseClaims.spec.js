@@ -651,7 +651,7 @@ feature(
             const billRow = invoiceRow(bill)
             billRow.fromPartyId == state.ana && billRow.toPartyId == orgA && billRow.invoiceTotal.compare(40) == 0
             billLines.length == 1 && billLines[0].itemTypeEnumId == "ItemAdvancePay"
-            ec.l10n.format(billRow.dueDate, "yyyy-MM-dd") == "2026-03-01"
+            ec.l10n.format(billRow.dueDate, "yyyy-MM-dd", null, "UTC") == "2026-03-01"
             before.stageText == "Approved: with finance" && before.outstanding.compare(0) == 0 && before.invoiceId == bill
             queue.includes(bill)
             billApproved.error == "" &&

@@ -167,7 +167,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <script>
                     // payDate is epoch millis text (UTC midnight) or yyyy-MM-dd text; the due date is a whole number of days after it
                     const payDateMillis = /^-?\d+$/.test(String(payDate)) ? Number(payDate) : Date.parse(String(payDate))
-                    dueDate = String(payDateMillis + Math.trunc(Number(payeeDueDays)) * 24 * 60 * 60 * 1000)
+                    dueDate = new Date(payDateMillis + Math.trunc(Number(payeeDueDays)) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
                 </script>
 
                 <!-- create the invoice -->

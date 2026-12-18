@@ -32,7 +32,7 @@ function overdue(customerPartyId, amount, daysAgo) {
     login("john.doe")
     svc("update#mantle.account.invoice.Invoice", {
         invoiceId: made.invoiceId,
-        dueDate: new Date(Number(ec.user.nowTimestamp) - daysAgo * 86400000)
+        dueDate: day(-daysAgo)
     })
     for (const row of rows("mantle.account.invoice.InvoiceDueSchedule", {invoiceId: made.invoiceId}))
         svc("update#mantle.account.invoice.InvoiceDueSchedule", {

@@ -140,6 +140,21 @@ function bookDay(day, stamp, organizationPartyId) {
 function dayStartOf(day, organizationPartyId) {
     return zones.dayStart(calendarDateText(day), zones.organizationZone(organizationPartyId))
 }
+// The day a moment of a date range (a find's from or thru date, the start of a day in the user's zone) stands for, to compare
+// with a calendar day field; a day text stays as it is.
+function rangeDay(value) {
+    if (value == null || value === "") return null
+    return /^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? String(value) : ec.l10n.format(new Date(ms(value)), "yyyy-MM-dd")
+}
+// A calendar day some days later (or earlier).
+function addDays(dayText, days) {
+    const [year, month, date] = calendarDateText(dayText).split("-").map(Number)
+    return calendarDateText(String(Date.UTC(year, month - 1, date + days)))
+}
+// The calendar day some days before an organization's today.
+function daysAgo(days, organizationPartyId) {
+    return addDays(todayOf(organizationPartyId), -Number(days || 0))
+}
 // Today in an organization's zone (bookDay of now).
 function todayOf(organizationPartyId) {
     return bookDay(null, ec.user.nowTimestamp, organizationPartyId)
@@ -174,7 +189,7 @@ function display(row) {
     for (const field of Object.keys(out)) {
         if (!/(Date|Stamp)$/.test(field) || out[field] == null) continue
         try {
-            out[field + "Text"] = field === "accountingDate" ? calendarDateText(out[field]) : dateText(out[field])
+            out[field + "Text"] = ["accountingDate", "dueDate"].includes(field) ? calendarDateText(out[field]) : dateText(out[field])
         } catch (error) {
             ec.logger.error("Accounting date " + field + ": " + error.message)
             out[field + "Text"] = ""
@@ -439,6 +454,9 @@ function previous(op) {
     bookDay,
     dayStartOf,
     todayOf,
+    rangeDay,
+    addDays,
+    daysAgo,
     internalOrganizationOf,
     display,
     partyNames,

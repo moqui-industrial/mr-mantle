@@ -92,7 +92,7 @@ feature("finalize the invoice, adjust it, then update it as closed", {
         const adjustSeqId = Array.from(ec.entity.find("mantle.account.invoice.InvoiceItem").condition("invoiceId", invoiceId).condition("isAdjustment", "Y").list())[0].invoiceItemSeqId
         call("mantle.account.InvoiceServices.update#InvoiceItemAdjustment", { invoiceId, invoiceItemSeqId: adjustSeqId, description: "Discount (adjusted)", amount: -7 })
         const adjusted = ec.entity.find("mantle.account.invoice.InvoiceItem").condition("invoiceId", invoiceId).condition("invoiceItemSeqId", adjustSeqId).one()
-        call("mantle.account.InvoiceServices.update#InvoiceClosed", { invoiceId, invoiceMessage: "Thanks", dueDate: effectiveTime + 7 * 86400000 })
+        call("mantle.account.InvoiceServices.update#InvoiceClosed", { invoiceId, invoiceMessage: "Thanks", dueDate: ec.l10n.format(new Date(effectiveTime + 7 * 86400000), "yyyy-MM-dd") })
         const closed = invoice(invoiceId)
         const print = call("mantle.account.InvoiceServices.get#InvoicePrintInfo", { invoiceId })
         const editable = call("mantle.account.InvoiceServices.get#InvoiceBasicInfo", { invoiceId, activeOrgId: orgId })
@@ -245,7 +245,7 @@ feature("past due emails: nothing is sent without a billing address, an old unpa
     when() {
         const longAgo = effectiveTime - 90 * 86400000
         const oldInvoice = call("mantle.account.InvoiceServices.create#Invoice", { fromPartyId: orgId, toPartyId: customerId, invoiceTypeEnumId: "InvoiceSales",
-                invoiceDate: longAgo, dueDate: longAgo + 30 * 86400000, currencyUomId: "USD", description: "Old invoice" }).invoiceId
+                invoiceDate: longAgo, dueDate: ec.l10n.format(new Date(longAgo + 30 * 86400000), "yyyy-MM-dd"), currencyUomId: "USD", description: "Old invoice" }).invoiceId
         call("mantle.account.InvoiceServices.create#InvoiceItem", { invoiceId: oldInvoice, itemTypeEnumId: "ItemProduct", quantity: 1, amount: 75, description: "Old item" })
         call("update#mantle.account.invoice.Invoice", {
             invoiceId: oldInvoice,

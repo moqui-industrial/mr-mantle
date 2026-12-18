@@ -291,7 +291,7 @@ function shipmentsOf(order) {
 function actionsOf(shop, order, via) {
     const support = publicApps().mount(shop.siteId, "support")
     const supportUrl = path => (support ? publicApps().pageUrl(shop.siteId, "support", path) : null)
-    const openCancel = rows("mantle.request.Request", {
+    const openCancel = rows("mantle.order.RequestAndOrderChange", {
         orderId: order.orderId,
         requestTypeEnumId: "RqtOrderChange",
         orderChangeKindEnumId: "OckCancel"

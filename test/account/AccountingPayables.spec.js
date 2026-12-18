@@ -650,7 +650,7 @@ feature("an approved bill due today is not yet overdue; one with an instalment p
         const payables = ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js")
         const due = (day, portions) => {
             login("john.doe")
-            svc("update#mantle.account.invoice.Invoice", {invoiceId: billId, dueDate: policy.dayStartOf(day, org)})
+            svc("update#mantle.account.invoice.Invoice", {invoiceId: billId, dueDate: day})
             for (const row of rows("mantle.account.invoice.InvoiceDueSchedule", {invoiceId: billId}))
                 svc("delete#mantle.account.invoice.InvoiceDueSchedule", {
                     invoiceId: billId,

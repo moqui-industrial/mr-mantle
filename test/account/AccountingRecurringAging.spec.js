@@ -36,7 +36,7 @@ function issued(amount, invoiceDaysAgo, dueDaysAgo) {
         invoiceId: invoice.invoiceId,
         invoiceDate: stamp(-invoiceDaysAgo),
         accountingDate: day(-invoiceDaysAgo),
-        dueDate: stamp(-dueDaysAgo)
+        dueDate: day(-dueDaysAgo)
     })
     for (const row of rows("mantle.account.invoice.InvoiceDueSchedule", {invoiceId: invoice.invoiceId}))
         svc("update#mantle.account.invoice.InvoiceDueSchedule", {
@@ -452,7 +452,7 @@ feature("a party's aging by currency: an instalment, a credit, an unapplied paym
                         invoiceId,
                         invoiceDate: stamp(-invoiceDaysAgo),
                         accountingDate: day(-invoiceDaysAgo),
-                        dueDate: stamp(-dueDaysAgo)
+                        dueDate: day(-dueDaysAgo)
                     },
                     changes
                 )
@@ -491,7 +491,7 @@ feature("a party's aging by currency: an instalment, a credit, an unapplied paym
             invoiceId: credit,
             invoiceDate: stamp(-3),
             accountingDate: day(-3),
-            dueDate: stamp(27)
+            dueDate: day(27)
         })
         svc("create#mantle.account.payment.Payment", {
             paymentId: prefix + "_UNAPPLIED",

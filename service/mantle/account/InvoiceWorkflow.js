@@ -802,7 +802,7 @@ function receivableQuery(p, overdue = null) {
         ["dueFromDate", "dueDate", "greater-equals"],
         ["dueThruDate", "dueDate", "less"]
     ])
-        if (p[input]) query = query.condition(field, op, p[input])
+        if (p[input]) query = query.condition(field, op, field === "dueDate" ? lib.entityLib.rangeDay(p[input]) : p[input])
     const queue = p.queue || "all"
     if (queue === "draft") query = query.condition("statusId", "InvoiceInProcess")
     else if (queue === "credits") query = query.condition("invoiceTypeEnumId", "InvoiceCreditMemo")

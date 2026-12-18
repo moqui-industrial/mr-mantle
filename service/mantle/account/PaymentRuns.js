@@ -198,7 +198,7 @@ function select(p) {
     const payTime = startOf(payDay, org)
     const dueSchedules = terms.schedules(visible, payTime, org)
     const due = visible.filter(row => {
-        const dueDay = terms.stampDay(row.dueDate, org)
+        const dueDay = dayText(row.dueDate)
         return !dueDay || dueDay <= dueThrough || dueSchedules[row.invoiceId].discountAvailable.compare(0) > 0
     })
     const ids = due.map(row => row.invoiceId)
@@ -257,7 +257,7 @@ function select(p) {
             invoiceId: bill.invoiceId,
             supplierPartyId: bill.fromPartyId,
             toPaymentMethodId: ach && bank ? bank.paymentMethodId : null,
-            dueDate: terms.stampDay(bill.dueDate, org),
+            dueDate: dayText(bill.dueDate),
             discountDate: discount.compare(0) > 0 ? schedule.discountDate : null,
             unpaidAmount: unpaid,
             discountAmount: discount,
