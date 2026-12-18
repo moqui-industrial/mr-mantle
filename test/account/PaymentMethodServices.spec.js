@@ -177,6 +177,86 @@ feature("payment method lists mask the numbers; the edit answer is whole for PAY
     },
 })
 
+feature("only CARD_NUMBER_EDIT can submit a number or security code on an existing card, through the form or directly", {
+    when() {
+        const store = "mantle.account.PaymentMethodServices.store#PaymentMethodInfo"
+        const update = "mantle.account.PaymentMethodServices.update#CreditCard"
+        const owner = userWith("CARD_OWNER", ["PAYMENT_EDIT", "PAYMENT_NUMBER_VIEW"])
+        const editor = userWith("CARD_WRITER", ["CARD_NUMBER_EDIT"])
+        const artifactGroupId = "PMS_CARD_SERVICES"
+        call("create#moqui.security.ArtifactGroup", {artifactGroupId, description: "Payment method spec"})
+        for (const artifactName of [store, update])
+            call("create#moqui.security.ArtifactGroupMember", {
+                artifactGroupId,
+                artifactName,
+                artifactTypeEnumId: "AT_SERVICE",
+                nameIsPattern: "N",
+                inheritAuthz: "Y"
+            })
+        for (const userGroupId of [owner, editor])
+            call("create#moqui.security.ArtifactAuthz", {
+                artifactAuthzId: userGroupId,
+                userGroupId,
+                artifactGroupId,
+                authzTypeEnumId: "AUTHZT_ALLOW",
+                authzActionEnumId: "AUTHZA_ALL"
+            })
+
+        const original = "4111111111111111"
+        const replacement = "4012888888881881"
+        const card = paymentMethodId =>
+            ec.entity.find("mantle.account.method.CreditCard").condition("paymentMethodId", paymentMethodId).disableAuthz().one()
+        try {
+            login(owner)
+            ec.artifactExecution.enableAuthz()
+            const created = call(store, {
+                partyId: owner,
+                creditCardTypeEnumId: "CctVisa",
+                cardNumber: original,
+                expireMonth: "12",
+                expireYear: String(year + 2)
+            })
+            const saved = call(store, {
+                partyId: owner,
+                paymentMethodId: created.paymentMethodId,
+                cardNumber: "",
+                expireMonth: "11",
+                expireYear: String(year + 3)
+            })
+            const paymentMethodId = saved.paymentMethodId
+            const form = {partyId: owner, paymentMethodId, cardNumber: replacement}
+            const errors = [
+                errorOf(store, form),
+                errorOf(update, {paymentMethodId, cardNumber: replacement}),
+                errorOf(update, {paymentMethodId, cardNumber: original}),
+                errorOf(update, {paymentMethodId, cardSecurityCode: "123"}),
+                errorOf(store, {partyId: owner, paymentMethodId, validateSecurityCode: "123"})
+            ]
+            const before = card(paymentMethodId)
+            const active =
+                ec.entity
+                    .find("mantle.account.method.PaymentMethod")
+                    .condition("paymentMethodId", paymentMethodId)
+                    .disableAuthz()
+                    .one().thruDate == null
+            login(editor)
+            const changed = call(store, form)
+            const after = card(changed.paymentMethodId)
+            return {errors, before, active, after}
+        } finally {
+            ec.artifactExecution.disableAuthz()
+            login("john.doe")
+        }
+    },
+    then({errors, before, active, after}) {
+        errors.every(error => error?.includes("PERMISSION_DENIED: CARD_NUMBER_EDIT"))
+        active == true
+        before.expireDate == "11/" + String(year + 3)
+        before.cardNumber == "4111111111111111"
+        after.cardNumber == "4012888888881881"
+    }
+})
+
 feature("payment method content text", {
     when() {
         const contentId = call("mantle.account.PaymentMethodServices.create#PaymentMethodContent", { paymentMethodId: card2Id, contentTypeEnumId: "PmctImage", description: "scan" }).paymentMethodContentId

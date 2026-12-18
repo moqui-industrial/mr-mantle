@@ -178,6 +178,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="store" noun="PaymentMethodInfo">
+        <description>Create a payment method or update one with its billing contacts. On an existing card, submitting
+            a number or security code requires CARD_NUMBER_EDIT. An empty number keeps the stored number.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
 
@@ -233,6 +235,11 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true" message="Payment method ${paymentMethodId} not found for party ${partyId}"/></if>
                 <set field="paymentMethod" from="visibleMethod"/>
                 <set field="paymentMethodTypeEnumId" from="paymentMethod.paymentMethodTypeEnumId"/>
+                <!-- Refuse before changing billing contacts. update#CreditCard also takes direct calls. -->
+                <if condition="paymentMethodTypeEnumId == 'PmtCreditCard' &amp;&amp; (cardNumber || cardSecurityCode || validateSecurityCode)
+                        &amp;&amp; !ec.user.hasPermission('CARD_NUMBER_EDIT')">
+                    <return error="true" message="PERMISSION_DENIED: CARD_NUMBER_EDIT is required to submit a number or security code for a stored card"/>
+                </if>
                 <if condition="!postalContactMechId"><set field="postalContactMechId" from="paymentMethod.postalContactMechId"/></if>
                 <if condition="!telecomContactMechId"><set field="telecomContactMechId" from="paymentMethod.telecomContactMechId"/></if>
                 <if condition="!emailContactMechId"><set field="emailContactMechId" from="paymentMethod.emailContactMechId"/></if>
@@ -483,8 +490,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="update" noun="CreditCard">
         <description>
-            Update a Credit Card for a Party. CreditCard is immutable, so this creates a new one and associates
-            it with the Party, expiring the old one (if there are any changes).
+            Update an internal organization's card in place. For other owners, a change creates a new card and expires
+            the old one. Submitting a number or security code requires CARD_NUMBER_EDIT, even for the same number.
 
             NOTE: if you want to update the PaymentMethod.trustLevelEnumId field, do so
             directly on the PaymentMethod entity (do not use this service).
@@ -498,6 +505,9 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="paymentMethodId" required="true"/></out-parameters>
         <actions>
+            <if condition="(cardNumber || cardSecurityCode || validateSecurityCode) &amp;&amp; !ec.user.hasPermission('CARD_NUMBER_EDIT')">
+                <return error="true" message="PERMISSION_DENIED: CARD_NUMBER_EDIT is required to submit a number or security code for a stored card"/>
+            </if>
             <entity-find-one entity-name="mantle.account.method.CreditCard" value-field="origCreditCard"/>
             <!-- don't allow clearing cardNumber even if null passed to service, needed for admin UI so can be left empty to retain masked number -->
             <if condition="!cardNumber"><set field="cardNumber" from="origCreditCard.cardNumber"/></if>
