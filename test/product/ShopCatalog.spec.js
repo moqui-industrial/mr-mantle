@@ -228,6 +228,16 @@ spec({
                     description: "A picture",
                     sequenceNum: 1
                 })
+            // Big-Reviews1 (Easy-Wins A2-05): a medium size made of the png (its sourceProductContentId), one image with it
+            make("mantle.product.ProductContent", {
+                productContentId: prefix + "_IMG_PNG_M",
+                productId: ids.plain,
+                productContentTypeEnumId: "PcntImageMedium",
+                contentLocation: "component://mr-mantle/test/none/plain-medium.png",
+                description: "A picture",
+                sequenceNum: 1,
+                sourceProductContentId: prefix + "_IMG_PNG"
+            })
             published(ids.otherStore, ids.other)
             for (const productId of [ids.plain, ids.draft, ids.virtual, ids.other, ids.unpublished])
                 make("mantle.product.category.ProductCategoryMember", {productCategoryId: ids.category, productId, fromDate: 0})
@@ -446,7 +456,9 @@ feature(
 
             plain.result.product.image.url == "/shop/media?productContentId=" + prefix + "_IMG_PNG&v=" + generation
             plain.result.product.image.alt == "A picture"
+            // the card's is the small; the page shows the png once, in its largest size made (A2-05)
             plain.result.product.images.length == 1
+            plain.result.product.images[0].url.includes("productContentId=" + prefix + "_IMG_PNG_M&")
             png.result.file.mimeType == "image/png"
             png.result.location == "component://mr-mantle/test/none/plain.png"
             png.result.file.cacheControl == "no-store"

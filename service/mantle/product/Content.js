@@ -650,11 +650,191 @@ function datasheet(p) {
             "</body></html>"
     }
 }
+// ===== Big-Reviews1 (Easy-Wins A2-05): sized product images =====
+// A product image's sized copies for where they show, each made by the framework's convert#Image (the image crate) from the
+// image's own file at the width the staff member picks (16 to 4,096 pixels, the aspect kept): one ProductContent row for
+// each of Large, Medium and Small asked for (a size made before of the image replaced in place), in the product's content folder, with the image's store, feature, locale,
+// dates, sequence and description, and sourceProductContentId naming the image. Checked as every content write: a catalog
+// editor (PRODUCT_CATALOG_EDIT) of a product their organizations own (access). A category's content, a file that is not an
+// image a staff screen serves, and a width outside the bounds are refused. The public shop serves these rows by their type,
+// a fixed set of sizes, and never a width a request names.
+const sizeTypes = {Large: "PcntImageLarge", Medium: "PcntImageMedium", Small: "PcntImageSmall"}
+const imageFile = /\.(png|jpe?g|gif|webp)$/i
+function sizeImages(p) {
+    const {row, c, a} = get(p, true)
+    if (c.kind !== "product") throw new Error("Choose an image of a product")
+    if (!a.canEdit) throw new Error("Catalog content edit authority is required")
+    if (!served(row, c) || !imageFile.test(String(row.contentLocation || ""))) throw new Error("Choose an image of the product")
+    const asked = Object.keys(sizeTypes).filter(size => p["pixelWidth" + size] != null && p["pixelWidth" + size] !== "")
+    if (!asked.length) throw new Error("Choose at least one size")
+    for (const size of asked) {
+        const width = Number(p["pixelWidth" + size])
+        if (!Number.isInteger(width) || width < 16 || width > 4096) throw new Error("A width is from 16 to 4,096 pixels")
+    }
+    const format = imageFile.exec(row.contentLocation)[1].toLowerCase().replace("jpeg", "jpg")
+    const folder =
+        (ec.factory.getConfValue("mantle@content-root") || "dbresource://mantle/content") +
+        "/product/" +
+        row.productId +
+        "/sized_" +
+        ec.user.randomString(12) +
+        "/"
+    const base = safeName(String(row.contentLocation).split("/").at(-1)).replace(/\.[^.]*$/, "")
+    const productContentIds = []
+    for (const size of asked) {
+        const location = folder + base + "-" + size.toLowerCase() + "." + format
+        call("org.moqui.impl.ImageServices.convert#Image", {
+            inputLocation: row.contentLocation,
+            outputImageFormat: format,
+            ["outputResourceReference" + size]: location,
+            ["pixelWidth" + size]: Number(p["pixelWidth" + size])
+        })
+        // a size made before of this image is replaced in place (its row keeps its id, so a link to it holds), its old file
+        // removed when it was one of these copies
+        const earlier = rows("mantle.product.ProductContent", {sourceProductContentId: row.productContentId}).find(
+            other => other.productContentTypeEnumId === sizeTypes[size]
+        )
+        if (earlier) {
+            call("mantle.product.ProductServices.update#ProductContent", {
+                productContentId: earlier.productContentId,
+                contentLocation: location
+            })
+            if (owned(earlier, c) && /\/sized_[^/]+\//.test(String(earlier.contentLocation)))
+                ec.resource.getLocationReference(earlier.contentLocation).delete()
+            productContentIds.push(earlier.productContentId)
+            continue
+        }
+        const created = call("mantle.product.ProductServices.create#ProductContent", {
+            productId: row.productId,
+            contentLocation: location,
+            productContentTypeEnumId: sizeTypes[size],
+            description: row.description,
+            locale: row.locale,
+            productStoreId: row.productStoreId,
+            productFeatureId: row.productFeatureId,
+            fromDate: row.fromDate,
+            thruDate: row.thruDate,
+            sequenceNum: row.sequenceNum,
+            sourceProductContentId: row.productContentId
+        })
+        productContentIds.push(created.productContentId)
+    }
+    return {productContentIds}
+}
+// ===== Big-Reviews1 (Easy-Wins B-9): a draft of a product's copy by a model =====
+// A product's name or description (the copy the shop publishes) drafted by the installation's model from the product's own
+// record, which the caller edits: its name, its other copy, its features in effect and its categories. Nothing is saved: the
+// draft goes back to the caller, who checks it and saves it through store#CatalogContent like any edit. Only a catalog editor
+// (PRODUCT_CATALOG_EDIT) of a product their organizations own (access), and only where the installation has a model set up
+// for writing (the generate feature's model, else assist's, named: copyDraftReady); with none it is refused, and
+// copyDraftReady says so for a screen to leave the action out. The text goes to that model as the user, counted against their quota, wrapped by
+// run#Generate as untrusted.
+const copyKinds = {
+    PcntProductName: "a short product name",
+    PcntDescription: "a short product description of one or two sentences",
+    PcntDescriptionLong: "a product description of two or three short paragraphs"
+}
+// Whether the installation has a model set up for writing: the model of the generate feature's binding, else assist's (a
+// binding row, else the conf's bind, its model or the conf's default-model), or the binding's fallback model, ready to take a
+// call (modelReady), with model calls enabled. The configuration in effect is the model administrator's
+// (AgentAdmin) to read; this reads only the binding and the model's name, which say nothing of a key or an endpoint.
+function boundModel(feature) {
+    const row = ec.entity.find("moqui.llm.LlmFeatureBinding").condition({featureId: feature}).disableAuthz().one()
+    if (row) return row.modelId || ec.factory.getConfValue("llm-facade@default-model") || null
+    if (!ec.factory.getConfValue("llm-facade/bind[" + feature + "]@feature")) return null
+    return (
+        ec.factory.getConfValue("llm-facade/bind[" + feature + "]@model") ||
+        ec.factory.getConfValue("llm-facade@default-model") ||
+        null
+    )
+}
+// Whether a model can take a call, as far as its rows and the conf say, failing closed: it has a provider's model name, it and
+// its endpoint are not disabled (a row's disabled, else the conf's), and its endpoint is local (the built-in engine, or the
+// fake of the tests) or has a URL. A model or endpoint that is named nowhere is not ready.
+const conf = selector => ec.factory.getConfValue(selector)
+const confFlag = selector => String(conf(selector) ?? "").trim() === "true"
+function modelReady(modelId) {
+    if (!modelId) return false
+    const model = ec.entity.find("moqui.llm.LlmModel").condition({modelId}).disableAuthz().one()
+    const at = "llm-facade/model[" + modelId + "]"
+    if (!model && !conf(at + "@id")) return false
+    if (model ? model.disabled === "Y" : confFlag(at + "@disabled")) return false
+    if (!(model?.providerModel || conf(at + "@name"))) return false
+    const endpointId = model?.llmEndpointId || conf(at + "@endpoint")
+    if (!endpointId) return false
+    const endpoint = ec.entity.find("moqui.llm.LlmEndpoint").condition({llmEndpointId: endpointId}).disableAuthz().one()
+    const on = "llm-facade/endpoint[" + endpointId + "]"
+    if (!endpoint && !conf(on + "@id")) return false
+    if (endpoint ? endpoint.disabled === "Y" : confFlag(on + "@disabled")) return false
+    const protocol = endpoint?.protocol || conf(on + "@protocol") || ""
+    const local = endpoint ? endpoint.isLocal === "Y" : confFlag(on + "@local")
+    return local || ["local", "fake"].includes(protocol) || !!(endpoint?.baseUrl || conf(on + "@url"))
+}
+// The binding's model, else its fallback model, when one is ready; null for none
+function featureReady(feature) {
+    const row = ec.entity.find("moqui.llm.LlmFeatureBinding").condition({featureId: feature}).disableAuthz().one()
+    const bound = row || conf("llm-facade/bind[" + feature + "]@feature")
+    if (!bound) return null
+    const fallback = row ? row.fallbackModelId : conf("llm-facade/bind[" + feature + "]@fallback")
+    return modelReady(boundModel(feature)) || modelReady(fallback)
+}
+function copyDraftReady() {
+    if (!ec.factory.hasFeature("llm") || !ec.llm || !ec.llm.isEnabled()) return false
+    // the generate feature's binding decides when there is one; assist's only when generate is bound nowhere
+    const generate = featureReady("generate")
+    return generate == null ? featureReady("assist") === true : generate
+}
+function draftCopy(p) {
+    const {row, c, a} = get(p, true)
+    if (c.kind !== "product" || !a.canEdit) throw new Error("Catalog content edit authority is required")
+    const kind = copyKinds[row.productContentTypeEnumId]
+    if (!kind) throw new Error("Choose a product's name or description")
+    if (!copyDraftReady()) throw new Error("No model is set up to draft product copy")
+    const product = one("mantle.product.Product", {productId: row.productId})
+    const {active} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+    const features = rows("mantle.product.feature.ProductFeatureAppl", {productId: row.productId})
+        .filter(row => active(row))
+        .slice(0, 30)
+        .map(appl => one("mantle.product.feature.ProductFeature", {productFeatureId: appl.productFeatureId}))
+        .filter(Boolean)
+        .map(feature => feature.description || feature.productFeatureId)
+    const categories = rows("mantle.product.category.ProductCategoryMember", {productId: row.productId})
+        .filter(row => active(row))
+        .slice(0, 30)
+        .map(member => one("mantle.product.category.ProductCategory", {productCategoryId: member.productCategoryId}))
+        // only the catalog categories of the product's own organization, never another's or a store's own groupings
+        .filter(
+            category =>
+                category && category.productCategoryTypeEnumId === "PctCatalog" && category.ownerPartyId === product.ownerPartyId
+        )
+        .map(category => category.categoryName || category.productCategoryId)
+    const facts = [
+        "Product: " + (product.productName || product.productId),
+        product.description ? "Description: " + product.description : "",
+        features.length ? "Features: " + features.join(", ") : "",
+        categories.length ? "Categories: " + categories.join(", ") : "",
+        row.locale ? "Language: " + row.locale : ""
+    ]
+        .filter(Boolean)
+        .join("\n")
+    const out = call("org.moqui.agent.AiTaskServices.run#Generate", {
+        instructions:
+            "Write " +
+            kind +
+            " for this product's store page, from the facts given and nothing else: no claim, price, size, rating or " +
+            "comparison they do not state. Plain text with no markup" +
+            (row.locale ? ", in the language " + row.locale : "") +
+            ".",
+        text: facts
+    })
+    return {draftText: String(out.generatedText || "").trim()}
+}
 function execute(op, p) {
     p = Object.assign({}, p)
+    if (op === "copyDraftReady") return {ready: copyDraftReady()}
     const c = config(p)
     if (!p[c.id] && p.contentId) p[c.id] = p.contentId
-    return {list, detail, store, upload, resource, restore, translations, translate, datasheet}[op](p)
+    return {list, detail, store, upload, resource, restore, translations, translate, datasheet, sizeImages, draftCopy}[op](p)
 }
 ;({
     execute,
