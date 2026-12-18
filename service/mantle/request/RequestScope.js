@@ -53,12 +53,18 @@ function rules(orgIds, row = null) {
     const involved = any(eq("filedByPartyId", me ? [me] : []), id(partyRequests))
     const teams = me ? ids(current(find("mantle.party.PartyRelationship"))
         .condition({fromPartyId: me, relationshipTypeEnumId: "PrtServiceTeam"}), "toPartyId") : []
-    const queues = current(find("mantle.request.support.ServiceQueue")).condition("fromDate", "is-not-null", null).list()
-    const blocked = [], service = [], mine = []
-    for (const item of queues) {
+    const queueAccess = ec.resource.script(base + "request/QueueAccess.js")
+    const manager = access.has("SUPPORT_CASE_MANAGE") || access.has("SUPPORT_POLICY_EDIT")
+    const blocked = [], teamOnly = [], service = [], mine = []
+    for (const item of queueAccess.currentQueues()) {
         service.push(item.requestCategoryId)
-        if (teams.includes(item.responsibleTeamPartyId)) mine.push(item.requestCategoryId)
-        else if (item.visibilityEnumId === "SqvRestricted") blocked.push(item.requestCategoryId)
+        const owner = teams.includes(item.responsibleTeamPartyId) &&
+            find("mantle.request.RequestCategory").condition("requestCategoryId", item.requestCategoryId).one()?.ownerPartyId
+        if (queueAccess.ownsTeam(item, owner)) mine.push(item.requestCategoryId)
+        else if (!queueAccess.visible(item, false, manager)) {
+            if (queueAccess.visible(item, false, manager, true)) teamOnly.push(item.requestCategoryId)
+            else blocked.push(item.requestCategoryId)
+        }
     }
     const projects = ec.service.sync().name("mantle.work.ProjectServices.get#VisibleProjectInfo").disableAuthz().call()
     const visible = projects?.allProjects ? (row ? !!row.rootWorkEffortId : {_comp: "is-not-null", rootWorkEffortId: null})
@@ -75,9 +81,18 @@ function rules(orgIds, row = null) {
     const assigned = orgIds == null ? (row ? !!row.organizationPartyId : {_comp: "is-not-null", organizationPartyId: null})
         : org(Array.from(orgIds))
     const member = project(Array.from(projects?.memberProjectIds || []))
+    // Maintenance reports follow the filer and personal participants even across a service organization.
+    // A role held only by one of the user's organizations never substitutes for personal involvement.
+    const reports = all(type("RqtMaintenance"), any(eq("filedByPartyId", me ? [me] : []),
+        id(me ? ids(current(find("mantle.request.RequestParty")).condition("partyId", me), "requestId") : [])))
     const ordinary = [except("requestTypeEnumId", ["RqtHrCase", "RqtQuote"]),
-        any(all(assigned, any(project(null), related)), member, unassigned)]
+        any(all(assigned, any(project(null), related)), member, reports, unassigned)]
     if (blocked.length) ordinary.push(except("requestCategoryId", blocked))
+    if (teamOnly.length) {
+        const myCases = me ? ids(current(find("mantle.request.RequestParty"))
+            .condition({partyId: me, roleTypeId: "Assignee"}), "requestId") : []
+        ordinary.push(any(except("requestCategoryId", teamOnly), id(myCases)))
+    }
 
     // Only the filer's and handlers' current roles open a confidential case, even for an administrator.
     const people = ec.resource.script(base + "request/PeopleCases.js")
