@@ -359,7 +359,7 @@ function distributionOf(row) {
             const post = row.wikiBlogId
                 ? Array.from(
                       find(SEND_POST, {campaignSendId: send.campaignSendId, wikiBlogId: row.wikiBlogId})
-                          .orderBy("-campaignSendPreparationId")
+                          .orderBy("-preparedDate,-campaignSendPreparationId")
                           .limit(1)
                           .list()
                   )[0]

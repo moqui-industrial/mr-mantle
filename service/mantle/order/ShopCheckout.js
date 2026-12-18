@@ -1440,7 +1440,7 @@ function amountMismatch(checkout) {
 function duplicateApproval(checkout) {
     const flagged = Array.from(
         find(R, {paymentId: checkout.paymentId, reasonCode: "DUPLICATE_APPROVAL"})
-            .orderBy("-paymentGatewayResponseId")
+            .orderBy("-transactionDate,-paymentGatewayResponseId")
             .limit(1)
             .list()
     )[0]

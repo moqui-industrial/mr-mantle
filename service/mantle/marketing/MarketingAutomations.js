@@ -1903,6 +1903,7 @@ function enrollmentRows(list, unmasked, automationName) {
         const info = Array.from(
             find("mantle.party.contact.PartyContactMechInfo", {partyId: row.partyId, contactMechTypeEnumId: "CmtEmailAddress"})
                 .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+                .orderBy("-fromDate,contactMechId")
                 .limit(1)
                 .list()
         )[0]

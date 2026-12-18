@@ -666,7 +666,7 @@ along with this software (see the LICENSE.md file). If not, see
                         .condition('userId', userId).disableAuthz().one()?.partyId || null)
             } else if (!userId) {
                 userId = partyId === currentPartyId ? currentUserId : (Array.from(ec.entity.find('moqui.security.UserAccount')
-                        .condition('partyId', partyId).selectField('userId').disableAuthz().list())[0]?.userId || null)
+                        .condition('partyId', partyId).selectField('userId').orderBy('userId').disableAuthz().list())[0]?.userId || null)
             }
             if ((userId && userId !== currentUserId) || (partyId && partyId !== currentPartyId)) {
                 const wasDisabled = ec.artifactExecution.disableAuthz()

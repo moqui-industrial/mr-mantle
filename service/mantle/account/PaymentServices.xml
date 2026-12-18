@@ -1622,7 +1622,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find entity-name="mantle.account.method.PaymentGatewayResponse" list="keyedResponseList" limit="1">
                     <econdition field-name="paymentId"/>
                     <econdition field-name="operationKey"/>
-                    <order-by field-name="-paymentGatewayResponseId"/>
+                    <order-by field-name="-transactionDate"/><order-by field-name="-paymentGatewayResponseId"/>
                 </entity-find>
                 <set field="keyed" from="keyedResponseList.length ? keyedResponseList[0] : null"/>
                 <if condition="keyed != null &amp;&amp; !(keyed.resultUnknown == 'Y' &amp;&amp; keyed.outcomeFound == 'N')">
@@ -2855,7 +2855,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="resultUnknown" value="Y"/>
                 <econdition field-name="outcomeResolvedDate" operator="is-null"/>
                 <select-field field-name="paymentGatewayResponseId,paymentId,refundPaymentId"/>
-                <order-by field-name="-paymentGatewayResponseId"/>
+                <order-by field-name="-transactionDate"/><order-by field-name="-paymentGatewayResponseId"/>
             </entity-find>
             <iterate list="unknownList" entry="unknown">
                 <service-call name="mantle.account.PaymentServices.get#SinglePaymentGatewayDetails" transaction="force-new"

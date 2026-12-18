@@ -499,7 +499,7 @@ function getSupplierHome(p) {
                 .condition("customerPartyId", organizationPartyId)
                 .condition("vendorPartyId", "in", suppliers)
                 .condition("statusId", "in", quoteStatuses.concat(orderListStatuses))
-                .orderBy("-orderId")
+                .orderBy("-lastUpdatedStamp,-orderId")
                 .limit(100)
                 .list()
         )

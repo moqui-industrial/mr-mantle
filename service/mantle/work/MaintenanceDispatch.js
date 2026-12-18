@@ -418,6 +418,7 @@ function findCandidates(p) {
             : Array.from(
                   find(PARTY, {workEffortId, roleTypeId: teamRole})
                       .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+                      .orderBy("fromDate,partyId")
                       .list()
               )[0]?.partyId || null
     const members = new Set(teamMemberIds(teamPartyId))

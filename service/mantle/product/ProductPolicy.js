@@ -1,7 +1,7 @@
 // Product usability and kit validation shared by the catalog and transaction entry points.
 const find = (entity, fields) => ec.entity.find(entity).condition(fields || {})
 const one = (entity, fields) => find(entity, fields).one()
-const rows = (entity, fields) => Array.from(find(entity, fields).list())
+const rows = (entity, fields) => Array.from(find(entity, fields).orderByKey().list())
 const call = (name, p) =>
     ec.service
         .sync()

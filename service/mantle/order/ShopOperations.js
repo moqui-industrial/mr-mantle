@@ -331,7 +331,7 @@ function confirmedRefund(paymentId) {
             find(R, {paymentId, resultSuccess: "Y"})
                 .condition("paymentOperationEnumId", "in", ["PgoRelease", "PgoRefund"])
                 .condition("operationKey", "like", RESOLVE_KEY + "%")
-                .orderBy("-paymentGatewayResponseId")
+                .orderBy("-transactionDate,-paymentGatewayResponseId")
                 .limit(1)
                 .list()
         )[0] || null

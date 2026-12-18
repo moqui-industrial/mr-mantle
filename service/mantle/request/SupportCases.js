@@ -30,6 +30,7 @@ const REQUEST = "mantle.request.Request",
     TRANSITION = "mantle.request.support.CaseTransition",
     RELATIONSHIP = "mantle.party.PartyRelationship"
 const defaultWorkflow = "CwfDefault"
+const MAIL = "moqui.basic.email.EmailMessage"
 const teamRelationship = "PrtServiceTeam"
 const closedStatuses = ["ReqCompleted", "ReqCancelled"]
 const openStatuses = ["ReqSubmitted", "ReqReviewed", "ReqInProgress", "ReqWaitingCustomer", "ReqOnHold"]
@@ -115,6 +116,18 @@ const teamMembers = (teamPartyId, date) =>
 const isTeamMember = (partyId, teamPartyId) => teamMembers(teamPartyId).some(row => row.fromPartyId === partyId)
 
 // ===== the case rule =====
+// The earliest, by its own date, of the messages or communication events linked to a request: its id, or null.
+function firstLinked(requestId, linkEntity, entity, idField, dateField) {
+    const ids = rows(linkEntity, {requestId}).map(row => row[idField])
+    if (ids.length < 2) return ids[0] || null
+    const first = find(entity)
+        .condition(idField, "in", ids)
+        .selectField(idField)
+        .orderBy(dateField + "," + idField)
+        .limit(1)
+        .list()
+    return Array.from(first)[0]?.[idField] || ids[0]
+}
 // The organizations a request may be a case of, in order: its stored organization, its category's owner, its customers'
 // owners, its filer's organizations, its project's organization.
 function candidateOrganizations(request, parties) {
@@ -223,18 +236,26 @@ function ensure(p) {
         call("create#" + PARTY, {requestId: p.requestId, partyId: found.customerPartyId, roleTypeId: "Customer", fromDate: now()})
     // the accepted intake time: the received date of the mail it came by (the one given, filed or not yet), else the request
     // date (F84: the clocks start from it, P6)
-    const mail = rows("mantle.request.RequestEmailMessage", {requestId: p.requestId})[0] || null
-    const intakeMailId = p.emailMessageId || mail?.emailMessageId || null
-    const received = intakeMailId ? one("moqui.basic.email.EmailMessage", {emailMessageId: intakeMailId})?.receivedDate : null
-    const event = rows("mantle.request.RequestCommEvent", {requestId: p.requestId})[0] || null
+    const intakeMailId =
+        p.emailMessageId || firstLinked(p.requestId, "mantle.request.RequestEmailMessage", MAIL, "emailMessageId", "messageDate")
+    const received = intakeMailId ? one(MAIL, {emailMessageId: intakeMailId})?.receivedDate : null
+    const eventId =
+        p.communicationEventId ||
+        firstLinked(
+            p.requestId,
+            "mantle.request.RequestCommEvent",
+            "mantle.party.communication.CommunicationEvent",
+            "communicationEventId",
+            "entryDate"
+        )
     call("create#" + PROFILE, {
         requestId: p.requestId,
         servicePolicyId: found.policy.servicePolicyId,
         caseWorkflowId,
         intakeCategoryId: found.requestCategoryId,
         intakeDate: received || request.requestDate || now(),
-        communicationEventId: p.communicationEventId || event?.communicationEventId || null,
-        emailMessageId: p.emailMessageId || mail?.emailMessageId || null
+        communicationEventId: eventId,
+        emailMessageId: intakeMailId
     })
     // its clocks (P4, mantle.request.SlaServices.start#CaseEpisode): a failure is logged, never the case's
     ec.message.pushErrors()

@@ -717,7 +717,7 @@ function storedEvidence(delivery, attemptKey) {
     const message = Array.from(
         find("moqui.basic.email.EmailMessage", {emailTemplateId: delivery.templateKey})
             .condition("headersString", "like", "%" + ATTEMPT_HEADER + ": " + attemptKey + "%")
-            .orderBy("-emailMessageId")
+            .orderBy("-messageDate,-emailMessageId")
             .limit(1)
             .list()
     )[0]
