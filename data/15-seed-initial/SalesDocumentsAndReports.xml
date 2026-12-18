@@ -340,8 +340,13 @@
     <moqui.entity.document.DataDocumentUserGroup dataDocumentId="MantleSalesInvoice" userGroupId="ADMIN"/>
     <moqui.entity.document.DataDocumentUserGroup dataDocumentId="MantleSalesInvoiceItem" userGroupId="ADMIN"/>
     <moqui.entity.document.DataDocumentUserGroup dataDocumentId="MantleInventoryAsset" userGroupId="ADMIN"/>
+    <!-- the inventory work documents of the datasets mantle-inventory-demand, -consume and -produce (Big-Reviews1 E:D-7; the
+        asset document's second dataset, mantle-inventory-expiring, E:D-5, is above), the system administrator's likewise -->
+    <moqui.entity.document.DataDocumentUserGroup dataDocumentId="MantleInventoryOrderItem" userGroupId="ADMIN"/>
+    <moqui.entity.document.DataDocumentUserGroup dataDocumentId="MantleInventoryRunConsume" userGroupId="ADMIN"/>
+    <moqui.entity.document.DataDocumentUserGroup dataDocumentId="MantleInventoryRunProduce" userGroupId="ADMIN"/>
     <!-- The organization scope policy of business datasets (the report engine's ReportScopePolicy; mantle-sales-orders,
-        mantle-sales-items, mantle-sales-lines and mantle-inventory name it): the rows of the viewer's organizations on the field
+        mantle-sales-items, mantle-sales-lines, mantle-inventory and the inventory datasets beside it name it): the rows of the viewer's organizations on the field
         the dataset names in the rowFilterParameters entry registered here (optionValue: organizationField), which the dataset
         forms ask for -->
     <moqui.basic.Enumeration enumId="MantleOrganization" enumTypeId="ReportScopePolicy"
