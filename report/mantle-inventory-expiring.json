@@ -1,0 +1,48 @@
+{
+  "id": "mantle-inventory-expiring",
+  "type": "dataset",
+  "title": "Stock by expiry",
+  "body": {
+    "folder": "Inventory",
+    "description": "Inventory assets by the date they expire (expectedEndOfLife, the lot's expiry when received), with their product, facility, location, status and quantities on hand and available. The same document as Inventory, timed by expiry, so a look-ahead finds the stock that expires soon. Each viewer reads their own organizations' stock.",
+    "documentType": "MantleInventoryAsset",
+    "timeField": "expectedEndOfLife",
+    "signal": "business",
+    "rowFilterService": "mantle.party.PartyServices.get#OrganizationRowFilter",
+    "rowFilterParameters": {
+      "organizationField": "ownerPartyId"
+    },
+    "fieldDefaults": {
+      "productId": {
+        "lookup": {
+          "entityName": "mantle.product.Product",
+          "keyField": "productId",
+          "displayField": "productName"
+        }
+      },
+      "facilityId": {
+        "lookup": {
+          "entityName": "mantle.facility.Facility",
+          "keyField": "facilityId",
+          "displayField": "facilityName"
+        }
+      },
+      "ownerPartyId": {
+        "lookup": {
+          "entityName": "mantle.party.Organization",
+          "keyField": "partyId",
+          "displayField": "organizationName"
+        }
+      },
+      "statusId": {
+        "statusTypeId": "Asset"
+      },
+      "quantityOnHandTotal": {
+        "decimals": 2
+      },
+      "availableToPromiseTotal": {
+        "decimals": 2
+      }
+    }
+  }
+}

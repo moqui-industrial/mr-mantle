@@ -85,6 +85,11 @@ function setAddress(p) {
         if (yes(p.openOnly)) return {shipmentRouteSegmentSeqIds: []}
         denied("SHIPMENT_SHIPPED", "Shipment " + shipment.shipmentId + " is " + shipment.statusId + "; its addresses stay")
     }
+    return writeAddress(shipment, p)
+}
+// setAddress's write, once the shipment is checked and unshipped: the address of a party or facility of the shipment's, or
+// the replacement of the one it had, on the sides named
+function writeAddress(shipment, p) {
     const postalContactMechId = blank(p.postalContactMechId) ? null : String(p.postalContactMechId)
     if (!postalContactMechId || !one("mantle.party.contact.PostalAddress", {contactMechId: postalContactMechId}))
         denied("ADDRESS_UNAVAILABLE", "Choose a postal address")
@@ -108,6 +113,22 @@ function setAddress(p) {
         changed.push(segment.shipmentRouteSegmentSeqId)
     }
     return {shipmentRouteSegmentSeqIds: changed}
+}
+// A sales order's ship-to corrected by its carrier and confirmed by one who may change the order (SalesOrders.js
+// applyAddress, Big-Reviews1 E:C1-9): each still unshipped shipment carrying the order's lines takes the corrected address
+// where it had the old one, so the order and its shipment agree. A module function, reached only from Mantle's own service
+// after the order's check, never from a request; a shipped shipment keeps the address it went to.
+function followOrderAddress(orderId, fromContactMechId, toContactMechId) {
+    const shipmentIds = [...new Set(rows("mantle.shipment.ShipmentItemSource", {orderId}).map(row => row.shipmentId))].sort()
+    const changed = []
+    for (const shipmentId of shipmentIds) {
+        const shipment = find("mantle.shipment.Shipment", {shipmentId}).forUpdate(true).one()
+        if (!shipment || !UNSHIPPED.includes(shipment.statusId)) continue
+        if (!segmentsOf(shipmentId).some(segment => segment.destPostalContactMechId === fromContactMechId)) continue
+        writeAddress(shipment, {postalContactMechId: toContactMechId, replacesContactMechId: fromContactMechId})
+        changed.push(shipmentId)
+    }
+    return changed
 }
 // Shipment Detail's address dialogs (store#ShipmentAddress): the shipment checked first (setAddress's permission, scope and
 // unshipped status), then the address stored for its to or from party (only those; PARTY_UNAVAILABLE) through
@@ -297,12 +318,37 @@ function requirePersonCancel(shipmentId) {
     if (shipment.statusId === "ShipShipped") posting.requirePermission("SHIPMENT_UNSHIP")
     if (["ShipPacked", "ShipShipped"].includes(shipment.statusId)) posting.requirePermission(["SHIPMENT_PACK", "SHIPMENT_SHIP"])
 }
+// Whether the address is one of the shipment's own (a route segment's origin or destination), for one who works it.
+function coversAddress(shipmentId, contactMechId) {
+    posting.requirePermission(WORK)
+    shipmentOf(shipmentId, false)
+    return (
+        !blank(contactMechId) &&
+        rows("mantle.shipment.ShipmentRouteSegment", {shipmentId}).some(row =>
+            [row.originPostalContactMechId, row.destPostalContactMechId].includes(String(contactMechId))
+        )
+    )
+}
+// Whether the shipment was taken back from delivered (unship#Shipment's UNDELIVERED): a delivery after that is the same
+// delivery again, so the Delivered rules (the store's email, the review requests) do not run twice (Big-Reviews1 E:C1-6).
+function wasUndelivered(shipmentId) {
+    if (blank(shipmentId)) return false
+    return rows("mantle.ledger.transaction.PostingOperation", {resultRecordId: shipmentId, operationType: "ShipmentUnship"}).some(
+        row =>
+            row.resultRecordEntityName === "mantle.shipment.Shipment" &&
+            JSON.parse(row.resultJson || "{}").resultCode === "UNDELIVERED"
+    )
+}
+
 ;({
     schedule,
+    wasUndelivered,
     storeParty,
     setAddress,
     storeAddress,
     coversParty,
+    coversAddress,
+    followOrderAddress,
     requirePersonUpdate,
     requirePersonPack,
     requirePersonPackSource,

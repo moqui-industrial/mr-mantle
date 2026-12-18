@@ -1,0 +1,55 @@
+{
+  "id": "mantle-inventory-produce",
+  "type": "dataset",
+  "title": "Production output",
+  "body": {
+    "folder": "Inventory",
+    "description": "The products production runs are estimated to produce, by the run's estimated start: the product, estimated quantity, the run's status and its line and warehouse, and what was received from it (asset, date, quantity accepted). Each viewer reads their own organizations' runs.",
+    "documentType": "MantleInventoryRunProduce",
+    "timeField": "estimatedStartDate",
+    "signal": "business",
+    "rowFilterService": "mantle.party.PartyServices.get#OrganizationRowFilter",
+    "rowFilterParameters": {
+      "organizationField": "ownerPartyId"
+    },
+    "fieldDefaults": {
+      "productId": {
+        "lookup": {
+          "entityName": "mantle.product.Product",
+          "keyField": "productId",
+          "displayField": "productName"
+        }
+      },
+      "facilityId": {
+        "lookup": {
+          "entityName": "mantle.facility.Facility",
+          "keyField": "facilityId",
+          "displayField": "facilityName"
+        }
+      },
+      "lineFacilityId": {
+        "lookup": {
+          "entityName": "mantle.facility.Facility",
+          "keyField": "facilityId",
+          "displayField": "facilityName"
+        }
+      },
+      "ownerPartyId": {
+        "lookup": {
+          "entityName": "mantle.party.Organization",
+          "keyField": "partyId",
+          "displayField": "organizationName"
+        }
+      },
+      "statusId": {
+        "statusTypeId": "WorkEffort"
+      },
+      "estimatedProduceQuantity": {
+        "decimals": 2
+      },
+      "produceQuantity": {
+        "decimals": 2
+      }
+    }
+  }
+}

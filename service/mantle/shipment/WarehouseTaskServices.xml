@@ -283,7 +283,9 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="result" type="Map"><description>resultCode STATUS_CHANGED, assetId, productId, facilityId,
-                fromStatusId, statusId, reason, and the operation fields.</description></parameter>
+                fromStatusId, statusId, reason, reservations (each order item that was reserved on the asset: orderId,
+                orderItemSeqId, and outcome reserved, its reservation moved to other available stock, or backordered, some of
+                it not available now), and the operation fields.</description></parameter>
         </out-parameters>
         <actions>
             <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/StockPosting.js')"/>
@@ -326,12 +328,25 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="STATUS_INVALID: Asset ${assetId} is ${asset.statusId}, not available or on hold"/>
             </if>
             <!-- 4. Mantle's write (its status flow checked, the reason kept with the audited status); its
-                AssetStatusNotAvailableReservations re-reserves what the asset no longer makes available -->
+                AssetStatusNotAvailableReservations re-reserves what the asset no longer makes available: each order item
+                reserved on it is answered as reserved again elsewhere or backordered (Big-Reviews1 E:C1-1) -->
+            <entity-find entity-name="mantle.product.issuance.AssetReservation" list="heldReservations" disable-authz="true">
+                <econdition field-name="assetId"/><select-field field-name="orderId,orderItemSeqId"/></entity-find>
             <service-call name="update#mantle.product.asset.Asset" disable-authz="true"
                     in-map="{assetId:assetId, statusId:statusId, statusId_changeReason:reason}"/>
+            <script><![CDATA[
+                const keys = [...new Set(Array.from(heldReservations).filter(row => row.orderId).map(row => row.orderId + "|" + row.orderItemSeqId))]
+                reservations = keys.sort().map(key => {
+                    const [orderId, orderItemSeqId] = key.split("|")
+                    const now = Array.from(ec.entity.find("mantle.product.issuance.AssetReservation")
+                        .condition({orderId, orderItemSeqId}).useCache(false).disableAuthz().list())
+                    const short = now.some(row => toDecimal(row.quantityNotAvailable ?? 0).compare(0) > 0)
+                    return {orderId, orderItemSeqId, outcome: short ? "backordered" : "reserved"}
+                })
+            ]]></script>
             <set field="result" from="posting.complete(begun.op, home.ownerPartyId, 'mantle.product.asset.Asset', assetId,
                     {resultCode: 'STATUS_CHANGED', assetId: assetId, productId: asset.productId, facilityId: asset.facilityId,
-                        fromStatusId: asset.statusId, statusId: statusId, reason: reason})"/>
+                        fromStatusId: asset.statusId, statusId: statusId, reason: reason, reservations: reservations})"/>
         </actions>
     </service>
     <service verb="change" noun="StockStatuses" allow-remote="false">
@@ -3531,13 +3546,15 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="unship" noun="Shipment" allow-remote="false">
         <description>Un-Ship (Marble ERP's ShipmentDetail): a shipment's status taken one step back by its status flow, Shipped
             to Packed (Un-ship) or Delivered to Shipped (Un-deliver), with the reason kept on the operation. It undoes
-            nothing else: what shipping or delivering did (the store's email, a finalized invoice, the carrier's label) stays,
-            and the shipment ships or is delivered again through the usual services. A retry with the same operation key
+            nothing else: what shipping or delivering did (the store's emails, the EDI ship notice, a finalized invoice, the
+            carrier's label, review requests) stays, and the shipment ships or is delivered again through the usual services.
+            Un-deliver sends no Shipped email and records no 856 (the rules skip a change from ShipDelivered), and the
+            delivery after it sends no Delivered email and queues no review request (ShipmentRecords.js wasUndelivered). A retry with the same operation key
             answers the first. Requires SHIPMENT_UNSHIP (PERMISSION_DENIED); refuses a shipment outside the user's
             facilities (its origin, else its destination: RECORD_UNAVAILABLE), one neither shipped nor delivered
             (NOT_SHIPPED), the delivery of an incoming shipment, a return either way or a shipment with a billed receipt,
-            whose stock or bill the delivery made (DELIVERY_FINAL), and no reason (REASON_REQUIRED). Shipping it again
-            sends the store's Shipped email and the EDI ship notice again.</description>
+            whose stock or bill the delivery made (DELIVERY_FINAL), and no reason (REASON_REQUIRED). After an Un-ship,
+            shipping it again sends the store's Shipped email (unless one was sent already) and the EDI ship notice again.</description>
         <in-parameters>
             <parameter name="operationKey" required="true"/>
             <parameter name="shipmentId" required="true"/>
