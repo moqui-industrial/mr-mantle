@@ -234,6 +234,8 @@ function importBill(p) {
     // values and looked up first, so a retry answers the first result and never sends the file to the model again.
     const keyRequest = Object.assign(billRequest(p, organizationPartyId), {readBill: true})
     if (p.operationKey) {
+        // InvoiceWorkflowLib.operation(p, type, organization, request, lock, reserve): no lock, and no claim (reserve
+        // false), since billCore below claims the key with its result; a claim here would make that one a conflict
         const earlier = lib.operation(p, "BillImport", organizationPartyId, keyRequest, false, false)
         if (earlier.old) return lib.previous(earlier)
     }
