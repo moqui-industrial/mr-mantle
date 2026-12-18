@@ -283,7 +283,9 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="result" type="Map"><description>resultCode STATUS_CHANGED, assetId, productId, facilityId,
-                fromStatusId, statusId, reason, and the operation fields.</description></parameter>
+                fromStatusId, statusId, reason, reservations (each order item that was reserved on the asset: orderId,
+                orderItemSeqId, and outcome reserved, its reservation moved to other available stock, or backordered, some of
+                it not available now), and the operation fields.</description></parameter>
         </out-parameters>
         <actions>
             <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/StockPosting.js')"/>
@@ -326,12 +328,25 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="STATUS_INVALID: Asset ${assetId} is ${asset.statusId}, not available or on hold"/>
             </if>
             <!-- 4. Mantle's write (its status flow checked, the reason kept with the audited status); its
-                AssetStatusNotAvailableReservations re-reserves what the asset no longer makes available -->
+                AssetStatusNotAvailableReservations re-reserves what the asset no longer makes available: each order item
+                reserved on it is answered as reserved again elsewhere or backordered (Big-Reviews1 E:C1-1) -->
+            <entity-find entity-name="mantle.product.issuance.AssetReservation" list="heldReservations" disable-authz="true">
+                <econdition field-name="assetId"/><select-field field-name="orderId,orderItemSeqId"/></entity-find>
             <service-call name="update#mantle.product.asset.Asset" disable-authz="true"
                     in-map="{assetId:assetId, statusId:statusId, statusId_changeReason:reason}"/>
+            <script><![CDATA[
+                const keys = [...new Set(Array.from(heldReservations).filter(row => row.orderId).map(row => row.orderId + "|" + row.orderItemSeqId))]
+                reservations = keys.sort().map(key => {
+                    const [orderId, orderItemSeqId] = key.split("|")
+                    const now = Array.from(ec.entity.find("mantle.product.issuance.AssetReservation")
+                        .condition({orderId, orderItemSeqId}).useCache(false).disableAuthz().list())
+                    const short = now.some(row => toDecimal(row.quantityNotAvailable ?? 0).compare(0) > 0)
+                    return {orderId, orderItemSeqId, outcome: short ? "backordered" : "reserved"}
+                })
+            ]]></script>
             <set field="result" from="posting.complete(begun.op, home.ownerPartyId, 'mantle.product.asset.Asset', assetId,
                     {resultCode: 'STATUS_CHANGED', assetId: assetId, productId: asset.productId, facilityId: asset.facilityId,
-                        fromStatusId: asset.statusId, statusId: statusId, reason: reason})"/>
+                        fromStatusId: asset.statusId, statusId: statusId, reason: reason, reservations: reservations})"/>
         </actions>
     </service>
     <service verb="change" noun="StockStatuses" allow-remote="false">

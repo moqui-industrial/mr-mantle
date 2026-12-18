@@ -195,3 +195,59 @@ feature("the batch quarantines each asset on its own and names each refusal", {
         statusOf("WSS_A3") === "AstQuarantine"
     }
 })
+
+// Big-Reviews1 E:C1-1: a hold of reserved stock answers each order item reserved on it: reserved again on other available
+// stock, or backordered when there is none
+feature("a hold answers the order items reserved on the asset: reserved again elsewhere, or backordered", {
+    when() {
+        const productId = "WSS_PRD"
+        call("create#mantle.product.Product", {
+            productId,
+            productName: "Stock status reservation fixture",
+            productTypeEnumId: "PtAsset",
+            assetTypeEnumId: "AstTpInventory",
+            amountUomId: "OTH_ea"
+        })
+        const reserved = (assetId, receivedDate) =>
+            call("create#mantle.product.asset.Asset", {
+                assetId,
+                assetTypeEnumId: "AstTpInventory",
+                statusId: "AstAvailable",
+                productId,
+                ownerPartyId: org,
+                facilityId: org + "_FAC",
+                hasQuantity: "Y",
+                quantityOnHandTotal: 3,
+                availableToPromiseTotal: 3,
+                receivedDate
+            })
+        reserved("WSS_R1", "2026-01-01 00:00:00")
+        call("create#mantle.order.OrderHeader", {orderId: "WSS_SO", statusId: "OrderApproved", currencyUomId: "USD"})
+        call("create#mantle.order.OrderPart", {
+            orderId: "WSS_SO",
+            orderPartSeqId: "01",
+            vendorPartyId: org,
+            facilityId: org + "_FAC",
+            statusId: "OrderApproved"
+        })
+        call("create#mantle.order.OrderItem", {
+            orderId: "WSS_SO",
+            orderItemSeqId: "01",
+            orderPartSeqId: "01",
+            productId,
+            itemTypeEnumId: "ItemProduct",
+            quantity: 2,
+            unitAmount: 1
+        })
+        call("mantle.product.AssetServices.reserve#AssetForOrderItem", {orderId: "WSS_SO", orderItemSeqId: "01"})
+        reserved("WSS_R2", "2026-02-01 00:00:00")
+        const moved = change("wss_adjuster", {operationKey: "wss-r1", assetId: "WSS_R1", statusId: "AstOnHold", reason: "Wet"})
+        const short = change("wss_adjuster", {operationKey: "wss-r2", assetId: "WSS_R2", statusId: "AstOnHold", reason: "Wet"})
+        return {moved: moved.result?.reservations, short: short.result?.reservations, error: moved.error + short.error}
+    },
+    then(r) {
+        r.error == ""
+        r.moved == [{orderId: "WSS_SO", orderItemSeqId: "01", outcome: "reserved"}]
+        r.short == [{orderId: "WSS_SO", orderItemSeqId: "01", outcome: "backordered"}]
+    }
+})
