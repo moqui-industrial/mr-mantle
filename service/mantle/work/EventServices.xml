@@ -1017,7 +1017,9 @@ along with this software (see the LICENSE.md file). If not, see
               series with the same rule, people, calendars, rooms, equipment and reminders starts at the new time, taking
               the instances changed after it (the first instance's following is all);
             - all (the default): the series moves by the instance's change (BYDAY and BYMONTHDAY follow a change of day, by the
-              clock of the series' zone, or the user's days for an all-day one; UNTIL, the EXDATEs and the RDATEs move along), its
+              clock of the series' zone, or the user's days for an all-day one; a monthly rule by a day of the month or a weekday
+              of the month, and a yearly one's BYMONTH, take the day the instance lands on, counted from the month's end when it
+              moves back over a month's start; UNTIL, the EXDATEs and the RDATEs move along), its
               changed instances keyed again; with no new time the series' own fields change.
             A change of time checks the bookings of the event it lands on (check#ResourceBookings): a clash with another
             booking refuses the change unless allowConflicts (for a managed resource, only with its policy's override, the
@@ -1265,9 +1267,13 @@ along with this software (see the LICENSE.md file). If not, see
                     let dayDelta = 0
                     let wallDelta = 0
                     let newDuration = null
+                    // the instance's day before and after the move (yyyy-MM-dd), by the wall clocks above
+                    let fromDay = null, toDay = null
                     if (start) {
                         const newStartMs = fields.allDayStart ? millisOf(fields.allDayStart, '00:00') : toMillis(fields.estimatedStartDate)
                         const wallFrom = wallMsOf(keyMs, zoneFrom), wallTo = wallMsOf(newStartMs, zoneTo)
+                        fromDay = new Date(wallFrom).toISOString().substring(0, 10)
+                        toDay = new Date(wallTo).toISOString().substring(0, 10)
                         wallDelta = wallTo - wallFrom
                         dayDelta = Math.floor(wallTo / 86400000) - Math.floor(wallFrom / 86400000)
                         newDuration = fields.allDayStart ? (fields.allDayEnd ? dayNumber(fields.allDayEnd) - dayNumber(fields.allDayStart) : 0)
@@ -1299,16 +1305,75 @@ along with this software (see the LICENSE.md file). If not, see
                                 : new Date(atWall(Date.parse(last + 'T23:59:59Z'), zoneTo)).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
                     }
                     const movedValues = (text) => String(text || '').split(/[,\s]+/).filter((value) => value).map(movedValue).join(',') || null
-                    const movedRule = (rule) => shiftRule(rule, dayDelta).map(([key, value]) => key === 'UNTIL' ? [key, movedUntil(value)] : [key, value])
+                    // A monthly rule by a day of the month (BYMONTHDAY=31, -1) or by a weekday of the month (2TU, -1FR), and the month of a
+                    // yearly one (BYMONTH), name the day the instance lands on: which week of the month a weekday falls in, and the day
+                    // a move over a month's edge reaches, differ from month to month. Counted from the month's end when the move
+                    // crosses back into the month before, from its start when it crosses forward, else as the rule counted. A day some
+                    // months lack (the 31st) leaves those months out, as RFC 5545 reads it. monthStep is the months the instance moved.
+                    const monthIndex = (day) => Number(day.substring(0, 4)) * 12 + Number(day.substring(5, 7)) - 1
+                    const daysInMonth = (index) => new Date(Date.UTC(Math.floor(index / 12), index % 12 + 1, 0)).getUTCDate()
+                    const monthStep = toDay && fromDay ? monthIndex(toDay) - monthIndex(fromDay) : 0
+                    const freqOf = (parts) => String((parts.find(([key]) => key === 'FREQ') || [])[1] || '').toUpperCase()
+                    const byMonthOf = (parts) => parts.some(([key, value]) => key === 'BYMONTH' && /^\d+$/.test(value))
+                    const inMonth = (parts) => freqOf(parts) === 'MONTHLY' || (freqOf(parts) === 'YEARLY' && byMonthOf(parts))
+                    const onDay = (parts) => {
+                        if (!dayDelta || !toDay || !inMonth(parts)) return parts
+                        const day = Number(toDay.substring(8, 10)), last = daysInMonth(monthIndex(toDay))
+                        const fromEnd = (old) => monthStep < 0 || (monthStep === 0 && /^-/.test(old))
+                        return parts.map(([key, value]) => {
+                            if (key === 'BYMONTHDAY' && /^[+-]?\d+$/.test(value)) return [key, String(fromEnd(value) ? day - last - 1 : day)]
+                            const nth = /^([+-]?\d+)([A-Z]{2})$/.exec(value.toUpperCase())
+                            if (key === 'BYDAY' && nth && Number(nth[1])) return [key, (fromEnd(nth[1]) ? -Math.ceil((last - day + 1) / 7) : Math.ceil(day / 7))
+                                    + codes[new Date(Date.parse(toDay + 'T00:00:00Z')).getUTCDay()]]
+                            if (key === 'BYMONTH' && /^\d+$/.test(value)) return [key, String(Number(toDay.substring(5, 7)))]
+                            return [key, value]
+                        })
+                    }
+                    // the day of a month (its index) that the rule's day names, null when that month has none
+                    const dayIn = (parts, index) => {
+                        const last = daysInMonth(index)
+                        const dayText = (day) => day >= 1 && day <= last ? `${Math.floor(index / 12)}-${String(index % 12 + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}` : null
+                        const monthDay = parts.find(([key, value]) => key === 'BYMONTHDAY' && /^[+-]?\d+$/.test(value))
+                        if (monthDay) { const n = Number(monthDay[1]); return dayText(n < 0 ? last + n + 1 : n) }
+                        const nthPart = parts.find(([key, value]) => key === 'BYDAY' && /^[+-]?\d+[A-Z]{2}$/i.test(value))
+                        const nth = nthPart ? /^([+-]?\d+)([A-Z]{2})$/.exec(nthPart[1].toUpperCase()) : null
+                        if (!nth || !Number(nth[1])) return null
+                        const firstWeekday = (codes.indexOf(nth[2]) - new Date(Date.UTC(Math.floor(index / 12), index % 12, 1)).getUTCDay() + 7) % 7 + 1
+                        const n = Number(nth[1])
+                        if (n > 0) return dayText(firstWeekday + (n - 1) * 7)
+                        const lastWeekday = firstWeekday + Math.floor((last - firstWeekday) / 7) * 7
+                        return dayText(lastWeekday + (n + 1) * 7)
+                    }
+                    // the series' first instance under the moved rule: its day in the month the move takes it to (or the next
+                    // month that has the day; for a yearly rule, the next year), at the moved first instance's time of day
+                    const firstUnder = (parts, movedFirstMs) => {
+                        const named = parts.some(([key, value]) => (key === 'BYMONTHDAY' && /^[+-]?\d+$/.test(value)) || (key === 'BYDAY' && /^[+-]?[1-9]\d*[A-Z]{2}$/i.test(value)))
+                        if (!dayDelta || !toDay || !inMonth(parts) || !named) return movedFirstMs
+                        const fromIndex = monthIndex(new Date(wallMsOf(seriesStartMs, zoneFrom)).toISOString().substring(0, 10)) + monthStep
+                        const step = freqOf(parts) === 'YEARLY' ? 12 : 1
+                        let index = fromIndex
+                        if (step === 12) {
+                            index = fromIndex - fromIndex % 12 + Number(parts.find(([key]) => key === 'BYMONTH')[1]) - 1
+                            if (index < fromIndex) index += 12
+                        }
+                        const time = new Date(wallMsOf(movedFirstMs, zoneTo)).toISOString().substring(11, 23)
+                        for (let tries = 0; tries < 48; tries++) {
+                            const day = dayIn(parts, index)
+                            if (day) return atWall(Date.parse(day + 'T' + time + 'Z'), zoneTo)
+                            index += step
+                        }
+                        return movedFirstMs
+                    }
+                    const movedRule = (rule) => onDay(shiftRule(rule, dayDelta)).map(([key, value]) => key === 'UNTIL' ? [key, movedUntil(value)] : [key, value])
                     const first = scope !== 'following' || keyMs <= seriesStartMs
                     // the series' own fields: the moved first instance
                     const seriesFields = Object.assign({}, fields)
                     if (start) {
                         if (fields.allDayStart) {
-                            const firstDay = userDay(moved(seriesStartMs))
+                            const firstDay = userDay(firstUnder(movedRule(ruleParts(recurrence?.rrule)), moved(seriesStartMs)))
                             Object.assign(seriesFields, {allDayStart: firstDay, allDayEnd: newDuration > 0 ? addDays(firstDay, newDuration) : null})
                         } else {
-                            const movedStart = moved(seriesStartMs)
+                            const movedStart = firstUnder(movedRule(ruleParts(recurrence?.rrule)), moved(seriesStartMs))
                             Object.assign(seriesFields, {estimatedStartDate: new Date(movedStart), estimatedCompletionDate: new Date(movedStart + newDuration),
                                 estimatedWorkDuration: newDuration / 3600000})
                         }

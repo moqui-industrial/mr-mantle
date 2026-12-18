@@ -587,6 +587,41 @@ feature("an all-day instance changed by a user in one zone is the same instance 
     },
 })
 
+feature("a monthly series moved by an instance names the day it lands on: over a week's edge, over a month's edge, onto a day some months lack", {
+    where: [
+        // the second Tuesday moved to the Monday after it, the third Monday of February
+        { rule: "FREQ=MONTHLY;BYDAY=2TU;COUNT=4", first: "2027-01-12", from: "2027-02-09", to: "2027-02-15",
+            moved: "FREQ=MONTHLY;BYDAY=3MO;COUNT=4", days: ["2027-01-18", "2027-02-15", "2027-03-15", "2027-04-19"] },
+        // the first Monday moved back over the month's start: the last Sunday
+        { rule: "FREQ=MONTHLY;BYDAY=1MO;COUNT=4", first: "2027-01-04", from: "2027-02-01", to: "2027-01-31",
+            moved: "FREQ=MONTHLY;BYDAY=-1SU;COUNT=4", days: ["2026-12-27", "2027-01-31", "2027-02-28", "2027-03-28"] },
+        // the 28th moved forward over the month's end
+        { rule: "FREQ=MONTHLY;BYMONTHDAY=28;COUNT=3", first: "2027-01-28", from: "2027-01-28", to: "2027-02-02",
+            moved: "FREQ=MONTHLY;BYMONTHDAY=2;COUNT=3", days: ["2027-02-02", "2027-03-02", "2027-04-02"] },
+        // the 1st moved back to the 31st: the last day, so February has its own
+        { rule: "FREQ=MONTHLY;BYMONTHDAY=1;COUNT=4", first: "2027-01-01", from: "2027-04-01", to: "2027-03-31",
+            moved: "FREQ=MONTHLY;BYMONTHDAY=-1;COUNT=4", days: ["2026-12-31", "2027-01-31", "2027-02-28", "2027-03-31"] },
+        // the 30th moved to the 31st in the month: the months without one have none
+        { rule: "FREQ=MONTHLY;BYMONTHDAY=30;COUNT=3", first: "2027-01-30", from: "2027-01-30", to: "2027-01-31",
+            moved: "FREQ=MONTHLY;BYMONTHDAY=31;COUNT=3", days: ["2027-01-31", "2027-03-31", "2027-05-31"] },
+    ],
+    when({ rule, first, from, to }) {
+        return as("Tara", () => {
+            const chicago = (text) => ec.l10n.parseTimestamp(text, "yyyy-MM-dd HH:mm", null, "America/Chicago")
+            const id = event("Monthly " + rule, { estimatedStartDate: chicago(first + " 10:00"), estimatedCompletionDate: chicago(first + " 11:00"),
+                rrule: rule, recurrenceTimeZone: "America/Chicago" })
+            call(`${EV}.update#EventOccurrence`, { workEffortId: id, instanceStart: from + " 10:00", scope: "all", start: to + " 10:00", end: to + " 11:00" })
+            const shown = shownAs(id, "2026-12-01T00:00:00Z", "2027-08-01T00:00:00Z")
+            return { rrule: recurrenceOf(id).rrule, shown: shown.map((at) => at.slice(0, 10)), hours: Array.from(new Set(shown.map((at) => at.slice(11)))) }
+        })
+    },
+    then({ rrule, shown, hours, moved, days }) {
+        rrule == moved
+        shown == days
+        hours == ["10:00"]
+    },
+})
+
 feature("a series that moves keeps its cancelled instances cancelled and its last one, by all and by this and following", {
     when() {
         return as("Tara", () => {
