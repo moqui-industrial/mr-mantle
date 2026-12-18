@@ -211,5 +211,6 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- the invoice's parties, which an Invoice entity filter (MANTLE_USER_ORG) reads; without them it admits no row -->
         <alias entity-alias="INV" name="fromPartyId"/>
         <alias entity-alias="INV" name="toPartyId"/>
+        <alias entity-alias="INV" name="invPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 </entities>

@@ -79,6 +79,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="PER"/>
         <alias-all entity-alias="ORG"/>
         <alias name="username" entity-alias="USRACT"/>
+        <!-- Request visibility fields, excluded from default selects. -->
+        <alias entity-alias="REQ" name="reqRequestId" field="requestId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="RequestCommEventDetail" package="mantle.request">
@@ -103,6 +105,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="requestId"/></member-entity>
         <alias-all entity-alias="RWE"/>
         <alias-all entity-alias="REQ"><exclude field="requestId"/></alias-all>
+        <!-- Request visibility fields, excluded from default selects. -->
+        <alias entity-alias="REQ" name="reqRequestId" field="requestId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="WikiPageAndRequest" package="mantle.request">
@@ -114,6 +118,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="WPR"/>
         <alias-all entity-alias="WKP"/>
         <alias-all entity-alias="REQ"/>
+        <!-- Request visibility fields, excluded from default selects. -->
+        <alias entity-alias="REQ" name="reqRequestId" field="requestId" default-select="false"/>
     </view-entity>
 
     <!-- ========================================================= -->
@@ -149,6 +155,11 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="appliedDate" entity-alias="OCR"/>
         <alias name="orderId" entity-alias="OHDR"/>
         <alias name="productStoreId" entity-alias="OHDR"/>
+        <!-- Request visibility fields, excluded from default selects. -->
+        <alias entity-alias="RQST" name="rqstOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="RQST" name="rqstFiledByPartyId" field="filedByPartyId" default-select="false"/>
+        <alias entity-alias="RQST" name="rqstRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
+        <alias entity-alias="RQST" name="rqstRequestCategoryId" field="requestCategoryId" default-select="false"/>
     </view-entity>
 
     <!-- the reads of a case list (Customer Service's find#Cases, Today, counts): a case with its request, and with each of its
@@ -176,6 +187,12 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="RQP" name="roleTypeId"/>
         <alias entity-alias="RQP" name="fromDate"/>
         <alias entity-alias="RQP" name="thruDate"/>
+        <!-- Request visibility fields, excluded from default selects. -->
+        <alias entity-alias="REQ" name="reqOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="REQ" name="reqRequestId" field="requestId" default-select="false"/>
+        <alias entity-alias="REQ" name="reqFiledByPartyId" field="filedByPartyId" default-select="false"/>
+        <alias entity-alias="REQ" name="reqRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
+        <alias entity-alias="REQ" name="reqRequestTypeEnumId" field="requestTypeEnumId" default-select="false"/>
     </view-entity>
 
     <!-- the cases of an organization by status and close date (close#ResolvedCases' batch) -->
@@ -188,6 +205,12 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="REQ" name="statusId"/>
         <alias entity-alias="REQ" name="lastUpdatedStamp"/>
         <alias entity-alias="REQ" name="organizationPartyId"/>
+        <!-- Request visibility fields, excluded from default selects. -->
+        <alias entity-alias="REQ" name="reqRequestId" field="requestId" default-select="false"/>
+        <alias entity-alias="REQ" name="reqFiledByPartyId" field="filedByPartyId" default-select="false"/>
+        <alias entity-alias="REQ" name="reqRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
+        <alias entity-alias="REQ" name="reqRequestTypeEnumId" field="requestTypeEnumId" default-select="false"/>
+        <alias entity-alias="REQ" name="reqRequestCategoryId" field="requestCategoryId" default-select="false"/>
     </view-entity>
 
 <!-- Views for reading support cases with their service level clocks in one query (design-customer-service §7;
@@ -207,6 +230,11 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="REQ" name="priority"/>
         <alias entity-alias="REQ" name="requestStatusId" field="statusId"/>
         <alias entity-alias="REQ" name="requestDate"/>
+        <!-- Request visibility fields, excluded from default selects. -->
+        <alias entity-alias="REQ" name="reqOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="REQ" name="reqRequestId" field="requestId" default-select="false"/>
+        <alias entity-alias="REQ" name="reqFiledByPartyId" field="filedByPartyId" default-select="false"/>
+        <alias entity-alias="REQ" name="reqRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="CaseRequestClock" package="mantle.request.support">
@@ -239,5 +267,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="REQ" name="requestCategoryId"/>
         <alias entity-alias="REQ" name="requestTypeEnumId"/>
         <alias entity-alias="REQ" name="salesChannelEnumId"/>
+        <!-- Request visibility fields, excluded from default selects. -->
+        <alias entity-alias="REQ" name="reqOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="REQ" name="reqFiledByPartyId" field="filedByPartyId" default-select="false"/>
+        <alias entity-alias="REQ" name="reqRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
     </view-entity>
 </entities>

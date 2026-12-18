@@ -145,6 +145,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="organizationPartyId" entity-alias="ATX"/><!-- don't select, just use for condition -->
         <alias name="accountingDate" entity-alias="ATX"/><!-- don't select, just use for condition -->
         <alias name="isPosted" entity-alias="ATX"/><!-- don't select, just use for condition -->
+        <alias entity-alias="ATX" name="atxPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="GlAccountOrgTimePeriodDetail" package="mantle.ledger.report">
@@ -200,6 +201,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="txDescription" entity-alias="ATX" field="description"/>
         <alias name="txVoucherRef" entity-alias="ATX" field="voucherRef"/>
         <alias name="txAssetId" entity-alias="ATX" field="assetId"/>
+        <alias name="entryLastUpdatedStamp" entity-alias="ATE" field="lastUpdatedStamp" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="AcctgTransEntryGlAccount" package="mantle.ledger.transaction">
@@ -247,6 +249,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="firstName" entity-alias="PER"/>
         <alias name="lastName" entity-alias="PER"/>
         <alias name="amount" entity-alias="ATE" function="sum"/>
+        <alias entity-alias="INV" name="invPayrollOrigin" field="payrollOrigin" default-select="false"/>
+        <alias entity-alias="PMT" name="pmtPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="AcctgTransAndEntryGlaSummary" package="mantle.ledger.transaction">
@@ -290,6 +294,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="accountTypeEnumId" entity-alias="GLA" field="glAccountTypeEnumId"/>
         <alias name="amount" entity-alias="ATE" function="sum"/>
         <alias name="originalCurrencyAmount" entity-alias="ATE" function="sum"/>
+        <alias entity-alias="ATX" name="atxPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="AcctgTransEntryReceiptSummary" package="mantle.ledger.transaction">

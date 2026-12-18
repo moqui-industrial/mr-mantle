@@ -89,5 +89,6 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="accountingDate" entity-alias="INV"/>
         <alias name="currencyUomId" entity-alias="INV"/>
         <alias name="productStoreId" entity-alias="INV"/>
+        <alias entity-alias="INV" name="invPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 </entities>

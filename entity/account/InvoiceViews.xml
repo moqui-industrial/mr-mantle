@@ -111,6 +111,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="toRoleTypeId" entity-alias="TPRL" field="roleTypeId"/>
         <!-- for the organization filter of the invoice, only compared -->
         <alias name="overrideOrgPartyId" entity-alias="INV" default-select="false"/>
+        <alias entity-alias="INV" name="invPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceOrgItemSummary" package="mantle.account.invoice">
@@ -149,6 +150,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="toRoleTypeId" entity-alias="TPRL" field="roleTypeId"/>
         <!-- for the organization filter of the invoice, only compared -->
         <alias name="overrideOrgPartyId" entity-alias="INV" default-select="false"/>
+        <alias entity-alias="INV" name="invPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceItemDetailTotal" package="mantle.account.invoice">
@@ -176,6 +178,7 @@ along with this software (see the LICENSE.md file). If not, see
             <complex-alias-field entity-alias="IID" field="quantity"/>
             <complex-alias-field entity-alias="IITM" field="amount"/>
         </complex-alias></alias>
+        <alias entity-alias="ATX" name="atxPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceItemAndDetail" package="mantle.account.invoice">
@@ -251,6 +254,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="invoiceStatusId" entity-alias="INV" field="statusId"/>
         <alias name="invoiceDate" entity-alias="INV"/>
         <alias name="productStoreId" entity-alias="INV"/>
+        <alias entity-alias="INV" name="invPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceOrgItemSalesSummary" package="mantle.account.invoice">
@@ -306,6 +310,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="invoiceStatusId" entity-alias="IO" field="statusId"/>
         <alias name="invoiceDate" entity-alias="INV"/>
         <alias name="productStoreId" entity-alias="INV"/>
+        <alias entity-alias="INV" name="invPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceProductSalesSummary" package="mantle.account.invoice">
@@ -395,6 +400,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="invoiceStatusId" entity-alias="INV" field="statusId"/>
         <!-- for the organization filter, only compared -->
         <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
+        <alias entity-alias="INV" name="invPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceAgingSummary" package="mantle.account.invoice">
@@ -477,6 +483,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="totalDue" entity-alias="INV" field="unpaidTotal" function="sum"/>
         <!-- for the organization filter of the invoice, only compared -->
         <alias name="overrideOrgPartyId" entity-alias="INV" default-select="false"/>
+        <alias entity-alias="INV" name="invPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceOrgAgingSummary" package="mantle.account.invoice">
@@ -564,6 +571,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="totalDue" entity-alias="INV" field="unpaidTotal" function="sum"/>
         <!-- for the organization filter of the invoice, only compared -->
         <alias name="overrideOrgPartyId" entity-alias="INV" default-select="false"/>
+        <alias entity-alias="INV" name="invPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceAndPaymentApplication" package="mantle.account.invoice">
@@ -730,6 +738,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="IVC" name="ivcFromPartyId" field="fromPartyId" default-select="false"/>
         <alias entity-alias="IVC" name="ivcToPartyId" field="toPartyId" default-select="false"/>
         <alias entity-alias="IVC" name="ivcOverrideOrgPartyId" field="overrideOrgPartyId" default-select="false"/>
+        <alias entity-alias="IVC" name="ivcPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceGlImpactSummary" package="mantle.account.invoice">
@@ -887,6 +896,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="INV" name="invoiceDate"/>
         <alias entity-alias="INV" name="currencyUomId"/>
         <alias entity-alias="INV" name="invoiceTotalSum" field="invoiceTotal" function="sum"/>
+        <alias entity-alias="INV" name="invPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <!-- The overdue receivables of an organization by customer and currency, summed in the query (Collections) -->
@@ -908,6 +918,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="DS" name="dsInvoiceFromPartyId" field="invoiceFromPartyId" default-select="false"/>
         <alias entity-alias="DS" name="dsInvoiceToPartyId" field="invoiceToPartyId" default-select="false"/>
         <alias entity-alias="DS" name="dsInvoiceOverrideOrgPartyId" field="invoiceOverrideOrgPartyId" default-select="false"/>
+        <alias entity-alias="INV" name="invPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="CollectionOverdueSummary" package="mantle.account.invoice">
@@ -990,6 +1001,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="INV" name="description"/>
         <alias entity-alias="INV" name="overrideOrgPartyId"/>
         <alias entity-alias="INV" name="toPartyId"/>
+        <alias entity-alias="INV" name="invPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceAndOrganization" package="mantle.account.invoice" cache="never">
@@ -1020,7 +1032,8 @@ along with this software (see the LICENSE.md file). If not, see
         </member-entity>
         <!-- People P15 (design-accounting §5 ExpensePosting, impl-people P15): an employee's expense claim on the invoice, whose
             business state and reserved route the expenses queue reads -->
-        <member-entity entity-alias="ECLM" entity-name="mantle.humanres.expense.ExpenseClaim" join-from-alias="INV" join-optional="true">
+        <member-entity entity-alias="ECLM" entity-name="mantle.humanres.expense.ExpenseClaim" join-from-alias="INV" join-optional="true"
+                filter-through="INV">
             <key-map field-name="invoiceId"/>
         </member-entity>
         <alias-all entity-alias="IO"><exclude field="lastUpdatedStamp"/></alias-all>

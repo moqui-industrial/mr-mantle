@@ -311,6 +311,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!finAccountId"><return error="true" message="Cannot calculate Financial Account totals, no finAccountId passed"/></if>
 
             <entity-find-one entity-name="mantle.account.financial.FinancialAccount" value-field="financialAccount" for-update="true"/>
+            <if condition="!financialAccount"><return error="true" message="Financial account not available"/></if>
             <set field="currencyUomId" from="financialAccount.currencyUomId"/>
 
             <!-- View queries won't work with transaction cache (for data updated within the tx), so if active use different approach -->

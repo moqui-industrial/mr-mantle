@@ -556,6 +556,8 @@ feature("a record the user may not see is refused, the way other record links ar
         const userId = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: "rl.lee@example.com", username: "rl.lee",
                 newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
         call("create#moqui.security.UserGroupMember", { userGroupId: "RL_FILTERED", userId, fromDate: effectiveTime - 86400000 })
+        // Lee can see the source request as its reporter. The order being linked remains outside Lee's scope.
+        call("create#mantle.request.RequestParty", { requestId: "RL-R1", partyId, roleTypeId: "Reporter", fromDate: effectiveTime - 86400000 })
         const refused = asUser("rl.lee", () => errorOf("mantle.request.RequestServices.link#RequestRecord",
                 { requestId: "RL-R1", recordEntityName: ORDER, recordId: "RL-O1" }))
         return { refused, rows: count("mantle.request.RequestRecord", { requestId: "RL-R1", recordEntityName: ORDER, recordId: "RL-O1" }) }
