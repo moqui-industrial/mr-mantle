@@ -24,7 +24,7 @@ const positive = value => (value.compare(0) > 0 ? value : toDecimal(0))
 // Whether the operation policy (resolve#WarehousePolicy) asks for the stock request check: for a facility of the user's
 // scope that facility's policy, else (no facility, or one outside the scope) any of the user's organizations'. Off by
 // default (impl-warehouse §2: a new refusal behind its own WarehousePolicy flag; F344).
-function checkOn(userScope, facility) {
+function checkOn(userScope, facility, organizationPartyId) {
     const flagged = parameters => {
         try {
             const out = call("mantle.facility.WarehousePolicyServices.resolve#WarehousePolicy", parameters)
@@ -34,7 +34,7 @@ function checkOn(userScope, facility) {
             return false
         }
     }
-    if (facility && facilityScope.owns(userScope, facility.ownerPartyId)) return flagged({facilityId: facility.facilityId})
+    if (facility && facilityScope.owns(userScope, organizationPartyId)) return flagged({facilityId: facility.facilityId})
     return (userScope.memberPartyIds || []).some(organizationPartyId => flagged({organizationPartyId}))
 }
 // create#Request (and update#Request switching to RqtInventory or another facility) of a stock request: with the policy's
@@ -43,11 +43,12 @@ function checkOn(userScope, facility) {
 function validate(p) {
     const userScope = facilityScope.scope()
     const facility = blank(p.facilityId) ? null : one(FACILITY, {facilityId: p.facilityId})
-    if (!checkOn(userScope, facility)) return {organizationPartyId: null, checked: false}
+    const organizationPartyId = facilityScope.facilityOrganization(facility)
+    if (!checkOn(userScope, facility, organizationPartyId)) return {organizationPartyId: null, checked: false}
     if (blank(p.facilityId)) denied("FACILITY_REQUIRED", "A stock request names the facility the stock is for")
-    if (!facility || !facilityScope.owns(userScope, facility.ownerPartyId))
+    if (!facility || !facilityScope.owns(userScope, organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Facility " + p.facilityId + " is not available")
-    return {organizationPartyId: facility.ownerPartyId, checked: true}
+    return {organizationPartyId, checked: true}
 }
 // The request, locked when asked: a stock request of a facility of the user's organizations.
 function requestOf(requestId, lock = false) {
@@ -55,7 +56,8 @@ function requestOf(requestId, lock = false) {
     const facility = request?.facilityId ? one(FACILITY, {facilityId: request.facilityId}) : null
     if (!request || request.requestTypeEnumId !== "RqtInventory" || !facility)
         denied("RECORD_UNAVAILABLE", "Stock request " + (requestId || "") + " is not available")
-    if (request.organizationPartyId !== facility.ownerPartyId || !facilityScope.owns(facilityScope.scope(), request.organizationPartyId))
+    if (request.organizationPartyId !== facilityScope.facilityOrganization(facility) ||
+        !facilityScope.owns(facilityScope.scope(), request.organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Stock request " + requestId + " is not available")
     return {request, facility}
 }
@@ -131,7 +133,7 @@ function approve(userScope, p) {
         requirementIds.push(created.requirementId)
     }
     call("mantle.request.RequestServices.update#Request", {requestId: request.requestId, statusId: "ReqInProgress"})
-    return {requestId: request.requestId, organizationPartyId: facility.ownerPartyId, requirementIds, statusId: "ReqInProgress"}
+    return {requestId: request.requestId, organizationPartyId: request.organizationPartyId, requirementIds, statusId: "ReqInProgress"}
 }
 
 // get#InventoryRequestProgress: each item's requested, approved, allocated, transferred (sent on a transfer, or moved) and
@@ -201,7 +203,7 @@ function progress(p) {
         requestId: request.requestId,
         statusId: request.statusId,
         facilityId: facility.facilityId,
-        organizationPartyId: facility.ownerPartyId,
+        organizationPartyId: request.organizationPartyId,
         itemRows
     }
 }

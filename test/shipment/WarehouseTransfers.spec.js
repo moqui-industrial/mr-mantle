@@ -133,6 +133,7 @@ spec({
         user("WTR_OUTSIDER", ["STOCK_MOVE", "STOCK_ISSUE", "STOCK_RECEIVE"], "WTR_OTHER")
         for (const facilityId of [origin, destination, vendor])
             call("create#mantle.facility.Facility", {facilityId, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})
+        call("create#mantle.facility.Facility", {facilityId: "WTR_CHILD", facilityTypeEnumId: "FcTpWarehouse", parentFacilityId: origin})
         call("create#mantle.facility.Facility", {facilityId: foreign, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: "WTR_OTHER"})
         for (const facilityId of [origin, destination, vendor])
             for (const [locationSeqId, locationTypeEnumId] of [
@@ -312,6 +313,24 @@ feature("the destination receives in two parts, each piece at its issuance's cos
         shipment.statusId === "ShipDelivered"
         // issuances and receipts summed apart (F37): 6 sent, 6 received
         issued === 6 && accepted === 6 && linked
+    }
+})
+
+feature("a stock request uses the child facility and its nearest owner's organization", {
+    when() {
+        const created = run("wtr_mover", R + "create#Request", {requestTypeEnumId: "RqtInventory",
+            requestName: "Child warehouse", facilityId: "WTR_CHILD"})
+        const requestId = created.requestId
+        const progress = run("wtr_mover", R + "get#InventoryRequestProgress", {requestId})
+        const outsider = run("wtr_outsider", R + "get#InventoryRequestProgress", {requestId})
+        return {created, progress, outsider}
+    },
+    then({created, progress, outsider}) {
+        created.error === ""
+        progress.error === ""
+        progress.organizationPartyId === org
+        progress.facilityId === "WTR_CHILD"
+        outsider.error.includes("RECORD_UNAVAILABLE")
     }
 })
 

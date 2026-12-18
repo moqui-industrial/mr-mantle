@@ -20,6 +20,15 @@ const text = value => String(Math.round(number(value) * 1000000) / 1000000)
 const closedLoad = ["WeComplete", "WeClosed", "WeCancelled"]
 const shippable = ["PtAsset", "PtDigitalAsset", "PtAssetUse", "PtPickAssembly"]
 
+// Load authorization and the posting organization follow the nearest owning facility. Order part
+// eligibility still uses the actual shipping facility and vendor.
+function loadFacility(userScope, facilityId, unavailable = "Facility " + (facilityId || "") + " is not available") {
+    const row = facilityId ? one("mantle.facility.Facility", {facilityId}) : null
+    const organizationPartyId = facilityScope.facilityOrganization(row)
+    if (!row || !facilityScope.owns(userScope, organizationPartyId)) denied("RECORD_UNAVAILABLE", unavailable)
+    return {facilityId, organizationPartyId}
+}
+
 function productItemTypes() {
     return rows("moqui.basic.EnumGroupMember", {enumGroupEnumId: "EngItemsProduct"}).map(row => row.enumId)
 }
@@ -141,7 +150,7 @@ function optionsOf(p) {
 function preview(p, candidates) {
     posting.requirePermission(PERMISSION)
     const userScope = posting.scope()
-    const facility = posting.facility(userScope, p.facilityId)
+    const facility = loadFacility(userScope, p.facilityId)
     const perLoad = Math.max(1, Math.floor(number(p.ordersPerPicklist) || 1))
     const options = optionsOf(p)
     const names = lib.partyNames(candidates.map(part => one("mantle.order.OrderPart", part)?.customerPartyId).filter(Boolean))
@@ -175,7 +184,7 @@ function preview(p, candidates) {
 // parts is still eligible is refused (NOTHING_ELIGIBLE), so no empty load is made.
 function createGroup(p) {
     const userScope = posting.scope()
-    const facility = posting.facility(userScope, p.facilityId)
+    const facility = loadFacility(userScope, p.facilityId)
     const options = optionsOf(p)
     const parts = partsOf(p.orderParts)
     if (!parts.length) denied("NOTHING_ELIGIBLE", "The group has no orders")
@@ -188,7 +197,7 @@ function createGroup(p) {
         facilityId: facility.facilityId,
         workEffortName: p.workEffortName,
         estimatedStartDate: p.estimatedStartDate || ec.user.nowTimestamp,
-        ownerPartyId: facility.ownerPartyId
+        ownerPartyId: facility.organizationPartyId
     })
     const added = []
     let bin = 1
@@ -217,10 +226,9 @@ function createGroup(p) {
 // ===== a load's edits (PicklistDetail) =====
 function loadOf(userScope, workEffortId, lock = true) {
     const load = blank(workEffortId) ? null : find(LOAD, {workEffortId}).forUpdate(lock).one()
-    const facility = load?.facilityId ? one("mantle.facility.Facility", {facilityId: load.facilityId}) : null
-    if (!load || load.purposeEnumId !== "WepShipmentShip" || !facility || !facilityScope.owns(userScope, facility.ownerPartyId))
-        denied("RECORD_UNAVAILABLE", "Picklist " + (workEffortId || "") + " is not available")
-    return {load, facility}
+    const unavailable = "Picklist " + (workEffortId || "") + " is not available"
+    if (!load || load.purposeEnumId !== "WepShipmentShip") denied("RECORD_UNAVAILABLE", unavailable)
+    return {load, facility: loadFacility(userScope, load.facilityId, unavailable)}
 }
 // Who may change a load, for a caller of the verbs that check nothing of their own (complete#, close#ShipmentLoadShip,
 // set#ShipmentLoadStatusFromShipments, add#ShipmentToShipmentLoad, add#OrderPartToShipmentLoad, which Mantle's rules and jobs
@@ -258,7 +266,7 @@ function storeLoad(p) {
     posting.requirePermission(PERMISSION)
     const userScope = posting.scope()
     if (blank(p.workEffortId)) {
-        const facility = posting.facility(userScope, p.facilityId)
+        const facility = loadFacility(userScope, p.facilityId)
         if (blank(p.workEffortName)) denied("NAME_REQUIRED", "Name the picklist")
         const created = call("mantle.work.ShipmentWorkServices.create#ShipmentLoadShip", {
             facilityId: facility.facilityId,
@@ -266,7 +274,7 @@ function storeLoad(p) {
             estimatedStartDate: p.estimatedStartDate || ec.user.nowTimestamp,
             estimatedCompletionDate: p.estimatedCompletionDate || null,
             description: blank(p.description) ? null : String(p.description).trim(),
-            ownerPartyId: facility.ownerPartyId
+            ownerPartyId: facility.organizationPartyId
         })
         if (!blank(p.assigneePartyId)) assignParty(created.workEffortId, p.assigneePartyId, "Worker", facility)
         return {workEffortId: created.workEffortId, created: true}
@@ -346,10 +354,10 @@ function editMember(p) {
 // Manager supervises).
 function assignParty(workEffortId, partyId, roleTypeId, facility, fromDate = null, thruDate = null) {
     const person = one("mantle.party.Person", {partyId})
-    const related = rows("mantle.party.PartyRelationship", {fromPartyId: partyId, toPartyId: facility.ownerPartyId}).some(row =>
+    const related = rows("mantle.party.PartyRelationship", {fromPartyId: partyId, toPartyId: facility.organizationPartyId}).some(row =>
         lib.active(row)
     )
-    if (!person || !related) denied("PARTY_UNAVAILABLE", "Party " + partyId + " is not a person of " + facility.ownerPartyId)
+    if (!person || !related) denied("PARTY_UNAVAILABLE", "Party " + partyId + " is not a person of " + facility.organizationPartyId)
     if (!["Worker", "Manager"].includes(roleTypeId)) denied("ROLE_INVALID", "Choose picker (Worker) or supervisor (Manager)")
     if (!one("mantle.party.PartyRole", {partyId, roleTypeId})) call("create#mantle.party.PartyRole", {partyId, roleTypeId})
     const start = fromDate || ec.user.nowTimestamp
@@ -438,6 +446,7 @@ function storeAssignment(p) {
     partsOf,
     groupsOf,
     optionsOf,
+    loadFacility,
     evaluate,
     preview,
     createGroup,

@@ -273,7 +273,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="result" from="begun.previous"/>
                 <if condition="!result">
                     <set field="userScope" from="posting.scope()"/>
-                    <set field="facility" from="posting.facility(userScope, facilityId)"/>
+                    <set field="facility" from="loads.loadFacility(userScope, facilityId)"/>
                     <set field="groupList" from="loads.groupsOf(groups)"/>
                     <set field="excludedParts" from="[]"/>
                     <if condition="!groupList">
@@ -300,7 +300,7 @@ along with this software (see the LICENSE.md file). If not, see
                             added: row.result?.added || [], excluded: row.result?.excluded || [],
                             reasonCode: row.reasonCode || null, message: row.message || null}))"/>
                     <set field="createdIds" from="groupResults.filter(row =&gt; row.ok).map(row =&gt; row.workEffortId)"/>
-                    <set field="result" from="posting.complete(begun.op, facility.ownerPartyId, 'mantle.facility.Facility',
+                    <set field="result" from="posting.complete(begun.op, facility.organizationPartyId, 'mantle.facility.Facility',
                             facilityId, {resultCode: 'CREATED', facilityId: facilityId, picklistsCreated: createdIds.length,
                                 workEffortIdList: createdIds, groupResults: groupResults, excludedParts: excludedParts,
                                 okCount: batch.okCount, failedCount: batch.failedCount})"/>
@@ -500,7 +500,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
             <set field="created" from="loads.createGroup(context)"/>
-            <set field="result" from="posting.complete(begun.op, created.facility.ownerPartyId, 'mantle.work.effort.WorkEffort',
+            <set field="result" from="posting.complete(begun.op, created.facility.organizationPartyId, 'mantle.work.effort.WorkEffort',
                     created.workEffortId, {resultCode: 'CREATED', workEffortId: created.workEffortId,
                         workEffortName: created.workEffortName, added: created.added, excluded: created.excluded})"/>
         </actions>

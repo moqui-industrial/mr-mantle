@@ -17,6 +17,11 @@ spec({
             ["SPEC_SSG_WH_B", other.org]
         ])
             settle().call("create#mantle.facility.Facility", {facilityId, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})
+        settle().call("create#mantle.facility.Facility", {
+            facilityId: "SPEC_SSG_CHILD",
+            facilityTypeEnumId: "FcTpWarehouse",
+            parentFacilityId: "SPEC_SSG_WH"
+        })
         settle().call("create#mantle.party.Party", {partyId: "SPEC_SSG_CARRIER", partyTypeEnumId: "PtyOrganization"})
         settle().call("create#mantle.party.PartyRole", {partyId: "SPEC_SSG_CARRIER", roleTypeId: "Carrier"})
         loader = settle().user(f, "LOAD", ["SHIPMENT_LOAD_EDIT"])
@@ -38,7 +43,7 @@ feature("a picklist's status changes along its flow by a load editor of its faci
         const W = "mantle.work.ShipmentWorkServices."
         login(loader)
         const {workEffortId} = settle().call(W + "store#ShipmentLoad", {
-            facilityId: "SPEC_SSG_WH",
+            facilityId: "SPEC_SSG_CHILD",
             workEffortName: "Spec picklist"
         })
         const stamp = () => one("mantle.work.effort.WorkEffort", {workEffortId}).lastUpdatedStamp
@@ -62,6 +67,8 @@ feature("a picklist's status changes along its flow by a load editor of its faci
         flow.includes("STATUS_FLOW")
         plainRefused.includes("PERMISSION_DENIED")
         otherOrg.includes("RECORD_UNAVAILABLE")
+        load.facilityId == "SPEC_SSG_CHILD"
+        load.ownerPartyId == f.org
         load.statusId == "WeApproved"
     }
 })
