@@ -205,6 +205,17 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="ICNT"><exclude field="physicalInventoryId"/></alias-all>
     </view-entity>
 
+    <view-entity entity-name="ProductLastCount" package="mantle.product.asset">
+        <description>When each product of a facility was last counted: with statusId PicPosted, last counted and posted
+            (InventoryCountServices.find#DueCounts).</description>
+        <member-entity entity-alias="PIC" entity-name="mantle.product.asset.PhysicalInventoryCount"/>
+        <alias entity-alias="PIC" name="facilityId"/>
+        <alias entity-alias="PIC" name="productId"/>
+        <alias entity-alias="PIC" name="statusId"/>
+        <alias entity-alias="PIC" name="lastCountDate" field="countDate" function="max"/>
+        <alias entity-alias="PIC" name="lastPostedDate" field="postedDate" function="max"/>
+    </view-entity>
+
     <extend-entity entity-name="PhysicalInventoryCount" package="mantle.product.asset">
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="assetId" type="id"><description>The exact stock counted; empty on a line for stock found that the

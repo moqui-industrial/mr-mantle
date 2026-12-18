@@ -865,7 +865,7 @@ function recordFollowUp(p) {
     const manager = access.has("SUPPORT_CASE_MANAGE")
     if (!manager && !(access.has("SUPPORT_CASE_EDIT") && userPartyId && cases.isTeamMember(userPartyId, row.teamPartyId)))
         denied("PERMISSION_DENIED", "SUPPORT_CASE_MANAGE, or a member of the follow-up team, is required")
-    const changes = {updatedByUserId: ec.user.userId}
+    const changes = {}
     if (p.assigneePartyId !== undefined && p.assigneePartyId !== null) {
         const assignee = text(p.assigneePartyId)
         if (

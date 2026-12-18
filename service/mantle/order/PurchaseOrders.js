@@ -538,7 +538,7 @@ function holdAllowed(orderId, orderPartSeqId, holdTypeEnumId, enumCode) {
 }
 // Whether the user releases an open hold reason (an OrderHoldReason row): the permission its type names; for a Manual one also
 // the approver of its part's side (manualHoldAllowed); for a Change one a person placed on a purchase order also who releases a
-// Purchase hold there (PURCHASE_HOLD_RELEASE), as its buyers place both. A revision's Change hold (sourceId) is the revision's
+// Purchase hold there (PURCHASE_HOLD_RELEASE), as its buyers place both. A revision's Change hold (startedRevision) is the revision's
 // lock, which its approval or cancel releases, so it keeps the type's permission alone.
 function releaseAllowed(reason) {
     const {holdTypeEnumId, orderId} = reason
@@ -548,7 +548,8 @@ function releaseAllowed(reason) {
     if (holdTypeEnumId === "OhtManual") return manualHoldAllowed(orderId, orderPartSeqId)
     return (
         holdTypeEnumId === "OhtChange" &&
-        blank(reason.sourceId) &&
+        blank(reason.startedRevision) &&
+        blank(reason.recordId) &&
         ec.user.hasPermission("PURCHASE_HOLD_RELEASE") &&
         allPurchase(orderId, orderPartSeqId)
     )

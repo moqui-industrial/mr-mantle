@@ -389,8 +389,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="CaseTransition" package="mantle.request.support" cache="never">
         <description>A move a case of a workflow may make (design CaseTransitionPolicy), effective-dated: from and to status,
-            whether it needs a resolution or a reason, whether it needs SUPPORT_CASE_MANAGE, and whether the customer is
-            told. transition#Case allows only a current row's move (each also a StatusFlowTransition of the Default flow).
+            whether it needs a resolution or a reason, and whether it needs SUPPORT_CASE_MANAGE. transition#Case allows only a current row's move (each also a StatusFlowTransition of the Default flow).
             Saved by save#CaseWorkflow.</description>
         <field name="caseTransitionId" type="id" is-pk="true"/>
         <field name="caseWorkflowId" type="id"/>
@@ -399,7 +398,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="resolutionRequired" type="text-indicator" enable-audit-log="true"/>
         <field name="reasonRequired" type="text-indicator" enable-audit-log="true"/>
         <field name="manageRequired" type="text-indicator" enable-audit-log="true"/>
-        <field name="notifyCustomer" type="text-indicator"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" title="CaseWorkflow" related="moqui.basic.StatusFlow" short-alias="workflow">
@@ -568,7 +566,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="comments" type="text-long"/>
         <field name="createdDate" type="date-time"/>
         <field name="closedDate" type="date-time"/>
-        <field name="updatedByUserId" type="id"/>
         <relationship type="one" related="mantle.party.FormInvitation" short-alias="invitation"/>
         <relationship type="one-nofk" related="mantle.request.Request" short-alias="request"/>
         <relationship type="one-nofk" title="Team" related="mantle.party.Party" short-alias="team">
@@ -981,7 +978,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ServiceLevelTarget" package="mantle.request.support" cache="never">
-        <description>A policy row's targets for one priority band (CasePriorityBand), effective-dated with its row: the first
+        <description>A policy row's targets for one priority band (CasePriorityBand), in effect with its row: the first
             response and resolution in business minutes, and how long before each is due a warning goes. A band with no
             target has no clock.</description>
         <field name="serviceLevelTargetId" type="id" is-pk="true"/>
@@ -990,8 +987,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="firstResponseMinutes" type="number-integer" enable-audit-log="true"/>
         <field name="resolutionMinutes" type="number-integer" enable-audit-log="true"/>
         <field name="warningMinutes" type="number-integer" enable-audit-log="true"/>
-        <field name="fromDate" type="date-time" enable-audit-log="true"/>
-        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.request.support.ServiceLevelPolicy" short-alias="policy"/>
         <relationship type="one" title="CasePriorityBand" related="moqui.basic.Enumeration" short-alias="band">
             <key-map field-name="priorityBandEnumId" related="enumId"/></relationship>

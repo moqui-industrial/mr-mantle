@@ -242,7 +242,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id"/>
         <field name="salesOpportunityId" type="id"/>
         <field name="sourceKindEnumId" type="id"/>
-        <field name="sourceId" type="text-medium"/>
+        <field name="sourceKey" type="text-medium"><description>The source's own identity, not a record reference: a form
+            response or record id, a mail's Message-ID, a room and its event number; unique with its kind</description></field>
         <field name="outcomeEnumId" type="id"/>
         <field name="operationKey" type="text-medium"/>
         <field name="requestHash" type="text-medium"/>
@@ -272,7 +273,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.basic.DataSource"/>
         <relationship type="one" title="Team" related="mantle.party.Party">
             <key-map field-name="teamPartyId"/></relationship>
-        <index name="SALES_LINT_SOURCE" unique="true"><index-field name="sourceKindEnumId"/><index-field name="sourceId"/></index>
+        <index name="SALES_LINT_SOURCE" unique="true"><index-field name="sourceKindEnumId"/><index-field name="sourceKey"/></index>
         <index name="SALES_LINT_OPKEY" unique="true"><index-field name="operationKey"/></index>
         <index name="SALES_LINT_OPP"><index-field name="salesOpportunityId"/></index>
         <index name="SALES_LINT_EMAIL"><index-field name="organizationPartyId"/><index-field name="submittedEmail"/></index>

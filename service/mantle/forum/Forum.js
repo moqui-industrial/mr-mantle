@@ -6107,7 +6107,7 @@ function bounce(siteId, parts) {
                 .addFromIntake({
                     destination: address,
                     reasonEnumId: 'MsrHardBounce',
-                    sourceRef: 'forum delivery ' + d.messageDeliveryId,
+                    sourceMessageDeliveryId: d.messageDeliveryId,
                     evidenceText:
                         'Forum delivery reports: ' +
                         BOUNCES_TO_SUPPRESS +

@@ -27,7 +27,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyId" type="id">
             <description>The outside party: the invoice's customer, the order's supplier.</description></field>
         <field name="recordType" type="id">
-            <description>Invoice or Order; the record types ExternalAccess.js knows.</description></field>
+            <description>The kind of link, a key of ExternalAccess.js's records (Invoice, Order, Quote, SalesOrder,
+                Request and the rest): Order, Quote and SalesOrder are all orders, under different rules.</description></field>
+        <field name="recordEntityName" type="text-medium"><description>The record's entity, as the kind says</description></field>
         <field name="recordId" type="id"/>
         <field name="scopes" type="text-medium"/>
         <field name="tokenHash" type="text-medium"/>
@@ -502,7 +504,16 @@ along with this software (see the LICENSE.md file). If not, see
       secrets kept elsewhere (a link's token is put in only for the send and never stored).</description></field>
     <field name="transactional" type="text-indicator"><description>Y for a notice of the recipient's own purchase or
       account, which needs no marketing consent.</description></field>
-    <field name="consentJson" type="text-very-long"><description>The consent snapshot taken before the hand-off.</description></field>
+    <field name="consentPurposeEnumId" type="id"><description>What a promotional delivery's consent is asked by, as queued: the
+      purpose (PartyConsentPurpose)</description></field>
+    <field name="consentOptOut" type="text-indicator"><description>Y: it goes unless the purpose is withdrawn for its site (a notice
+      the member asked for)</description></field>
+    <field name="consentContactListId" type="id"><description>The list whose consent it needs</description></field>
+    <field name="consentOrganizationPartyId" type="id"><description>With the list: the organization the consent is
+      within</description></field>
+    <field name="consentContactMechId" type="id"><description>With the organization: the address it goes to</description></field>
+    <field name="consentJson" type="text-very-long"><description>The consent snapshot taken at each attempt, before the
+      hand-off.</description></field>
     <field name="statusId" type="id"/>
     <!-- the retried row's field set (plans/archive/Data-Model-Review.md M7, Q8) -->
     <field name="attemptCount" type="number-integer"/>
@@ -524,6 +535,16 @@ along with this software (see the LICENSE.md file). If not, see
       <key-map field-name="recipientPartyId" related="partyId"/>
     </relationship>
     <relationship type="one" title="MessageDeliveryState" related="moqui.basic.StatusItem"/>
+    <!-- no foreign keys: the delivery commits in a transaction of its own, before a list or an address its caller is making -->
+    <relationship type="one-nofk" title="Consent" related="mantle.marketing.contact.ContactList">
+      <key-map field-name="consentContactListId" related="contactListId"/>
+    </relationship>
+    <relationship type="one-nofk" title="ConsentOrganization" related="mantle.party.Party">
+      <key-map field-name="consentOrganizationPartyId" related="partyId"/>
+    </relationship>
+    <relationship type="one-nofk" title="Consent" related="mantle.party.contact.ContactMech">
+      <key-map field-name="consentContactMechId" related="contactMechId"/>
+    </relationship>
     <relationship type="one" title="MessageDeliverySource" related="moqui.basic.Enumeration">
       <key-map field-name="sourceEnumId" related="enumId"/>
     </relationship>
@@ -637,7 +658,9 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="organizationPartyId" type="id"><description>Empty: every organization (a provider-level block)</description></field>
     <field name="reasonEnumId" type="id"/>
     <field name="sourceEnumId" type="id"/>
-    <field name="sourceRef" type="text-medium"><description>The source event: a delivery, a report's message id</description></field>
+    <field name="sourceMessageDeliveryId" type="id"><description>The delivery it comes from, when it does</description></field>
+    <field name="sourceRef" type="text-medium"><description>The source event: a report's message id, the number a STOP was sent
+      to</description></field>
     <field name="evidenceText" type="text-long"/>
     <field name="fromDate" type="date-time"/>
     <field name="thruDate" type="date-time"/>
@@ -649,6 +672,9 @@ along with this software (see the LICENSE.md file). If not, see
     </relationship>
     <relationship type="one" title="Organization" related="mantle.party.Party">
       <key-map field-name="organizationPartyId" related="partyId"/>
+    </relationship>
+    <relationship type="one" title="Source" related="mantle.party.MessageDelivery">
+      <key-map field-name="sourceMessageDeliveryId" related="messageDeliveryId"/>
     </relationship>
     <relationship type="one" title="MessageSuppressionReason" related="moqui.basic.Enumeration">
       <key-map field-name="reasonEnumId" related="enumId"/>

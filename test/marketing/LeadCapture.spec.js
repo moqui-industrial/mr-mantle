@@ -296,7 +296,7 @@ feature(
             settle()
             const submissions = submissionOf(operationId)
             const captures = capturesOf(submissions[0]?.formSubmissionId)
-            const intakes = rows(INTAKE, {sourceId: submissions[0]?.formResponseId})
+            const intakes = rows(INTAKE, {sourceKey: submissions[0]?.formResponseId})
             const lead = intakes[0]
                 ? row("mantle.sales.opportunity.SalesOpportunity", {salesOpportunityId: intakes[0].salesOpportunityId})
                 : null
@@ -402,7 +402,7 @@ feature(
             )
             const retried = runJob()
             const after = capturesOf(submission.formSubmissionId)
-            const intakes = rows(INTAKE, {sourceId: submission.formResponseId})
+            const intakes = rows(INTAKE, {sourceKey: submission.formResponseId})
             const byReader = as(users.reader, M + "process#LeadCaptures", {
                 leadCaptureIds: [failed[0].marketingLeadCaptureId],
                 reason: "Team back"
@@ -541,7 +541,7 @@ feature("an event's attended rule hands each attendance to Sales once; a reader 
             secondRun,
             detail,
             captures: rows(CAPTURE, {marketingLeadRuleId: made.leadRuleId}),
-            intakes: rows(INTAKE, {sourceKindEnumId: "SlisEventAttendance", sourceId: registrationId})
+            intakes: rows(INTAKE, {sourceKindEnumId: "SlisEventAttendance", sourceKey: registrationId})
         }
     },
     then(r) {

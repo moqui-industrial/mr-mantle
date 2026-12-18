@@ -296,7 +296,7 @@ feature("tracking inherits by scope and date, retains history and cannot weaken 
         now.trackingPolicy.lotRequired == "Y"
         now.trackingPolicy.serialRequired == "Y"
         now.trackingPolicy.expiryBlock == "Y"
-        now.sources.expiryBlock.productId == "_NA_"
+        now.sources.expiryBlock.productId == null
         later.trackingPolicy.lotRequired == "N"
         later.history.length == 2
         Number(String(later.history[1].thruDate)) == Date.parse(futureDate)

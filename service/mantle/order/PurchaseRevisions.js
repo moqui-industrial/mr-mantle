@@ -106,7 +106,7 @@ function withReason(fields, reason, write) {
 }
 
 // ===== the revision's hold =====
-// The open Change hold of an order, the newest; its sourceId is the revision the change started from.
+// The open Change hold of an order, the newest; its startedRevision is the revision the change started from.
 function changeHold(orderId) {
     return (
         rows(HOLD, {orderId, holdTypeEnumId: "OhtChange"})
@@ -116,10 +116,10 @@ function changeHold(orderId) {
 }
 // The order's revision state: none, started (the hold, nothing applied yet) or applied (a new revision written under the hold
 // by apply, its appliedRevision, waiting for its approval). The order's own count is not the marker: by default a note or a
-// receipt's status change moves it while a change is only started. A Change hold with no source is not a revision's.
+// receipt's status change moves it while a change is only started. A Change hold with no startedRevision is not a revision's.
 function revisionState(order) {
     const hold = changeHold(order.orderId)
-    if (!hold || blank(hold.sourceId)) return {state: "none", hold: null}
+    if (!hold || blank(hold.startedRevision)) return {state: "none", hold: null}
     return {state: blank(hold.appliedRevision) ? "started" : "applied", hold}
 }
 // The Change hold of a held order whose new revision waits for its approval (decide#PurchaseApproval), else null.
@@ -155,7 +155,7 @@ function releaseRevisionHold(hold, comment) {
 // revision not approved at its revision returns to Placed for its approval, not to Approved or Sent past the gate. Answers the
 // status to return to.
 function releaseReturn(hold, returnTo) {
-    if (hold?.holdTypeEnumId !== "OhtChange" || blank(hold.sourceId) || blank(hold.appliedRevision)) return returnTo
+    if (hold?.holdTypeEnumId !== "OhtChange" || blank(hold.startedRevision) || blank(hold.appliedRevision)) return returnTo
     if (!["OrderApproved", "OrderSent"].includes(returnTo)) return returnTo
     return orders.approvalWarnings(hold.orderId).length ? "OrderPlaced" : returnTo
 }
@@ -498,7 +498,7 @@ function start(p) {
         call("mantle.order.OrderServices.hold#Order", {
             orderId: po.orderId,
             holdTypeEnumId: "OhtChange",
-            sourceId: String(revision),
+            startedRevision: revision,
             holdComment: reason
         })
     )

@@ -84,7 +84,7 @@ function gate(productId, expiryBlock, nearExpiryDays) {
     call("create#mantle.facility.WarehousePolicy", {
         organizationPartyId: org,
         policyType: "tracking",
-        facilityId: "_NA_",
+        facilityId: null,
         productId,
         fromDate: since,
         expiryBlock,

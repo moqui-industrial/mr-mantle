@@ -163,8 +163,8 @@ along with this software (see the LICENSE.md file). If not, see
             or superseded, is stale: its suggestions cannot be converted.</description>
         <field name="planningRunId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
-        <field name="facilitySetKey" type="text-medium"><description>The facility ids of the run, sorted and joined with
-            commas: the identity of its facility set</description></field>
+        <field name="facilitySetHash" type="text-medium"><description>The SHA-256 of the run's facility ids, sorted and
+            joined with commas: the identity of its facility set (the set itself is in PlanningRunFacility)</description></field>
         <field name="productScope" type="text-long"><description>The product ids the run was limited to, comma separated;
             empty for every product with demand</description></field>
         <field name="planDate" type="date-time"><description>As of when demand, supply and methods were read</description></field>
@@ -193,7 +193,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="planningRunId"/></relationship>
         <relationship type="many" related="mantle.request.requirement.PlanningSuggestion" short-alias="suggestions">
             <key-map field-name="planningRunId"/></relationship>
-        <index name="PLANRUN_ORG_SET"><index-field name="organizationPartyId"/><index-field name="facilitySetKey"/>
+        <index name="PLANRUN_ORG_SET"><index-field name="organizationPartyId"/><index-field name="facilitySetHash"/>
             <index-field name="isCurrent"/></index>
     </entity>
 
@@ -249,7 +249,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="routingWorkEffortId" type="id"/>
         <field name="supplierPartyId" type="id"/>
         <field name="sourceFacilityId" type="id"><description>A transfer's facility of origin</description></field>
-        <field name="exceptionCode" type="id"><description>A reason the suggestion cannot be converted, as a code
+        <field name="exceptionCode" type="text-short"><description>A reason the suggestion cannot be converted, as a code
             (PRODUCT_NOT_USABLE, NO_SOURCE, METHOD_INVALID, BOM_CYCLE, UNIT_CONVERSION)</description></field>
         <field name="exceptionMessage" type="text-long"/>
         <field name="warningCodes" type="text-medium"><description>LATE_RELEASE, INSIDE_TIME_FENCE: shown, not

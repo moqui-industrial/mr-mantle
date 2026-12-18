@@ -540,7 +540,8 @@ function apply(ch, p, revision, tools) {
     const hold = call("mantle.order.OrderServices.hold#Order", {
         orderId: so.orderId,
         holdTypeEnumId: "OhtChange",
-        sourceId: ch.requestId,
+        recordEntityName: "mantle.request.Request",
+        recordId: ch.requestId,
         holdComment: "Applying order change " + ch.requestId
     })
     // 2. a packed price line's draft invoice released (Accounting's contract, checked for RECEIVABLE_EDIT there)

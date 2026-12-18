@@ -667,7 +667,7 @@ feature("routing dependency and resource changes retain dated evidence and canno
             const current = one(standard, {routingOperationStandardId: currentId})
             return {
                 boundary: String(previous.thruDate) === String(current.fromDate),
-                closed: items.some(item => item.action === "end" && item.lineId === previousId && !item.previousFromDate),
+                closed: items.some(item => item.action === "end" && item.lineId === previousId),
                 opened: items.some(item => item.action === "start" && item.lineId === currentId)
             }
         })

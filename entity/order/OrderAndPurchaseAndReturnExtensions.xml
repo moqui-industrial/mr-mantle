@@ -116,8 +116,10 @@ along with this software (see the LICENSE.md file). If not, see
     </extend-entity>
 
     <extend-entity entity-name="OrderHoldReason" package="mantle.order">
+        <field name="startedRevision" type="number-integer"><description>On a purchase revision's Change hold: the order
+            revision the change started from</description></field>
         <field name="appliedRevision" type="number-integer">
-            <description>On a purchase revision's Change hold (sourceId the revision it started from): the revision
+            <description>On a purchase revision's Change hold: the revision
                 apply#PurchaseRevision wrote under it, waiting for its approval. Empty while the change is only started, so
                 a revision moved by something else (a note, a receipt's status) does not read as an applied change. Each
                 user who applied a change under it is an ApprovalContributor of the order (apply#PurchaseRevision), and none

@@ -291,7 +291,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="preparedByUserId" type="id"/>
         <field name="contentDate" type="date-time"><description>The content's effective time: when the prepared content was taken</description></field>
         <field name="marketingPolicyId" type="id"/>
-        <field name="policyFromDate" type="date-time"/>
         <field name="preparedSubject" type="text-medium"/>
         <field name="preparedPreheader" type="text-medium"/>
         <field name="preparedBodyLocation" type="text-medium"><description>The prepared body, a resource of its own that no later

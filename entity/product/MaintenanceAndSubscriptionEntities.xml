@@ -383,12 +383,12 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="autoRenew" type="text-indicator"><description>Y renews by charging the kept method off-session each term;
       N is a prepaid term, renewed only by buying another.</description></field>
     <field name="termsVersion" type="text-short"/>
-    <field name="retryDays" type="text-short"><description>Days after the first failed renewal charge it is tried again,
+    <field name="retryDays" type="text-medium"><description>Days after the first failed renewal charge it is tried again,
       comma separated (default 1,3,7); after the last it waits for the customer.</description></field>
     <field name="fromDate" type="date-time"/>
     <field name="thruDate" type="date-time"/>
     <field name="revision" type="number-integer"/>
-    <field name="changedByUserId" type="id-long"/>
+    <field name="changedByUserId" type="id"/>
     <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.product.store.ProductStore"/>
     <relationship type="one" related="mantle.product.Product"/>

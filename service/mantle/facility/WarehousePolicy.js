@@ -133,8 +133,8 @@ function guard(p, write = false) {
         throw new Error("This product does not carry stock")
     return {
         organizationPartyId,
-        facilityId: facility?.facilityId || "_NA_",
-        productId: product?.productId || "_NA_",
+        facilityId: facility?.facilityId || null,
+        productId: product?.productId || null,
         productStoreId: store?.productStoreId || null,
         facility: map(facility),
         product: map(product),
@@ -157,15 +157,18 @@ function effectiveAt(p) {
     return at
 }
 
+// A row of a scope: an empty facility or product is for every one.
+const sameScope = (row, facilityId, productId) =>
+    (row.facilityId || null) === (facilityId || null) && (row.productId || null) === (productId || null)
 // The scopes a family resolves through, most general first; later scopes win field by field.
 function scopesOf(type, g) {
     const scopes = [
-        {facilityId: "_NA_", productId: "_NA_", level: "organization"},
-        {facilityId: g.facilityId, productId: "_NA_", level: "facility"}
+        {facilityId: null, productId: null, level: "organization"},
+        {facilityId: g.facilityId, productId: null, level: "facility"}
     ]
     if (type === "tracking")
         scopes.push(
-            {facilityId: "_NA_", productId: g.productId, level: "product"},
+            {facilityId: null, productId: g.productId, level: "product"},
             {facilityId: g.facilityId, productId: g.productId, level: "facility product"}
         )
     return [...new Map(scopes.map(scope => [scope.facilityId + "|" + scope.productId, scope])).values()]
@@ -177,7 +180,7 @@ function layered(type, g, all, at) {
         sources = {}
     for (const scope of scopesOf(type, g)) {
         const row = all
-            .filter(r => r.policyType === type && r.facilityId === scope.facilityId && r.productId === scope.productId)
+            .filter(r => r.policyType === type && sameScope(r, scope.facilityId, scope.productId))
             .filter(r => current(r, at))
             .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0]
         if (!row) continue
@@ -213,12 +216,12 @@ function layered(type, g, all, at) {
                 level: "store",
                 organizationPartyId: g.organizationPartyId,
                 facilityId: g.facilityId,
-                productId: "_NA_",
+                productId: null,
                 productStoreId: g.productStoreId
             }
         }
     // a facility's default location, unset by policy, is its first location of the type the steps use
-    if (type === "operation" && g.facilityId !== "_NA_")
+    if (type === "operation" && g.facilityId)
         for (const [field, locationTypeEnumId] of Object.entries(locationTypes)) {
             if (policy[field] != null) continue
             // a closed location (FacilityLocation.thruDate passed) is no default
@@ -235,7 +238,7 @@ function layered(type, g, all, at) {
 }
 // What the effective operation policy needs and the facility lacks.
 function warningsOf(operationPolicy, g) {
-    if (g.facilityId === "_NA_") return []
+    if (!g.facilityId) return []
     const warnings = []
     // a policy row may still name a location closed since (the close refuses one named by a current row)
     for (const field of Object.keys(locationTypes)) {
@@ -260,8 +263,7 @@ function resolve(p) {
         operation = layered("operation", g, all, at),
         reservation = layered("reservation", g, all, at)
     const exact = all
-            .filter(r => r.policyType === type && r.facilityId === g.facilityId)
-            .filter(r => r.productId === (type === "tracking" ? g.productId : "_NA_"))
+            .filter(r => r.policyType === type && sameScope(r, g.facilityId, type === "tracking" ? g.productId : null))
             .sort((a, b) => ms(b.fromDate) - ms(a.fromDate)),
         configuredPolicy = exact.find(r => current(r, at))
     const trace = []
@@ -326,7 +328,7 @@ const validators = {
         checkIndicator(data, "kitCostFromComponents")
         for (const [field, locationTypeEnumId] of Object.entries(locationTypes)) {
             if (data[field] == null) continue
-            if (g.facilityId === "_NA_") denied("POLICY_INVALID", "Default locations are set for a facility")
+            if (!g.facilityId) denied("POLICY_INVALID", "Default locations are set for a facility")
             const location = one(E + "FacilityLocation", {facilityId: g.facilityId, locationSeqId: data[field]})
             if (!location) denied("POLICY_INVALID", "Location " + data[field] + " is not in the selected facility")
             if (location.locationTypeEnumId !== locationTypeEnumId)
@@ -349,11 +351,11 @@ function storeDated(p, type) {
         g = guard(p, true),
         why = reason(p)
     if (type === "tracking") {
-        if (g.productId === "_NA_" && !g.scope.systemAdmin && !ec.user.hasPermission("STOCK_POLICY_MANAGE"))
+        if (!g.productId && !g.scope.systemAdmin && !ec.user.hasPermission("STOCK_POLICY_MANAGE"))
             throw new Error("Warehouse manager authority is required for tracking defaults")
     } else {
         if (!g.canManage) denied("POLICY_MANAGE_REQUIRED", "Warehouse manager authority is required")
-        if (g.productId !== "_NA_") denied("POLICY_INVALID", "This policy is set for an organization or a facility")
+        if (g.productId) denied("POLICY_INVALID", "This policy is set for an organization or a facility")
     }
     const key = {organizationPartyId: g.organizationPartyId, facilityId: g.facilityId, productId: g.productId, policyType: type}
     const edit = periods.edit(p, W, "warehousePolicyId", key, family.label)
@@ -408,11 +410,11 @@ function storeStoreReservation(p) {
 const previewLimit = 200
 function reservationCheck(p) {
     const g = guard(p)
-    if (g.facilityId === "_NA_") denied("POLICY_INVALID", "Choose a facility")
+    if (!g.facilityId) denied("POLICY_INVALID", "Choose a facility")
     let query = find("mantle.product.issuance.AssetAndReservation")
         .condition("facilityId", g.facilityId)
         .condition("quantity", "greater", 0)
-    if (g.productId !== "_NA_") query = query.condition("productId", g.productId)
+    if (g.productId) query = query.condition("productId", g.productId)
     const found = Array.from(
         query
             .orderBy("orderId,orderItemSeqId,assetReservationId")
@@ -492,7 +494,7 @@ function reservationCheck(p) {
 
 function facilityRead(p) {
     const g = guard(p)
-    if (g.facilityId === "_NA_" || g.productId === "_NA_") throw new Error("Choose a product and facility")
+    if (!g.facilityId || !g.productId) throw new Error("Choose a product and facility")
     return {
         organizationPartyId: g.organizationPartyId,
         productId: g.productId,
@@ -537,7 +539,7 @@ function facilityStore(p) {
 function facilityValues(p, lock) {
     const g = guard(p, true),
         why = reason(p)
-    if (g.facilityId === "_NA_" || g.productId === "_NA_") throw new Error("Choose a product and facility")
+    if (!g.facilityId || !g.productId) throw new Error("Choose a product and facility")
     if (lock)
         find(E + "Facility", {facilityId: g.facilityId})
             .forUpdate(true)

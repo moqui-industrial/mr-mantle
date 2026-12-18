@@ -126,7 +126,8 @@ function suppress(delivery, receiptEnumId, reportId, detail) {
         destination,
         organizationPartyId: hard ? null : organizationOf(delivery),
         reasonEnumId: hard ? "MsrHardBounce" : "MsrComplaint",
-        sourceRef: "delivery " + delivery.messageDeliveryId + " report " + reportId,
+        sourceMessageDeliveryId: delivery.messageDeliveryId,
+        sourceRef: "report " + reportId,
         evidenceText:
             (hard ? "Hard bounce" : "Complaint") + " of delivery " + delivery.messageDeliveryId + (detail ? ": " + detail : "")
     })

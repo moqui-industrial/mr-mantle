@@ -1562,7 +1562,11 @@ General Order Placement and eCommerce Usage
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId"/>
             <parameter name="holdTypeEnumId" required="true"/>
-            <parameter name="sourceId"/>
+            <parameter name="recordEntityName"><description>With recordId, the record that caused the hold: an order change's
+                request, a payment, an invoice</description></parameter>
+            <parameter name="recordId"/>
+            <parameter name="startedRevision" type="Integer"><description>The order revision a purchase change starts
+                from</description></parameter>
             <parameter name="holdComment"/>
             <parameter name="returnStatusId"/>
         </in-parameters>
@@ -1628,7 +1632,8 @@ General Order Placement and eCommerce Usage
                 ? (Array.from(openList)[0]?.returnStatusId || 'OrderPlaced') : currentStatusId)"/>
             <service-call name="create#mantle.order.OrderHoldReason" out-map="created" disable-authz="true"
                     in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId || null, holdTypeEnumId:holdTypeEnumId,
-                        sourceId:sourceId || null, holdComment:holdComment || null, returnStatusId:returnStatusId,
+                        recordEntityName:recordEntityName || null, recordId:recordId || null,
+                        startedRevision:startedRevision ?? null, holdComment:holdComment || null, returnStatusId:returnStatusId,
                         placedByUserId:ec.user.userId || null, placedDate:ec.user.nowTimestamp}"/>
             <set field="orderHoldReasonId" from="created.orderHoldReasonId"/>
             <if condition="currentStatusId != 'OrderHold'">

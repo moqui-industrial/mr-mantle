@@ -159,7 +159,7 @@ function selectPolicy(facts, date) {
         rankOf
     )
 }
-// A policy row's target for a band (the targets are its row's, dated with it).
+// A policy row's target for a band (the targets are its row's, in effect with it).
 const targetOf = (serviceLevelPolicyId, priorityBandEnumId) => rows(TARGET, {serviceLevelPolicyId, priorityBandEnumId})[0] || null
 // The schedule of a policy for a case: its calendar, else the working hours of the queue's responsible team; the case's
 // organization's holidays.
@@ -996,11 +996,6 @@ function checkTargets(list) {
 function endPolicy(row, atMs) {
     row.set("thruDate", stamp(atMs))
     row.update()
-    for (const target of rows(TARGET, {serviceLevelPolicyId: row.serviceLevelPolicyId}))
-        if (!target.thruDate || msOf(target.thruDate) > atMs) {
-            target.set("thruDate", stamp(atMs))
-            target.update()
-        }
 }
 // save#Policy: a new row (from a date, or a draft), a draft changed or published, a row replaced from a date (the new row names
 // it and it ends there), or a row ended; refuses two published rows with the same conditions over the same dates.
@@ -1085,8 +1080,7 @@ function savePolicy(p) {
             priorityBandEnumId: target.priorityBandEnumId,
             firstResponseMinutes: target.firstResponseMinutes,
             resolutionMinutes: target.resolutionMinutes,
-            warningMinutes: target.warningMinutes,
-            fromDate: stamp(fromMs)
+            warningMinutes: target.warningMinutes
         })
     if (!draft && replaces) {
         const replaced = one(POLICY, {serviceLevelPolicyId: replaces})

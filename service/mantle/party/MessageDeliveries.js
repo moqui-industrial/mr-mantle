@@ -124,25 +124,7 @@ function queue(p) {
             messageSendingProfileId: sendingProfileId,
             bounceKey: sendingProfileId ? newBounceKey() : null,
             transactional: p.transactional === false || p.transactional === "N" ? "N" : "Y",
-            consentJson: p.marketingPurposeEnumId
-                ? JSON.stringify(
-                      Object.assign(
-                          {purposeEnumId: p.marketingPurposeEnumId},
-                          // R11: a notice sent unless its purpose is withdrawn, for its site (the forum's)
-                          p.consentOptOut === true || p.consentOptOut === "true"
-                              ? {optOut: true, siteId: text(p.siteId) || null}
-                              : {},
-                          text(p.consentContactListId) ? {contactListId: text(p.consentContactListId)} : {},
-                          // P9: a topic's delivery within an organization (Marketing's rule), for the address it goes to
-                          text(p.consentContactListId) && text(p.consentOrganizationPartyId)
-                              ? {
-                                    organizationPartyId: text(p.consentOrganizationPartyId),
-                                    contactMechId: text(p.consentContactMechId) || null
-                                }
-                              : {}
-                      )
-                  )
-                : null,
+            ...consentInputs(p),
             parametersJson: p.bodyParameters ? JSON.stringify(p.bodyParameters) : null,
             statusId: "MdsQueued",
             attemptCount: 0,
@@ -198,11 +180,34 @@ function attemptNow(deliveryId) {
 // P8: a send's test message (MdsrcCampaignSendTest, impl-marketing P8) is promotional, so every suppression refuses it, and goes only
 // to its policy's test allowlist, checked by test#Send: it asks no recipient's consent, and its snapshot says test.
 const testSources = ["MdsrcCampaignSendTest"]
+// What a promotional delivery's consent is asked by, as queued (the snapshot of each attempt is consentJson): the purpose; whether
+// it goes unless that is withdrawn (R11: a notice sent for its site, the forum's); the list, and within an organization (P9,
+// Marketing's rule) the organization and the address it goes to.
+function consentInputs(p) {
+    if (!p.marketingPurposeEnumId) return {}
+    const listId = text(p.consentContactListId) || null
+    const organizationPartyId = (listId && text(p.consentOrganizationPartyId)) || null
+    return {
+        consentPurposeEnumId: p.marketingPurposeEnumId,
+        consentOptOut: p.consentOptOut === true || p.consentOptOut === "true" ? "Y" : null,
+        consentContactListId: listId,
+        consentOrganizationPartyId: organizationPartyId,
+        consentContactMechId: (organizationPartyId && text(p.consentContactMechId)) || null
+    }
+}
+const consentAsked = delivery => ({
+    purposeEnumId: delivery.consentPurposeEnumId || null,
+    optOut: delivery.consentOptOut === "Y",
+    siteId: delivery.siteId || null,
+    contactListId: delivery.consentContactListId || null,
+    organizationPartyId: delivery.consentOrganizationPartyId || null,
+    contactMechId: delivery.consentContactMechId || null
+})
 function consentOf(delivery) {
     const at = ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd'T'HH:mm:ssZ")
     if (delivery.transactional !== "N") return {transactional: true, at}
     if (testSources.includes(delivery.sourceEnumId)) return {transactional: false, test: true, granted: true, at}
-    const queued = lib.json(delivery.consentJson, {}) || {}
+    const queued = consentAsked(delivery)
     const purposeEnumId = queued.purposeEnumId || "PcpMarketingEmail"
     let granted = false
     try {

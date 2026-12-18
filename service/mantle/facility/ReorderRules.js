@@ -60,7 +60,7 @@ function supplierLeadDays(productId, organizationPartyId) {
 function preview(p) {
     const guard = policy().execute("guard", {facilityId: p.facilityId, organizationPartyId: p.organizationPartyId || null})
     if (!guard.canPlan) denied("PERMISSION_DENIED", "STOCK_POLICY_PLAN or STOCK_POLICY_MANAGE is required")
-    if (guard.facilityId === "_NA_") denied("FACILITY_REQUIRED", "Choose the facility")
+    if (!guard.facilityId) denied("FACILITY_REQUIRED", "Choose the facility")
     const historyDays = numberOf(p.historyDays) ?? 90,
         safetyDays = numberOf(p.safetyDays) ?? 0,
         coverDays = numberOf(p.coverDays) ?? 30,

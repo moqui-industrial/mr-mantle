@@ -1453,7 +1453,8 @@ function holdPayment(orderId, paymentId, comment) {
     call("mantle.order.OrderServices.hold#Order", {
         orderId,
         holdTypeEnumId: "OhtPayment",
-        sourceId: paymentId,
+        recordEntityName: "mantle.account.payment.Payment",
+        recordId: paymentId,
         holdComment: comment
     })
 }

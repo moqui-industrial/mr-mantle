@@ -249,6 +249,7 @@ function addFromIntake(p) {
         reasonEnumId: text(p.reasonEnumId) || "MsrHardBounce",
         // P22: a STOP reply's source (MssSmsReply), else a delivery or abuse report
         sourceEnumId: text(p.sourceEnumId) || "MssReport",
+        sourceMessageDeliveryId: text(p.sourceMessageDeliveryId) || null,
         sourceRef: text(p.sourceRef).slice(0, 255) || null,
         evidenceText: text(p.evidenceText) || "Delivery report",
         fromDate: ec.user.nowTimestamp,

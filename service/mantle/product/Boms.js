@@ -481,7 +481,7 @@ function release(p) {
             if (!source || source.thruDate || ms(source.fromDate) >= ms(date))
                 throw new Error("Replacement source changed; review the latest released line")
             entityLib().endRow(L, {productBomItemId: source.productBomItemId}, iso(date), why)
-            stamped.push({lineId: source.productBomItemId, action: "end", previousFromDate: source.fromDate})
+            stamped.push({lineId: source.productBomItemId, action: "end"})
         }
         call("update#" + L, {
             productBomItemId: row.productBomItemId,

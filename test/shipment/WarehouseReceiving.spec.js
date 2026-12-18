@@ -187,7 +187,7 @@ spec({
         const policy = (fields, scope = {}) =>
             call(
                 "create#mantle.facility.WarehousePolicy",
-                Object.assign({organizationPartyId: org, facilityId: "_NA_", productId: "_NA_", fromDate: since}, scope, fields)
+                Object.assign({organizationPartyId: org, facilityId: null, productId: null, fromDate: since}, scope, fields)
             )
         policy({policyType: "tracking", lotRequired: "Y", shelfLifeDays: 365}, {productId: "WHR_LOT"})
         policy({policyType: "tracking", serialRequired: "Y", serialPattern: "WS-{seq:4}"}, {productId: "WHR_SERIAL"})

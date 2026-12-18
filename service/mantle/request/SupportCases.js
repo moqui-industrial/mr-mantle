@@ -1018,8 +1018,7 @@ function saveWorkflow(p) {
         {
             resolutionRequired: yn(p.resolutionRequired),
             reasonRequired: yn(p.reasonRequired),
-            manageRequired: yn(p.manageRequired),
-            notifyCustomer: yn(p.notifyCustomer)
+            manageRequired: yn(p.manageRequired)
         },
         p
     )

@@ -1006,7 +1006,8 @@ function applyChange(ch, p, options) {
         hold = call("mantle.order.OrderServices.hold#Order", {
             orderId: so.orderId,
             holdTypeEnumId: "OhtChange",
-            sourceId: ch.requestId,
+            recordEntityName: "mantle.request.Request",
+            recordId: ch.requestId,
             holdComment: "Applying order change " + ch.requestId
         })
     // 3. the lines

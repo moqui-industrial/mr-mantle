@@ -400,7 +400,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="textRemovedDate" type="date-time"><description>When retention replaced the text of this deleted or rejected post and its revisions with a tombstone.</description></field>
     <field name="wiki" type="text-indicator"/>
     <field name="reactionCount" type="number-integer"/>
-    <field name="reactionCounts" type="text-medium"/>
+    <field name="reactionCounts" type="text-very-long"/>
     <field name="postKindCode" type="id"><description>Empty for a post; event for a state-change line of a record's conversation
       (an issue closed or reopened), which has no text to edit, react to or moderate. A staff post (a post of a record that
       only the record's Owners read, checked for each reader) is one whose CommunicationEvent.audienceEnumId is RecInternal;
@@ -645,7 +645,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="dayKey" type="id"/>
     <field name="dailyTopics" type="number-integer"/>
     <field name="dailyReplies" type="number-integer"/>
-    <field name="dailyCounts" type="text-medium"><description>The day's counts of the other kinds the post gate limits (issue,
+    <field name="dailyCounts" type="text-very-long"><description>The day's counts of the other kinds the post gate limits (issue,
       mergeRequest), as JSON by kind; reset with dayKey.</description></field>
     <field name="topicsEntered" type="number-integer"/>
     <field name="postsRead" type="number-integer"/>
@@ -693,7 +693,7 @@ along with this software (see the LICENSE.md file). If not, see
   <entity entity-name="ForumPolicy" package="mantle.forum">
     <field name="siteId" type="id" is-pk="true"/>
     <field name="policyRevision" type="number-integer" is-pk="true"/>
-    <field name="config" type="text-long"/>
+    <field name="config" type="text-very-long"/>
     <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
   </entity>

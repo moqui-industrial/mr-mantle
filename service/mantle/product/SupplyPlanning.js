@@ -50,6 +50,8 @@ const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/f
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, oneWith, rows, ms, denied, call, probe, dateText, access} = lib
 
+// the identity of a run's facility set: its sorted ids, however many, as one hash
+const setHash = setKey => ec.resource.digestText(setKey, "sha256")
 const RUN = "mantle.request.requirement.PlanningRun",
     RUN_FACILITY = "mantle.request.requirement.PlanningRunFacility",
     SUGGESTION = "mantle.request.requirement.PlanningSuggestion",
@@ -793,10 +795,10 @@ function runPlan(p) {
         policy,
         netHeld: schedule?.row.netHeldQuantity === "Y"
     })
-    const revision = find(RUN, {organizationPartyId, facilitySetKey: setKey}).count() + 1
+    const revision = find(RUN, {organizationPartyId, facilitySetHash: setHash(setKey)}).count() + 1
     const planningRunId = call("create#" + RUN, {
         organizationPartyId,
-        facilitySetKey: setKey,
+        facilitySetHash: setHash(setKey),
         productScope: productScope.length ? productScope.join(",") : null,
         planDate,
         horizonDate: new Date(ctx.horizonMs),
@@ -1544,7 +1546,7 @@ function runOf(p) {
     if (runs[0] && runs.every(run => run?.planningRunId === runs[0].planningRunId)) return runs[0]
     return (
         Array.from(
-            find(RUN, {organizationPartyId, facilitySetKey: setKey, isCurrent: "Y"}).orderBy("-startedDate").limit(1).list()
+            find(RUN, {organizationPartyId, facilitySetHash: setHash(setKey), isCurrent: "Y"}).orderBy("-startedDate").limit(1).list()
         )[0] || null
     )
 }

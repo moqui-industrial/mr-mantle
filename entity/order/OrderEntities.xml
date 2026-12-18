@@ -642,7 +642,7 @@ along with this software (see the LICENSE.md file). If not, see
     never released by another app's decision (mantle.order.OrderServices.hold#Order, release#OrderHold). -->
     <entity entity-name="OrderHoldReason" package="mantle.order" cache="never">
         <description>Why an order (or one of its parts) is on hold: a credit, change, purchase or manual reason, the record that
-            caused it (sourceId: a change request, a revision, a payment; a credit hold's release is an approval of the hold,
+            caused it (recordEntityName and recordId: a change request, a payment, an invoice; a credit hold's release is an approval of the hold,
             kind AakCreditHold), who placed it and when, and who released it,
             when and why. The order is on OrderHold while any reason is open; release#OrderHold releases one reason and moves
             the order back (to returnStatusId, Approved by default) only when no other reason is open.</description>
@@ -650,7 +650,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="orderId" type="id"/>
         <field name="orderPartSeqId" type="id"/>
         <field name="holdTypeEnumId" type="id"/>
-        <field name="sourceId" type="id"/>
+        <field name="recordEntityName" type="text-medium"/>
+        <field name="recordId" type="id"/>
         <field name="holdComment" type="text-medium" enable-audit-log="true"/>
         <field name="returnStatusId" type="id"><description>The status the order returns to when its last reason is
             released.</description></field>

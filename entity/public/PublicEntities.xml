@@ -20,7 +20,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="statusId" type="id"><description>PublicSite: disabled or published (the API's state)</description></field>
     <field name="locale" type="text-short"/>
     <field name="timeZone" type="text-short"/>
-    <field name="theme" type="text-long"/>
+    <field name="theme" type="text-very-long"/>
     <field name="policyRevision" type="number-integer"/>
     <field name="registrationModeEnumId" type="id"><description>PublicRegistrationMode: closed, invitation or open (the API's registrationMode)</description></field>
     <field name="approvalRequired" type="text-indicator"/>

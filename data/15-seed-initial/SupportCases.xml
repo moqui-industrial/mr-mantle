@@ -24,49 +24,49 @@
     <mantle.request.support.CaseStatusMapping caseStatusMappingId="CSM_DEF_CANCELLED" caseWorkflowId="CwfDefault" statusId="ReqCancelled"
             agentLabel="Cancelled" customerLabel="Closed" statusCategoryEnumId="CscCancelled" reasonRequired="N" sequenceNum="8" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_SUBMITTED_REVIEWED" caseWorkflowId="CwfDefault" statusId="ReqSubmitted"
-            toStatusId="ReqReviewed" resolutionRequired="N" reasonRequired="N" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqReviewed" resolutionRequired="N" reasonRequired="N" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_SUBMITTED_INPROGRESS" caseWorkflowId="CwfDefault" statusId="ReqSubmitted"
-            toStatusId="ReqInProgress" resolutionRequired="N" reasonRequired="N" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqInProgress" resolutionRequired="N" reasonRequired="N" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_SUBMITTED_WAITINGCUSTOMER" caseWorkflowId="CwfDefault" statusId="ReqSubmitted"
-            toStatusId="ReqWaitingCustomer" resolutionRequired="N" reasonRequired="N" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqWaitingCustomer" resolutionRequired="N" reasonRequired="N" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_SUBMITTED_ONHOLD" caseWorkflowId="CwfDefault" statusId="ReqSubmitted"
-            toStatusId="ReqOnHold" resolutionRequired="N" reasonRequired="Y" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqOnHold" resolutionRequired="N" reasonRequired="Y" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_SUBMITTED_COMPLETED" caseWorkflowId="CwfDefault" statusId="ReqSubmitted"
-            toStatusId="ReqCompleted" resolutionRequired="Y" reasonRequired="N" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqCompleted" resolutionRequired="Y" reasonRequired="N" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_SUBMITTED_CANCELLED" caseWorkflowId="CwfDefault" statusId="ReqSubmitted"
-            toStatusId="ReqCancelled" resolutionRequired="Y" reasonRequired="Y" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqCancelled" resolutionRequired="Y" reasonRequired="Y" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_REVIEWED_INPROGRESS" caseWorkflowId="CwfDefault" statusId="ReqReviewed"
-            toStatusId="ReqInProgress" resolutionRequired="N" reasonRequired="N" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqInProgress" resolutionRequired="N" reasonRequired="N" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_REVIEWED_WAITINGCUSTOMER" caseWorkflowId="CwfDefault" statusId="ReqReviewed"
-            toStatusId="ReqWaitingCustomer" resolutionRequired="N" reasonRequired="N" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqWaitingCustomer" resolutionRequired="N" reasonRequired="N" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_REVIEWED_ONHOLD" caseWorkflowId="CwfDefault" statusId="ReqReviewed"
-            toStatusId="ReqOnHold" resolutionRequired="N" reasonRequired="Y" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqOnHold" resolutionRequired="N" reasonRequired="Y" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_REVIEWED_COMPLETED" caseWorkflowId="CwfDefault" statusId="ReqReviewed"
-            toStatusId="ReqCompleted" resolutionRequired="Y" reasonRequired="N" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqCompleted" resolutionRequired="Y" reasonRequired="N" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_REVIEWED_CANCELLED" caseWorkflowId="CwfDefault" statusId="ReqReviewed"
-            toStatusId="ReqCancelled" resolutionRequired="Y" reasonRequired="Y" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqCancelled" resolutionRequired="Y" reasonRequired="Y" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_INPROGRESS_WAITINGCUSTOMER" caseWorkflowId="CwfDefault" statusId="ReqInProgress"
-            toStatusId="ReqWaitingCustomer" resolutionRequired="N" reasonRequired="N" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqWaitingCustomer" resolutionRequired="N" reasonRequired="N" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_INPROGRESS_ONHOLD" caseWorkflowId="CwfDefault" statusId="ReqInProgress"
-            toStatusId="ReqOnHold" resolutionRequired="N" reasonRequired="Y" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqOnHold" resolutionRequired="N" reasonRequired="Y" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_INPROGRESS_COMPLETED" caseWorkflowId="CwfDefault" statusId="ReqInProgress"
-            toStatusId="ReqCompleted" resolutionRequired="Y" reasonRequired="N" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqCompleted" resolutionRequired="Y" reasonRequired="N" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_INPROGRESS_CANCELLED" caseWorkflowId="CwfDefault" statusId="ReqInProgress"
-            toStatusId="ReqCancelled" resolutionRequired="Y" reasonRequired="Y" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqCancelled" resolutionRequired="Y" reasonRequired="Y" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_WAITINGCUSTOMER_INPROGRESS" caseWorkflowId="CwfDefault" statusId="ReqWaitingCustomer"
-            toStatusId="ReqInProgress" resolutionRequired="N" reasonRequired="N" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqInProgress" resolutionRequired="N" reasonRequired="N" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_WAITINGCUSTOMER_COMPLETED" caseWorkflowId="CwfDefault" statusId="ReqWaitingCustomer"
-            toStatusId="ReqCompleted" resolutionRequired="Y" reasonRequired="N" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqCompleted" resolutionRequired="Y" reasonRequired="N" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_WAITINGCUSTOMER_CANCELLED" caseWorkflowId="CwfDefault" statusId="ReqWaitingCustomer"
-            toStatusId="ReqCancelled" resolutionRequired="Y" reasonRequired="Y" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqCancelled" resolutionRequired="Y" reasonRequired="Y" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_ONHOLD_INPROGRESS" caseWorkflowId="CwfDefault" statusId="ReqOnHold"
-            toStatusId="ReqInProgress" resolutionRequired="N" reasonRequired="N" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqInProgress" resolutionRequired="N" reasonRequired="N" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_ONHOLD_COMPLETED" caseWorkflowId="CwfDefault" statusId="ReqOnHold"
-            toStatusId="ReqCompleted" resolutionRequired="Y" reasonRequired="N" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqCompleted" resolutionRequired="Y" reasonRequired="N" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_ONHOLD_CANCELLED" caseWorkflowId="CwfDefault" statusId="ReqOnHold"
-            toStatusId="ReqCancelled" resolutionRequired="Y" reasonRequired="Y" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqCancelled" resolutionRequired="Y" reasonRequired="Y" manageRequired="N" fromDate="0"/>
     <mantle.request.support.CaseTransition caseTransitionId="CTR_DEF_COMPLETED_INPROGRESS" caseWorkflowId="CwfDefault" statusId="ReqCompleted"
-            toStatusId="ReqInProgress" resolutionRequired="N" reasonRequired="Y" manageRequired="N" notifyCustomer="N" fromDate="0"/>
+            toStatusId="ReqInProgress" resolutionRequired="N" reasonRequired="Y" manageRequired="N" fromDate="0"/>
     <!-- the default workflow's moves as its StatusFlow's transitions (Data-Model-Review M9): what the engine allows a case's
         status (Request.statusFlowId CwfDefault), kept by save#CaseWorkflow (SupportCases.js syncFlow): the moves above, and from a
         status with none of them (a draft) the Default flow's -->

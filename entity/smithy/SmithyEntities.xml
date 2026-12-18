@@ -273,7 +273,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="rootCommEventId" type="id"><description>The record topic</description></field>
         <field name="authorPartyId" type="id"/>
         <field name="agreementStateEnumId" type="id"><description>SmithyAgreementState</description></field>
-        <field name="agreementDetail" type="text-long"><description>JSON: who is missing what</description></field>
+        <field name="agreementDetail" type="text-very-long"><description>JSON: who is missing what</description></field>
         <field name="agreementCommitId" type="text-medium"><description>The head it was computed for; while it is not the merge
             request's head the result is not that head's, and reads as unsigned</description></field>
         <field name="agreementCheckedDate" type="date-time"><description>When recheckAgreement last ran: once a minute</description></field>
@@ -437,7 +437,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sourceRepository" type="text-medium"><description>owner/name, as typed</description></field>
         <field name="tokenRemoteId" type="id"><description>The SystemMessageRemote whose password is the token, encrypted;
             empty once the run ended</description></field>
-        <field name="options" type="text-long"><description>JSON: issues, pullRequests</description></field>
+        <field name="options" type="text-very-long"><description>JSON: issues, pullRequests</description></field>
         <field name="statusId" type="id"><description>Status type SmithyImport: the stage</description></field>
         <field name="cursorJson" type="text-very-long"><description>Where to resume: the stage's phase and page, the source's facts</description></field>
         <field name="countsJson" type="text-very-long"><description>By type: imported, source (seen at GitHub), failed</description></field>

@@ -184,7 +184,7 @@ function storeSwitches(organizationPartyId, settings, changeReason) {
     const warehouse = given(warehouseFields)
     if (Object.keys(warehouse).length) {
         const entity = "mantle.facility.WarehousePolicy"
-        const key = {organizationPartyId, policyType: "operation", facilityId: "_NA_", productId: "_NA_"}
+        const key = {organizationPartyId, policyType: "operation", facilityId: null, productId: null}
         const all = Array.from(find(entity, key).useCache(false).orderBy("fromDate").list())
         const selected = all.find(row => lib.active(row))
         if (

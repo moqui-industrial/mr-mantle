@@ -207,7 +207,12 @@ const paymentHeld = orderId =>
     rows("mantle.order.OrderHoldReason", {orderId, holdTypeEnumId: "OhtPayment"}).some(row => !row.releasedDate)
 // whether the order was ever held for this payment (open or released)
 const everHeld = (orderId, paymentId) =>
-    find("mantle.order.OrderHoldReason", {orderId, holdTypeEnumId: "OhtPayment", sourceId: paymentId}).count() > 0
+    find("mantle.order.OrderHoldReason", {
+        orderId,
+        holdTypeEnumId: "OhtPayment",
+        recordEntityName: "mantle.account.payment.Payment",
+        recordId: paymentId
+    }).count() > 0
 function holdStep(p) {
     const order = one("mantle.order.OrderHeader", {orderId: p.orderId})
     if (!order || !placedStatuses.includes(order.statusId) || paymentHeld(order.orderId)) return {held: false}

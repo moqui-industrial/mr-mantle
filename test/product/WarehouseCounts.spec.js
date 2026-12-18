@@ -463,7 +463,11 @@ feature(
                 foundAssets: rows("mantle.product.asset.Asset", {productId: "WCN_FOUND", facilityId: facility}),
                 count: one("mantle.product.asset.PhysicalInventoryAndCount", {physicalInventoryId: state.count}),
                 location: one("mantle.facility.FacilityLocation", {facilityId: facility, locationSeqId: "A1"}),
-                productFacility: one("mantle.facility.ProductFacility", {facilityId: facility, productId: "WCN_WIDGET"}),
+                productCount: one("mantle.product.asset.ProductLastCount", {
+                    facilityId: facility,
+                    productId: "WCN_WIDGET",
+                    statusId: "PicPosted"
+                }),
                 nutLocation: one("mantle.facility.FacilityLocation", {facilityId: facility, locationSeqId: "A3"})
             }
         },
@@ -492,7 +496,7 @@ feature(
             n(r.foundAssets[0].quantityOnHandTotal) == 4
             r.count.statusId == "PIComplete"
             r.location.lastCountDate != null
-            r.productFacility.lastCountDate != null
+            r.productCount.lastCountDate != null
         }
     }
 )

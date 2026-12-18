@@ -192,14 +192,14 @@ function list(p) {
     const now = ms(ec.user.nowTimestamp)
     const all = rows(SCHEDULE, {organizationPartyId: guarded.organizationPartyId}).filter(
         row =>
-            (guarded.facilityId === "_NA_" || !row.facilityId || row.facilityId === guarded.facilityId) &&
+            (!guarded.facilityId || !row.facilityId || row.facilityId === guarded.facilityId) &&
             (p.includeHistory === true || p.includeHistory === "true" || row.thruDate == null || ms(row.thruDate) > now)
     )
     all.sort((a, b) => (a.facilityId || "").localeCompare(b.facilityId || "") || ms(a.fromDate) - ms(b.fromDate))
     const parties = lib.partyNames(all.map(row => row.assigneePartyId))
     return {
         organizationPartyId: guarded.organizationPartyId,
-        facilityId: guarded.facilityId === "_NA_" ? null : guarded.facilityId,
+        facilityId: guarded.facilityId,
         canManage: guarded.canManage,
         schedules: all.map(row => Object.assign(view(row, new Map(), parties), {current: inEffect(row, now)}))
     }

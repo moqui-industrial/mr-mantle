@@ -540,7 +540,7 @@ feature("A signed-in contact sees only its supplier's documents; a cancel revoke
             orderHoldReasonId: prefix + "_CHANGE",
             orderId: prefix + "_PO",
             holdTypeEnumId: "OhtChange",
-            sourceId: prefix + "_CHANGE",
+            startedRevision: 2,
             appliedRevision: 3,
             returnStatusId: "OrderSent",
             placedDate: ec.user.nowTimestamp

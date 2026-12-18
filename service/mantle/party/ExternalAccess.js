@@ -24,6 +24,7 @@ function purchasePart(orderId) {
 // permissions (any one of them) to issue or revoke its capabilities, and its page (by the first scope with one of its own).
 const records = {
     Invoice: {
+        entityName: "mantle.account.invoice.Invoice",
         permissions: ["RECEIVABLE_EDIT"],
         scopes: ["InvoicePay"],
         page: {app: "billing", path: "/InvoicePay?token="},
@@ -39,6 +40,7 @@ const records = {
     // a purchase order: AP's bill link (PAYABLE_EDIT, Accounting P18), and the buyer's link mailed with the order
     // (PURCHASE_ORDER_EDIT, send#PurchaseOrder; Purchasing P16), which opens OrderAcknowledgement with BillUpload beside it
     Order: {
+        entityName: "mantle.order.OrderHeader",
         permissions: ["PAYABLE_EDIT", "PURCHASE_ORDER_EDIT"],
         scopes: ["BillUpload", "OrderAcknowledgement"],
         page: {app: "supplier", path: "/BillUpload?token="},
@@ -52,6 +54,7 @@ const records = {
     // a supplier's quote order while it is requested or proposed (Purchasing P16, F32): the RFQ's link mailed to the
     // supplier (send#QuoteRequest), which opens QuoteResponse
     Quote: {
+        entityName: "mantle.order.OrderHeader",
         permissions: ["PURCHASE_ORDER_EDIT"],
         scopes: ["QuoteResponse"],
         page: {app: "supplier", path: "/QuoteResponse?token="},
@@ -65,6 +68,7 @@ const records = {
     // NewCustomerCase, P15) takes it; a queue has no outside party, so the record kind is party-less and only a token reaches
     // it, never a signed-in contact
     RequestCategory: {
+        entityName: "mantle.request.RequestCategory",
         permissions: ["SUPPORT_POLICY_EDIT"],
         scopes: ["CaseIntake"],
         page: {app: "support", path: "/NewCustomerCase?token="},
@@ -84,6 +88,7 @@ const records = {
     // a support case, read by its customer's contacts (Customer Service P6 registers it; the Support app's CustomerCase
     // reads it, P15): a case (a CaseProfile) of an internal organization (its OrgInternal party) for its customer
     Request: {
+        entityName: "mantle.request.Request",
         permissions: ["SUPPORT_CASE_EDIT"],
         scopes: ["CaseView"],
         page: {app: "support", path: "/CustomerCase?token="},
@@ -112,6 +117,7 @@ const records = {
     // which the Support app's CustomerReturn takes (P15); a customer return of an internal organization (its vendor) to a
     // customer that is not one, while it is not cancelled
     ReturnHeader: {
+        entityName: "mantle.order.return.ReturnHeader",
         permissions: ["RETURN_AUTHORIZE", "SUPPORT_CASE_EDIT"],
         scopes: ["ReturnRma"],
         page: {app: "support", path: "/CustomerReturn?token="},
@@ -132,6 +138,7 @@ const records = {
     // content permission (an invitation send's build#CampaignDelivery makes one per attempt, never a user) and opening the
     // organization's Marketing mount (SubmitForm); a case feedback link never opens a Marketing form, nor the reverse.
     FormInvitation: {
+        entityName: "mantle.party.FormInvitation",
         permissions: ["SUPPORT_CASE_MANAGE"],
         scopes: ["CaseFeedback", "MarketingSurvey"],
         scopePermissions: {MarketingSurvey: ["MARKETING_DISPATCH", "MARKETING_CONTENT_EDIT"]},
@@ -154,6 +161,8 @@ const records = {
     // buyer's own verified account reaches it by the self relationship. A capability reads its own reservation alone. The
     // receipt of a free registration held for its buyer's address adds RegistrationConfirm, which confirms it (SEC-PSS-88).
     EventRegistration: {
+        // recordId is the reservation's: one link manages every registration it made
+        entityName: "mantle.work.registration.EventReservation",
         permissions: ["MARKETING_EVENT_MANAGE"],
         scopes: ["RegistrationView", "RegistrationCancel", "RegistrationConfirm"],
         page: {app: "marketing", path: "/Registration?token="},
@@ -183,6 +192,7 @@ const records = {
     // SEC-PSS-23: OrderChange, an emailed code's capability for one order link (openChangeCode below), never on a mailed link
     // (unissued: create refuses it) and never a token's scope: a guest's cancel, return and case by the link need its code.
     SalesOrder: {
+        entityName: "mantle.order.OrderHeader",
         permissions: ["SUPPORT_CASE_EDIT"],
         // DownloadFile (SEC-PSS-03): issue#Download's capability of minutes, which streams a file and is no order link
         scopes: ["OrderView", "Download", "DownloadFile", "RenewalAction", "QuoteView", "QuoteRespond", "OrderChange"],
@@ -302,6 +312,7 @@ function create(p) {
         organizationPartyId: record.organizationPartyId,
         partyId: record.partyId,
         recordType: p.recordType,
+        recordEntityName: kind.entityName,
         recordId: p.recordId,
         scopes: scopes.join(","),
         tokenHash: ec.user.singleUseCodeHash(token),
@@ -437,6 +448,7 @@ function openChangeCode(link) {
             organizationPartyId: link.organizationPartyId,
             partyId: link.partyId,
             recordType: "SalesOrder",
+            recordEntityName: records.SalesOrder.entityName,
             recordId: link.recordId,
             scopes: "OrderChange",
             issuerKind: "organization",
