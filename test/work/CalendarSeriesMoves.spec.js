@@ -187,6 +187,9 @@ feature("an all-day instance keyed at the midnight of its changer's zone, as old
 
 feature("a monthly series moved by an instance names the day it lands on: over a week's edge, over a month's edge, onto a day some months lack, and back a week", {
     where: [
+        // the 1st moved back a week into the month before: the 25th of each month, not a week from its end
+        { rule: "FREQ=MONTHLY;BYMONTHDAY=1;COUNT=4", first: "2027-01-01", from: "2027-04-01", to: "2027-03-25",
+            moved: "FREQ=MONTHLY;BYMONTHDAY=25;COUNT=4", days: ["2026-12-25", "2027-01-25", "2027-02-25", "2027-03-25"] },
         // the second Tuesday moved to the Monday after it, the third Monday of February
         { rule: "FREQ=MONTHLY;BYDAY=2TU;COUNT=4", first: "2027-01-12", from: "2027-02-09", to: "2027-02-15",
             moved: "FREQ=MONTHLY;BYDAY=3MO;COUNT=4", days: ["2027-01-18", "2027-02-15", "2027-03-15", "2027-04-19"] },
@@ -202,9 +205,6 @@ feature("a monthly series moved by an instance names the day it lands on: over a
         // the 30th moved to the 31st: the last day, so February has its own
         { rule: "FREQ=MONTHLY;BYMONTHDAY=30;COUNT=3", first: "2027-01-30", from: "2027-01-30", to: "2027-01-31",
             moved: "FREQ=MONTHLY;BYMONTHDAY=-1;COUNT=3", days: ["2027-01-31", "2027-02-28", "2027-03-31"] },
-        // the 1st moved back a week into the month before: the 25th of each month, not a week from its end
-        { rule: "FREQ=MONTHLY;BYMONTHDAY=1;COUNT=4", first: "2027-01-01", from: "2027-04-01", to: "2027-03-25",
-            moved: "FREQ=MONTHLY;BYMONTHDAY=25;COUNT=4", days: ["2026-12-25", "2027-01-25", "2027-02-25", "2027-03-25"] },
         // the last Friday moved back to the Thursday before it, still in the month's last week: the last Thursday
         { rule: "FREQ=MONTHLY;BYDAY=-1FR;COUNT=3", first: "2027-01-29", from: "2027-01-29", to: "2027-01-28",
             moved: "FREQ=MONTHLY;BYDAY=-1TH;COUNT=3", days: ["2027-01-28", "2027-02-25", "2027-03-25"] },
