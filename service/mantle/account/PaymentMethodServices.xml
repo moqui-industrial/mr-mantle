@@ -55,10 +55,10 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="fullNumbers" from="(ec.user.userAccount?.partyId != null &amp;&amp; ec.user.userAccount.partyId == partyId)
                      || ec.user.hasPermission('PAYMENT_NUMBER_VIEW')"/>
             <if condition="paymentMethodId">
-                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod"/>
-                <!-- the partyId names the owner: another party's method is not answered (SEC-BAP-04) -->
-                <if condition="paymentMethod != null &amp;&amp; paymentMethod.ownerPartyId != partyId">
+                <entity-find-one entity-name="mantle.account.method.PaymentMethodDetail" value-field="visibleMethod"/>
+                <if condition="visibleMethod == null || visibleMethod.ownerPartyId != partyId">
                     <return error="true" message="Payment method ${paymentMethodId} not found for party ${partyId}"/></if>
+                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod"/>
             </if>
 
             <if condition="paymentMethod"><set field="paymentMethodTypeEnumId" from="paymentMethod.paymentMethodTypeEnumId"/></if>
@@ -228,7 +228,10 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="origPaymentMethodId" from="paymentMethodId"/>
             <if condition="paymentMethodId">
-                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod"/>
+                <entity-find-one entity-name="mantle.account.method.PaymentMethodDetail" value-field="visibleMethod"/>
+                <if condition="visibleMethod == null || visibleMethod.ownerPartyId != partyId">
+                    <return error="true" message="Payment method ${paymentMethodId} not found for party ${partyId}"/></if>
+                <set field="paymentMethod" from="visibleMethod"/>
                 <set field="paymentMethodTypeEnumId" from="paymentMethod.paymentMethodTypeEnumId"/>
                 <if condition="!postalContactMechId"><set field="postalContactMechId" from="paymentMethod.postalContactMechId"/></if>
                 <if condition="!telecomContactMechId"><set field="telecomContactMechId" from="paymentMethod.telecomContactMechId"/></if>
