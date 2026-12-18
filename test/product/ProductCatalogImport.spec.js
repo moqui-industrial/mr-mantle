@@ -519,3 +519,41 @@ feature("permissions are rechecked before apply and an old validation token cann
         missing == null
     }
 })
+// Big-Reviews1's remainder: the catalog import takes a workbook through ec.resource.readSheet, bounded, its sheet named or
+// the first, each row named by its row in the sheet, and says which sheet it read.
+feature("a workbook's sheet is staged as a CSV of it, the sheet named or the first, rows named as in the sheet", {
+    when() {
+        const workbooks = ec.resource.script("component://mr-mantle/test/WorkbookFiles.js")
+        const book = () =>
+            uploadedFile(
+                "catalog.xlsx",
+                workbooks.xlsx("catalog.xlsx", [
+                    {name: "Notes", rows: [["Read me first"]]},
+                    {name: "Products", rows: [["productId", "productName"], [], ["IMP_SHEET", "From a sheet"], [7, "A number"]]}
+                ]),
+                workbooks.xlsxType,
+                true
+            )
+        return as("imp_editor", () => ({
+            staged: invoke(S + "stage#CatalogImport", {
+                kindId: "products",
+                organizationPartyId: "IMP_ORG",
+                importFile: book(),
+                sheetName: "Products"
+            }),
+            first: invoke(S + "stage#CatalogImport", {kindId: "products", organizationPartyId: "IMP_ORG", importFile: book()})
+        }))
+    },
+    then({staged, first}) {
+        staged.error == ""
+        staged.sheetName == "Products"
+        Array.from(staged.sheetNames) == ["Notes", "Products"]
+        staged.sourceNote.includes('"Products" (2 sheets)')
+        Array.from(staged.headers) == ["productId", "productName"]
+        Array.from(staged.importRows, row => Number(row.rowNumber)) == [3, 4]
+        staged.importRows[0].sourceValues.productName == "From a sheet"
+        staged.importRows[1].sourceValues.productId == "7"
+        // the first sheet when none is named: a note alone is no import
+        first.error.includes("Include a header and at least one data row")
+    }
+})

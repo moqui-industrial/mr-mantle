@@ -1204,23 +1204,35 @@ function previewImport(p) {
     if (!validZone(zone)) denied("ZONE_INVALID", "Choose the time zone of the file's times")
     const workerIdKind = text(p.workerIdKind) || "partyId"
     if (!["partyId", "workEmail"].includes(workerIdKind)) denied("WORKER_KIND_INVALID", "Name workers by People id or work email")
+    // a CSV, or a workbook's sheet (sheetName, else the first) read as one within the bounds, each row named by its row
+    // in the sheet
     let source = ""
+    let sheet = null
     let fileName = text(p.fileName)
     const file = p.importFile
     if (file && Number(file.size) > 0) {
         if (Number(file.size) > importMaxBytes)
             denied("FILE_TOO_LARGE", "The file is larger than " + importMaxBytes / 1024 + " KiB")
-        source = String(file.getString("UTF-8") || "")
+        let read
+        try {
+            read = transferLib().uploadedText(file, p.sheetName, Object.assign({maxBytes: importMaxBytes}, importBounds))
+        } catch (error) {
+            denied("FILE_UNREADABLE", String(error?.message ?? error))
+        }
+        source = read.source
+        sheet = read.sheet
         fileName = fileName || text(file.getName())
     } else source = String(p.importText || "")
     if (!source.trim()) denied("FILE_REQUIRED", "Choose the file")
     if (source.length > importMaxBytes) denied("FILE_TOO_LARGE", "The file is larger than " + importMaxBytes / 1024 + " KiB")
     let parsed
     try {
-        parsed = transferLib().parseDelimited(source, text(p.delimiter) === "tab" ? "\t" : text(p.delimiter) || ",", importBounds)
+        const delimiter = sheet ? "," : text(p.delimiter) === "tab" ? "\t" : text(p.delimiter) || ","
+        parsed = transferLib().parseDelimited(source, delimiter, importBounds)
     } catch (error) {
         denied("FILE_UNREADABLE", String(error?.message ?? error))
     }
+    if (sheet) parsed.rows.forEach((row, index) => (row.rowNumber = sheet.rowNumbers[index + 1] ?? row.rowNumber))
     const mapping = {
         worker: text(p.workerColumn) || "worker",
         time: text(p.timeColumn) || "time",
