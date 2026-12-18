@@ -333,7 +333,7 @@ feature("a release needs dispatch, approval and a ready profile; each message ca
         again.alreadyReleased == true
         again.released == false
         byStatus(campaignSendId, "CrsHandedOff").length == 5
-        deliveriesOf(campaignSendId).filter(d => d.stateEnumId == "MdsSent").length == 5
+        deliveriesOf(campaignSendId).filter(d => d.statusId == "MdsSent").length == 5
         deliveriesOf(campaignSendId).every(d => d.organizationPartyId == orgA && d.transactional == "N")
         sendRow(campaignSendId).statusId == "CsCompleted"
         annMail.subject == "News for Ann"
@@ -647,7 +647,7 @@ feature(
     {
         when() {
             const recipient = byStatus(ids.first, "CrsHandedOff").find(r => r.partyId === ids.Eve)
-            system(() => run("update#" + DELIVERY, {messageDeliveryId: recipient.messageDeliveryId, stateEnumId: "MdsUncertain"}))
+            system(() => run("update#" + DELIVERY, {messageDeliveryId: recipient.messageDeliveryId, statusId: "MdsUncertain"}))
             const reconcile = (username, fields = {}) =>
                 as(
                     username,
@@ -682,7 +682,7 @@ feature(
             otherOrganization.refusal.includes("RECORD_UNAVAILABLE")
             noEvidence.refusal.includes("EVIDENCE_REQUIRED")
             done.refusal == ""
-            done.stateEnumId == "MdsSent"
+            done.statusId == "MdsSent"
             delivery.resolvedByUserId == users.reviewer
             String(delivery.resolutionNote).includes("relay log 42")
             detail.attemptList.length >= 1

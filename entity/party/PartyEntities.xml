@@ -203,23 +203,25 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="requestKey" type="text-medium"/>
         <field name="payloadDigest" type="text-medium"/>
         <field name="submittedDate" type="date-time"/>
-        <field name="statusEnumId" type="id"/>
+        <field name="statusId" type="id"/>
         <field name="effectsText" type="text-medium"><description>What its effects did, or why one failed (no answer text)</description></field>
         <relationship type="one" related="mantle.party.FormPublication" short-alias="publication"/>
         <relationship type="one" related="moqui.screen.form.DbForm" short-alias="form"/>
         <relationship type="one-nofk" related="moqui.screen.form.FormResponse" short-alias="response"/>
         <relationship type="one-nofk" related="mantle.party.FormInvitation" short-alias="invitation"/>
         <relationship type="one-nofk" related="mantle.party.Party" short-alias="party"/>
-        <relationship type="one" title="FormSubmissionStatus" related="moqui.basic.Enumeration" short-alias="status">
-            <key-map field-name="statusEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="FormSubmissionStatus" related="moqui.basic.StatusItem" short-alias="status"/>
         <index name="FORM_SUB_KEY" unique="true"><index-field name="requestKey"/></index>
         <index name="FORM_SUB_RESPONSE"><index-field name="formResponseId"/></index>
         <index name="FORM_SUB_PUB"><index-field name="formPublicationId"/><index-field name="submittedDate"/></index>
         <seed-data>
-            <moqui.basic.EnumerationType description="Form Submission Status" enumTypeId="FormSubmissionStatus"/>
-            <moqui.basic.Enumeration enumId="FsbAccepted" description="Accepted, effects pending" sequenceNum="1" enumTypeId="FormSubmissionStatus"/>
-            <moqui.basic.Enumeration enumId="FsbApplied" description="Accepted, effects applied" sequenceNum="2" enumTypeId="FormSubmissionStatus"/>
-            <moqui.basic.Enumeration enumId="FsbEffectFailed" description="Accepted, an effect failed" sequenceNum="3" enumTypeId="FormSubmissionStatus"/>
+            <moqui.basic.StatusType statusTypeId="FormSubmissionStatus" description="Form Submission Status"/>
+            <moqui.basic.StatusItem statusId="FsbAccepted" statusTypeId="FormSubmissionStatus" sequenceNum="1" description="Accepted, effects pending"/>
+            <moqui.basic.StatusItem statusId="FsbApplied" statusTypeId="FormSubmissionStatus" sequenceNum="2" description="Accepted, effects applied"/>
+            <moqui.basic.StatusItem statusId="FsbEffectFailed" statusTypeId="FormSubmissionStatus" sequenceNum="3" description="Accepted, an effect failed"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FsbAccepted" toStatusId="FsbApplied" transitionName="Apply"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FsbAccepted" toStatusId="FsbEffectFailed" transitionName="Fail"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FsbEffectFailed" toStatusId="FsbApplied" transitionName="Apply"/>
         </seed-data>
     </entity>
 
@@ -229,7 +231,7 @@ along with this software (see the LICENSE.md file). If not, see
             and contextRecordId: for case feedback the case's resolution CaseSlaEpisode, else the Request) and the record that holds
             it (recordEntityName and recordId: the Request), the app's policy row it was made under (policyId) and the key
             that makes it once (invitationKey: one per case, or per resolution); when it is sent (scheduledDate), until when
-            its link works (expireDate), its delivery (statusEnumId, the sends, reminders and the last error) and its one
+            its link works (expireDate), its delivery (statusId, the sends, reminders and the last error) and its one
             response (formResponseId, responseDate and the score when the form has a rating). The links are
             ExternalAccessCapability rows of record type FormInvitation; each send makes one that ends at expireDate.</description>
         <field name="formInvitationId" type="id" is-pk="true"/>
@@ -246,7 +248,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="policyId" type="id"><description>The app's delivery policy row (case feedback:
             FeedbackDeliveryPolicy) the invitation was made under</description></field>
         <field name="invitationKey" type="text-medium"/>
-        <field name="statusEnumId" type="id" enable-audit-log="true"/>
+        <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="scheduledDate" type="date-time"/>
         <field name="expireDate" type="date-time"/>
         <field name="sentDate" type="date-time"/>
@@ -269,23 +271,32 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one-nofk" title="Contact" related="mantle.party.Party" short-alias="contact">
             <key-map field-name="contactPartyId" related="partyId"/></relationship>
-        <relationship type="one" title="FormInvitationStatus" related="moqui.basic.Enumeration" short-alias="status">
-            <key-map field-name="statusEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="FormInvitationStatus" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one-nofk" related="moqui.screen.form.FormResponse" short-alias="response"/>
         <index name="FORM_INV_KEY" unique="true"><index-field name="invitationKey"/></index>
         <index name="FORM_INV_RECORD"><index-field name="recordEntityName"/><index-field name="recordId"/></index>
         <index name="FORM_INV_RESPONSE"><index-field name="formResponseId"/></index>
-        <index name="FORM_INV_DUE"><index-field name="statusEnumId"/><index-field name="scheduledDate"/></index>
+        <index name="FORM_INV_DUE"><index-field name="statusId"/><index-field name="scheduledDate"/></index>
         <index name="FORM_INV_ORG"><index-field name="organizationPartyId"/><index-field name="formId"/></index>
         <seed-data>
-            <moqui.basic.EnumerationType description="Form Invitation Status" enumTypeId="FormInvitationStatus"/>
-            <moqui.basic.Enumeration enumId="FinScheduled" description="Scheduled" sequenceNum="1" enumTypeId="FormInvitationStatus"/>
-            <moqui.basic.Enumeration enumId="FinSent" description="Sent" sequenceNum="2" enumTypeId="FormInvitationStatus"/>
-            <moqui.basic.Enumeration enumId="FinResponded" description="Answered" sequenceNum="3" enumTypeId="FormInvitationStatus"/>
-            <moqui.basic.Enumeration enumId="FinExpired" description="Expired unanswered" sequenceNum="4" enumTypeId="FormInvitationStatus"/>
-            <moqui.basic.Enumeration enumId="FinFailed" description="Not delivered" sequenceNum="5" enumTypeId="FormInvitationStatus"/>
-            <moqui.basic.Enumeration enumId="FinSuppressed" description="Not sent" sequenceNum="6" enumTypeId="FormInvitationStatus"/>
-            <moqui.basic.Enumeration enumId="FinRevoked" description="Withdrawn" sequenceNum="7" enumTypeId="FormInvitationStatus"/>
+            <moqui.basic.StatusType statusTypeId="FormInvitationStatus" description="Form Invitation Status"/>
+            <moqui.basic.StatusItem statusId="FinScheduled" statusTypeId="FormInvitationStatus" sequenceNum="1" description="Scheduled"/>
+            <moqui.basic.StatusItem statusId="FinSent" statusTypeId="FormInvitationStatus" sequenceNum="2" description="Sent"/>
+            <moqui.basic.StatusItem statusId="FinResponded" statusTypeId="FormInvitationStatus" sequenceNum="3" description="Answered"/>
+            <moqui.basic.StatusItem statusId="FinExpired" statusTypeId="FormInvitationStatus" sequenceNum="4" description="Expired unanswered"/>
+            <moqui.basic.StatusItem statusId="FinFailed" statusTypeId="FormInvitationStatus" sequenceNum="5" description="Not delivered"/>
+            <moqui.basic.StatusItem statusId="FinSuppressed" statusTypeId="FormInvitationStatus" sequenceNum="6" description="Not sent"/>
+            <moqui.basic.StatusItem statusId="FinRevoked" statusTypeId="FormInvitationStatus" sequenceNum="7" description="Withdrawn"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FinScheduled" toStatusId="FinSent" transitionName="Send"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FinScheduled" toStatusId="FinResponded" transitionName="Respond"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FinScheduled" toStatusId="FinExpired" transitionName="Expire"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FinScheduled" toStatusId="FinFailed" transitionName="Fail"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FinScheduled" toStatusId="FinSuppressed" transitionName="Suppress"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FinScheduled" toStatusId="FinRevoked" transitionName="Revoke"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FinSent" toStatusId="FinResponded" transitionName="Respond"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FinSent" toStatusId="FinExpired" transitionName="Expire"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FinSent" toStatusId="FinSuppressed" transitionName="Suppress"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FinSent" toStatusId="FinRevoked" transitionName="Revoke"/>
         </seed-data>
     </entity>
 
@@ -492,7 +503,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="transactional" type="text-indicator"><description>Y for a notice of the recipient's own purchase or
       account, which needs no marketing consent.</description></field>
     <field name="consentJson" type="text-very-long"><description>The consent snapshot taken before the hand-off.</description></field>
-    <field name="stateEnumId" type="id"/>
+    <field name="statusId" type="id"/>
     <!-- the retried row's field set (plans/archive/Data-Model-Review.md M7, Q8) -->
     <field name="attemptCount" type="number-integer"/>
     <field name="nextAttemptDate" type="date-time"/>
@@ -512,9 +523,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="Recipient" related="mantle.party.Party">
       <key-map field-name="recipientPartyId" related="partyId"/>
     </relationship>
-    <relationship type="one" title="MessageDeliveryState" related="moqui.basic.Enumeration">
-      <key-map field-name="stateEnumId" related="enumId"/>
-    </relationship>
+    <relationship type="one" title="MessageDeliveryState" related="moqui.basic.StatusItem"/>
     <relationship type="one" title="MessageDeliverySource" related="moqui.basic.Enumeration">
       <key-map field-name="sourceEnumId" related="enumId"/>
     </relationship>
@@ -532,7 +541,7 @@ along with this software (see the LICENSE.md file). If not, see
       <index-field name="templateKey"/>
     </index>
     <index name="MESSAGE_DELIVERY_DUE">
-      <index-field name="stateEnumId"/>
+      <index-field name="statusId"/>
       <index-field name="nextAttemptDate"/>
     </index>
     <index name="MESSAGE_DELIVERY_PROFILE">
@@ -548,14 +557,40 @@ along with this software (see the LICENSE.md file). If not, see
       <index-field name="recordId"/>
     </index>
     <seed-data>
-      <moqui.basic.EnumerationType description="Message delivery state" enumTypeId="MessageDeliveryState"/>
-      <moqui.basic.Enumeration enumId="MdsQueued" description="Queued" sequenceNum="1" enumTypeId="MessageDeliveryState"/>
-      <moqui.basic.Enumeration enumId="MdsSent" description="Sent" sequenceNum="2" enumTypeId="MessageDeliveryState"/>
-      <moqui.basic.Enumeration enumId="MdsRetry" description="Waiting to retry" sequenceNum="3" enumTypeId="MessageDeliveryState"/>
-      <moqui.basic.Enumeration enumId="MdsFailed" description="Failed" sequenceNum="4" enumTypeId="MessageDeliveryState"/>
-      <moqui.basic.Enumeration enumId="MdsSuppressed" description="Suppressed" sequenceNum="5" enumTypeId="MessageDeliveryState"/>
-      <moqui.basic.Enumeration enumId="MdsUncertain" description="Uncertain, for review" sequenceNum="6" enumTypeId="MessageDeliveryState"/>
-      <moqui.basic.Enumeration enumId="MdsSending" description="Sending" sequenceNum="7" enumTypeId="MessageDeliveryState"/>
+      <moqui.basic.StatusType statusTypeId="MessageDeliveryState" description="Message delivery state"/>
+      <moqui.basic.StatusItem statusId="MdsQueued" statusTypeId="MessageDeliveryState" sequenceNum="1" description="Queued"/>
+      <moqui.basic.StatusItem statusId="MdsSent" statusTypeId="MessageDeliveryState" sequenceNum="2" description="Sent"/>
+      <moqui.basic.StatusItem statusId="MdsRetry" statusTypeId="MessageDeliveryState" sequenceNum="3" description="Waiting to retry"/>
+      <moqui.basic.StatusItem statusId="MdsFailed" statusTypeId="MessageDeliveryState" sequenceNum="4" description="Failed"/>
+      <moqui.basic.StatusItem statusId="MdsSuppressed" statusTypeId="MessageDeliveryState" sequenceNum="5" description="Suppressed"/>
+      <moqui.basic.StatusItem statusId="MdsUncertain" statusTypeId="MessageDeliveryState" sequenceNum="6" description="Uncertain, for review"/>
+      <moqui.basic.StatusItem statusId="MdsSending" statusTypeId="MessageDeliveryState" sequenceNum="7" description="Sending"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsSent" toStatusId="MdsUncertain" transitionName="Question"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsSent" toStatusId="MdsFailed" transitionName="Fail"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsSent" toStatusId="MdsRetry" transitionName="Retry"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsRetry" toStatusId="MdsSent" transitionName="Sent"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsRetry" toStatusId="MdsUncertain" transitionName="Question"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsFailed" toStatusId="MdsSent" transitionName="Sent"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsFailed" toStatusId="MdsUncertain" transitionName="Question"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsQueued" toStatusId="MdsSending" transitionName="Send"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsQueued" toStatusId="MdsSuppressed" transitionName="Suppress"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsQueued" toStatusId="MdsFailed" transitionName="Fail"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsRetry" toStatusId="MdsSending" transitionName="Send"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsRetry" toStatusId="MdsSuppressed" transitionName="Suppress"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsRetry" toStatusId="MdsFailed" transitionName="Fail"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsRetry" toStatusId="MdsQueued" transitionName="Queue Again"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsSending" toStatusId="MdsSent" transitionName="Sent"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsSending" toStatusId="MdsRetry" transitionName="Retry"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsSending" toStatusId="MdsFailed" transitionName="Fail"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsSending" toStatusId="MdsSuppressed" transitionName="Suppress"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsSending" toStatusId="MdsUncertain" transitionName="Lose the Answer"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsSending" toStatusId="MdsQueued" transitionName="Put Back"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsUncertain" toStatusId="MdsSent" transitionName="Sent"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsUncertain" toStatusId="MdsFailed" transitionName="Fail"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsUncertain" toStatusId="MdsRetry" transitionName="Retry"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsUncertain" toStatusId="MdsSuppressed" transitionName="Suppress"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsUncertain" toStatusId="MdsQueued" transitionName="Put Back"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsFailed" toStatusId="MdsQueued" transitionName="Queue Again"/>
       <moqui.basic.EnumerationType description="Message delivery channel" enumTypeId="MessageDeliveryChannel"/>
       <moqui.basic.Enumeration enumId="MdcEmail" description="Email" sequenceNum="1" enumTypeId="MessageDeliveryChannel"/>
       <moqui.basic.EnumerationType description="Message delivery source" enumTypeId="MessageDeliverySource"/>
@@ -789,7 +824,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="reportKindEnumId" type="id"/>
     <field name="messageDeliveryId" type="id"/>
     <field name="receiptEnumId" type="id"/>
-    <field name="statusEnumId" type="id"/>
+    <field name="statusId" type="id"/>
     <field name="reasonText" type="text-medium"/>
     <field name="attemptCount" type="number-integer"/>
     <field name="receivedDate" type="date-time"/>
@@ -798,27 +833,30 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="MessageDeliveryReportKind" related="moqui.basic.Enumeration">
       <key-map field-name="reportKindEnumId" related="enumId"/>
     </relationship>
-    <relationship type="one" title="MessageDeliveryReportStatus" related="moqui.basic.Enumeration">
-      <key-map field-name="statusEnumId" related="enumId"/>
-    </relationship>
+    <relationship type="one" title="MessageDeliveryReportStatus" related="moqui.basic.StatusItem"/>
     <index name="MESSAGE_REPORT_MESSAGE" unique="true">
       <index-field name="emailMessageId"/>
     </index>
     <index name="MESSAGE_REPORT_STATUS">
-      <index-field name="statusEnumId"/>
+      <index-field name="statusId"/>
     </index>
     <seed-data>
       <moqui.basic.EnumerationType description="Message delivery report kind" enumTypeId="MessageDeliveryReportKind"/>
       <moqui.basic.Enumeration enumId="MrkDsn" description="Delivery status notification" sequenceNum="1" enumTypeId="MessageDeliveryReportKind"/>
       <moqui.basic.Enumeration enumId="MrkArf" description="Abuse feedback report" sequenceNum="2" enumTypeId="MessageDeliveryReportKind"/>
       <moqui.basic.Enumeration enumId="MrkEdge" description="Bounce reported by the edge relay" sequenceNum="3" enumTypeId="MessageDeliveryReportKind"/>
-      <moqui.basic.EnumerationType description="Message delivery report status" enumTypeId="MessageDeliveryReportStatus"/>
-      <moqui.basic.Enumeration enumId="MrsApplied" description="Applied" sequenceNum="1" enumTypeId="MessageDeliveryReportStatus"/>
-      <moqui.basic.Enumeration enumId="MrsNoChange" description="No change: already recorded" sequenceNum="2" enumTypeId="MessageDeliveryReportStatus"/>
-      <moqui.basic.Enumeration enumId="MrsUnknownKey" description="Unknown delivery" sequenceNum="3" enumTypeId="MessageDeliveryReportStatus"/>
-      <moqui.basic.Enumeration enumId="MrsUnreadable" description="Not a readable report" sequenceNum="4" enumTypeId="MessageDeliveryReportStatus"/>
-      <moqui.basic.Enumeration enumId="MrsIgnored" description="Nothing to record" sequenceNum="5" enumTypeId="MessageDeliveryReportStatus"/>
-      <moqui.basic.Enumeration enumId="MrsFailed" description="Failed, tried again" sequenceNum="6" enumTypeId="MessageDeliveryReportStatus"/>
+      <moqui.basic.StatusType statusTypeId="MessageDeliveryReportStatus" description="Message delivery report status"/>
+      <moqui.basic.StatusItem statusId="MrsApplied" statusTypeId="MessageDeliveryReportStatus" sequenceNum="1" description="Applied"/>
+      <moqui.basic.StatusItem statusId="MrsNoChange" statusTypeId="MessageDeliveryReportStatus" sequenceNum="2" description="No change: already recorded"/>
+      <moqui.basic.StatusItem statusId="MrsUnknownKey" statusTypeId="MessageDeliveryReportStatus" sequenceNum="3" description="Unknown delivery"/>
+      <moqui.basic.StatusItem statusId="MrsUnreadable" statusTypeId="MessageDeliveryReportStatus" sequenceNum="4" description="Not a readable report"/>
+      <moqui.basic.StatusItem statusId="MrsIgnored" statusTypeId="MessageDeliveryReportStatus" sequenceNum="5" description="Nothing to record"/>
+      <moqui.basic.StatusItem statusId="MrsFailed" statusTypeId="MessageDeliveryReportStatus" sequenceNum="6" description="Failed, tried again"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MrsFailed" toStatusId="MrsApplied" transitionName="Apply"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MrsFailed" toStatusId="MrsNoChange" transitionName="No Change"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MrsFailed" toStatusId="MrsUnknownKey" transitionName="Unknown Key"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MrsFailed" toStatusId="MrsUnreadable" transitionName="Unreadable"/>
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MrsFailed" toStatusId="MrsIgnored" transitionName="Ignore"/>
     </seed-data>
   </entity>
 

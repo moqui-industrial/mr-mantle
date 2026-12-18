@@ -207,7 +207,7 @@ feature("a claimant creates only their own claim; HR of the employer creates one
         own.error == "" && again.invoiceId == own.invoiceId
         const claim = claimRow(own.invoiceId)
         claim.partyId == state.ana && claim.organizationPartyId == orgA && claim.partyRelationshipId == state.anaEmp
-        claim.statusEnumId == "EcsDraft" && claim.routeEnumId == "EcrPayable" && claim.purpose == "Customer visit"
+        claim.statusId == "EcsDraft" && claim.routeEnumId == "EcrPayable" && claim.purpose == "Customer visit"
         const invoice = invoiceRow(own.invoiceId)
         invoice.fromPartyId == state.ana && invoice.toPartyId == orgA && invoice.statusId == "InvoiceIncoming"
         invoice.currencyUomId == "USD"
@@ -218,7 +218,7 @@ feature("a claimant creates only their own claim; HR of the employer creates one
         reads.hr == "accepted" && reads.hrOnly == "RECORD_UNAVAILABLE" && reads.payroll == "RECORD_UNAVAILABLE"
         code(project) == "PROJECT_UNAVAILABLE"
         code(notEmployed) == "NOT_EMPLOYED"
-        cancelled.statusEnumId == "EcsCancelled" && invoiceRow(byHr.invoiceId).statusId == "InvoiceCancelled"
+        cancelled.statusId == "EcsCancelled" && invoiceRow(byHr.invoiceId).statusId == "InvoiceCancelled"
         state.claim = own.invoiceId
     }
 })
@@ -324,7 +324,7 @@ feature(
             code(badTax) == "TAX_INVALID"
             code(page) == "RECEIPT_INVALID"
             code(hrBLine) == "RECORD_UNAVAILABLE"
-            submitted.statusEnumId == "EcsSubmitted" && submitted.receiptsMissing == 1
+            submitted.statusId == "EcsSubmitted" && submitted.receiptsMissing == 1
             code(locked) == "CLAIM_LOCKED"
             invoiceRow(state.claim).statusId == "InvoiceReceived"
             // the manager reads it, decides its step, and sees the mailed line's receipt
@@ -412,14 +412,14 @@ feature("the manager's approval leaves the invoice received; finance approves it
             .map(row => row.invoiceId)
             .sort()
             .join(",") == [state.claim, pending.invoiceId].sort().join(",")
-        approved.statusEnumId == "EcsApproved" && repeated.repeated
+        approved.statusId == "EcsApproved" && repeated.repeated
         // business approval is not financial approval; the expenses queue lists a claim once its business approval is done
         afterApproval == "InvoiceReceived"
         !queueBefore.includes(state.claim) && !queueBefore.includes(pending.invoiceId)
         queueAfter.includes(state.claim) && !queueAfter.includes(pending.invoiceId)
         finance.error == "" && invoiceRow(state.claim).statusId == "InvoiceApproved"
         claimRow(state.claim).reservedRouteEnumId == "EcrPayable"
-        returned.statusEnumId == "EcsReturned" && claimRow(pending.invoiceId).decisionReason == "Add the receipt"
+        returned.statusId == "EcsReturned" && claimRow(pending.invoiceId).decisionReason == "Add the receipt"
         mine.find(row => row.invoiceId == state.claim).stageText == "Approved for payment"
         mine.find(row => row.invoiceId == pending.invoiceId).stageText == "Returned for correction"
         byStage.financeApproved.includes(state.claim) && !byStage.approved.includes(state.claim) && !byStage.paid.includes(state.claim)
@@ -644,10 +644,10 @@ feature(
             claim,
             credit
         }) {
-            asked.statusEnumId == "EasRequested" && retry.repeated && retry.employeeAdvanceId == asked.employeeAdvanceId
+            asked.statusId == "EasRequested" && retry.repeated && retry.employeeAdvanceId == asked.employeeAdvanceId
             code(forOther) == "PERMISSION_DENIED"
             // approval to advance is not payment: the last approval makes the advance a bill, received for finance
-            !unbilled && approved.statusEnumId == "EasApproved" && bill
+            !unbilled && approved.statusId == "EasApproved" && bill
             const billRow = invoiceRow(bill)
             billRow.fromPartyId == state.ana && billRow.toPartyId == orgA && billRow.invoiceTotal.compare(40) == 0
             billLines.length == 1 && billLines[0].itemTypeEnumId == "ItemAdvancePay"
@@ -713,7 +713,7 @@ feature(
         },
         then({added, again, notTheirs, notMember, extension}) {
             added.created &&
-                claimRow(added.invoiceId).statusEnumId == "EcsDraft" &&
+                claimRow(added.invoiceId).statusId == "EcsDraft" &&
                 claimRow(added.invoiceId).partyId == state.ana
             !again.created && again.invoiceItemSeqId == added.invoiceItemSeqId
             extension.reviewNeeded == "Y" && extension.sourceEnumId == "ElsChat" && extension.receiptContentId
@@ -781,7 +781,7 @@ feature("the HR officer who made an employee's claim and its lines does not deci
         return {
             entered,
             refused,
-            enteredState: claimRow(entered.invoiceId).statusEnumId,
+            enteredState: claimRow(entered.invoiceId).statusId,
             // who entered the claim's amounts is a contributor of it, who does not decide it
             changers: Array.from(
                 ec.entity
@@ -801,7 +801,7 @@ feature("the HR officer who made an employee's claim and its lines does not deci
         enteredState == "EcsSubmitted"
         changers.split(",").includes(state.uMgr)
         decided.error == ""
-        decided.statusEnumId == "EcsApproved"
+        decided.statusId == "EcsApproved"
     }
 })
 

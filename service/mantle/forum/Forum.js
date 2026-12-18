@@ -2051,7 +2051,7 @@ const mailRow = (v) => ({
     deliveryId: v.messageDeliveryId,
     outboxId: v.recordId,
     channel: v.sourceEnumId === worker().SOURCES.digest ? 'digest' : 'email',
-    state: MAIL_STATES[v.stateEnumId] || v.stateEnumId,
+    state: MAIL_STATES[v.statusId] || v.statusId,
     attempts: Number(v.attemptCount || 0),
     revision: millis(v.lastUpdatedStamp),
     dueDate: v.nextAttemptDate,
@@ -2667,7 +2667,7 @@ methods.resolveDelivery = (p) => {
     if (p.expectedRevision == null || Number(p.expectedRevision) !== before)
         fail('Conflict', 'State changed; reload and compare before saving')
     if (!p.reason) invalid('A reconciliation reason is required')
-    if (delivery.stateEnumId === 'MdsFailed' && p.decision === 'retry')
+    if (delivery.statusId === 'MdsFailed' && p.decision === 'retry')
         ec.service
             .sync()
             .throwOnError(true)
@@ -2676,7 +2676,7 @@ methods.resolveDelivery = (p) => {
             .disableAuthz()
             .call()
     else if (
-        delivery.stateEnumId === 'MdsUncertain' &&
+        delivery.statusId === 'MdsUncertain' &&
         ['confirmed-sent', 'confirmed-not-sent'].includes(p.decision)
     )
         // the site's staff are its reviewers (site(..., true)), so the ledger's own organization check is not asked
@@ -2706,7 +2706,7 @@ methods.resolveDelivery = (p) => {
         next,
     )
     return {
-        state: MAIL_STATES[after.stateEnumId] || after.stateEnumId,
+        state: MAIL_STATES[after.statusId] || after.statusId,
         revision: next,
     }
 }

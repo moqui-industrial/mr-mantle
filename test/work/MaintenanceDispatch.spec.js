@@ -480,7 +480,7 @@ feature("People's training sessions on the work's day are taken off the free hou
             partyId: state.qualified,
             organizationPartyId: orgA,
             workEffortId: live,
-            statusEnumId: "PtsEnrolled"
+            statusId: "PtsEnrolled"
         })
         const after = as(state.planner, S + "find#MaintenanceCandidates", {workEffortId: state.compressor})
         const of = (found, partyId) => found.candidateList.find(row => row.partyId == partyId)

@@ -3317,7 +3317,7 @@ along with this software (see the LICENSE.md file). If not, see
             // IronStone People P20 review: a review's notes and messages are its person's once it is released, so none is filed on it
             // before (it would reach the person at release); the reviewer keeps private notes of their own (store#ReviewNote)
             if (recordEntityName === 'mantle.humanres.ability.PerformanceReview' && !['PrvReleased', 'PrvAcknowledged'].includes(
-                    ec.entity.find(recordEntityName).condition('performanceReviewId', recordId).disableAuthz().one()?.statusEnumId)) {
+                    ec.entity.find(recordEntityName).condition('performanceReviewId', recordId).disableAuthz().one()?.statusId)) {
                 ec.message.addError('REVIEW_NOT_RELEASED: Notes open on a review once it is released; keep your private notes on the review')
                 return
             }

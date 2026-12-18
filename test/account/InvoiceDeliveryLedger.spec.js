@@ -91,9 +91,9 @@ feature("nothing goes out before the commit, a rollback leaves nothing to send, 
         r.sent.statusId == "InvoiceSent"
         r.sent.successCount == 2
         r.inside.length == 2
-        r.inside.every(row => row.stateEnumId == "MdsQueued" && row.sourceEnumId == "MdsrcInvoice")
+        r.inside.every(row => row.statusId == "MdsQueued" && row.sourceEnumId == "MdsrcInvoice")
         r.before == 0
-        r.after.every(row => row.stateEnumId == "MdsSent")
+        r.after.every(row => row.statusId == "MdsSent")
         r.sentCount == 2
         r.rolledDeliveries == 0
         r.rolledInvoice.statusId == "InvoiceInProcess"
@@ -144,7 +144,7 @@ feature(
             r.waiting.length == 2
             r.waiting.every(
                 row =>
-                    row.stateEnumId == "MdsRetry" &&
+                    row.statusId == "MdsRetry" &&
                     row.attemptCount == 1 &&
                     Number(ec.user.timestampMillis(row.nextAttemptDate)) >= r.start + 60000
             )
@@ -152,7 +152,7 @@ feature(
             r.replay.recipientResults.map(row => row.deliveryId).join() ==
                 r.sent.recipientResults.map(row => row.deliveryId).join()
             r.count == 2
-            r.after.length == 2 && r.after.every(row => row.stateEnumId == "MdsSent" && row.attemptCount == 2)
+            r.after.length == 2 && r.after.every(row => row.statusId == "MdsSent" && row.attemptCount == 2)
             // the invoice's emails: the refused tries' messages and the two sent
             r.shown.deliveryRows.filter(row => row.statusId == "ES_SENT").length == 2
             r.listed.deliveryList.length == 2 && r.listed.deliveryList.every(row => row.sent && row.stateText == "Sent")
@@ -224,13 +224,13 @@ feature("a worker that stopped after the hand-off: each destination settled by i
         }
     },
     then(r) {
-        r.claimed.a.stateEnumId == "MdsSending" && !!r.claimed.a.attemptKey
+        r.claimed.a.statusId == "MdsSending" && !!r.claimed.a.attemptKey
         // the provider's evidence settles a: sent, never again
-        r.a.stateEnumId == "MdsSent" && r.a.providerMessageId == r.taken.messageId
+        r.a.statusId == "MdsSent" && r.a.providerMessageId == r.taken.messageId
         // b's outcome is unknown: an authorized review decides
-        r.b.stateEnumId == "MdsUncertain"
+        r.b.statusId == "MdsUncertain"
         // c never reached the transport: sent once by the same run
-        r.c.stateEnumId == "MdsSent"
+        r.c.statusId == "MdsSent"
         r.resent == 1
         r.listed.find(row => row.deliveryId == r.b.messageDeliveryId).uncertain == true
         r.listed.find(row => row.deliveryId == r.b.messageDeliveryId).stateText.startsWith("Uncertain")

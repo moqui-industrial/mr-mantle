@@ -138,7 +138,7 @@ const preparedCount = row =>
 function deliveryCounts(campaignSendId) {
     const counts = {MdsQueued: 0, MdsRetry: 0, MdsSending: 0, MdsSent: 0, MdsFailed: 0, MdsUncertain: 0, MdsSuppressed: 0}
     for (const state of Object.keys(counts))
-        counts[state] = find(D, {sourceEnumId: SOURCE, stateEnumId: state})
+        counts[state] = find(D, {sourceEnumId: SOURCE, statusId: state})
             .condition("eventKey", "like", eventPrefix(campaignSendId) + "%")
             .count()
     return counts
@@ -652,7 +652,7 @@ function checkRecipients(row, recipients, keyOf) {
                     "in",
                     recipients.map(recipient => recipient.partyId)
                 )
-                .condition("stateEnumId", "in", ["MdsQueued", "MdsRetry", "MdsSending", "MdsSent", "MdsUncertain"])
+                .condition("statusId", "in", ["MdsQueued", "MdsRetry", "MdsSending", "MdsSent", "MdsUncertain"])
                 .condition("createdDate", "greater-equals", since)
                 .selectField("recipientPartyId")
                 .selectField("eventKey")
@@ -884,7 +884,7 @@ function findRecipients(p) {
         const deliveryIds = Array.from(
             find(D, {sourceEnumId: SOURCE})
                 .condition("eventKey", "like", eventPrefix(row.campaignSendId) + "%")
-                .condition("stateEnumId", "in", deliveryStates[state])
+                .condition("statusId", "in", deliveryStates[state])
                 .selectField("messageDeliveryId")
                 .limit(5000)
                 .list()
@@ -931,8 +931,8 @@ function recipientRows(recipientRows, unmasked) {
             addressText: unmasked ? address : suppressions.mask(address),
             statusId: recipient.statusId,
             statusText: recipientTexts[recipient.statusId] || recipient.statusId,
-            deliveryStateEnumId: delivery?.stateEnumId || null,
-            deliveryStateText: delivery ? deliveryStateTexts[delivery.stateEnumId] || delivery.stateEnumId : "",
+            deliveryStatusId: delivery?.statusId || null,
+            deliveryStateText: delivery ? deliveryStateTexts[delivery.statusId] || delivery.statusId : "",
             attempts: delivery ? Number(delivery.attemptCount || 0) : 0,
             receiptText: delivery?.receiptEnumId
                 ? one("moqui.basic.Enumeration", {enumId: delivery.receiptEnumId})?.description || ""
@@ -940,8 +940,8 @@ function recipientRows(recipientRows, unmasked) {
             reasonText: recipient.skipReasonCode ? reasonText(recipient.skipReasonCode) : noAddress(delivery?.lastError || ""),
             handedOffDateText: recipient.handedOffDate ? lib.dateText(recipient.handedOffDate) : "",
             sentDateText: delivery?.sentDate ? lib.dateText(delivery.sentDate) : "",
-            uncertain: delivery?.stateEnumId === "MdsUncertain",
-            retryable: delivery?.stateEnumId === "MdsFailed" && lastOutcome(delivery) === "retryable",
+            uncertain: delivery?.statusId === "MdsUncertain",
+            retryable: delivery?.statusId === "MdsFailed" && lastOutcome(delivery) === "retryable",
             variantText: recipient.campaignExperimentVariantId
                 ? (variantLabels[recipient.campaignExperimentVariantId] || "") +
                   (recipient.experimentRemainder === "Y" ? " (winner, to the remainder)" : "")
@@ -1030,7 +1030,7 @@ function getRecipient(p) {
                     : (consent.granted ? "Consent granted" : "No consent") + (consent.at ? " at " + consent.at : "")
                 : "",
             deliveryId: delivery?.messageDeliveryId || null,
-            deliveryStateText: delivery ? deliveryStateTexts[delivery.stateEnumId] || delivery.stateEnumId : "",
+            deliveryStateText: delivery ? deliveryStateTexts[delivery.statusId] || delivery.statusId : "",
             providerMessageId: delivery?.providerMessageId || "",
             resolvedText: delivery?.resolvedDate
                 ? "Resolved " +
@@ -1045,7 +1045,7 @@ function getRecipient(p) {
         receiptList,
         capabilities: {
             canReconcile:
-                !!caps.dispatch && ec.user.hasPermission("MESSAGE_DELIVERY_REVIEW") && delivery?.stateEnumId === "MdsUncertain",
+                !!caps.dispatch && ec.user.hasPermission("MESSAGE_DELIVERY_REVIEW") && delivery?.statusId === "MdsUncertain",
             canRetry: !!caps.dispatch && shown.retryable && row.statusId !== "CsCancelled"
         }
     }
@@ -1072,7 +1072,7 @@ function retryRecipients(p) {
     const deliveries = new Map(
         handed.length
             ? Array.from(
-                  find(D, {stateEnumId: "MdsFailed"})
+                  find(D, {statusId: "MdsFailed"})
                       .condition("messageDeliveryId", "in", handed.map(recipient => recipient.messageDeliveryId).filter(Boolean))
                       .list()
               ).map(delivery => [delivery.messageDeliveryId, delivery])
@@ -1150,7 +1150,7 @@ function reconcileRecipient(p) {
     if (!evidence) denied("EVIDENCE_REQUIRED", "Give the provider's record or what the investigation found")
     if (!reason) denied("REASON_REQUIRED", "Give the reason for the outcome")
     const delivery = recipient.messageDeliveryId ? one(D, {messageDeliveryId: recipient.messageDeliveryId}) : null
-    if (!delivery || delivery.stateEnumId !== "MdsUncertain")
+    if (!delivery || delivery.statusId !== "MdsUncertain")
         denied("NOT_UNCERTAIN", "Only an uncertain delivery is reconciled; a failure is retried instead")
     if (!blank(p.expectedRevision) && ms(p.expectedRevision) !== ms(delivery.lastUpdatedStamp))
         denied("STALE_REVISION", "Delivery " + delivery.messageDeliveryId + " changed since it was read")
@@ -1191,7 +1191,7 @@ function reconcileRecipient(p) {
             ec.logger.warn("Delivery " + delivery.messageDeliveryId + " waits for the ledger's job")
         }
     dispatchAfterCommit(row.campaignSendId)
-    return {campaignRecipientId: recipient.campaignRecipientId, stateEnumId: out.stateEnumId}
+    return {campaignRecipientId: recipient.campaignRecipientId, statusId: out.statusId}
 }
 
 // ===== build#CampaignDelivery (the ledger's MdsrcCampaignSend) =====

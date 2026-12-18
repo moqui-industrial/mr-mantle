@@ -601,7 +601,7 @@ function renewalsInRetry(invoiceIds) {
         const chunk = ids.slice(index, index + 500)
         for (const row of find(OCCURRENCE)
             .condition("invoiceId", "in", chunk)
-            .condition("stateEnumId", "in", RENEWAL_RETRY_STATES)
+            .condition("statusId", "in", RENEWAL_RETRY_STATES)
             .list())
             out.add(row.invoiceId)
         const orderOf = new Map()
@@ -611,7 +611,7 @@ function renewalsInRetry(invoiceIds) {
         if (!orderIds.length) continue
         const retrying = new Set(
             Array.from(
-                find(OCCURRENCE).condition("orderId", "in", orderIds).condition("stateEnumId", "in", RENEWAL_RETRY_STATES).list()
+                find(OCCURRENCE).condition("orderId", "in", orderIds).condition("statusId", "in", RENEWAL_RETRY_STATES).list()
             ).map(row => row.orderId)
         )
         for (const [invoiceId, orderId] of orderOf) if (retrying.has(orderId)) out.add(invoiceId)

@@ -695,7 +695,7 @@ function setupGateway(shop) {
 // that renew with it: what ending it affects.
 function contractsOf(paymentMethodId) {
     const shopContracts = rows("mantle.product.subscription.StoreRecurringContract", {paymentMethodId})
-        .filter(row => ["ScsActive", "ScsPastDue"].includes(row.stateEnumId) && row.autoRenew === "Y")
+        .filter(row => ["ScsActive", "ScsPastDue"].includes(row.statusId) && row.autoRenew === "Y")
         .map(row => ({
             contractId: row.storeRecurringContractId,
             orderId: row.baseOrderId || null,

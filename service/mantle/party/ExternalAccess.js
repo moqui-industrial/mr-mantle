@@ -139,7 +139,7 @@ const records = {
         page: {app: "support", path: "/Feedback?token="},
         resolve(recordId) {
             const invitation = one("mantle.party.FormInvitation", {formInvitationId: recordId})
-            if (!invitation || ["FinRevoked", "FinSuppressed", "FinFailed", "FinExpired"].includes(invitation.statusEnumId))
+            if (!invitation || ["FinRevoked", "FinSuppressed", "FinFailed", "FinExpired"].includes(invitation.statusId))
                 return null
             if (!internal(invitation.organizationPartyId) || !invitation.partyId || internal(invitation.partyId)) return null
             // impl-people P16: a form whose purpose takes no invited recipients (People's private purposes) has no link

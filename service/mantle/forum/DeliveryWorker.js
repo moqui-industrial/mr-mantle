@@ -1096,7 +1096,7 @@ function dispatch() {
         () =>
             find(D, {})
                 .condition('sourceEnumId', 'in', FORUM_SOURCES)
-                .condition('stateEnumId', 'in', ['MdsQueued', 'MdsRetry'])
+                .condition('statusId', 'in', ['MdsQueued', 'MdsRetry'])
                 .condition('nextAttemptDate', 'less-equals', now()),
         'nextAttemptDate,messageDeliveryId',
         'nextAttemptDate',

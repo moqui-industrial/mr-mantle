@@ -505,7 +505,7 @@ feature("a Shop contract's base is only Shop's; Subscriptions show a storeless s
                 priceAmount: 20,
                 currencyUomId: "USD",
                 autoRenew: "N",
-                stateEnumId: "ScsActive",
+                statusId: "ScsActive",
                 baseOrderId: ids.shopBase,
                 createdDate: ec.user.nowTimestamp
             })

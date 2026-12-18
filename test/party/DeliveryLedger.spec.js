@@ -78,9 +78,9 @@ feature("one delivery per event and recipient, sent once; a transactional notice
         return {first, again, tried, rows: list("mantle.party.MessageDelivery", {eventKey: key.eventKey}), sent: ledgerSends()}
     },
     then({first, again, tried, rows, sent}) {
-        first.created == true && first.stateEnumId == "MdsSent"
+        first.created == true && first.statusId == "MdsSent"
         again.created == false && again.deliveryId == first.deliveryId
-        tried.stateEnumId == "MdsSent"
+        tried.statusId == "MdsSent"
         rows.length == 1
         sent == 1
         JSON.parse(rows[0].consentJson).transactional == true
@@ -109,9 +109,9 @@ feature("a marketing message is sent only with its consent, which its snapshot k
         }
     },
     then({without, granted}) {
-        without.stateEnumId == "MdsSuppressed"
+        without.statusId == "MdsSuppressed"
         JSON.parse(without.consentJson).granted == false
-        granted.stateEnumId == "MdsSent"
+        granted.statusId == "MdsSent"
         JSON.parse(granted.consentJson).granted == true
     }
 })
@@ -157,12 +157,12 @@ feature("a retryable outcome waits for the job; an uncertain one is kept for rev
         }
     },
     then({waiting, job, uncertain, resent, resolved, attempts}) {
-        waiting.stateEnumId == "MdsRetry"
+        waiting.statusId == "MdsRetry"
         waiting.nextAttemptDate != null
         waiting.lastError != null
-        uncertain.stateEnumId == "MdsUncertain"
+        uncertain.statusId == "MdsUncertain"
         resent == 0
-        resolved.stateEnumId == "MdsSent"
+        resolved.statusId == "MdsSent"
         attempts.length == 2
     }
 })
@@ -187,7 +187,7 @@ feature("the mail queue leaves the ledger's messages to the ledger, and reconcil
         const listed = outcome(attempt.emailMessageId)
         const retried = call(O + "retry#MailOutcome", {emailMessageId: attempt.emailMessageId, expectedRevision: listed.revision})
         // the same hand-off lost part way: the delivery and its message are uncertain
-        call("update#mantle.party.MessageDelivery", {messageDeliveryId: waiting.deliveryId, stateEnumId: "MdsUncertain"})
+        call("update#mantle.party.MessageDelivery", {messageDeliveryId: waiting.deliveryId, statusId: "MdsUncertain"})
         call("update#moqui.basic.email.EmailMessage", {emailMessageId: attempt.emailMessageId, sendOutcome: "uncertain"})
         const uncertain = outcome(attempt.emailMessageId)
         const again = call(O + "retry#MailOutcome", {
@@ -228,7 +228,7 @@ feature("the mail queue leaves the ledger's messages to the ledger, and reconcil
         r.settled.applied === true
         // the ledger's own record is the ledger's (resolve#Delivery); the stored message is never marked Sent by a person:
         // it keeps what the transport left, with the settlement beside it
-        r.delivery.stateEnumId === "MdsSent"
+        r.delivery.statusId === "MdsSent"
         r.settled.state === "settled"
         r.message.statusId === "ES_READY"
         r.message.sendOutcome === "uncertain"
@@ -304,7 +304,7 @@ feature("a source's own subject, body and text go out as given; a promotional de
         return {own, message: message || {}, refused, promo: list("mantle.party.MessageDelivery", {eventKey: "spec:promo-1"})}
     },
     then({own, message, refused, promo}) {
-        own.stateEnumId == "MdsSent"
+        own.statusId == "MdsSent"
         message.subject == "Own ${own} for Lee"
         String(message.body).includes("Own body for Lee")
         refused.includes("PROFILE_PURPOSE")
@@ -365,12 +365,12 @@ feature("a topic's delivery within an organization reads the organization's cons
         return {granted, withdrawn, legacy, row, consent: JSON.parse(row.consentJson || "{}")}
     },
     then({granted, withdrawn, legacy, row, consent}) {
-        granted.stateEnumId == "MdsSent"
+        granted.statusId == "MdsSent"
         row.organizationPartyId == "MDL_ORG9"
         consent.organizationPartyId == "MDL_ORG9"
         consent.granted == true
-        withdrawn.stateEnumId == "MdsSuppressed"
-        legacy.stateEnumId == "MdsSuppressed"
+        withdrawn.statusId == "MdsSuppressed"
+        legacy.statusId == "MdsSuppressed"
     }
 })
 
@@ -416,9 +416,9 @@ feature("a message refused before it is sent is a failed delivery with the reaso
     },
     then({noFrom, filtered, sent}) {
         sent == 0
-        noFrom.stateEnumId == "MdsFailed"
+        noFrom.statusId == "MdsFailed"
         String(noFrom.lastError).includes("From address is empty")
-        filtered.stateEnumId == "MdsFailed"
+        filtered.statusId == "MdsFailed"
         String(filtered.lastError).includes("allowed")
     }
 })
@@ -468,7 +468,7 @@ feature(
             const never = claimOf("spec:lost-3")
             // a run before the lease ends leaves them
             const early = call(M + "run#Deliveries", {limit: 50})
-            const stillSending = one(D, {messageDeliveryId: accepted.deliveryId}).stateEnumId
+            const stillSending = one(D, {messageDeliveryId: accepted.deliveryId}).statusId
             for (const row of [accepted, unknown, never]) expire(row.deliveryId)
             const sendsBefore = ledgerSends()
             const run = call(M + "run#Deliveries", {limit: 50})
@@ -488,20 +488,20 @@ feature(
             }
         },
         then(r) {
-            r.accepted.stateEnumId == "MdsSending"
+            r.accepted.statusId == "MdsSending"
             r.sending.leaseOwner == r.accepted.attemptKey && r.sending.leaseExpireDate != null
             r.sending.attemptCount == 1 && r.sending.lastAttemptDate != null
             r.pending.outcome == "pending" && r.pending.attemptKey == r.accepted.attemptKey
             r.early.reconciled == 0 && r.stillSending == "MdsSending"
             r.run.reconciled == 3
             // the provider's evidence settles it: sent, with its Message-ID, never sent again
-            r.sentRow.stateEnumId == "MdsSent"
+            r.sentRow.statusId == "MdsSent"
             r.sentRow.providerMessageId == r.handed.messageId
             r.sentRow.leaseOwner == null
             // no evidence of the outcome: an authorized review decides
-            r.unknownRow.stateEnumId == "MdsUncertain"
+            r.unknownRow.statusId == "MdsUncertain"
             // never reached the transport: tried again by the same run, sent once
-            r.neverRow.stateEnumId == "MdsSent"
+            r.neverRow.statusId == "MdsSent"
             r.neverAttempts.length == 2
             r.neverAttempts[0].outcome == "abandoned"
             r.resent == 1
@@ -544,7 +544,7 @@ feature("a temporary refusal backs off; a run takes each organization's due deli
             organizationPartyId: "MDL_QUIET"
         }).deliveryId
         // everything else due is set aside for this run
-        const others = list("mantle.party.MessageDelivery", {stateEnumId: "MdsQueued"}).filter(
+        const others = list("mantle.party.MessageDelivery", {statusId: "MdsQueued"}).filter(
             row => !backlog.includes(row.messageDeliveryId) && row.messageDeliveryId !== quiet
         )
         for (const row of others)
@@ -558,12 +558,12 @@ feature("a temporary refusal backs off; a run takes each organization's due deli
         return {
             before,
             waiting,
-            quiet: one("mantle.party.MessageDelivery", {messageDeliveryId: quiet}).stateEnumId,
-            busySent: backlog.filter(id => one("mantle.party.MessageDelivery", {messageDeliveryId: id}).stateEnumId === "MdsSent").length
+            quiet: one("mantle.party.MessageDelivery", {messageDeliveryId: quiet}).statusId,
+            busySent: backlog.filter(id => one("mantle.party.MessageDelivery", {messageDeliveryId: id}).statusId === "MdsSent").length
         }
     },
     then({before, waiting, quiet, busySent}) {
-        waiting.stateEnumId == "MdsRetry"
+        waiting.statusId == "MdsRetry"
         waiting.attemptCount == 1
         Number(ec.user.timestampMillis(waiting.nextAttemptDate)) >= before + 60000
         quiet == "MdsSent"
@@ -605,7 +605,7 @@ feature("an uncertain attempt keeps its stored message, which the mail queue kno
     then({pending, settled, delivery, attempt}) {
         pending.ownerKind === "registered" && pending.ownerRef === delivery.messageDeliveryId
         pending.retryEligible === false && pending.reconcileEligible === false
-        delivery.stateEnumId == "MdsUncertain"
+        delivery.statusId == "MdsUncertain"
         attempt.outcome == "uncertain" && attempt.emailMessageId == "MDL_OWNED_1"
         settled.ownerKind === "registered" && settled.ownerKey === "mantleDeliveryLedger"
         settled.retryEligible === false
@@ -644,7 +644,7 @@ feature("a stalled first attempt that resumes after reconciliation does not send
         expired === false
         woke === false
         first.outcome == "abandoned"
-        delivery.stateEnumId == "MdsSent" && delivery.attemptCount == 2
+        delivery.statusId == "MdsSent" && delivery.attemptCount == 2
         sent == 1
     }
 })

@@ -346,7 +346,7 @@ const transitions = {
         if (
             !find("mantle.account.invoice.InvoiceEmailMessage", {invoiceId}).count() &&
             !find("mantle.party.MessageDelivery", {recordEntityName: "mantle.account.invoice.Invoice", recordId: invoiceId})
-                .condition("stateEnumId", "in", deliveredStates)
+                .condition("statusId", "in", deliveredStates)
                 .count()
         )
             denied("DELIVERY_REQUIRED", "Send this invoice before marking it sent")

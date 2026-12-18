@@ -416,7 +416,7 @@ function createInvitation(p) {
         recordId: requestId,
         policyId: policy.feedbackDeliveryPolicyId,
         invitationKey,
-        statusEnumId: "FinScheduled",
+        statusId: "FinScheduled",
         scheduledDate: stamp(scheduledMs),
         expireDate: stamp(scheduledMs + Number(policy.tokenDays || 14) * dayMs),
         reminderCount: 0,
@@ -476,7 +476,7 @@ function buildMessage(p) {
     const queued = lib.json(delivery?.parametersJson, {}) || {}
     const invitation = queued.invitationId ? one(INVITATION, {formInvitationId: queued.invitationId}) : null
     if (!invitation) return {suppress: "The invitation is gone"}
-    if (invitation.formResponseId || invitation.statusEnumId !== "FinSent")
+    if (invitation.formResponseId || invitation.statusId !== "FinSent")
         return {suppress: "The invitation is " + (invitation.formResponseId ? "answered" : "no longer open")}
     if (Number(ms(invitation.expireDate)) <= nowMs()) return {suppress: "The invitation expired"}
     if (Number(invitation.reminderCount || 0) !== Number(queued.sendNumber ?? 0))
@@ -532,8 +532,8 @@ function sendInvitation(p) {
     const invitation = find(INVITATION, {formInvitationId: p.invitationId}).forUpdate(true).one()
     if (!invitation) return {done: "missing"}
     const at = nowMs()
-    const reminder = invitation.statusEnumId === "FinSent"
-    if (invitation.statusEnumId === "FinScheduled") {
+    const reminder = invitation.statusId === "FinSent"
+    if (invitation.statusId === "FinScheduled") {
         if (Number(ms(invitation.scheduledDate)) > at) return {done: "notDue"}
     } else if (reminder) {
         if (invitation.formResponseId || !invitation.nextReminderDate || Number(ms(invitation.nextReminderDate)) > at)
@@ -544,12 +544,12 @@ function sendInvitation(p) {
         invitation.update()
     }
     if (Number(ms(invitation.expireDate)) <= at) {
-        set({statusEnumId: "FinExpired", nextReminderDate: null})
+        set({statusId: "FinExpired", nextReminderDate: null})
         return {done: "expired"}
     }
     const request = one(REQUEST, {requestId: invitation.recordId})
     if (!reminder && request?.statusId !== "ReqCompleted") {
-        set({statusEnumId: "FinSuppressed", lastError: L("The case was reopened before the invitation was sent")})
+        set({statusId: "FinSuppressed", lastError: L("The case was reopened before the invitation was sent")})
         return {done: "suppressed"}
     }
     // a send not made (no link, or the mail not gone): tried again on the next runs, a first send up to MAX_ATTEMPTS times
@@ -559,7 +559,7 @@ function sendInvitation(p) {
         set({
             attemptCount: attempts,
             lastError: String(error).substring(0, 250),
-            statusEnumId: !reminder && attempts >= MAX_ATTEMPTS ? "FinFailed" : invitation.statusEnumId,
+            statusId: !reminder && attempts >= MAX_ATTEMPTS ? "FinFailed" : invitation.statusId,
             nextReminderDate: reminder ? null : invitation.nextReminderDate
         })
         return {done: "failed", error}
@@ -571,7 +571,7 @@ function sendInvitation(p) {
     const reminders = Number(invitation.reminderCount || 0) + (reminder ? 1 : 0)
     const nextMs = at + Number(policy?.reminderDays || 3) * dayMs
     set({
-        statusEnumId: "FinSent",
+        statusId: "FinSent",
         sentDate: invitation.sentDate || now(),
         lastSentDate: now(),
         reminderCount: reminders,
@@ -587,9 +587,8 @@ function sendInvitation(p) {
 // anything else is left as it is.
 function expireInvitation(p) {
     const invitation = find(INVITATION, {formInvitationId: p.invitationId}).forUpdate(true).one()
-    if (!invitation || invitation.statusEnumId !== "FinSent" || Number(ms(invitation.expireDate)) > nowMs())
-        return {done: "notDue"}
-    invitation.set("statusEnumId", "FinExpired")
+    if (!invitation || invitation.statusId !== "FinSent" || Number(ms(invitation.expireDate)) > nowMs()) return {done: "notDue"}
+    invitation.set("statusId", "FinExpired")
     invitation.set("nextReminderDate", null)
     invitation.update()
     return {done: "expired"}
@@ -601,7 +600,7 @@ function sendInvitations(p) {
     const limit = Math.max(1, Math.min(1000, Number(p.limit) || 100))
     const scope = listOf(p.invitationIds)
     const due = (status, dateField) => {
-        let query = find(INVITATION, {statusEnumId: status}).condition(dateField, "less-equals", now())
+        let query = find(INVITATION, {statusId: status}).condition(dateField, "less-equals", now())
         if (scope.length) query = query.condition("formInvitationId", "in", scope)
         return Array.from(query.orderBy(dateField).limit(limit).list()).map(row => row.formInvitationId)
     }
@@ -632,7 +631,7 @@ function sendInvitations(p) {
         }
     }
     // the sent ones past their expiry, unanswered
-    let expiring = find(INVITATION, {statusEnumId: "FinSent"}).condition("expireDate", "less-equals", now())
+    let expiring = find(INVITATION, {statusId: "FinSent"}).condition("expireDate", "less-equals", now())
     if (scope.length) expiring = expiring.condition("formInvitationId", "in", scope)
     for (const row of Array.from(expiring.limit(limit).list())) {
         ec.message.pushErrors()
@@ -777,7 +776,7 @@ function submitCaseFeedback(p) {
     invitation.set("formResponseId", formResponseId)
     invitation.set("responseDate", responseDate)
     invitation.set("score", score)
-    invitation.set("statusEnumId", "FinResponded")
+    invitation.set("statusId", "FinResponded")
     invitation.set("nextReminderDate", null)
     invitation.update()
     const policy = one(POLICY, {feedbackDeliveryPolicyId: invitation.policyId})
@@ -820,7 +819,7 @@ function followUp(invitation, score, policy, rating) {
             "TF_day",
             zones.organizationZone(invitation.organizationPartyId)
         ),
-        statusEnumId: "FfsOpen",
+        statusId: "FfsOpen",
         createdDate: now()
     }).feedbackFollowUpId
     try {
@@ -891,11 +890,11 @@ function recordFollowUp(p) {
             "[" + ec.l10n.format(new Date(nowMs()), "yyyy-MM-dd HH:mm") + " " + (ec.user.username || "") + "] " + text(p.note)
         changes.note = (row.note ? row.note + "\n" : "") + line.substring(0, 2000)
     }
-    if (!blank(p.statusEnumId)) {
-        if (!["FfsOpen", "FfsAcknowledged", "FfsDone"].includes(p.statusEnumId))
-            denied("STATUS_INVALID", p.statusEnumId + " is not a follow-up state")
-        changes.statusEnumId = p.statusEnumId
-        changes.closedDate = p.statusEnumId === "FfsDone" ? now() : null
+    if (!blank(p.statusId)) {
+        if (!["FfsOpen", "FfsAcknowledged", "FfsDone"].includes(p.statusId))
+            denied("STATUS_INVALID", p.statusId + " is not a follow-up state")
+        changes.statusId = p.statusId
+        changes.closedDate = p.statusId === "FfsDone" ? now() : null
     }
     for (const [name, value] of Object.entries(changes)) row.set(name, value)
     row.update()

@@ -470,14 +470,14 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="registrationId"/>
             <parameter name="statusId"/>
-            <parameter name="refundStatusEnumId"/>
+            <parameter name="refundStatusId"/>
             <parameter name="refundPercent" type="BigDecimal"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/work/EventRegistrationPlaces.js').execute('cancelRegistration', context)"/>
             <set field="registrationId" from="out.registrationId"/>
             <set field="statusId" from="out.statusId"/>
-            <set field="refundStatusEnumId" from="out.refundStatusEnumId"/>
+            <set field="refundStatusId" from="out.refundStatusId"/>
             <set field="refundPercent" from="out.refundPercent"/>
         </actions>
     </service>
@@ -638,10 +638,10 @@ along with this software (see the LICENSE.md file). If not, see
             place's line and tax once taken, at the percentage decided at its cancellation, each with the registration's operation key; the result kept on the place (refunded, or
             Accounting's to finish).</description>
         <in-parameters><parameter name="registrationId" required="true"/></in-parameters>
-        <out-parameters><parameter name="refundStatusEnumId"/></out-parameters>
+        <out-parameters><parameter name="refundStatusId"/></out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/work/EventRegistrationPayments.js').execute('refundPayment', context)"/>
-            <set field="refundStatusEnumId" from="out.refundStatusEnumId"/>
+            <set field="refundStatusId" from="out.refundStatusId"/>
         </actions>
     </service>
     <service verb="invoice" noun="RegistrationOrder" authenticate="anonymous-all" allow-remote="false">

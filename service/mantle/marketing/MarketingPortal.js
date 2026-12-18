@@ -1079,7 +1079,7 @@ function registrationView(reservation, offer, via, extra = {}) {
                 stateText: L(P.stateTexts[row.statusId] || row.statusId),
                 canShowCode: row.statusId === "EvrConfirmed",
                 canCancel: !!cancelTerms.get(row.eventRegistrationId)?.allowed,
-                refundText: row.refundStatusEnumId
+                refundText: row.refundStatusId
                     ? L(
                           {
                               ErfRequested: "Refund requested",
@@ -1087,7 +1087,7 @@ function registrationView(reservation, offer, via, extra = {}) {
                               ErfRefunded: "Refunded",
                               ErfFailed: "Refund pending with the organizer",
                               ErfNone: "Nothing to refund"
-                          }[row.refundStatusEnumId] || ""
+                          }[row.refundStatusId] || ""
                       )
                     : ""
             })),

@@ -148,8 +148,8 @@ function costEvent(r, values) {
                 sourceRecordId: "PCC-" + ++eventSeq,
                 sourceRevision: 1,
                 amountUomId: "USD",
-                valuationStatusEnumId: "PcvValued",
-                ledgerStatusEnumId: "PclAwaitingClose",
+                valuationStatusId: "PcvValued",
+                ledgerStatusId: "PclAwaitingClose",
                 eventDate: ec.user.nowTimestamp,
                 afterClose: "N",
                 createdDate: ec.user.nowTimestamp
@@ -183,7 +183,7 @@ function machine(r, hours, amount) {
         amount,
         rateAmount: amount == null ? null : amount / hours,
         amountUomId: "USD",
-        valuationStatusEnumId: amount == null ? "PcvUnvalued" : "PcvValued",
+        valuationStatusId: amount == null ? "PcvUnvalued" : "PcvValued",
         createdDate: ec.user.nowTimestamp
     })
     return call(P + "record#ProductionCostEvent", {
@@ -602,7 +602,7 @@ feature("the close posts once, closing the run in the same transaction, and a re
         after.productionCostReviewStatusId == "PcrClosed"
         events
             .filter(event => ["PcetLabor", "PcetMachine", "PcetOutsideAccrual"].includes(event.costEventTypeEnumId))
-            .every(event => event.ledgerStatusEnumId == "PclClosePosted" && event.closeAcctgTransId == posted.result.acctgTransId)
+            .every(event => event.ledgerStatusId == "PclClosePosted" && event.closeAcctgTransId == posted.result.acctgTransId)
         allocations.every(row => row.productionAllocationPolicyId == state.policyId && row.adjustment == "N")
         allocations.filter(row => row.destinationEnumId == "PcdByproduct").length == 1
         // the entries balance, and the run's WIP (its stock postings with the close's allocations) ends at zero
@@ -787,8 +787,8 @@ feature("the variance of a subcontract bill whose match was unapplied is reverse
         reversal != null
         n(reversal.amount) == -4
         reversal.sourceRevision == 2
-        reversal.ledgerStatusEnumId == "PclClosePosted"
-        one(EVENT, {productionCostEventId: variance}).ledgerStatusEnumId == "PclClosePosted"
+        reversal.ledgerStatusId == "PclClosePosted"
+        one(EVENT, {productionCostEventId: variance}).ledgerStatusId == "PclClosePosted"
     }
 })
 

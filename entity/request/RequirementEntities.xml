@@ -227,7 +227,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productId" type="id"/>
         <field name="facilityId" type="id"><description>The facility of the run's set the supply is for</description></field>
         <field name="methodEnumId" type="id"><description>PlanningSuggestionMethod: make, buy or transfer</description></field>
-        <field name="stateEnumId" type="id"><description>PlanningSuggestionState</description></field>
+        <field name="statusId" type="id"><description>PlanningSuggestionState</description></field>
         <field name="quantity" type="number-decimal"><description>The net quantity, in the stock unit</description></field>
         <field name="quantityUomId" type="id"/>
         <field name="grossQuantity" type="number-decimal"><description>The demand of the product in the facility over the
@@ -268,8 +268,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="supplierPartyId" related="partyId"/></relationship>
         <relationship type="one" title="PlanningSuggestionMethod" related="moqui.basic.Enumeration" short-alias="method">
             <key-map field-name="methodEnumId"/></relationship>
-        <relationship type="one" title="PlanningSuggestionState" related="moqui.basic.Enumeration" short-alias="state">
-            <key-map field-name="stateEnumId"/></relationship>
+        <relationship type="one" title="PlanningSuggestionState" related="moqui.basic.StatusItem" short-alias="state"/>
         <relationship type="one" title="Quantity" related="moqui.basic.Uom">
             <key-map field-name="quantityUomId" related="uomId"/></relationship>
         <relationship type="one-nofk" related="mantle.product.bom.ProductBom"/>
@@ -281,17 +280,19 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="PsmBuy" description="Buy" sequenceNum="2" enumTypeId="PlanningSuggestionMethod"/>
             <moqui.basic.Enumeration enumId="PsmTransfer" description="Transfer" sequenceNum="3"
                     enumTypeId="PlanningSuggestionMethod"/>
-            <moqui.basic.EnumerationType description="Planning Suggestion State" enumTypeId="PlanningSuggestionState"/>
-            <moqui.basic.Enumeration enumId="PssProposed" description="Proposed" sequenceNum="1"
-                    enumTypeId="PlanningSuggestionState"/>
-            <moqui.basic.Enumeration enumId="PssPartial" description="Partly converted" sequenceNum="2"
-                    enumTypeId="PlanningSuggestionState"/>
-            <moqui.basic.Enumeration enumId="PssConverted" description="Converted" sequenceNum="3"
-                    enumTypeId="PlanningSuggestionState"/>
-            <moqui.basic.Enumeration enumId="PssException" description="Exception" sequenceNum="4"
-                    enumTypeId="PlanningSuggestionState"/>
-            <moqui.basic.Enumeration enumId="PssSuperseded" description="Superseded" sequenceNum="5"
-                    enumTypeId="PlanningSuggestionState"/>
+            <moqui.basic.StatusType statusTypeId="PlanningSuggestionState" description="Planning Suggestion State"/>
+            <moqui.basic.StatusItem statusId="PssProposed" statusTypeId="PlanningSuggestionState" sequenceNum="1" description="Proposed"/>
+            <moqui.basic.StatusItem statusId="PssPartial" statusTypeId="PlanningSuggestionState" sequenceNum="2" description="Partly converted"/>
+            <moqui.basic.StatusItem statusId="PssConverted" statusTypeId="PlanningSuggestionState" sequenceNum="3" description="Converted"/>
+            <moqui.basic.StatusItem statusId="PssException" statusTypeId="PlanningSuggestionState" sequenceNum="4" description="Exception"/>
+            <moqui.basic.StatusItem statusId="PssSuperseded" statusTypeId="PlanningSuggestionState" sequenceNum="5" description="Superseded"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PssProposed" toStatusId="PssPartial" transitionName="Convert in Part"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PssProposed" toStatusId="PssConverted" transitionName="Convert"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PssProposed" toStatusId="PssSuperseded" transitionName="Supersede"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PssPartial" toStatusId="PssConverted" transitionName="Convert"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PssPartial" toStatusId="PssSuperseded" transitionName="Supersede"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PssException" toStatusId="PssConverted" transitionName="Convert"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PssException" toStatusId="PssSuperseded" transitionName="Supersede"/>
         </seed-data>
     </entity>
 

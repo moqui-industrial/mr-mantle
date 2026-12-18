@@ -41,7 +41,7 @@
             <parameter name="queued" type="Boolean"/>
             <parameter name="reasonCode"/>
             <parameter name="deliveryId"/>
-            <parameter name="stateEnumId"/>
+            <parameter name="statusId"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/MessageSms.js').execute('queueNotice', context))</script></actions>
     </service>

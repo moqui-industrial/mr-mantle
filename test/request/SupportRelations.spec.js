@@ -338,7 +338,7 @@ feature("a merge keeps the kept case's clock and carries the source's breach; th
         r.sourceRequest.requestResolutionEnumId == "RrDuplicate"
         r.sourceProfile.closedDate != null
         r.sourceFirst.breachedDate != null
-        r.sourceFirstAfter.stateEnumId == "SlsMerged"
+        r.sourceFirstAfter.statusId == "SlsMerged"
         at(r.sourceFirstAfter.breachedDate) == at(r.sourceFirst.breachedDate)
         // the kept case's own clock as it was (not restarted), and the source's carried with its due time and breach
         at(r.targetFirstAfter.startDate) == at(r.targetFirst.startDate)
@@ -350,8 +350,8 @@ feature("a merge keeps the kept case's clock and carries the source's breach; th
                 at(row.breachedDate) == at(r.sourceFirst.breachedDate)
         )
         // the response met both late
-        r.targetFirstAfter.stateEnumId == "SlsMissed"
-        r.carriedRows.find(row => row.clockEnumId == "SlcFirstResponse").stateEnumId == "SlsMissed"
+        r.targetFirstAfter.statusId == "SlsMissed"
+        r.carriedRows.find(row => row.clockEnumId == "SlcFirstResponse").statusId == "SlsMissed"
         // the source's messages referenced with their audience, no new reply on the kept case
         r.onTarget.includes(r.reply)
         r.onTarget.includes(r.note)
@@ -519,7 +519,7 @@ feature("auto-close sets the close date and keeps the status, names a case that 
             requestId: broken,
             clockEnumId: "SlcResolution",
             sequenceNum: 9,
-            stateEnumId: "SlsRunning",
+            statusId: "SlsRunning",
             startDate: ec.user.nowTimestamp,
             dueDate: new Date(state.base + 30 * day)
         })

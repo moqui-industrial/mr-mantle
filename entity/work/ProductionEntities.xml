@@ -256,7 +256,7 @@ along with this software (see the LICENSE.md file). If not, see
         amount is signed for the run's WIP: what adds to it is positive, what relieves it negative, in amountUomId, at
         rateAmount from its rate row (rateRecordEntityName, rateRecordId: the asset's acquire cost, the frozen standard, a
         WorkCenterRate or RateAmount). An event with no value (no cost on the asset, no rate in effect) is PcvUnvalued.
-        ledgerStatusEnumId says where it is in the GL: posted by its stock movement's hook (acctgTransId), not posted by it,
+        ledgerStatusId says where it is in the GL: posted by its stock movement's hook (acctgTransId), not posted by it,
         awaiting the cost close, or posted at the close (closeAcctgTransId); the events not yet in the GL are those awaiting
         the close. afterClose marks an event recorded once the run was closed (an adjustment). -->
     <entity entity-name="ProductionCostEvent" package="mantle.work.production" cache="never">
@@ -282,8 +282,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="rateRecordId" type="id"/>
         <field name="amount" type="currency-precise"/>
         <field name="amountUomId" type="id"/>
-        <field name="valuationStatusEnumId" type="id" enable-audit-log="true"/>
-        <field name="ledgerStatusEnumId" type="id" enable-audit-log="true"/>
+        <field name="valuationStatusId" type="id" enable-audit-log="true"/>
+        <field name="ledgerStatusId" type="id" enable-audit-log="true"/>
         <field name="acctgTransId" type="id"/>
         <field name="closeAcctgTransId" type="id" enable-audit-log="true"/>
         <field name="assetId" type="id"/>
@@ -312,10 +312,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="costEventTypeEnumId"/></relationship>
         <relationship type="one" title="ProductionCostComponent" related="moqui.basic.Enumeration" short-alias="component">
             <key-map field-name="costComponentEnumId"/></relationship>
-        <relationship type="one" title="ProductionCostValuation" related="moqui.basic.Enumeration" short-alias="valuation">
-            <key-map field-name="valuationStatusEnumId"/></relationship>
-        <relationship type="one" title="ProductionCostLedger" related="moqui.basic.Enumeration" short-alias="ledgerStatus">
-            <key-map field-name="ledgerStatusEnumId"/></relationship>
+        <relationship type="one" title="ProductionCostValuation" related="moqui.basic.StatusItem" short-alias="valuation">
+            <key-map field-name="valuationStatusId" related="statusId"/></relationship>
+        <relationship type="one" title="ProductionCostLedger" related="moqui.basic.StatusItem" short-alias="ledgerStatus">
+            <key-map field-name="ledgerStatusId" related="statusId"/></relationship>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
         <relationship type="one" title="Quantity" related="moqui.basic.Uom" short-alias="quantityUom">
             <key-map field-name="quantityUomId"/></relationship>
@@ -780,7 +780,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productionLossId" type="id"/>
         <field name="reasonCode" type="id"/>
         <field name="reason" type="text-medium"/>
-        <field name="approvalStatusEnumId" type="id" enable-audit-log="true"><description>An overproduction request's state
+        <field name="approvalStatusId" type="id" enable-audit-log="true"><description>An overproduction request's state
             (PapPending, PapApproved, PapRefused), moved by its approval (kind WakOverproduction), which holds who decided it,
             when and why</description></field>
         <field name="eventDate" type="date-time"/>
@@ -791,8 +791,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.work.production.ProductionRunLine" short-alias="productionRunLine"/>
         <relationship type="one" title="ProductionQuantityEventType" related="moqui.basic.Enumeration" short-alias="eventType">
             <key-map field-name="quantityEventTypeEnumId"/></relationship>
-        <relationship type="one" title="ProductionApproval" related="moqui.basic.Enumeration" short-alias="approvalStatus">
-            <key-map field-name="approvalStatusEnumId"/></relationship>
+        <relationship type="one" title="ProductionApproval" related="moqui.basic.StatusItem" short-alias="approvalStatus">
+            <key-map field-name="approvalStatusId" related="statusId"/></relationship>
         <relationship type="one" related="mantle.product.receipt.AssetReceipt" short-alias="assetReceipt"/>
         <relationship type="one" related="mantle.work.production.ProductionLoss" short-alias="productionLoss"/>
         <index name="PRODQTYEVT_RUN"><index-field name="workEffortId"/></index>
@@ -916,7 +916,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="rateAmount" type="currency-precise"/>
         <field name="amount" type="currency-precise"/>
         <field name="amountUomId" type="id"/>
-        <field name="valuationStatusEnumId" type="id" enable-audit-log="true"/>
+        <field name="valuationStatusId" type="id" enable-audit-log="true"/>
         <field name="productionCostEventId" type="id"/>
         <field name="startedByUserId" type="id"/>
         <field name="stoppedByUserId" type="id"/>
@@ -933,8 +933,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.work.production.WorkCenterRate" short-alias="workCenterRate"/>
         <relationship type="one" title="Amount" related="moqui.basic.Uom" short-alias="amountUom">
             <key-map field-name="amountUomId" related="uomId"/></relationship>
-        <relationship type="one" title="ProductionCostValuation" related="moqui.basic.Enumeration" short-alias="valuation">
-            <key-map field-name="valuationStatusEnumId"/></relationship>
+        <relationship type="one" title="ProductionCostValuation" related="moqui.basic.StatusItem" short-alias="valuation">
+            <key-map field-name="valuationStatusId" related="statusId"/></relationship>
         <index name="MACHRUNEVT_OPERATION"><index-field name="operationWorkEffortId"/></index>
         <index name="MACHRUNEVT_RUN"><index-field name="workEffortId"/></index>
     </entity>

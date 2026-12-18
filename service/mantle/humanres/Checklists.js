@@ -778,7 +778,7 @@ function submitExitInterview(p) {
     if (!formId) denied("FORM_REQUIRED", "Publish one exit interview form of the employer under People settings, Forms")
     const values = typeof p.values === "string" ? lib.json(p.values, {}) : Object.assign({}, p.values || {})
     const formResponseId = forms().recordAnswer(formId, values)
-    const answered = {formResponseId, responseDate: ec.user.nowTimestamp, statusEnumId: "FinResponded"}
+    const answered = {formResponseId, responseDate: ec.user.nowTimestamp, statusId: "FinResponded"}
     if (earlier) call("update#" + INVITATION, Object.assign({formInvitationId: earlier.formInvitationId}, answered))
     else
         call(

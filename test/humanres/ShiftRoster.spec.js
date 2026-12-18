@@ -83,14 +83,14 @@ function user(kind, permissions, partyId) {
     return id
 }
 // a leave request of a day, entered as its rows (the leave rules are LeaveRequests'): approved or waiting, whole or a half
-function leaveDay(leaveRequestId, day, statusEnumId, dayPartEnumId) {
+function leaveDay(leaveRequestId, day, statusId, dayPartEnumId) {
     call("create#mantle.humanres.leave.LeaveRequest", {
         leaveRequestId,
         partyRelationshipId: state.anaEmp,
         partyId: state.ana,
         organizationPartyId: orgA,
         leaveTypeEnumId: "PltAnnual",
-        statusEnumId,
+        statusId,
         fromDay: day,
         thruDay: day
     })
@@ -102,7 +102,7 @@ function leaveDay(leaveRequestId, day, statusEnumId, dayPartEnumId) {
         dayPartEnumId
     })
     // approved leave's projection (Leave.js project), which capacity reads
-    if (statusEnumId !== "LrsApproved") return
+    if (statusId !== "LrsApproved") return
     const dayStart = ec.l10n.parseTimestamp(day + " 00:00:00.000", "yyyy-MM-dd HH:mm:ss.SSS", null, zone)
     const workEffortId = call("create#mantle.work.effort.WorkEffort", {
         workEffortTypeEnumId: "WetTimeOff",
@@ -250,7 +250,7 @@ feature(
             out.afterPreview = shiftCount()
             const made = shift(state.uMgr, Object.assign({operationKey: prefix + "_MON"}, monday))
             state.monShift = made.shiftAssignmentId
-            out.made = [made.error, made.statusEnumId].join("|")
+            out.made = [made.error, made.statusId].join("|")
             out.retry = shift(state.uMgr, Object.assign({operationKey: prefix + "_MON"}, monday))
             out.overlap = code(
                 shift(state.uMgr, {
@@ -379,7 +379,7 @@ feature(
             roster.lanes.every(lane => lane.canRoster)
             roster.lanes[0].leaveList.map(row => row.day + " " + row.partText).join() == state.wed + " Whole day"
             roster.lanes[0].plannedList.length == 5
-            roster.shifts.map(row => row.shiftDate + " " + row.statusEnumId + " " + row.hours).join() ==
+            roster.shifts.map(row => row.shiftDate + " " + row.statusId + " " + row.hours).join() ==
                 state.mon + " ShsDraft 10," + state.tue + " ShsDraft 4"
             roster.draftCount == 2
             // the HR reader reads the employer's roster and changes none of it; B's HR sees none of A's people
@@ -437,7 +437,7 @@ feature("a published shift takes its day's hours in place of the schedule's, onc
         out.removed = run(state.uMgr, S + "store#Shift", {
             action: "remove",
             shiftAssignmentId: saturday.shiftAssignmentId
-        }).statusEnumId
+        }).statusId
         out.later = capacity()
         out.laterNotices = notices().length
         return out
@@ -486,7 +486,7 @@ feature("a published shift takes its day's hours in place of the schedule's, onc
         projection.length == 3 && projection.every(event => event.uid.startsWith("people-shift-"))
         hrBProjection == false
         friday == ""
-        changed.error == "" && changed.statusEnumId == "ShsPublished"
+        changed.error == "" && changed.statusId == "ShsPublished"
         stale == "REVISION_CHANGED"
         removed == "ShsCancelled"
         later[state.mon].join() == "8,8" && later[state.sat].join() == "0,0" && later[state.fri].join() == "8,8"

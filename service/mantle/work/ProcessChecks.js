@@ -260,7 +260,7 @@ function recordStep(p) {
         const checkId = writeCheck(node, root, {
             responseKindEnumId: policy.responseKindEnumId || null,
             outcomeEnumId: "WcoSkipped",
-            checkStatusEnumId: "WcsAccepted",
+            statusId: "WcsAccepted",
             comments: reason,
             observedDate: ec.user.nowTimestamp,
             operationKey,
@@ -276,7 +276,7 @@ function recordStep(p) {
     let superseded = null
     if (supersededId) {
         superseded = one(CHECK, {workEffortCheckId: supersededId})
-        if (!superseded || superseded.workEffortId !== node.workEffortId || ["WcsSuperseded", "WcsInvalidated"].includes(superseded.checkStatusEnumId))
+        if (!superseded || superseded.workEffortId !== node.workEffortId || ["WcsSuperseded", "WcsInvalidated"].includes(superseded.statusId))
             denied("VALUE_INVALID", "Check " + supersededId + " is not a current check of this step")
         if (!text(p.correctionReason)) denied("REASON_REQUIRED", "Say why the check is corrected")
     }
@@ -386,7 +386,7 @@ function recordStep(p) {
     const checkId = writeCheck(node, root, {
         responseKindEnumId: kind,
         outcomeEnumId: outcome,
-        checkStatusEnumId: accepted ? "WcsAccepted" : "WcsUnresolved",
+        statusId: accepted ? "WcsAccepted" : "WcsUnresolved",
         findings: findings.join("\n") || null,
         measurementId,
         measurementValue: value,
@@ -400,7 +400,7 @@ function recordStep(p) {
     })
     for (const row of evidence)
         call("create#" + EVIDENCE, Object.assign({workEffortCheckId: checkId, fromDate: ec.user.nowTimestamp}, row))
-    if (superseded) call("update#" + CHECK, {workEffortCheckId: superseded.workEffortCheckId, checkStatusEnumId: "WcsSuperseded"})
+    if (superseded) call("update#" + CHECK, {workEffortCheckId: superseded.workEffortCheckId, statusId: "WcsSuperseded"})
     // an accepted check completes the step; anything else leaves it open (a correction that fails reopens it)
     setStatus(node.workEffortId, accepted ? "WeComplete" : "WeInProgress")
     rollUp(root.workEffortId, node.workEffortId)
@@ -427,7 +427,7 @@ function answerOf(check, repeated) {
         workEffortCheckId: check.workEffortCheckId,
         workEffortId: check.workEffortId,
         statusId: step?.statusId || null,
-        accepted: check.checkStatusEnumId === "WcsAccepted",
+        accepted: check.statusId === "WcsAccepted",
         findingList: check.findings ? String(check.findings).split("\n") : [],
         measurementId: check.measurementId || null,
         voiceContentId: null,
@@ -513,7 +513,7 @@ function waiveStep(p) {
         if (!named || named.workEffortId !== node.workEffortId) denied("VALUE_INVALID", "Check " + checkId + " is not of this step")
     } else
         checkId =
-            Array.from(find(CHECK, {workEffortId: node.workEffortId, checkStatusEnumId: "WcsUnresolved"}).orderBy("-recordedDate").limit(1).list())[0]
+            Array.from(find(CHECK, {workEffortId: node.workEffortId, statusId: "WcsUnresolved"}).orderBy("-recordedDate").limit(1).list())[0]
                 ?.workEffortCheckId || null
     const waiverId = call("create#" + WAIVER, {
         workEffortId: node.workEffortId,
@@ -671,7 +671,7 @@ function amendExecution(p) {
         const current = one(WORK, {workEffortId: plan.stepId})
         const waitsOpen = (plan.dependsOn || []).filter(id => !doneStatuses.includes(one(WORK, {workEffortId: id})?.statusId))
         if (current.statusId === "WeComplete" && !isGroup(ex, plan.stepId) && (plan.changed.length || waitsOpen.length)) {
-            const accepted = rows(CHECK, {workEffortId: plan.stepId, checkStatusEnumId: "WcsAccepted"})
+            const accepted = rows(CHECK, {workEffortId: plan.stepId, statusId: "WcsAccepted"})
             const waivers = rows(WAIVER, {workEffortId: plan.stepId}).filter(row => !row.thruDate)
             invalidated.push({
                 workEffortId: plan.stepId,
@@ -756,7 +756,7 @@ function amendExecution(p) {
     }
     for (const row of invalidated) {
         for (const checkId of row.checkIds)
-            call("update#" + CHECK, {workEffortCheckId: checkId, checkStatusEnumId: "WcsInvalidated", invalidatedDate: stamp(at),
+            call("update#" + CHECK, {workEffortCheckId: checkId, statusId: "WcsInvalidated", invalidatedDate: stamp(at),
                 workEffortExecutionAmendmentId: amendmentId})
         for (const waiverId of row.waiverIds)
             call("update#" + WAIVER, {workEffortWaiverId: waiverId, thruDate: stamp(at), workEffortExecutionAmendmentId: amendmentId})
@@ -853,9 +853,9 @@ function checkRow(check, names, evidenceRows) {
         workEffortId: check.workEffortId,
         outcomeEnumId: check.outcomeEnumId || null,
         outcomeText: check.outcomeEnumId ? enumText(check.outcomeEnumId) : "Not judged",
-        checkStatusEnumId: check.checkStatusEnumId,
-        stateText: enumText(check.checkStatusEnumId),
-        accepted: check.checkStatusEnumId === "WcsAccepted",
+        statusId: check.statusId,
+        stateText: statusText(check.statusId),
+        accepted: check.statusId === "WcsAccepted",
         valueText,
         findingList: check.findings ? String(check.findings).split("\n") : [],
         comments: check.comments || "",
@@ -904,8 +904,8 @@ function getExecution(p) {
         const policy = group ? {} : policyOf(id)
         const stepChecks = checks.filter(row => row.workEffortId === id)
         const current =
-            stepChecks.filter(row => row.checkStatusEnumId === "WcsAccepted").slice(-1)[0] ||
-            stepChecks.filter(row => row.checkStatusEnumId === "WcsUnresolved").slice(-1)[0] ||
+            stepChecks.filter(row => row.statusId === "WcsAccepted").slice(-1)[0] ||
+            stepChecks.filter(row => row.statusId === "WcsUnresolved").slice(-1)[0] ||
             null
         const waiver = waivers.filter(row => row.workEffortId === id && !row.thruDate).slice(-1)[0] || null
         const waitingFor = group ? [] : openDependencies(ex, id)
@@ -944,7 +944,7 @@ function getExecution(p) {
             instructionText: instruction?.text || "",
             instructionSummary: instruction?.summary || "",
             current: current ? checkRow(current, names, evidenceRows) : null,
-            failureCount: stepChecks.filter(row => row.outcomeEnumId === "WcoFail" || row.checkStatusEnumId === "WcsUnresolved").length,
+            failureCount: stepChecks.filter(row => row.outcomeEnumId === "WcoFail" || row.statusId === "WcsUnresolved").length,
             checkCount: stepChecks.length,
             waiver: waiver
                 ? {workEffortWaiverId: waiver.workEffortWaiverId, reason: waiver.reason || "", byName: names[waiver.partyId] || waiver.userId || "",
@@ -1069,7 +1069,7 @@ function checklistHtml(rootId) {
         }
     })
     const exceptions = checks
-        .filter(row => row.outcomeEnumId === "WcoFail" || row.checkStatusEnumId !== "WcsAccepted")
+        .filter(row => row.outcomeEnumId === "WcoFail" || row.statusId !== "WcsAccepted")
         .map(row => (ex.byId[row.workEffortId]?.workEffortName || row.workEffortId) + ": " + checkRow(row, names, evidenceRows).stateText +
             " " + (row.findings ? String(row.findings).replace(/\n/g, "; ") : enumText(row.outcomeEnumId)) + " (" + dateText(row.observedDate) + ")")
         .concat(waivers.map(row => (ex.byId[row.workEffortId]?.workEffortName || row.workEffortId) + ": waived, " + (row.reason || "")))

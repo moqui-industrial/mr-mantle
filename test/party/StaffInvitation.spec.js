@@ -558,7 +558,7 @@ feature("with a mail server the invitation's mail is a queued delivery whose att
             assert(ec.factory.waitWorkerPoolEmpty(50), "Invitation mail worker pool did not drain")
             call("update#mantle.party.MessageDelivery", {
                 messageDeliveryId: sent.deliveryId,
-                stateEnumId: "MdsRetry",
+                statusId: "MdsRetry",
                 nextAttemptDate: new Date(Date.now() - 1000)
             })
             call("mantle.party.MessageServices.attempt#Delivery", {deliveryId: sent.deliveryId})
@@ -586,11 +586,11 @@ feature("with a mail server the invitation's mail is a queued delivery whose att
         // the answers keep their names (invitationId, deliveryId); the rows are keyed by their entities (K3)
         invitationRow.userInvitationId == sent.invitationId && delivery.messageDeliveryId == sent.deliveryId
         delivery.sourceEnumId == "MdsrcUserInvitation" && delivery.recordId == sent.invitationId
-        delivery.stateEnumId == "MdsSent"
+        delivery.statusId == "MdsSent"
         attempt.emailMessageId == null
         token.length > 20 && hashMatches
         resent.applied == true && resent.deliveryId != sent.deliveryId
-        resentDelivery.stateEnumId == "MdsSent"
-        replaced.stateEnumId == "MdsSuppressed"
+        resentDelivery.statusId == "MdsSent"
+        replaced.statusId == "MdsSuppressed"
     }
 })

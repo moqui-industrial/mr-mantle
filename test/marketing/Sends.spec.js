@@ -652,10 +652,10 @@ feature("a test goes to the allowlist only, marked TEST, refused at a suppressed
         }
     },
     then({before, sent, outside, suppressed, reader, offList, offListMails, message, delivery, after, blockedMails}) {
-        offList.stateEnumId == "MdsSuppressed"
+        offList.statusId == "MdsSuppressed"
         offListMails == 0
         sent.refusal == ""
-        sent.stateEnumId == "MdsSent"
+        sent.statusId == "MdsSent"
         String(message.subject).startsWith("[TEST] Spring is here, Alex")
         String(message.body).includes("TEST: not sent to the audience. Check")
         message.bounceAddress?.startsWith("bounces+")
@@ -664,7 +664,7 @@ feature("a test goes to the allowlist only, marked TEST, refused at a suppressed
         JSON.parse(delivery.consentJson).test == true
         outside.refusal.includes("TEST_ADDRESS_NOT_ALLOWED")
         suppressed.refusal == ""
-        suppressed.stateEnumId == "MdsSuppressed"
+        suppressed.statusId == "MdsSuppressed"
         blockedMails == 0
         reader.refusal.includes("PERMISSION_DENIED")
         after == before

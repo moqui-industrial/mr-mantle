@@ -763,8 +763,8 @@ function lossCostEvent(productionLossId) {
         rateRecordId: valued ? rateRecordId : null,
         amount: valued ? dec(loss.quantity).multiply(cost) : null,
         amountUomId: currency,
-        valuationStatusEnumId: valued ? "PcvValued" : "PcvUnvalued",
-        ledgerStatusEnumId: "PclAwaitingClose",
+        valuationStatusId: valued ? "PcvValued" : "PcvUnvalued",
+        ledgerStatusId: "PclAwaitingClose",
         acctgTransId: null,
         accountingDate: null,
         assetId: loss.assetId || null,
@@ -873,7 +873,7 @@ function recordQuantity(p) {
         // its approval (WakOverproduction) is asked of the engine, which tells the supervisors
         const eventId = quantityEvent(run, line, "PqetOverproduction", excess, {
             operationWorkEffortId,
-            approvalStatusEnumId: "PapPending",
+            approvalStatusId: "PapPending",
             reasonCode: p.reasonCode,
             reason: p.reason
         })
@@ -1039,10 +1039,10 @@ function approveException(p) {
     const run = production().runOf(userScope, event.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
-    if (event.approvalStatusEnumId !== "PapPending")
+    if (event.approvalStatusId !== "PapPending")
         denied(
             "NOT_PENDING",
-            "Overproduction request " + event.productionQuantityEventId + " is " + enumText(event.approvalStatusEnumId)
+            "Overproduction request " + event.productionQuantityEventId + " is " + statusText(event.approvalStatusId)
         )
     const line = lineOf(run, event.productionRunLineId, outputRoles, true)
     // every approver decides the quantity asked for (it is the request's revision): a different one is refused, so the
@@ -1072,7 +1072,7 @@ function approveException(p) {
     if (applied || decision === "refuse")
         call("update#" + QEVENT, {
             productionQuantityEventId: event.productionQuantityEventId,
-            approvalStatusEnumId: applied ? "PapApproved" : "PapRefused"
+            approvalStatusId: applied ? "PapApproved" : "PapRefused"
         })
     return posting.complete(begun.op, run.ownerPartyId, QEVENT, event.productionQuantityEventId, {
         resultCode: decision === "refuse" ? "REFUSED" : applied ? "APPROVED" : "WAITING",
@@ -1350,9 +1350,9 @@ function eventRow(event) {
         assetReceiptId: event.assetReceiptId || null,
         productionLossId: event.productionLossId || null,
         reason: event.reason || event.reasonCode || null,
-        approvalStatusEnumId: event.approvalStatusEnumId || null,
-        approvalText: event.approvalStatusEnumId ? enumText(event.approvalStatusEnumId) : null,
-        pending: event.approvalStatusEnumId === "PapPending",
+        approvalStatusId: event.approvalStatusId || null,
+        approvalText: event.approvalStatusId ? statusText(event.approvalStatusId) : null,
+        pending: event.approvalStatusId === "PapPending",
         eventDate: event.eventDate || null,
         eventDateText: when(event.eventDate),
         runRevision: event.runRevision == null ? null : Number(event.runRevision)

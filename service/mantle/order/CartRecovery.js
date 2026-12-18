@@ -76,7 +76,7 @@ const unsentStates = ["MdsSuppressed", "MdsFailed"]
 const DAY_MS = 86400000
 
 // ===== values =====
-const {text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, enumText, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
 function refuse(kind, code, message) {
     const error = new Error(code + ": " + message)
@@ -194,7 +194,7 @@ function eligibility(store, facts, pol, at = nowMs(), forDelivery = null, forAut
     const sends = sendsOf(order.orderId).filter(row => row.recipientPartyId === partyId && row.messageDeliveryId !== forDelivery)
     if (!forDelivery && sends.some(row => row.eventKey === keyOf(order.orderId, windowMs)))
         return no("ALREADY_SENT", "Already handled for this visit to the cart", base)
-    if (sends.filter(row => !unsentStates.includes(row.stateEnumId)).length >= pol.maxSends)
+    if (sends.filter(row => !unsentStates.includes(row.statusId)).length >= pol.maxSends)
         return no("SEND_LIMIT", "The cart had the most sends the store allows (" + pol.maxSends + ")", base)
     return Object.assign(base, {
         eligible: true,
@@ -237,7 +237,7 @@ const shopLink = (siteId, token) => publicApps().pageUrl(siteId, "shop", "/Recov
 
 // ===== queue#Recovery (one cart, its own transaction) =====
 // A cart's recovery handed to the ledger when it is eligible now (the job's and staff's send), tried at once unless sendNow is
-// false. {queued, code, deliveryId, stateEnumId}.
+// false. {queued, code, deliveryId, statusId}.
 function queueRecovery(p) {
     const order = one(ORDER, {orderId: text(p.orderId)})
     const store = order ? one(STORE, {productStoreId: order.productStoreId}) : null
@@ -266,7 +266,7 @@ function queueRecovery(p) {
         queued: !!out.created,
         code: out.created ? "QUEUED" : "ALREADY_SENT",
         deliveryId: out.deliveryId,
-        stateEnumId: out.stateEnumId
+        statusId: out.statusId
     }
 }
 
@@ -324,7 +324,7 @@ function runRecovery(p) {
                 const done = lib.probe(SERVICES + "queue#CartRecovery", {orderId: row.orderId})
                 if (done.queued) out.queued++
                 if (handledCodes.includes(done.code)) markHandled(row)
-                if (done.stateEnumId === "MdsFailed") {
+                if (done.statusId === "MdsFailed") {
                     out.failed++
                     out.failures.push(row.orderId + ": not sent")
                 }
@@ -580,9 +580,9 @@ function sendRecovery(p) {
     const answer = {
         orderId: order.orderId,
         deliveryId: out.deliveryId,
-        stateEnumId: delivery?.stateEnumId || out.stateEnumId || null,
-        stateText: enumText(delivery?.stateEnumId || out.stateEnumId),
-        message: "Recovery of cart " + order.orderId + ": " + enumText(delivery?.stateEnumId || out.stateEnumId)
+        statusId: delivery?.statusId || out.statusId || null,
+        stateText: statusText(delivery?.statusId || out.statusId),
+        message: "Recovery of cart " + order.orderId + ": " + statusText(delivery?.statusId || out.statusId)
     }
     lib.complete(op, DELIVERY, out.deliveryId, answer)
     return answer

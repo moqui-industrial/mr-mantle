@@ -216,7 +216,7 @@ function noticeOrderIds(storeIds) {
         Array.from(
             find(DELIVERY)
                 .condition("productStoreId", "in", storeIds)
-                .condition("stateEnumId", "in", deliveryExceptions)
+                .condition("statusId", "in", deliveryExceptions)
                 .limit(limits.ids)
                 .list()
         ).map(row => deliveryOrders[row.sourceEnumId]?.(row.eventKey))
@@ -270,7 +270,7 @@ function fulfillmentState(order) {
         )
     }
     if (digital.length) {
-        const steps = digital.map(row => row.stepEnumId)
+        const steps = digital.map(row => row.statusId)
         parts.push(
             steps.every(step => step === "SifCompleted")
                 ? "Downloads ready"
@@ -434,7 +434,7 @@ function getStoreOrder(p) {
                 itemTypeText: enumText(item.itemTypeEnumId),
                 quantityText: quantityText(item.quantity),
                 cancelledText: num(item.quantityCancelled) ? quantityText(item.quantityCancelled) : "",
-                deliveredText: line ? enumText(line.stepEnumId) : item.productId ? quantityText(shipped) : "",
+                deliveredText: line ? statusText(line.statusId) : item.productId ? quantityText(shipped) : "",
                 unitText: moneyText(item.unitAmount ?? 0, currencyUomId),
                 amountText: moneyText(toDecimal(quantity).multiply(toDecimal(item.unitAmount ?? 0)), currencyUomId)
             }
@@ -546,9 +546,9 @@ const deliveryRow = row => ({
     deliveryId: row.messageDeliveryId,
     sourceText: enumText(row.sourceEnumId),
     toText: maskedAddress(row.toAddress),
-    stateEnumId: row.stateEnumId,
-    stateText: enumText(row.stateEnumId),
-    exception: deliveryExceptions.includes(row.stateEnumId),
+    statusId: row.statusId,
+    stateText: statusText(row.statusId),
+    exception: deliveryExceptions.includes(row.statusId),
     attempts: num(row.attemptCount),
     lastError: row.lastError ? String(row.lastError).slice(0, 200) : "",
     createdText: dateText(row.createdDate),
@@ -563,10 +563,10 @@ function findStoreDeliveries(p) {
     const s = scope()
     const storeIds = storesFor(s, p.productStoreId)
     let query = find(DELIVERY).condition("productStoreId", "in", storeIds)
-    if (p.state !== "all") query = query.condition("stateEnumId", "in", deliveryExceptions)
+    if (p.state !== "all") query = query.condition("statusId", "in", deliveryExceptions)
     const count = query.count()
     let again = find(DELIVERY).condition("productStoreId", "in", storeIds)
-    if (p.state !== "all") again = again.condition("stateEnumId", "in", deliveryExceptions)
+    if (p.state !== "all") again = again.condition("statusId", "in", deliveryExceptions)
     const page = lib.page(again.orderBy("-createdDate"), p, "deliveries", count)
     return Object.assign({}, page, {deliveries: page.rows.map(deliveryRow), rows: undefined})
 }
@@ -1355,7 +1355,7 @@ function getStoreWorkSummary(p) {
             ? Number(
                   find(DELIVERY)
                       .condition("productStoreId", "in", storeIds)
-                      .condition("stateEnumId", "in", deliveryExceptions)
+                      .condition("statusId", "in", deliveryExceptions)
                       .count()
               )
             : 0

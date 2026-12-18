@@ -465,8 +465,8 @@ function runtimeRow(row, showValue) {
             thruText: when(row.thruDate),
             hours: text(row.hours),
             open: row.thruDate == null,
-            valued: row.valuationStatusEnumId === "PcvValued",
-            valuationText: row.thruDate == null ? "Running" : row.valuationStatusEnumId === "PcvValued" ? "Valued" : "Not valued"
+            valued: row.valuationStatusId === "PcvValued",
+            valuationText: row.thruDate == null ? "Running" : row.valuationStatusId === "PcvValued" ? "Valued" : "Not valued"
         },
         showValue ? {rateAmount: text(row.rateAmount), amount: text(row.amount), amountUomId: row.amountUomId || null} : {}
     )
@@ -1058,7 +1058,7 @@ function closeRuntime(row, thruDate) {
         rateAmount: rate ? dec(rate.rateAmount) : null,
         amount,
         amountUomId: currency,
-        valuationStatusEnumId: rate ? "PcvValued" : "PcvUnvalued",
+        valuationStatusId: rate ? "PcvValued" : "PcvUnvalued",
         stoppedByUserId: ec.user.userId
     })
     const event = call("mantle.work.ProductionServices.record#ProductionCostEvent", {
@@ -1180,7 +1180,7 @@ function machineEvent(machineRuntimeEventId) {
     if (!row || row.thruDate == null) denied("SOURCE_INVALID", "Machine runtime " + machineRuntimeEventId + " is not closed")
     const run = one(RUN_WORK, {workEffortId: row.workEffortId})
     if (!run || run.purposeEnumId !== "WepProductionRun") denied("SOURCE_INVALID", "Machine runtime is not a production run's")
-    const valued = row.valuationStatusEnumId === "PcvValued"
+    const valued = row.valuationStatusId === "PcvValued"
     return {
         run,
         costEventTypeEnumId: "PcetMachine",
@@ -1194,8 +1194,8 @@ function machineEvent(machineRuntimeEventId) {
         rateRecordId: valued ? row.workCenterRateId : null,
         amount: valued ? dec(row.amount) : null,
         amountUomId: row.amountUomId || null,
-        valuationStatusEnumId: valued ? "PcvValued" : "PcvUnvalued",
-        ledgerStatusEnumId: "PclAwaitingClose",
+        valuationStatusId: valued ? "PcvValued" : "PcvUnvalued",
+        ledgerStatusId: "PclAwaitingClose",
         acctgTransId: null,
         accountingDate: null,
         assetId: row.assetId || null,
@@ -1338,8 +1338,8 @@ function laborEvent(timeEntryId, removed = false) {
         rateRecordId,
         amount,
         amountUomId: currency,
-        valuationStatusEnumId: amount == null ? "PcvUnvalued" : "PcvValued",
-        ledgerStatusEnumId: "PclAwaitingClose",
+        valuationStatusId: amount == null ? "PcvUnvalued" : "PcvValued",
+        ledgerStatusId: "PclAwaitingClose",
         acctgTransId: null,
         accountingDate: null,
         originalCostEventId: basis?.productionCostEventId || null,

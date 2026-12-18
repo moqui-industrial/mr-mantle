@@ -44,7 +44,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="cycles" type="List"><description>reviewCycleId, cycleName, organizationPartyId, organizationName,
                 departmentPartyId, scopeText, reviewTemplateId, templateName, periodFromDate, periodThruDate, periodText, selfDueDate,
-                managerDueDate, dueText, statusEnumId, statusText, progressText, reviewCount, selfDone, managerDone, releasedCount,
+                managerDueDate, dueText, statusId, statusText, progressText, reviewCount, selfDone, managerDone, releasedCount,
                 acknowledgedCount, excludedCount, openCount, canChange, canStart, canClose, revision</description></parameter>
             <parameter name="cyclesCount" type="Integer"/>
             <parameter name="cyclesPageIndex" type="Integer"/>
@@ -173,7 +173,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="reviews" type="List"><description>performanceReviewId, reviewCycleId, cycleName, periodText, partyId,
-                personName, organizationName, reviewerName, selfStateText, managerStateText, feedbackText, dueText, statusEnumId,
+                personName, organizationName, reviewerName, selfStateText, managerStateText, feedbackText, dueText, statusId,
                 statusText, todoText, isOwn; with partyId, resultText (the overall rating once released) and
                 releasedText</description></parameter>
             <parameter name="reviewsCount" type="Integer"/>
@@ -204,7 +204,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="review" type="Map"/>
             <parameter name="steps" type="List"><description>performanceReviewStepId, stepKindEnumId, kindText, partyId, assigneeName,
-                statusEnumId, statusText, dueText, submittedText, readable, summary, ratingText, answers, answersText, returnReason,
+                statusId, statusText, dueText, submittedText, readable, summary, ratingText, answers, answersText, returnReason,
                 cancelReason, formId, isOwn, revision</description></parameter>
             <parameter name="notes" type="List"><description>The caller's own: performanceNoteId, noteText, noteDateText, revision</description></parameter>
             <parameter name="approval" type="Map"/>
@@ -251,7 +251,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="performanceReviewId"/>
             <parameter name="performanceReviewStepId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
         </out-parameters>
         <actions>
             <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Reviews.js').execute('storeAssessment', context)"/>
@@ -272,7 +272,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="performanceReviewId"/>
             <parameter name="performanceReviewStepId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
         </out-parameters>
         <actions>
             <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Reviews.js').execute('submitFeedback', context)"/>
@@ -314,7 +314,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="performanceReviewId"/>
             <parameter name="performanceReviewStepId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="statusText"/>
             <parameter name="approvalAsked" type="Boolean"/>
             <parameter name="revision"/>
@@ -335,10 +335,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="message" type="Map"/>
             <parameter name="notificationMessageId"/>
         </in-parameters>
-        <out-parameters><parameter name="statusEnumId"/><parameter name="repeated" type="Boolean"/></out-parameters>
+        <out-parameters><parameter name="statusId"/><parameter name="repeated" type="Boolean"/></out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Reviews.js').execute('approveNotice', context)"/>
-            <set field="statusEnumId" from="out.statusEnumId"/>
+            <set field="statusId" from="out.statusId"/>
             <set field="repeated" from="out.repeated"/>
         </actions>
     </service>
@@ -353,10 +353,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="notificationMessageId"/>
             <parameter name="reason"/>
         </in-parameters>
-        <out-parameters><parameter name="statusEnumId"/><parameter name="repeated" type="Boolean"/></out-parameters>
+        <out-parameters><parameter name="statusId"/><parameter name="repeated" type="Boolean"/></out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Reviews.js').execute('refuseNotice', context)"/>
-            <set field="statusEnumId" from="out.statusEnumId"/>
+            <set field="statusId" from="out.statusId"/>
             <set field="repeated" from="out.repeated"/>
         </actions>
     </service>

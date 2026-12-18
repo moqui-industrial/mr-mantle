@@ -290,7 +290,7 @@
             out.topicCount = topicFind(p.siteId, p.contactListId).count()
         if (p.operation === 'retry-deliveries')
             out.deliveryCount = mailFind(p.siteId)
-                .condition('stateEnumId', 'MdsFailed')
+                .condition('statusId', 'MdsFailed')
                 .count()
         if (p.operation === 'retention') {
             out.retention = retentionCounts(p.siteId)
@@ -391,7 +391,7 @@
                 )
             case 'op-retry-deliveries':
                 return after(
-                    mailFind(run.siteId).condition('stateEnumId', 'MdsFailed'),
+                    mailFind(run.siteId).condition('statusId', 'MdsFailed'),
                     'messageDeliveryId',
                 )
             case 'op-retention':
@@ -444,7 +444,7 @@
                     if (
                         d?.siteId === run.siteId &&
                         MAIL_SOURCES.includes(d.sourceEnumId) &&
-                        d.stateEnumId === 'MdsFailed'
+                        d.statusId === 'MdsFailed'
                     )
                         ec.service
                             .sync()
@@ -915,9 +915,9 @@
                 .call()
             mailFind(siteId)
                 .condition('recipientPartyId', partyId)
-                .condition('stateEnumId', 'in', ['MdsQueued', 'MdsRetry'])
+                .condition('statusId', 'in', ['MdsQueued', 'MdsRetry'])
                 .updateAll({
-                    stateEnumId: 'MdsSuppressed',
+                    statusId: 'MdsSuppressed',
                     lastError: 'Erasure',
                 })
             find(F + 'ForumDelivery', { siteId, partyId })
@@ -1576,7 +1576,7 @@
             )
             for (const m of mail)
                 deliveries.push({
-                    state: MAIL_STATES[m.stateEnumId] || m.stateEnumId,
+                    state: MAIL_STATES[m.statusId] || m.statusId,
                 })
             const byState = {}
             for (const d of deliveries.slice(0, 100000))
@@ -1717,7 +1717,7 @@
                         : '',
                     m.messageDeliveryId,
                     m.sourceEnumId === 'MdsrcForumDigest' ? 'digest' : 'email',
-                    MAIL_STATES[m.stateEnumId] || m.stateEnumId,
+                    MAIL_STATES[m.statusId] || m.statusId,
                     (() => {
                         try {
                             return (

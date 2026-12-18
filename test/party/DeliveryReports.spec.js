@@ -148,16 +148,16 @@ feature("a hard bounce and a complaint each record their fact and suppress once;
         return {first, again, copy, complaint}
     },
     then({first, again, copy, complaint}) {
-        first.statusEnumId == "MrsApplied" && first.deliveryId == deliveries.hard && first.receiptEnumId == "MdrHardBounce"
+        first.statusId == "MrsApplied" && first.deliveryId == deliveries.hard && first.receiptEnumId == "MdrHardBounce"
         row("mantle.party.MessageDelivery", {messageDeliveryId: deliveries.hard}).receiptEnumId == "MdrHardBounce"
         // the hand-off state is untouched by the fact
-        row("mantle.party.MessageDelivery", {messageDeliveryId: deliveries.hard}).stateEnumId == "MdsSent"
+        row("mantle.party.MessageDelivery", {messageDeliveryId: deliveries.hard}).statusId == "MdsSent"
         const hardBlocks = blocks("hard@reports.example.test")
         hardBlocks.length == 1 && hardBlocks[0].reasonEnumId == "MsrHardBounce" && hardBlocks[0].organizationPartyId == null
         again.duplicate == true
-        copy.statusEnumId == "MrsNoChange"
+        copy.statusId == "MrsNoChange"
         rows("mantle.party.MessageDeliveryReceipt", {messageDeliveryId: deliveries.hard}).length == 1
-        complaint.statusEnumId == "MrsApplied" && complaint.receiptEnumId == "MdrComplaint"
+        complaint.statusId == "MrsApplied" && complaint.receiptEnumId == "MdrComplaint"
         const complaintBlocks = blocks("complaint@reports.example.test")
         complaintBlocks.length == 1 &&
             complaintBlocks[0].reasonEnumId == "MsrComplaint" &&
@@ -172,9 +172,9 @@ feature("a soft bounce suppresses nothing; a later delivered fact never moves a 
         return {soft, delivered}
     },
     then({soft, delivered}) {
-        soft.receiptEnumId == "MdrSoftBounce" && soft.statusEnumId == "MrsApplied"
+        soft.receiptEnumId == "MdrSoftBounce" && soft.statusId == "MrsApplied"
         blocks("soft@reports.example.test").length == 0
-        delivered.receiptEnumId == "MdrDelivered" && delivered.statusEnumId == "MrsApplied"
+        delivered.receiptEnumId == "MdrDelivered" && delivered.statusId == "MrsApplied"
         rows("mantle.party.MessageDeliveryReceipt", {messageDeliveryId: deliveries.hard}).length == 2
         row("mantle.party.MessageDelivery", {messageDeliveryId: deliveries.hard}).receiptEnumId == "MdrHardBounce"
     }
@@ -205,10 +205,10 @@ feature(
             return {unknown, unreadable, next, edge, polled}
         },
         then({unknown, unreadable, next, edge, polled}) {
-            unknown.statusEnumId == "MrsUnknownKey"
-            unreadable.statusEnumId == "MrsUnreadable"
-            next.statusEnumId == "MrsApplied" && next.receiptEnumId == "MdrHardBounce"
-            edge != null && edge.statusEnumId == "MrsApplied" && edge.reportKindEnumId == "MrkEdge"
+            unknown.statusId == "MrsUnknownKey"
+            unreadable.statusId == "MrsUnreadable"
+            next.statusId == "MrsApplied" && next.receiptEnumId == "MdrHardBounce"
+            edge != null && edge.statusId == "MrsApplied" && edge.reportKindEnumId == "MrkEdge"
             row("mantle.party.MessageDelivery", {messageDeliveryId: deliveries.edge}).receiptEnumId == "MdrHardBounce"
             blocks("edge@reports.example.test").length == 1
             // nothing left for the poll: each message was read once
@@ -235,10 +235,8 @@ feature("a forged report suppresses nothing: no key, a wrong key, another recipi
         return {noKey, wrongKey, arfNoKey, another, personal, personalId}
     },
     then({noKey, wrongKey, arfNoKey, another, personal, personalId}) {
-        noKey.statusEnumId == "MrsUnknownKey" &&
-            wrongKey.statusEnumId == "MrsUnknownKey" &&
-            arfNoKey.statusEnumId == "MrsUnknownKey"
-        another.statusEnumId == "MrsIgnored" && another.deliveryId == deliveries.forged
+        noKey.statusId == "MrsUnknownKey" && wrongKey.statusId == "MrsUnknownKey" && arfNoKey.statusId == "MrsUnknownKey"
+        another.statusId == "MrsIgnored" && another.deliveryId == deliveries.forged
         personal.notBounceAccount == true && row("mantle.party.MessageDeliveryReport", {emailMessageId: personalId}) == null
         blocks("forged@reports.example.test").length == 0 && blocks("victim@reports.example.test").length == 0
         rows("mantle.party.MessageDeliveryReceipt", {messageDeliveryId: deliveries.forged}).length == 0

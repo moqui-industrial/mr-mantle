@@ -73,7 +73,7 @@ const periodLimitMs = 2 * 366 * 86400000
 const messageLimit = 10000
 
 // ===== values =====
-const {text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, enumText, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
 const unique = list => Array.from(new Set(list.filter(Boolean)))
 const revisionOf = row => ms(row.lastUpdatedStamp)
@@ -361,7 +361,7 @@ function makeBuild(feed, scheduled) {
         productStoreFeedId: feed.productStoreFeedId,
         productStoreId: feed.productStoreId,
         siteId: feed.siteId,
-        buildStatusEnumId: "PsfbComplete",
+        statusId: "PsfbComplete",
         formatEnumId: feed.formatEnumId,
         locale: feed.locale,
         currencyUomId: feed.currencyUomId,
@@ -391,7 +391,7 @@ function recordFailure(feed, error, scheduled) {
         productStoreFeedId: feed.productStoreFeedId,
         productStoreId: feed.productStoreId,
         siteId: feed.siteId,
-        buildStatusEnumId: "PsfbFailed",
+        statusId: "PsfbFailed",
         formatEnumId: feed.formatEnumId,
         startedDate: ec.user.nowTimestamp,
         completedDate: ec.user.nowTimestamp,
@@ -481,7 +481,7 @@ function servable(build) {
 function activate(feed, build) {
     if (!build || build.productStoreFeedId !== feed.productStoreFeedId)
         denied("RECORD_UNAVAILABLE", "This build is not of the feed")
-    if (build.buildStatusEnumId !== "PsfbComplete") refuse("BUILD_INCOMPLETE", "Only a complete build can be published")
+    if (build.statusId !== "PsfbComplete") refuse("BUILD_INCOMPLETE", "Only a complete build can be published")
     if (build.formatEnumId !== feed.formatEnumId)
         refuse("BUILD_OUTDATED", "The feed's format changed after this build; build it again")
     if (!current(feed)) refuse("FEED_ENDED", "The feed has ended")
@@ -520,8 +520,8 @@ function buildSummary(build) {
     if (!build) return null
     return {
         feedBuildId: build.productStoreFeedBuildId,
-        statusText: enumText(build.buildStatusEnumId),
-        complete: build.buildStatusEnumId === "PsfbComplete",
+        statusText: statusText(build.statusId),
+        complete: build.statusId === "PsfbComplete",
         startedDateText: dateText(build.startedDate),
         completedDateText: dateText(build.completedDate),
         completedDate: build.completedDate,
@@ -542,7 +542,7 @@ const buildFields = [
     "productStoreFeedId",
     "productStoreId",
     "siteId",
-    "buildStatusEnumId",
+    "statusId",
     "formatEnumId",
     "generation",
     "startedDate",
@@ -568,9 +568,9 @@ function feedView(feed, store) {
     const active = feed.activeBuildId ? selecting(find(BUILD, {productStoreFeedBuildId: feed.activeBuildId}), buildFields).one() : null
     const latest = buildsOf(feed.productStoreFeedId, 1)[0] || null
     const complete =
-        latest?.buildStatusEnumId === "PsfbComplete"
+        latest?.statusId === "PsfbComplete"
             ? latest
-            : buildsOf(feed.productStoreFeedId, 1, {buildStatusEnumId: "PsfbComplete"})[0] || null
+            : buildsOf(feed.productStoreFeedId, 1, {statusId: "PsfbComplete"})[0] || null
     const site = one("mantle.public.PublicSite", {siteId: feed.siteId})
     const isCurrent = current(feed)
     return {
@@ -767,7 +767,7 @@ function getFeedBuild(p) {
               ).map(row => [row.productId, row.productName || row.productId])
             : []
     )
-    const complete = build.buildStatusEnumId === "PsfbComplete"
+    const complete = build.statusId === "PsfbComplete"
     const check = complete ? servable(build) : {ok: false, withdrawn: []}
     const isActive = feed.activeBuildId === build.productStoreFeedBuildId
     const out = {
@@ -885,7 +885,7 @@ function getShopFeed(p) {
     )
     if (!feed || formats[feed.formatEnumId]?.extension !== extension) notAvailable()
     const build = one(BUILD, {productStoreFeedBuildId: feed.activeBuildId})
-    if (!build || build.buildStatusEnumId !== "PsfbComplete" || build.formatEnumId !== feed.formatEnumId) notAvailable()
+    if (!build || build.statusId !== "PsfbComplete" || build.formatEnumId !== feed.formatEnumId) notAvailable()
     if (!servable(build).ok) notAvailable()
     return {
         content: build.artifactText,
@@ -1003,7 +1003,7 @@ function getChannelHealth(p) {
         : []
     const feedRows = feeds.map(feed => {
         const view = feedView(feed, {storeName: storeNames[feed.productStoreId]})
-        const failures = find(BUILD, {productStoreFeedId: feed.productStoreFeedId, buildStatusEnumId: "PsfbFailed"})
+        const failures = find(BUILD, {productStoreFeedId: feed.productStoreFeedId, statusId: "PsfbFailed"})
             .condition("startedDate", ">=", new Date(from))
             .condition("startedDate", "<", new Date(thru))
             .count()

@@ -906,7 +906,7 @@ function testSend(p) {
         },
         sendNow: true
     })
-    return {deliveryId: queued.deliveryId, stateEnumId: queued.stateEnumId, stateText: statusOfDelivery(queued.stateEnumId)}
+    return {deliveryId: queued.deliveryId, statusId: queued.statusId, stateText: statusOfDelivery(queued.statusId)}
 }
 const deliveryStateTexts = {
     MdsQueued: "Queued",
@@ -917,7 +917,7 @@ const deliveryStateTexts = {
     MdsSuppressed: "Refused: the address is suppressed or the message could not be made",
     MdsSending: "Sending"
 }
-const statusOfDelivery = stateEnumId => deliveryStateTexts[stateEnumId] || stateEnumId || "Queued"
+const statusOfDelivery = statusId => deliveryStateTexts[statusId] || statusId || "Queued"
 // build#TestDelivery (the ledger's MdsrcCampaignSendTest): the send's content as it is now with synthetic values, the subject
 // marked TEST and a TEST line on the body; suppressed when the send is gone or another organization's.
 function buildTest(p) {
@@ -972,7 +972,7 @@ function testRows(campaignSendId) {
         deliveryId: delivery.messageDeliveryId,
         toAddress: delivery.toAddress,
         createdDateText: lib.dateText(delivery.createdDate),
-        stateText: statusOfDelivery(delivery.stateEnumId)
+        stateText: statusOfDelivery(delivery.statusId)
     }))
 }
 

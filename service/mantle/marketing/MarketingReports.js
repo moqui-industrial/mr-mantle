@@ -252,7 +252,7 @@ function sendMeasures(sendIds, period) {
     const reach = new Set()
     for (const campaignSendId of sendIds) {
         const base = () =>
-            find(DELIVERY, {sourceEnumId: "MdsrcCampaignSend", stateEnumId: "MdsSent"})
+            find(DELIVERY, {sourceEnumId: "MdsrcCampaignSend", statusId: "MdsSent"})
                 .condition("eventKey", "like", "CampaignSend:" + campaignSendId + ":%")
                 .condition("sentDate", "greater-equals", period.from)
                 .condition("sentDate", "less", period.thru)
@@ -462,11 +462,11 @@ function tallyRecipients(recipients) {
             find(DELIVERY)
                 .condition("messageDeliveryId", "in", part)
                 .selectField("messageDeliveryId")
-                .selectField("stateEnumId")
+                .selectField("statusId")
                 .selectField("receiptEnumId")
                 .list()
         )) {
-            const state = delivery.stateEnumId
+            const state = delivery.statusId
             if (state === "MdsSent") tally.acceptedCount++
             else if (state === "MdsFailed") tally.failedCount++
             else if (state === "MdsUncertain") tally.uncertainCount++
@@ -1150,7 +1150,7 @@ function attentionCounts(p) {
         return {counts: {sendsAwaitingApproval: 0, failedDeliveries: 0, uncertainDeliveries: 0, heldRegistrations: 0}}
     const since = new Date(ms(ec.user.nowTimestamp) - 30 * DAY)
     const deliveries = state =>
-        find(DELIVERY, {sourceEnumId: "MdsrcCampaignSend", stateEnumId: state})
+        find(DELIVERY, {sourceEnumId: "MdsrcCampaignSend", statusId: state})
             .condition("organizationPartyId", "in", organizationPartyIds)
             .condition("createdDate", "greater-equals", since)
             .count()
@@ -1224,7 +1224,7 @@ function runMarketingAggregation(p) {
                 ).map(row => row.campaignSendId)
                 let numSent = 0
                 for (const campaignSendId of sendIds)
-                    numSent += find(DELIVERY, {sourceEnumId: "MdsrcCampaignSend", stateEnumId: "MdsSent"})
+                    numSent += find(DELIVERY, {sourceEnumId: "MdsrcCampaignSend", statusId: "MdsSent"})
                         .condition("eventKey", "like", "CampaignSend:" + campaignSendId + ":%")
                         .count()
                 const qualifiedLeadCount = find(OPPORTUNITY, {marketingCampaignId: campaign.marketingCampaignId})

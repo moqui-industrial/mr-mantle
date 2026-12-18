@@ -60,7 +60,7 @@ const termFields = [
 const renewalStates = ["SrsRetry", "SrsActionRequired", "SrsFailed"]
 
 // ===== values =====
-const {text, yes, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, yes, enumText, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => ms(ec.user.nowTimestamp)
 const uomText = uomId => (uomId ? one("moqui.basic.Uom", {uomId})?.description || uomId : "")
 const moneyText = (value, currencyUomId) =>
@@ -145,7 +145,7 @@ const latestOccurrence = ({storeRecurringContractId, organizationPartyId}) =>
 function contractRow(contract) {
     const subs = shop().subscriptionsOf(contract.storeRecurringContractId)
     const hasAccess = subs.some(shop().accessActive)
-    const renews = contract.autoRenew === "Y" && shop().renewableStates.includes(contract.stateEnumId)
+    const renews = contract.autoRenew === "Y" && shop().renewableStates.includes(contract.statusId)
     const latest = latestOccurrence(contract)
     return {
         contractId: contract.storeRecurringContractId,
@@ -161,11 +161,11 @@ function contractRow(contract) {
         paidThroughText: dateText(contract.paidThroughDate),
         nextChargeText: renews ? dateText(contract.nextRenewalDate) : "",
         amountText: moneyText(contract.priceAmount ?? 0, contract.currencyUomId),
-        billingText: shop().stateTexts[contract.stateEnumId] || enumText(contract.stateEnumId),
-        billingState: contract.stateEnumId,
+        billingText: shop().stateTexts[contract.statusId] || statusText(contract.statusId),
+        billingState: contract.statusId,
         accessText: hasAccess ? "Access" : "No access now",
         hasAccess,
-        outcomeText: latest ? enumText(latest.stateEnumId) : "",
+        outcomeText: latest ? statusText(latest.statusId) : "",
         actionNeeded: !!latest && shop().reopenable(contract, latest)
     }
 }
@@ -180,7 +180,7 @@ function findStoreSubscriptions(p) {
     }
     if (!storeIds.length) return lib.pageList([], p, "subscriptions")
     let query = ownership.scoped(find(CONTRACT), storeIds)
-    for (const field of ["customerPartyId", "productId", "subscriptionResourceId", "stateEnumId"])
+    for (const field of ["customerPartyId", "productId", "subscriptionResourceId", "statusId"])
         if (text(p[field])) query = query.condition(field, text(p[field]))
     const from = dateParam(p.renewalFromDate, "the renewal period's start")
     const thru = dateParam(p.renewalThruDate, "the renewal period's end")
@@ -203,9 +203,9 @@ function occurrenceRow(contract, row) {
         paymentId: row.paymentId || null,
         paymentText: payment ? one("moqui.basic.StatusItem", {statusId: payment.statusId})?.description || payment.statusId : "",
         attemptCount: Number(row.attemptCount || 0),
-        stateEnumId: row.stateEnumId,
-        stateText: enumText(row.stateEnumId),
-        nextRetryText: row.stateEnumId === "SrsRetry" ? dateText(row.nextRetryDate) : "",
+        statusId: row.statusId,
+        stateText: statusText(row.statusId),
+        nextRetryText: row.statusId === "SrsRetry" ? dateText(row.nextRetryDate) : "",
         failureText: row.failureCode ? [row.failureCode, row.failureMessage].filter(Boolean).join(": ") : "",
         retryable: shop().reopenable(contract, row)
     }
@@ -216,12 +216,12 @@ function getStoreSubscription(p) {
     const contract = contractOf(s, p.contractId)
     const offer = contract.storeRecurringOfferId ? one(OFFER, {storeRecurringOfferId: contract.storeRecurringOfferId}) : null
     const term = shop().termOf(contract.productId, contract.subscriptionResourceId)
-    const renews = contract.autoRenew === "Y" && shop().renewableStates.includes(contract.stateEnumId)
+    const renews = contract.autoRenew === "Y" && shop().renewableStates.includes(contract.statusId)
     const consented = shop().consentHolds(contract)
     const renewals = Array.from(
         find(OCC, {storeRecurringContractId: contract.storeRecurringContractId, organizationPartyId: contract.organizationPartyId}).orderBy("-periodStartDate").limit(limits.detail).list()
     ).map(row => occurrenceRow(contract, row))
-    const inFlight = renewals.some(row => ["SrsCharging", "SrsPlaced"].includes(row.stateEnumId))
+    const inFlight = renewals.some(row => ["SrsCharging", "SrsPlaced"].includes(row.statusId))
     const accessRows = shop()
         .subscriptionsOf(contract.storeRecurringContractId)
         .slice(-limits.access)
@@ -290,8 +290,8 @@ function cancelRecurringContract(p) {
             "STALE_REVISION",
             "Subscription " + contract.storeRecurringContractId + " changed; its current revision is " + (contract.revision || 1)
         )
-    if (contract.stateEnumId === "ScsCancelled") return getStoreSubscription(p)
-    if (contract.autoRenew !== "Y" || !shop().renewableStates.includes(contract.stateEnumId))
+    if (contract.statusId === "ScsCancelled") return getStoreSubscription(p)
+    if (contract.autoRenew !== "Y" || !shop().renewableStates.includes(contract.statusId))
         denied("NOT_RENEWING", "Subscription " + contract.storeRecurringContractId + " does not renew")
     shop().stopRenewal(contract, text(p.reason) || "Cancelled by staff", true)
     return getStoreSubscription(p)
@@ -315,10 +315,10 @@ function retryRenewal(p) {
     )
     const again = lib.previous(op)
     if (again) return again
-    if (contract.autoRenew !== "Y" || !shop().renewableStates.includes(contract.stateEnumId) || contract.cancelDate)
+    if (contract.autoRenew !== "Y" || !shop().renewableStates.includes(contract.statusId) || contract.cancelDate)
         denied("NOT_RENEWING", "Subscription " + contract.storeRecurringContractId + " does not renew")
     const occurrences = rows(OCC, {storeRecurringContractId: contract.storeRecurringContractId, organizationPartyId: contract.organizationPartyId})
-    if (occurrences.some(row => row.stateEnumId === "SrsPlaced" || (row.stateEnumId === "SrsCharging" && row.paymentId)))
+    if (occurrences.some(row => row.statusId === "SrsPlaced" || (row.statusId === "SrsCharging" && row.paymentId)))
         denied("PAYMENT_UNRESOLVED", "A renewal payment is still being processed; it is looked up, never charged again")
     const target = occurrences.find(
         row => shop().reopenable(contract, row) && (!text(p.occurrenceId) || row.storeRenewalOccurrenceId === text(p.occurrenceId))
@@ -332,10 +332,10 @@ function retryRenewal(p) {
     const answer = {
         contractId: contract.storeRecurringContractId,
         occurrenceId: target.storeRenewalOccurrenceId,
-        stateEnumId: after.stateEnumId,
-        stateText: enumText(after.stateEnumId),
+        statusId: after.statusId,
+        stateText: statusText(after.statusId),
         attemptCount: Number(after.attemptCount || 0),
-        message: "Renewal of " + dateText(after.periodStartDate) + ": " + enumText(after.stateEnumId)
+        message: "Renewal of " + dateText(after.periodStartDate) + ": " + statusText(after.statusId)
     }
     lib.complete(op, OCC, target.storeRenewalOccurrenceId, answer)
     return answer

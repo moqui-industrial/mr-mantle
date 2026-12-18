@@ -754,7 +754,7 @@ feature("an organization that turns it on acknowledges a mailed request once, to
             automaticDeliveries: ackOf(automatic.requestId),
             strangerDeliveries: ackOf(stranger.requestId),
             built: JSON.parse(JSON.stringify(built)),
-            attempted: rowsOf(D, {messageDeliveryId: first.acknowledgementDeliveryId || "-"})[0]?.stateEnumId || attempted.refused,
+            attempted: rowsOf(D, {messageDeliveryId: first.acknowledgementDeliveryId || "-"})[0]?.statusId || attempted.refused,
             mails
         }
     },

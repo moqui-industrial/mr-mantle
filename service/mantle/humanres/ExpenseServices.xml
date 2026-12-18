@@ -49,7 +49,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="partyId"/>
             <parameter name="organizationPartyId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="stage"><description>A stage as the claims show it: EcsDraft, EcsSubmitted, EcsReturned, approved (with
                 finance), payroll (with payroll), financeApproved (approved for payment), paid, EcsRefused or EcsCancelled (cancelled,
                 or approved and its invoice cancelled)</description></parameter>
@@ -291,7 +291,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="invoiceId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="statusText"/>
             <parameter name="receiptsMissing" type="Integer"/>
             <parameter name="repeated" type="Boolean"/>
@@ -321,7 +321,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="invoiceId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="statusText"/>
             <parameter name="repeated" type="Boolean"/>
         </out-parameters>
@@ -340,10 +340,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="message" type="Map"/>
             <parameter name="notificationMessageId"/>
         </in-parameters>
-        <out-parameters><parameter name="statusEnumId"/><parameter name="repeated" type="Boolean"/></out-parameters>
+        <out-parameters><parameter name="statusId"/><parameter name="repeated" type="Boolean"/></out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Expense.js').execute('approveClaimNotice', context)"/>
-            <set field="statusEnumId" from="out.statusEnumId"/>
+            <set field="statusId" from="out.statusId"/>
             <set field="repeated" from="out.repeated"/>
         </actions>
     </service>
@@ -357,10 +357,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="notificationMessageId"/>
             <parameter name="reason"/>
         </in-parameters>
-        <out-parameters><parameter name="statusEnumId"/><parameter name="repeated" type="Boolean"/></out-parameters>
+        <out-parameters><parameter name="statusId"/><parameter name="repeated" type="Boolean"/></out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Expense.js').execute('refuseClaimNotice', context)"/>
-            <set field="statusEnumId" from="out.statusEnumId"/>
+            <set field="statusId" from="out.statusId"/>
             <set field="repeated" from="out.repeated"/>
         </actions>
     </service>
@@ -454,7 +454,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="partyId"/>
             <parameter name="organizationPartyId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="stage"><description>A stage as the advances show it: EasRequested, withFinance (approved: with finance),
                 toPay (approved for payment), billCancelled (approved: its bill cancelled), outstanding (paid: outstanding),
                 settled, EasRefused or EasWithdrawn</description></parameter>
@@ -498,7 +498,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="employeeAdvanceId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="statusText"/>
             <parameter name="repeated" type="Boolean"/>
         </out-parameters>
@@ -524,7 +524,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="employeeAdvanceId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="statusText"/>
             <parameter name="repeated" type="Boolean"/>
         </out-parameters>
@@ -542,10 +542,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="message" type="Map"/>
             <parameter name="notificationMessageId"/>
         </in-parameters>
-        <out-parameters><parameter name="statusEnumId"/><parameter name="repeated" type="Boolean"/></out-parameters>
+        <out-parameters><parameter name="statusId"/><parameter name="repeated" type="Boolean"/></out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Expense.js').execute('approveAdvanceNotice', context)"/>
-            <set field="statusEnumId" from="out.statusEnumId"/>
+            <set field="statusId" from="out.statusId"/>
             <set field="repeated" from="out.repeated"/>
         </actions>
     </service>
@@ -558,10 +558,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="notificationMessageId"/>
             <parameter name="reason"/>
         </in-parameters>
-        <out-parameters><parameter name="statusEnumId"/><parameter name="repeated" type="Boolean"/></out-parameters>
+        <out-parameters><parameter name="statusId"/><parameter name="repeated" type="Boolean"/></out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Expense.js').execute('refuseAdvanceNotice', context)"/>
-            <set field="statusEnumId" from="out.statusEnumId"/>
+            <set field="statusId" from="out.statusId"/>
             <set field="repeated" from="out.repeated"/>
         </actions>
     </service>

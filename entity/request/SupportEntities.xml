@@ -564,7 +564,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="assigneePartyId" type="id" enable-audit-log="true"/>
         <field name="dueDate" type="date-time"/>
         <field name="actionEnumId" type="id"/>
-        <field name="statusEnumId" type="id" enable-audit-log="true"/>
+        <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="note" type="text-long"/>
         <field name="createdDate" type="date-time"/>
         <field name="closedDate" type="date-time"/>
@@ -577,15 +577,20 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="assigneePartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" title="FeedbackFollowUpAction" related="moqui.basic.Enumeration" short-alias="action">
             <key-map field-name="actionEnumId" related="enumId"/></relationship>
-        <relationship type="one" title="FeedbackFollowUpStatus" related="moqui.basic.Enumeration" short-alias="status">
-            <key-map field-name="statusEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="FeedbackFollowUpStatus" related="moqui.basic.StatusItem" short-alias="status"/>
         <index name="FEEDBACK_FU_INV"><index-field name="formInvitationId"/></index>
-        <index name="FEEDBACK_FU_ORG"><index-field name="organizationPartyId"/><index-field name="statusEnumId"/></index>
+        <index name="FEEDBACK_FU_ORG"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <seed-data>
-            <moqui.basic.EnumerationType description="Feedback Follow-up Status" enumTypeId="FeedbackFollowUpStatus"/>
-            <moqui.basic.Enumeration enumId="FfsOpen" description="Open" sequenceNum="1" enumTypeId="FeedbackFollowUpStatus"/>
-            <moqui.basic.Enumeration enumId="FfsAcknowledged" description="Acknowledged" sequenceNum="2" enumTypeId="FeedbackFollowUpStatus"/>
-            <moqui.basic.Enumeration enumId="FfsDone" description="Done" sequenceNum="3" enumTypeId="FeedbackFollowUpStatus"/>
+            <moqui.basic.StatusType statusTypeId="FeedbackFollowUpStatus" description="Feedback Follow-up Status"/>
+            <moqui.basic.StatusItem statusId="FfsOpen" statusTypeId="FeedbackFollowUpStatus" sequenceNum="1" description="Open"/>
+            <moqui.basic.StatusItem statusId="FfsAcknowledged" statusTypeId="FeedbackFollowUpStatus" sequenceNum="2" description="Acknowledged"/>
+            <moqui.basic.StatusItem statusId="FfsDone" statusTypeId="FeedbackFollowUpStatus" sequenceNum="3" description="Done"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FfsOpen" toStatusId="FfsAcknowledged" transitionName="Acknowledge"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FfsOpen" toStatusId="FfsDone" transitionName="Finish"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FfsAcknowledged" toStatusId="FfsDone" transitionName="Finish"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FfsAcknowledged" toStatusId="FfsOpen" transitionName="Reopen"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FfsDone" toStatusId="FfsOpen" transitionName="Reopen"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="FfsDone" toStatusId="FfsAcknowledged" transitionName="Reopen"/>
             <moqui.basic.EnumerationType description="Feedback Follow-up Action" enumTypeId="FeedbackFollowUpAction"/>
             <moqui.basic.Enumeration enumId="FfaCall" description="Call the customer" sequenceNum="1" enumTypeId="FeedbackFollowUpAction"/>
             <moqui.basic.Enumeration enumId="FfaEmail" description="Write to the customer" sequenceNum="2" enumTypeId="FeedbackFollowUpAction"/>
@@ -1021,28 +1026,44 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="pausedMinutes" type="number-integer"/>
         <field name="warnedDate" type="date-time"/>
         <field name="breachedDate" type="date-time"/>
-        <field name="stateEnumId" type="id"/>
+        <field name="statusId" type="id"/>
         <relationship type="one" related="mantle.request.Request" short-alias="request"/>
         <relationship type="one" title="SlaClock" related="moqui.basic.Enumeration" short-alias="clock">
             <key-map field-name="clockEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" related="mantle.request.support.ServiceLevelPolicy" short-alias="policy"/>
         <relationship type="one-nofk" related="mantle.request.support.ServiceLevelTarget" short-alias="target"/>
         <relationship type="one-nofk" related="mantle.work.calendar.Calendar" short-alias="calendar"/>
-        <relationship type="one" title="CaseSlaState" related="moqui.basic.Enumeration" short-alias="state">
-            <key-map field-name="stateEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="CaseSlaState" related="moqui.basic.StatusItem" short-alias="state"/>
         <index name="CASE_SLA_EP_REQ"><index-field name="requestId"/></index>
-        <index name="CASE_SLA_EP_DUE"><index-field name="stateEnumId"/><index-field name="dueDate"/></index>
+        <index name="CASE_SLA_EP_DUE"><index-field name="statusId"/><index-field name="dueDate"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Service Level Clock" enumTypeId="SlaClock"/>
             <moqui.basic.Enumeration enumId="SlcFirstResponse" description="First response" sequenceNum="1" enumTypeId="SlaClock"/>
             <moqui.basic.Enumeration enumId="SlcResolution" description="Resolution" sequenceNum="2" enumTypeId="SlaClock"/>
-            <moqui.basic.EnumerationType description="Case Service Level State" enumTypeId="CaseSlaState"/>
-            <moqui.basic.Enumeration enumId="SlsRunning" description="Running" sequenceNum="1" enumTypeId="CaseSlaState"/>
-            <moqui.basic.Enumeration enumId="SlsPaused" description="Paused" sequenceNum="2" enumTypeId="CaseSlaState"/>
-            <moqui.basic.Enumeration enumId="SlsMet" description="Met" sequenceNum="3" enumTypeId="CaseSlaState"/>
-            <moqui.basic.Enumeration enumId="SlsMissed" description="Missed" sequenceNum="4" enumTypeId="CaseSlaState"/>
-            <moqui.basic.Enumeration enumId="SlsUnmet" description="Closed without it" sequenceNum="5" enumTypeId="CaseSlaState"/>
-            <moqui.basic.Enumeration enumId="SlsCancelled" description="Cancelled" sequenceNum="6" enumTypeId="CaseSlaState"/>
+            <moqui.basic.StatusType statusTypeId="CaseSlaState" description="Case Service Level State"/>
+            <moqui.basic.StatusItem statusId="SlsRunning" statusTypeId="CaseSlaState" sequenceNum="1" description="Running"/>
+            <moqui.basic.StatusItem statusId="SlsPaused" statusTypeId="CaseSlaState" sequenceNum="2" description="Paused"/>
+            <moqui.basic.StatusItem statusId="SlsMet" statusTypeId="CaseSlaState" sequenceNum="3" description="Met"/>
+            <moqui.basic.StatusItem statusId="SlsMissed" statusTypeId="CaseSlaState" sequenceNum="4" description="Missed"/>
+            <moqui.basic.StatusItem statusId="SlsUnmet" statusTypeId="CaseSlaState" sequenceNum="5" description="Closed without it"/>
+            <moqui.basic.StatusItem statusId="SlsCancelled" statusTypeId="CaseSlaState" sequenceNum="6" description="Cancelled"/>
+            <moqui.basic.StatusItem statusId="SlsMerged" statusTypeId="CaseSlaState" sequenceNum="7" description="Merged into another case"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SlsRunning" toStatusId="SlsPaused" transitionName="Pause"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SlsPaused" toStatusId="SlsRunning" transitionName="Resume"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SlsRunning" toStatusId="SlsMet" transitionName="Meet"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SlsRunning" toStatusId="SlsMissed" transitionName="Miss"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SlsRunning" toStatusId="SlsUnmet" transitionName="Leave Unmet"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SlsRunning" toStatusId="SlsCancelled" transitionName="Cancel"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SlsRunning" toStatusId="SlsMerged" transitionName="Merge"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SlsPaused" toStatusId="SlsMet" transitionName="Meet"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SlsPaused" toStatusId="SlsMissed" transitionName="Miss"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SlsPaused" toStatusId="SlsUnmet" transitionName="Leave Unmet"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SlsPaused" toStatusId="SlsCancelled" transitionName="Cancel"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SlsPaused" toStatusId="SlsMerged" transitionName="Merge"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SlsMet" toStatusId="SlsMissed" transitionName="Correct"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SlsMissed" toStatusId="SlsMet" transitionName="Correct"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SlsUnmet" toStatusId="SlsMet" transitionName="Correct"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SlsUnmet" toStatusId="SlsMissed" transitionName="Correct"/>
         </seed-data>
     </entity>
 

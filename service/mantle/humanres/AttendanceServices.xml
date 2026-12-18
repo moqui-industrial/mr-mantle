@@ -213,7 +213,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="attendanceCorrectionId"/>
             <parameter name="attendanceDayId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="statusText"/>
             <parameter name="repeated" type="Boolean"/>
         </out-parameters>
@@ -242,7 +242,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="attendanceCorrectionId"/>
             <parameter name="attendanceDayId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="statusText"/>
             <parameter name="repeated" type="Boolean"/>
         </out-parameters>
@@ -261,10 +261,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="message" type="Map"/>
             <parameter name="notificationMessageId"/>
         </in-parameters>
-        <out-parameters><parameter name="statusEnumId"/><parameter name="repeated" type="Boolean"/></out-parameters>
+        <out-parameters><parameter name="statusId"/><parameter name="repeated" type="Boolean"/></out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Attendance.js').execute('approveNotice', context)"/>
-            <set field="statusEnumId" from="out.statusEnumId"/>
+            <set field="statusId" from="out.statusId"/>
             <set field="repeated" from="out.repeated"/>
         </actions>
     </service>
@@ -278,10 +278,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="notificationMessageId"/>
             <parameter name="reason"/>
         </in-parameters>
-        <out-parameters><parameter name="statusEnumId"/><parameter name="repeated" type="Boolean"/></out-parameters>
+        <out-parameters><parameter name="statusId"/><parameter name="repeated" type="Boolean"/></out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Attendance.js').execute('refuseNotice', context)"/>
-            <set field="statusEnumId" from="out.statusEnumId"/>
+            <set field="statusId" from="out.statusId"/>
             <set field="repeated" from="out.repeated"/>
         </actions>
     </service>
@@ -318,7 +318,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="attendanceImportId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="rowCount" type="Integer"/>
             <parameter name="readyCount" type="Integer"/>
             <parameter name="skippedCount" type="Integer"/>
@@ -327,7 +327,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Attendance.js').execute('previewImport', context)"/>
             <set field="attendanceImportId" from="out.attendanceImportId"/>
-            <set field="statusEnumId" from="out.statusEnumId"/>
+            <set field="statusId" from="out.statusId"/>
             <set field="rowCount" from="out.rowCount"/>
             <set field="readyCount" from="out.readyCount"/>
             <set field="skippedCount" from="out.skippedCount"/>
@@ -343,7 +343,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters><parameter name="attendanceImportId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="attendanceImportId"/>
-            <parameter name="statusEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="importedCount" type="Integer"/>
             <parameter name="skippedCount" type="Integer"/>
             <parameter name="errorCount" type="Integer"/>
@@ -352,7 +352,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Attendance.js').execute('importRecords', context)"/>
             <set field="attendanceImportId" from="out.attendanceImportId"/>
-            <set field="statusEnumId" from="out.statusEnumId"/>
+            <set field="statusId" from="out.statusId"/>
             <set field="importedCount" from="out.importedCount"/>
             <set field="skippedCount" from="out.skippedCount"/>
             <set field="errorCount" from="out.errorCount"/>

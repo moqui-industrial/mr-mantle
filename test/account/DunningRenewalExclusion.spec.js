@@ -84,7 +84,7 @@ spec({
         occurrenceId = svc("create#" + SUB + "StoreRenewalOccurrence", {
             storeRecurringContractId: prefix + "_CONTRACT",
             periodStartDate: ec.user.nowTimestamp,
-            stateEnumId: "SrsRetry",
+            statusId: "SrsRetry",
             invoiceId: renewalInvoiceId,
             attemptCount: 1
         }).storeRenewalOccurrenceId
@@ -111,7 +111,7 @@ feature("once the renewal's retries are exhausted its invoice is Dunning's again
     when() {
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        svc("update#" + SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: occurrenceId, stateEnumId: "SrsFailed"})
+        svc("update#" + SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: occurrenceId, statusId: "SrsFailed"})
         return {notices: preview()}
     },
     then({notices}) {

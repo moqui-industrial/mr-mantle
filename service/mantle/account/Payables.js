@@ -61,9 +61,9 @@ function payableQuery(p) {
         // a person's other bills (a contractor's, a worker's time) as before
         conditions.push(
             any([
-                cf.makeCondition("claimStatusEnumId", "is-null", null),
+                cf.makeCondition("claimStatusId", "is-null", null),
                 all([
-                    cf.makeCondition("claimStatusEnumId", "equals", "EcsApproved"),
+                    cf.makeCondition("claimStatusId", "equals", "EcsApproved"),
                     any([
                         cf.makeCondition("claimReservedRouteEnumId", "is-null", null),
                         cf.makeCondition("claimReservedRouteEnumId", "equals", "EcrPayable")

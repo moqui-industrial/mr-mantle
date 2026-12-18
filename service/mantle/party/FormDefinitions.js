@@ -1005,7 +1005,7 @@ function findForms(p) {
     const forms = formRows
         .map(form => {
             const summary = summaryOf(form)
-            const answered = find(INVITATION).condition("formId", form.formId).condition("statusEnumId", "FinResponded").count()
+            const answered = find(INVITATION).condition("formId", form.formId).condition("statusId", "FinResponded").count()
             const versions = fieldsOf(form.formId)
                 .filter(row => !isDraft(row))
                 .map(row => Number(ms(row.fromDate)))

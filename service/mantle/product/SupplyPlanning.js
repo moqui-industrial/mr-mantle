@@ -84,7 +84,7 @@ const demandSupplyType = "RstOperationDemand"
 const productLimit = 500
 const facilityDepth = 4
 
-const {blank, dec, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, dec, enumText, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const str = value => (blank(value) ? null : String(value))
 const zero = () => toDecimal(0)
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
@@ -933,7 +933,7 @@ function contextFor(run, nodes, planDate, {horizonDays, netHeldQuantity} = {}) {
 }
 // A plan's counts and findings after a part of it was netted again.
 function refreshRun({planningRunId, findingsJson}, ctx, fields = {}) {
-    const suggestions = rows(SUGGESTION, {planningRunId}).filter(row => row.stateEnumId !== "PssSuperseded")
+    const suggestions = rows(SUGGESTION, {planningRunId}).filter(row => row.statusId !== "PssSuperseded")
     const findings = Array.from(new Set(lib.json(findingsJson, []).concat(ctx.findings).map(each => JSON.stringify(each))))
     call("update#" + RUN, {
         planningRunId,
@@ -1001,10 +1001,10 @@ function regroup(facilityIds) {
 }
 // The open suggestions of a plan's nodes ended; the requirements only they stand on are kept in reusable for the new ones.
 const openSuggestions = planningRunId =>
-    Array.from(find(SUGGESTION, {planningRunId}).condition("stateEnumId", "in", openSuggestionStates).list())
+    Array.from(find(SUGGESTION, {planningRunId}).condition("statusId", "in", openSuggestionStates).list())
 function endSuggestions(planningRunId, matches, reusable) {
     for (const suggestion of openSuggestions(planningRunId).filter(matches)) {
-        call("update#" + SUGGESTION, {planningSuggestionId: suggestion.planningSuggestionId, stateEnumId: "PssSuperseded"})
+        call("update#" + SUGGESTION, {planningSuggestionId: suggestion.planningSuggestionId, statusId: "PssSuperseded"})
         const requirement = suggestion.requirementId ? one(REQUIREMENT, {requirementId: suggestion.requirementId}) : null
         // an outside-processing requirement is the planner's request, not the plan's: planned again, never rejected
         if (suggestion.methodEnumId === "PsmOutside") continue
@@ -1328,7 +1328,7 @@ function writeSuggestion(ctx, planningRunId, suggestion, reusable) {
         productId: suggestion.productId,
         facilityId: suggestion.facilityId,
         methodEnumId: suggestion.methodEnumId || null,
-        stateEnumId: suggestion.exceptionCode ? "PssException" : "PssProposed",
+        statusId: suggestion.exceptionCode ? "PssException" : "PssProposed",
         quantity: suggestion.quantity,
         quantityUomId: suggestion.quantityUomId,
         grossQuantity: suggestion.grossQuantity,
@@ -1444,8 +1444,8 @@ function suggestionRow(row, run, stale, names) {
         facilityName: names.facility(row.facilityId),
         methodEnumId: row.methodEnumId || null,
         methodText: row.methodEnumId ? enumText(row.methodEnumId) : "No source",
-        stateEnumId: row.stateEnumId,
-        stateText: enumText(row.stateEnumId),
+        statusId: row.statusId,
+        stateText: statusText(row.statusId),
         quantity: text(row.quantity),
         quantityUomId: row.quantityUomId || null,
         uomText: row.quantityUomId ? one("moqui.basic.Uom", {uomId: row.quantityUomId})?.abbreviation || row.quantityUomId : "",
@@ -1491,9 +1491,9 @@ function suggestionRow(row, run, stale, names) {
             row.methodEnumId === "PsmBuy" && !!row.requirementId && routes().customerLines(row.requirementId).length > 0,
         stateColor: row.exceptionCode
             ? "negative"
-            : row.stateEnumId === "PssConverted"
+            : row.statusId === "PssConverted"
               ? "positive"
-              : row.stateEnumId === "PssSuperseded"
+              : row.statusId === "PssSuperseded"
                 ? "grey"
                 : warnings.length
                   ? "warning"
@@ -1504,7 +1504,7 @@ function suggestionRow(row, run, stale, names) {
             !!permission &&
             access.has(permission) &&
             !row.exceptionCode &&
-            row.stateEnumId !== "PssSuperseded" &&
+            row.statusId !== "PssSuperseded" &&
             remaining.compare(0) > 0
     }
 }
@@ -1657,7 +1657,7 @@ function getPlan(p) {
     }
     let query = find(SUGGESTION, {planningRunId: run.planningRunId})
     // a current run's ended suggestions are of facilities another run plans now, or were netted again
-    if (run.isCurrent === "Y") query = query.condition("stateEnumId", "not-equal", "PssSuperseded")
+    if (run.isCurrent === "Y") query = query.condition("statusId", "not-equal", "PssSuperseded")
     if (!blank(p.methodEnumId)) query = query.condition("methodEnumId", p.methodEnumId)
     if (!blank(p.productId)) query = query.condition("productId", p.productId)
     if (p.exceptionsOnly === true || p.exceptionsOnly === "true" || p.exceptionsOnly === "Y")
@@ -1998,8 +1998,8 @@ function convertOne(p) {
     const stale = staleOf(run, suggestion)
     if (stale.stale) denied("PLAN_STALE", stale.reason + "; recalculate the plan")
     if (suggestion.exceptionCode) denied("SUGGESTION_EXCEPTION", suggestion.exceptionMessage || "The suggestion has an exception")
-    if (!["PssProposed", "PssPartial"].includes(suggestion.stateEnumId))
-        denied("SUGGESTION_CLOSED", "The suggestion is " + enumText(suggestion.stateEnumId))
+    if (!["PssProposed", "PssPartial"].includes(suggestion.statusId))
+        denied("SUGGESTION_CLOSED", "The suggestion is " + statusText(suggestion.statusId))
     const reason = usable(suggestion.productId, "Produce", remaining, suggestion.facilityId)
     if (reason) denied("PRODUCT_NOT_USABLE", suggestion.productId + " cannot be produced: " + reason)
     const facilityId = str(p.facilityId) || runFacilityOf(suggestion, run)
@@ -2038,7 +2038,7 @@ function convertOne(p) {
     if (["RqmtStProposed", "RqmtStCreated"].includes(requirement.statusId))
         call("update#" + REQUIREMENT, {requirementId: requirement.requirementId, statusId: "RqmtStApproved"})
     call("update#" + REQUIREMENT, {requirementId: requirement.requirementId, statusId: "RqmtStOrdered"})
-    call("update#" + SUGGESTION, {planningSuggestionId: suggestion.planningSuggestionId, stateEnumId: "PssConverted"})
+    call("update#" + SUGGESTION, {planningSuggestionId: suggestion.planningSuggestionId, statusId: "PssConverted"})
     return {
         resultCode: created.existing ? "EXISTING" : "CREATED",
         requirementId: requirement.requirementId,
@@ -2097,11 +2097,11 @@ function requirementSupplierOf(requirementId) {
 // open suggestion of it there is brought up to date, none is written when it was converted or nothing is left to cover.
 function writeOutsideSuggestion(planningRunId, requirement, facilityId) {
     const kept = rows(SUGGESTION, {planningRunId, requirementId: requirement.requirementId})
-    if (kept.some(row => row.stateEnumId === "PssConverted")) return false
-    const open = kept.find(row => openSuggestionStates.includes(row.stateEnumId)) || null
+    if (kept.some(row => row.statusId === "PssConverted")) return false
+    const open = kept.find(row => openSuggestionStates.includes(row.statusId)) || null
     const remaining = dec(requirement.quantity).subtract(coveredOf(requirement.requirementId))
     if (remaining.compare(0) <= 0) {
-        if (open) call("update#" + SUGGESTION, {planningSuggestionId: open.planningSuggestionId, stateEnumId: "PssSuperseded"})
+        if (open) call("update#" + SUGGESTION, {planningSuggestionId: open.planningSuggestionId, statusId: "PssSuperseded"})
         return false
     }
     const demand = rows(SUPPLY, {requirementId: requirement.requirementId, supplyTypeEnumId: demandSupplyType})[0]
@@ -2128,7 +2128,7 @@ function writeOutsideSuggestion(planningRunId, requirement, facilityId) {
         productId: requirement.productId,
         facilityId: requirement.facilityId || facilityId,
         methodEnumId: "PsmOutside",
-        stateEnumId: supplierPartyId ? "PssProposed" : "PssException",
+        statusId: supplierPartyId ? "PssProposed" : "PssException",
         quantity: remaining,
         quantityUomId: requirement.quantityUomId || null,
         grossQuantity: remaining,
@@ -2164,8 +2164,8 @@ function planOutside(requirementId) {
 function convertOutside(p, suggestion, run, requirement, remaining) {
     if (suggestion.exceptionCode || !suggestion.supplierPartyId)
         denied("SUGGESTION_EXCEPTION", suggestion.exceptionMessage || "Choose the supplier of the outside processing")
-    if (!["PssProposed", "PssPartial"].includes(suggestion.stateEnumId))
-        denied("SUGGESTION_CLOSED", "The suggestion is " + enumText(suggestion.stateEnumId))
+    if (!["PssProposed", "PssPartial"].includes(suggestion.statusId))
+        denied("SUGGESTION_CLOSED", "The suggestion is " + statusText(suggestion.statusId))
     const demand = rows(SUPPLY, {requirementId: requirement.requirementId, supplyTypeEnumId: demandSupplyType})[0]
     const operation = demand?.workEffortId ? one(WORK, {workEffortId: demand.workEffortId}) : null
     if (!operation)
@@ -2210,7 +2210,7 @@ function convertOutside(p, suggestion, run, requirement, remaining) {
     if (["RqmtStProposed", "RqmtStCreated"].includes(requirement.statusId))
         call("update#" + REQUIREMENT, {requirementId: requirement.requirementId, statusId: "RqmtStApproved"})
     call("update#" + REQUIREMENT, {requirementId: requirement.requirementId, statusId: "RqmtStOrdered"})
-    call("update#" + SUGGESTION, {planningSuggestionId: suggestion.planningSuggestionId, stateEnumId: "PssConverted"})
+    call("update#" + SUGGESTION, {planningSuggestionId: suggestion.planningSuggestionId, statusId: "PssConverted"})
     for (const subcontract of rows("mantle.work.production.ProductionSubcontract", {requirementId: requirement.requirementId}))
         call("update#mantle.work.production.ProductionSubcontract", {
             productionSubcontractId: subcontract.productionSubcontractId,
@@ -2339,7 +2339,7 @@ function convertBuy(p, suggestion, run, requirement, remaining) {
     if (["RqmtStProposed", "RqmtStCreated"].includes(requirement.statusId))
         call("update#" + REQUIREMENT, {requirementId: requirement.requirementId, statusId: "RqmtStApproved"})
     call("update#" + REQUIREMENT, {requirementId: requirement.requirementId, statusId: "RqmtStOrdered"})
-    call("update#" + SUGGESTION, {planningSuggestionId: suggestion.planningSuggestionId, stateEnumId: "PssConverted"})
+    call("update#" + SUGGESTION, {planningSuggestionId: suggestion.planningSuggestionId, statusId: "PssConverted"})
     return {
         resultCode: "CREATED",
         requirementId: requirement.requirementId,
@@ -2357,8 +2357,8 @@ function buyChecks(suggestion, run, remaining) {
     if (stale.stale) denied("PLAN_STALE", stale.reason + "; recalculate the plan")
     if (suggestion.exceptionCode || !suggestion.supplierPartyId)
         denied("SUGGESTION_EXCEPTION", suggestion.exceptionMessage || "The buy suggestion has no supplier")
-    if (!["PssProposed", "PssPartial"].includes(suggestion.stateEnumId))
-        denied("SUGGESTION_CLOSED", "The suggestion is " + enumText(suggestion.stateEnumId))
+    if (!["PssProposed", "PssPartial"].includes(suggestion.statusId))
+        denied("SUGGESTION_CLOSED", "The suggestion is " + statusText(suggestion.statusId))
     const reason = usable(suggestion.productId, "Purchase", remaining, suggestion.facilityId)
     if (reason) denied("PRODUCT_NOT_USABLE", suggestion.productId + " cannot be bought: " + reason)
 }

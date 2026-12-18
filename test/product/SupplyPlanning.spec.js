@@ -344,7 +344,7 @@ feature("an obsolete product and a product with no source are exceptions, never 
     then({obsolete, noSource}) {
         obsolete.exceptionCode == "PRODUCT_NOT_USABLE"
         obsolete.canConvert == false
-        obsolete.stateEnumId == "PssException"
+        obsolete.statusId == "PssException"
         noSource.exceptionCode == "NO_SOURCE"
         noSource.quantity == "1"
     }
@@ -486,7 +486,7 @@ feature("a new run nets the draft run on the line and supersedes the last, whose
         stale.results[0].reasonCode == "PLAN_STALE"
         firstRun.isCurrent == "N"
         firstRun.supersededByRunId == ran.planningRunId
-        oldSub.stateEnumId == "PssSuperseded"
+        oldSub.statusId == "PssSuperseded"
     }
 })
 
@@ -1136,7 +1136,7 @@ feature("the scheduled job holds no schedule's row between runs: one that fails 
             call("update#mantle.request.requirement.PlanSchedule", {planScheduleId, active: "N"})
         // the first plan's make, netted again by the run of a user without METHOD_VIEW: a make, not a METHOD_INVALID exception
         const firstMakes = rows("mantle.request.requirement.PlanningSuggestion", {planningRunId: rowA.lastPlanningRunId})
-            .filter(row => row.productId === makes.productId && ["PssProposed", "PssPartial", "PssException"].includes(row.stateEnumId))
+            .filter(row => row.productId === makes.productId && ["PssProposed", "PssPartial", "PssException"].includes(row.statusId))
             .map(row => row.methodEnumId + ":" + (row.exceptionCode || ""))
         return {a, b, makes, ran, seconds, rowA, rowB, firstMakes,
             run: one("mantle.request.requirement.PlanningRun", {planningRunId: rowB.lastPlanningRunId})}

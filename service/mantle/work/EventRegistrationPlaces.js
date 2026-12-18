@@ -67,7 +67,7 @@ const stateColors = {
 const limits = {places: 10, name: 100, address: 254, reason: 255, find: 500, batch: 200}
 const MINUTE = 60000
 
-const {blank, textOrNull: text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, textOrNull: text, enumText, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const L = words => ec.l10n.localize(words)
 const emailPattern =
@@ -597,7 +597,7 @@ function cancelPlaces(registrationIds, reason, operationKey = null, percentOf = 
                     holdExpireDate: null,
                     credentialDigest: null,
                     credentialRevision: row.credentialDigest ? Number(row.credentialRevision || 0) + 1 : row.credentialRevision,
-                    refundStatusEnumId: paid ? "ErfRequested" : row.refundStatusEnumId || null,
+                    refundStatusId: paid ? "ErfRequested" : row.refundStatusId || null,
                     refundPercent
                 },
                 reason
@@ -784,7 +784,7 @@ function placeView(row, offer, options = {}) {
         stateColor: stateColors[row.statusId] || "grey-7",
         holdEndsText: holdLive(row) && row.holdExpireDate ? lib.dateText(row.holdExpireDate) : "",
         paid: options.internal ? payments().paidFor(row) : undefined,
-        refundText: row.refundStatusEnumId ? enumText(row.refundStatusEnumId) : "",
+        refundText: row.refundStatusId ? statusText(row.refundStatusId) : "",
         hasCode: row.statusId === "EvrConfirmed",
         answered: !!row.formResponseId
     }
@@ -1072,7 +1072,7 @@ function cancelRegistration(p) {
     return {
         registrationId: row.eventRegistrationId,
         statusId: after.statusId,
-        refundStatusEnumId: after.refundStatusEnumId || null,
+        refundStatusId: after.refundStatusId || null,
         refundPercent: after.refundPercent == null ? null : Number(toDecimal(after.refundPercent).toString())
     }
 }

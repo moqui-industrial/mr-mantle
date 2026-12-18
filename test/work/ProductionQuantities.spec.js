@@ -394,7 +394,7 @@ feature(
             x.receiptsAfter == x.receiptsBefore
             x.assetAfter == x.assetBefore
             x.costEvent.costEventTypeEnumId == "PcetMaterialScrap"
-            x.costEvent.ledgerStatusEnumId == "PclAwaitingClose"
+            x.costEvent.ledgerStatusId == "PclAwaitingClose"
             x.costEvent.acctgTransId == null
             n(x.costEvent.amount) == 4
             x.scrapped.result.productionCostEventId == x.costEvent.productionCostEventId

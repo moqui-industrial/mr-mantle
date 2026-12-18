@@ -64,7 +64,7 @@
                 'MdsrcForumNotice',
                 'MdsrcForumDigest',
             ])
-            .condition('stateEnumId', 'in', states)
+            .condition('statusId', 'in', states)
     /* What a decision on a held message does: ForumLists.js gives it (Forum.js, once both are made). */
     let heldDecider = null
     /* A review item as the API answers it: the entity's fields with its target type, reason and state as words. */

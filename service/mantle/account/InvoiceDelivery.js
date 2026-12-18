@@ -160,18 +160,14 @@ function findDeliveries(p) {
             toAddress: row.toAddress || "",
             sourceEnumId: row.sourceEnumId,
             kind: row.sourceEnumId === "MdsrcInvoiceStoreEmail" ? "Store notice" : "Invoice",
-            stateEnumId: row.stateEnumId,
-            stateText: stateTexts[row.stateEnumId] || row.stateEnumId,
-            sent: row.stateEnumId === "MdsSent",
-            uncertain: row.stateEnumId === "MdsUncertain",
-            failed: ["MdsFailed", "MdsSuppressed"].includes(row.stateEnumId),
+            statusId: row.statusId,
+            stateText: stateTexts[row.statusId] || row.statusId,
+            sent: row.statusId === "MdsSent",
+            uncertain: row.statusId === "MdsUncertain",
+            failed: ["MdsFailed", "MdsSuppressed"].includes(row.statusId),
             attemptCount: Number(row.attemptCount || 0),
             lastError:
-                row.stateEnumId === "MdsSent"
-                    ? ""
-                    : reviewer
-                      ? text(row.lastError).slice(0, 255)
-                      : reasonTexts[row.stateEnumId] || "",
+                row.statusId === "MdsSent" ? "" : reviewer ? text(row.lastError).slice(0, 255) : reasonTexts[row.statusId] || "",
             receiptText: receiptText(row.receiptEnumId),
             createdDate: row.createdDate || null,
             lastAttemptDate: row.lastAttemptDate || null,

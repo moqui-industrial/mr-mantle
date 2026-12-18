@@ -646,14 +646,14 @@ feature("machine runtime is recorded apart from labor, valued at the work center
         Math.abs(n(x.stopped.result.hours) - 1) < 0.01
         x.valuedEvent.costEventTypeEnumId == "PcetMachine"
         x.valuedEvent.costComponentEnumId == "PrcMachine"
-        x.valuedEvent.ledgerStatusEnumId == "PclAwaitingClose"
+        x.valuedEvent.ledgerStatusId == "PclAwaitingClose"
         x.valuedEvent.rateRecordId == "PSF_MRATE"
         Math.abs(n(x.valuedEvent.amount) - 30) < 0.5
         x.valuedEvent.workEffortId == x.r.workEffortId
         x.valuedEvent.operationWorkEffortId == x.r.assemble
         x.early.error == ""
         x.early.result.valued == false
-        x.unvaluedEvent.valuationStatusEnumId == "PcvUnvalued"
+        x.unvaluedEvent.valuationStatusId == "PcvUnvalued"
         x.unvaluedEvent.amount == null
         x.backwards.error.includes("INTERVAL_INVALID")
         x.stock.error.includes("ASSET_INVALID")
@@ -856,8 +856,8 @@ feature(
             x.afterApproval[0].costEventTypeEnumId == "PcetLabor"
             x.afterApproval[0].costComponentEnumId == "PrcLabor"
             x.afterApproval[0].rateRecordId == "PSF_RATE"
-            x.afterApproval[0].valuationStatusEnumId == "PcvValued"
-            x.afterApproval[0].ledgerStatusEnumId == "PclAwaitingClose"
+            x.afterApproval[0].valuationStatusId == "PcvValued"
+            x.afterApproval[0].ledgerStatusId == "PclAwaitingClose"
             x.afterApproval[0].workEffortId == x.r.workEffortId
             x.afterApproval[0].operationWorkEffortId == x.r.assemble
             n(x.afterApproval[0].quantity) == n(x.entry.hours)

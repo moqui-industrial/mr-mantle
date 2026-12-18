@@ -844,7 +844,7 @@ function inFlight(row) {
     for (const campaignSendId of sendIds)
         count += find("mantle.party.MessageDelivery", {sourceEnumId: dispatch().SOURCE})
             .condition("eventKey", "like", dispatch().eventPrefix(campaignSendId) + "%")
-            .condition("stateEnumId", "in", ["MdsQueued", "MdsRetry", "MdsSending"])
+            .condition("statusId", "in", ["MdsQueued", "MdsRetry", "MdsSending"])
             .count()
     return count
 }
@@ -1964,7 +1964,7 @@ function getEnrollment(p) {
             dueText: row.dueDate ? zonedText(ms(row.dueDate), automation.timeZone || null) : "",
             campaignSendId: row.campaignSendId || null,
             campaignRecipientId: row.campaignRecipientId || null,
-            deliveryText: delivery ? enumText(delivery.stateEnumId) || delivery.stateEnumId : ""
+            deliveryText: delivery ? statusText(delivery.statusId) || delivery.statusId : ""
         }
     })
     const pending =

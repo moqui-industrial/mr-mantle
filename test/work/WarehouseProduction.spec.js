@@ -750,12 +750,12 @@ feature("subcontract output is received from the vendor facility: components iss
         costEvents.filter(row => row.costEventTypeEnumId === "PcetOutputReceipt").length == output.assetReceiptIds.length
         costEvents
             .filter(row => row.costComponentEnumId !== "PrcOutside")
-            .every(row => row.acctgTransId != null && row.ledgerStatusEnumId === "PclPosted")
+            .every(row => row.acctgTransId != null && row.ledgerStatusId === "PclPosted")
         // and the service's accrual once, at the order line's price, awaiting the cost close (impl-manufacturing P14)
         const accruals = costEvents.filter(row => row.costEventTypeEnumId === "PcetOutsideAccrual")
         accruals.length == 1
         n(accruals[0].amount) == 12
-        accruals[0].ledgerStatusEnumId == "PclAwaitingClose"
+        accruals[0].ledgerStatusId == "PclAwaitingClose"
         retry.result.alreadyApplied == true
         more.error.includes("OVER_RECEIPT")
         extra.error.includes("QUANTITY_EXCEEDS_ORDERED")

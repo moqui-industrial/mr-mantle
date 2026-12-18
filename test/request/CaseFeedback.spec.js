@@ -318,7 +318,7 @@ feature("a resolved case is invited once after the commit; an organization with 
         return {invitation, again, none, otherInvited: invitationOf(otherCase)}
     },
     then({invitation, again, none, otherInvited}) {
-        invitation.statusEnumId == "FinScheduled"
+        invitation.statusId == "FinScheduled"
         invitation.partyId == customer
         invitation.emailAddress == "buyer@feedback-customer.example.test"
         invitation.policyId == state.policyId
@@ -358,8 +358,8 @@ feature("the job sends the invitation once with its Support link, and a rerun se
         attempt.emailMessageId == null
         first.sent == 1
         deliveries.length == 1
-        deliveries[0].sourceEnumId == "MdsrcFormInvitation" && deliveries[0].stateEnumId == "MdsSent"
-        sent.statusEnumId == "FinSent"
+        deliveries[0].sourceEnumId == "MdsrcFormInvitation" && deliveries[0].statusId == "MdsSent"
+        sent.statusId == "FinSent"
         sent.nextReminderDate != null
         links.length == 1
         links[0].scopes == "CaseFeedback"
@@ -412,13 +412,13 @@ feature("the Feedback page reads the form and the customer's label, refuses a fo
         submitted.alreadyApplied == false
         submitted.receipt.scoreText == "2 of 5"
         repeat.alreadyApplied == true
-        invitation.statusEnumId == "FinResponded"
+        invitation.statusId == "FinResponded"
         invitation.score == 2
         answers.find(row => row.fieldName == "comment").valueText == "It took a week"
         !answers.some(row => row.fieldName == "requestId")
         followUp.score == 2
         followUp.assigneePartyId == state.manager
-        followUp.statusEnumId == "FfsOpen"
+        followUp.statusId == "FfsOpen"
         notice != null
         !String(notice.messageJson).includes("It took a week")
         after.invitation.answered == true
@@ -432,7 +432,7 @@ feature("the follow-up is the manager's or its team's; the framework services ca
             followUpId: state.followUpId,
             actionEnumId: "FfaCall",
             note: "Called; the replacement ships tomorrow",
-            statusEnumId: "FfsDone"
+            statusId: "FfsDone"
         })
         const refusedAgent = code(run(state.otherAgent, F + "record#FeedbackFollowUp", {followUpId: state.followUpId, note: "x"}))
         const followUp = one(FOLLOW_UP, {feedbackFollowUpId: state.followUpId})
@@ -485,7 +485,7 @@ feature("the follow-up is the manager's or its team's; the framework services ca
         // the answer keeps followUpId; the row's key is feedbackFollowUpId (K3)
         recorded.followUpId == followUp.feedbackFollowUpId
         refusedAgent == "RECORD_UNAVAILABLE"
-        followUp.statusEnumId == "FfsDone"
+        followUp.statusId == "FfsDone"
         followUp.closedDate != null
         String(followUp.note).includes("the replacement ships tomorrow")
         update == "RESPONSE_LOCKED"
@@ -520,7 +520,7 @@ feature("a reminder's link ends the first, and the replaced send's retry is supp
             const firstSend = deliveries.find(row => row.eventKey.endsWith(":0"))
             call("update#mantle.party.MessageDelivery", {
                 messageDeliveryId: firstSend.messageDeliveryId,
-                stateEnumId: "MdsRetry",
+                statusId: "MdsRetry",
                 nextAttemptDate: new Date()
             })
             call("mantle.party.MessageServices.attempt#Delivery", {deliveryId: firstSend.messageDeliveryId})
@@ -537,10 +537,10 @@ feature("a reminder's link ends the first, and the replaced send's retry is supp
     },
     then({reminded, links, deliveries, retried, linksAfter}) {
         reminded.reminded == 1
-        deliveries.length == 2 && deliveries.every(row => row.stateEnumId == "MdsSent")
+        deliveries.length == 2 && deliveries.every(row => row.statusId == "MdsSent")
         links.length == 2
         links.filter(row => !row.revokedDate).length == 1
-        retried.stateEnumId == "MdsSuppressed"
+        retried.statusId == "MdsSuppressed"
         linksAfter.length == 2
     }
 })

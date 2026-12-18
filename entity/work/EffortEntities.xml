@@ -1527,7 +1527,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="rootWorkEffortId" type="id"/>
         <field name="responseKindEnumId" type="id"/>
         <field name="outcomeEnumId" type="id"/>
-        <field name="checkStatusEnumId" type="id"/>
+        <field name="statusId" type="id"/>
         <field name="findings" type="text-long"><description>Why the check does not complete the step, one finding a line</description></field>
         <field name="measurementId" type="id"/>
         <field name="measurementValue" type="number-decimal"/>
@@ -1547,8 +1547,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" title="WorkCheckOutcome" related="moqui.basic.Enumeration" short-alias="outcome">
             <key-map field-name="outcomeEnumId" related="enumId"/></relationship>
-        <relationship type="one" title="WorkCheckStatus" related="moqui.basic.Enumeration" short-alias="checkStatus">
-            <key-map field-name="checkStatusEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="WorkCheckStatus" related="moqui.basic.StatusItem" short-alias="checkStatus"/>
         <relationship type="one-nofk" related="mantle.work.measurement.Measurement" short-alias="measurement"/>
         <index name="WE_CHECK_STEP"><index-field name="workEffortId"/></index>
         <index name="WE_CHECK_ROOT"><index-field name="rootWorkEffortId"/></index>
@@ -1560,11 +1559,16 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="WcoPass" description="Pass" sequenceNum="2" enumTypeId="WorkCheckOutcome"/>
             <moqui.basic.Enumeration enumId="WcoFail" description="Fail" sequenceNum="3" enumTypeId="WorkCheckOutcome"/>
             <moqui.basic.Enumeration enumId="WcoSkipped" description="Skipped" sequenceNum="4" enumTypeId="WorkCheckOutcome"/>
-            <moqui.basic.EnumerationType description="Work Check Status" enumTypeId="WorkCheckStatus"/>
-            <moqui.basic.Enumeration enumId="WcsAccepted" description="Accepted" sequenceNum="1" enumTypeId="WorkCheckStatus"/>
-            <moqui.basic.Enumeration enumId="WcsUnresolved" description="Unresolved" sequenceNum="2" enumTypeId="WorkCheckStatus"/>
-            <moqui.basic.Enumeration enumId="WcsSuperseded" description="Superseded" sequenceNum="3" enumTypeId="WorkCheckStatus"/>
-            <moqui.basic.Enumeration enumId="WcsInvalidated" description="Invalidated" sequenceNum="4" enumTypeId="WorkCheckStatus"/>
+            <moqui.basic.StatusType statusTypeId="WorkCheckStatus" description="Work Check Status"/>
+            <moqui.basic.StatusItem statusId="WcsAccepted" statusTypeId="WorkCheckStatus" sequenceNum="1" description="Accepted"/>
+            <moqui.basic.StatusItem statusId="WcsUnresolved" statusTypeId="WorkCheckStatus" sequenceNum="2" description="Unresolved"/>
+            <moqui.basic.StatusItem statusId="WcsSuperseded" statusTypeId="WorkCheckStatus" sequenceNum="3" description="Superseded"/>
+            <moqui.basic.StatusItem statusId="WcsInvalidated" statusTypeId="WorkCheckStatus" sequenceNum="4" description="Invalidated"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="WcsAccepted" toStatusId="WcsSuperseded" transitionName="Supersede"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="WcsAccepted" toStatusId="WcsInvalidated" transitionName="Invalidate"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="WcsUnresolved" toStatusId="WcsAccepted" transitionName="Accept"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="WcsUnresolved" toStatusId="WcsSuperseded" transitionName="Supersede"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="WcsUnresolved" toStatusId="WcsInvalidated" transitionName="Invalidate"/>
             <!-- the content of an execution: a check's evidence and voice note (on the work order's root, named for the step) and
                 the completed checklist stored at close -->
             <moqui.basic.Enumeration enumId="WectCheckEvidence" description="Check evidence" enumTypeId="WorkEffortContentType"/>

@@ -216,7 +216,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="REQ" name="lastUpdatedStamp"/>
         <alias entity-alias="EP" name="caseSlaEpisodeId"/>
         <alias entity-alias="EP" name="clockEnumId"/>
-        <alias entity-alias="EP" name="clockStateEnumId" field="stateEnumId"/>
+        <alias entity-alias="EP" name="clockStatusId" field="statusId"/>
         <alias entity-alias="EP" name="clockDueDate" field="dueDate"/>
         <alias entity-alias="EP" name="clockWarningDate" field="warningDate"/>
         <alias entity-alias="EP" name="clockBreachedDate" field="breachedDate"/>

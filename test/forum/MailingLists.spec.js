@@ -770,7 +770,7 @@ feature("a reply to a list's message, by its reply address or by In-Reply-To, is
             siteId: SITE,
             recordEntityName: "mantle.forum.ForumOutbox",
             recordId: outboxId,
-            stateEnumId: "MdsSent",
+            statusId: "MdsSent",
             attemptCount: 1,
             providerMessageId: "<mls-notice-1@mls.test>"
         })

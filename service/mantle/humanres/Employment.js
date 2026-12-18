@@ -253,7 +253,7 @@ const termsOfRow = row => Object.fromEntries(termFields.map(field => [field, row
 // seat of the employer held, else Employment.emplPositionId, and the reporting line at the employer.
 function termsAt(employment, at) {
     const assignment = assignmentsOf(employment.partyRelationshipId).find(row => openAt(row, at)) || null
-    if (assignment) return Object.assign(termsOfRow(assignment), {assignment, stateEnumId: assignment.stateEnumId || "EasActive"})
+    if (assignment) return Object.assign(termsOfRow(assignment), {assignment, statusId: assignment.statusId || "EasActive"})
     const org = employment.organizationPartyId
     const units = people.unitsUnder([org])
     const departments = units.length
@@ -286,7 +286,7 @@ function termsAt(employment, at) {
         managerPartyId: line?.managerPartyId || null,
         facilityId: null,
         assignment: null,
-        stateEnumId: "EasActive"
+        statusId: "EasActive"
     }
 }
 
@@ -384,7 +384,7 @@ function supersedesFor(kindEnumId) {
     if (kindEnumId === "EckReturn")
         return row =>
             scheduled(row) &&
-            (row.stateEnumId || "EasActive") === "EasActive" &&
+            (row.statusId || "EasActive") === "EasActive" &&
             !!row.employmentChangeId &&
             changeOf(row.employmentChangeId)?.changeKindEnumId === "EckLeave"
     return null
@@ -665,7 +665,7 @@ function startAssignment(employment, terms, at, thruMs, options = {}) {
                 fromDate: stamp(at),
                 thruDate: end === Infinity ? null : stamp(end),
                 isPrimary: "Y",
-                stateEnumId: options.stateEnumId || "EasActive",
+                statusId: options.statusId || "EasActive",
                 employmentChangeId: options.employmentChangeId || null,
                 comments: reason
             },
@@ -1061,9 +1061,9 @@ function applyChange(change) {
         call("update#" + CHANGE, {employmentChangeId: change.employmentChangeId, priorThruDate: stamp(employment.thruMs ?? null)})
         separate(employment, change, before, at, reason)
     } else if (kind === "EckLeave" || kind === "EckReturn") {
-        if (kind === "EckLeave" && before.stateEnumId === "EasLeave")
+        if (kind === "EckLeave" && before.statusId === "EasLeave")
             findings.push({code: "ALREADY_ON_LEAVE", severity: "error", message: "The person is on leave already"})
-        if (kind === "EckReturn" && before.stateEnumId !== "EasLeave")
+        if (kind === "EckReturn" && before.statusId !== "EasLeave")
             findings.push({code: "NOT_ON_LEAVE", severity: "error", message: "The person is not on leave then"})
         refuseErrors(findings)
         const returnMs = ms(change.returnDate)
@@ -1071,7 +1071,7 @@ function applyChange(change) {
             before,
             reason,
             employmentChangeId: change.employmentChangeId,
-            stateEnumId: kind === "EckLeave" ? "EasLeave" : "EasActive"
+            statusId: kind === "EckLeave" ? "EasLeave" : "EasActive"
         })
         // a leave with its return date: working again from it, on the same terms
         if (kind === "EckLeave" && returnMs != null && returnMs < (employment.thruMs ?? Infinity))
@@ -1102,7 +1102,7 @@ function applyChange(change) {
                 before,
                 reason,
                 employmentChangeId: change.employmentChangeId,
-                stateEnumId: before.stateEnumId || "EasActive"
+                statusId: before.statusId || "EasActive"
             })
     } else {
         // the working schedule is not the change's to give (assign#Schedule's alone): the one in effect on the date continues,
@@ -1209,7 +1209,7 @@ function separate(employment, change, before, at, reason) {
                 before: reportBefore,
                 reason: "The manager left",
                 employmentChangeId: changeId,
-                stateEnumId: row.stateEnumId
+                statusId: row.statusId
             }
         )
         call("update#" + CHANGE, {employmentChangeId: changeId, employmentAssignmentId: assignmentId})
@@ -1896,12 +1896,12 @@ function planChange(p, userScope) {
                 findings.push({code: "NOTHING_CHANGES", severity: "error", message: "Nothing changes from that date"})
         }
         if (kindEnumId === "EckLeave") {
-            if (before.stateEnumId === "EasLeave")
+            if (before.statusId === "EasLeave")
                 findings.push({code: "ALREADY_ON_LEAVE", severity: "error", message: "The person is on leave already"})
             if (text(p.returnDate) && effective(p.returnDate) <= at)
                 findings.push({code: "DATES_INVALID", severity: "error", message: "The return is after the leave starts"})
         }
-        if (kindEnumId === "EckReturn" && before.stateEnumId !== "EasLeave")
+        if (kindEnumId === "EckReturn" && before.statusId !== "EasLeave")
             findings.push({code: "NOT_ON_LEAVE", severity: "error", message: "The person is not on leave then"})
         if (kindEnumId === "EckSeparation") {
             if (text(p.terminationReasonEnumId))
@@ -2072,8 +2072,8 @@ function previewEmploymentChange(p) {
                 ? payroll().salaryRevision(employment.partyRelationshipId)
                 : people.employmentRevision(employment.partyRelationshipId),
         current: Object.assign(termsOfRow(plan.current), termTexts(plan.current), {
-            stateEnumId: plan.current.stateEnumId,
-            stateText: stateTexts[plan.current.stateEnumId] || "Working"
+            statusId: plan.current.statusId,
+            stateText: stateTexts[plan.current.statusId] || "Working"
         }),
         changeKindEnumId: plan.kindEnumId,
         changeText: kindTexts[plan.kindEnumId] || "",
@@ -2437,7 +2437,7 @@ function reassignDepartment(departmentPartyId, toDepartmentPartyId, at, reason) 
             before,
             reason,
             employmentChangeId,
-            stateEnumId: row.stateEnumId
+            statusId: row.statusId
         })
         call("update#" + CHANGE, {employmentChangeId, employmentAssignmentId})
         supersedeWaiting(row.partyRelationshipId)
@@ -2600,7 +2600,7 @@ function assignmentHistory(employmentIds) {
             partyRelationshipId: row.partyRelationshipId,
             fromDateText: dateText(row.fromDate),
             thruDateText: dateText(row.thruDate),
-            stateText: stateTexts[row.stateEnumId] || "Working",
+            stateText: stateTexts[row.statusId] || "Working",
             departmentName: departments[row.departmentPartyId] || "",
             positionName: seats[row.emplPositionId] || "",
             managerName: managers[row.managerPartyId] || "",

@@ -367,7 +367,7 @@ function buildDelivery(p) {
     } else if (kind === "cancelled") {
         if (row.statusId !== "EvrCancelled") return {suppress: "The place is not cancelled"}
         ;[subject, intro] = MESSAGES.cancelled
-        if (row.refundStatusEnumId === "ErfRequested" || row.refundStatusEnumId === "ErfPending")
+        if (row.refundStatusId === "ErfRequested" || row.refundStatusId === "ErfPending")
             lines.push({
                 label: L("Refund"),
                 text: L("Your refund is being processed; it shows on your registration until it is done.")

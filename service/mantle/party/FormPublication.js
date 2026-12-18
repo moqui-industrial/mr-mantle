@@ -351,7 +351,7 @@ function invite(row, recipient) {
         ...identity,
         emailAddress: text(recipient.emailAddress),
         invitationKey,
-        statusEnumId: recipient.statusEnumId || "FinScheduled",
+        statusId: recipient.statusId || "FinScheduled",
         scheduledDate: ec.user.nowTimestamp,
         expireDate: recipient.expireDate || row.thruDate || null,
         reminderCount: 0,
@@ -486,12 +486,12 @@ function acceptSubmission(p) {
         requestKey,
         payloadDigest: digest,
         submittedDate,
-        statusEnumId: "FsbAccepted"
+        statusId: "FsbAccepted"
     }).formSubmissionId
     if (invitation) {
         invitation.set("formResponseId", formResponseId)
         invitation.set("responseDate", submittedDate)
-        invitation.set("statusEnumId", "FinResponded")
+        invitation.set("statusId", "FinResponded")
         invitation.set("nextReminderDate", null)
         invitation.update()
     }
@@ -501,7 +501,7 @@ function acceptSubmission(p) {
 function recordEffects(formSubmissionId, failed, effectsText) {
     call("update#" + SUBMISSION, {
         formSubmissionId,
-        statusEnumId: failed ? "FsbEffectFailed" : "FsbApplied",
+        statusId: failed ? "FsbEffectFailed" : "FsbApplied",
         effectsText: text(effectsText) ? String(effectsText).substring(0, 255) : null
     })
 }

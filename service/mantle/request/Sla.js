@@ -44,7 +44,7 @@ const minuteMs = 60000
 // message types that answer no one: a note, an automatic message, a status update, an internal message
 const notResponses = ["Comment", "AutoEmail", "StatusUpdate", "Message"]
 
-const {blank, textOrNull: text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, textOrNull: text, enumText, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const yn = (value, fallback = "N") => (value === true || value === "Y" || value === "true" ? "Y" : blank(value) ? fallback : "N")
 const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
@@ -199,7 +199,7 @@ const episodesOf = requestId => Array.from(find(EPISODE, {requestId}).orderBy("c
 const openEpisode = (requestId, clockEnumId) =>
     Array.from(
         find(EPISODE, {requestId, clockEnumId})
-            .condition("stateEnumId", "in", openStates)
+            .condition("statusId", "in", openStates)
             .condition("carriedFromEpisodeId", "is-null", null)
             .orderBy("-sequenceNum")
             .list()
@@ -209,7 +209,7 @@ const openEpisode = (requestId, clockEnumId) =>
 const carriedOpen = (requestId, clockEnumId) =>
     Array.from(
         find(EPISODE, {requestId, clockEnumId})
-            .condition("stateEnumId", "in", openStates)
+            .condition("statusId", "in", openStates)
             .condition("carriedFromEpisodeId", "is-not-null", null)
             .list()
     )
@@ -226,7 +226,7 @@ const lastOwn = (requestId, clockEnumId) =>
 function mirrorDue(requestId) {
     const episode = lastOwn(requestId, RESOLUTION)
     if (!episode) return
-    const due = episode.stateEnumId === PAUSED ? null : msOf(episode.dueDate)
+    const due = episode.statusId === PAUSED ? null : msOf(episode.dueDate)
     const request = one(REQUEST, {requestId})
     if (msOf(request?.responseRequiredDate) === due) return
     call("update#" + REQUEST, {requestId, responseRequiredDate: stamp(due)})
@@ -236,7 +236,7 @@ function complete(episode, atMs, eventFields = {}) {
     const due = msOf(episode.dueDate)
     const late = due != null && atMs > due
     episode.set("actualDate", stamp(atMs))
-    episode.set("stateEnumId", late ? MISSED : MET)
+    episode.set("statusId", late ? MISSED : MET)
     if (late && !episode.breachedDate) episode.set("breachedDate", stamp(due))
     episode.update()
     addEvent(
@@ -266,7 +266,7 @@ function resume(ctx, episode, atMs) {
         episode.set("warningDate", stamp(warnLeft > 0 ? time.dueAfter(ctx, schedule, atMs, warnLeft) : atMs))
     episode.set("pausedMinutes", Number(episode.pausedMinutes || 0) + paused)
     episode.set("pausedDate", null)
-    episode.set("stateEnumId", RUNNING)
+    episode.set("statusId", RUNNING)
     episode.update()
     return {pausedMinutes: paused}
 }
@@ -324,7 +324,7 @@ function startEpisode(p) {
                 dueDate: stamp(dueMs),
                 warningDate: stamp(warningMs),
                 pausedMinutes: 0,
-                stateEnumId: RUNNING
+                statusId: RUNNING
             }).caseSlaEpisodeId
         )
     }
@@ -359,20 +359,20 @@ function recordStatus(p) {
             : null
         const pauses = status => pausesBy(policy, profile.caseWorkflowId, status)
         if (statusId === "ReqCancelled" || category === "CscCancelled") {
-            for (const episode of episodesOf(requestId).filter(row => openStates.includes(row.stateEnumId))) {
-                episode.set("stateEnumId", CANCELLED)
+            for (const episode of episodesOf(requestId).filter(row => openStates.includes(row.statusId))) {
+                episode.set("statusId", CANCELLED)
                 episode.set("actualDate", stamp(at))
                 episode.update()
                 addEvent({requestId, caseSlaEpisodeId: episode.caseSlaEpisodeId, eventTypeEnumId: "SetCancelled", statusId})
             }
         } else if (statusId === "ReqCompleted" || category === "CscResolved" || category === "CscClosed") {
             for (const clock of [resolution].concat(carriedOpen(requestId, RESOLUTION)).filter(Boolean)) {
-                if (clock.stateEnumId === PAUSED) resume(ctx, clock, at)
+                if (clock.statusId === PAUSED) resume(ctx, clock, at)
                 complete(clock, at, {statusId})
             }
             for (const first of [openEpisode(requestId, FIRST)].concat(carriedOpen(requestId, FIRST)).filter(Boolean)) {
                 // resolved with no response: the first response clock closes unmet, never as met
-                first.set("stateEnumId", UNMET)
+                first.set("statusId", UNMET)
                 first.set("actualDate", null)
                 if (!first.breachedDate && msOf(first.dueDate) != null && at > msOf(first.dueDate))
                     first.set("breachedDate", first.dueDate)
@@ -402,7 +402,7 @@ function recordStatus(p) {
                     dueDate: stamp(dueMs),
                     warningDate: stamp(warningMs),
                     pausedMinutes: 0,
-                    stateEnumId: pauses(statusId) ? PAUSED : RUNNING,
+                    statusId: pauses(statusId) ? PAUSED : RUNNING,
                     pausedDate: pauses(statusId) ? stamp(at) : null
                 }).caseSlaEpisodeId
                 addEvent({
@@ -424,8 +424,8 @@ function recordStatus(p) {
                           ? one(POLICY, {serviceLevelPolicyId: clock.serviceLevelPolicyId})
                           : null
                 const paused = pausesBy(clockPolicy, profile.caseWorkflowId, statusId)
-                if (paused && clock.stateEnumId === RUNNING) {
-                    clock.set("stateEnumId", PAUSED)
+                if (paused && clock.statusId === RUNNING) {
+                    clock.set("statusId", PAUSED)
                     clock.set("pausedDate", stamp(at))
                     clock.update()
                     addEvent({
@@ -435,7 +435,7 @@ function recordStatus(p) {
                         fromStatusId,
                         statusId
                     })
-                } else if (!paused && clock.stateEnumId === PAUSED) {
+                } else if (!paused && clock.statusId === PAUSED) {
                     const out = resume(ctx, clock, at)
                     addEvent({
                         requestId,
@@ -456,7 +456,7 @@ function recordStatus(p) {
     if (p.dueChanged) {
         // a due date written by anything but these functions (a raw entity write; update#Request refuses one): recorded
         const current = lastOwn(requestId, RESOLUTION)
-        const expected = current ? (current.stateEnumId === PAUSED ? null : msOf(current.dueDate)) : undefined
+        const expected = current ? (current.statusId === PAUSED ? null : msOf(current.dueDate)) : undefined
         const written = msOf(p.responseRequiredDate)
         if (current && expected !== written)
             addEvent({
@@ -600,7 +600,7 @@ function carryOnMerge(sourceRequestId, targetRequestId, caseRelationId) {
     const targetProfile = one(PROFILE, {requestId: targetRequestId})
     const carried = []
     for (const episode of episodesOf(sourceRequestId)) {
-        if (openStates.includes(episode.stateEnumId)) {
+        if (openStates.includes(episode.statusId)) {
             const fields = lib.map(episode)
             for (const field of ["caseSlaEpisodeId", "lastUpdatedStamp"]) delete fields[field]
             const copyId = call(
@@ -618,13 +618,13 @@ function carryOnMerge(sourceRequestId, targetRequestId, caseRelationId) {
                     ? one(POLICY, {serviceLevelPolicyId: copy.serviceLevelPolicyId})
                     : null
                 const paused = pausesBy(copyPolicy, targetProfile?.caseWorkflowId, target?.statusId)
-                if (paused && copy.stateEnumId === RUNNING) {
-                    copy.set("stateEnumId", PAUSED)
+                if (paused && copy.statusId === RUNNING) {
+                    copy.set("statusId", PAUSED)
                     copy.set("pausedDate", stamp(at))
                     copy.update()
-                } else if (!paused && copy.stateEnumId === PAUSED) resume(ctx, copy, at)
+                } else if (!paused && copy.statusId === PAUSED) resume(ctx, copy, at)
             }
-            episode.set("stateEnumId", MERGED)
+            episode.set("statusId", MERGED)
             episode.set("actualDate", stamp(at))
             episode.update()
             addEvent({
@@ -690,16 +690,16 @@ function correct(p) {
     if (!reason) denied("REASON_REQUIRED", "A correction needs its reason")
     const newDue = msOf(p.dueDate)
     if (newDue == null) denied("DUE_REQUIRED", "Give the corrected due time")
-    if (episode.stateEnumId === CANCELLED) denied("CLOCK_CANCELLED", "A cancelled case's clock is not corrected")
+    if (episode.statusId === CANCELLED) denied("CLOCK_CANCELLED", "A cancelled case's clock is not corrected")
     const previous = msOf(episode.dueDate)
     const warningOffset = previous != null && msOf(episode.warningDate) != null ? previous - msOf(episode.warningDate) : null
     episode.set("dueDate", stamp(newDue))
     if (warningOffset != null && !episode.warnedDate) episode.set("warningDate", stamp(newDue - warningOffset))
-    if (episode.actualDate && [MET, MISSED].includes(episode.stateEnumId)) {
+    if (episode.actualDate && [MET, MISSED].includes(episode.statusId)) {
         const late = msOf(episode.actualDate) > newDue
-        episode.set("stateEnumId", late ? MISSED : MET)
+        episode.set("statusId", late ? MISSED : MET)
         episode.set("breachedDate", late ? stamp(newDue) : null)
-    } else if (openStates.includes(episode.stateEnumId) && episode.breachedDate && newDue > nowMs())
+    } else if (openStates.includes(episode.statusId) && episode.breachedDate && newDue > nowMs())
         episode.set("breachedDate", null)
     episode.update()
     addEvent({
@@ -744,22 +744,22 @@ function history(p) {
             const start = msOf(episode.startDate),
                 due = msOf(episode.dueDate),
                 actual = msOf(episode.actualDate)
-            const open = openStates.includes(episode.stateEnumId)
+            const open = openStates.includes(episode.statusId)
             // the business time it ran: to its end, its pause, or now, less the pauses before
-            const until = actual ?? (episode.stateEnumId === PAUSED ? msOf(episode.pausedDate) : open ? now : null)
+            const until = actual ?? (episode.statusId === PAUSED ? msOf(episode.pausedDate) : open ? now : null)
             const elapsed =
                 start != null && until != null
                     ? time.elapsedMinutes(ctx, schedule, start, until) - Number(episode.pausedMinutes || 0)
                     : null
             const remaining =
                 open && due != null
-                    ? episode.stateEnumId === PAUSED
+                    ? episode.statusId === PAUSED
                         ? time.elapsedMinutes(ctx, schedule, msOf(episode.pausedDate), due)
                         : due > now
                           ? time.elapsedMinutes(ctx, schedule, now, due)
                           : 0
                     : null
-            const breached = !!episode.breachedDate || (open && episode.stateEnumId === RUNNING && due != null && due < now)
+            const breached = !!episode.breachedDate || (open && episode.statusId === RUNNING && due != null && due < now)
             const policy = policyOf(episode.serviceLevelPolicyId)
             const carriedFromRequestId = episode.carriedFromEpisodeId
                 ? one(EPISODE, {caseSlaEpisodeId: episode.carriedFromEpisodeId})?.requestId || null
@@ -770,11 +770,11 @@ function history(p) {
                 (carriedFromRequestId ? " (from case " + carriedFromRequestId + ")" : "")
             const color = breached
                 ? "negative"
-                : episode.stateEnumId === PAUSED
+                : episode.statusId === PAUSED
                   ? "grey-7"
                   : open && episode.warningDate && msOf(episode.warningDate) <= now
                     ? "warning"
-                    : [MET].includes(episode.stateEnumId)
+                    : [MET].includes(episode.statusId)
                       ? "positive"
                       : open
                         ? "primary"
@@ -785,13 +785,13 @@ function history(p) {
                 sequenceNum: Number(episode.sequenceNum || 1),
                 carriedFromRequestId,
                 label,
-                stateEnumId: episode.stateEnumId,
-                stateText: breached && open ? "Breached" : enumText(episode.stateEnumId),
+                statusId: episode.statusId,
+                stateText: breached && open ? "Breached" : statusText(episode.statusId),
                 color,
                 open,
                 breached,
                 startText: textAt(start, zone),
-                dueText: episode.stateEnumId === PAUSED ? "Paused" : textAt(due, zone),
+                dueText: episode.statusId === PAUSED ? "Paused" : textAt(due, zone),
                 warningText: textAt(msOf(episode.warningDate), zone),
                 actualText: textAt(actual, zone),
                 breachedText: textAt(msOf(episode.breachedDate), zone),
@@ -1197,17 +1197,17 @@ function simulate(p) {
 // managers of the queue's team), and a pause past the policy's longest.
 function mark(p) {
     const found = one(EPISODE, {caseSlaEpisodeId: p.caseSlaEpisodeId})
-    if (!found || !openStates.includes(found.stateEnumId)) return {}
+    if (!found || !openStates.includes(found.statusId)) return {}
     const request = lockRequest(found.requestId)
     const episode = find(EPISODE, {caseSlaEpisodeId: p.caseSlaEpisodeId}).forUpdate(true).one()
-    if (!episode || !openStates.includes(episode.stateEnumId)) return {}
+    if (!episode || !openStates.includes(episode.statusId)) return {}
     if (!request || !one(PROFILE, {requestId: episode.requestId}))
         throw new Error("its case " + episode.requestId + " is not a support case")
     const now = nowMs()
     const told = []
     const due = msOf(episode.dueDate)
     const zone = episode.timeZone || null
-    if (episode.stateEnumId === RUNNING && due != null && due <= now && !episode.breachedDate) {
+    if (episode.statusId === RUNNING && due != null && due <= now && !episode.breachedDate) {
         episode.set("breachedDate", stamp(due))
         episode.update()
         if (
@@ -1221,12 +1221,7 @@ function mark(p) {
             })
         )
             told.push(notify("SupportCaseSlaBreach", episode, request, textAt(due, zone)))
-    } else if (
-        episode.stateEnumId === RUNNING &&
-        episode.warningDate &&
-        msOf(episode.warningDate) <= now &&
-        !episode.warnedDate
-    ) {
+    } else if (episode.statusId === RUNNING && episode.warningDate && msOf(episode.warningDate) <= now && !episode.warnedDate) {
         episode.set("warnedDate", stamp(now))
         episode.update()
         if (
@@ -1239,7 +1234,7 @@ function mark(p) {
             })
         )
             told.push(notify("SupportCaseSlaWarning", episode, request, textAt(due, zone)))
-    } else if (episode.stateEnumId === PAUSED && episode.pausedDate) {
+    } else if (episode.statusId === PAUSED && episode.pausedDate) {
         const policy = one(POLICY, {serviceLevelPolicyId: episode.serviceLevelPolicyId})
         if (
             policy?.maxPauseMinutes &&
@@ -1301,7 +1296,7 @@ function scan(p) {
     const cf = factory()
     const due = cf.makeCondition(
         [
-            cf.makeCondition("stateEnumId", "equals", RUNNING),
+            cf.makeCondition("statusId", "equals", RUNNING),
             cf.makeCondition("breachedDate", "is-null", null),
             cf.makeCondition("dueDate", "less-equals", now)
         ],
@@ -1309,7 +1304,7 @@ function scan(p) {
     )
     const warn = cf.makeCondition(
         [
-            cf.makeCondition("stateEnumId", "equals", RUNNING),
+            cf.makeCondition("statusId", "equals", RUNNING),
             cf.makeCondition("warnedDate", "is-null", null),
             cf.makeCondition("warningDate", "less-equals", now)
         ],
@@ -1332,7 +1327,7 @@ function scan(p) {
         }
         const nowValue = nowMs()
         for (const episode of Array.from(
-            find(EPISODE, {stateEnumId: PAUSED})
+            find(EPISODE, {statusId: PAUSED})
                 .condition("pausedDate", "is-not-null", null)
                 .orderBy("pausedDate")
                 .limit(10000)
@@ -1378,7 +1373,7 @@ function riskRequestIds(limit = 2000) {
     const now = ec.user.nowTimestamp
     return Array.from(
         find(EPISODE)
-            .condition("stateEnumId", "equals", RUNNING)
+            .condition("statusId", "equals", RUNNING)
             .condition(
                 cf.makeCondition(
                     [
@@ -1399,7 +1394,7 @@ function riskRequestIds(limit = 2000) {
 function awaitingResponseIds(limit = 2000) {
     return Array.from(
         find(EPISODE, {clockEnumId: FIRST})
-            .condition("stateEnumId", "in", openStates)
+            .condition("statusId", "in", openStates)
             .selectField("requestId")
             .distinct(true)
             .limit(limit)

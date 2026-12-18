@@ -237,7 +237,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="leaveTypeEnumId" type="id"/>
         <field name="leavePolicyId" type="id"/>
         <field name="unitEnumId" type="id"/>
-        <field name="statusEnumId" type="id"><description>LeaveRequestStatus</description></field>
+        <field name="statusId" type="id"><description>LeaveRequestStatus</description></field>
         <field name="fromDay" type="date"/>
         <field name="thruDay" type="date"/>
         <field name="chargedAmount" type="number-decimal"><description>What it charges, in the unit</description></field>
@@ -257,21 +257,27 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="reversalEntryId" type="id"/>
         <field name="operationKey" type="text-medium"/>
         <relationship type="one-nofk" related="mantle.humanres.leave.LeavePolicy" short-alias="policy"/>
-        <relationship type="one" title="LeaveRequestStatus" related="moqui.basic.Enumeration" short-alias="status">
-            <key-map field-name="statusEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="LeaveRequestStatus" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="many" related="mantle.humanres.leave.LeaveRequestSegment" short-alias="segments">
             <key-map field-name="leaveRequestId"/></relationship>
         <index name="LEAVE_REQ_EMPL"><index-field name="partyRelationshipId"/><index-field name="leaveTypeEnumId"/></index>
         <index name="LEAVE_REQ_PARTY"><index-field name="partyId"/><index-field name="fromDay"/></index>
         <index name="LEAVE_REQ_ORG"><index-field name="organizationPartyId"/><index-field name="fromDay"/></index>
         <seed-data>
-            <moqui.basic.EnumerationType description="Leave Request Status" enumTypeId="LeaveRequestStatus"/>
-            <moqui.basic.Enumeration enumId="LrsRequested" description="Waiting for approval" sequenceNum="1" enumTypeId="LeaveRequestStatus"/>
-            <moqui.basic.Enumeration enumId="LrsApproved" description="Approved" sequenceNum="2" enumTypeId="LeaveRequestStatus"/>
-            <moqui.basic.Enumeration enumId="LrsRefused" description="Refused" sequenceNum="3" enumTypeId="LeaveRequestStatus"/>
-            <moqui.basic.Enumeration enumId="LrsWithdrawn" description="Withdrawn" sequenceNum="4" enumTypeId="LeaveRequestStatus"/>
-            <moqui.basic.Enumeration enumId="LrsCancelRequested" description="Cancellation asked" sequenceNum="5" enumTypeId="LeaveRequestStatus"/>
-            <moqui.basic.Enumeration enumId="LrsCancelled" description="Cancelled" sequenceNum="6" enumTypeId="LeaveRequestStatus"/>
+            <moqui.basic.StatusType statusTypeId="LeaveRequestStatus" description="Leave Request Status"/>
+            <moqui.basic.StatusItem statusId="LrsRequested" statusTypeId="LeaveRequestStatus" sequenceNum="1" description="Waiting for approval"/>
+            <moqui.basic.StatusItem statusId="LrsApproved" statusTypeId="LeaveRequestStatus" sequenceNum="2" description="Approved"/>
+            <moqui.basic.StatusItem statusId="LrsRefused" statusTypeId="LeaveRequestStatus" sequenceNum="3" description="Refused"/>
+            <moqui.basic.StatusItem statusId="LrsWithdrawn" statusTypeId="LeaveRequestStatus" sequenceNum="4" description="Withdrawn"/>
+            <moqui.basic.StatusItem statusId="LrsCancelRequested" statusTypeId="LeaveRequestStatus" sequenceNum="5" description="Cancellation asked"/>
+            <moqui.basic.StatusItem statusId="LrsCancelled" statusTypeId="LeaveRequestStatus" sequenceNum="6" description="Cancelled"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="LrsRequested" toStatusId="LrsApproved" transitionName="Approve"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="LrsRequested" toStatusId="LrsRefused" transitionName="Refuse"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="LrsRequested" toStatusId="LrsWithdrawn" transitionName="Withdraw"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="LrsApproved" toStatusId="LrsCancelRequested" transitionName="Ask to Cancel"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="LrsApproved" toStatusId="LrsCancelled" transitionName="Cancel"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="LrsCancelRequested" toStatusId="LrsCancelled" transitionName="Cancel"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="LrsCancelRequested" toStatusId="LrsApproved" transitionName="Keep"/>
             <moqui.basic.EnumerationType description="Leave Day Part" enumTypeId="LeaveDayPart"/>
             <moqui.basic.Enumeration enumId="LdpFull" description="Whole day" sequenceNum="1" enumTypeId="LeaveDayPart"/>
             <moqui.basic.Enumeration enumId="LdpMorning" description="Morning" sequenceNum="2" enumTypeId="LeaveDayPart"/>

@@ -104,20 +104,24 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="workedMinutes" type="number-integer"><description>The day's minutes: the approved correction's, else the
             punches'</description></field>
         <field name="flagsText" type="text-medium"><description>What the punches lack, comma separated: MISSING_OUT, MISSING_IN, REPEATED</description></field>
-        <field name="statusEnumId" type="id"><description>AttendanceDayStatus</description></field>
+        <field name="statusId" type="id"><description>AttendanceDayStatus</description></field>
         <field name="attendanceCorrectionId" type="id"><description>The approved correction in effect</description></field>
-        <relationship type="one" title="AttendanceDayStatus" related="moqui.basic.Enumeration" short-alias="status">
-            <key-map field-name="statusEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="AttendanceDayStatus" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="many" related="mantle.humanres.attendance.AttendancePunch" short-alias="punches">
             <key-map field-name="attendanceDayId"/></relationship>
         <index name="ATT_DAY_EMPL" unique="true"><index-field name="partyRelationshipId"/><index-field name="attendanceDay"/></index>
         <index name="ATT_DAY_ORG"><index-field name="organizationPartyId"/><index-field name="attendanceDay"/></index>
         <index name="ATT_DAY_PARTY"><index-field name="partyId"/><index-field name="attendanceDay"/></index>
         <seed-data>
-            <moqui.basic.EnumerationType description="Attendance Day Status" enumTypeId="AttendanceDayStatus"/>
-            <moqui.basic.Enumeration enumId="AdsRecorded" description="Recorded" sequenceNum="1" enumTypeId="AttendanceDayStatus"/>
-            <moqui.basic.Enumeration enumId="AdsCorrectionAsked" description="Correction asked" sequenceNum="2" enumTypeId="AttendanceDayStatus"/>
-            <moqui.basic.Enumeration enumId="AdsCorrected" description="Corrected" sequenceNum="3" enumTypeId="AttendanceDayStatus"/>
+            <moqui.basic.StatusType statusTypeId="AttendanceDayStatus" description="Attendance Day Status"/>
+            <moqui.basic.StatusItem statusId="AdsRecorded" statusTypeId="AttendanceDayStatus" sequenceNum="1" description="Recorded"/>
+            <moqui.basic.StatusItem statusId="AdsCorrectionAsked" statusTypeId="AttendanceDayStatus" sequenceNum="2" description="Correction asked"/>
+            <moqui.basic.StatusItem statusId="AdsCorrected" statusTypeId="AttendanceDayStatus" sequenceNum="3" description="Corrected"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AdsRecorded" toStatusId="AdsCorrectionAsked" transitionName="Ask"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AdsRecorded" toStatusId="AdsCorrected" transitionName="Correct"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AdsCorrectionAsked" toStatusId="AdsCorrected" transitionName="Correct"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AdsCorrectionAsked" toStatusId="AdsRecorded" transitionName="Keep"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AdsCorrected" toStatusId="AdsCorrectionAsked" transitionName="Ask"/>
         </seed-data>
     </entity>
 
@@ -133,7 +137,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id"/>
         <field name="departmentPartyId" type="id"><description>The employment's department on the day, which approval routing reads</description></field>
         <field name="attendanceDay" type="date"/>
-        <field name="statusEnumId" type="id"><description>AttendanceCorrectionStatus</description></field>
+        <field name="statusId" type="id"><description>AttendanceCorrectionStatus</description></field>
         <field name="workedMinutes" type="number-integer"/>
         <field name="reason" type="text-medium"/>
         <field name="requestedByUserId" type="id"/>
@@ -141,17 +145,19 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="decidedDate" type="date-time"/>
         <field name="operationKey" type="text-medium"/>
         <relationship type="one-nofk" related="mantle.humanres.attendance.AttendanceDay" short-alias="day"/>
-        <relationship type="one" title="AttendanceCorrectionStatus" related="moqui.basic.Enumeration" short-alias="status">
-            <key-map field-name="statusEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="AttendanceCorrectionStatus" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="many" related="mantle.humanres.attendance.AttendanceCorrectionInterval" short-alias="intervals">
             <key-map field-name="attendanceCorrectionId"/></relationship>
         <index name="ATT_CORR_DAY"><index-field name="attendanceDayId"/></index>
         <seed-data>
-            <moqui.basic.EnumerationType description="Attendance Correction Status" enumTypeId="AttendanceCorrectionStatus"/>
-            <moqui.basic.Enumeration enumId="AcsRequested" description="Waiting for approval" sequenceNum="1" enumTypeId="AttendanceCorrectionStatus"/>
-            <moqui.basic.Enumeration enumId="AcsApproved" description="Approved" sequenceNum="2" enumTypeId="AttendanceCorrectionStatus"/>
-            <moqui.basic.Enumeration enumId="AcsRefused" description="Refused" sequenceNum="3" enumTypeId="AttendanceCorrectionStatus"/>
-            <moqui.basic.Enumeration enumId="AcsWithdrawn" description="Withdrawn" sequenceNum="4" enumTypeId="AttendanceCorrectionStatus"/>
+            <moqui.basic.StatusType statusTypeId="AttendanceCorrectionStatus" description="Attendance Correction Status"/>
+            <moqui.basic.StatusItem statusId="AcsRequested" statusTypeId="AttendanceCorrectionStatus" sequenceNum="1" description="Waiting for approval"/>
+            <moqui.basic.StatusItem statusId="AcsApproved" statusTypeId="AttendanceCorrectionStatus" sequenceNum="2" description="Approved"/>
+            <moqui.basic.StatusItem statusId="AcsRefused" statusTypeId="AttendanceCorrectionStatus" sequenceNum="3" description="Refused"/>
+            <moqui.basic.StatusItem statusId="AcsWithdrawn" statusTypeId="AttendanceCorrectionStatus" sequenceNum="4" description="Withdrawn"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AcsRequested" toStatusId="AcsApproved" transitionName="Approve"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AcsRequested" toStatusId="AcsRefused" transitionName="Refuse"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AcsRequested" toStatusId="AcsWithdrawn" transitionName="Withdraw"/>
         </seed-data>
     </entity>
 
@@ -177,7 +183,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="timeZone" type="text-short"/>
         <field name="workerIdKind" type="text-short"/>
         <field name="mappingJson" type="text-very-long"><description>The columns read: worker, time, direction, key and device</description></field>
-        <field name="statusEnumId" type="id"><description>AttendanceImportStatus</description></field>
+        <field name="statusId" type="id"><description>AttendanceImportStatus</description></field>
         <field name="rowCount" type="number-integer"/>
         <field name="readyCount" type="number-integer"/>
         <field name="importedCount" type="number-integer"/>
@@ -187,15 +193,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="createdDate" type="date-time"/>
         <field name="importedByUserId" type="id"/>
         <field name="importedDate" type="date-time"/>
-        <relationship type="one" title="AttendanceImportStatus" related="moqui.basic.Enumeration" short-alias="status">
-            <key-map field-name="statusEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="AttendanceImportStatus" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="many" related="mantle.humanres.attendance.AttendanceImportRow" short-alias="rows">
             <key-map field-name="attendanceImportId"/></relationship>
         <index name="ATT_IMPORT_ORG"><index-field name="organizationPartyId"/><index-field name="createdDate"/></index>
         <seed-data>
-            <moqui.basic.EnumerationType description="Attendance Import Status" enumTypeId="AttendanceImportStatus"/>
-            <moqui.basic.Enumeration enumId="AisPreviewed" description="Previewed" sequenceNum="1" enumTypeId="AttendanceImportStatus"/>
-            <moqui.basic.Enumeration enumId="AisImported" description="Imported" sequenceNum="2" enumTypeId="AttendanceImportStatus"/>
+            <moqui.basic.StatusType statusTypeId="AttendanceImportStatus" description="Attendance Import Status"/>
+            <moqui.basic.StatusItem statusId="AisPreviewed" statusTypeId="AttendanceImportStatus" sequenceNum="1" description="Previewed"/>
+            <moqui.basic.StatusItem statusId="AisImported" statusTypeId="AttendanceImportStatus" sequenceNum="2" description="Imported"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="AisPreviewed" toStatusId="AisImported" transitionName="Import"/>
         </seed-data>
     </entity>
 

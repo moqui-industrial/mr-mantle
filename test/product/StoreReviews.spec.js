@@ -460,7 +460,7 @@ feature(
                     statusId: "PconGranted",
                     contactListId: topicListId
                 })
-                call("update#mantle.party.MessageDelivery", {messageDeliveryId: deliveries[0]?.messageDeliveryId, stateEnumId: "MdsQueued"})
+                one("mantle.party.MessageDelivery", {messageDeliveryId: deliveries[0]?.messageDeliveryId}).set("statusId", "MdsQueued").update()
             })
             const consented = system(
                 () =>
@@ -498,12 +498,12 @@ feature(
             r.again.queued == 0
             r.built.bodyParameters.reviewUrl == "https://" + ids.host + "/shop/Review?productId=" + ids.product
             r.built.bodyParameters.productName == "Review mug"
-            r.suppressed.stateEnumId == "MdsSuppressed"
+            r.suppressed.statusId == "MdsSuppressed"
             JSON.parse(r.suppressed.consentJson).purposeEnumId == "PcpReviewRequest"
             JSON.parse(r.suppressed.consentJson).contactListId == r.topicListId
             JSON.parse(r.suppressed.consentJson).granted == false
             r.consented == true
-            r.delivery.stateEnumId != "MdsSuppressed"
+            r.delivery.statusId != "MdsSuppressed"
             JSON.parse(r.delivery.consentJson).granted == true
             r.buyerRequests.length == 1
             r.reviewed.suppress == "Already reviewed"

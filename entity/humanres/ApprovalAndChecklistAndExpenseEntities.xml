@@ -214,7 +214,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="departmentPartyId" type="id"/>
         <field name="workEffortId" type="id"><description>A project the expenses were for, kept for rebilling</description></field>
         <field name="purpose" type="text-medium"/>
-        <field name="statusEnumId" type="id" enable-audit-log="true"><description>ExpenseClaimStatus</description></field>
+        <field name="statusId" type="id" enable-audit-log="true"><description>ExpenseClaimStatus</description></field>
         <field name="routeEnumId" type="id" enable-audit-log="true"><description>ExpenseClaimRoute: how it is to be settled</description></field>
         <field name="reservedRouteEnumId" type="id" enable-audit-log="true"><description>The route that took it: once set the other is refused</description></field>
         <field name="reservedReference" type="text-medium"><description>What reserved it (a payroll run's id)</description></field>
@@ -231,24 +231,31 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="createdDate" type="date-time"/>
         <field name="operationKey" type="text-medium"/>
         <relationship type="one" related="mantle.account.invoice.Invoice" short-alias="invoice"/>
-        <relationship type="one" title="ExpenseClaimStatus" related="moqui.basic.Enumeration" short-alias="status">
-            <key-map field-name="statusEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="ExpenseClaimStatus" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one" title="ExpenseClaimRoute" related="moqui.basic.Enumeration" short-alias="route">
             <key-map field-name="routeEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" title="ExpenseClaimReservedRoute" related="moqui.basic.Enumeration" short-alias="reservedRoute">
             <key-map field-name="reservedRouteEnumId" related="enumId"/></relationship>
-        <index name="EXP_CLAIM_PARTY"><index-field name="partyId"/><index-field name="statusEnumId"/></index>
-        <index name="EXP_CLAIM_ORG"><index-field name="organizationPartyId"/><index-field name="statusEnumId"/></index>
+        <index name="EXP_CLAIM_PARTY"><index-field name="partyId"/><index-field name="statusId"/></index>
+        <index name="EXP_CLAIM_ORG"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/archive/Data-Model-Review.md, fault T1) -->
         <index name="EXP_CLAIM_OPKEY_UQ" unique="true"><index-field name="operationKey"/><index-field name="createdByUserId"/></index>
         <seed-data>
-            <moqui.basic.EnumerationType description="Expense Claim Status" enumTypeId="ExpenseClaimStatus"/>
-            <moqui.basic.Enumeration enumId="EcsDraft" description="Draft" sequenceNum="1" enumTypeId="ExpenseClaimStatus"/>
-            <moqui.basic.Enumeration enumId="EcsSubmitted" description="Waiting for approval" sequenceNum="2" enumTypeId="ExpenseClaimStatus"/>
-            <moqui.basic.Enumeration enumId="EcsReturned" description="Returned for correction" sequenceNum="3" enumTypeId="ExpenseClaimStatus"/>
-            <moqui.basic.Enumeration enumId="EcsApproved" description="Approved" sequenceNum="4" enumTypeId="ExpenseClaimStatus"/>
-            <moqui.basic.Enumeration enumId="EcsRefused" description="Refused" sequenceNum="5" enumTypeId="ExpenseClaimStatus"/>
-            <moqui.basic.Enumeration enumId="EcsCancelled" description="Cancelled" sequenceNum="6" enumTypeId="ExpenseClaimStatus"/>
+            <moqui.basic.StatusType statusTypeId="ExpenseClaimStatus" description="Expense Claim Status"/>
+            <moqui.basic.StatusItem statusId="EcsDraft" statusTypeId="ExpenseClaimStatus" sequenceNum="1" description="Draft"/>
+            <moqui.basic.StatusItem statusId="EcsSubmitted" statusTypeId="ExpenseClaimStatus" sequenceNum="2" description="Waiting for approval"/>
+            <moqui.basic.StatusItem statusId="EcsReturned" statusTypeId="ExpenseClaimStatus" sequenceNum="3" description="Returned for correction"/>
+            <moqui.basic.StatusItem statusId="EcsApproved" statusTypeId="ExpenseClaimStatus" sequenceNum="4" description="Approved"/>
+            <moqui.basic.StatusItem statusId="EcsRefused" statusTypeId="ExpenseClaimStatus" sequenceNum="5" description="Refused"/>
+            <moqui.basic.StatusItem statusId="EcsCancelled" statusTypeId="ExpenseClaimStatus" sequenceNum="6" description="Cancelled"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EcsDraft" toStatusId="EcsSubmitted" transitionName="Submit"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EcsDraft" toStatusId="EcsCancelled" transitionName="Cancel"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EcsSubmitted" toStatusId="EcsDraft" transitionName="Withdraw"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EcsSubmitted" toStatusId="EcsApproved" transitionName="Approve"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EcsSubmitted" toStatusId="EcsReturned" transitionName="Return"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EcsSubmitted" toStatusId="EcsRefused" transitionName="Refuse"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EcsReturned" toStatusId="EcsSubmitted" transitionName="Submit"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EcsReturned" toStatusId="EcsCancelled" transitionName="Cancel"/>
             <moqui.basic.EnumerationType description="Expense Claim Route" enumTypeId="ExpenseClaimRoute"/>
             <moqui.basic.Enumeration enumId="EcrPayable" description="Accounts payable" sequenceNum="1" enumTypeId="ExpenseClaimRoute"/>
             <moqui.basic.Enumeration enumId="EcrPayroll" description="Payroll" sequenceNum="2" enumTypeId="ExpenseClaimRoute"/>
@@ -322,7 +329,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="amount" type="currency-amount" enable-audit-log="update"/>
         <field name="requiredDay" type="date"/>
         <field name="expectedSettlementDay" type="date"/>
-        <field name="statusEnumId" type="id" enable-audit-log="true"><description>EmployeeAdvanceStatus</description></field>
+        <field name="statusId" type="id" enable-audit-log="true"><description>EmployeeAdvanceStatus</description></field>
         <field name="invoiceId" type="id"><description>Its bill: from the employee to the employer, made when it is approved</description></field>
         <field name="decisionReason" type="text-medium"/>
         <field name="requestedByUserId" type="id"/>
@@ -330,19 +337,21 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="decidedDate" type="date-time"/>
         <field name="operationKey" type="text-medium"/>
         <relationship type="one-nofk" related="mantle.account.invoice.Invoice" short-alias="invoice"/>
-        <relationship type="one" title="EmployeeAdvanceStatus" related="moqui.basic.Enumeration" short-alias="status">
-            <key-map field-name="statusEnumId" related="enumId"/></relationship>
-        <index name="EMP_ADV_PARTY"><index-field name="partyId"/><index-field name="statusEnumId"/></index>
-        <index name="EMP_ADV_ORG"><index-field name="organizationPartyId"/><index-field name="statusEnumId"/></index>
+        <relationship type="one" title="EmployeeAdvanceStatus" related="moqui.basic.StatusItem" short-alias="status"/>
+        <index name="EMP_ADV_PARTY"><index-field name="partyId"/><index-field name="statusId"/></index>
+        <index name="EMP_ADV_ORG"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <index name="EMP_ADV_INVOICE"><index-field name="invoiceId"/></index>
         <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/archive/Data-Model-Review.md, fault T6) -->
         <index name="EMP_ADV_OPKEY_UQ" unique="true"><index-field name="operationKey"/><index-field name="requestedByUserId"/></index>
         <seed-data>
-            <moqui.basic.EnumerationType description="Employee Advance Status" enumTypeId="EmployeeAdvanceStatus"/>
-            <moqui.basic.Enumeration enumId="EasRequested" description="Waiting for approval" sequenceNum="1" enumTypeId="EmployeeAdvanceStatus"/>
-            <moqui.basic.Enumeration enumId="EasApproved" description="Approved" sequenceNum="2" enumTypeId="EmployeeAdvanceStatus"/>
-            <moqui.basic.Enumeration enumId="EasRefused" description="Refused" sequenceNum="3" enumTypeId="EmployeeAdvanceStatus"/>
-            <moqui.basic.Enumeration enumId="EasWithdrawn" description="Withdrawn" sequenceNum="4" enumTypeId="EmployeeAdvanceStatus"/>
+            <moqui.basic.StatusType statusTypeId="EmployeeAdvanceStatus" description="Employee Advance Status"/>
+            <moqui.basic.StatusItem statusId="EasRequested" statusTypeId="EmployeeAdvanceStatus" sequenceNum="1" description="Waiting for approval"/>
+            <moqui.basic.StatusItem statusId="EasApproved" statusTypeId="EmployeeAdvanceStatus" sequenceNum="2" description="Approved"/>
+            <moqui.basic.StatusItem statusId="EasRefused" statusTypeId="EmployeeAdvanceStatus" sequenceNum="3" description="Refused"/>
+            <moqui.basic.StatusItem statusId="EasWithdrawn" statusTypeId="EmployeeAdvanceStatus" sequenceNum="4" description="Withdrawn"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EasRequested" toStatusId="EasApproved" transitionName="Approve"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EasRequested" toStatusId="EasRefused" transitionName="Refuse"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EasRequested" toStatusId="EasWithdrawn" transitionName="Withdraw"/>
         </seed-data>
     </entity>
 

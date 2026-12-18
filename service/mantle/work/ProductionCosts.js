@@ -82,7 +82,7 @@ const debitTotal = trans =>
 function ledgerOf(trans, computed, currencyUomId) {
     return {
         acctgTransId: trans?.acctgTransId || null,
-        ledgerStatusEnumId: trans ? "PclPosted" : "PclNotPosted",
+        ledgerStatusId: trans ? "PclPosted" : "PclNotPosted",
         accountingDate: trans ? lib.bookDay(null, trans.transactionDate, trans.organizationPartyId) || null : null,
         amount: trans ? debitTotal(trans) : computed,
         amountUomId: trans?.amountUomId || currencyUomId || null
@@ -125,7 +125,7 @@ function issuanceEvent(assetIssuanceId) {
         rateAmount: cost,
         rateRecordEntityName: cost ? ASSET : null,
         rateRecordId: cost ? asset.assetId : null,
-        valuationStatusEnumId: cost ? "PcvValued" : "PcvUnvalued",
+        valuationStatusId: cost ? "PcvValued" : "PcvUnvalued",
         assetId: issuance.assetId,
         assetIssuanceId,
         eventDate: issuance.issuedDate || ec.user.nowTimestamp
@@ -163,7 +163,7 @@ function receiptEvent(assetReceiptId) {
         rateAmount: cost,
         rateRecordEntityName: standard ? STANDARD : ASSET,
         rateRecordId: standard ? run.productStandardCostId : asset.assetId,
-        valuationStatusEnumId: "PcvValued",
+        valuationStatusId: "PcvValued",
         assetId: receipt.assetId,
         assetIssuanceId: receipt.sourceAssetIssuanceId || null,
         assetReceiptId,
@@ -320,10 +320,10 @@ function eventRows(events, financial) {
             assetReceiptId: event.assetReceiptId || null,
             eventDate: event.eventDate || null,
             eventDateText: lib.dateText(event.eventDate),
-            valuationStatusEnumId: event.valuationStatusEnumId,
-            valuationText: enumText(event.valuationStatusEnumId),
-            ledgerStatusEnumId: event.ledgerStatusEnumId,
-            ledgerText: enumText(event.ledgerStatusEnumId),
+            valuationStatusId: event.valuationStatusId,
+            valuationText: statusText(event.valuationStatusId),
+            ledgerStatusId: event.ledgerStatusId,
+            ledgerText: statusText(event.ledgerStatusId),
             afterClose: event.afterClose === "Y"
         }
         // values and ledger links are left out, not zeroed, without financial read (§2)
@@ -390,9 +390,9 @@ function exceptionsOf(events) {
     const count = filter => events.filter(filter).length
     return {
         eventCount: events.length,
-        unvaluedCount: count(event => event.valuationStatusEnumId === "PcvUnvalued"),
-        notPostedCount: count(event => event.ledgerStatusEnumId === "PclNotPosted"),
-        awaitingCloseCount: count(event => event.ledgerStatusEnumId === "PclAwaitingClose"),
+        unvaluedCount: count(event => event.valuationStatusId === "PcvUnvalued"),
+        notPostedCount: count(event => event.ledgerStatusId === "PclNotPosted"),
+        awaitingCloseCount: count(event => event.ledgerStatusId === "PclAwaitingClose"),
         afterCloseCount: count(event => event.afterClose === "Y")
     }
 }

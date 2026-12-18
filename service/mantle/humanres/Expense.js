@@ -156,8 +156,8 @@ function changeableClaim(userScope, invoiceId) {
     const found = readableClaim(userScope, invoiceId)
     if (!changes(found.kinds)) denied("PERMISSION_DENIED", "The claimant or HR changes an expense claim")
     const claim = lockClaim(found.claim.invoiceId)
-    if (!editableStatuses.includes(claim.statusEnumId))
-        denied("CLAIM_LOCKED", "This claim is " + (claimStatusTexts[claim.statusEnumId] || claim.statusEnumId).toLowerCase())
+    if (!editableStatuses.includes(claim.statusId))
+        denied("CLAIM_LOCKED", "This claim is " + (claimStatusTexts[claim.statusId] || claim.statusId).toLowerCase())
     return Object.assign(found, {claim})
 }
 // a change of the claim or its lines moves its revision, so a request names what it was made at, and makes its user a contributor
@@ -171,7 +171,7 @@ function touch(invoiceId) {
 // Draft, business-approved, finance-approved and paid are distinct labels (design §9 ExpenseClaims); find#Claims' stage finds
 // each (claimStages).
 function stageOf(claim, invoice) {
-    const statusId = claim.statusEnumId
+    const statusId = claim.statusId
     if (statusId !== "EcsApproved") return {stage: statusId, stageText: claimStatusTexts[statusId] || statusId}
     const invoiceStatus = invoice?.statusId
     if (invoiceStatus === "InvoicePmtSent" || (invoiceStatus === "InvoiceApproved" && decimalOf(invoice.unpaidTotal).isZero()))
@@ -204,7 +204,7 @@ function claimStageCondition(stage) {
     const all = list => f.makeCondition(list, "and")
     const any = list => f.makeCondition(list, "or")
     const is = (field, value) => f.makeCondition(field, "equals", value)
-    const approvedWith = list => all([is("statusEnumId", "EcsApproved")].concat(list))
+    const approvedWith = list => all([is("statusId", "EcsApproved")].concat(list))
     const nothingUnpaid = any([is("unpaidTotal", 0), f.makeCondition("unpaidTotal", "is-null", null)])
     const settledOrCancelled = ["InvoicePmtSent", "InvoiceApproved", "InvoiceCancelled"]
     const notYetApproved = any([
@@ -220,7 +220,7 @@ function claimStageCondition(stage) {
         case "financeApproved":
             return approvedWith([is("invoiceStatusId", "InvoiceApproved"), f.makeCondition("unpaidTotal", "not-equals", 0)])
         case "EcsCancelled":
-            return any([is("statusEnumId", "EcsCancelled"), approvedWith([is("invoiceStatusId", "InvoiceCancelled")])])
+            return any([is("statusId", "EcsCancelled"), approvedWith([is("invoiceStatusId", "InvoiceCancelled")])])
         case "payroll":
             return approvedWith([notYetApproved, payroll])
         case "approved":
@@ -232,7 +232,7 @@ function claimStageCondition(stage) {
                 ])
             ])
         default:
-            return is("statusEnumId", stage)
+            return is("statusId", stage)
     }
 }
 const stageColors = {
@@ -307,7 +307,7 @@ function writeClaim(invoiceId, employment, values) {
         departmentPartyId: departmentAt(employment.partyRelationshipId, nowMs()),
         workEffortId: values.workEffortId || null,
         purpose: values.purpose || null,
-        statusEnumId: "EcsDraft",
+        statusId: "EcsDraft",
         routeEnumId: "EcrPayable",
         createdByUserId: ec.user.userId || null,
         createdDate: ec.user.nowTimestamp,
@@ -557,9 +557,9 @@ function submitClaim(p) {
     const found = readableClaim(userScope, p.invoiceId)
     if (!changes(found.kinds)) denied("PERMISSION_DENIED", "The claimant or HR submits an expense claim")
     let claim = lockClaim(found.claim.invoiceId)
-    if (claim.statusEnumId === "EcsSubmitted") return Object.assign(claimAnswer(claim), {repeated: true, receiptsMissing: 0})
-    if (!editableStatuses.includes(claim.statusEnumId))
-        denied("CLAIM_LOCKED", "This claim is " + (claimStatusTexts[claim.statusEnumId] || claim.statusEnumId).toLowerCase())
+    if (claim.statusId === "EcsSubmitted") return Object.assign(claimAnswer(claim), {repeated: true, receiptsMissing: 0})
+    if (!editableStatuses.includes(claim.statusId))
+        denied("CLAIM_LOCKED", "This claim is " + (claimStatusTexts[claim.statusId] || claim.statusId).toLowerCase())
     const lines = rows(LINE, {invoiceId: claim.invoiceId})
     if (!lines.length) denied("LINES_REQUIRED", "Add the expenses before you submit the claim")
     const extensions = Object.fromEntries(rows(CLAIM_ITEM, {invoiceId: claim.invoiceId}).map(row => [row.invoiceItemSeqId, row]))
@@ -574,7 +574,7 @@ function submitClaim(p) {
     else if (invoice.statusId !== "InvoiceReceived") denied("CLAIM_LOCKED", "This claim's invoice is no longer a draft")
     call("update#" + CLAIM, {
         invoiceId: claim.invoiceId,
-        statusEnumId: "EcsSubmitted",
+        statusId: "EcsSubmitted",
         receiptRevisionId: receipts.snapshot(claim.invoiceId),
         submittedDate: ec.user.nowTimestamp,
         decidedDate: null,
@@ -594,8 +594,8 @@ function submitClaim(p) {
 }
 const claimAnswer = claim => ({
     invoiceId: claim.invoiceId,
-    statusEnumId: claim.statusEnumId,
-    statusText: claimStatusTexts[claim.statusEnumId] || claim.statusEnumId
+    statusId: claim.statusId,
+    statusText: claimStatusTexts[claim.statusId] || claim.statusId
 })
 
 // ===== decide#Claim and the topic's services =====
@@ -617,21 +617,21 @@ function decideClaim(p) {
     if (action === "withdraw") {
         if (!kinds.includes("self") && claim.createdByUserId !== ec.user.userId)
             denied("NOT_YOURS", "The claimant or who made it withdraws a claim")
-        if (claim.statusEnumId !== "EcsSubmitted") denied("NOT_PENDING", "Only a claim waiting for approval is withdrawn")
-        call("update#" + CLAIM, {invoiceId: claim.invoiceId, statusEnumId: "EcsDraft", changedDate: ec.user.nowTimestamp})
+        if (claim.statusId !== "EcsSubmitted") denied("NOT_PENDING", "Only a claim waiting for approval is withdrawn")
+        call("update#" + CLAIM, {invoiceId: claim.invoiceId, statusId: "EcsDraft", changedDate: ec.user.nowTimestamp})
         approvals().recordChanged(claimKind, claim.invoiceId)
         return Object.assign(claimAnswer(one(CLAIM, {invoiceId: claim.invoiceId})), {repeated: false})
     }
     if (action === "cancel") {
         if (!changes(kinds)) denied("NOT_YOURS", "The claimant or HR cancels a claim")
-        if (claim.statusEnumId === "EcsCancelled") return Object.assign(claimAnswer(claim), {repeated: true})
-        if (!editableStatuses.includes(claim.statusEnumId))
+        if (claim.statusId === "EcsCancelled") return Object.assign(claimAnswer(claim), {repeated: true})
+        if (!editableStatuses.includes(claim.statusId))
             denied("NOT_PENDING", "Only a draft or a returned claim is cancelled; withdraw one that waits first")
-        call("update#" + CLAIM, {invoiceId: claim.invoiceId, statusEnumId: "EcsCancelled", changedDate: ec.user.nowTimestamp})
+        call("update#" + CLAIM, {invoiceId: claim.invoiceId, statusId: "EcsCancelled", changedDate: ec.user.nowTimestamp})
         cancelInvoice(claim.invoiceId, "Expense claim cancelled")
         return Object.assign(claimAnswer(one(CLAIM, {invoiceId: claim.invoiceId})), {repeated: false})
     }
-    const asked = claim.statusEnumId
+    const asked = claim.statusId
     const reason = text(p.reason) || null
     const decided = call("mantle.humanres.PeopleApprovalServices.record#Decision", {
         approvalKindEnumId: claimKind,
@@ -648,14 +648,14 @@ function decideClaim(p) {
     if (decided.complete)
         call("update#" + CLAIM, {
             invoiceId: claim.invoiceId,
-            statusEnumId: "EcsApproved",
+            statusId: "EcsApproved",
             decidedDate: ec.user.nowTimestamp,
             decisionReason: null
         })
     else if (decided.statusId === "ApvRefused" || decided.statusId === "ApvReturned") {
         call("update#" + CLAIM, {
             invoiceId: claim.invoiceId,
-            statusEnumId: decided.statusId === "ApvRefused" ? "EcsRefused" : "EcsReturned",
+            statusId: decided.statusId === "ApvRefused" ? "EcsRefused" : "EcsReturned",
             decidedDate: ec.user.nowTimestamp,
             decisionReason: reason,
             changedDate: ec.user.nowTimestamp
@@ -730,8 +730,8 @@ function claimLine(claim, invoice, names, organizations, projects, deciding) {
         invoiceTotal: money(invoice?.invoiceTotal, currencyUomId),
         totalText: moneyText(invoice?.invoiceTotal, currencyUomId),
         unpaidTotal: money(invoice?.unpaidTotal, currencyUomId),
-        statusEnumId: claim.statusEnumId,
-        statusText: claimStatusTexts[claim.statusEnumId] || claim.statusEnumId,
+        statusId: claim.statusId,
+        statusText: claimStatusTexts[claim.statusId] || claim.statusId,
         stage: stage.stage,
         stageText: stage.stageText,
         stageColor: stageColors[stage.stage] || "grey-8",
@@ -770,7 +770,7 @@ function findClaims(p) {
     else query = query.condition(reach)
     if (text(p.partyId)) query = query.condition("partyId", text(p.partyId))
     if (text(p.organizationPartyId)) query = query.condition("organizationPartyId", text(p.organizationPartyId))
-    if (text(p.statusEnumId)) query = query.condition("statusEnumId", text(p.statusEnumId))
+    if (text(p.statusId)) query = query.condition("statusId", text(p.statusId))
     if (stageCondition) query = query.condition(stageCondition)
     if (p.fromDate) query = query.condition("createdDate", "greater-equals", p.fromDate)
     if (p.thruDate) query = query.condition("createdDate", "less", p.thruDate)
@@ -862,11 +862,11 @@ function getClaim(p) {
             appliedDateText: row.appliedDate ? ec.l10n.format(row.appliedDate, "yyyy-MM-dd") : ""
         }
     })
-    const editable = editableStatuses.includes(claim.statusEnumId) && changes(kinds)
+    const editable = editableStatuses.includes(claim.statusId) && changes(kinds)
     const advances = rows(ADVANCE, {
         partyId: claim.partyId,
         organizationPartyId: claim.organizationPartyId,
-        statusEnumId: "EasApproved"
+        statusId: "EasApproved"
     })
         .map(advance => Object.assign({employeeAdvanceId: advance.employeeAdvanceId}, advanceMoney(advance)))
         .filter(row => row.outstanding.compare(0) > 0)
@@ -899,7 +899,7 @@ function getClaim(p) {
         canSubmit: editable && lines.length > 0 && !lines.some(row => row.reviewNeeded),
         canCancel: editable,
         canDecide: deciding,
-        canWithdraw: claim.statusEnumId === "EcsSubmitted" && (kinds.includes("self") || claim.createdByUserId === ec.user.userId)
+        canWithdraw: claim.statusId === "EcsSubmitted" && (kinds.includes("self") || claim.createdByUserId === ec.user.userId)
     }
 }
 function financeText(invoice) {
@@ -1000,7 +1000,7 @@ function offerClaim() {
 function financeApproval(invoiceId) {
     const claim = invoiceId ? one(CLAIM, {invoiceId}) : null
     if (!claim) return
-    if (claim.statusEnumId !== "EcsApproved")
+    if (claim.statusId !== "EcsApproved")
         denied("CLAIM_NOT_APPROVED", "This expense claim waits for its business approval in People")
     if (claim.reservedRouteEnumId === "EcrPayroll" || claim.routeEnumId === "EcrPayroll") {
         // P27: a claim a finalized pay run settles (its obligation) is approved for payment as it is, on the payroll route, and a
@@ -1062,7 +1062,7 @@ function reserveClaimSettlement(p) {
         })
         return reservationAnswer(one(CLAIM, {invoiceId: claim.invoiceId}), false)
     }
-    if (claim.statusEnumId !== "EcsApproved") denied("CLAIM_NOT_APPROVED", "The claim waits for its business approval")
+    if (claim.statusId !== "EcsApproved") denied("CLAIM_NOT_APPROVED", "The claim waits for its business approval")
     if (claim.reservedRouteEnumId === routeEnumId) return reservationAnswer(claim, true)
     if (claim.reservedRouteEnumId || (routeEnumId === "EcrPayroll" && invoice.statusId !== "InvoiceReceived"))
         denied(
@@ -1151,9 +1151,9 @@ function advanceMoney(advance) {
 function advanceLine(advance, names, organizations, deciding, callerPartyId = null) {
     const amounts = advanceMoney(advance)
     const currencyUomId = advance.currencyUomId || null
-    let stage = advance.statusEnumId
-    let stageText = advanceStatusTexts[advance.statusEnumId] || advance.statusEnumId
-    if (advance.statusEnumId === "EasApproved") {
+    let stage = advance.statusId
+    let stageText = advanceStatusTexts[advance.statusId] || advance.statusId
+    if (advance.statusId === "EasApproved") {
         if (amounts.delivered.isZero()) {
             // the bill with finance, approved for payment (a payment run pays it), or paid by a payment not yet delivered
             const billStatus = amounts.bill?.statusId
@@ -1192,21 +1192,21 @@ function advanceLine(advance, names, organizations, deciding, callerPartyId = nu
         requiredDateText: advance.requiredDay ? lib.calendarDateText(advance.requiredDay) : "",
         expectedSettlementDateText: advance.expectedSettlementDay ? lib.calendarDateText(advance.expectedSettlementDay) : "",
         requestedDateText: dateText(advance.requestedDate),
-        statusEnumId: advance.statusEnumId,
-        statusText: advanceStatusTexts[advance.statusEnumId] || advance.statusEnumId,
+        statusId: advance.statusId,
+        statusText: advanceStatusTexts[advance.statusId] || advance.statusId,
         stage,
         stageText,
         decisionReason: advance.decisionReason || "",
         toDecide: !!deciding,
         canWithdraw:
-            advance.statusEnumId === "EasRequested" &&
+            advance.statusId === "EasRequested" &&
             ((!!callerPartyId && advance.partyId === callerPartyId) || advance.requestedByUserId === ec.user.userId)
     }
 }
 // The claims of an employee at an employer that an advance can be applied to: approved for payment with something unpaid.
 function applicableClaims(partyId, organizationPartyId) {
     const claimIds = Array.from(
-        find(CLAIM, {partyId, organizationPartyId, statusEnumId: "EcsApproved"}).selectField("invoiceId").limit(50).list()
+        find(CLAIM, {partyId, organizationPartyId, statusId: "EcsApproved"}).selectField("invoiceId").limit(50).list()
     ).map(row => row.invoiceId)
     if (!claimIds.length) return []
     return Array.from(
@@ -1270,7 +1270,7 @@ function requestAdvance(p) {
         amount,
         requiredDay: p.requiredDate || null,
         expectedSettlementDay: p.expectedSettlementDate || null,
-        statusEnumId: "EasRequested",
+        statusId: "EasRequested",
         requestedByUserId: ec.user.userId || null,
         requestedDate: ec.user.nowTimestamp,
         operationKey
@@ -1289,8 +1289,8 @@ function requestAdvance(p) {
 }
 const advanceAnswer = advance => ({
     employeeAdvanceId: advance.employeeAdvanceId,
-    statusEnumId: advance.statusEnumId,
-    statusText: advanceStatusTexts[advance.statusEnumId] || advance.statusEnumId
+    statusId: advance.statusId,
+    statusText: advanceStatusTexts[advance.statusId] || advance.statusId
 })
 // decide#Advance: approve or refuse (with a reason) the step waiting, through record#Decision at the advance's revision; the last
 // approval makes it payable by finance (approval to advance is not payment). withdraw: the person or who asked, while it waits.
@@ -1306,16 +1306,16 @@ function decideAdvance(p) {
     if (action === "withdraw") {
         if (!kinds.includes("self") && advance.requestedByUserId !== ec.user.userId)
             denied("NOT_YOURS", "The person or who asked withdraws an advance")
-        if (advance.statusEnumId !== "EasRequested") denied("NOT_PENDING", "Only an advance waiting for approval is withdrawn")
+        if (advance.statusId !== "EasRequested") denied("NOT_PENDING", "Only an advance waiting for approval is withdrawn")
         call("update#" + ADVANCE, {
             employeeAdvanceId: advance.employeeAdvanceId,
-            statusEnumId: "EasWithdrawn",
+            statusId: "EasWithdrawn",
             decidedDate: ec.user.nowTimestamp
         })
         approvals().recordChanged(advanceKind, advance.employeeAdvanceId)
         return Object.assign(advanceAnswer(one(ADVANCE, {employeeAdvanceId: advance.employeeAdvanceId})), {repeated: false})
     }
-    const asked = advance.statusEnumId
+    const asked = advance.statusId
     const reason = text(p.reason) || null
     const decided = call("mantle.humanres.PeopleApprovalServices.record#Decision", {
         approvalKindEnumId: advanceKind,
@@ -1333,7 +1333,7 @@ function decideAdvance(p) {
     if (decided.complete || decided.statusId === "ApvRefused")
         call("update#" + ADVANCE, {
             employeeAdvanceId: advance.employeeAdvanceId,
-            statusEnumId: decided.complete ? "EasApproved" : "EasRefused",
+            statusId: decided.complete ? "EasApproved" : "EasRefused",
             decidedDate: ec.user.nowTimestamp,
             decisionReason: decided.complete ? null : reason
         })
@@ -1369,7 +1369,7 @@ function findAdvances(p) {
     let deciding = new Set()
     if (finance) {
         const organizationPartyId = financeOrganization(text(p.organizationPartyId) || null, null)
-        query = query.condition({organizationPartyId, statusEnumId: "EasApproved"})
+        query = query.condition({organizationPartyId, statusId: "EasApproved"})
     } else {
         const userScope = expenseScope()
         const caps = userScope.capabilities
@@ -1384,7 +1384,7 @@ function findAdvances(p) {
             query = query.condition(reach)
         }
         if (text(p.organizationPartyId)) query = query.condition("organizationPartyId", text(p.organizationPartyId))
-        if (text(p.statusEnumId)) query = query.condition("statusEnumId", text(p.statusEnumId))
+        if (text(p.statusId)) query = query.condition("statusId", text(p.statusId))
     }
     if (text(p.partyId)) query = query.condition("partyId", text(p.partyId))
     // a stage of an approved advance (with finance, approved for payment, its bill cancelled, paid: outstanding, settled) is
@@ -1395,7 +1395,7 @@ function findAdvances(p) {
     if (stage && advanceStages.includes(stage)) {
         const approved = Array.from(
             query
-                .condition("statusEnumId", "EasApproved")
+                .condition("statusId", "EasApproved")
                 .orderBy(["-requestedDate", "employeeAdvanceId"])
                 .selectField(["employeeAdvanceId", "invoiceId", "currencyUomId", "organizationPartyId"])
                 .limit(listCap + 1)
@@ -1408,7 +1408,7 @@ function findAdvances(p) {
     } else if (stage) {
         if (!["EasRequested", "EasRefused", "EasWithdrawn"].includes(stage))
             denied("VALUE_INVALID", "Unknown advance stage " + stage)
-        query = query.condition("statusEnumId", stage)
+        query = query.condition("statusId", stage)
     }
     query = query.orderBy(["-requestedDate", "employeeAdvanceId"])
     const paged = lib.page(query, p, "advances", query.count(), {noLimitCap: exportCap})
@@ -1649,7 +1649,7 @@ const emailPerson = address => {
 function draftFor(employment, purpose) {
     const draft = first(
         find(CLAIM)
-            .condition({partyId: employment.fromPartyId, organizationPartyId: employment.toPartyId, statusEnumId: "EcsDraft"})
+            .condition({partyId: employment.fromPartyId, organizationPartyId: employment.toPartyId, statusId: "EcsDraft"})
             .orderBy("-createdDate")
     )
     if (draft) return draft.invoiceId

@@ -436,10 +436,10 @@ function deliveryTotals(deliveryIds) {
     const totals = {accepted: 0, delivered: 0, failed: 0, suppressed: 0}
     for (const ids of slices(deliveryIds)) {
         const base = () => find(D).condition("messageDeliveryId", "in", ids)
-        totals.accepted += base().condition("stateEnumId", "MdsSent").count()
+        totals.accepted += base().condition("statusId", "MdsSent").count()
         totals.delivered += base().condition("receiptEnumId", "MdrDelivered").count()
-        totals.failed += base().condition("stateEnumId", "MdsFailed").count()
-        totals.suppressed += base().condition("stateEnumId", "MdsSuppressed").count()
+        totals.failed += base().condition("statusId", "MdsFailed").count()
+        totals.suppressed += base().condition("statusId", "MdsSuppressed").count()
     }
     return totals
 }

@@ -323,7 +323,7 @@ function attendance(ctx) {
     )
     const names = people.personNames(unique(days.map(row => row.partyId)))
     const organizations = people.organizationNames(unique(days.map(row => row.organizationPartyId)))
-    const states = enumNames(days.map(row => row.statusEnumId))
+    const states = statusNames(days.map(row => row.statusId))
     const byFlag = {}
     const list = days.map(row => {
         const flags = text(row.flagsText)
@@ -338,8 +338,8 @@ function attendance(ctx) {
             organizationName: organizations[row.organizationPartyId] || "",
             attendanceDateText: calendarDateText(row.attendanceDay),
             flagsText: flags.map(flag => flagTexts[flag] || flag).join(", "),
-            stateName: states[row.statusEnumId] || "",
-            corrected: row.statusEnumId === "AdsCorrected"
+            stateName: states[row.statusId] || "",
+            corrected: row.statusId === "AdsCorrected"
         }
     })
     return {
@@ -463,7 +463,7 @@ function expenses(ctx) {
             .condition("organizationPartyId", "in", employers)
             .condition("submittedDate", ">=", stamp(fromMs))
             .condition("submittedDate", "<=", stamp(thruMs))
-            .selectField(["invoiceId", "organizationPartyId", "statusEnumId"]),
+            .selectField(["invoiceId", "organizationPartyId", "statusId"]),
         found
     )
     const invoices = {}
@@ -481,11 +481,11 @@ function expenses(ctx) {
     for (const claim of claims) {
         const invoice = invoices[claim.invoiceId] || {}
         const currencyUomId = invoice.currencyUomId || ""
-        const key = claim.organizationPartyId + "/" + claim.statusEnumId + "/" + currencyUomId
+        const key = claim.organizationPartyId + "/" + claim.statusId + "/" + currencyUomId
         if (!groups.has(key))
             groups.set(key, {
                 organizationPartyId: claim.organizationPartyId,
-                statusEnumId: claim.statusEnumId,
+                statusId: claim.statusId,
                 currencyUomId: currencyUomId || null,
                 claimCount: 0,
                 total: toDecimal(0)
@@ -500,7 +500,7 @@ function expenses(ctx) {
     }
     const list = Array.from(groups.values())
     const organizations = people.organizationNames(unique(list.map(row => row.organizationPartyId)))
-    const states = enumNames(list.map(row => row.statusEnumId))
+    const states = statusNames(list.map(row => row.statusId))
     const shown = row =>
         Object.assign(row, {
             total: lib.money(row.total, row.currencyUomId),
@@ -512,7 +512,7 @@ function expenses(ctx) {
                 shown(
                     Object.assign(row, {
                         organizationName: organizations[row.organizationPartyId] || "",
-                        stateName: states[row.statusEnumId] || ""
+                        stateName: states[row.statusId] || ""
                     })
                 )
             )
@@ -622,7 +622,7 @@ function reviews(ctx) {
     const {employers, p, found} = ctx
     let cycleQuery = find("mantle.humanres.ability.ReviewCycle")
         .condition("organizationPartyId", "in", employers)
-        .condition("statusEnumId", "in", ["RcsActive", "RcsClosed"])
+        .condition("statusId", "in", ["RcsActive", "RcsClosed"])
     if (text(p.fromDate))
         cycleQuery = cycleQuery.condition(
             either(isNull("periodThruDay"), compare("periodThruDay", ">=", new Date(ec.user.timestampMillis(p.fromDate))))
@@ -638,21 +638,21 @@ function reviews(ctx) {
         for (const row of Array.from(
             find("mantle.humanres.ability.PerformanceReview")
                 .condition("reviewCycleId", "in", cycleIds.slice(index, index + 500))
-                .selectField(["reviewCycleId", "statusEnumId"])
+                .selectField(["reviewCycleId", "statusId"])
                 .list()
         )) {
             const cycleCounts = counts[row.reviewCycleId] || (counts[row.reviewCycleId] = {})
-            cycleCounts[row.statusEnumId] = (cycleCounts[row.statusEnumId] || 0) + 1
+            cycleCounts[row.statusId] = (cycleCounts[row.statusId] || 0) + 1
         }
     const organizations = people.organizationNames(unique(cycles.map(row => row.organizationPartyId)))
-    const states = enumNames(cycles.map(row => row.statusEnumId))
+    const states = statusNames(cycles.map(row => row.statusId))
     const list = cycles.map(cycle => {
         const cycleCounts = counts[cycle.reviewCycleId] || {}
         const row = {
             reviewCycleId: cycle.reviewCycleId,
             cycleName: cycle.cycleName || cycle.reviewCycleId,
             organizationName: organizations[cycle.organizationPartyId] || "",
-            cycleStateName: states[cycle.statusEnumId] || "",
+            cycleStateName: states[cycle.statusId] || "",
             periodText: [calendarDateText(cycle.periodFromDay), calendarDateText(cycle.periodThruDay)]
                 .filter(Boolean)
                 .join(" to ")

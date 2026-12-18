@@ -157,7 +157,7 @@ const kinds = {
             const datesText = fromDay === thruDay ? fromDay : fromDay + " to " + thruDay
             const unitText = String(enumTexts([request.unitEnumId])[request.unitEnumId] || "").toLowerCase()
             const amount = Math.round(Number(String(request.chargedAmount ?? 0)) * 100) / 100
-            const cancellation = request.statusEnumId === "LrsCancelRequested"
+            const cancellation = request.statusId === "LrsCancelRequested"
             return {
                 label: (cancellation ? "cancellation of leave of " : "leave of ") + personName + ", " + datesText,
                 message: Object.assign(

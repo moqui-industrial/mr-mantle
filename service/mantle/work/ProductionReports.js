@@ -573,8 +573,8 @@ function creditsOf(report, ctx, centerIds) {
             .condition(
                 ec.entity.conditionFactory.makeCondition(
                     [
-                        ec.entity.conditionFactory.makeCondition("approvalStatusEnumId", "is-null", null),
-                        ec.entity.conditionFactory.makeCondition("approvalStatusEnumId", "equals", "PapApproved")
+                        ec.entity.conditionFactory.makeCondition("approvalStatusId", "is-null", null),
+                        ec.entity.conditionFactory.makeCondition("approvalStatusId", "equals", "PapApproved")
                     ],
                     "or"
                 )
@@ -1350,8 +1350,8 @@ function costReport(p) {
                             ? statusText(run.productionCostReviewStatusId)
                             : "Not requested",
                 eventCount: own ? own.length : null,
-                unvaluedCount: own ? own.filter(event => event.valuationStatusEnumId === "PcvUnvalued").length : null,
-                awaitingCloseCount: own ? own.filter(event => event.ledgerStatusEnumId === "PclAwaitingClose").length : null
+                unvaluedCount: own ? own.filter(event => event.valuationStatusId === "PcvUnvalued").length : null,
+                awaitingCloseCount: own ? own.filter(event => event.ledgerStatusId === "PclAwaitingClose").length : null
             }
             if (report.financialRead) {
                 const currencies = unique((own || []).map(event => event.amountUomId))
@@ -1606,7 +1606,7 @@ function planningReport(p) {
                 staleText: stale.stale ? stale.reason : "Current"
             })
             let query = find(SUGGESTION, {planningRunId: run.planningRunId})
-            if (run.isCurrent === "Y") query = query.condition("stateEnumId", "not-equal", "PssSuperseded")
+            if (run.isCurrent === "Y") query = query.condition("statusId", "not-equal", "PssSuperseded")
             if (!blank(p.productId)) query = query.condition("productId", p.productId)
             if (!blank(p.methodEnumId)) query = query.condition("methodEnumId", p.methodEnumId)
             if (report.facilityIds) query = query.condition("facilityId", "in", report.facilityIds)
@@ -1629,7 +1629,7 @@ function planningReport(p) {
                     productName: products.get(row.productId) || row.productId,
                     facilityName: facilityText.get(row.facilityId) || row.facilityId || "",
                     methodText: row.methodEnumId ? enumText(row.methodEnumId) : "No source",
-                    stateText: enumText(row.stateEnumId),
+                    stateText: statusText(row.statusId),
                     planningLevel: row.planningLevel,
                     requiredQuantity: num(row.grossQuantity),
                     availableQuantity: num(row.availableQuantity),

@@ -153,7 +153,7 @@ feature("a queued notice's text whose recipient withdrew consent is suppressed a
     },
     then({queued, delivery}) {
         queued.queued == true
-        delivery.stateEnumId == "MdsSuppressed"
+        delivery.statusId == "MdsSuppressed"
         delivery.lastError == "No recorded consent to texts"
     }
 })

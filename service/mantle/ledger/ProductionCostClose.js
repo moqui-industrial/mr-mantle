@@ -303,7 +303,7 @@ function superseded(event, events) {
 // variance and scrap.
 function ledgerWip(events, allocations) {
     const posted = events
-        .filter(event => event.ledgerStatusEnumId === "PclPosted")
+        .filter(event => event.ledgerStatusId === "PclPosted")
         .reduce((sum, event) => sum.add(dec(event.amount)), zero())
     return allocations
         .filter(row => wipDestinations.includes(row.destinationEnumId))
@@ -531,7 +531,7 @@ function calculate(p, lock = false) {
     const allocations = allocationsOf(run.workEffortId)
     // what keeps it from closing: unvalued events (F70, unvalued machine runtime), events their movement did not post, other
     // currencies, time on an unapproved timesheet
-    const unvalued = events.filter(event => event.valuationStatusEnumId === "PcvUnvalued" && !superseded(event, events))
+    const unvalued = events.filter(event => event.valuationStatusId === "PcvUnvalued" && !superseded(event, events))
     if (unvalued.length)
         finding(
             "UNVALUED_EVENTS",
@@ -539,8 +539,8 @@ function calculate(p, lock = false) {
         )
     const notPosted = events.filter(
         event =>
-            event.ledgerStatusEnumId === "PclNotPosted" &&
-            event.valuationStatusEnumId === "PcvValued" &&
+            event.ledgerStatusId === "PclNotPosted" &&
+            event.valuationStatusId === "PcvValued" &&
             !dec(event.amount).isZero() &&
             !superseded(event, events)
     )
@@ -556,9 +556,7 @@ function calculate(p, lock = false) {
     // the events not yet in the GL, by component; the reversal of a variance whose bill match was unapplied (F115)
     const awaiting = events.filter(
         event =>
-            event.ledgerStatusEnumId === "PclAwaitingClose" &&
-            !event.closeAcctgTransId &&
-            event.valuationStatusEnumId === "PcvValued"
+            event.ledgerStatusId === "PclAwaitingClose" && !event.closeAcctgTransId && event.valuationStatusId === "PcvValued"
     )
     const absorbed = awaiting
         .filter(event => event.costEventTypeEnumId !== "PcetMaterialScrap")
@@ -617,7 +615,7 @@ function calculate(p, lock = false) {
                 event =>
                     event.costComponentEnumId === "PrcOutput" &&
                     event.productionRunLineId === line.productionRunLineId &&
-                    event.ledgerStatusEnumId === "PclPosted"
+                    event.ledgerStatusId === "PclPosted"
             )
             .reduce((total, event) => total.subtract(dec(event.amount)), zero())
     const receivedOf = line =>
@@ -728,8 +726,8 @@ function calculate(p, lock = false) {
         events: events.map(event => [
             event.productionCostEventId,
             String(event.amount ?? ""),
-            event.ledgerStatusEnumId,
-            event.valuationStatusEnumId,
+            event.ledgerStatusId,
+            event.valuationStatusId,
             ms(event.lastUpdatedStamp)
         ]),
         allocations: allocations.map(row => row.productionCostAllocationId).sort(),
@@ -932,7 +930,7 @@ function post(p) {
     const closed = eventId =>
         call("update#" + EVENT, {
             productionCostEventId: eventId,
-            ledgerStatusEnumId: "PclClosePosted",
+            ledgerStatusId: "PclClosePosted",
             closeAcctgTransId: acctgTransId
         })
     for (const line of out.absorbed) {
@@ -1149,7 +1147,7 @@ function closeCheck(p) {
         }
         for (const run of runsOf(["WeClosed"])) {
             const late = eventsOf(run.workEffortId).filter(
-                event => event.ledgerStatusEnumId === "PclAwaitingClose" && (ms(event.eventDate) ?? 0) < afterMs
+                event => event.ledgerStatusId === "PclAwaitingClose" && (ms(event.eventDate) ?? 0) < afterMs
             )
             if (late.length)
                 items.push({

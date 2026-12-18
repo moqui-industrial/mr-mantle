@@ -296,8 +296,8 @@ feature(
             // each event references the transaction its movement's hook posted, and posted nothing itself
             const issueEvent = events.find(event => event.productionCostEventId == first.result.productionCostEventId)
             issueEvent.acctgTransId == transOf("assetIssuanceId", first.result.assetIssuanceId).acctgTransId
-            issueEvent.ledgerStatusEnumId == "PclPosted"
-            issueEvent.valuationStatusEnumId == "PcvValued"
+            issueEvent.ledgerStatusId == "PclPosted"
+            issueEvent.valuationStatusId == "PcvValued"
             issueEvent.costComponentEnumId == "PrcMaterial"
             issueEvent.productionRunLineId == first.result.productionRunLineId
             n(issueEvent.amount) == 20
@@ -359,8 +359,8 @@ feature(
         then({issued, returned, recorded, events, returns}) {
             issued.error == ""
             events.length == 1
-            events[0].valuationStatusEnumId == "PcvUnvalued"
-            events[0].ledgerStatusEnumId == "PclNotPosted"
+            events[0].valuationStatusId == "PcvUnvalued"
+            events[0].ledgerStatusId == "PclNotPosted"
             events[0].acctgTransId == null
             events[0].amount == null
             returned.error.includes("COST_UNAVAILABLE")

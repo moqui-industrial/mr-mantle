@@ -371,7 +371,7 @@ feature(
                     recordEntityName: "mantle.request.Request",
                     recordId: prefix + "_CASE",
                     invitationKey: prefix + ":case",
-                    statusEnumId: "FinResponded",
+                    statusId: "FinResponded",
                     formResponseId
                 })
                 return formResponseId

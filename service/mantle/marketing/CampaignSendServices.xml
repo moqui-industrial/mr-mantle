@@ -199,7 +199,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="deliveryId"/>
-            <parameter name="stateEnumId"/>
+            <parameter name="statusId"/>
             <parameter name="stateText"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingSends.js').execute('test', context))</script></actions>
@@ -507,12 +507,12 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="campaignRecipientId"/>
-            <parameter name="stateEnumId"/>
+            <parameter name="statusId"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingDispatch.js').execute('reconcile', context)"/>
             <set field="campaignRecipientId" from="out.campaignRecipientId"/>
-            <set field="stateEnumId" from="out.stateEnumId"/>
+            <set field="statusId" from="out.statusId"/>
         </actions>
     </service>
     <service verb="build" noun="CampaignDelivery" allow-remote="false">

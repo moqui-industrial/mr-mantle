@@ -99,7 +99,7 @@ const openRows = (entity, conditions) =>
 function terms(partyRelationshipId, partyId) {
     const assignment = rows("mantle.humanres.employment.EmploymentAssignment", {partyRelationshipId})
         .filter(row => !voided(row) && row.thruDate == null)
-        .map(row => [row.departmentPartyId, row.emplPositionId, row.managerPartyId, row.stateEnumId].join("/"))
+        .map(row => [row.departmentPartyId, row.emplPositionId, row.managerPartyId, row.statusId].join("/"))
         .join(";")
     const seats = openRows("mantle.humanres.position.EmplPositionParty", {partyId})
         .map(row => row.emplPositionId)
@@ -303,7 +303,7 @@ feature("a return from leave comes before the leave's scheduled return, which it
         const assignments = rows("mantle.humanres.employment.EmploymentAssignment", {partyRelationshipId: employment})
             .filter(row => !voided(row))
             .sort((a, b) => ms(a.fromDate) - ms(b.fromDate))
-        out.states = assignments.map(row => row.stateEnumId).join(",")
+        out.states = assignments.map(row => row.statusId).join(",")
         out.returnsOn = ec.l10n.format(assignments[assignments.length - 1].fromDate, "yyyy-MM-dd") === dayText(5)
         const row = one("mantle.humanres.employment.EmploymentChange", {employmentChangeId: leave.employmentChangeId})
         out.leaveRow = [row.statusId, row.returnDate == null, row.supersededByChangeId === early.employmentChangeId]
