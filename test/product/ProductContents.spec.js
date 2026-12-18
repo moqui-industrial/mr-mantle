@@ -251,14 +251,36 @@ feature("an editor makes sized copies of a product image; a reader, a bad width 
         const rows = (made.productContentIds || []).map(productContentId =>
             one("mantle.product.ProductContent", {productContentId})
         )
+        // made again at another width: the same rows, each with its new file, and no more rows
+        const again = as("cnd_editor", () =>
+            invoke(S + "create#ProductImageSizes", Object.assign({}, sizes, {pixelWidthSmall: 48}))
+        )
+        const copies = ec.entity
+            .find("mantle.product.ProductContent")
+            .condition({sourceProductContentId: own})
+            .disableAuthz()
+            .count()
         return {
             made,
+            again,
+            copies,
+            moved: (again.productContentIds || []).map(
+                productContentId => one("mantle.product.ProductContent", {productContentId}).contentLocation
+            ),
+            first: rows.map(row => row.contentLocation),
             types: rows.map(row => row.productContentTypeEnumId),
             sources: rows.map(row => row.sourceProductContentId),
             folders: rows.map(row =>
                 /\/product\/CND_PROD\/sized_[^/]+\/pwa-icon-192-(medium|small)\.png$/.test(row.contentLocation)
             ),
-            sizes: rows.map(row => ec.resource.getLocationReference(row.contentLocation).getSize() > 0),
+            // the files now: the second run's, the first run's removed
+            sizes: (again.productContentIds || []).map(
+                productContentId =>
+                    ec.resource
+                        .getLocationReference(one("mantle.product.ProductContent", {productContentId}).contentLocation)
+                        .getSize() > 0
+            ),
+            firstGone: rows.map(row => ec.resource.getLocationReference(row.contentLocation).getExists()),
             own,
             reader: as("cnd_reader", () => invoke(S + "create#ProductImageSizes", sizes)),
             wide: as("cnd_editor", () => invoke(S + "create#ProductImageSizes", {productContentId: own, pixelWidthLarge: 5000})),
@@ -270,6 +292,10 @@ feature("an editor makes sized copies of a product image; a reader, a bad width 
     then(r) {
         r.made.error == ""
         r.types == ["PcntImageMedium", "PcntImageSmall"]
+        r.again.productContentIds == r.made.productContentIds
+        r.copies == 2
+        r.moved[0] != r.first[0]
+        r.firstGone == [false, false]
         r.sources == [r.own, r.own]
         r.folders == [true, true]
         r.sizes == [true, true]
@@ -327,6 +353,12 @@ feature("an editor gets a model's draft of a product description, saving nothing
                 unbound,
                 boundReady: ready(),
                 drafted: draft("cnd_editor"),
+                // the bound model disabled: not ready, so the action is hidden, and a call refused
+                disabledReady: (() => {
+                    as("john.doe", () => call("update#moqui.llm.LlmModel", {modelId: "CND_COPY_FAKE", disabled: "Y"}))
+                    return ready()
+                })(),
+                disabledDraft: draft("cnd_editor"),
                 reader: draft("cnd_reader"),
                 kept: stored() == before
             }
@@ -340,6 +372,8 @@ feature("an editor gets a model's draft of a product description, saving nothing
         r.boundReady == true
         r.drafted.error == ""
         r.drafted.draftText.length > 0
+        r.disabledReady == false
+        r.disabledDraft.error.includes("No model is set up")
         r.reader.error.includes("authority")
         r.kept == true
     }

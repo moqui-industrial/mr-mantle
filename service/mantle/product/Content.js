@@ -653,7 +653,7 @@ function datasheet(p) {
 // ===== Big-Reviews1 (Easy-Wins A2-05): sized product images =====
 // A product image's sized copies for where they show, each made by the framework's convert#Image (the image crate) from the
 // image's own file at the width the staff member picks (16 to 4,096 pixels, the aspect kept): one ProductContent row for
-// each of Large, Medium and Small asked for, in the product's content folder, with the image's store, feature, locale,
+// each of Large, Medium and Small asked for (a size made before of the image replaced in place), in the product's content folder, with the image's store, feature, locale,
 // dates, sequence and description, and sourceProductContentId naming the image. Checked as every content write: a catalog
 // editor (PRODUCT_CATALOG_EDIT) of a product their organizations own (access). A category's content, a file that is not an
 // image a staff screen serves, and a width outside the bounds are refused. The public shop serves these rows by their type,
@@ -689,6 +689,21 @@ function sizeImages(p) {
             ["outputResourceReference" + size]: location,
             ["pixelWidth" + size]: Number(p["pixelWidth" + size])
         })
+        // a size made before of this image is replaced in place (its row keeps its id, so a link to it holds), its old file
+        // removed when it was one of these copies
+        const earlier = rows("mantle.product.ProductContent", {sourceProductContentId: row.productContentId}).find(
+            other => other.productContentTypeEnumId === sizeTypes[size]
+        )
+        if (earlier) {
+            call("mantle.product.ProductServices.update#ProductContent", {
+                productContentId: earlier.productContentId,
+                contentLocation: location
+            })
+            if (owned(earlier, c) && /\/sized_[^/]+\//.test(String(earlier.contentLocation)))
+                ec.resource.getLocationReference(earlier.contentLocation).delete()
+            productContentIds.push(earlier.productContentId)
+            continue
+        }
         const created = call("mantle.product.ProductServices.create#ProductContent", {
             productId: row.productId,
             contentLocation: location,
@@ -720,8 +735,8 @@ const copyKinds = {
     PcntDescriptionLong: "a product description of two or three short paragraphs"
 }
 // Whether the installation has a model set up for writing: the model of the generate feature's binding, else assist's (a
-// binding row, else the conf's bind, its model or the conf's default-model), with a provider's model name (the row's
-// providerModel, else the conf's name), with model calls enabled. The configuration in effect is the model administrator's
+// binding row, else the conf's bind, its model or the conf's default-model), or the binding's fallback model, ready to take a
+// call (modelReady), with model calls enabled. The configuration in effect is the model administrator's
 // (AgentAdmin) to read; this reads only the binding and the model's name, which say nothing of a key or an endpoint.
 function boundModel(feature) {
     const row = ec.entity.find("moqui.llm.LlmFeatureBinding").condition({featureId: feature}).disableAuthz().one()
@@ -733,14 +748,41 @@ function boundModel(feature) {
         null
     )
 }
-function modelNamed(modelId) {
-    const row = ec.entity.find("moqui.llm.LlmModel").condition({modelId}).disableAuthz().one()
-    return !!(row?.providerModel || ec.factory.getConfValue("llm-facade/model[" + modelId + "]@name"))
+// Whether a model can take a call, as far as its rows and the conf say, failing closed: it has a provider's model name, it and
+// its endpoint are not disabled (a row's disabled, else the conf's), and its endpoint is local (the built-in engine, or the
+// fake of the tests) or has a URL. A model or endpoint that is named nowhere is not ready.
+const conf = selector => ec.factory.getConfValue(selector)
+const confFlag = selector => String(conf(selector) ?? "").trim() === "true"
+function modelReady(modelId) {
+    if (!modelId) return false
+    const model = ec.entity.find("moqui.llm.LlmModel").condition({modelId}).disableAuthz().one()
+    const at = "llm-facade/model[" + modelId + "]"
+    if (!model && !conf(at + "@id")) return false
+    if (model ? model.disabled === "Y" : confFlag(at + "@disabled")) return false
+    if (!(model?.providerModel || conf(at + "@name"))) return false
+    const endpointId = model?.llmEndpointId || conf(at + "@endpoint")
+    if (!endpointId) return false
+    const endpoint = ec.entity.find("moqui.llm.LlmEndpoint").condition({llmEndpointId: endpointId}).disableAuthz().one()
+    const on = "llm-facade/endpoint[" + endpointId + "]"
+    if (!endpoint && !conf(on + "@id")) return false
+    if (endpoint ? endpoint.disabled === "Y" : confFlag(on + "@disabled")) return false
+    const protocol = endpoint?.protocol || conf(on + "@protocol") || ""
+    const local = endpoint ? endpoint.isLocal === "Y" : confFlag(on + "@local")
+    return local || ["local", "fake"].includes(protocol) || !!(endpoint?.baseUrl || conf(on + "@url"))
+}
+// The binding's model, else its fallback model, when one is ready; null for none
+function featureReady(feature) {
+    const row = ec.entity.find("moqui.llm.LlmFeatureBinding").condition({featureId: feature}).disableAuthz().one()
+    const bound = row || conf("llm-facade/bind[" + feature + "]@feature")
+    if (!bound) return null
+    const fallback = row ? row.fallbackModelId : conf("llm-facade/bind[" + feature + "]@fallback")
+    return modelReady(boundModel(feature)) || modelReady(fallback)
 }
 function copyDraftReady() {
     if (!ec.factory.hasFeature("llm") || !ec.llm || !ec.llm.isEnabled()) return false
-    const modelId = boundModel("generate") || boundModel("assist")
-    return !!modelId && modelNamed(modelId)
+    // the generate feature's binding decides when there is one; assist's only when generate is bound nowhere
+    const generate = featureReady("generate")
+    return generate == null ? featureReady("assist") === true : generate
 }
 function draftCopy(p) {
     const {row, c, a} = get(p, true)
@@ -758,9 +800,13 @@ function draftCopy(p) {
         .map(feature => feature.description || feature.productFeatureId)
     const categories = rows("mantle.product.category.ProductCategoryMember", {productId: row.productId})
         .filter(row => active(row))
-        .slice(0, 10)
+        .slice(0, 30)
         .map(member => one("mantle.product.category.ProductCategory", {productCategoryId: member.productCategoryId}))
-        .filter(Boolean)
+        // only the catalog categories of the product's own organization, never another's or a store's own groupings
+        .filter(
+            category =>
+                category && category.productCategoryTypeEnumId === "PctCatalog" && category.ownerPartyId === product.ownerPartyId
+        )
         .map(category => category.categoryName || category.productCategoryId)
     const facts = [
         "Product: " + (product.productName || product.productId),
