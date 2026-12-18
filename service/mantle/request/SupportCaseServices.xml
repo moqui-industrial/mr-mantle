@@ -255,6 +255,19 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="recordTagDefinitionId"/></out-parameters>
         <actions><set field="recordTagDefinitionId" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordTags.js').save(context)"/></actions>
     </service>
+    <service verb="retire" noun="CaseTagDefinition" allow-remote="false">
+        <description>A service policy editor retires one of their organization's case tags (Big-Reviews1 6.11, C2-5), or with
+            restore puts it back: a retired tag is offered for no new tagging, assignment rule or saved reply, and is put on no
+            case again (TAG_RETIRED); the cases, rules and replies that have it keep it. A tag is never deleted. Needs
+            SUPPORT_POLICY_EDIT in the organization (PERMISSION_DENIED); another organization's tag is TAG_UNKNOWN.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="recordTagDefinitionId" required="true"/>
+            <parameter name="restore" type="Boolean" default="false"/>
+        </in-parameters>
+        <out-parameters><parameter name="recordTagDefinitionId"/></out-parameters>
+        <actions><set field="recordTagDefinitionId" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordTags.js').retire(context)"/></actions>
+    </service>
     <service verb="set" noun="CaseTags">
         <description>Adds (mode add, the default), removes or replaces a case's tags (the owning organization’s definitions,
             ended when removed). Needs SUPPORT_CASE_EDIT and the case's organization; refuses an unknown tag

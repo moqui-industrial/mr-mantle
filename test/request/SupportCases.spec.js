@@ -923,6 +923,50 @@ feature("tags on a case: added, replaced (the old one ended), an unknown tag ref
     }
 })
 
+// Big-Reviews1 6.11 (Easy-Wins C2-5): a policy editor retires a tag; it leaves the choices and is put on no case again, a case
+// that has it keeps it, and an agent or another organization's editor may not retire it
+feature("a retired tag is offered no more and put on no case again; a case keeps it; its policy editor retires it", {
+    when() {
+        const tags = ec.resource.script("component://mr-mantle/service/mantle/record/RecordTags.js")
+        const made = run(state.admin, S + "save#CaseTagDefinition", {
+            organizationPartyId: org,
+            tagCode: "Retiring",
+            description: "Retiring"
+        })
+        const tagId = made.recordTagDefinitionId
+        const retire = (username, restore = false) =>
+            run(username, S + "retire#CaseTagDefinition", {organizationPartyId: org, recordTagDefinitionId: tagId, restore})
+        const added = run(state.agent2, S + "set#CaseTags", {requestId: state.case, recordTagDefinitionIds: [tagId]})
+        const byAgent = retire(state.agent)
+        const byOther = retire(state.otherAdmin)
+        const retired = retire(state.admin)
+        login(state.admin)
+        const offered = tags.choices(org).some(row => row.recordTagDefinitionId === tagId)
+        const listed = tags.definitions(org).find(row => row.recordTagDefinitionId === tagId)
+        login("john.doe")
+        const setTags = (mode, username = state.agent2) =>
+            run(username, S + "set#CaseTags", {requestId: state.case, recordTagDefinitionIds: [tagId], mode})
+        const kept = setTags("replace")
+        setTags("remove")
+        const again = setTags("add")
+        const restored = retire(state.admin, true)
+        const afterRestore = setTags("add")
+        setTags("remove")
+        return {made, added, byAgent, byOther, retired, offered, listed, kept, again, restored, afterRestore, tagId}
+    },
+    then(r) {
+        r.made.error == "" && r.added.error == ""
+        code(r.byAgent) == "PERMISSION_DENIED"
+        code(r.byOther) == "PERMISSION_DENIED"
+        r.retired.error == ""
+        !r.offered
+        !!r.listed?.retiredDate
+        r.kept.recordTagDefinitionIds.includes(r.tagId)
+        code(r.again) == "TAG_RETIRED"
+        r.restored.error == "" && r.afterRestore.error == ""
+    }
+})
+
 feature("update#Request refuses a case's close and due date from any other path (CASE_MANAGED), not a plain request's", {
     when() {
         const plain = request(state.agent, {})
