@@ -495,9 +495,12 @@ along with this software (see the LICENSE.md file). If not, see
                 }
             }
             if (seriesRow != null) {
-                // the series and the instances it changed on their own, by their recurrence start (store#CalendarFeedEvents' keys)
+                // the series and the instances it changed on their own, by their recurrence start (store#CalendarFeedEvents' keys:
+                // a day for an all-day series, RecurrenceKeys.js)
+                const keys = ec.resource.script('component://mr-mantle/service/mantle/work/RecurrenceKeys.js')
+                const seriesAllDay = keys.isAllDay(seriesRow)
                 const overrideOf = new Map(Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance')
-                        .condition('seriesWorkEffortId', seriesRow.workEffortId).list()).map((link) => [millis(link.recurrenceDate), link.workEffortId]))
+                        .condition('seriesWorkEffortId', seriesRow.workEffortId).list()).map((link) => [keys.keyMillis(link.recurrenceDate, seriesAllDay), link.workEffortId]))
                 const dayBefore = (text) => {
                     const [y, m, d] = String(text).substring(0, 10).split('-').map(Number)
                     return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().substring(0, 10)
@@ -517,7 +520,7 @@ along with this software (see the LICENSE.md file). If not, see
                         .parameters({workEffortId: workEffort.workEffortId, workEffort: workEffort}).call() || {}
                 for (const event of events) {
                     if (event.recurrenceId != null && String(event.recurrenceRange || '').toUpperCase() === 'THISANDFUTURE') continue
-                    const workEffortId = event.recurrenceId == null ? seriesRow.workEffortId : overrideOf.get(millis(event.recurrenceId))
+                    const workEffortId = event.recurrenceId == null ? seriesRow.workEffortId : overrideOf.get(keys.feedKeyMillis(event.recurrenceId, event.timeZone, seriesAllDay))
                     if (!workEffortId) continue
                     const row = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
                     if (row == null) continue
