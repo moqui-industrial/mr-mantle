@@ -657,8 +657,17 @@ feature("update#Case, its moves and tags: another agent's case a manager's only;
         const offType = run(state.admin, S + "update#Case", {requestId: state.case, requestTypeEnumId: "RqtMaintenance"})
         const newType = run(state.admin, S + "update#Case", {requestId: state.case, requestTypeEnumId: "RqtPrivacy"})
         const typeAfter = one(REQUEST, {requestId: state.case}).requestTypeEnumId
+        // a warranty claim is a claim by its type (its evidence first), so no case is retyped into or out of one; a queue that
+        // takes one type alone (the Privacy queue) takes no other
+        const toWarranty = run(state.admin, S + "update#Case", {requestId: state.case, requestTypeEnumId: "RqtWarranty"})
+        const rules = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
+        const fromWarranty = rules.retypeRefusal(org, null, "RqtWarranty", "RqtSupport")
+        const notOffered = rules.retypeRefusal(org, rules.queueOf(state.privacy).queue, "RqtPrivacy", "RqtSupport")
         run(state.admin, S + "update#Case", {requestId: state.case, requestTypeEnumId: typeBefore})
         return {
+            toWarranty,
+            fromWarranty,
+            notOffered,
             offType,
             newType,
             typeAfter,
@@ -688,6 +697,9 @@ feature("update#Case, its moves and tags: another agent's case a manager's only;
         r.assignee.partyId == state.agent2
         code(r.offType) == "TYPE_UNAVAILABLE"
         r.newType.error == "" && r.typeAfter == "RqtPrivacy"
+        code(r.toWarranty) == "TYPE_OWNED"
+        r.fromWarranty?.code == "TYPE_OWNED"
+        r.notOffered?.code == "TYPE_NOT_OFFERED"
     }
 })
 

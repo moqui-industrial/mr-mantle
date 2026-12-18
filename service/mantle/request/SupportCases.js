@@ -644,10 +644,11 @@ function update(p) {
         if (!(priority >= 1 && priority <= 9)) denied("PRIORITY_INVALID", "A priority is 1 (highest) to 9 (lowest)")
         if (priority !== Number(theCase.request.priority)) fields.priority = priority
     }
-    // Big-Reviews1 6.11 (B-8): the case's type, one its organization service-enables
+    // Big-Reviews1 6.11 (B-8): the case's type, one its organization service-enables and its queue takes, never into or out of a
+    // type that owns its own flow (retypeRefusal)
     if (!blank(p.requestTypeEnumId) && p.requestTypeEnumId !== theCase.request.requestTypeEnumId) {
-        if (typeOf(theCase.organizationPartyId, p.requestTypeEnumId)?.serviceEnabled !== "Y")
-            denied("TYPE_UNAVAILABLE", "Type " + p.requestTypeEnumId + " is not a case type of the case's organization")
+        const refusal = retypeRefusal(theCase.organizationPartyId, queue, theCase.request.requestTypeEnumId, p.requestTypeEnumId)
+        if (refusal) denied(refusal.code, refusal.message)
         fields.requestTypeEnumId = p.requestTypeEnumId
     }
     if (Object.keys(fields).length) call("update#" + REQUEST, Object.assign({requestId: theCase.requestId}, fields))
@@ -666,6 +667,21 @@ function update(p) {
         changed: assigned || Object.keys(fields).length > 0,
         revision: revisionOf(theCase.requestId)
     }
+}
+// Why a case may not be retyped from fromType to toType in its queue (Big-Reviews1 6.11, B-8), or null: a warranty claim is a claim
+// by its type and its evidence comes first (WarrantyServices), and a people case is People's own, so neither is a type a case moves
+// into or out of here (TYPE_OWNED); a type its organization does not service-enable (TYPE_UNAVAILABLE) or its queue does not take
+// (TYPE_NOT_OFFERED, as create#Case) is refused. {code, message}
+const ownedTypes = ["RqtWarranty", "RqtHrCase"]
+function retypeRefusal(organizationPartyId, queue, fromType, toType) {
+    if (ownedTypes.includes(fromType) || ownedTypes.includes(toType))
+        return {code: "TYPE_OWNED", message: "A warranty claim or a people case keeps its type: it has a flow of its own"}
+    if (typeOf(organizationPartyId, toType)?.serviceEnabled !== "Y")
+        return {code: "TYPE_UNAVAILABLE", message: "Type " + toType + " is not a case type of the case's organization"}
+    const offered = listOf(queue?.offeredTypeEnumIds)
+    if (offered.length && !offered.includes(toType))
+        return {code: "TYPE_NOT_OFFERED", message: "The case's queue does not take this type"}
+    return null
 }
 // The time a case was completed: its last status change into Completed (the audit log), else its last update.
 function completedDate(theCase) {
@@ -1266,6 +1282,8 @@ const operations = {
     checkChange
 }
 ;({
+    // Big-Reviews1 6.11 (B-8): whether a case may take a type, for Customer Service's suggested type
+    retypeRefusal,
     // for the record visibility rule and Customer Service's reads
     restrictedTeam,
     isTeamMember,
