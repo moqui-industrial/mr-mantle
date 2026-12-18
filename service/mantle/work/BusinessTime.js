@@ -416,14 +416,17 @@ function storeWorkingHours(p) {
 // else its owner; the holiday calendar is a shared one or that organization's (Schedules.js checkCalendar). Who may: as for
 // its working hours (requireHoursAccess).
 // Whether the user sets a work center's production calendar's holidays by Manufacturing's own resource right: METHOD_RESOURCES,
-// with a work center on the calendar in a facility of the user's organizations (Big-Reviews1 3.8, the owner's call of Dec 17);
-// WORKING_HOURS_EDIT stays the right for a support calendar.
-function workCenterCalendarWriter(calendarId) {
-    if (!calendarId || !lib.access.has("METHOD_RESOURCES")) return false
+// with a work center on the calendar in a facility of the user's organizations that the calendar's owner owns (Big-Reviews1 3.8,
+// the owner's call of Dec 17). Never a party's own working-hours calendar (scheduleCalendarId: its business clock), even one a
+// work center uses, which store#WorkCenter would take; WORKING_HOURS_EDIT stays the right for that and for a support calendar.
+function workCenterCalendarWriter(calendar) {
+    if (!calendar?.ownerPartyId || !lib.access.has("METHOD_RESOURCES")) return false
+    if (scheduleCalendarId(calendar.ownerPartyId) === calendar.calendarId) return false
     const userScope = facilityScope.scope()
-    return Array.from(find("mantle.work.production.WorkCenter", {calendarId}).list()).some(center =>
-        facilityScope.ownsFacility(userScope, one("mantle.facility.Facility", {facilityId: center.facilityId}))
-    )
+    return Array.from(find("mantle.work.production.WorkCenter", {calendarId: calendar.calendarId}).list()).some(center => {
+        const facility = one("mantle.facility.Facility", {facilityId: center.facilityId})
+        return !!facility && facility.ownerPartyId === calendar.ownerPartyId && facilityScope.ownsFacility(userScope, facility)
+    })
 }
 function storeCalendarHolidays(p) {
     const partyId = p.calendarId ? null : p.partyId || null
@@ -431,8 +434,7 @@ function storeCalendarHolidays(p) {
     let calendar = calendarId ? one(CALENDAR, {calendarId}) : null
     if (!calendar && !(partyId && one("mantle.party.Party", {partyId})))
         denied("RECORD_UNAVAILABLE", "Calendar " + (p.calendarId || p.partyId || "") + " not found")
-    if (!workCenterCalendarWriter(calendar?.calendarId))
-        requireHoursAccess(calendar ? calendar.ownerPartyId : partyId, calendar?.calendarId)
+    if (!workCenterCalendarWriter(calendar)) requireHoursAccess(calendar ? calendar.ownerPartyId : partyId, calendar?.calendarId)
     // not given (null) keeps it; given empty ("", which a String parameter keeps) clears it
     if (p.holidayCategoryId == null)
         return {calendarId: calendar?.calendarId || null, holidayCategoryId: calendar?.holidayCategoryId || null}
