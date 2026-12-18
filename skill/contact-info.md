@@ -10,7 +10,8 @@ risk: confirm
 Mantle keeps a party's phone numbers, email addresses and postal addresses as contact mechs, each linked to the party
 with a purpose. One service stores them all: `mantle.party.ContactServices.store#PartyContactInfo`, which a party's
 Contact Info form calls (Marble's Party › EditParty › Update Contact Info, and the apps' own contact forms). Use that
-form on the party's screen.
+form on the party's screen; where none is open, an app that offers the tool `party_store_contact_info` (BOSS) runs the
+same service, one kind of contact a call.
 
 ## Steps
 1. Find the party first (its page, or the app's party search) and use its `partyId`, which the service requires. It
