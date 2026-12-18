@@ -1082,7 +1082,7 @@ feature("overdue acknowledgments are answered only for the connections the calle
         clerk.includes("PERMISSION_DENIED")
         operatorNamed.includes("RECORD_UNAVAILABLE")
         operatorAll.overdueList.length == 0 && operatorAll.stuckList.length == 0
-        admin.overdueList.length > 0
+        admin.overdueList.length > 0 && admin.overdueList.every(row => !!row.sentDateText)
     }
 })
 

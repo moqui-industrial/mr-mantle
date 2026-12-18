@@ -26,6 +26,7 @@
 const x = ec.resource.script("component://mr-mantle/service/mantle/edi/X12Lib.js")
 const {lib, E, IN, OUT, SERVICES, ISA_VERSION, find, one, rows, denied, blank, el} = x
 const {call, probe} = lib
+const {statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 const SYSTEM_MESSAGE = "org.moqui.impl.SystemMessageServices."
 // X12 4010 functional identifier (GS01) of each transaction set (ST01) taken or sent.
@@ -1454,7 +1455,8 @@ function overdue(p) {
                     ediDocumentId: doc.ediDocumentId,
                     transactionSetId: doc.transactionSetId,
                     businessKey: doc.businessKey,
-                    sentDate: doc.sentDate
+                    sentDate: doc.sentDate,
+                    sentDateText: lib.dateText(doc.sentDate)
                 })
         }
         const stuck = find(E.DOCUMENT, {directionEnumId: OUT, systemMessageRemoteId: conn.systemMessageRemoteId})
@@ -1473,7 +1475,9 @@ function overdue(p) {
                 statusId: doc.statusId,
                 messageStatusId: message?.statusId || null,
                 reasonCode: doc.reasonCode,
-                businessKey: doc.businessKey
+                businessKey: doc.businessKey,
+                statusText: statusText(doc.statusId),
+                eventDateText: lib.dateText(doc.eventDate)
             })
         }
     }
