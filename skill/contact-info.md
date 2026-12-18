@@ -9,8 +9,8 @@ risk: confirm
 ---
 Mantle keeps a party's phone numbers, email addresses and postal addresses as contact mechs, each linked to the party
 with a purpose. One service stores them all: `mantle.party.ContactServices.store#PartyContactInfo`, which a party's
-Contact Info form calls (Marble's Party › EditParty › Update Contact Info, and the apps' own contact forms). Prefer that
-form on a screen; run the service with `run_tool` only when no screen fits.
+Contact Info form calls (Marble's Party › EditParty › Update Contact Info, and the apps' own contact forms). Use that
+form on the party's screen.
 
 ## Steps
 1. Find the party first (its page, or the app's party search) and use its `partyId`, which the service requires. It
@@ -18,7 +18,7 @@ form on a screen; run the service with `run_tool` only when no screen fits.
    `ADMIN_IDENTITY_MANAGE`; an internal organization with `ADMIN_SETTINGS_MANAGE` in it; any other party the permission of
    its role (a customer's `SALES_ACCOUNT_EDIT`, a supplier's `SUPPLIER_PROFILE_EDIT`) or `CONTACT_ADMIN`. It changes no
    order or shipment: an order's ship-to is Order Detail's, a shipment's address Shipment Detail's.
-2. Read what it has: `get#PartyContactInfo` with `partyId` (and a purpose) answers the current phone, email and address.
+2. Read what it has on the party's page: its current phone, email and address by purpose.
    To change one, pass its id (`telecomContactMechId`, `emailContactMechId`, `postalContactMechId`); with no id a new one
    is created, and `replaceByPurpose: true` replaces the one of that purpose instead.
 3. Send the purpose with each kind, or the new contact is not linked to the party for anything:
