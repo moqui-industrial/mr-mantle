@@ -1,12 +1,28 @@
-// Shared helpers of the finance modules (ledger and account): entity reads without artifact authorization (each module
-// checks its own permissions first), service calls and probes, values for screens and fingerprints, refusals with
-// reason codes, privacy-respecting party names, paging, and operation keys. Nothing here authorizes.
+// Shared finance helpers. Use checked reads and calls to carry the caller's artifact authorization and row
+// filters. Existing reads without authorization require an independent permission and organization check.
 const access = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
-// the framework's script library: the reads, calls and probes with authorization off, refusal codes and checks, JSON
-const {find, one, oneWith, rows, map, pick, reasonCode, check, errorsError, call, probe, json} = ec.resource.script(
-    "component://framework/service/org/moqui/ScriptLib.js"
-)
+const {
+    checkedFind,
+    checkedOne,
+    checkedOneWith,
+    checkedRows,
+    checkedRowsIn,
+    checkedCall,
+    checkedProbe,
+    find,
+    one,
+    oneWith,
+    rows,
+    map,
+    pick,
+    reasonCode,
+    check,
+    errorsError,
+    call,
+    probe,
+    json
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // a Date's own millis: its text has none, so Date.parse of it would move it to the start of its second
 const ms = value =>
     value == null || value === ""
@@ -446,6 +462,13 @@ function previous(op) {
 }
 ;({
     access,
+    checkedFind,
+    checkedOne,
+    checkedOneWith,
+    checkedRows,
+    checkedRowsIn,
+    checkedCall,
+    checkedProbe,
     find,
     one,
     oneWith,

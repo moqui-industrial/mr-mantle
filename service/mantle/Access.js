@@ -96,6 +96,24 @@ function areaAdminFor(userId, area) {
 }
 // The membership input to authorization is always the signed-in user's. Never forward a caller's partyId.
 function organizations() {
-    return ec.service.sync().name("mantle.party.PartyServices.get#PartyOrganizationInfo").disableAuthz().call() || {}
+    const info = ec.service.sync().name("mantle.party.PartyServices.get#PartyOrganizationInfo").disableAuthz().call() || {}
+    // A direct service call has no enclosing screen to populate the filter context. Do not reuse stale
+    // membership after a change in the same request. Queued calls already pinned the selection.
+    const ctx = ec.user.context
+    const ids = Array.from(info.filterOrgIds || [])
+    if (!ctx.filterFacilityIds || !ctx.thirdPartyFacilityIds ||
+            JSON.stringify(Array.from(ctx.filterOrgIds || [])) !== JSON.stringify(ids))
+        ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js").setupFacilityFilters(ids)
+    ctx.filterOrgIds = ids
+    ctx.userOrgIds = Array.from(info.userOrgIds || [])
+    ctx.activeOrgId = info.activeOrgId || null
+    return info
 }
-;({organizations, systemAdmin, has, managesMoney, heldBy, reach, areaAdmin, areaAdminFor})
+// A selection in another area must never change this area's record defaults.
+function scope(area) {
+    const info = organizations()
+    const all = areaAdmin(area)
+    const active = all || Array.from(info.userOrgIds || []).includes(info.activeOrgId) ? info.activeOrgId || null : null
+    return {active, all, ids: all ? (active ? [active] : null) : Array.from(info.filterOrgIds || [])}
+}
+;({scope, organizations, systemAdmin, has, managesMoney, heldBy, reach, areaAdmin, areaAdminFor})

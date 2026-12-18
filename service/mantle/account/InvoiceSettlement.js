@@ -54,8 +54,11 @@ function within(key, id, action) {
     }
 }
 // With no user it answers yes: a job's cash is recorded as taken. What posts on its own (an application) asks postsFor.
-const worksFor = organizationPartyId => !ec.user.userId || access.areaAdmin("ACCOUNTING") ||
-    Array.from(ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations().userOrgIds || []).includes(organizationPartyId)
+function worksFor(organizationPartyId) {
+    if (!ec.user.userId) return true
+    const {ids} = access.scope("ACCOUNTING")
+    return !ids || ids.includes(organizationPartyId)
+}
 const postsFor = organizationPartyId => accountingPolicy(organizationPartyId)?.postingGuardEnabled !== "Y" ||
     (!!ec.user.userId && worksFor(organizationPartyId))
 const portal = (payment, organizationPartyId) => doing(guard.PORTAL_PAYMENT, payment.paymentId) && payment.toPartyId === organizationPartyId

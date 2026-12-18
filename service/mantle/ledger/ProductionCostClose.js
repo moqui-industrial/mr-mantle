@@ -91,17 +91,14 @@ const payables = () => ec.resource.script("component://mr-mantle/service/mantle/
 
 // ===== access =====
 // The permission (any of a list) and the organizations the user may work in: every internal organization with
-// accounting administrator access, else the user's own (a finance administrator's too, SEC-BOS-02).
+// an unselected Accounting administrator, otherwise the effective organizations of the area.
 function requireAny(permissions) {
     if (!permissions.some(has)) denied("PERMISSION_DENIED", permissions.join(" or ") + " is required")
 }
 function organizationIds() {
-    if (entityLib.access.areaAdmin("ACCOUNTING"))
-        return Array.from(find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).selectField("partyId").list()).map(
-            row => row.partyId
-        )
-    const info = ec.user.userId ? ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations() : {}
-    return Array.from(info.userOrgIds || [])
+    const {ids} = entityLib.access.scope("ACCOUNTING")
+    if (ids) return ids
+    return Array.from(find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).selectField("partyId").list(), row => row.partyId)
 }
 function organizationOf(p) {
     const ids = organizationIds()

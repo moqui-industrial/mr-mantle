@@ -69,39 +69,27 @@ function organization(organizationPartyId, permission, lock = false) {
     if (permission) requirePermission(permission)
     if (!organizationPartyId || !one("mantle.party.PartyRole", {partyId: organizationPartyId, roleTypeId: "OrgInternal"}))
         denied("ORGANIZATION_REQUIRED", "Choose an internal organization")
-    if (!access.systemAdmin()) {
-        // every internal organization only with accounting administrator access, never by ACCOUNTING_ADMIN alone (SEC-BOS-02)
-        const financeAdmin = access.areaAdmin("ACCOUNTING")
-        const scope = call("mantle.party.PartyServices.get#PartyOrganizationInfo", {partyId: ec.user.userAccount?.partyId})
-        const permitted = Array.from(scope.userOrgIds || [])
-        const selected = ec.resource.script("component://mr-mantle/service/mantle/party/QueuedContext.js").selection() || scope.activeOrgId || null
-        const activeOrgId =
-            selected &&
-            (financeAdmin || permitted.includes(selected)) &&
-            one("mantle.party.PartyRole", {partyId: selected, roleTypeId: "OrgInternal"})
-                ? selected
-                : null
-        if ((!financeAdmin && !permitted.includes(organizationPartyId)) || (activeOrgId && activeOrgId !== organizationPartyId))
-            denied("ORGANIZATION_DENIED", "The organization is not available")
-    }
+    const {ids} = access.scope("ACCOUNTING")
+    if (ids && !ids.includes(organizationPartyId))
+        denied("ORGANIZATION_DENIED", "The organization is not available")
     if (lock) find("mantle.party.Party", {partyId: organizationPartyId}).forNoKeyUpdate(true).one()
     return organizationPartyId
 }
 function invoice(p, permission = null, lock = false) {
-    let record = one(invoiceEntity, {invoiceId: p.invoiceId})
+    const active = access.scope("ACCOUNTING").active
+    let record = entityLib.checkedOne(invoiceEntity, {invoiceId: p.invoiceId})
     if (!record) denied("INVOICE_UNAVAILABLE", "Invoice is not available")
     // People P27 (AC-23, the payroll-origin projection): an invoice a pay run's finalization made is missing to a user without
     // PAYROLL_VIEW, for every read and operation through here
     ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js").requireInvoice(record.invoiceId)
     const candidates = books.forInvoice(record.invoiceId)
     const direction = ["receivable","payable"].includes(p.direction) ? p.direction : null
-    const active = ec.resource.script("component://mr-mantle/service/mantle/party/QueuedContext.js").selection() || ec.user.context.activeOrgId || null
     const requested = p.organizationPartyId || (candidates.some(row => row.organizationPartyId===active) ? active : null)
     const eligible = candidates.filter(row => (!requested || row.organizationPartyId === requested) &&
         (!direction || row.direction === direction))
     let selected = eligible[0]
     if (!requested && eligible.length>1 && !access.systemAdmin() && !access.areaAdmin("ACCOUNTING")) {
-        const orgs = Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo",{partyId:ec.user.userAccount?.partyId}).userOrgIds || [])
+        const orgs = Array.from(access.organizations().userOrgIds || [])
         selected = eligible.find(row=>orgs.includes(row.organizationPartyId))
     }
     if (!selected) denied("ORGANIZATION_DENIED", "The invoice belongs to another organization")

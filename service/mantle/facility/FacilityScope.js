@@ -6,9 +6,7 @@ const access = ec.resource.script("component://mr-mantle/service/mantle/product/
 function scope(area = "WAREHOUSE") {
     const systemAdmin = access.systemAdmin()
     const allOrganizations = access.areaAdmin(area)
-    const info = ec.user.userId
-        ? ec.service.sync().name("mantle.party.PartyServices.get#PartyOrganizationInfo").disableAuthz().call() || {}
-        : {}
+    const info = ec.user.userId ? access.organizations() : {}
     const memberPartyIds = Array.from(info.userOrgIds || [])
     const filtered = Array.from(info.filterOrgIds || []).filter(partyId => memberPartyIds.includes(partyId))
     const activeOrganizationPartyId = allOrganizations || memberPartyIds.includes(info.activeOrgId) ? info.activeOrgId || null : null
@@ -42,7 +40,7 @@ function nearestOwner(row, lookup) {
 }
 // Stock work uses only the user's organizations. Trading also needs suppliers' and unowned facilities. Compute both
 // lists from the same tree and keep the second list positive so an unset context grants no facilities.
-function setupFacilityFilters(filterOrgIds) {
+function facilitySets(filterOrgIds) {
     const own = new Set(Array.from(filterOrgIds || []))
     const internal = new Set(
         Array.from(
@@ -72,9 +70,19 @@ function setupFacilityFilters(filterOrgIds) {
         if (own.has(owner)) filterFacilityIds.push(id)
         else if (owner !== undefined && !internal.has(owner)) thirdPartyFacilityIds.push(id)
     }
-    ec.user.context.thirdPartyFacilityIds = thirdPartyFacilityIds.sort()
-    ec.user.context.filterFacilityIds = filterFacilityIds.sort()
+    return {filterFacilityIds: filterFacilityIds.sort(), thirdPartyFacilityIds: thirdPartyFacilityIds.sort()}
+}
+function setupFacilityFilters(filterOrgIds) {
+    const {filterFacilityIds, thirdPartyFacilityIds} = facilitySets(filterOrgIds)
+    ec.user.context.thirdPartyFacilityIds = thirdPartyFacilityIds
+    ec.user.context.filterFacilityIds = filterFacilityIds
     return filterFacilityIds
+}
+// Use the caller's area for a selected organization. Do not replace member filters with an administrator's selection.
+function facilityIdsFor(organizationIds) {
+    if (organizationIds == null) return null
+    if (!organizationIds.length) return []
+    return facilitySets(organizationIds).filterFacilityIds
 }
 // A facility's organization (the facility row or its id): its owner, else its nearest owning ancestor's (a room loaded without
 // an owner of its own belongs to its building's organization, as Maintenance reads it; impl-maintenance P2, the user's call R8);
@@ -118,4 +126,4 @@ function defaultOrganization(userScope) {
     )
     return own.length === 1 ? own[0] : null
 }
-;({scope, requestScope, owns, facilityOrganization, setupFacilityFilters, ownsFacility, defaultOrganization})
+;({scope, requestScope, owns, facilityOrganization, setupFacilityFilters, facilityIdsFor, ownsFacility, defaultOrganization})

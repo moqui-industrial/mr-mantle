@@ -83,14 +83,14 @@ function capabilities() {
 function access(need = "read") {
     const c = capabilities()
     if (!c.read && !(need === "bankReconcile" && c.bankReconcile)) denied("ACCESS_DENIED", "Accounting access is required")
+    const org = domain.organizations()
     let ids, activeId
     if (c.allOrganizations) {
         ids = Array.from(find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).selectField("partyId").list()).map(
             r => r.partyId
         )
-        activeId = ec.resource.script("component://mr-mantle/service/mantle/party/QueuedContext.js").selection() || null
+        activeId = org.activeOrgId || null
     } else {
-        const org = ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations()
         ids = Array.from(org.userOrgIds || [])
         activeId = org.activeOrgId || null
     }

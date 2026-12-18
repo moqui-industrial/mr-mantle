@@ -316,10 +316,10 @@ function validate(p, lock = false, known = null) {
         }
         const domain = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
         const orgs =
-            domain.areaAdmin("ACCOUNTING") || portalPayment(tx) || takenPayment(tx) ||
+            portalPayment(tx) || takenPayment(tx) ||
             ec.resource.script("component://mr-mantle/service/mantle/account/GroupPayment.js").shipmentPosting(tx)
                 ? null
-                : ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations().userOrgIds || []
+                : domain.scope("ACCOUNTING").ids
         if (orgs && !orgs.includes(tx.organizationPartyId)) fail("ORGANIZATION", "Posting organization is not available")
     }
     for (const line of lines) {
@@ -591,13 +591,13 @@ function requirePersonPost(acctgTransId) {
     lib.record({kind: "journals", recordId: acctgTransId, organizationPartyId: tx.organizationPartyId}, need)
 }
 // A person's posted-ledger tool on a transaction (move#AcctgTransEntry): the transaction of an organization the user works
-// for (accounting administrator access, ADMIN's, every one), besides the tool's own ACCOUNTING_POSTED_EDIT.
+// for (Accounting administrators follow their active selection), besides the tool's own ACCOUNTING_POSTED_EDIT.
 function requirePersonOrganization(acctgTransId) {
-    if (!lib.lib.personCall() || lib.lib.access.areaAdmin("ACCOUNTING")) return
+    if (!lib.lib.personCall()) return
     const tx = one(T, {acctgTransId})
     if (!tx) return
-    const org = ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations()
-    if (!Array.from(org.userOrgIds || []).includes(tx.organizationPartyId))
+    const {ids} = lib.lib.access.scope("ACCOUNTING")
+    if (ids && !ids.includes(tx.organizationPartyId))
         lib.denied("ORGANIZATION_DENIED", "Accounting organization is not available")
 }
 function completed(acctgTransId) {

@@ -353,7 +353,7 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
         </actions>
     </service>
-    <service verb="expand" noun="ChildOrganizationList">
+    <service verb="expand" noun="ChildOrganizationList" authz-action="view">
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="onlyWithNoAcctgPreference" type="Boolean" default="false"/>
