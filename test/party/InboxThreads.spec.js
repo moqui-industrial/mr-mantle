@@ -101,6 +101,14 @@ feature("users, parties with email addresses, personal contacts, mail accounts a
         call("create#moqui.security.UserGroup", { userGroupId: "IBX_STAFF", description: "Inbox threads staff" })
         for (const first of ["Ada", "Ben", "Cy"])
             call("create#moqui.security.UserGroupMember", { userGroupId: "IBX_STAFF", userId: user[first], fromDate: effectiveTime - minute })
+        // A draft send and a mailbox addition register work for after commit. The worker
+        // rechecks these service grants independently of the spec's setup permissions.
+        call("create#moqui.security.ArtifactGroup", { artifactGroupId: "IBX_MAIL", description: "Inbox mail operations" })
+        for (const artifactName of [`${COMM}.send#EmailDraft`, "mantle.marketing.ContactListServices.add#ContactListParty"])
+            call("create#moqui.security.ArtifactGroupMember", { artifactGroupId: "IBX_MAIL", artifactTypeEnumId: "AT_SERVICE",
+                    artifactName, nameIsPattern: "N", inheritAuthz: "Y" })
+        call("create#moqui.security.ArtifactAuthz", { artifactAuthzId: "IBX_MAIL", userGroupId: "IBX_STAFF", artifactGroupId: "IBX_MAIL",
+                authzTypeEnumId: "AUTHZT_ALLOW", authzActionEnumId: "AUTHZA_ALL" })
         // a user with no party: the internal store has nothing for it
         const dan = ec.entity.makeValue("moqui.security.UserAccount")
         dan.setFields({ userId: "IBX_DAN", username: "ibx.dan", emailAddress: "ibx.dan@ibx.example.com" }, true, null, null)
@@ -116,7 +124,14 @@ feature("users, parties with email addresses, personal contacts, mail accounts a
                 emailAddress: "quinn.ibx@example.com" }).partyId)
         call("create#mantle.request.Request", { requestId: "IBX-R1", requestName: "Inbox request", requestTypeEnumId: "RqtSupport",
                 statusId: "ReqSubmitted", requestDate: ec.user.nowTimestamp })
-        call("create#mantle.shipment.Shipment", { shipmentId: "IBX-S1", shipmentTypeEnumId: "ShpTpSales", statusId: "ShipInput" })
+        // A mail sender can file on a shipment only for a party of their organization.
+        call("create#mantle.party.Party", { partyId: "IBX_ORG", partyTypeEnumId: "PtyOrganization", ownerPartyId: "_NA_" })
+        call("create#mantle.party.Organization", { partyId: "IBX_ORG", organizationName: "Inbox Sales" })
+        call("create#mantle.party.PartyRole", { partyId: "IBX_ORG", roleTypeId: "OrgInternal" })
+        call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: party.Ada,
+                fromRoleTypeId: "Employee", toPartyId: "IBX_ORG", toRoleTypeId: "OrgInternal", fromDate: effectiveTime - minute })
+        call("create#mantle.shipment.Shipment", { shipmentId: "IBX-S1", shipmentTypeEnumId: "ShpTpSales", statusId: "ShipInput",
+                fromPartyId: "IBX_ORG" })
         // no server listens on port 1, so a send fails at once and waits in the Outbox
         const server = { smtpHost: "127.0.0.1", smtpPort: "1", smtpStartTls: "N" }
         as("Ada", () => {
@@ -368,14 +383,16 @@ feature("a scheduled send keeps its records through a cancel and a failed send u
         const again = as("Ada", () => call(`${COMM}.send#EmailDraft`, { emailMessageId: draftId, scheduledSendDate: sendAt }))
         at(201)
         // due, and fails (the capture is off): it waits in the Outbox with its records
-        const due = call(`${MAIL}.send#DueDrafts`, { emailMessageId: draftId })
+        // The single-message operation runs as the sender, unlike the scheduled job over all accounts.
+        const sendDue = () => as("Ada", () => call(`${MAIL}.send#DueDrafts`, { emailMessageId: draftId }))
+        const due = sendDue()
         settle()
         const afterDue = { statusId: statusOf(), pending: count(EMR, { emailMessageId: draftId }), events: count(CE, { emailMessageId: draftId }) }
         // taken back from the Outbox and scheduled again, and this time send#DueDrafts sends it
         as("Ada", () => call(`${MAIL}.cancel#ScheduledSend`, { emailMessageId: draftId }))
         as("Ada", () => call(`${COMM}.send#EmailDraft`, { emailMessageId: draftId, scheduledSendDate: new Date(effectiveTime + 210 * minute) }))
         at(211)
-        const dueAgain = sent(() => call(`${MAIL}.send#DueDrafts`, { emailMessageId: draftId }))
+        const dueAgain = sent(sendDue)
         const mail = mailOf("IBX scheduled")
         const event = eventOfEmail(draftId)
         return { out, scheduled, afterCancel, again, due, afterDue, dueAgain, mail, statusId: statusOf(), event, pending: count(EMR, { emailMessageId: draftId }),

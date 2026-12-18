@@ -356,7 +356,11 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 // each part in a transaction of its own: an error in one marks only its own transaction rollback-only
                 const callService = (name, parameters) => {
-                    const out = ec.service.sync().name(name).parameters(parameters).requireNewTransaction(true).call()
+                    const call = ec.service.sync().name(name).parameters(parameters).requireNewTransaction(true)
+                    // The shell publisher requests the recipient's counts. Only an internal caller
+                    // passed the cross-user guard above. Preserve that check on the six fixed reads.
+                    if (wasDisabled && userId !== currentUserId) call.disableAuthz()
+                    const out = call.call()
                     if (out == null) throw new Error(`${name} answered nothing`)
                     return out
                 }

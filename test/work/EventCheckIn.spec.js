@@ -8,7 +8,7 @@
 // refused and another occurrence is unavailable, even with an events manager's permissions given to its display account;
 // MARKETING_CHECKIN outside a device is refused. Standalone: spec-local organizations, users, people, events, offers and registrations,
 // a display account, a route group admitting the spec's own screen (EventCheckInSpecScreen.xml) and a device registered and redeemed
-// for it. Artifact authorization is off: the rules are the services'.
+// for it. Staff checks use the domain rules. The tablet uses its display account’s grants and the same domain rules.
 // Run: ./moq test mr-mantle --spec EventCheckIn
 const lib = ec.resource.script("component://mr-mantle/test/marketing/MarketingSpecLib.js")
 const {make, row, rows, system, organization, user, as, run} = lib
@@ -199,6 +199,22 @@ spec({
                 inheritAuthz: "N",
                 nameIsPattern: "N"
             })
+            // As on the door tablet, only these three operations inherit into the membership,
+            // throttling and attendance checks. The screen and transition do not inherit.
+            for (const operation of ["preview#CheckIn", "resolve#EntryCode", "checkIn#Registration"])
+                make("moqui.security.ArtifactGroupMember", {
+                    artifactGroupId: prefix,
+                    artifactTypeEnumId: "AT_SERVICE",
+                    artifactName: E + operation,
+                    inheritAuthz: "Y",
+                    nameIsPattern: "N"
+                })
+            make("moqui.security.ArtifactAuthz", {
+                artifactAuthzId: prefix, artifactGroupId: prefix, userGroupId: state.display,
+                authzTypeEnumId: "AUTHZT_ALLOW", authzActionEnumId: "AUTHZA_ALL"
+            })
+            for (const entityFilterSetId of ["MANTLE_USER_ORG", "MANTLE_PRIVATE_CONTACT"])
+                make("moqui.security.ArtifactAuthzFilter", {artifactAuthzId: prefix, entityFilterSetId})
             make("moqui.security.DeviceRouteGroup", {
                 deviceRouteGroupId: prefix,
                 description: "Check-in spec doors",

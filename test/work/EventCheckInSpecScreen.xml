@@ -16,8 +16,7 @@ along with this software (see the LICENSE.md file). If not, see
     transition, which calls one of mantle.work.EventRegistrationServices' check-in services in the device's request, as its display
     account, and answers the result or the refusal as JSON. The offer is the device's fixed eventRegistrationOfferId (the framework puts the
     registered value under that name whatever the request sends); askOffer names another one directly, to check the service's own
-    refusal. Authorization is not what the spec tests (the services' own checks are), so the call runs with it off, in a transaction of
-    its own. -->
+    refusal. Each call runs under the display account's check-in service grant in a transaction of its own. -->
 <screen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-xml-screen.xsd"
         require-authentication="false" standalone="true" default-menu-title="Check-in spec">
     <transition name="call">
@@ -32,7 +31,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .parameters({eventRegistrationOfferId: given('askOffer') || given('eventRegistrationOfferId'), entryCode: given('entryCode'),
                         scanText: given('entryCode'), term: given('term'), registrationId: given('registrationId'),
                         reason: given('reason'), override: given('override'), operationKey: given('operationKey')})
-                    .disableAuthz().requireNewTransaction(true).call() || {}
+                    .requireNewTransaction(true).call() || {}
                 if (ec.message.hasError()) error = ec.message.getErrorsString()
             } catch (e) {
                 error = String(e.message || e)
