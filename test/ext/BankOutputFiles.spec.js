@@ -2,7 +2,7 @@
 // (PositivePayServices). New spec, no Groovy original.
 const organizationPartyId = "ORG_ZIZI_RETAIL"
 const effectiveTime = Date.now()
-let payeeId, companyBankId, payeeBankId, achPaymentIds = [], nachaOut
+let payeeId, companyBankId, payeeBankId, achPaymentIds = [], nachaOut, readerId, approverId, cancelledFileId
 
 spec({
     stepwise: true,
@@ -168,6 +168,8 @@ feature("a NACHA or Positive Pay file, and sending or cancelling one, need payme
         const approver = h.user(f, "BOF_APPROVE", ["ACCOUNTING_VIEW", "PAYMENT_RUN_APPROVE"])
         for (const userId of [reader, approver])
             call("create#moqui.security.UserGroupMember", { userGroupId: "BOF_SPEC_NOFIN", userId, fromDate: effectiveTime - 86400000 })
+        readerId = reader
+        approverId = approver
         const as = (userId, run) => {
             login(userId)
             ec.artifactExecution.enableAuthz()
@@ -185,6 +187,7 @@ feature("a NACHA or Positive Pay file, and sending or cancelling one, need payme
         // a file of the company account with no payments, so cancelling it puts none back
         const fileId = call("create#mantle.account.method.PaymentMethodFile", { paymentMethodId: companyBankId, fileTypeEnumId: "PmftNacha",
                 fileDate: effectiveTime, fileText: "FILE" }).paymentMethodFileId
+        cancelledFileId = fileId
         const refused = as(reader, () => ({ nacha: errorOf(NACHA, { paymentMethodId: companyBankId }),
                 posPay: errorOf(POSPAY, { paymentMethodId: checkBankId }),
                 send: errorOf(SEND, { paymentMethodFileId: fileId, systemMessageTypeId: "BOF_NONE", systemMessageRemoteId: "BOF_NONE" }),
@@ -224,6 +227,40 @@ feature("a NACHA or Positive Pay file, and sending or cancelling one, need payme
         answered.posPay.paymentCount == 0 && answered.posPay.paymentMethodFileId == null
         gets.every(out => out.status == 405)
         filesAfter == filesBefore
+    },
+})
+
+// Big-Reviews1 C1-10: a bank account's files and a file's text (with the payees' account numbers) are read with the same
+// authority as making one; a finance reader of the organization is refused both
+feature("an approver lists the bank account's files and downloads one; a finance reader is refused both", {
+    when() {
+        call("create#moqui.security.ArtifactGroupMember", { artifactGroupId: "BOF_SPEC_FILES", artifactTypeEnumId: "AT_SERVICE",
+                artifactName: "mantle\\.account\\.PaymentMethodServices\\.(find#PaymentMethodFiles|get#PaymentMethodFileText)", nameIsPattern: "Y", inheritAuthz: "Y" })
+        const LIST = "mantle.account.PaymentMethodServices.find#PaymentMethodFiles"
+        const TEXT = "mantle.account.PaymentMethodServices.get#PaymentMethodFileText"
+        const as = (userId, run) => {
+            login(userId)
+            ec.artifactExecution.enableAuthz()
+            try { return run() } finally { ec.artifactExecution.disableAuthz(); login("john.doe") }
+        }
+        const refused = as(readerId, () => ({ list: errorOf(LIST, { paymentMethodId: companyBankId }),
+                text: errorOf(TEXT, { paymentMethodFileId: nachaOut.paymentMethodFileId }) }))
+        return as(approverId, () => ({ refused, list: call(LIST, { paymentMethodId: companyBankId }),
+                text: call(TEXT, { paymentMethodId: companyBankId, paymentMethodFileId: nachaOut.paymentMethodFileId }),
+                otherBank: errorOf(TEXT, { paymentMethodId: payeeBankId, paymentMethodFileId: nachaOut.paymentMethodFileId }) }))
+    },
+    then({ refused, list, text, otherBank }) {
+        refused.list != null && refused.list.includes("runApprove authority is required")
+        refused.text != null && refused.text.includes("runApprove authority is required")
+        list.positivePay == false
+        list.fileRows.length >= 3 && list.fileRows.every(row => row.fileText === undefined)
+        list.fileRows.find(row => row.paymentMethodFileId == cancelledFileId).stateText == "Cancelled"
+        list.fileRows.find(row => row.paymentMethodFileId == cancelledFileId).canCancel == false
+        const sent = list.fileRows.find(row => row.paymentMethodFileId == nachaOut.paymentMethodFileId)
+        sent.stateText == "Not sent" && sent.canSend == false && sent.canCancel == true
+        sent.entryCount == 3 && toDecimal(sent.creditAmountTotal).eq(2100.25)
+        text.fileText == nachaOut.fileText && text.fileName == "PmftNacha-" + nachaOut.paymentMethodFileId + ".txt"
+        otherBank != null && otherBank.includes("BANK_FILE_UNAVAILABLE")
     },
 })
 

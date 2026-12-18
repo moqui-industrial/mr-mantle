@@ -835,6 +835,45 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <service verb="find" noun="PaymentMethodFiles" allow-remote="false">
+        <description>A bank account's payment files, newest first, one page, without their text (BankFiles.js list): each
+            with its type, day, entries and totals, the state of its message to the bank, and whether it may be sent and
+            cancelled; positivePay when the account has a Positive Pay format. Needs payment run approval
+            (PAYMENT_RUN_APPROVE) in the bank account's organization (check#BankAccess runApprove), as making a file
+            does.</description>
+        <in-parameters>
+            <parameter name="paymentMethodId" required="true"/>
+            <parameter name="pageIndex" type="Integer" default="0"/>
+            <parameter name="pageSize" type="Integer" default="20"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="fileRows" type="List"/>
+            <parameter name="positivePay" type="Boolean"/>
+            <parameter name="fileRowsCount" type="Integer"/>
+            <parameter name="fileRowsPageIndex" type="Integer"/>
+            <parameter name="fileRowsPageSize" type="Integer"/>
+            <parameter name="fileRowsPageMaxIndex" type="Integer"/>
+            <parameter name="fileRowsPageRangeLow" type="Integer"/>
+            <parameter name="fileRowsPageRangeHigh" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/BankFiles.js')
+            .execute('list', context))</script></actions>
+    </service>
+    <service verb="get" noun="PaymentMethodFileText" allow-remote="false">
+        <description>A payment file's text to download, with a file name of its type and id (BankFiles.js text). It holds
+            the payees' account numbers, so it needs payment run approval (PAYMENT_RUN_APPROVE) in its bank account's
+            organization; a file of another bank account than the one given is not available.</description>
+        <in-parameters>
+            <parameter name="paymentMethodFileId" required="true"/>
+            <parameter name="paymentMethodId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="fileText"/>
+            <parameter name="fileName"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/BankFiles.js')
+            .execute('text', context))</script></actions>
+    </service>
     <service verb="produce" noun="PaymentMethodFileSystemMessage">
         <description>Send PaymentMethodFile by queueing a SystemMessage. Sending tells the bank to pay, so a direct caller needs
             what making the file needs: payment run approval (PAYMENT_RUN_APPROVE) in the bank account's organization
