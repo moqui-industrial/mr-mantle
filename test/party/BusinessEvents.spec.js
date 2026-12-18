@@ -42,15 +42,15 @@ feature("a published price list is one marker of its organization, made from the
         call("create#mantle.party.Party", {partyId: "BEV_ORG", partyTypeEnumId: "PtyOrganization", ownerPartyId: "_NA_"})
         call("create#mantle.party.Organization", {partyId: "BEV_ORG", organizationName: "Business Events Org"})
         call("create#mantle.party.PartyRole", {partyId: "BEV_ORG", roleTypeId: "OrgInternal"})
-        for (const [priceListId, state, organizationPartyId] of [
-            ["BEV_LIST", "published", "BEV_ORG"],
-            ["BEV_DRAFT", "draft", "BEV_ORG"],
-            ["BEV_SHARED", "published", null]
+        for (const [priceListId, statusId, organizationPartyId] of [
+            ["BEV_LIST", "PplPublished", "BEV_ORG"],
+            ["BEV_DRAFT", "PplDraft", "BEV_ORG"],
+            ["BEV_SHARED", "PplPublished", null]
         ])
             call("create#mantle.product.ProductPriceList", {
                 productPriceListId: priceListId,
                 listName: "Spring list " + priceListId,
-                state,
+                statusId,
                 organizationPartyId,
                 direction: "sales",
                 fromDate: Date.now() - 3600000

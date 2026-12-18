@@ -902,7 +902,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="SupplierPortalResponse" package="mantle.order" cache="never">
         <description>A supplier's response from the PASS Supplier app to one revision of a quote order or purchase order: a
-            quote response's private draft (state draft) and the receipt of what was submitted (state submitted), an
+            quote response's private draft (no submittedDate) and the receipt of what was submitted (with it), an
             acknowledgement's or a drop-ship delivery report's receipt. A repeat of the operation, or a second submission
             of the same revision, answers its receipt.</description>
         <field name="supplierPortalResponseId" type="id" is-pk="true"/>
@@ -910,7 +910,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="responseKind" type="id"><description>QuoteResponse, OrderAcknowledgement or DeliveryReport</description></field>
         <field name="recordRevision" type="number-integer"><description>The quote's RFQ revision (its time in
             milliseconds), or the purchase order's orderRevision, the response answers</description></field>
-        <field name="state" type="id"><description>draft or submitted</description></field>
         <field name="operationId" type="id"/>
         <field name="externalAccessCapabilityId" type="id"/>
         <field name="contactPartyId" type="id"><description>The signed-in contact's party, for a response with no

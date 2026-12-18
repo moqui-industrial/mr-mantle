@@ -703,7 +703,11 @@ function linesOf(orderId) {
 // The unit cost of a product for the seller in a currency: its approved standard cost in effect, else the seller's average cost;
 // null when neither is known. Read on the server for the floor rule and never answered.
 function costOf(productId, organizationPartyId, currencyUomId) {
-    const standard = rows("mantle.product.cost.ProductStandardCost", {productId, organizationPartyId, state: "approved"}).filter(
+    const standard = rows("mantle.product.cost.ProductStandardCost", {
+        productId,
+        organizationPartyId,
+        statusId: "PscApproved"
+    }).filter(
         row => lib.active(row) && !row.facilityId && (!row.priceUomId || row.priceUomId === currencyUomId) && row.unitCost != null
     )[0]
     if (standard) return toDecimal(standard.unitCost)

@@ -169,7 +169,7 @@ spec({
             productStandardCostId: "PPC_STD",
             productId: "PPC_FIN",
             organizationPartyId: org,
-            state: "approved",
+            statusId: "PscApproved",
             fromDate: since,
             quantity: 1,
             quantityUomId: "OTH_ea",

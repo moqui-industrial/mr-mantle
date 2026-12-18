@@ -83,7 +83,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="AcctgTransEntryReconcile" related="moqui.basic.StatusItem" short-alias="reconcileStatus">
             <key-map field-name="reconcileStatusId"/></relationship>
         <relationship type="one" related="mantle.account.method.PaymentMethodFile" short-alias="paymentMethodFile"/>
-        <index name="PMT_LEG_ROLE" unique="true">
+        <!-- a manual leg has no gateway response: two of one role are the same leg, so empty values are equal -->
+        <index name="PMT_LEG_ROLE" unique="true" nulls-equal="true">
             <index-field name="paymentId"/><index-field name="organizationPartyId"/><index-field name="legRole"/>
             <index-field name="paymentGatewayResponseId"/>
         </index>

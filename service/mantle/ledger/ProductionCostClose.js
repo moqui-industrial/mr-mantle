@@ -343,7 +343,7 @@ function centerRate(facilityId, at) {
     const when = ms(at)
     return (
         rows("mantle.work.production.WorkCenterRate", {facilityId, componentTypeEnumId: "PccOverhead"})
-            .filter(row => row.state === "approved" && current(row, when))
+            .filter(row => row.statusId === "WcrApproved" && current(row, when))
             .sort((a, b) => ms(a.fromDate) - ms(b.fromDate))
             .at(-1) || null
     )

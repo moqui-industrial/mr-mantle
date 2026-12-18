@@ -236,7 +236,7 @@ feature("a different approver freezes a dated estimate and PDF without revaluing
     },
     then({approved, changed, current, ledgerBefore, ledgerAfter, stock}) {
         approved.error == ""
-        approved.standardCost.state == "approved"
+        approved.standardCost.statusId == "PscApproved"
         approved.standardCost.approvedByUserId == "CST_APPROVER"
         // the approval is the one approval model's (kind AakStandardCost), decided by the approver, not self-approved
         approved.approvalStatusId == "ApvApproved"
@@ -348,7 +348,7 @@ feature("a reviewed roll-up refuses changed source inputs, and a saved calculati
         stale.error.includes("changed")
         fresh.complete == true
         fresh.standardCost.totalCost == 15
-        saved.standardCost.state == "draft"
+        saved.standardCost.statusId == "PscDraft"
         again.standardCost.productStandardCostId == saved.standardCost.productStandardCostId
     }
 })
@@ -1422,7 +1422,7 @@ feature("a custom role with shared permissions estimates costs without any appli
     then({d, permission, originalRole}) {
         permission == true
         originalRole == false
-        d.standardCost.state == "draft"
+        d.standardCost.statusId == "PscDraft"
         d.costAccess.edit == true
     }
 })

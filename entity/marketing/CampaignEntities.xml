@@ -140,7 +140,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="description" type="text-medium"/>
         <field name="reversalOfCostId" type="id"><description>The row this one reverses; a reversed row has reversedByCostId</description></field>
         <field name="reversedByCostId" type="id"/>
-        <field name="operationKey" type="text-medium"/>
+        <field name="operationKey" type="text-medium"><description>The request that made it. Not unique: one request makes
+            several rows, and a repeat is answered by its OperationReceipt</description></field>
         <field name="createdByUserId" type="id"/>
         <field name="createdDate" type="date-time"/>
         <relationship type="one" related="mantle.marketing.campaign.MarketingCampaign"/>

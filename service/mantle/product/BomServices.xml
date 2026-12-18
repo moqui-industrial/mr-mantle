@@ -191,6 +191,8 @@
     <service verb="store" noun="BomItem" transaction="cache" allow-remote="false">
         <in-parameters>
             <auto-parameters entity-name="mantle.product.bom.ProductBomItem" include="all"/>
+            <parameter name="applicabilityFeatureIds"><description>The features the line applies with
+                (ProductBomItemFeature), comma separated; empty removes them</description></parameter>
             <!-- the former key names stay the parameters; the fields are named for their entities (K3) -->
             <parameter name="bomItemId"/>
             <parameter name="expectedRevision"/>

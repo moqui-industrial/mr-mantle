@@ -204,12 +204,12 @@ function receiptOf(row) {
 }
 // The receipt of an operation already made, or of the revision already answered (a repeat answers it).
 function earlierReceipt(orderId, kind, key, revision) {
-    const byKey = rows(RESPONSE, {orderId, responseKind: kind, operationId: key}).find(row => row.state === "submitted")
+    const byKey = rows(RESPONSE, {orderId, responseKind: kind, operationId: key}).find(row => row.submittedDate)
     if (byKey) return byKey
     if (revision == null) return null
     return (
-        rows(RESPONSE, {orderId, responseKind: kind, state: "submitted"}).find(
-            row => Number(row.recordRevision) === Number(revision)
+        rows(RESPONSE, {orderId, responseKind: kind}).find(
+            row => row.submittedDate && Number(row.recordRevision) === Number(revision)
         ) || null
     )
 }
@@ -218,7 +218,6 @@ function keepReceipt(checked, kind, key, revision, data, receipt, late = false) 
         orderId: checked.recordId,
         responseKind: kind,
         recordRevision: revision,
-        state: "submitted",
         operationId: key,
         ...responder(checked),
         supplierPartyId: checked.partyId,
@@ -542,8 +541,8 @@ function getSupplierHome(p) {
 // ===== QuoteResponse =====
 function draftOf(orderId, revision) {
     return (
-        rows(RESPONSE, {orderId, responseKind: "QuoteResponse", state: "draft"}).find(
-            row => Number(row.recordRevision) === Number(revision)
+        rows(RESPONSE, {orderId, responseKind: "QuoteResponse"}).find(
+            row => !row.submittedDate && Number(row.recordRevision) === Number(revision)
         ) || null
     )
 }
@@ -709,7 +708,6 @@ function saveQuoteResponse(p) {
                 orderId: checked.recordId,
                 responseKind: "QuoteResponse",
                 recordRevision: view.quote.revision,
-                state: "draft",
                 supplierPartyId: checked.partyId,
                 organizationPartyId: checked.organizationPartyId
             })
@@ -774,7 +772,9 @@ function submitQuoteResponse(p) {
     } finally {
         unstage(staged)
     }
-    for (const draft of rows(RESPONSE, {orderId: checked.recordId, responseKind: "QuoteResponse", state: "draft"}))
+    for (const draft of rows(RESPONSE, {orderId: checked.recordId, responseKind: "QuoteResponse"}).filter(
+        row => !row.submittedDate
+    ))
         call("delete#" + RESPONSE, {supplierPortalResponseId: draft.supplierPortalResponseId})
     const order = one(ORDER, {orderId: checked.recordId})
     const receipt = {
@@ -930,7 +930,8 @@ function orderView(checked) {
               }
             : null,
         receipt: receipt ? receiptOf(receipt) : null,
-        deliveryReports: rows(RESPONSE, {orderId, responseKind: "DeliveryReport", state: "submitted"})
+        deliveryReports: rows(RESPONSE, {orderId, responseKind: "DeliveryReport"})
+            .filter(row => row.submittedDate)
             .sort((a, b) => ms(b.submittedDate) - ms(a.submittedDate))
             .slice(0, 10)
             .map(receiptOf),

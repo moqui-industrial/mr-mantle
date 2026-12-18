@@ -730,7 +730,7 @@ feature("a revaluation of a cost in another currency changes it at the asset's k
             productStandardCostId: "NATIVE_FX_REVAL_STD",
             productId: "NATIVE_FX_REVAL",
             organizationPartyId: f.org,
-            state: "approved",
+            statusId: "PscApproved",
             fromDate: "2000-01-01T00:00:00Z",
             quantity: 1,
             quantityUomId: "OTH_ea",

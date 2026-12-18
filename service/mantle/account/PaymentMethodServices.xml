@@ -192,7 +192,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="typeEnumId" default-value="BatChecking"/>
 
             <auto-parameters entity-name="mantle.account.method.CreditCard" include="nonpk">
-                <exclude field-name="cardNumberLookupHash"/><exclude field-name="consecutiveFailedAuths"/>
+                <exclude field-name="consecutiveFailedAuths"/>
                 <exclude field-name="lastFailedAuthDate"/><exclude field-name="consecutiveFailedNsf"/>
                 <exclude field-name="lastFailedNsfDate"/>
             </auto-parameters>

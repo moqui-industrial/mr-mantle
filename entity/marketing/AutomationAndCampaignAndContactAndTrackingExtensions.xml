@@ -191,7 +191,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="siteId" type="id"><description>The PASS site of a public request</description></field>
         <field name="requestGroupId" type="id"><description>The public request this row is a topic of (its first row's id)</description></field>
         <field name="requestKey" type="text-medium"><description>A digest of the site, the address and PASS's request key: a repeat
-            answers the first request</description></field>
+            answers the first request. The topics of one request share it, a row each, so it is unique by topic</description></field>
         <field name="expireDate" type="date-time"><description>A public request is confirmed only before this</description></field>
         <field name="verifiedDate" type="date-time"><description>When the recipient confirmed it</description></field>
         <field name="verificationDeliveryId" type="id"><description>The ledger delivery of its verification message</description></field>
@@ -200,7 +200,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Verification" related="mantle.party.MessageDelivery">
             <key-map field-name="verificationDeliveryId" related="messageDeliveryId"/></relationship>
         <index name="SUBSCR_REQ_GROUP"><index-field name="requestGroupId"/></index>
-        <index name="SUBSCR_REQ_KEY"><index-field name="requestKey"/></index>
+        <index name="SUBSCR_REQ_KEY" unique="true"><index-field name="requestKey"/><index-field name="contactListId"/></index>
     </extend-entity>
 
     <!-- ===== end of Marketing P14 ===== -->

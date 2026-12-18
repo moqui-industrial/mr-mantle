@@ -337,7 +337,7 @@ feature("a rate needs cost authority; an operator reads the center without its r
     then({resource, coster, operator, costReader, nobody, outsider, plainFacility}) {
         resource.error.includes("Separate cost-write authority is required")
         coster.error == ""
-        coster.workCenterRate.state == "approved"
+        coster.workCenterRate.statusId == "WcrApproved"
         operator.error == ""
         operator.isWorkCenter == true
         operator.workCenter.plantFacilityId == plant
@@ -352,7 +352,7 @@ feature("a rate needs cost authority; an operator reads the center without its r
         costReader.error == ""
         costReader.rateList.length == 1
         costReader.rateList[0].rateAmount == "42"
-        costReader.rateList[0].state == "approved"
+        costReader.rateList[0].statusId == "WcrApproved"
         nobody.error.includes("PERMISSION_DENIED")
         outsider.error.includes("RECORD_UNAVAILABLE")
         plainFacility.isWorkCenter == false

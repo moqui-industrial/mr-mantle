@@ -142,7 +142,7 @@ function stage(p) {
         submittedByUserId: ec.user.userId,
         submittedDate: ec.user.nowTimestamp,
         requestJson: JSON.stringify(request),
-        state: "staged"
+        stateCode: "staged"
     })
     ec.resource.getLocationReference(request.sourceLocation).putText(text)
     for (let i = 0; i < parsed.rows.length; i++)
@@ -197,7 +197,7 @@ function configure(p) {
         operationKey: p.operationKey,
         requestJson: JSON.stringify(next),
         inputFingerprint: null,
-        state: "mapped",
+        stateCode: "mapped",
         lastError: null
     })
     for (const row of rows(I, {operationKey: p.operationKey}).filter(r => r.result !== "applied")) {
@@ -395,7 +395,7 @@ function validate(p) {
             .sort((a, b) => Number(a.itemSeqId) - Number(b.itemSeqId))
             .map(r => ({itemSeqId: r.itemSeqId, request: JSON.parse(r.requestJson)}))
     })
-    call("update#" + J, {operationKey: p.operationKey, inputFingerprint, state: "validated", lastError: null})
+    call("update#" + J, {operationKey: p.operationKey, inputFingerprint, stateCode: "validated", lastError: null})
     return get(p)
 }
 function applyItem(p) {
@@ -502,7 +502,7 @@ function apply(p) {
         state = result.appliedCount === result.rowCount ? "complete" : "partial"
     call("update#" + J, {
         operationKey: p.operationKey,
-        state,
+        stateCode: state,
         lastError: result.errorCount ? result.errorCount + " rows need attention" : null
     })
     return Object.assign({}, result, {state, changedRows, attemptedCount: work.length})
@@ -517,7 +517,7 @@ function get(p) {
         kindId: g.cfg.kindId,
         kindDescription: g.cfg.description,
         organizationPartyId: g.row.ownerPartyId,
-        state: g.row.state,
+        state: g.row.stateCode,
         lastError: g.row.lastError,
         filename: g.request.filename,
         fileHash: g.request.fileHash,
@@ -642,8 +642,8 @@ function runs(p) {
                 fileLabel: [request.filename, one(K, {catalogImportKindId: request.kindId})?.description].filter(Boolean).join(" · "),
                 scopeKey: row.ownerPartyId,
                 scopeTitle: organization?.organizationName || row.ownerPartyId,
-                state: Object.prototype.hasOwnProperty.call(stateText, row.state) ? row.state : "staged",
-                stateText: stateText[row.state] || null,
+                state: Object.prototype.hasOwnProperty.call(stateText, row.stateCode) ? row.stateCode : "staged",
+                stateText: stateText[row.stateCode] || null,
                 startedDate: policy().ms(row.submittedDate),
                 userName: account?.userFullName || account?.username || null,
                 rowCount: all.length,

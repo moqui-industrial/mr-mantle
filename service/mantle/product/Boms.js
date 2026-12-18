@@ -3,6 +3,7 @@ const policy = () => ec.resource.script("component://mr-mantle/service/mantle/pr
 const entityLib = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const B = "mantle.product.bom.ProductBom",
     L = "mantle.product.bom.ProductBomItem",
+    LF = "mantle.product.bom.ProductBomItemFeature",
     D = "mantle.work.method.MethodReleaseDecision",
     DI = "mantle.work.method.MethodReleaseItem"
 const find = (n, p = {}) => policy().find(n, p),
@@ -69,10 +70,23 @@ function headerAt(bom, date) {
         release: map(release)
     }
 }
-// A line as the services answer it: bomItemId beside its key, productBomItemId (K3).
-const lineOf = r => Object.assign(map(r), {bomItemId: r.productBomItemId})
+// A line as the services answer it: bomItemId beside its key, productBomItemId (K3), and the features it applies with, comma
+// separated.
+const featuresOf = productBomItemId =>
+    rows(LF, {productBomItemId})
+        .map(r => r.productFeatureId)
+        .sort()
+const lineOf = r =>
+    Object.assign(map(r), {bomItemId: r.productBomItemId, applicabilityFeatureIds: featuresOf(r.productBomItemId).join(",")})
+function storeFeatures(productBomItemId, featureIds) {
+    const before = featuresOf(productBomItemId)
+    for (const productFeatureId of before)
+        if (!featureIds.includes(productFeatureId)) call("delete#" + LF, {productBomItemId, productFeatureId})
+    for (const productFeatureId of featureIds)
+        if (!before.includes(productFeatureId)) call("create#" + LF, {productBomItemId, productFeatureId})
+}
 function items(id, date) {
-    return rows(L, {productBomId: id, state: "released"})
+    return rows(L, {productBomId: id, statusId: "PbiReleased"})
         .filter(r => active(r, date))
         .sort(
             (a, b) =>
@@ -82,7 +96,7 @@ function items(id, date) {
         .map(lineOf)
 }
 function drafts(id) {
-    return rows(L, {productBomId: id, state: "draft"})
+    return rows(L, {productBomId: id, statusId: "PbiDraft"})
         .sort((a, b) => String(a.productBomItemId).localeCompare(String(b.productBomItemId)))
         .map(lineOf)
 }
@@ -259,13 +273,13 @@ function validateLine(data, g, date = ec.user.nowTimestamp) {
         if (!f || (!g.scope.systemAdmin && !g.scope.ownerPartyIds.includes(f.ownerPartyId || "_NA_")))
             throw new Error("Applicability feature is not available")
     }
-    data.applicabilityFeatureIds = features.join(",")
     if (product.amountUomId) policy().convert(data.quantity, data.quantityUomId, product.amountUomId, date)
     if (data.componentProductBomId) {
         const child = getBom(data.componentProductBomId)
         if (child.bom.organizationPartyId !== g.bom.organizationPartyId || child.bom.productId !== data.productId)
             throw new Error("The chosen component BOM is not for this component and organization")
     }
+    return features
 }
 function storeItem(p) {
     const old = p.bomItemId ? one(L, {productBomItemId: p.bomItemId}) : null,
@@ -275,33 +289,35 @@ function storeItem(p) {
     if ((p.bomItemId && !old) || (p.productBomId && p.productBomId !== productBomId)) throw new Error("BOM line is not available")
     g.bom = map(find(B, {productBomId}).forUpdate(true).one())
     checkRevision(g.bom, p.expectedRevision)
-    let target = old?.state === "draft" ? old : null,
-        source = old?.state === "released" ? old : old?.replacesBomItemId ? one(L, {productBomItemId: old.replacesBomItemId}) : null
-    if (old && old.state !== "draft" && old.state !== "released") throw new Error("This proposal is no longer editable")
+    let target = old?.statusId === "PbiDraft" ? old : null,
+        source = old?.statusId === "PbiReleased" ? old : old?.replacesBomItemId ? one(L, {productBomItemId: old.replacesBomItemId}) : null
+    if (old && old.statusId !== "PbiDraft" && old.statusId !== "PbiReleased") throw new Error("This proposal is no longer editable")
     if (source && source.thruDate) throw new Error("Stage the latest released line in this lineage")
     if (source && !target)
-        target = rows(L, {productBomId, state: "draft"}).find(r => r.replacesBomItemId === source.productBomItemId) || null
+        target = rows(L, {productBomId, statusId: "PbiDraft"}).find(r => r.replacesBomItemId === source.productBomItemId) || null
     const data = Object.assign(
         {roleEnumId: "BmirConsume", quantity: 1, scrapFactor: 0, sequenceNum: 10, substitutionRuleEnumId: "BsrNone"},
-        source ? pick(map(source), lineFields) : {},
-        target ? pick(map(target), lineFields) : {},
+        source ? pick(lineOf(source), lineFields) : {},
+        target ? pick(lineOf(target), lineFields) : {},
         pick(p, lineFields)
     )
     if (!data.quantityUomId && data.productId) data.quantityUomId = policy().product(data.productId, g.scope).amountUomId
-    validateLine(data, g)
+    const features = validateLine(data, g)
+    delete data.applicabilityFeatureIds
     const bomItemId = target?.productBomItemId || ec.entity.sequencedIdPrimary(L, 0, 50),
         remove = p.removeOnRelease === "Y" || p.removeOnRelease === true
     const save = Object.assign(data, {
         productBomItemId: bomItemId,
         productBomId,
         replacesBomItemId: source?.productBomItemId || null,
-        state: remove && !source ? "withdrawn" : "draft",
+        statusId: remove && !source ? "PbiWithdrawn" : "PbiDraft",
         removeOnRelease: remove ? "Y" : "N",
         changeReason: why
     })
     if (p.legacyAssocKey) save.legacyAssocKey = p.legacyAssocKey
-    policy().audit([...lineFields, "state", "removeOnRelease", "changeReason"], why)
+    policy().audit([...lineFields, "statusId", "removeOnRelease", "changeReason"], why)
     call((target ? "update#" : "create#") + L, save)
+    storeFeatures(bomItemId, features)
     author(productBomId)
     return Object.assign(detail({productBomId}), {bomItemId})
 }
@@ -458,7 +474,7 @@ function release(p) {
     const decisionId = ec.entity.sequencedIdPrimary(D, 0, 50),
         stamped = [],
         pending = drafts(g.bom.productBomId)
-    policy().audit(["state", "fromDate", "thruDate", "changeReason"], why)
+    policy().audit(["statusId", "fromDate", "thruDate", "changeReason"], why)
     for (const row of pending) {
         if (row.replacesBomItemId) {
             const source = one(L, {productBomItemId: row.replacesBomItemId})
@@ -469,7 +485,7 @@ function release(p) {
         }
         call("update#" + L, {
             productBomItemId: row.productBomItemId,
-            state: row.removeOnRelease === "Y" ? "withdrawn" : "released",
+            statusId: row.removeOnRelease === "Y" ? "PbiWithdrawn" : "PbiReleased",
             fromDate: row.removeOnRelease === "Y" ? null : iso(date),
             changeReason: why
         })

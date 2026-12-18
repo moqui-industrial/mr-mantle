@@ -209,7 +209,7 @@ function prepare(p) {
         submittedDate: ec.user.nowTimestamp,
         requestJson: JSON.stringify(request),
         inputFingerprint: result.inputFingerprint,
-        state: "prepared"
+        stateCode: "prepared"
     })
     for (let i = 0; i < request.items.length; i++) {
         const ready = result.labelRows.find(r => r.itemSeqId === i + 1),
@@ -236,7 +236,7 @@ function get(p) {
         request: g.request,
         inputFingerprint: g.row.inputFingerprint,
         stale: result.inputFingerprint !== g.row.inputFingerprint,
-        state: g.row.state,
+        state: g.row.stateCode,
         lastError: g.row.lastError,
         printJobId: g.row.printJobId,
         artifactAvailable: !!g.row.outputContentLocation,
@@ -297,12 +297,17 @@ function render(p) {
             pdf = ec.resource.xslFoTransform(printHtml, null, null, "application/pdf"),
             location = "dbresource://mantle/labels/" + lib().batchPath(p.operationKey) + "/labels.pdf"
         ec.resource.getLocationReference(location).putBytes(pdf)
-        call("update#" + J, {operationKey: p.operationKey, state: "rendered", outputContentLocation: location, lastError: null})
+        call("update#" + J, {
+            operationKey: p.operationKey,
+            stateCode: "rendered",
+            outputContentLocation: location,
+            lastError: null
+        })
         return {operationKey: p.operationKey, rendered: true, artifactAvailable: true, printHtml}
     } catch (e) {
         ec.logger.error("Label render " + p.operationKey + ": " + e)
         ec.message.clearErrors()
-        call("update#" + J, {operationKey: p.operationKey, state: "render-failed", lastError: String(e.message || e)})
+        call("update#" + J, {operationKey: p.operationKey, stateCode: "render-failed", lastError: String(e.message || e)})
         return {operationKey: p.operationKey, rendered: false, lastError: String(e.message || e)}
     }
 }
@@ -344,14 +349,14 @@ function print(p) {
                 .requireNewTransaction(true)
                 .call() || {}
         if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
-        call("update#" + J, {operationKey: p.operationKey, state: "printed", printJobId: out.printJobId, lastError: null})
+        call("update#" + J, {operationKey: p.operationKey, stateCode: "printed", printJobId: out.printJobId, lastError: null})
         return {operationKey: p.operationKey, printJobId: out.printJobId, alreadySent: false}
     } catch (e) {
         ec.logger.error("Label print " + p.operationKey + ": " + e)
         ec.message.clearErrors()
         call("update#" + J, {
             operationKey: p.operationKey,
-            state: "print-failed",
+            stateCode: "print-failed",
             printJobId:
                 rows("moqui.basic.print.PrintJob", {
                     jobName: "Product labels " + p.operationKey,

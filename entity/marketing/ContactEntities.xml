@@ -140,7 +140,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="audienceImportId" type="id" is-pk="true"/>
         <field name="contactListId" type="id"/>
         <field name="organizationPartyId" type="id"><description>The list's organization when it was staged</description></field>
-        <field name="importKey" type="text-medium"><description>A digest of the user, the list and the file's hash</description></field>
+        <field name="importKey" type="text-medium"><description>A digest of the user, the list and the file's hash. Not
+            unique: the same file may be staged again</description></field>
         <field name="fileName" type="text-medium"/>
         <field name="fileLocation" type="text-medium"><description>The staged file; emptied when it is purged</description></field>
         <field name="fileHash" type="text-medium"><description>The sha256 of the staged file's text</description></field>

@@ -407,7 +407,7 @@ feature(
                 item,
                 notices,
                 prices,
-                drafts: rows("mantle.order.SupplierPortalResponse", {orderId: state.quoteA, state: "draft"})
+                drafts: rows("mantle.order.SupplierPortalResponse", {orderId: state.quoteA, submittedDate: null})
             }
         },
         then({unconfirmed, first, repeat, after, order, part, item, notices, prices, drafts}) {

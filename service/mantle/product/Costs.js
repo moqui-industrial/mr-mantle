@@ -70,7 +70,7 @@ function locked(id, need, expected, required = false) {
     return g
 }
 function effective(productId, organizationPartyId, date, facilityId) {
-    const matches = rows(H, {productId, organizationPartyId, state: "approved"}).filter(r => active(r, date))
+    const matches = rows(H, {productId, organizationPartyId, statusId: "PscApproved"}).filter(r => active(r, date))
     return matches.find(r => facilityId && r.facilityId === facilityId) || matches.find(r => !r.facilityId) || null
 }
 function sourceVisible(row, s) {
@@ -122,7 +122,7 @@ function detail(p) {
         // the answer keeps calculationId, the source calculation's former key name (K3)
         standardCost: Object.assign({}, g.estimate, {
             calculationId: g.estimate.productCostCalculationId ?? null,
-            approvedByUserId: g.estimate.state === "approved" ? approverOf(g.estimate) : null
+            approvedByUserId: g.estimate.statusId === "PscApproved" ? approverOf(g.estimate) : null
         }),
         componentRows: components(p.productStandardCostId).map(r => projectedComponent(r, g.scope)),
         estimateRevision: revision(g.estimate),
@@ -137,9 +137,9 @@ function list(p) {
         if (
             (p.productId && row.productId !== p.productId) ||
             (p.facilityId && row.facilityId !== p.facilityId) ||
-            (p.state && row.state !== p.state) ||
+            (p.statusId && row.statusId !== p.statusId) ||
             (p.priceUomId && row.priceUomId !== p.priceUomId) ||
-            (!p.includeHistory && row.state === "approved" && !active(row, date))
+            (!p.includeHistory && row.statusId === "PscApproved" && !active(row, date))
         )
             continue
         try {
@@ -216,7 +216,7 @@ function store(p) {
     const old = p.productStandardCostId ? locked(p.productStandardCostId, "edit", p.expectedRevision) : null,
         s = old?.scope || policy().scope(p, "edit"),
         why = policy().reason(p)
-    if (old?.estimate.state === "approved") throw new Error("Approved estimates are immutable; create a new dated draft")
+    if (old?.estimate.statusId === "PscApproved") throw new Error("Approved estimates are immutable; create a new dated draft")
     const data = Object.assign(
         {
             quantity: 1,
@@ -243,12 +243,12 @@ function store(p) {
     if (old?.estimate.productCostCalculationId && headerFields.some(f => String(data[f] ?? "") !== String(old.estimate[f] ?? "")))
         throw new Error("Recalculate sourced estimates to change their inputs")
     validateHeader(data, s)
-    policy().audit([...headerFields, "state", "draftedByUserId", "lastEditedByUserId", "changeReason"], why)
+    policy().audit([...headerFields, "statusId", "draftedByUserId", "lastEditedByUserId", "changeReason"], why)
     const out = call(
             (old ? "update#" : "create#") + H,
             Object.assign(pick(data, headerFields), {
                 productStandardCostId: p.productStandardCostId,
-                state: "draft",
+                statusId: "PscDraft",
                 draftedByUserId: old?.estimate.draftedByUserId || ec.user.userId,
                 lastEditedByUserId: ec.user.userId,
                 changeReason: why
@@ -266,7 +266,7 @@ function storeComponent(p) {
         id = old?.productStandardCostId || p.productStandardCostId,
         g = locked(id, "edit", p.expectedRevision),
         why = policy().reason(p)
-    if (g.estimate.state !== "draft") throw new Error("Approved cost components are immutable")
+    if (g.estimate.statusId !== "PscDraft") throw new Error("Approved cost components are immutable")
     if ((p.productStandardCostId && p.productStandardCostId !== id) || (p.productStandardCostComponentId && !old))
         throw new Error("Cost component is not available")
     if (g.estimate.productCostCalculationId || old?.sourceRecordEntityName) throw new Error("Recalculate sourced components; they are read only")
@@ -332,7 +332,7 @@ function print(p, approvedHeader = null, canonical = false) {
             " · " +
             esc(h.organizationPartyId) +
             " · " +
-            esc(h.state) +
+            esc(one("moqui.basic.StatusItem", {statusId: h.statusId})?.description || "") +
             "</p><p>Estimate quantity " +
             esc(h.quantity) +
             " " +
@@ -456,7 +456,7 @@ function approve(p) {
         why = policy().reason(p),
         now = ec.user.nowTimestamp,
         date = p.fromDate || now
-    if (h.state !== "draft") throw new Error("This estimate is already approved")
+    if (h.statusId !== "PscDraft") throw new Error("This estimate is already approved")
     if (ms(date) < ms(now) || (p.thruDate && ms(p.thruDate) <= ms(date)))
         throw new Error("Estimate approval must start now or later, with its end after the start")
     const lines = components(h.productStandardCostId)
@@ -472,7 +472,7 @@ function approve(p) {
             throw new Error("Cost inputs changed; preview and save the roll-up again")
     }
     validateHeader(h, g.scope)
-    const history = rows(H, {productId: h.productId, organizationPartyId: h.organizationPartyId, state: "approved"})
+    const history = rows(H, {productId: h.productId, organizationPartyId: h.organizationPartyId, statusId: "PscApproved"})
             .filter(r => (r.facilityId || null) === (h.facilityId || null))
             .sort((a, b) => ms(a.fromDate) - ms(b.fromDate)),
         previous = history.filter(r => ms(r.fromDate) < ms(date)).at(-1),
@@ -496,7 +496,7 @@ function approve(p) {
         return Object.assign(detail({productStandardCostId: h.productStandardCostId}), {approvalId, approvalStatusId: decided.statusId})
     const end = next ? (!p.thruDate || ms(p.thruDate) > ms(next.fromDate) ? iso(next.fromDate) : p.thruDate) : p.thruDate || null
     const approvedHeader = Object.assign({}, h, {
-        state: "approved",
+        statusId: "PscApproved",
         fromDate: iso(date),
         thruDate: end,
         approvedDate: now,
@@ -508,7 +508,7 @@ function approve(p) {
         location = "dbresource://mantle/content/standard-cost/" + h.productStandardCostId + "/approved.pdf"
     ec.resource.getLocationReference(location).putBytes(pdf)
     policy().audit(
-        ["fromDate", "thruDate", "state", "approvedDate", "approvedPdfLocation", "changeReason"],
+        ["fromDate", "thruDate", "statusId", "approvedDate", "approvedPdfLocation", "changeReason"],
         why
     )
     if (previous && (!previous.thruDate || ms(previous.thruDate) > ms(date)))
@@ -518,7 +518,7 @@ function approve(p) {
         Object.assign(
             pick(approvedHeader, [
                 "productStandardCostId",
-                "state",
+                "statusId",
                 "fromDate",
                 "thruDate",
                 "approvedDate",
@@ -1124,7 +1124,7 @@ function savePreview(p) {
 }
 function saveCalculation(p, result, why) {
     const h = Object.assign(pick(result.standardCost, headerFields), pick(result.standardCost, totalsFields), {
-        state: "draft",
+        statusId: "PscDraft",
         complete: result.complete ? "Y" : "N",
         findingsJson: JSON.stringify(result.findings),
         productCostCalculationId: p.calculationId,
@@ -1162,7 +1162,7 @@ function clone(p) {
             "create#" + H,
             Object.assign(
                 pick(source, [...headerFields, ...totalsFields, "complete", "findingsJson", "productCostCalculationId", "inputFingerprint"]),
-                {state: "draft", draftedByUserId: ec.user.userId, lastEditedByUserId: ec.user.userId, changeReason: why}
+                {statusId: "PscDraft", draftedByUserId: ec.user.userId, lastEditedByUserId: ec.user.userId, changeReason: why}
             )
         ),
         id = out.productStandardCostId
@@ -1275,7 +1275,7 @@ function history(p) {
             unitCost: row.unitCost,
             amount: row.totalCost,
             priceUomId: row.priceUomId,
-            state: row.state,
+            statusId: row.statusId,
             sourceRecordEntityName: H,
             sourceRecordId: row.productStandardCostId
         })
@@ -1375,7 +1375,7 @@ function margin(p) {
 function access(p) {
     try {
         const g = get(p.productStandardCostId, p.need || "read")
-        return {recordVisible: true, record: g.estimate, canChange: g.scope.edit && g.estimate.state === "draft"}
+        return {recordVisible: true, record: g.estimate, canChange: g.scope.edit && g.estimate.statusId === "PscDraft"}
     } catch (e) {
         return {recordVisible: false, record: null, canChange: false}
     }

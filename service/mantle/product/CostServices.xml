@@ -8,7 +8,7 @@
             <parameter name="productId" type="String" />
             <parameter name="organizationPartyId" type="String" />
             <parameter name="facilityId" type="String" />
-            <parameter name="state" type="String" />
+            <parameter name="statusId" type="String" />
             <parameter name="quantity" type="BigDecimal" />
             <parameter name="quantityUomId" type="String" />
             <parameter name="priceUomId" type="String" />
@@ -58,7 +58,7 @@
             <parameter name="productId" type="String" />
             <parameter name="organizationPartyId" type="String" />
             <parameter name="facilityId" type="String" />
-            <parameter name="state" type="String" />
+            <parameter name="statusId" type="String" />
             <parameter name="quantity" type="BigDecimal" />
             <parameter name="quantityUomId" type="String" />
             <parameter name="priceUomId" type="String" />

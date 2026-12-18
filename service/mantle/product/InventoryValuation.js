@@ -243,7 +243,7 @@ function valuation(p) {
     const names = productNames(ids)
     const standards = {}
     if (ids.length)
-        for (const row of find("mantle.product.cost.ProductStandardCost", {organizationPartyId: org, state: "approved"})
+        for (const row of find("mantle.product.cost.ProductStandardCost", {organizationPartyId: org, statusId: "PscApproved"})
             .condition("productId", "in", ids.slice(0, ROW_LIMIT))
             .list())
             if (lib.active(row)) standards[row.productId] = row.productStandardCostId
@@ -611,7 +611,7 @@ function productAccounting(p) {
     const afterDay = dayAfter(today())
     const totals = tieOut(org, afterDay, {productId})
     const quantity = totals.stock.byProduct[productId]?.quantity ?? toDecimal(0)
-    const standards = rows("mantle.product.cost.ProductStandardCost", {productId, organizationPartyId: org, state: "approved"})
+    const standards = rows("mantle.product.cost.ProductStandardCost", {productId, organizationPartyId: org, statusId: "PscApproved"})
         .sort((a, b) => (ms(b.fromDate) ?? 0) - (ms(a.fromDate) ?? 0))
         .slice(0, LIST_LIMIT)
     const current = standards.find(r => lib.active(r))

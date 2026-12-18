@@ -170,11 +170,11 @@ feature("rendering freezes a PDF while a missing PDF renderer retains the select
     then({p, rendered, saved, resource}) {
         saved.requestJson.includes("LBL_PACK")
         if (rendered.rendered) {
-            saved.state == "rendered"
+            saved.stateCode == "rendered"
             resource.contentLocation.startsWith("dbresource://mantle/labels/")
             ec.resource.getLocationReference(resource.contentLocation).exists == true
         } else {
-            saved.state == "render-failed"
+            saved.stateCode == "render-failed"
             rendered.lastError.includes("PDF")
             saved.lastError != null
         }
@@ -202,7 +202,7 @@ feature("a refused local printer retains the exact rendered selection and report
     },
     then({p, sent, saved, reopened}) {
         sent.lastError != null
-        saved.state == "print-failed"
+        saved.stateCode == "print-failed"
         saved.outputContentLocation != null
         saved.requestJson.includes("LBL_PACK")
         reopened.labelCount == p.labelCount

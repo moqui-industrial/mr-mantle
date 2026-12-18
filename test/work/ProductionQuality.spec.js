@@ -247,7 +247,7 @@ spec({
                 productStandardCostId: productId + "_STD",
                 productId,
                 organizationPartyId: org,
-                state: "approved",
+                statusId: "PscApproved",
                 fromDate: since,
                 quantity: 1,
                 quantityUomId: "OTH_ea",

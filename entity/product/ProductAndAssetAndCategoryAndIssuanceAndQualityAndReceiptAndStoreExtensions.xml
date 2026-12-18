@@ -22,7 +22,9 @@ along with this software (see the LICENSE.md file). If not, see
     </extend-entity>
 
     <extend-entity entity-name="ProductCatalogOperation" package="mantle.product">
-        <field name="state" type="text-short" enable-audit-log="true"/>
+        <field name="stateCode" type="text-short" enable-audit-log="true"><description>How far the operation is, a code of its
+            type: an import staged, mapped, validated, partial, complete; labels prepared, rendered, render-failed, printed,
+            print-failed</description></field>
         <field name="inputFingerprint" type="text-long" enable-audit-log="true"/>
         <field name="outputContentLocation" type="text-medium" enable-audit-log="true"/>
         <field name="printJobId" type="id" enable-audit-log="true"/>

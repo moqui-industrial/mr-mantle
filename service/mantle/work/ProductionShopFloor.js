@@ -1039,7 +1039,7 @@ function machineRate(facilityId, at) {
     if (!facilityId) return null
     return (
         rows(CENTER_RATE, {facilityId, componentTypeEnumId: "PccMachine"})
-            .filter(row => row.state === "approved" && lib.active(row, at))
+            .filter(row => row.statusId === "WcrApproved" && lib.active(row, at))
             .sort((a, b) => lib.ms(b.fromDate) - lib.ms(a.fromDate))[0] || null
     )
 }

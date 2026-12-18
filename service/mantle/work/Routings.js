@@ -383,7 +383,7 @@ function release(p) {
     const operations = ops(g.routing.workEffortId),
         removed = operations.filter(o => o.methodRemoved === "Y").map(o => o.workEffortId)
     // Removing a referenced operation needs a BOM release first; existing run lines never change.
-    for (const item of rows("mantle.product.bom.ProductBomItem", {state: "released"}).filter(
+    for (const item of rows("mantle.product.bom.ProductBomItem", {statusId: "PbiReleased"}).filter(
         r => removed.includes(r.operationWorkEffortId) && (ms(r.thruDate) ?? Infinity) > ms(date)
     ))
         throw new Error("Operation is referenced by released BOM line " + item.productBomItemId)
@@ -496,7 +496,7 @@ function rate(p) {
     const approved = p.approve === true || p.approve === "Y"
     if (approved && !s.costApprove) throw new Error("Separate cost-approval authority is required")
     const old = p.workCenterRateId ? one(RATE, {workCenterRateId: p.workCenterRateId}) : null
-    if ((p.workCenterRateId && (!old || old.facilityId !== p.facilityId)) || old?.state === "approved")
+    if ((p.workCenterRateId && (!old || old.facilityId !== p.facilityId)) || old?.statusId === "WcrApproved")
         throw new Error("Approved rates are immutable; create a dated replacement")
     const data = Object.assign(
             old ? map(old) : {},
@@ -515,7 +515,7 @@ function rate(p) {
         facilityId: p.facilityId,
         componentTypeEnumId: data.componentTypeEnumId,
         priceUomId: data.priceUomId,
-        state: "approved"
+        statusId: "WcrApproved"
     }).sort((a, b) => ms(a.fromDate) - ms(b.fromDate))
     if (history.some(r => ms(r.fromDate) === ms(date))) throw new Error("A rate already starts on this date")
     const previous = history.filter(r => ms(r.fromDate) < ms(date)).at(-1),
@@ -524,7 +524,7 @@ function rate(p) {
     if (p.expectedRevision && p.expectedRevision !== policy().fingerprint(history.map(map)))
         throw new Error("Work-center rates changed; reload")
     policy().audit(
-        ["rateAmount", "priceUomId", "fromDate", "thruDate", "state", "approvedDate", "approvedByUserId", "changeReason"],
+        ["rateAmount", "priceUomId", "fromDate", "thruDate", "statusId", "approvedDate", "approvedByUserId", "changeReason"],
         why
     )
     if (approved && previous && (!previous.thruDate || ms(previous.thruDate) > ms(date)))
@@ -538,7 +538,7 @@ function rate(p) {
             workCenterRateId: id,
             facilityId: p.facilityId,
             fromDate: iso(date),
-            state: approved ? "approved" : "draft",
+            statusId: approved ? "WcrApproved" : "WcrDraft",
             approvedDate: approved ? now : null,
             approvedByUserId: approved ? ec.user.userId : null,
             changeReason: why
@@ -605,7 +605,7 @@ function costBasis(p) {
             for (const component of requested) {
                 if (hours[component].isZero()) continue
                 const available = op.workCenterFacilityId
-                    ? rows(RATE, {facilityId: op.workCenterFacilityId, componentTypeEnumId: component, state: "approved"}).filter(
+                    ? rows(RATE, {facilityId: op.workCenterFacilityId, componentTypeEnumId: component, statusId: "WcrApproved"}).filter(
                           r => active(r, date)
                       )
                     : []

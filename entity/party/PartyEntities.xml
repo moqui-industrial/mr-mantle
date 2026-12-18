@@ -598,7 +598,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="messageSuppressionId" type="id" is-pk="true"/>
     <field name="channelEnumId" type="id"><description>MessageDeliveryChannel (MdcEmail)</description></field>
     <field name="destinationKey" type="text-medium"><description>The normalized destination (an email address trimmed and in
-      lower case)</description></field>
+      lower case). Not unique in a channel: a destination blocked again after an end has a row for each period</description></field>
     <field name="organizationPartyId" type="id"><description>Empty: every organization (a provider-level block)</description></field>
     <field name="reasonEnumId" type="id"/>
     <field name="sourceEnumId" type="id"/>

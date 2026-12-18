@@ -1072,12 +1072,19 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="priceUomId" type="id" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <field name="state" type="text-short" enable-audit-log="true"/>
+        <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="approvedDate" type="date-time" enable-audit-log="true"/>
         <field name="approvedByUserId" type="id" enable-audit-log="true"/>
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
         <relationship type="one" related="mantle.work.production.WorkCenter"/>
         <relationship type="one" title="Currency" related="moqui.basic.Uom"><key-map field-name="priceUomId" related="uomId"/></relationship>
+        <relationship type="one" title="WorkCenterRate" related="moqui.basic.StatusItem" short-alias="status"/>
+        <seed-data>
+            <moqui.basic.StatusType statusTypeId="WorkCenterRate" description="Work center rate"/>
+            <moqui.basic.StatusItem statusId="WcrDraft" statusTypeId="WorkCenterRate" sequenceNum="1" description="Draft"/>
+            <moqui.basic.StatusItem statusId="WcrApproved" statusTypeId="WorkCenterRate" sequenceNum="2" description="Approved"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="WcrDraft" toStatusId="WcrApproved" transitionName="Approve"/>
+        </seed-data>
     </entity>
 
     <entity entity-name="WorkCenterCapacity" package="mantle.work.production" cache="never">

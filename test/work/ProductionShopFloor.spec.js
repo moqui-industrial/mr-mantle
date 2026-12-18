@@ -192,7 +192,7 @@ spec({
             productStandardCostId: "PSF_FIN_STD",
             productId: "PSF_FIN",
             organizationPartyId: org,
-            state: "approved",
+            statusId: "PscApproved",
             fromDate: since,
             quantity: 1,
             quantityUomId: "OTH_ea",
@@ -340,7 +340,7 @@ spec({
             rateAmount: 30,
             priceUomId: "USD",
             fromDate: new Date(Date.now() - 2 * 3600000),
-            state: "approved",
+            statusId: "WcrApproved",
             approvedDate: ec.user.nowTimestamp,
             changeReason: "Spec rate"
         })

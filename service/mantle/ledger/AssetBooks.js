@@ -63,7 +63,7 @@ function calculate(p, lock = false) {
         throw new Error("Revaluation scope does not match this estimate")
     if (facilityId) policy().facility(facilityId, s)
     if (h.facilityId && facilityId !== h.facilityId) throw new Error("A facility estimate applies only to its own facility")
-    if (h.state !== "approved" || !policy().active(h, date))
+    if (h.statusId !== "PscApproved" || !policy().active(h, date))
         throw new Error("Choose an approved estimate effective on the posting date")
     if (!Number.isFinite(ms(date)) || ms(date) > ms(now)) throw new Error("Revaluation cannot be future-dated")
     const preference = one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: s.organizationPartyId})

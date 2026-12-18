@@ -162,7 +162,7 @@ spec({
             productStandardCostId: prefix + "_STD",
             productId: part,
             organizationPartyId: org,
-            state: "approved",
+            statusId: "PscApproved",
             fromDate: new Date(since),
             quantity: 1,
             priceUomId: "USD",

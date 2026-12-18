@@ -296,7 +296,7 @@ spec({
             productStandardCostId: "PCC_STD",
             productId: "PCC_FIN",
             organizationPartyId: org,
-            state: "approved",
+            statusId: "PscApproved",
             fromDate: since,
             quantity: 1,
             quantityUomId: "OTH_ea",
@@ -375,7 +375,7 @@ spec({
             rateAmount: 10,
             priceUomId: "USD",
             fromDate: since,
-            state: "approved",
+            statusId: "WcrApproved",
             changeReason: "Spec rate"
         })
         ec.artifactExecution.enableAuthz()
