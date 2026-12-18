@@ -377,3 +377,39 @@ feature("an importer who imports another's preview is refused the rows of their 
         punchCount({partyId: state.hrParty}) == 0
     }
 })
+
+// Big-Reviews1's remainder: a device's workbook is read as its CSV would be, through ec.resource.readSheet (bounded), its
+// sheet named or the first, each row named by its row in the sheet
+feature("a workbook's sheet is previewed as its CSV would be, each row named by its row in the sheet", {
+    when() {
+        const workbooks = ec.resource.script("component://mr-mantle/test/WorkbookFiles.js")
+        const book = uploadedFile(
+            "door.xlsx",
+            workbooks.xlsx("door.xlsx", [
+                {name: "About", rows: [["Exported by the door"]]},
+                {
+                    name: "Events",
+                    rows: [
+                        ["worker", "time", "direction", "id", "device"],
+                        [],
+                        [state.ana, "2026-03-11 08:00", "in", "X1", "door"],
+                        ["NOBODY", "2026-03-11 08:05", "in", "X2", "door"]
+                    ]
+                }
+            ]),
+            workbooks.xlsxType,
+            true
+        )
+        const preview = importOf(null, state.hr, {importFile: book, sheetName: "Events", fileName: "door.xlsx"})
+        const problems = run(state.hr, A + "get#Import", {
+            attendanceImportId: preview.attendanceImportId,
+            outcome: "problems"
+        }).rows
+        return {preview, problems}
+    },
+    then({preview, problems}) {
+        preview.error == "" && preview.rowCount == 2 && preview.readyCount == 1 && preview.errorCount == 1
+        problems.map(row => row.reasonCode).join(",") == "WORKER_UNKNOWN"
+        problems[0].lineNumber == 4
+    }
+})

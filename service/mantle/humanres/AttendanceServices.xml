@@ -289,8 +289,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="preview" noun="Import" allow-remote="false">
         <description>A device file of attendance events for an employer read and previewed (TimeImport's first step): the caller holds
             PEOPLE_IMPORT, PEOPLE_HR_VIEW and PEOPLE_HR_EDIT (PERMISSION_DENIED) and edits the employer (ORGANIZATION_DENIED). The file
-            (importFile, or importText) is delimited text (a comma, a semicolon or delimiter tab) with a header line and at most 5000
-            rows and 1 MiB; its columns are named by workerColumn (worker), timeColumn (time), directionColumn (direction), keyColumn
+            (importFile, or importText) is delimited text (a comma, a semicolon or delimiter tab), or a workbook (xlsx, xlsm, xlsb or
+            ods; its sheet sheetName, else the first, read as text with each cell's saved value and a date ISO), with a header line
+            and at most 5000 rows and 1 MiB; its columns are named by workerColumn (worker), timeColumn (time), directionColumn (direction), keyColumn
             (id, the event's own key, optional) and deviceColumn (device, optional). A worker is named by People's person id
             (workerIdKind partyId) or work email (workEmail); a time is yyyy-MM-dd HH:mm[:ss] in timeZone (or with its offset); a
             direction is in or out. Each row is resolved to the worker's employment by the employer at that time and its source key
@@ -302,6 +303,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="importFile" type="FileItem"/>
+            <parameter name="sheetName"><description>A workbook's sheet to read, else its first</description></parameter>
             <parameter name="importText" allow-html="any"/>
             <parameter name="fileName"/>
             <parameter name="sourceSystem"/>

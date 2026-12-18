@@ -49,7 +49,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="currencyUomId"><description>History: the currency of rows that name none</description></parameter>
             <parameter name="sourceSystem"/>
             <parameter name="workerIdKind"><description>partyId (default) or workEmail</description></parameter>
-            <parameter name="importFile" type="FileItem"/>
+            <parameter name="importFile" type="FileItem"><description>A delimited text file, or a workbook (xlsx, xlsm,
+                xlsb or ods) whose sheet sheetName, else the first, is read as text with each cell's saved value and a date
+                ISO</description></parameter>
+            <parameter name="sheetName"><description>A workbook's sheet to read, else its first</description></parameter>
             <parameter name="importText" allow-html="any"/>
             <parameter name="fileName"/>
             <parameter name="delimiter"/>
