@@ -526,7 +526,9 @@ feature(
             r.sms.refusal == ""
             r.step.stepKindEnumId == "AskSendSms"
             r.stepSend.channelEnumId == "MdcSms"
-            r.stepSend.preparedSubject == null
+            row("mantle.marketing.campaign.CampaignSendPreparation", {
+                campaignSendPreparationId: r.stepSend.campaignSendPreparationId
+            }).subject == null
         }
     }
 )

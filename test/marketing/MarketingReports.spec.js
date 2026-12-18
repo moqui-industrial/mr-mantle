@@ -55,7 +55,12 @@ spec({
                 channelEnumId: "MdcEmail",
                 statusId: "CsCompleted",
                 releasedDate: ago(5),
-                preparedRevision: 1
+                campaignSendPreparationId: prefix + "_PREP"
+            })
+            make("mantle.marketing.campaign.CampaignSendPreparation", {
+                campaignSendPreparationId: prefix + "_PREP",
+                campaignSendId: prefix + "_SEND",
+                sendRevision: 1
             })
             make("mantle.marketing.campaign.CampaignExperiment", {
                 campaignExperimentId: prefix + "_EXP",
@@ -93,7 +98,7 @@ spec({
                 make("mantle.marketing.campaign.CampaignRecipient", {
                     campaignRecipientId: prefix + "_R" + n,
                     campaignSendId: prefix + "_SEND",
-                    preparedRevision: 1,
+                    campaignSendPreparationId: prefix + "_PREP",
                     partyId: prefix + "_P" + n,
                     channelEnumId: "MdcEmail",
                     tracked,

@@ -57,6 +57,7 @@ const RUN = "mantle.request.requirement.PlanningRun",
     SUGGESTION = "mantle.request.requirement.PlanningSuggestion",
     SUPPLY = "mantle.request.requirement.RequirementSupply",
     SCHEDULE = "mantle.request.requirement.PlanSchedule",
+    SCHEDULE_STATE = "mantle.request.requirement.PlanScheduleState",
     SCHEDULE_FACILITY = "mantle.request.requirement.PlanScheduleFacility",
     REQUIREMENT = "mantle.request.requirement.Requirement",
     REQUIREMENT_PARTY = "mantle.request.requirement.RequirementParty",
@@ -190,7 +191,7 @@ const scheduleFor = (schedules, facilityIds) =>
 function runNow(schedules, facilityIds) {
     for (const schedule of schedules)
         if (facilityIds.some(id => schedule.owned.has(id)))
-            call("update#" + SCHEDULE, {planScheduleId: schedule.row.planScheduleId, nextRunDate: ec.user.nowTimestamp})
+            call("store#" + SCHEDULE_STATE, {planScheduleId: schedule.row.planScheduleId, nextRunDate: ec.user.nowTimestamp})
 }
 // A plan schedule of one of the user's organizations.
 function requireSchedule(planScheduleId) {
@@ -830,7 +831,7 @@ function runPlan(p) {
     })
     // the last run of a schedule is one of its own facility set
     if (ownRun)
-        call("update#" + SCHEDULE, {
+        call("store#" + SCHEDULE_STATE, {
             planScheduleId: schedule.row.planScheduleId,
             lastRunDate: now,
             lastPlanningRunId: planningRunId,
@@ -1573,6 +1574,7 @@ function scheduleRow(organizationPartyId, schedule, names = nameCache()) {
     if (!schedule)
         return {organizationPartyId, exists: false, active: "N", netHeldQuantity: "N", facilityIds: [], intervalHours: 24}
     const row = schedule.row
+    const state = one(SCHEDULE_STATE, {planScheduleId: row.planScheduleId}) || {}
     return {
         planScheduleId: row.planScheduleId,
         organizationPartyId,
@@ -1588,14 +1590,14 @@ function scheduleRow(organizationPartyId, schedule, names = nameCache()) {
         // names no facility: it plans what the organization's other schedules do not
         plansRest: !schedule.named.length,
         intervalHours: row.intervalHours,
-        nextRunDate: row.nextRunDate,
-        nextRunText: dateText(row.nextRunDate),
+        nextRunDate: state.nextRunDate,
+        nextRunText: dateText(state.nextRunDate),
         horizonDays: row.horizonDays,
         active: row.disabled === "Y" ? "N" : "Y",
         netHeldQuantity: row.netHeldQuantity || "N",
-        lastRunText: dateText(row.lastRunDate),
-        lastPlanningRunId: row.lastPlanningRunId || null,
-        lastRunMessage: row.lastRunMessage || null,
+        lastRunText: dateText(state.lastRunDate),
+        lastPlanningRunId: state.lastPlanningRunId || null,
+        lastRunMessage: state.lastRunMessage || null,
         changeReason: row.changeReason || null
     }
 }
@@ -1759,7 +1761,6 @@ function storeSchedule(p) {
         value == null || value === "" ? fallback : value === true || value === "Y" ? "Y" : "N"
     const fields = {
         intervalHours,
-        nextRunDate: p.nextRunDate || existing?.nextRunDate || ec.user.nowTimestamp,
         horizonDays,
         disabled: indicator(p.active, existing && existing.disabled !== "Y" ? "Y" : "N") === "Y" ? "N" : "Y",
         netHeldQuantity: indicator(p.netHeldQuantity, existing?.netHeldQuantity || "N"),
@@ -1768,6 +1769,12 @@ function storeSchedule(p) {
     }
     const planScheduleId = existing?.planScheduleId || call("create#" + SCHEDULE, {...fields, organizationPartyId}).planScheduleId
     if (existing) call("update#" + SCHEDULE, {...fields, planScheduleId})
+    // when it runs next: the time given, else the one it has, else now
+    const state = existing ? one(SCHEDULE_STATE, {planScheduleId}) : null
+    call("store#" + SCHEDULE_STATE, {
+        planScheduleId,
+        nextRunDate: p.nextRunDate || state?.nextRunDate || ec.user.nowTimestamp
+    })
     for (const facilityId of before?.named || [])
         if (!named.includes(facilityId)) call("delete#" + SCHEDULE_FACILITY, {planScheduleId, facilityId})
     for (const facilityId of named)
@@ -1789,6 +1796,7 @@ function deleteSchedule(p) {
     const {owned} = schedulesOf(organizationPartyId).find(each => each.row.planScheduleId === planScheduleId)
     for (const {facilityId} of rows(SCHEDULE_FACILITY, {planScheduleId}))
         call("delete#" + SCHEDULE_FACILITY, {planScheduleId, facilityId})
+    if (one(SCHEDULE_STATE, {planScheduleId})) call("delete#" + SCHEDULE_STATE, {planScheduleId})
     call("delete#" + SCHEDULE, {planScheduleId})
     runNow(schedulesOf(organizationPartyId), Array.from(owned))
     return {organizationPartyId}
@@ -1799,7 +1807,9 @@ function deleteSchedule(p) {
 // may write it (runNow), and from a person saving it.
 function runScheduled() {
     const now = ec.user.nowTimestamp
-    const due = Array.from(find(SCHEDULE).condition("nextRunDate", "less-equals", now).list()).filter(row => row.disabled !== "Y")
+    const due = Array.from(find(SCHEDULE_STATE).condition("nextRunDate", "less-equals", now).orderBy("nextRunDate").list())
+        .map(state => one(SCHEDULE, {planScheduleId: state.planScheduleId}))
+        .filter(row => row && row.disabled !== "Y")
     const results = []
     const previousUsername = ec.user.username
     for (const schedule of due) {
@@ -1838,7 +1848,7 @@ function runScheduled() {
             })
         }
         try {
-            probe("update#" + SCHEDULE, {
+            probe("store#" + SCHEDULE_STATE, {
                 planScheduleId: schedule.planScheduleId,
                 nextRunDate: new Date(ms(now) + Number(schedule.intervalHours || 24) * 3600000),
                 lastRunMessage: message

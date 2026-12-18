@@ -540,7 +540,10 @@ feature("a send attaches its own and its campaign’s files and prepares protect
         const attachment = row("mantle.record.RecordContent", {recordContentId: copyFromCampaign.campaignSendContentId})
         const prepared = command("prepare#Send", {})
         const send = sendRow(campaignSendId)
-        const saved = JSON.parse(send.preparedAttachmentsJson).find(a => a.fileName === "Offer terms")
+        const preparation = row("mantle.marketing.campaign.CampaignSendPreparation", {
+            campaignSendPreparationId: send.campaignSendPreparationId
+        })
+        const saved = JSON.parse(preparation.attachmentsJson).find(a => a.fileName === "Offer terms")
         const copy = row("mantle.record.RecordContent", {recordContentId: saved.recordContentId})
         const digest = system(() => {
             ec.resource.getLocationReference(draft.contentLocation).putText("Replaced")
@@ -554,9 +557,9 @@ feature("a send attaches its own and its campaign’s files and prepares protect
             if (!wrongPurpose) throw new Error("A prepared file was allowed for a different use")
             return ec.resource.digestBytes(files.bytes(SEND, campaignSendId, saved.recordContentId, "prepared-attachment"))
         })
-        return {draft, outside, linked, prepared, send, copy, digest, brochure, attachment}
+        return {draft, outside, linked, prepared, preparation, copy, digest, brochure, attachment}
     },
-    then({draft, outside, linked, prepared, send, copy, digest, brochure, attachment}) {
+    then({draft, outside, linked, prepared, preparation, copy, digest, brochure, attachment}) {
         outside.refusal.includes("ASSET_UNAVAILABLE")
         linked.campaignSendContentId == draft.recordContentId
         prepared.refusal == ""
@@ -564,9 +567,9 @@ feature("a send attaches its own and its campaign’s files and prepares protect
         attachment.recordEntityName == SEND
         attachment.contentLocation != brochure.contentLocation
         attachment.contentHash == brochure.contentHash
-        JSON.parse(send.preparedAttachmentsJson).length == 2
+        JSON.parse(preparation.attachmentsJson).length == 2
         copy.recordContentId != draft.recordContentId
-        copy.recordRevision == String(send.preparedRevision)
+        copy.recordRevision == preparation.campaignSendPreparationId
         copy.isImmutable == "Y"
         digest == draft.contentHash
     }

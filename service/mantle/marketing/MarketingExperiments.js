@@ -105,16 +105,21 @@ function labelsOf(variantIds) {
 
 // ===== content =====
 const variablesOf = row => lib.json(row.variablesJson, []) || []
+// Whether the variant's prepared content is of the send's own preparation, not of an earlier one.
+const preparedWith = (row, variant) =>
+    !!row.campaignSendPreparationId && variant.campaignSendPreparationId === row.campaignSendPreparationId
+// The send's preparation as a condition on its recipients: none for a send never prepared.
+const preparationId = row => row.campaignSendPreparationId || "_NA_"
 // A variant's content as it is now, by location (MarketingSends.js render's shape): its own parts over the send's draft; or, prepared,
-// what was prepared with the send at its preparation's revision (else the draft).
+// what was prepared with the send's own preparation (else the draft).
 function variantContent(row, variant, prepared) {
-    if (prepared && variant.preparedBodyLocation && Number(variant.preparedRevision) === Number(row.preparedRevision))
+    if (prepared && preparedWith(row, variant) && variant.preparedBodyLocation)
         return {
             subject: variant.preparedSubject || "",
             preheader: variant.preparedPreheader || "",
             bodyLocation: variant.preparedBodyLocation,
             bodyTextLocation: variant.preparedTextLocation,
-            variables: lib.json(row.preparedVariablesJson, []) || []
+            variables: lib.json(sends().preparationOf(row)?.variablesJson, []) || []
         }
     return {
         subject: blank(variant.subject) ? row.subject || "" : variant.subject,
@@ -130,7 +135,7 @@ function preparedVariantContent(row, campaignExperimentVariantId) {
     const variant = one(VARIANT, {campaignExperimentVariantId: text(campaignExperimentVariantId)})
     const experiment = variant ? one(EXPERIMENT, {campaignExperimentId: variant.campaignExperimentId}) : null
     if (!experiment || experiment.campaignSendId !== row.campaignSendId) return null
-    if (!variant.preparedBodyLocation || Number(variant.preparedRevision) !== Number(row.preparedRevision)) return null
+    if (!variant.preparedBodyLocation || !preparedWith(row, variant)) return null
     return variantContent(row, variant, true)
 }
 // A variant's parts as text: {subject, preheader, body, bodyText}.
@@ -164,10 +169,7 @@ function problemsOf(row) {
     const problems = []
     if (sameTexts(textsOf(row, variants[0]), textsOf(row, variants[1])))
         problems.push("its two variants are the same: change variant B's subject or content")
-    if (
-        sends().preparedCurrent(row) &&
-        variants.some(variant => Number(variant.preparedRevision) !== Number(row.preparedRevision))
-    )
+    if (sends().preparedCurrent(row) && variants.some(variant => !preparedWith(row, variant)))
         problems.push("its variants need to be prepared with it")
     return problems
 }
@@ -214,7 +216,7 @@ function assign(experiment, variants, recipients) {
     return {variantOf, perVariant, sampleCount: 2 * perVariant, remainderCount: total - 2 * perVariant}
 }
 // prepare#Send's part: the variants checked and prepared beside the send's content, the eligible people assigned.
-function prepare(row, experiment, content, revision, recipients) {
+function prepare(row, experiment, content, campaignSendPreparationId, recipients) {
     const s = sends()
     const variants = variantsOf(experiment.campaignExperimentId)
     if (variants.length !== 2) denied("EXPERIMENT_INCOMPLETE", "The send's experiment needs two variants")
@@ -231,13 +233,13 @@ function prepare(row, experiment, content, revision, recipients) {
     variants.forEach((variant, index) => {
         const files = s.writeFiles(
             row.campaignSendId,
-            "prepared-r" + revision + "-" + variant.variantLabel.toLowerCase(),
+            "prepared-" + campaignSendPreparationId + "-" + variant.variantLabel.toLowerCase(),
             texts[index].body,
             texts[index].bodyText
         )
         call("update#" + VARIANT, {
             campaignExperimentVariantId: variant.campaignExperimentVariantId,
-            preparedRevision: revision,
+            campaignSendPreparationId,
             preparedSubject: texts[index].subject,
             preparedPreheader: texts[index].preheader || null,
             preparedBodyLocation: files.bodyLocation,
@@ -446,14 +448,13 @@ function deliveryTotals(deliveryIds) {
 const live = ["CrsSelected", "CrsHandedOff", "CrsSkipped", "CrsCancelled", "CrsHeld"]
 // Each variant's sample at the current preparation, with its deliveries, and the remainder's.
 function resultsOf(row, experiment, variants) {
-    const revision = Number(row.preparedRevision || 0)
     const variantRows = variants.map(variant => {
         const recipients = Array.from(
             find(RECIPIENT, {
                 campaignSendId: row.campaignSendId,
                 campaignExperimentVariantId: variant.campaignExperimentVariantId
             })
-                .condition("preparedRevision", revision)
+                .condition("campaignSendPreparationId", preparationId(row))
                 .condition("experimentRemainder", "is-null", null)
                 .condition("statusId", "in", live)
                 .selectField("campaignRecipientId")
@@ -495,7 +496,7 @@ function resultsOf(row, experiment, variants) {
     const remainder = {}
     for (const statusId of live)
         remainder[statusId] = find(RECIPIENT, {campaignSendId: row.campaignSendId, statusId, experimentRemainder: "Y"})
-            .condition("preparedRevision", revision)
+            .condition("campaignSendPreparationId", preparationId(row))
             .count()
     return {variantRows, remainder}
 }
@@ -543,7 +544,7 @@ function getExperiment(p) {
         organizationPartyId: row.organizationPartyId,
         sendRevision: Number(row.sendRevision || 1),
         revision: ms(row.lastUpdatedStamp),
-        eligibleCount: s.preparedCurrent(row) ? Number(row.eligibleCount || 0) : null,
+        eligibleCount: s.eligibleCountOf(row),
         subject: row.subject || ""
     }
     const measureOptions = measures.map(enumId => ({value: enumId, label: enumText(enumId)}))
@@ -581,7 +582,7 @@ function getExperiment(p) {
             releaseSelf = dispatch().releaseParties(row, approval).has(ec.user.userId)
             canRelease =
                 !releaseSelf ||
-                approvals.selfApprovalAdmits(approvals.policyOf(row.organizationPartyId), "send", Number(row.eligibleCount || 0))
+                approvals.selfApprovalAdmits(approvals.policyOf(row.organizationPartyId), "send", s.eligibleCountOf(row) || 0)
         }
     }
     const variantList = variants.map(variant => {
@@ -593,7 +594,7 @@ function getExperiment(p) {
             body: editable ? texts.body : "",
             bodyText: editable ? texts.bodyText : "",
             changedText: changedParts(variant),
-            prepared: !!variant.preparedBodyLocation && Number(variant.preparedRevision) === Number(row.preparedRevision),
+            prepared: !!variant.preparedBodyLocation && preparedWith(row, variant),
             preparedSubject: variant.preparedSubject || ""
         })
     })
@@ -651,7 +652,7 @@ function getExperiment(p) {
 function releasePreviewOf(row) {
     const held = Array.from(
         find(RECIPIENT, {campaignSendId: row.campaignSendId, statusId: "CrsHeld"})
-            .condition("preparedRevision", Number(row.preparedRevision || 0))
+            .condition("campaignSendPreparationId", preparationId(row))
             .orderBy("campaignRecipientId")
             .limit(previewLimit)
             .selectField("campaignRecipientId")
@@ -666,7 +667,7 @@ function releasePreviewOf(row) {
         excluded += ids.filter(id => !verdicts[id]?.eligible).length
     }
     const heldCount = find(RECIPIENT, {campaignSendId: row.campaignSendId, statusId: "CrsHeld"})
-        .condition("preparedRevision", Number(row.preparedRevision || 0))
+        .condition("campaignSendPreparationId", preparationId(row))
         .count()
     return {heldCount, checkedCount: checked, excludedSinceCount: excluded, eligibleNowCount: heldCount - excluded}
 }
@@ -749,14 +750,14 @@ function releaseWinner(p) {
     if (problems.length) denied("NOT_READY", "The winner cannot be released: " + problems.join(", "))
     const policy = approvals.policyOf(row.organizationPartyId)
     const own = d.releaseParties(row, approval).has(ec.user.userId)
-    if (own && !approvals.selfApprovalAdmits(policy, "send", Number(row.eligibleCount || 0)))
+    if (own && !approvals.selfApprovalAdmits(policy, "send", s.eligibleCountOf(row) || 0))
         denied(
             "SELF_DISPATCH",
             "You wrote, submitted or approved send " + row.campaignSendId + "; another dispatcher releases its winner"
         )
     const held = Array.from(
         find(RECIPIENT, {campaignSendId: row.campaignSendId, statusId: "CrsHeld"})
-            .condition("preparedRevision", Number(row.preparedRevision || 0))
+            .condition("campaignSendPreparationId", preparationId(row))
             .selectField("campaignRecipientId")
             .selectField("partyId")
             .selectField("destinationKey")

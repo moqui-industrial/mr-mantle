@@ -359,7 +359,7 @@ function distributionOf(row) {
             const post = row.wikiBlogId
                 ? Array.from(
                       find(SEND_POST, {campaignSendId: send.campaignSendId, wikiBlogId: row.wikiBlogId})
-                          .orderBy("-preparedRevision")
+                          .orderBy("-campaignSendPreparationId")
                           .limit(1)
                           .list()
                   )[0]
@@ -375,7 +375,14 @@ function distributionOf(row) {
                     ? one(PAGE_CATEGORY, {wikiPageCategoryId: send.postCategoryId})?.categoryName || ""
                     : "",
                 versionText: post
-                    ? "Version " + String(post.versionName || "").slice(0, 10) + ", prepared " + lib.dateText(post.preparedDate)
+                    ? "Version " +
+                      String(post.versionName || "").slice(0, 10) +
+                      ", prepared " +
+                      lib.dateText(
+                          one("mantle.marketing.campaign.CampaignSendPreparation", {
+                              campaignSendPreparationId: post.campaignSendPreparationId
+                          })?.preparedDate
+                      )
                     : ""
             }
         })
@@ -781,20 +788,18 @@ function postsFor(wikiPageCategoryId, asOf) {
         .join("\n\n")
     return {posts, html, text: textPart}
 }
-// The posts a preparation took, each with the page version it read (an earlier preparation of the same revision replaced).
-function recordPosts(campaignSendId, preparedRevision, assembled, asOf) {
-    find(SEND_POST, {campaignSendId, preparedRevision}).deleteAll()
+// The posts a preparation took, each with the page version it read.
+function recordPosts(campaignSendId, campaignSendPreparationId, assembled) {
     assembled.posts.forEach((post, index) =>
         call("create#" + SEND_POST, {
+            campaignSendPreparationId,
             campaignSendId,
-            preparedRevision,
             wikiBlogId: post.wikiBlogId,
             wikiPageId: post.wikiPageId,
             versionName: post.publishedVersionName,
             title: post.title || null,
             publishDate: post.publishDate,
-            sequenceNum: index + 1,
-            preparedDate: asOf
+            sequenceNum: index + 1
         })
     )
 }

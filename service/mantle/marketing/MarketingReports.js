@@ -543,7 +543,8 @@ function recipientsOf(send, period) {
     // a send of an automation has no release: its recipients handed off in the period
     if (send.statusId === "CsAutomation")
         query = query.condition("handedOffDate", "greater-equals", period.from).condition("handedOffDate", "less", period.thru)
-    else if (send.preparedRevision != null) query = query.condition("preparedRevision", Number(send.preparedRevision))
+    else if (send.campaignSendPreparationId)
+        query = query.condition("campaignSendPreparationId", send.campaignSendPreparationId)
     for (const field of recipientFields) query = query.selectField(field)
     return query
 }

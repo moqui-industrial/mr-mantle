@@ -130,8 +130,10 @@ function releaseParties(row, approval) {
     for (const userId of approval?.decidedByUserIds || []) ids.add(userId)
     return ids
 }
+// The send's preparation as a condition on its recipients: none for a send never prepared.
+const preparationId = row => row.campaignSendPreparationId || "_NA_"
 const preparedCount = row =>
-    find(RECIPIENT, {campaignSendId: row.campaignSendId, preparedRevision: Number(row.preparedRevision || 0)})
+    find(RECIPIENT, {campaignSendId: row.campaignSendId, campaignSendPreparationId: preparationId(row)})
         .condition("statusId", "in", ["CrsSelected", "CrsHandedOff", "CrsSkipped", "CrsHeld"])
         .count()
 // The deliveries of a send in the ledger, counted by state (one query by the send's event key).
@@ -147,7 +149,7 @@ function recipientCounts(row) {
     const counts = {}
     for (const statusId of ["CrsSelected", "CrsHandedOff", "CrsSkipped", "CrsCancelled", "CrsHeld"])
         counts[statusId] = find(RECIPIENT, {campaignSendId: row.campaignSendId, statusId})
-            .condition("preparedRevision", Number(row.preparedRevision || 0))
+            .condition("campaignSendPreparationId", preparationId(row))
             .count()
     return counts
 }
@@ -240,11 +242,15 @@ function releaseSend(p) {
     const count = find(RECIPIENT, {
         campaignSendId: row.campaignSendId,
         statusId: "CrsSelected",
-        preparedRevision: revision
+        campaignSendPreparationId: preparationId(row)
     }).count()
     if (!count) denied("EMPTY_AUDIENCE", "Send " + row.campaignSendId + " has no eligible recipient to release to")
     // P10: an experiment's release sends its samples; the remainder held for the winner counts toward the limits all the same
-    const held = find(RECIPIENT, {campaignSendId: row.campaignSendId, statusId: "CrsHeld", preparedRevision: revision}).count()
+    const held = find(RECIPIENT, {
+        campaignSendId: row.campaignSendId,
+        statusId: "CrsHeld",
+        campaignSendPreparationId: preparationId(row)
+    }).count()
     const total = count + held
     const policy = approvals.policyOf(row.organizationPartyId)
     if (policy?.audienceLimit != null && total > Number(policy.audienceLimit))
@@ -260,8 +266,8 @@ function releaseSend(p) {
             "You wrote, submitted or approved send " + row.campaignSendId + "; another dispatcher releases it"
         )
     // the single-use lists among its topic and sources, reserved for it (each refusal names the list)
-    const audience = lib.json(row.audienceJson, {}) || {}
-    for (const contactListId of Array.from(new Set([row.contactListId].concat(Array.from(audience.listIds || []))))) {
+    const audience = sends().audienceOf(row)
+    for (const contactListId of Array.from(new Set([row.contactListId].concat(audience.listIds)))) {
         const list = one(LIST, {contactListId})
         if (list?.singleUse !== "Y") continue
         const reserved = call("mantle.marketing.AudienceServices.reserve#SingleUseList", {
@@ -535,7 +541,7 @@ function claimPage(p) {
     const factory = ec.entity.conditionFactory
     const waiting = Array.from(
         find(RECIPIENT, {campaignSendId: row.campaignSendId, statusId: "CrsSelected"})
-            .condition("preparedRevision", Number(row.preparedRevision || 0))
+            .condition("campaignSendPreparationId", preparationId(row))
             .condition(
                 factory.makeCondition(
                     [
@@ -743,14 +749,14 @@ function sweep(p) {
     if (!row) return {completed: false}
     if (row.statusId !== "CsSending") return {completed: false}
     const waiting = find(RECIPIENT, {campaignSendId: row.campaignSendId, statusId: "CrsSelected"})
-        .condition("preparedRevision", Number(row.preparedRevision || 0))
+        .condition("campaignSendPreparationId", preparationId(row))
         .count()
     if (waiting) return {completed: false}
     const counts = deliveryCounts(row.campaignSendId)
     if (openDeliveryStates.some(state => counts[state] > 0)) return {completed: false}
     // P10: an experiment's sample settled while its remainder waits for the winner: Sample sent, not completed
     const held = find(RECIPIENT, {campaignSendId: row.campaignSendId, statusId: "CrsHeld"})
-        .condition("preparedRevision", Number(row.preparedRevision || 0))
+        .condition("campaignSendPreparationId", preparationId(row))
         .count()
     if (held) {
         call("update#" + SEND, {
@@ -860,10 +866,7 @@ function findRecipients(p) {
     const userScope = readerScope()
     const row = sends().sendOf(userScope, p.campaignSendId)
     const unmasked = !!userScope.capabilities.audienceRead
-    let query = find(RECIPIENT, {campaignSendId: row.campaignSendId}).condition(
-        "preparedRevision",
-        Number(row.preparedRevision || 0)
-    )
+    let query = find(RECIPIENT, {campaignSendId: row.campaignSendId}).condition("campaignSendPreparationId", preparationId(row))
     const state = text(p.state)
     const recipientStates = {
         waiting: "CrsSelected",
@@ -1011,7 +1014,7 @@ function getRecipient(p) {
             topicName: one(LIST, {contactListId: row.contactListId})?.contactListName || row.contactListId,
             partyId: unmasked ? recipient.partyId : null,
             selectedDateText: lib.dateText(recipient.selectedDate),
-            preparedRevision: Number(recipient.preparedRevision || 0),
+            preparedRevision: Number(sends().preparationOf(recipient)?.sendRevision || 0),
             tracked: recipient.tracked === "Y",
             clicksText:
                 recipient.tracked !== "Y"
@@ -1291,14 +1294,14 @@ function buildDelivery(p) {
     if (bodyText && !bodyText.includes(url))
         bodyText += "\n\n--\nYou receive this email because you subscribed to " + topicName + ". Unsubscribe: " + url + "\n"
     const attachments = []
-    for (const file of lib.json(row.preparedAttachmentsJson, []) || []) {
+    for (const file of lib.json(sends().preparationOf(row)?.attachmentsJson, []) || []) {
         const files = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
         const saved = files.one(SEND, row.campaignSendId, file.recordContentId)
         if (
             !saved ||
             saved.isImmutable !== "Y" ||
             saved.contentHash !== file.contentHash ||
-            saved.recordRevision !== String(row.preparedRevision)
+            saved.recordRevision !== row.campaignSendPreparationId
         )
             return {suppress: "An attachment of the prepared send cannot be verified"}
         const contentBytes = files.bytes(SEND, row.campaignSendId, file.recordContentId, "prepared-attachment")

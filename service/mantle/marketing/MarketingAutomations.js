@@ -758,6 +758,7 @@ function activateAutomation(p) {
         if (!step.campaignSendId) continue
         const send = one(SEND, {campaignSendId: step.campaignSendId})
         const values = {campaignSendId: send.campaignSendId, unsubscribeBaseUrl: root || null}
+        const prepared = sends().preparationOf(send)
         if (!send.communicationEventId)
             values.communicationEventId = call("create#mantle.party.communication.CommunicationEvent", {
                 communicationEventTypeId: "Email",
@@ -766,9 +767,9 @@ function activateAutomation(p) {
                 statusId: "CeSent",
                 fromPartyId: row.organizationPartyId,
                 contactListId: send.contactListId,
-                subject: send.preparedSubject || null,
+                subject: prepared?.subject || null,
                 contentType: "text/html",
-                body: templates.readText(send.preparedBodyLocation) || null,
+                body: templates.readText(prepared?.bodyLocation) || null,
                 entryDate: ec.user.nowTimestamp,
                 datetimeStarted: ec.user.nowTimestamp
             }).communicationEventId
@@ -1534,7 +1535,7 @@ function stepAsOwner(enrollment, automation) {
         }
         const campaignRecipientId = call("create#" + RECIPIENT, {
             campaignSendId: send.campaignSendId,
-            preparedRevision: Number(send.preparedRevision || 1),
+            campaignSendPreparationId: send.campaignSendPreparationId,
             partyId: enrollment.partyId,
             contactMechId: person.contactMechId,
             destinationKey: person.key,
@@ -1653,6 +1654,7 @@ function automationRow(row, extra = {}) {
 }
 function stepRow(step, automation) {
     const send = step.campaignSendId ? one(SEND, {campaignSendId: step.campaignSendId}) : null
+    const prepared = send ? sends().preparationOf(send) : null
     const segment = step.conditionSegmentId ? one(SEGMENT, {marketSegmentId: step.conditionSegmentId}) : null
     const template = step.messageTemplateId
         ? one("mantle.party.MessageTemplate", {messageTemplateId: step.messageTemplateId})
@@ -1662,16 +1664,16 @@ function stepRow(step, automation) {
         kind === "sms"
             ? "Text: " +
               String(
-                  send?.preparedTextLocation
+                  prepared?.bodyTextLocation
                       ? ec.resource
                             .script("component://mr-mantle/service/mantle/party/MessageTemplates.js")
-                            .readText(send.preparedTextLocation)
+                            .readText(prepared.bodyTextLocation)
                       : ""
               ).slice(0, 80) +
               (template ? " · from " + (template.templateName || template.messageTemplateId) : "")
             : kind === "send"
               ? "Subject: " +
-                (send?.preparedSubject || "") +
+                (prepared?.subject || "") +
                 (template ? " · from " + (template.templateName || template.messageTemplateId) : "")
               : kind === "wait"
                 ? waitText(step) +
@@ -1693,7 +1695,7 @@ function stepRow(step, automation) {
         campaignSendId: step.campaignSendId || null,
         messageTemplateId: step.messageTemplateId || null,
         templateName: template ? template.templateName || template.messageTemplateId : "",
-        subject: send?.preparedSubject || "",
+        subject: prepared?.subject || "",
         waitAmount: step.waitAmount == null ? null : Number(step.waitAmount),
         waitUnitEnumId: step.waitUnitEnumId || null,
         conditionSegmentId: step.conditionSegmentId || null,

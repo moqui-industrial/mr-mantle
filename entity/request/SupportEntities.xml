@@ -423,7 +423,7 @@ along with this software (see the LICENSE.md file). If not, see
             Comms rule names the queue), for the forum the site and its category, the type, priority and template of what
             it files, what an unknown sender (else the ServicePolicy's) and an automatic message make, whether a new case is
             acknowledged and with which text block and identity, the public form's hourly limit and its token's life in
-            days, and the last error an intake met on it.</description>
+            days.</description>
         <field name="serviceRouteId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="channelEnumId" type="id" enable-audit-log="true"/>
@@ -442,8 +442,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="replyEmailIdentityId" type="id" enable-audit-log="true"/>
         <field name="rateLimitPerHour" type="number-integer" enable-audit-log="true"/>
         <field name="tokenValidDays" type="number-integer"/>
-        <field name="lastErrorText" type="text-medium"/>
-        <field name="lastErrorDate" type="date-time"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
@@ -483,6 +481,14 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="CcoNoAnswer" description="No answer" sequenceNum="3" enumTypeId="CaseCallOutcome"/>
             <moqui.basic.Enumeration enumId="CcoVoicemail" description="Voicemail" sequenceNum="4" enumTypeId="CaseCallOutcome"/>
         </seed-data>
+    </entity>
+
+    <entity entity-name="ServiceRouteState" package="mantle.request.support" cache="never">
+        <description>The last error an intake met on a service route, apart from the route's settings</description>
+        <field name="serviceRouteId" type="id" is-pk="true"/>
+        <field name="lastErrorText" type="text-medium"/>
+        <field name="lastErrorDate" type="date-time"/>
+        <relationship type="one" related="mantle.request.support.ServiceRoute" short-alias="route"/>
     </entity>
 
 <!-- Case feedback (design-customer-service §7 SatisfactionResults, ResponseDetail, §8 Feedback, §9 FeedbackDeliveryPolicy;

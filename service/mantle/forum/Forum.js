@@ -4062,9 +4062,19 @@ function resolveTag(siteId, name) {
     if (!tag || !tagDiscoverable(tag)) missing()
     return tag
 }
+/* The categories a tag is limited to; none: used in every one. */
+const tagCategories = (forumTagId) =>
+    rows(F + 'ForumTagCategory', { forumTagId }, 50).map((row) => row.contactListId)
+function setTagCategories(forumTagId, allowed) {
+    for (const old of rows(F + 'ForumTagCategory', { forumTagId }, 50))
+        if (!allowed.includes(old.contactListId)) old.delete()
+    const kept = new Set(tagCategories(forumTagId))
+    for (const contactListId of new Set(allowed))
+        if (!kept.has(contactListId)) create(F + 'ForumTagCategory', { forumTagId, contactListId })
+}
 /* A tag limited to categories the reader cannot discover stays hidden, so it reveals none of them. */
 function tagDiscoverable(tag) {
-    const allowed = json(tag.allowedCategories, [])
+    const allowed = tagCategories(tag.forumTagId)
     return (
         !allowed.length ||
         allowed.some((id) => {
@@ -4087,7 +4097,7 @@ function setTopicTags(siteId, root, a, names) {
     for (const name of names) {
         if (typeof name !== 'string') invalid('Invalid tag')
         const tag = resolveTag(siteId, name)
-        const allowed = json(tag.allowedCategories, [])
+        const allowed = tagCategories(tag.forumTagId)
         if (allowed.length && !allowed.includes(a.category.contactListId))
             invalid('Tag ' + tag.name + ' is not used in this category')
         if (seen.has(tag.forumTagId)) continue
@@ -4142,7 +4152,7 @@ methods.findTags = (p) =>
         for (const tag of candidates.slice(0, pg.limit)) {
             if (!tagDiscoverable(tag)) continue
             // in a scope: the tags that are used there, each with the count of its topics there
-            const limitedTo = json(tag.allowedCategories, [])
+            const limitedTo = tagCategories(tag.forumTagId)
             if (
                 scope &&
                 limitedTo.length &&
@@ -4165,7 +4175,7 @@ methods.findTags = (p) =>
                 }
             list.push({
                 ...pick(tag, 'tagId=forumTagId name description revision'),
-                allowedCategories: json(tag.allowedCategories, []),
+                allowedCategories: tagCategories(tag.forumTagId),
                 topicCount: count,
                 topicCountMore: more || !window,
             })
@@ -4201,7 +4211,6 @@ methods.storeTag = (p) =>
             name: String(p.name).trim(),
             normalizedName: key,
             description: p.description || '',
-            allowedCategories: JSON.stringify(allowed),
             revision: Number(tag?.revision || 0) + 1,
         }
         tag = tag
@@ -4212,6 +4221,7 @@ methods.storeTag = (p) =>
                   createdDate: now(),
                   ...fields,
               })
+        setTagCategories(tag.forumTagId, allowed)
         audit(
             p.siteId,
             null,
@@ -4278,6 +4288,7 @@ methods.mergeTag = (p) =>
             forumTagId: target.forumTagId,
             createdDate: now(),
         })
+        setTagCategories(source.forumTagId, [])
         source.delete()
         update(target, { revision: Number(target.revision) + 1 })
         audit(

@@ -342,8 +342,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="PlanSchedule" package="mantle.request.requirement" cache="never">
         <description>When an organization's supply is planned for some of its facilities (D20; it replaces Purchasing's
-            proposed ReorderSchedule): its facilities (PlanScheduleFacility), how often (every intervalHours) and when next,
-            the horizon, whether it is active, and the option to net held quantity whose inspection is due within the lead
+            proposed ReorderSchedule): its facilities (PlanScheduleFacility), how often (every intervalHours; when next
+            is PlanScheduleState's), the horizon, whether it is active, and the option to net held quantity whose inspection is due within the lead
             time (off by default). An organization may have several. A facility is the schedule's that names it, else of the
             one that names its nearest parent, else of the one that names none (the rest; at most one of an organization): no
             facility is in two, whatever is moved or paused. Written by store#PlanSchedule; the run_ScheduledSupplyPlans job
@@ -351,14 +351,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="planScheduleId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
         <field name="intervalHours" type="number-integer" enable-audit-log="true"/>
-        <field name="nextRunDate" type="date-time" enable-audit-log="true"/>
         <field name="horizonDays" type="number-integer" enable-audit-log="true"><description>Empty: the production
             policy's planning horizon</description></field>
         <field name="disabled" type="text-indicator" enable-audit-log="true"><description>Y: the schedule is paused; empty or N: it runs (the services' active, inverted)</description></field>
         <field name="netHeldQuantity" type="text-indicator" enable-audit-log="true"/>
-        <field name="lastRunDate" type="date-time"/>
-        <field name="lastPlanningRunId" type="id"/>
-        <field name="lastRunMessage" type="text-long"/>
         <field name="runAsUserId" type="id" enable-audit-log="true"><description>The user who last saved the schedule: its
             runs have that user's permissions and organizations</description></field>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
@@ -369,6 +365,20 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="many" related="mantle.request.requirement.PlanScheduleFacility" short-alias="facilities">
             <key-map field-name="planScheduleId"/></relationship>
         <index name="PLANSCHED_ORG"><index-field name="organizationPartyId"/></index>
+    </entity>
+
+    <entity entity-name="PlanScheduleState" package="mantle.request.requirement" cache="never">
+        <description>When a plan schedule runs next and what its last run was, which each run writes: apart from its settings, whose
+            changes are audit-logged.</description>
+        <field name="planScheduleId" type="id" is-pk="true"/>
+        <field name="nextRunDate" type="date-time"/>
+        <field name="lastRunDate" type="date-time"/>
+        <field name="lastPlanningRunId" type="id"/>
+        <field name="lastRunMessage" type="text-long"/>
+        <relationship type="one" related="mantle.request.requirement.PlanSchedule" short-alias="schedule"/>
+        <relationship type="one-nofk" title="Last" related="mantle.request.requirement.PlanningRun" short-alias="lastRun">
+            <key-map field-name="lastPlanningRunId" related="planningRunId"/></relationship>
+        <index name="PLANSCHED_NEXT"><index-field name="nextRunDate"/></index>
     </entity>
 
     <entity entity-name="PlanScheduleFacility" package="mantle.request.requirement" cache="never">

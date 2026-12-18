@@ -38,6 +38,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const {find, one, oneWith, denied, call} = lib
 
 const BADGE = "mantle.humanres.attendance.KioskBadge"
+const BADGE_STATE = "mantle.humanres.attendance.KioskBadgeState"
 const ATTEMPT = "mantle.humanres.attendance.KioskAttempt"
 const RELATIONSHIP = "mantle.party.PartyRelationship"
 const DEVICE = "moqui.security.DeviceCredential"
@@ -103,7 +104,11 @@ function hrBadge(kioskBadgeId, edit) {
 }
 const printable = (badge, at) =>
     !badge.revokedDate && !badge.tokenHash && badge.issuedByUserId === ec.user.userId && at - ms(badge.issuedDate) <= printMs
+// What a badge's proofs wrote (its wrong PINs, lock and last use): a row of its own, read and written under the badge's lock.
+const usedState = badge => one(BADGE_STATE, {kioskBadgeId: badge.kioskBadgeId}) || {}
+const writeUsed = (badge, values) => call("store#" + BADGE_STATE, {kioskBadgeId: badge.kioskBadgeId, ...values})
 function badgeState(badge, at) {
+    const {lockedUntilDate} = usedState(badge)
     if (badge.revokedDate) return {state: "revoked", stateText: "Revoked " + dateTimeText(badge.revokedDate)}
     if (badge.disabledDate)
         return {
@@ -119,8 +124,8 @@ function badgeState(badge, at) {
         return at - ms(badge.issuedDate) <= printMs
             ? {state: "issued", stateText: "Issued, not printed yet"}
             : {state: "unprinted", stateText: "Not printed in time: issue a new badge"}
-    if (ms(badge.lockedUntilDate) > at)
-        return {state: "locked", stateText: "Locked after wrong PINs until " + timeText(ms(badge.lockedUntilDate))}
+    if (ms(lockedUntilDate) > at)
+        return {state: "locked", stateText: "Locked after wrong PINs until " + timeText(ms(lockedUntilDate))}
     if (!badge.pinSetDate) return {state: "pinNeeded", stateText: "Waiting for the worker to set their PIN in self-service"}
     return {state: "active", stateText: "Active"}
 }
@@ -131,7 +136,7 @@ const badgeLine = (badge, at) =>
             partyRelationshipId: badge.partyRelationshipId,
             issuedDateText: dateTimeText(badge.issuedDate),
             printedDateText: dateTimeText(badge.printedDate),
-            lastUsedText: dateTimeText(badge.lastUsedDate),
+            lastUsedText: dateTimeText(usedState(badge).lastUsedDate),
             pinSetText: dateTimeText(badge.pinSetDate),
             canPrint: printable(badge, at)
         },
@@ -172,8 +177,7 @@ function issueBadge(p) {
         organizationPartyId: employment.toPartyId,
         oneTimePinHash: oneTimeHash,
         issuedByUserId: ec.user.userId,
-        issuedDate: ec.user.nowTimestamp,
-        failedCount: 0
+        issuedDate: ec.user.nowTimestamp
     })
     return {kioskBadgeId: created.kioskBadgeId, replacedCount: replaced.length}
 }
@@ -230,12 +234,10 @@ function resetPin(p) {
         pinHash: null,
         pinSetDate: null,
         oneTimePinHash: oneTimePinHash(p.oneTimePin),
-        failedCount: 0,
-        lockCount: 0,
-        lockedUntilDate: null,
         disabledDate: null,
         pinResetDate: ec.user.nowTimestamp
     })
+    writeUsed(badge, {failedCount: 0, lockCount: 0, lockedUntilDate: null})
     return {reset: true}
 }
 // get#KioskBadge: an employment's badge as an HR reader of the employer reads it (never its number or PIN): the one in use (else the
@@ -315,22 +317,19 @@ function countWrongPin(row, at, deviceId) {
         .condition("attemptDate", "greater-equals", stamp(from))
         .count()
     if (today >= maxWrongPerDay) {
-        call("update#" + BADGE, {kioskBadgeId: row.kioskBadgeId, failedCount: 0, disabledDate: ec.user.nowTimestamp})
+        call("update#" + BADGE, {kioskBadgeId: row.kioskBadgeId, disabledDate: ec.user.nowTimestamp})
+        writeUsed(row, {failedCount: 0})
         return {lockedMs: 0, disabled: true}
     }
-    const count = (Number(row.failedCount) || 0) + 1
+    const used = usedState(row)
+    const count = (Number(used.failedCount) || 0) + 1
     if (count < maxWrongPins) {
-        call("update#" + BADGE, {kioskBadgeId: row.kioskBadgeId, failedCount: count})
+        writeUsed(row, {failedCount: count})
         return {lockedMs: 0, disabled: false}
     }
-    const lockCount = Number(row.lockCount) || 0
+    const lockCount = Number(used.lockCount) || 0
     const lockedMs = lockMs * 2 ** Math.min(lockCount, maxDoublings)
-    call("update#" + BADGE, {
-        kioskBadgeId: row.kioskBadgeId,
-        failedCount: 0,
-        lockCount: lockCount + 1,
-        lockedUntilDate: stamp(at + lockedMs)
-    })
+    writeUsed(row, {failedCount: 0, lockCount: lockCount + 1, lockedUntilDate: stamp(at + lockedMs)})
     return {lockedMs, disabled: false}
 }
 // What a wrong PIN answers: the PIN refused, and the lock or the stop it caused.
@@ -417,10 +416,11 @@ function setMyPin(p) {
         if (row.revokedDate) return (refusal = ["RECORD_UNAVAILABLE", "Badge " + own.kioskBadgeId + " is not available"])
         if (row.disabledDate)
             return (refusal = ["BADGE_DISABLED", "Too many wrong PINs: this badge is stopped until HR resets its PIN"])
-        if (ms(row.lockedUntilDate) > at)
+        const {lockedUntilDate} = usedState(row)
+        if (ms(lockedUntilDate) > at)
             return (refusal = [
                 "PIN_LIMITED",
-                "Too many wrong PINs: this badge works again at " + timeText(ms(row.lockedUntilDate))
+                "Too many wrong PINs: this badge works again at " + timeText(ms(lockedUntilDate))
             ])
         const asked = row.pinHash || row.oneTimePinHash
         if (asked && !(validPin(p.currentPin) && ec.user.passwordsMatch(text(p.currentPin), asked, null, null, false))) {
@@ -437,11 +437,9 @@ function setMyPin(p) {
             kioskBadgeId: row.kioskBadgeId,
             pinHash: ec.user.hashPassword(text(p.newPin)),
             pinSetDate: ec.user.nowTimestamp,
-            oneTimePinHash: null,
-            failedCount: 0,
-            lockCount: 0,
-            lockedUntilDate: null
+            oneTimePinHash: null
         })
+        writeUsed(row, {failedCount: 0, lockCount: 0, lockedUntilDate: null})
     })
     if (stopped) noticeDisabled(stopped)
     if (refusal) denied(refusal[0], refusal[1])
@@ -619,8 +617,9 @@ function identify(device, badgeText, pin) {
         if (badge.revokedDate) return refused("BADGE_REVOKED", "This badge is no longer valid: ask HR for a new one")
         if (badge.disabledDate)
             return refused("BADGE_DISABLED", "Too many wrong PINs: this badge is stopped until HR resets its PIN")
-        if (ms(badge.lockedUntilDate) > at)
-            return refused("PIN_LIMITED", "Too many wrong PINs: this badge works again at " + timeText(ms(badge.lockedUntilDate)))
+        const {lockedUntilDate} = usedState(badge)
+        if (ms(lockedUntilDate) > at)
+            return refused("PIN_LIMITED", "Too many wrong PINs: this badge works again at " + timeText(ms(lockedUntilDate)))
         if (!badge.pinSetDate || !badge.pinHash)
             return refused("PIN_NOT_SET", "Set your PIN in self-service first: this badge works once you have")
         if (!validPin(pin) || !ec.user.passwordsMatch(text(pin), badge.pinHash, null, null, false)) {
@@ -631,8 +630,7 @@ function identify(device, badgeText, pin) {
             return
         }
         // a right PIN clears the count and the lockouts, whatever then becomes of the punch
-        call("update#" + BADGE, {
-            kioskBadgeId: badge.kioskBadgeId,
+        writeUsed(badge, {
             failedCount: 0,
             lockCount: 0,
             lastUsedDate: ec.user.nowTimestamp,

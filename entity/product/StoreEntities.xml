@@ -914,8 +914,8 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="ProductStoreFeed" package="mantle.product.store">
         <description>A product feed of a store (find#StoreFeeds, store#StoreFeed): its Shop site, a registered format and
             destination (StoreFeeds.js formats, destinations), the product scope (a category and below, or the whole published
-            assortment), whether images and products that cannot be bought now are included, a schedule for the feed job, and
-            the active build. A feed is current from fromDate until thruDate (ending it stops serving); a change of its key
+            assortment), whether images and products that cannot be bought now are included, and a schedule for the feed
+            job (the active build is ProductStoreFeedState's). A feed is current from fromDate until thruDate (ending it stops serving); a change of its key
             fields is audit-logged and names its reason. A change of site, key, format or category clears the active build,
             which then needs a new one.</description>
         <field name="productStoreFeedId" type="id" is-pk="true"/>
@@ -934,10 +934,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="includeUnavailable" type="text-indicator" enable-audit-log="true"><description>Y keeps a product that
             cannot be bought now (out of stock) as a row with its availability; otherwise it is a skip.</description></field>
         <field name="scheduleEnumId" type="id" enable-audit-log="true"/>
-        <field name="activeBuildId" type="id" enable-audit-log="true"/>
-        <field name="activatedDate" type="date-time"/>
-        <field name="activatedByUserId" type="id"/>
-        <field name="lastScheduledDate" type="date-time"><description>When the feed job last built it.</description></field>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
@@ -950,8 +946,6 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Schedule" related="moqui.basic.Enumeration" short-alias="schedule">
             <key-map field-name="scheduleEnumId"/></relationship>
         <relationship type="one" related="mantle.product.category.ProductCategory" short-alias="category"/>
-        <relationship type="one-nofk" title="Active" related="mantle.product.store.ProductStoreFeedBuild" short-alias="activeBuild">
-            <key-map field-name="activeBuildId" related="productStoreFeedBuildId"/></relationship>
         <relationship type="one" related="moqui.basic.Uom" short-alias="currency"><key-map field-name="currencyUomId" related="uomId"/></relationship>
         <index name="PSFEED_SITE_KEY"><index-field name="siteId"/><index-field name="feedKey"/></index>
         <seed-data>
@@ -966,6 +960,19 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Every hour" enumId="PsfsHourly" enumTypeId="StoreFeedSchedule" sequenceNum="2"/>
             <moqui.basic.Enumeration description="Every day" enumId="PsfsDaily" enumTypeId="StoreFeedSchedule" sequenceNum="3"/>
         </seed-data>
+    </entity>
+
+    <entity entity-name="ProductStoreFeedState" package="mantle.product.store" cache="never">
+        <description>What a feed serves and when the feed job last built it, which each build writes: apart from its settings, so a
+            build does not make a person's edit of them stale.</description>
+        <field name="productStoreFeedId" type="id" is-pk="true"/>
+        <field name="activeBuildId" type="id" enable-audit-log="true"/>
+        <field name="activatedDate" type="date-time"/>
+        <field name="activatedByUserId" type="id"/>
+        <field name="lastScheduledDate" type="date-time"><description>When the feed job last built it.</description></field>
+        <relationship type="one" related="mantle.product.store.ProductStoreFeed" short-alias="feed"/>
+        <relationship type="one-nofk" title="Active" related="mantle.product.store.ProductStoreFeedBuild" short-alias="activeBuild">
+            <key-map field-name="activeBuildId" related="productStoreFeedBuildId"/></relationship>
     </entity>
 
     <entity entity-name="ProductStoreFeedBuild" package="mantle.product.store" cache="never">

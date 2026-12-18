@@ -480,7 +480,7 @@ feature(
             const flagOff = approvedSend({sendName: "Solo flag off"}, users.solo, users.solo)
             // the big send's count at release: 500 with spec rows beside its prepared ones
             system(() => {
-                const revision = Number(sendRow(big).preparedRevision)
+                const {campaignSendPreparationId} = sendRow(big)
                 const extra = []
                 for (let n = recipientsOf(big).length; n < 500; n++)
                     extra.push(
@@ -488,7 +488,7 @@ feature(
                             .makeValue(RECIPIENT)
                             .setAll({
                                 campaignSendId: big,
-                                preparedRevision: revision,
+                                campaignSendPreparationId,
                                 partyId: ids.Gus,
                                 destinationKey: "filler" + n + "@dispatch.example.test",
                                 executionKey: prefix + "F" + n,

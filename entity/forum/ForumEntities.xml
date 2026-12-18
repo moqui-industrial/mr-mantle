@@ -1196,7 +1196,6 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="name" type="text-medium"/>
     <field name="normalizedName" type="text-medium"/>
     <field name="description" type="text-long"/>
-    <field name="allowedCategories" type="text-long"/>
     <field name="revision" type="number-integer"/>
     <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
@@ -1204,6 +1203,14 @@ along with this software (see the LICENSE.md file). If not, see
       <index-field name="siteId"/>
       <index-field name="normalizedName"/>
     </index>
+  </entity>
+
+  <entity entity-name="ForumTagCategory" package="mantle.forum">
+    <description>A category a tag is limited to; a tag with none is used in every category</description>
+    <field name="forumTagId" type="id" is-pk="true"/>
+    <field name="contactListId" type="id" is-pk="true"/>
+    <relationship type="one" related="mantle.forum.ForumTag"/>
+    <relationship type="one" related="mantle.forum.ForumCategory"/>
   </entity>
 
   <entity entity-name="ForumTopicTag" package="mantle.forum">

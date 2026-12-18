@@ -659,12 +659,12 @@
         )
         writeJson(
             dir + '/tags.json',
-            rows(F + 'ForumTag', { siteId }, 5000).map((t) =>
-                pick(
-                    t,
-                    'tagId=forumTagId name normalizedName description allowedCategories',
+            rows(F + 'ForumTag', { siteId }, 5000).map((t) => ({
+                ...pick(t, 'tagId=forumTagId name normalizedName description'),
+                allowedCategories: rows(F + 'ForumTagCategory', { forumTagId: t.forumTagId }, 50).map(
+                    (row) => row.contactListId,
                 ),
-            ),
+            })),
         )
         writeJson(
             dir + '/mail-routes.json',

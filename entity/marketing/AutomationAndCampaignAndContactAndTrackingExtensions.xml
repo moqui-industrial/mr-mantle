@@ -53,8 +53,6 @@ along with this software (see the LICENSE.md file). If not, see
         rows refer to, the root of the server's own unsubscribe page when the sending profile names no site, and the attachments
         copied at preparation (P8 review F200: a campaign's file changed after approval never reaches a message). -->
     <extend-entity entity-name="CampaignSend" package="mantle.marketing.campaign">
-        <field name="preparedAttachmentsJson" type="text-very-long"><description>The attachments as prepared: [{location, fileName,
-            contentType}], copies of the files made at preparation that no later change touches</description></field>
         <field name="releasedDate" type="date-time" enable-audit-log="update"/>
         <field name="releasedByUserId" type="id"/>
         <field name="releaseDecisionId" type="id"><description>The approval decision (ApprovalDecision of kind MakSend) the release
