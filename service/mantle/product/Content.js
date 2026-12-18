@@ -706,11 +706,89 @@ function sizeImages(p) {
     }
     return {productContentIds}
 }
+// ===== Big-Reviews1 (Easy-Wins B-9): a draft of a product's copy by a model =====
+// A product's name or description (the copy the shop publishes) drafted by the installation's model from the product's own
+// record, which the caller edits: its name, its other copy, its features in effect and its categories. Nothing is saved: the
+// draft goes back to the caller, who checks it and saves it through store#CatalogContent like any edit. Only a catalog editor
+// (PRODUCT_CATALOG_EDIT) of a product their organizations own (access), and only where the installation has a model set up
+// for writing (the generate feature's model, else assist's, named: copyDraftReady); with none it is refused, and
+// copyDraftReady says so for a screen to leave the action out. The text goes to that model as the user, counted against their quota, wrapped by
+// run#Generate as untrusted.
+const copyKinds = {
+    PcntProductName: "a short product name",
+    PcntDescription: "a short product description of one or two sentences",
+    PcntDescriptionLong: "a product description of two or three short paragraphs"
+}
+// Whether the installation has a model set up for writing: the model of the generate feature's binding, else assist's (a
+// binding row, else the conf's bind, its model or the conf's default-model), with a provider's model name (the row's
+// providerModel, else the conf's name), with model calls enabled. The configuration in effect is the model administrator's
+// (AgentAdmin) to read; this reads only the binding and the model's name, which say nothing of a key or an endpoint.
+function boundModel(feature) {
+    const row = ec.entity.find("moqui.llm.LlmFeatureBinding").condition({featureId: feature}).disableAuthz().one()
+    if (row) return row.modelId || ec.factory.getConfValue("llm-facade@default-model") || null
+    if (!ec.factory.getConfValue("llm-facade/bind[" + feature + "]@feature")) return null
+    return (
+        ec.factory.getConfValue("llm-facade/bind[" + feature + "]@model") ||
+        ec.factory.getConfValue("llm-facade@default-model") ||
+        null
+    )
+}
+function modelNamed(modelId) {
+    const row = ec.entity.find("moqui.llm.LlmModel").condition({modelId}).disableAuthz().one()
+    return !!(row?.providerModel || ec.factory.getConfValue("llm-facade/model[" + modelId + "]@name"))
+}
+function copyDraftReady() {
+    if (!ec.factory.hasFeature("llm") || !ec.llm || !ec.llm.isEnabled()) return false
+    const modelId = boundModel("generate") || boundModel("assist")
+    return !!modelId && modelNamed(modelId)
+}
+function draftCopy(p) {
+    const {row, c, a} = get(p, true)
+    if (c.kind !== "product" || !a.canEdit) throw new Error("Catalog content edit authority is required")
+    const kind = copyKinds[row.productContentTypeEnumId]
+    if (!kind) throw new Error("Choose a product's name or description")
+    if (!copyDraftReady()) throw new Error("No model is set up to draft product copy")
+    const product = one("mantle.product.Product", {productId: row.productId})
+    const {active} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+    const features = rows("mantle.product.feature.ProductFeatureAppl", {productId: row.productId})
+        .filter(row => active(row))
+        .slice(0, 30)
+        .map(appl => one("mantle.product.feature.ProductFeature", {productFeatureId: appl.productFeatureId}))
+        .filter(Boolean)
+        .map(feature => feature.description || feature.productFeatureId)
+    const categories = rows("mantle.product.category.ProductCategoryMember", {productId: row.productId})
+        .filter(row => active(row))
+        .slice(0, 10)
+        .map(member => one("mantle.product.category.ProductCategory", {productCategoryId: member.productCategoryId}))
+        .filter(Boolean)
+        .map(category => category.categoryName || category.productCategoryId)
+    const facts = [
+        "Product: " + (product.productName || product.productId),
+        product.description ? "Description: " + product.description : "",
+        features.length ? "Features: " + features.join(", ") : "",
+        categories.length ? "Categories: " + categories.join(", ") : "",
+        row.locale ? "Language: " + row.locale : ""
+    ]
+        .filter(Boolean)
+        .join("\n")
+    const out = call("org.moqui.agent.AiTaskServices.run#Generate", {
+        instructions:
+            "Write " +
+            kind +
+            " for this product's store page, from the facts given and nothing else: no claim, price, size, rating or " +
+            "comparison they do not state. Plain text with no markup" +
+            (row.locale ? ", in the language " + row.locale : "") +
+            ".",
+        text: facts
+    })
+    return {draftText: String(out.generatedText || "").trim()}
+}
 function execute(op, p) {
     p = Object.assign({}, p)
+    if (op === "copyDraftReady") return {ready: copyDraftReady()}
     const c = config(p)
     if (!p[c.id] && p.contentId) p[c.id] = p.contentId
-    return {list, detail, store, upload, resource, restore, translations, translate, datasheet, sizeImages}[op](p)
+    return {list, detail, store, upload, resource, restore, translations, translate, datasheet, sizeImages, draftCopy}[op](p)
 }
 ;({
     execute,

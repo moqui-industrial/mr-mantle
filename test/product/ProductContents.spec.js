@@ -278,6 +278,72 @@ feature("an editor makes sized copies of a product image; a reader, a bad width 
         r.hidden.error.includes("not available")
     }
 })
+// Big-Reviews1 (Easy-Wins B-9): a product description drafted by the installation's model (the fake engine's chat bound to the
+// generate feature here), saving nothing; with no model set up the action is not ready and refused; a reader is refused
+feature("an editor gets a model's draft of a product description, saving nothing; no model and a reader are refused", {
+    when() {
+        const D = "mantle.product.ContentServices."
+        const contentId = as("john.doe", () =>
+            call(L + "create#ProductContent", {
+                productId: "CND_PROD",
+                productContentTypeEnumId: "PcntDescription",
+                description: "Shop description"
+            })
+        ).productContentId
+        const bind = on =>
+            as("john.doe", () => {
+                ec.entity.find("moqui.llm.LlmFeatureBinding").condition("featureId", "generate").deleteAll()
+                ec.entity.find("moqui.llm.LlmModel").condition("modelId", "CND_COPY_FAKE").deleteAll()
+                if (!on) return
+                call("create#moqui.llm.LlmModel", {
+                    modelId: "CND_COPY_FAKE",
+                    llmEndpointId: "local",
+                    providerModel: "fake:chat",
+                    tier: "fast"
+                })
+                call("create#moqui.llm.LlmFeatureBinding", {
+                    featureId: "generate",
+                    modelId: "CND_COPY_FAKE",
+                    reasoningLevel: "none"
+                })
+            })
+        // the description's stored text, which a draft leaves as it was
+        const stored = () => {
+            const row = one("mantle.product.ProductContent", {productContentId: contentId})
+            return [
+                row.lastUpdatedStamp,
+                row.contentLocation ? ec.resource.getLocationText(row.contentLocation, false) : ""
+            ].join("|")
+        }
+        const before = stored()
+        const ready = () => as("cnd_editor", () => invoke(D + "get#ProductCopyDraftReady", {}).ready)
+        const draft = user => as(user, () => invoke(D + "draft#ProductCopy", {productContentId: contentId}))
+        const unboundReady = ready()
+        const unbound = draft("cnd_editor")
+        bind(true)
+        try {
+            return {
+                unboundReady,
+                unbound,
+                boundReady: ready(),
+                drafted: draft("cnd_editor"),
+                reader: draft("cnd_reader"),
+                kept: stored() == before
+            }
+        } finally {
+            bind(false)
+        }
+    },
+    then(r) {
+        r.unboundReady == false
+        r.unbound.error.includes("No model is set up")
+        r.boundReady == true
+        r.drafted.error == ""
+        r.drafted.draftText.length > 0
+        r.reader.error.includes("authority")
+        r.kept == true
+    }
+})
 feature("recordKind decides a call's kind and refuses the other kind's id; without it, ids of both kinds are refused (G:B2-3)", {
     when() {
         const get = p => as("cnd_editor", () => invoke(S + "get#CatalogContent", p))
