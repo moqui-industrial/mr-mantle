@@ -1454,7 +1454,8 @@ General Order Placement and eCommerce Usage
             warnings never refuse a person's
             approval (this service does not call check#OrderPreApprove). Refuses an order (or the part given) in a status the
             Default flow does not approve from (STATUS_INVALID: Open, Proposed, Being changed, Cancelled...); one approved
-            already passes as before.</description>
+            already passes as before. A person's call approves an order of the user's organizations only (ORDER_UNAVAILABLE
+            otherwise, as for a missing order; PurchaseOrders.js approveScopeRefusal).</description>
         <implements service="mantle.order.OrderServices.change#OrderStatusInterface"/>
         <in-parameters>
             <parameter name="approvedDate" type="Timestamp" default="ec.user.nowTimestamp"/>
@@ -1487,6 +1488,12 @@ General Order Placement and eCommerce Usage
             <set field="approveRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseOrders.js')
                 .approveRefusal(orderId, orderPartSeqId)"/>
             <if condition="approveRefusal"><return error="true" message="${approveRefusal}"/></if>
+            <!-- a person approves an order of their own organizations only, after the permission's own refusal
+                (PurchaseOrders.js approveScopeRefusal; mr-moqui plans/Big-Reviews1.md B-4) -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <set field="approveScope" from="ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseOrders.js')
+                    .approveScopeRefusal(orderId, orderPartSeqId)"/>
+                <if condition="approveScope"><return error="true" message="${approveScope}"/></if></if>
             <set field="creditHeld" from="false"/>
             <entity-find entity-name="mantle.order.OrderHoldReason" list="openHolds" disable-authz="true">
                 <econdition field-name="orderId"/>
