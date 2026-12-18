@@ -284,6 +284,7 @@ function noticeNumberOf(partyId) {
 // email, only when the install can text (else SMS_UNAVAILABLE, nothing queued), the recipient has a mobile number (NO_NUMBER) and
 // has recorded consent to texts with the organization (PcpSms granted, not withdrawn; NO_CONSENT), and the number is not suppressed
 // for it (SUPPRESSED). The ledger checks the consent again when it hands the text off. {queued, reasonCode, deliveryId, stateEnumId}
+// Unwired on purpose: no notice calls it yet; which notices go by text, and their throttling, are the owner's to decide.
 function queueNotice(p) {
     const recipientPartyId = text(p.recipientPartyId)
     const organizationPartyId = text(p.organizationPartyId)

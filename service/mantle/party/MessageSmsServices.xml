@@ -25,7 +25,8 @@
             solicitation (NO_NUMBER), with their recorded consent to texts with the organization (PcpSms granted and not
             withdrawn, of the organization else global: NO_CONSENT), to a number not suppressed for it (SUPPRESSED). The ledger
             checks the consent again at the hand-off and sends it as a non-promotional text. Internal: no permission is asked,
-            so only Mantle sources call it.</description>
+            so only Mantle sources call it. Unwired on purpose: no notice calls it yet, as which notices go by text and how they are
+            throttled is the owner's decision (Big-Reviews1 6.11).</description>
         <in-parameters>
             <parameter name="eventKey" required="true"/>
             <parameter name="recipientPartyId" required="true"/>
