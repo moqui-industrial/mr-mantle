@@ -1,0 +1,95 @@
+{
+  "id": "mantle-sales-invoices",
+  "type": "dataset",
+  "title": "Sales invoices",
+  "body": {
+    "folder": "Accounting",
+    "description": "The sales invoices the books count (issued, paid or written off: InvoiceBalances.js postedStatuses, Big-Reviews1 3.4), by invoice date, with their seller, customer, totals, what is unpaid and their currency, so revenue is read by organization and month in each currency, never added across currencies. Each viewer reads the invoices of their own organizations (the organization that issued them). Never a draft, a cancelled invoice, a credit memo or a pay run's invoice (payrollOrigin).",
+    "documentType": "MantleSalesInvoice",
+    "timeField": "invoiceDate",
+    "signal": "business",
+    "rowFilterService": "mantle.party.PartyServices.get#OrganizationRowFilter",
+    "rowFilterParameters": {
+      "organizationField": "fromPartyId"
+    },
+    "rowFilter": {
+      "bool": {
+        "all": [
+          {
+            "field": {
+              "name": "statusId",
+              "op": "in",
+              "values": [
+                "InvoiceFinalized",
+                "InvoiceSent",
+                "InvoiceAcked",
+                "InvoicePmtRecvd",
+                "InvoiceWriteOff"
+              ]
+            }
+          },
+          {
+            "field": {
+              "name": "invoiceTypeEnumId",
+              "op": "eq",
+              "value": "InvoiceCreditMemo",
+              "negate": true
+            }
+          },
+          {
+            "field": {
+              "name": "payrollOrigin",
+              "op": "eq",
+              "value": "Y",
+              "negate": true
+            }
+          }
+        ]
+      }
+    },
+    "fieldDefaults": {
+      "currencyUomId": {
+        "lookup": {
+          "entityName": "moqui.basic.Uom",
+          "keyField": "uomId",
+          "displayField": "description"
+        }
+      },
+      "fromPartyId": {
+        "lookup": {
+          "entityName": "mantle.party.Organization",
+          "keyField": "partyId",
+          "displayField": "organizationName"
+        }
+      },
+      "invoiceTotal": {
+        "unit": "USD",
+        "unitField": "currencyUomId",
+        "decimals": 2
+      },
+      "appliedPaymentsTotal": {
+        "unit": "USD",
+        "unitField": "currencyUomId",
+        "decimals": 2
+      },
+      "unpaidTotal": {
+        "unit": "USD",
+        "unitField": "currencyUomId",
+        "decimals": 2
+      },
+      "statusId": {
+        "statusTypeId": "Invoice"
+      },
+      "invoiceTypeEnumId": {
+        "enumTypeId": "InvoiceType"
+      },
+      "productStoreId": {
+        "lookup": {
+          "entityName": "mantle.product.store.ProductStore",
+          "keyField": "productStoreId",
+          "displayField": "storeName"
+        }
+      }
+    }
+  }
+}
