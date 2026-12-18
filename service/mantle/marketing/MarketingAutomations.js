@@ -860,6 +860,7 @@ function fileEvent(automation, fields) {
         Object.assign(
             {
                 marketingAutomationId: automation.marketingAutomationId,
+                organizationPartyId: automation.organizationPartyId,
                 triggerEnumId: automation.triggerEnumId,
                 filedDate: ec.user.nowTimestamp,
                 eventDate: ec.user.nowTimestamp,
@@ -1535,6 +1536,7 @@ function stepAsOwner(enrollment, automation) {
         }
         const campaignRecipientId = call("create#" + RECIPIENT, {
             campaignSendId: send.campaignSendId,
+            organizationPartyId: send.organizationPartyId,
             campaignSendPreparationId: send.campaignSendPreparationId,
             partyId: enrollment.partyId,
             contactMechId: person.contactMechId,

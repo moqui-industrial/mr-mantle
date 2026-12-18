@@ -1135,6 +1135,7 @@ function prepareSend(p) {
                 .makeValue(RECIPIENT)
                 .setAll({
                     campaignSendId: row.campaignSendId,
+                    organizationPartyId: org,
                     campaignSendPreparationId,
                     partyId: recipient.partyId,
                     contactMechId: recipient.contactMechId,

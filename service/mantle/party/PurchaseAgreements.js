@@ -900,6 +900,7 @@ function release(p) {
     })
     const created = call("create#" + RELEASE, {
         agreementId: pa.agreementId,
+        organizationPartyId: pa.organizationPartyId,
         agreementItemSeqId: item.agreementItemSeqId,
         orderId,
         orderItemSeqId: line.orderItemSeqId,

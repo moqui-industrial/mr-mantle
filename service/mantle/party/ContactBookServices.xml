@@ -111,7 +111,7 @@ along with this software (see the LICENSE.md file). If not, see
                     // the organization as the user may see it
                     const owner = ec.entity.find('mantle.party.Party').condition('partyId', ownerPartyId).one()
                     if (owner == null || owner.privateOwnerUserId) { ec.message.addError(`Party ${ownerPartyId} not found`); return }
-                    fields.ownerPartyId = ownerPartyId
+                    fields.organizationPartyId = ownerPartyId
                 }
                 fields.isDefault = 'N'
             }
@@ -151,7 +151,7 @@ along with this software (see the LICENSE.md file). If not, see
                     const owner = ec.entity.find('mantle.party.Party').condition('partyId', ownerPartyId).one()
                     if (owner == null || owner.privateOwnerUserId) { ec.message.addError(`Party ${ownerPartyId} not found`); return }
                 }
-                book.set('ownerPartyId', ownerPartyId || null)
+                book.set('organizationPartyId', ownerPartyId || null)
             }
             if (isDefault != null && isDefault !== book.isDefault) {
                 if (!access.isPersonal) { ec.message.addError('Only a personal book can be the default'); return }
@@ -299,8 +299,8 @@ along with this software (see the LICENSE.md file). If not, see
             if (ec.service.sync().name('org.moqui.chat.ChatServices.get#ExternalUsers').parameter('userIdList', [toUserId])
                     .disableAuthz().call()?.anyExternal !== false) {
                 ec.message.addError(`User ${toUserId} cannot manage a contact book: an external user`); return }
-            if (book.ownerPartyId && (!to.partyId || ec.entity.find('mantle.party.PartyRelationship').condition('fromPartyId', to.partyId)
-                    .condition('toPartyId', book.ownerPartyId).condition(cf.makeCondition('relationshipTypeEnumId', 'in', ['PrtAgent', 'PrtEmployee', 'PrtMember']))
+            if (book.organizationPartyId && (!to.partyId || ec.entity.find('mantle.party.PartyRelationship').condition('fromPartyId', to.partyId)
+                    .condition('toPartyId', book.organizationPartyId).condition(cf.makeCondition('relationshipTypeEnumId', 'in', ['PrtAgent', 'PrtEmployee', 'PrtMember']))
                     .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().count() === 0)) {
                 ec.message.addError(`User ${toUserId} cannot manage ${label}: they do not work for its organization`); return }
             for (const share of shares) if (share.userId === fromUserId) { share.set('thruDate', ec.user.nowTimestamp); share.update() }
@@ -831,7 +831,7 @@ along with this software (see the LICENSE.md file). If not, see
                         .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).count()
                 contactBookList.push({contactBookId: book.contactBookId, contactBookName: book.contactBookName,
                     description: book.description ?? null, color: book.color ?? null, visibilityEnumId: book.visibilityEnumId,
-                    isDefault: book.isDefault === 'Y', ownerUserId: book.ownerUserId ?? null, ownerPartyId: book.ownerPartyId ?? null,
+                    isDefault: book.isDefault === 'Y', ownerUserId: book.ownerUserId ?? null, ownerPartyId: book.organizationPartyId ?? null,
                     permissionEnumId: names[entry.level], isOwner: entry.isOwner, partyCount: memberIds.size,
                     favoriteCount: memberFind(book.contactBookId).condition('isFavorite', 'Y').count(),
                     groupCount: groupList.length, groupList: groupList, shareCount: shareCount})
@@ -1188,7 +1188,7 @@ along with this software (see the LICENSE.md file). If not, see
                 'mantle.party.PartyRelationship': ['toPartyId'],
                 'mantle.party.agreement.Agreement': ['organizationPartyId', 'otherPartyId'], 'mantle.party.agreement.AgreementParty': ['partyId'],
                 'mantle.party.communication.CommunicationEvent': ['fromPartyId', 'toPartyId'],
-                'mantle.party.communication.CommunicationEventParty': ['partyId'], 'mantle.party.contact.ContactBook': ['ownerPartyId'],
+                'mantle.party.communication.CommunicationEventParty': ['partyId'], 'mantle.party.contact.ContactBook': ['organizationPartyId'],
                 'mantle.product.asset.Asset': ['ownerPartyId'], 'mantle.product.asset.AssetPartyAssignment': ['partyId'],
                 'mantle.product.asset.AssetPoolParty': ['partyId'], 'mantle.product.asset.Lot': ['mfgPartyId'],
                 'mantle.product.asset.PhysicalInventory': ['partyId'], 'mantle.product.asset.InventoryCount': ['assigneePartyId'], 'mantle.product.issuance.AssetIssuanceParty': ['partyId'],

@@ -188,7 +188,10 @@ function add(campaign, request, p) {
         Object.assign(fields, key)
         if (!fields.description) fields.description = line.label
     }
-    const campaignCostId = call("create#" + COST, fields).campaignCostId
+    const campaignCostId = call("create#" + COST, {
+        ...fields,
+        organizationPartyId: campaign.organizationPartyId
+    }).campaignCostId
     return {campaignCostId}
 }
 function reverse(campaign, reversalOfCostId, p) {
@@ -201,6 +204,7 @@ function reverse(campaign, reversalOfCostId, p) {
         "create#" + COST,
         Object.assign({}, sourceKey(original) || {costSourceEnumId: original.costSourceEnumId}, {
             marketingCampaignId: campaign.marketingCampaignId,
+            organizationPartyId: original.organizationPartyId || campaign.organizationPartyId,
             costDate: ec.user.nowTimestamp,
             amount: toDecimal(original.amount ?? 0).multiply(-1),
             currencyUomId: original.currencyUomId,

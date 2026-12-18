@@ -109,6 +109,10 @@ function queue(p) {
             throw new Error("PROFILE_PURPOSE: The sending profile " + sendingProfileId + " is for transactional messages only")
         organizationPartyId = profile.organizationPartyId
     }
+    // a store's delivery is its organization's
+    if (!organizationPartyId && p.productStoreId)
+        organizationPartyId =
+            one("mantle.product.store.ProductStore", {productStoreId: p.productStoreId})?.organizationPartyId || null
     // the delivery is kept in a transaction of its own, so its attempts (each their own) see it, unless the caller's commits it
     // with its business change (inTransaction); a source whose event does not hold by then answers suppress from its build
     const made = (inTransaction ? call : createApart)(

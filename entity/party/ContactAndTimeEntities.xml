@@ -33,7 +33,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="ContactBook" package="mantle.party.contact" cache="never">
         <description>A named collection of parties: a user's personal book (ownerUserId, visibility CbvPersonal) or a shared
-            book (visibility CbvShared, ownerPartyId the organization it belongs to, if any) that ContactBookShare rows open
+            book (visibility CbvShared, organizationPartyId the organization it belongs to, if any) that ContactBookShare rows open
             to users and user groups. A personal contact (Party.privateOwnerUserId set) goes only in its owner's personal
             books. The members are ContactBookParty rows; groups (labels) inside the book are ContactBookGroup.
             mantle.party.ContactBookServices checks access: the owner manages a personal book, shares give view, edit or
@@ -43,15 +43,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="description" type="text-long"/>
         <field name="color" type="text-short"><description>The book's color, a CSS color such as #1e88e5</description></field>
         <field name="ownerUserId" type="id"><description>The user a personal book belongs to</description></field>
-        <field name="ownerPartyId" type="id"><description>The organization a shared book belongs to</description></field>
+        <field name="organizationPartyId" type="id"><description>The organization a shared book belongs to</description></field>
         <field name="visibilityEnumId" type="id"/>
         <field name="isDefault" type="text-indicator"><description>Y on the user's default personal book, where new
             personal contacts go</description></field>
         <field name="createdDate" type="date-time"/>
         <relationship type="one" title="Owner" related="moqui.security.UserAccount" short-alias="ownerUser">
             <key-map field-name="ownerUserId" related="userId"/></relationship>
-        <relationship type="one" title="Owner" related="mantle.party.Party" short-alias="ownerParty">
-            <key-map field-name="ownerPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="ContactBookVisibility" related="moqui.basic.Enumeration" short-alias="visibility">
             <key-map field-name="visibilityEnumId"/></relationship>
         <relationship type="many" related="mantle.party.contact.ContactBookParty" short-alias="parties">
@@ -61,7 +61,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="many" related="mantle.party.contact.ContactBookShare" short-alias="shares">
             <key-map field-name="contactBookId"/></relationship>
         <index name="CNTBK_OWNER_USER"><index-field name="ownerUserId"/></index>
-        <index name="CNTBK_OWNER_PARTY"><index-field name="ownerPartyId"/></index>
+        <index name="CNTBK_OWNER_PARTY"><index-field name="organizationPartyId"/></index>
         <seed-data>
             <!-- Contact Book Visibility -->
             <moqui.basic.EnumerationType description="Contact Book Visibility" enumTypeId="ContactBookVisibility"/>

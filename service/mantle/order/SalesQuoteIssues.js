@@ -981,6 +981,7 @@ function respondTo(quote, p, actor) {
         )
     const created = call("create#" + RESPONSE, {
         salesQuoteIssueId: issue.salesQuoteIssueId,
+        organizationPartyId: quote.organizationPartyId,
         orderId: order.orderId,
         responseTypeEnumId: responseTypes[action],
         responseSourceEnumId: actor.staff ? "SqsStaff" : "SqsPortal",

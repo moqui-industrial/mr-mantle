@@ -472,7 +472,7 @@ feature("a send's message: personalized links and a pixel for a recipient who al
                 ec.service
                     .sync()
                     .name("update#mantle.marketing.tracking.MarketingTrackingToken")
-                    .parameters({tokenHash: tokens[0].tokenHash, expireDate})
+                    .parameters({marketingTrackingTokenId: tokens[0].marketingTrackingTokenId, expireDate})
                     .call()
             )
         expireToken(new Date(Date.now() - 1000))

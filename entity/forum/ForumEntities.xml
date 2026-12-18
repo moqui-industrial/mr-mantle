@@ -768,7 +768,8 @@ along with this software (see the LICENSE.md file). If not, see
   <!-- The token of a forum mail's unsubscribe link and its scope (made at each attempt). Applying it records the member's email None
     at that scope; at the site's scope (or widened to it) also the member's PartyConsent withdrawal of the site's forum notices. -->
   <entity entity-name="ForumOptOut" package="mantle.forum">
-    <field name="tokenHash" type="text-medium" is-pk="true"/>
+    <field name="forumOptOutId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.forum.ForumOptOut')"/>
+    <field name="tokenHash" type="text-medium" not-null="true"/>
     <field name="siteId" type="id"/>
     <field name="partyId" type="id"/>
     <field name="scopeTypeCode" type="id"/>
@@ -776,6 +777,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="expireDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.party.Party"/>
+    <index name="FORUM_OPTOUT_TOKEN" unique="true"><index-field name="tokenHash"/></index>
     <index name="FORUM_OPTOUT_EXPIRY">
       <index-field name="expireDate"/>
     </index>
@@ -894,7 +896,8 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="ForumReplyToken" package="mantle.forum">
-    <field name="tokenHash" type="text-medium" is-pk="true"/>
+    <field name="forumReplyTokenId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.forum.ForumReplyToken')"/>
+    <field name="tokenHash" type="text-medium" not-null="true"/>
     <field name="siteId" type="id"/>
     <field name="forumMailRouteId" type="id"/>
     <field name="rootCommEventId" type="id"/>
@@ -904,6 +907,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="expireDate" type="date-time"/>
     <field name="revokedDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
+    <index name="FORUM_REPLY_TOK_HASH" unique="true"><index-field name="tokenHash"/></index>
     <index name="FORUM_REPLY_TOKEN_EXPIRY">
       <index-field name="expireDate"/>
     </index>
@@ -1174,12 +1178,14 @@ along with this software (see the LICENSE.md file). If not, see
 
   <entity entity-name="ForumLegacyUrl" package="mantle.forum">
     <description>An old URL path of an imported community and what it now names; resolving it checks current access.</description>
-    <field name="siteId" type="id" is-pk="true"/>
-    <field name="sourcePath" type="text-medium" is-pk="true"/>
+    <field name="forumLegacyUrlId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.forum.ForumLegacyUrl')"/>
+    <field name="siteId" type="id" not-null="true"/>
+    <field name="sourcePath" type="text-medium" not-null="true"/>
     <field name="targetTypeCode" type="id"/>
     <field name="targetId" type="id"/>
     <field name="forumImportRunId" type="id"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
+    <index name="FORUM_LEGACY_PATH" unique="true"><index-field name="siteId"/><index-field name="sourcePath"/></index>
   </entity>
 
   <entity entity-name="ForumPermalink" package="mantle.forum">
@@ -1226,12 +1232,14 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <entity entity-name="ForumTagAlias" package="mantle.forum">
-    <field name="siteId" type="id" is-pk="true"/>
-    <field name="normalizedName" type="text-medium" is-pk="true"/>
+    <field name="forumTagAliasId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.forum.ForumTagAlias')"/>
+    <field name="siteId" type="id" not-null="true"/>
+    <field name="normalizedName" type="text-medium" not-null="true"/>
     <field name="forumTagId" type="id"/>
     <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.forum.ForumTag"/>
+    <index name="FORUM_TAG_ALIAS_NAME" unique="true"><index-field name="siteId"/><index-field name="normalizedName"/></index>
   </entity>
 
   <entity entity-name="ForumReaction" package="mantle.forum">

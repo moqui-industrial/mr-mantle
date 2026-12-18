@@ -503,6 +503,7 @@ along with this software (see the LICENSE.md file). If not, see
             response (placed, approved or held for an acceptance; cancelled for a decline) and the operation key a retry answers
             by. At most one response for an issue.</description>
         <field name="salesQuoteResponseId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id"><description>The issue's organization, the seller</description></field>
         <field name="salesQuoteIssueId" type="id"/>
         <field name="orderId" type="id"/>
         <field name="responseTypeEnumId" type="id"/>
@@ -517,6 +518,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="reasonText" type="text-medium"/>
         <field name="resultStatusId" type="id"/>
         <field name="operationKey" type="text-medium"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.sales.quote.SalesQuoteIssue"/>
         <relationship type="one" related="mantle.order.OrderHeader"/>
         <relationship type="one-nofk" title="Contact" related="mantle.party.Party" short-alias="contact">
@@ -527,6 +530,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="responseSourceEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" title="ResultStatus" related="moqui.basic.StatusItem" short-alias="resultStatus">
             <key-map field-name="resultStatusId" related="statusId"/></relationship>
+        <index name="SAL_QRSP_ORG"><index-field name="organizationPartyId"/></index>
         <index name="SAL_QRSP_ISSUE"><index-field name="salesQuoteIssueId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Sales quote response type" enumTypeId="SalesQuoteResponseType"/>

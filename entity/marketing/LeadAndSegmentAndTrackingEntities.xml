@@ -324,13 +324,15 @@ along with this software (see the LICENSE.md file). If not, see
         delivery of a recipient who allows tracking (PcpTracking) under a sending profile that tracks them, for that message's tracking
         links and pixel; only the digest is kept. The token rides in a link's token query parameter, which the request log redacts. -->
     <entity entity-name="MarketingTrackingToken" package="mantle.marketing.tracking" cache="never">
-        <field name="tokenHash" type="text-medium" is-pk="true"/>
+        <field name="marketingTrackingTokenId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.marketing.tracking.MarketingTrackingToken')"/>
+        <field name="tokenHash" type="text-medium" not-null="true"/>
         <field name="campaignRecipientId" type="id"/>
         <field name="campaignSendId" type="id"/>
         <field name="organizationPartyId" type="id"/>
         <field name="createdDate" type="date-time"/>
         <field name="expireDate" type="date-time"/>
         <relationship type="one" related="mantle.marketing.campaign.CampaignRecipient"/>
+        <index name="MKT_TRK_TOK_HASH" unique="true"><index-field name="tokenHash"/></index>
         <index name="MKT_TRK_TOK_RCPT"><index-field name="campaignRecipientId"/></index>
     </entity>
 

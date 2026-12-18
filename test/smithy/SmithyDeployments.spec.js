@@ -340,7 +340,7 @@ feature("a Developer asks for a deployment and a Reporter is refused; a Maintain
         out.refused.state == "refused"
         out.again.kind == "Conflict"
         out.row.statusId == "GdpRefused"
-        out.row.refusedByUserId == "SDP_MAINT"
+        out.row.decidedByUserId == "SDP_MAINT"
         // the reason is Smithy's audit's, not the engine's error or the commit's status
         !String(out.row.errorText || "").includes("Not today")
         out.reporterReads.list.reason == "accessDenied"
@@ -583,7 +583,7 @@ feature("a deployment with a lease is approved in the lease dialog by an approve
         approver.leaseId == "SDP_LEASE"
         // nothing is decided until the lease is opened
         row.statusId == "GdpWaitingApproval"
-        row.approvedByUserId == null
+        row.decidedByUserId == null
         open.state == "open"
         open.approvedBy == "sdpowner"
         byRequester.kind == "Conflict"

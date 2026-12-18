@@ -488,8 +488,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="siteId" type="id"/>
     <field name="productStoreId" type="id"/>
     <field name="organizationPartyId" type="id"><description>The organization the delivery is from (a seller's quote, Sales P10;
-      a campaign's, Marketing P9), whose suppressions it meets beside every organization's; empty: its store's organization, when
-      it names a store (impl-marketing P3 review).</description></field>
+      a campaign's, Marketing P9; a store's, of its organization), whose suppressions it meets beside every organization's. A row
+      from before it was filled for a store is its store's organization's.</description></field>
     <field name="messageSendingProfileId" type="id"><description>The sending profile it goes out from (impl-marketing P6, F13): its
       relay, sender and reply-to, within its throttle and quiet hours, with the bounce address bounces+(messageDeliveryId).(bounceKey)@ its bounce
       domain; empty: as the template says.</description></field>

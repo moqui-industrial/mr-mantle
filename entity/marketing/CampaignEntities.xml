@@ -128,6 +128,7 @@ along with this software (see the LICENSE.md file). If not, see
         deleted. MarketingCampaign.actualCost is the sum of a campaign's rows, kept by CampaignServices. -->
     <entity entity-name="CampaignCost" package="mantle.marketing.campaign" cache="never">
         <field name="campaignCostId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id"><description>The campaign's organization when the cost was entered</description></field>
         <field name="marketingCampaignId" type="id"/>
         <field name="costSourceEnumId" type="id"/>
         <field name="invoiceId" type="id"/>
@@ -144,10 +145,13 @@ along with this software (see the LICENSE.md file). If not, see
             several rows, and a repeat is answered by its OperationReceipt</description></field>
         <field name="createdByUserId" type="id"/>
         <field name="createdDate" type="date-time"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.marketing.campaign.MarketingCampaign"/>
         <relationship type="one" title="CampaignCostSource" related="moqui.basic.Enumeration">
             <key-map field-name="costSourceEnumId"/></relationship>
         <relationship type="one" title="Currency" related="moqui.basic.Uom"><key-map field-name="currencyUomId"/></relationship>
+        <index name="CMP_COST_ORG"><index-field name="organizationPartyId"/></index>
         <index name="CMP_COST_INV_ITEM"><index-field name="invoiceId"/><index-field name="invoiceItemSeqId"/></index>
         <index name="CMP_COST_ACCTG_ENTRY"><index-field name="acctgTransId"/><index-field name="acctgTransEntrySeqId"/></index>
         <seed-data>
@@ -384,6 +388,7 @@ along with this software (see the LICENSE.md file). If not, see
         the outcome; attempts and receipts are the ledger's. -->
     <entity entity-name="CampaignRecipient" package="mantle.marketing.campaign" cache="never">
         <field name="campaignRecipientId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id"><description>The send's organization</description></field>
         <field name="campaignSendId" type="id"/>
         <field name="campaignSendPreparationId" type="id"><description>The preparation that selected it</description></field>
         <field name="partyId" type="id"/>
@@ -395,6 +400,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="executionKey" type="text-short"/>
         <field name="statusId" type="id"/>
         <field name="messageDeliveryId" type="id"><description>The ledger delivery (P9)</description></field>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.marketing.campaign.CampaignSend"/>
         <relationship type="one" related="mantle.marketing.campaign.CampaignSendPreparation"/>
         <relationship type="one" related="mantle.party.Party"/>
@@ -402,6 +409,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="CampaignRecipient" related="moqui.basic.StatusItem"/>
         <relationship type="one" title="Delivery" related="mantle.party.MessageDelivery">
             <key-map field-name="messageDeliveryId" related="messageDeliveryId"/></relationship>
+        <index name="CMP_RCPT_ORG"><index-field name="organizationPartyId"/></index>
         <index name="CMP_RCPT_SEND"><index-field name="campaignSendId"/><index-field name="statusId"/></index>
         <index name="CMP_RCPT_PREP"><index-field name="campaignSendPreparationId"/><index-field name="statusId"/></index>
         <index name="CMP_RCPT_EXEC" unique="true"><index-field name="executionKey"/></index>
