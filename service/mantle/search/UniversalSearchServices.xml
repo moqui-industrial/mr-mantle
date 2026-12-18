@@ -25,7 +25,8 @@ along with this software (see the LICENSE.md file). If not, see
             fields: the user's organizations (filterOrgIds) for MANTLE_USER_ORG, and for MANTLE_ACTIVE_ORG the active
             organization, or all of the user's organizations when none is active (the set's applyCond leaves it off then,
             but the user still has the filter here); and to records that name the user: a project, task, event or request
-            the user's party owns, filed or is a party to (or one of those organizations is), and a communication event the
+            the user's party owns, filed or is a party to now (or one of those organizations is; a party row whose thru date
+            has passed does not count), and a communication event the
             user's party is from, to or a party to, or a post of a mailbox the user may read. A type with neither is left out
             under the limit, except wiki pages. A party that is a personal contact (privateOwnerUserId) shows only to its
             owner, with or without a limit. A mailbox post (contactListId of a MAILBOX list) shows, with or without a
