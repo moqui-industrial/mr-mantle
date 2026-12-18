@@ -265,7 +265,10 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The documents sent that need attention: overdueList, per connection whose profile expects 997s,
             those sent (not 997s) longer ago than its ackOverdueMinutes (a day when not set) with no acknowledgment; and
             stuckList, those Pending or Produced longer than stuckMinutes (a crash after the commit, a failed send) or whose
-            message is in error, and those Refused.</description>
+            message is in error, and those Refused. Only of the connections the caller may see (Big-Reviews1 C1-7): every one
+            for an EDI administrator (EDI_ADMIN), a system administrator or a call with no user (a job); a store's channel
+            operator's own stores' (COMMERCE_VIEW, COMMERCE_CHANNEL_OPERATE); anyone else is refused (PERMISSION_DENIED), and a
+            connection named outside them is not available (RECORD_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="systemMessageRemoteId"/>
             <parameter name="stuckMinutes" type="Integer" default-value="60"/>
