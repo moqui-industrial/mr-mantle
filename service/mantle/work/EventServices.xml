@@ -1018,8 +1018,8 @@ along with this software (see the LICENSE.md file). If not, see
               the instances changed after it (the first instance's following is all);
             - all (the default): the series moves by the instance's change (BYDAY and BYMONTHDAY follow a change of day, by the
               clock of the series' zone, or the user's days for an all-day one; a monthly rule by a day of the month or a weekday
-              of the month, and a yearly one's BYMONTH, take the day the instance lands on, counted from the month's end when it
-              moves back over a month's start; UNTIL, the EXDATEs and the RDATEs move along), its
+              of the month, and a yearly one's BYMONTH, take the day the instance lands on, counted from the month's end past the
+              28th or in the last week of a rule that counted so; UNTIL, the EXDATEs and the RDATEs move along), its
               changed instances keyed again; with no new time the series' own fields change.
             A change of time checks the bookings of the event it lands on (check#ResourceBookings): a clash with another
             booking refuses the change unless allowConflicts (for a managed resource, only with its policy's override, the
@@ -1307,9 +1307,9 @@ along with this software (see the LICENSE.md file). If not, see
                     const movedValues = (text) => String(text || '').split(/[,\s]+/).filter((value) => value).map(movedValue).join(',') || null
                     // A monthly rule by a day of the month (BYMONTHDAY=31, -1) or by a weekday of the month (2TU, -1FR), and the month of a
                     // yearly one (BYMONTH), name the day the instance lands on: which week of the month a weekday falls in, and the day
-                    // a move over a month's edge reaches, differ from month to month. Counted from the month's end when the move
-                    // crosses back into the month before, from its start when it crosses forward, else as the rule counted. A day some
-                    // months lack (the 31st) leaves those months out, as RFC 5545 reads it. monthStep is the months the instance moved.
+                    // a move over a month's edge reaches, differ from month to month. Counted from the month's end when the day is past the
+                    // 28th (the 31st is the last day, and February has one too), or when the rule counted from the end and the day is in
+                    // the month's last week; else from its start. monthStep is the months the instance moved.
                     const monthIndex = (day) => Number(day.substring(0, 4)) * 12 + Number(day.substring(5, 7)) - 1
                     const daysInMonth = (index) => new Date(Date.UTC(Math.floor(index / 12), index % 12 + 1, 0)).getUTCDate()
                     const monthStep = toDay && fromDay ? monthIndex(toDay) - monthIndex(fromDay) : 0
@@ -1319,7 +1319,7 @@ along with this software (see the LICENSE.md file). If not, see
                     const onDay = (parts) => {
                         if (!dayDelta || !toDay || !inMonth(parts)) return parts
                         const day = Number(toDay.substring(8, 10)), last = daysInMonth(monthIndex(toDay))
-                        const fromEnd = (old) => monthStep < 0 || (monthStep === 0 && /^-/.test(old))
+                        const fromEnd = (old) => day > 28 || (/^-/.test(old) && day > last - 7)
                         return parts.map(([key, value]) => {
                             if (key === 'BYMONTHDAY' && /^[+-]?\d+$/.test(value)) return [key, String(fromEnd(value) ? day - last - 1 : day)]
                             const nth = /^([+-]?\d+)([A-Z]{2})$/.exec(value.toUpperCase())
