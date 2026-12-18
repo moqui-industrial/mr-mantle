@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
-    <service verb="validate" noun="Catalog" allow-remote="false">
+    <service verb="validate" noun="Catalog" authz-action="view" allow-remote="false">
         <in-parameters>
             <parameter name="organizationPartyId" type="String" />
             <parameter name="productIds" type="List" />

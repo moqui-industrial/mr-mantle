@@ -95,6 +95,10 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="RWE" entity-name="mantle.request.RequestWorkEffort"/>
         <member-entity entity-alias="WEF" entity-name="mantle.work.effort.WorkEffort" join-from-alias="RWE">
             <key-map field-name="workEffortId"/></member-entity>
+        <alias entity-alias="WEF" name="wefWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="WEF" name="wefRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
+        <alias entity-alias="WEF" name="wefOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="WEF" name="wefVisibilityEnumId" field="visibilityEnumId" default-select="false"/>
         <alias-all entity-alias="RWE"/>
         <alias-all entity-alias="WEF"><exclude field="workEffortId"/></alias-all>
     </view-entity>

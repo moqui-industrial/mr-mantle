@@ -25,7 +25,7 @@
 // Amounts never leave pay's lane (design §1.1, §2): no notice, title or list for anyone else names one.
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText, calendarDateText} = lib
+const {checkedFind, find, one, rows, denied, call, dateText, calendarDateText} = lib
 const obligations = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollObligations.js")
 
 const SLIP = "mantle.humanres.payroll.Payslip"
@@ -311,13 +311,13 @@ function findPayslips(p) {
     let found
     if (mine) {
         if (!scope.self) denied("PERMISSION_DENIED", "Your payslips need PEOPLE_SELF_SERVICE and a person")
-        const query = find(SLIP).condition({partyId: scope.partyId, statusId: "PssIssued"})
+        const query = checkedFind(SLIP).condition({partyId: scope.partyId, statusId: "PssIssued"})
         if (text(p.organizationPartyId)) query.condition("organizationPartyId", text(p.organizationPartyId))
         found = Array.from(query.orderBy(["-payDay", "-payslipId"]).limit(listCap).list())
     } else {
         if (!scope.userScope.organizationPartyIds.length || text(p.show) === "historical") found = []
         else {
-            const query = find(SLIP).condition("organizationPartyId", "in", scope.userScope.organizationPartyIds)
+            const query = checkedFind(SLIP).condition("organizationPartyId", "in", scope.userScope.organizationPartyIds)
             for (const field of [
                 "organizationPartyId",
                 "payrollGroupId",

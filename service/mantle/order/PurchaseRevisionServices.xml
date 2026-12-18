@@ -75,7 +75,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(cancelled)</script>
         </actions>
     </service>
-    <service verb="preview" noun="PurchaseRevision" allow-remote="false">
+    <service verb="preview" noun="PurchaseRevision" authz-action="view" allow-remote="false">
         <description>The effects of a proposed revision, nothing written (design ProposedChange and RevisionEffects): the
             change rows with old and new values and each one's refusal by name (QUANTITY_BELOW_RECEIVED, _BILLED, _RETURNED,
             _ACCEPTED; SUPPLIER_CHANGE_PROGRESSED and CURRENCY_CHANGE_PROGRESSED on a part that was received or billed;

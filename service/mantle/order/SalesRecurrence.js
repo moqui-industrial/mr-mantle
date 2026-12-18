@@ -503,20 +503,30 @@ function makeBase(userScope, sourceOrderId) {
         )
     if (source.parts.some(part => !salesAccess.covers(userScope, part.vendorPartyId)))
         denied("RECORD_UNAVAILABLE", "Order " + sourceOrderId + " is not available")
-    // every line of the order: its charges and discounts with its products (impl-sales follow-up 2; the tax lines too, figured again
-    // on each order made)
-    const baseOrderId = call("mantle.order.OrderServices.clone#Order", {
-        baseOrderId: source.order.orderId,
-        productItemsOnly: false,
-        copyPayment: false,
-        copyContent: false,
-        copyNote: false,
-        statusId: "OrderApproved",
-        orderName: (source.order.orderName || L("Order") + " " + source.order.orderId) + " · " + L("recurring")
-    }).orderId
-    // no placed or approved date: a base is no order placed, so a reader by those dates never counts it
-    call("update#" + ORDER, {orderId: baseOrderId, orderPurposeEnumId: basePurpose})
-    return {baseOrderId, organizationPartyId: source.organizationPartyId, customerPartyId: source.customerPartyId}
+    // A recurrence keeper can repeat a scoped, approved sale without being its rep. After checking
+    // every part, copy its lines, charges and discounts into the base, excluding payments and files.
+    const shared = ec.context.sharedMap
+    const previousSource = shared.salesRecurringSourceId
+    const previousBase = shared.salesRecurringBaseId
+    shared.salesRecurringSourceId = source.order.orderId
+    try {
+        const baseOrderId = ec.service.sync().name("mantle.order.OrderServices.clone#Order").parameters({
+            baseOrderId: source.order.orderId,
+            orderPurposeEnumId: basePurpose,
+            productItemsOnly: false,
+            copyPayment: false,
+            copyContent: false,
+            copyNote: false,
+            statusId: "OrderApproved",
+            orderName: (source.order.orderName || L("Order") + " " + source.order.orderId) + " · " + L("recurring")
+        }).disableAuthz().throwOnError(true).call().orderId
+        return {baseOrderId, organizationPartyId: source.organizationPartyId, customerPartyId: source.customerPartyId}
+    } finally {
+        if (previousSource) shared.salesRecurringSourceId = previousSource
+        else delete shared.salesRecurringSourceId
+        if (previousBase) shared.salesRecurringBaseId = previousBase
+        else delete shared.salesRecurringBaseId
+    }
 }
 function storeSalesRecurrence(p) {
     const userScope = signedIn()

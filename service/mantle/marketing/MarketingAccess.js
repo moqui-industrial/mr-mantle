@@ -71,9 +71,7 @@ function capabilities() {
 // ===== scope =====
 // The organizations the caller belongs to and their active one (set aside when it is not theirs).
 function memberOrganizations() {
-    const info = ec.user.userId
-        ? ec.service.sync().name("mantle.party.PartyServices.get#PartyOrganizationInfo").disableAuthz().call() || {}
-        : {}
+    const info = ec.user.userId ? access.organizations() : {}
     const memberPartyIds = Array.from(info.userOrgIds || [])
     const filtered = Array.from(info.filterOrgIds || []).filter(partyId => memberPartyIds.includes(partyId))
     return {

@@ -70,9 +70,7 @@ function capabilities() {
 // The caller's own organizations (as FacilityScope.js reads them, without its warehouse administrator access widening): those they
 // belong to, narrowed to the active one when it is theirs; an active organization they do not belong to is set aside.
 function ownOrganizations() {
-    const info = ec.user.userId
-        ? ec.service.sync().name("mantle.party.PartyServices.get#PartyOrganizationInfo").disableAuthz().call() || {}
-        : {}
+    const info = ec.user.userId ? access.organizations() : {}
     const memberPartyIds = Array.from(info.userOrgIds || [])
     const filtered = Array.from(info.filterOrgIds || []).filter(partyId => memberPartyIds.includes(partyId))
     return {

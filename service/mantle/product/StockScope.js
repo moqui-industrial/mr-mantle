@@ -26,7 +26,7 @@ function ownerAllowed(userScope, partyId) {
     return facilityScope.owns({organizationPartyIds: userScope.organizationIds}, partyId)
 }
 function facilityAllowed(userScope, facility) {
-    return !!facility && ownerAllowed(userScope, facility.ownerPartyId)
+    return !!facility && ownerAllowed(userScope, facilityScope.facilityOrganization(facility))
 }
 function assetAllowed(userScope, asset) {
     if (!asset) return false
@@ -37,15 +37,7 @@ function assetAllowed(userScope, asset) {
 }
 // The ids of the facilities in scope, for a query condition; null for every facility.
 function facilityIds(userScope) {
-    if (userScope.organizationIds == null) return null
-    if (!userScope.organizationIds.length) return []
-    return Array.from(
-        lib
-            .find("mantle.facility.Facility")
-            .condition("ownerPartyId", "in", userScope.organizationIds)
-            .selectField("facilityId")
-            .list()
-    ).map(row => row.facilityId)
+    return facilityScope.facilityIdsFor(userScope.organizationIds)
 }
 // A permission the user must hold, refused with PERMISSION_DENIED.
 function requirePermission(permission) {

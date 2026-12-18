@@ -3,9 +3,9 @@
 // in the same transaction must take effect. These inputs to authorization cannot themselves depend on the find.
 const base = "component://mr-mantle/service/mantle/"
 const access = ec.resource.script(base + "Access.js")
-const find = entity => ec.entity.find(entity).disableAuthz().useCache(false)
+const {find} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const current = query => query.conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
-const ids = (query, field) => Array.from(query.selectField(field).distinct(true).list(), row => row[field])
+const ids = (query, field) => Array.from(query.useCache(false).selectField(field).distinct(true).list(), row => row[field])
 
 const intakeAreas = {
     PROJECTS: ["RqtBugFix", "RqtNewFeature", "RqtProposal"],
@@ -59,7 +59,7 @@ function rules(orgIds, row = null) {
     for (const item of queueAccess.currentQueues()) {
         service.push(item.requestCategoryId)
         const owner = teams.includes(item.responsibleTeamPartyId) &&
-            find("mantle.request.RequestCategory").condition("requestCategoryId", item.requestCategoryId).one()?.ownerPartyId
+            find("mantle.request.RequestCategory").useCache(false).condition("requestCategoryId", item.requestCategoryId).one()?.ownerPartyId
         if (queueAccess.ownsTeam(item, owner)) mine.push(item.requestCategoryId)
         else if (!queueAccess.visible(item, false, manager)) {
             if (queueAccess.visible(item, false, manager, true)) teamOnly.push(item.requestCategoryId)

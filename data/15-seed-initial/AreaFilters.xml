@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md. -->
+<entity-facade-xml type="seed-initial">
+    <!-- Bind only to the corresponding area's grants. A grant in another area must not give or remove access here. -->
+    <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_MAINTENANCE" description="Maintenance assignments, reports and bookable resources" allowMissingAlias="N">
+        <filters entityFilterId="MA_MAINTENANCE_WorkEffort" entityName="mantle.work.effort.WorkEffort"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').maintenanceWork()"/>
+        <filters entityFilterId="MA_MAINTENANCE_WorkEffortFacility" entityName="mantle.work.effort.WorkEffortFacility"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').booking('facility')"/>
+        <filters entityFilterId="MA_MAINTENANCE_WorkEffortAssetAssign" entityName="mantle.work.effort.WorkEffortAssetAssign"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').booking('asset')"/>
+        <filters entityFilterId="MA_MAINTENANCE_Request" entityName="mantle.request.Request"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').reports()"/>
+    </moqui.security.EntityFilterSet>
+    <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_SALES" description="Sales assignments, teams and forecasts" allowMissingAlias="N">
+        <filters entityFilterId="MA_SALES_SalesOpportunity" entityName="mantle.sales.opportunity.SalesOpportunity"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').sales('opportunity')"/>
+        <filters entityFilterId="MA_SALES_SalesForecast" entityName="mantle.sales.forecast.SalesForecast"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').sales('forecast')"/>
+        <filters entityFilterId="MA_SALES_OrderHeader" entityName="mantle.order.OrderHeader"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').sales('orders')"/>
+        <filters entityFilterId="MA_SALES_OrderPart" entityName="mantle.order.OrderPart"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').sales('orders')"/>
+        <filters entityFilterId="MA_SALES_OrderItem" entityName="mantle.order.OrderItem"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').sales('orders')"/>
+        <filters entityFilterId="MA_SALES_OrderPartParty" entityName="mantle.order.OrderPartParty"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').sales('orders')"/>
+    </moqui.security.EntityFilterSet>
+    <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_PROJECT_STAFF" description="Projects staff visibility and restricted tasks" allowMissingAlias="N">
+        <filters entityFilterId="MA_PROJECT_STAFF_WorkEffort" entityName="mantle.work.effort.WorkEffort"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').projects()"/>
+    </moqui.security.EntityFilterSet>
+    <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_PRICES" description="Selling prices, supplier prices and costs" allowMissingAlias="N">
+        <filters entityFilterId="MA_PRICES_ProductPrice" entityName="mantle.product.ProductPrice"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').prices(false)"/>
+        <filters entityFilterId="MA_PRICES_ProductPriceList" entityName="mantle.product.ProductPriceList"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').prices(true)"/>
+    </moqui.security.EntityFilterSet>
+    <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_PEOPLE" description="Personal shifts and issued pay, reporting lines and employer scope" allowMissingAlias="N">
+        <filters entityFilterId="MA_PEOPLE_Shift" entityName="mantle.humanres.schedule.ShiftAssignment"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').people('shifts')"/>
+        <filters entityFilterId="MA_PEOPLE_Payslip" entityName="mantle.humanres.payroll.Payslip"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').people('payslips')"/>
+    </moqui.security.EntityFilterSet>
+</entity-facade-xml>

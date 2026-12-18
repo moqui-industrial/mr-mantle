@@ -305,6 +305,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="AST" join-optional="true"
                 filter-through="ASI">
             <key-map field-name="productId"/></member-entity>
+        <alias entity-alias="OITM" name="oitmOrderId" field="orderId" default-select="false"/>
+        <alias entity-alias="OPRT" name="oprtOrderId" field="orderId" default-select="false"/>
         <alias entity-alias="ASI" name="assetIssuanceId"/>
         <alias entity-alias="ASI" name="assetId"/>
         <alias entity-alias="ASI" name="orderId"/>
@@ -381,6 +383,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="OITM" entity-name="mantle.order.OrderItem" join-from-alias="ASI" join-optional="true">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
 
+        <alias entity-alias="OITM" name="oitmOrderId" field="orderId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId" default-select="false"/>
@@ -450,6 +453,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
         <member-entity entity-alias="SIS" entity-name="mantle.shipment.ShipmentItemSource" join-from-alias="ASR" join-optional="true">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
+        <alias entity-alias="OITM" name="oitmOrderId" field="orderId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId" default-select="false"/>

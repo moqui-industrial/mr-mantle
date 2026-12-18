@@ -13,13 +13,15 @@ along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
 <eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
+    <!-- Maintain totals and revision on the order changed by the authorized write. Its consistency work
+         must include sibling lines outside the writer's view and invalidate any superseded approval. -->
     <eeca id="OrderItemHandleChange" entity="mantle.order.OrderItem" on-create="true" on-update="true" on-delete="true"
             run-on-error="false" get-entire-entity="true" get-original-value="true">
-        <actions><service-call name="mantle.order.OrderServices.handle#OrderItemChange" in-map="context"/></actions>
+        <actions><service-call name="mantle.order.OrderServices.handle#OrderItemChange" disable-authz="true" in-map="context"/></actions>
     </eeca>
     <eeca id="OrderPartHandleChange" entity="mantle.order.OrderPart" on-update="true"
             run-on-error="false" get-entire-entity="true" get-original-value="true">
-        <actions><service-call name="mantle.order.OrderServices.handle#OrderPartChange" in-map="context"/></actions>
+        <actions><service-call name="mantle.order.OrderServices.handle#OrderPartChange" disable-authz="true" in-map="context"/></actions>
     </eeca>
 
     <!-- Order Revision Triggers (note OrderItem handled in handle#OrderItemChange, OrderPart handled in handle#OrderPartChange) -->
@@ -37,15 +39,15 @@ along with this software (see the LICENSE.md file). If not, see
         </script></actions>
     </eeca>
     <eeca id="OrderContentRevision" entity="mantle.order.OrderContent" on-create="true" on-update="true" on-delete="true" run-on-error="false">
-        <actions><service-call name="mantle.order.OrderServices.increment#OrderRevision"
+        <actions><service-call name="mantle.order.OrderServices.increment#OrderRevision" disable-authz="true"
                 in-map="{orderId:orderId, revisionKind:(orderContentTypeEnumId == 'OctPurchaseOrderIssued' ? 'issued' : 'content')}"/></actions></eeca>
     <!-- Sales P10 (impl-sales F166): a quote's or order's internal assignment (its sales representative or team) is not a commercial
         change where the order counts those only: reassigning it keeps the issue and approvals bound to the revision -->
     <eeca id="OrderPartPartyRevision" entity="mantle.order.OrderPartParty" on-create="true" on-update="true" on-delete="true" run-on-error="false">
-        <actions><service-call name="mantle.order.OrderServices.increment#OrderRevision"
+        <actions><service-call name="mantle.order.OrderServices.increment#OrderRevision" disable-authz="true"
                 in-map="{orderId:orderId, revisionKind:(['SalesRepresentative', 'SalesTeam'].includes(roleTypeId) ? 'assignment' : null)}"/></actions></eeca>
     <eeca id="OrderPartContactMechRevision" entity="mantle.order.OrderPartContactMech" on-create="true" on-update="true" on-delete="true" run-on-error="false">
-        <actions><service-call name="mantle.order.OrderServices.increment#OrderRevision" in-map="context"/></actions></eeca>
+        <actions><service-call name="mantle.order.OrderServices.increment#OrderRevision" disable-authz="true" in-map="context"/></actions></eeca>
     <eeca id="OrderPartTermRevision" entity="mantle.order.OrderPartTerm" on-create="true" on-update="true" on-delete="true" run-on-error="false">
-        <actions><service-call name="mantle.order.OrderServices.increment#OrderRevision" in-map="context"/></actions></eeca>
+        <actions><service-call name="mantle.order.OrderServices.increment#OrderRevision" disable-authz="true" in-map="context"/></actions></eeca>
 </eecas>

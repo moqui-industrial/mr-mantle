@@ -19,7 +19,7 @@ along with this software (see the LICENSE.md file). If not, see
     say whether rules are below their minimum. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
-    <service verb="preview" noun="ReorderLevels" allow-remote="false">
+    <service verb="preview" noun="ReorderLevels" authz-action="view" allow-remote="false">
         <description>Suggested reorder levels of products at a facility: per product its average daily demand over the
             history (what was issued from the facility and those under it), its lead time (its supplier's standard lead
             time, else the one given), the safety stock (the safety days of demand), and the suggested minimum (demand over

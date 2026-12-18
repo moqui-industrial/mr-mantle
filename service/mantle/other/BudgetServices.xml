@@ -601,7 +601,7 @@ along with this software (see the LICENSE.md file). If not, see
                 .execute('storePolicy', context).budgetControlPolicyId"/>
         </actions>
     </service>
-    <service verb="check" noun="Budget" allow-remote="false">
+    <service verb="check" noun="Budget" authz-action="view" allow-remote="false">
         <description>Preview the budget decision of spending, writing nothing: for each line (glAccountId and amount, or
             lines) the approved budget line it counts against on the day, the budget, actual (posted debits less credits)
             and committed amounts, what is available under the policy's threshold, and the decision (within, not

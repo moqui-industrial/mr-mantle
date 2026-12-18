@@ -23,7 +23,7 @@
 //   Every write of a stored row names the revision it read (the latest stamp of the row and its details, REVISION_CHANGED).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
-const {find, one, rows, denied, call, ms} = lib
+const {checkedFind, find, one, rows, denied, call, ms} = lib
 
 const FORECAST = "mantle.sales.forecast.SalesForecast"
 const DETAIL = "mantle.sales.forecast.SalesForecastDetail"
@@ -979,7 +979,7 @@ function findTargets(p) {
     if (!organizationPartyId)
         return Object.assign({organizationPartyId: null, periodsFound: false}, lib.pageList([], p, "targetList"))
     salesAccess.requireOrganization(userScope, organizationPartyId)
-    let query = find(FORECAST).condition("organizationPartyId", organizationPartyId)
+    let query = checkedFind(FORECAST).condition("organizationPartyId", organizationPartyId)
     if (text(p.timePeriodId)) query = query.condition("timePeriodId", text(p.timePeriodId))
     if (!flag(p.includeForecasts)) query = query.condition("quotaAmount", "is-not-null", null)
     const found = limitedList(query, "forecasts").filter(row => !!salesAccess.forecastOf(userScope, row.salesForecastId))
@@ -1218,7 +1218,7 @@ function subjectOptions(userScope, organizationPartyId, term = "", limit = 30) {
 // The forecasts of an organization and period the caller sees, as a target's parent options.
 function parentOptions(userScope, organizationPartyId, timePeriodId, term = "", limit = 30) {
     if (!organizationPartyId || !salesAccess.covers(userScope, organizationPartyId)) return []
-    let query = find(FORECAST).condition("organizationPartyId", organizationPartyId)
+    let query = checkedFind(FORECAST).condition("organizationPartyId", organizationPartyId)
     if (timePeriodId) query = query.condition("timePeriodId", timePeriodId)
     const found = Array.from(query.limit(500).list()).filter(row => !!salesAccess.forecastOf(userScope, row.salesForecastId))
     const names = lib.partyNames(found.map(row => row.internalPartyId))

@@ -333,7 +333,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- Accounting's inventory valuation (impl-accounting P13; logic in product/InventoryValuation.js) -->
-    <service verb="run" noun="InventoryValuation" allow-remote="false">
+    <service verb="run" noun="InventoryValuation" authz-action="view" allow-remote="false">
         <description>An organization's inventory valued at each asset's cost on a day (AssetValuationSummary's current cost,
             back to the cost before each later revaluation or landed cost) through that day,
             by product beside the posted balance of its inventory accounts, with the totals of stock, the inventory and WIP
@@ -395,7 +395,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canRevalue" from="out.canRevalue"/>
         </actions>
     </service>
-    <service verb="run" noun="StockTransactions" allow-remote="false">
+    <service verb="run" noun="StockTransactions" authz-action="view" allow-remote="false">
         <description>An organization's stock movements of a fiscal period or a date range: receipts, issues and count
             variances of its inventory, each with its facility, product, asset, lot and source, quantity, cost, value and
             posting result, with the totals of each kind. A kind with more than listLimit movements is reported

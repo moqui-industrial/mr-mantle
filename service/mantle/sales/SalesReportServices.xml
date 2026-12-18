@@ -431,7 +431,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
-    <service verb="run" noun="SalesAnalysis" allow-remote="false">
+    <service verb="run" noun="SalesAnalysis" authz-action="view" allow-remote="false">
         <description>An organization's sales between two days or in one of its fiscal periods, by product, customer or
             customer class (groupBy), each row with what was ordered (its sales orders placed), issued from those orders,
             invoiced (its issued sales invoices, by book day) and returned, with quantities and values in the document's

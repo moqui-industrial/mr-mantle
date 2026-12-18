@@ -72,16 +72,15 @@ function orgsOf(partyId) {
           )
         : []
 }
-// every organization's work: projects administrator access (ADMIN's by seed), as Mantle's has() reads it
-const allOrganizations = () =>
-    ec.resource.script("component://mr-mantle/service/mantle/Access.js").areaAdmin("PROJECTS")
+const projects = ec.resource.script("component://mr-mantle/service/mantle/work/ProjectScope.js")
 /* the projects rule for a work item of no project, by its organization (organizationPartyId) else its owner: every
  * organization's (allOrganizations), or PROJECT_MANAGE (never a client contact) when that is one of the user's organizations,
  * or none (get#TaskAccess's rule) */
 function managesUnprojected(ownerPartyId, organizationPartyId) {
     if (ec.user.hasPermission("PROJECT_CLIENT")) return false
-    if (allOrganizations()) return true
-    if (!ec.user.hasPermission("PROJECT_MANAGE")) return false
+    const user = projects.scope()
+    if (user.all) return true
+    if (!user.admin && !ec.user.hasPermission("PROJECT_MANAGE")) return false
     const owner =
         !organizationPartyId && ownerPartyId
             ? ec.entity.find("mantle.party.Party").condition("partyId", String(ownerPartyId)).disableAuthz().one()
@@ -93,8 +92,7 @@ function managesUnprojected(ownerPartyId, organizationPartyId) {
           : owner.partyTypeEnumId === "PtyOrganization"
             ? [owner.partyId]
             : orgsOf(owner.partyId)
-    const userOrgs = orgsOf(me())
-    return !taskOrgs.length || taskOrgs.some(id => userOrgs.includes(id))
+    return !taskOrgs.length || taskOrgs.some(id => user.orgIds.includes(id))
 }
 /* the organization a new task is in, as OrganizationScope.js assigns it (newWorkOrganization: the one named, else its owner
  * when an internal organization, else its facility's for a maintenance task, a production run or a task with no owner); a
@@ -120,7 +118,8 @@ function requireCreate(p) {
         return false
     }
     const organization = taskOrganization(p)
-    if (organization && !allOrganizations() && !orgsOf(me()).includes(organization))
+    const user = projects.scope()
+    if (organization && !user.all && !user.orgIds.includes(organization))
         return refuse("A task of organization " + organization + " is made by one who works for it")
     if (p.parentWorkEffortId) {
         const access = app =>
@@ -199,7 +198,8 @@ function requireOtherKind(row) {
                 .conditionDate("fromDate", "thruDate", null)
                 .disableAuthz()
                 .count() > 0)
-    if (onIt || allOrganizations()) return true
+    const user = projects.scope()
+    if (onIt || user.all || (user.selection && user.selection === row.organizationPartyId)) return true
     ec.message.addError("PERMISSION_DENIED: You may not change event " + row.workEffortId)
     return false
 }

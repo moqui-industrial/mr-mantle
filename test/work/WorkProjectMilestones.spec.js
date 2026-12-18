@@ -176,14 +176,20 @@ feature("joe may not decide the estimate; john.doe, who sent it, may not record 
         call("create#moqui.security.UserGroup", { userGroupId: "TMS_MILESTONE_RECORDER", description: "Milestone walk recorder" })
         call("create#moqui.security.UserGroupPermission", { userGroupId: "TMS_MILESTONE_RECORDER", userPermissionId: "MILESTONE_APPROVE", fromDate: "2000-01-01 00:00:00" })
         call("create#moqui.security.UserGroupMember", { userGroupMemberId: "TMS_MILESTONE_RECORDER_JD", userGroupId: "TMS_MILESTONE_RECORDER", userId: "ORG_ZIZI_JD", fromDate: "2000-01-01 00:00:00" })
+        // Milestone and money authority cannot send an estimate of an invisible project.
+        call("create#moqui.security.UserGroupPermission", { userGroupId: "TMS_MILESTONE_RECORDER", userPermissionId: "TIME_ENTRY_RATE", fromDate: 0 })
+        call("create#mantle.work.effort.WorkEffort", { workEffortId: "TMS_PRIVATE", workEffortTypeEnumId: "WetProject",
+            visibilityEnumId: "WevRestricted", workEffortName: "Other team" })
+        const outside = as("joe.developer", () => errorOf(`${PROJECT}.send#EstimateForApproval`, { workEffortId: "TMS_PRIVATE" }))
         let out
         try { out = as("joe.developer", () => call(`${PROJECT}.approve#MilestoneApproval`, { workEffortId: made.estimateId, comments: "Approved by phone" })) }
         finally { call("delete#moqui.security.UserGroupMember", { userGroupMemberId: "TMS_MILESTONE_RECORDER_JD" }) }
-        return { joeDecides, johnRecords, out, approval: one("mantle.approval.Approval", { approvalId: out.approvalId }),
+        return { joeDecides, johnRecords, outside, out, approval: one("mantle.approval.Approval", { approvalId: out.approvalId }),
             decision: one("mantle.approval.ApprovalDecision", { approvalId: out.approvalId }),
             estimate: statusOf(made.estimateId), project: statusOf("TMS"), order: one("mantle.order.OrderHeader", { orderId: made.orderId }) }
     },
-    then({ joeDecides, johnRecords, out, approval, decision, estimate, project, order }) {
+    then({ joeDecides, johnRecords, outside, out, approval, decision, estimate, project, order }) {
+        outside.includes("Project TMS_PRIVATE is not available")
         joeDecides.includes("Only the approver")
         johnRecords.includes("may not record the answer to your own request")
         // the client's decision, recorded for them by joe: the contact's party decides, joe is its recorder

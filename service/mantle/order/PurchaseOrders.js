@@ -468,9 +468,9 @@ function approvePermissions(part) {
     if (side === "sales")
         return salesOrders().gatedParts([part]).length ? ["SALES_ORDER_APPROVE"] : ["SALES_ORDER_APPROVE", "ORDER_APPROVE"]
     const permissions = ["ORDER_APPROVE"]
-    if (part.vendorPartyId && facilityScope.owns(facilityScope.requestScope(), part.vendorPartyId))
+    if (part.vendorPartyId && facilityScope.owns(facilityScope.scope("SALES"), part.vendorPartyId))
         permissions.push("SALES_ORDER_APPROVE")
-    if (part.customerPartyId && facilityScope.owns(facilityScope.requestScope(), part.customerPartyId))
+    if (part.customerPartyId && facilityScope.owns(facilityScope.scope("PURCHASING"), part.customerPartyId))
         permissions.push("PURCHASE_ORDER_APPROVE")
     return permissions
 }
@@ -490,7 +490,7 @@ function sideApprover(part) {
     if (side === "purchase") return ec.user.hasPermission("PURCHASE_ORDER_APPROVE")
     if (side === "sales") return salesApprover(part)
     return (
-        (facilityScope.owns(facilityScope.requestScope(), part.customerPartyId) &&
+        (facilityScope.owns(facilityScope.scope("PURCHASING"), part.customerPartyId) &&
             ec.user.hasPermission("PURCHASE_ORDER_APPROVE")) ||
         salesApprover(part)
     )

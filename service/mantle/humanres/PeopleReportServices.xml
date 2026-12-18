@@ -39,7 +39,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
-    <service verb="run" noun="Report" allow-remote="false">
+    <service verb="run" noun="Report" authz-action="view" allow-remote="false">
         <description>One People report, over the employers of the caller's scope or the one asked: its columns (name and title),
             rows, totals, what it counts (basisText; the turnover's denominator, denominatorText), the options as words, whether
             rows were left out past the cap (capped), and the report's own parts (sourceRows, currencyRows, vacancyCount,

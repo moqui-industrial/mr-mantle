@@ -22,7 +22,7 @@ const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sal
 const settings = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesSettings.js")
 // P5: the intakes of a lead (what came in, from where), read for LeadList's columns and OpportunityDetail
 const intake = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesIntake.js")
-const {find, one, rows, denied, call, ms} = lib
+const {checkedFind, find, one, rows, denied, call, ms} = lib
 
 const OPPORTUNITY = "mantle.sales.opportunity.SalesOpportunity"
 const OPPORTUNITY_PARTY = "mantle.sales.opportunity.SalesOpportunityParty"
@@ -816,7 +816,7 @@ function findOpportunities(p) {
             )
         )
     const query = () => {
-        let found = find(OPPORTUNITY)
+        let found = checkedFind(OPPORTUNITY)
         for (const condition of conditions) found = found.condition(condition)
         return found
     }

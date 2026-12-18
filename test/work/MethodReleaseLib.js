@@ -7,9 +7,13 @@ const USERNAME = "spec.method.releaser"
 const USER_ID = "SPEC_METHOD_RELEASER"
 
 function releaser() {
+    const back = ec.user.username || "john.doe"
     const was = ec.artifactExecution.disableAuthz()
     try {
         if (ec.entity.find("moqui.security.UserAccount").condition("userId", USER_ID).one()) return USER_ID
+        // The caller can be the restricted author of the draft. Only the fixture administrator
+        // may create another administrator, even with artifact checks disabled.
+        if (back !== "john.doe") login("john.doe")
         ec.service
             .sync()
             .name("create#moqui.security.UserAccount")
@@ -29,6 +33,7 @@ function releaser() {
             .call()
         return USER_ID
     } finally {
+        if (ec.user.username !== back) login(back)
         if (!was) ec.artifactExecution.enableAuthz()
     }
 }

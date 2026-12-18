@@ -453,7 +453,14 @@ function guard(row, original, operation) {
         row.contentHash &&
         (row.contentHash !== original?.contentHash || row.contentLocation !== original?.contentLocation)
     ) {
-        if (workingHash(row) !== row.contentHash) denied("CONTENT_HASH_INVALID", "The digest does not match this record's file")
+        // A delegated create need not grant the uploader read access to DbResource. Verify the
+        // exact file of the validated parent and attachment, without exposing its bytes or digest.
+        const wasDisabled = ec.artifactExecution.disableAuthz()
+        try {
+            if (workingHash(row) !== row.contentHash) denied("CONTENT_HASH_INVALID", "The digest does not match this record's file")
+        } finally {
+            if (!wasDisabled) ec.artifactExecution.enableAuthz()
+        }
     } else if (original?.contentHash && !row.contentHash) {
         denied("CONTENT_HASH_REQUIRED", "Save the new version with its content hash")
     }

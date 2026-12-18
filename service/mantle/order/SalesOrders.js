@@ -1049,7 +1049,8 @@ function sendConfirmation(p) {
         if (!confirmable(order, part)) return {queued: false}
         const recipientPartyId = recipientOf(order.orderId, part)
         const templateKey = approvals().policyOf(part.vendorPartyId)?.confirmationEmailTemplateId || confirmationTemplate
-        const out = call("mantle.party.MessageServices.queue#Delivery", {
+        // The placement rule supplies only the order ID. The order fixes the party, template and delivery key.
+        const delivery = {
             eventKey: "SalesOrderConfirmation:" + order.orderId + "@" + revisionOf(order),
             sourceEnumId: confirmationSource,
             recipientPartyId,
@@ -1058,7 +1059,9 @@ function sendConfirmation(p) {
             organizationPartyId: part.vendorPartyId,
             transactional: true,
             sendNow: true
-        })
+        }
+        const out = ec.service.sync().name("mantle.party.MessageServices.queue#Delivery")
+            .parameters(delivery).disableAuthz().throwOnError(true).call()
         return {queued: !!out.created, deliveryId: out.deliveryId, statusId: out.statusId}
     } catch (error) {
         ec.logger.error("Order " + p.orderId + "'s confirmation was not sent: " + String(error.message).split("\n")[0])
@@ -1068,7 +1071,9 @@ function sendConfirmation(p) {
 }
 // A party's current email, its primary one first (get#PrimaryEmailAddress; Big-Reviews1 3.7).
 function emailOf(partyId) {
-    return text(call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId, anyPurpose: true}).emailAddress)
+    const email = ec.service.sync().name("mantle.party.ContactServices.get#PrimaryEmailAddress")
+        .parameters({partyId, anyPurpose: true}).disableAuthz().throwOnError(true).call()
+    return text(email.emailAddress)
 }
 // Sales P17 (impl-sales §4, F42, F48; design-sales §10 CustomerOrder): the recipient's bearer link to the order's PASS Sales page,
 // the SalesOrder kind's OrderView capability (as Shop's checkout issues its own; a storeless order's opens the organization's Sales
