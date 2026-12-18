@@ -4,7 +4,9 @@
 // its author or a holder of RECORD_NOTE_ADMIN, and an empty one is refused; a party is added to a part once by a holder of
 // the edit permission of the part's direction (the other direction's holder refused) and removed while it is there. An order
 // is approved by an approver of its organization, and another organization's is answered as missing (approve#Order, which
-// Assist's order_approve tool calls; mr-moqui plans/Big-Reviews1.md B-4).
+// Assist's order_approve tool calls; mr-moqui plans/Big-Reviews1.md B-4). A person releases a Credit hold only through its
+// owner (release#CreditHold), never release#OrderHold, a Payment hold only of their organization, and release#PersonOrderHold
+// (Assist's order_release_hold) only a Manual, Change or Purchase hold.
 // Standalone: spec-local organizations, users and orders.
 const prefix = "ONOTE"
 const org = prefix + "_ORG"
@@ -16,6 +18,7 @@ const SALE = prefix + "_SO"
 const PURCHASE = prefix + "_PO"
 const OTHER = prefix + "_OTHER"
 const APPROVE = prefix + "_APPROVE"
+const HELD = prefix + "_HELD"
 const S = "mantle.order.OrderServices."
 
 const call = (name, parameters) => ec.service.sync().name(name).parameters(parameters).disableAuthz().call() || {}
@@ -89,7 +92,7 @@ const partyRow = orderId =>
         .condition({orderId, orderPartSeqId: "01", partyId: contact, roleTypeId: "CustomerPlacing"})
         .disableAuthz()
         .one()
-let seller, colleague, buyer, noteAdmin, outsider, approver
+let seller, colleague, buyer, noteAdmin, outsider, approver, releaser
 
 spec({
     setupSpec() {
@@ -106,6 +109,7 @@ spec({
         noteAdmin = user(prefix + "_NOTEADMIN", ["RECORD_NOTE_ADMIN"])
         outsider = user(prefix + "_OUTSIDER", ["SALES_ORDER_EDIT"], otherOrg)
         approver = user(prefix + "_APPROVER", ["ORDER_APPROVE", "PURCHASE_ORDER_APPROVE"])
+        releaser = user(prefix + "_RELEASER", ["ORDER_APPROVE", "CREDIT_HOLD_RELEASE", "PAYMENT_HOLD_RELEASE"])
         order(SALE, org, customer)
         order(PURCHASE, supplier, org)
         order(OTHER, otherOrg, customer)
@@ -218,5 +222,51 @@ feature("an order is approved by an approver of its organization, and another or
         otherOrder.error.includes("ORDER_UNAVAILABLE")
         ec.entity.find("mantle.order.OrderHeader").condition("orderId", OTHER).disableAuthz().one().statusId == "OrderPlaced"
         own.error == "" && ownStatus == "OrderApproved"
+    }
+})
+
+// a held order of the organization (or of the other) with one open reason of each type given: the reasons' ids by type
+function heldOrder(orderId, vendorPartyId, types) {
+    order(orderId, vendorPartyId, customer)
+    call("update#mantle.order.OrderHeader", {orderId, statusId: "OrderHold"})
+    call("update#mantle.order.OrderPart", {orderId, orderPartSeqId: "01", statusId: "OrderHold"})
+    const ids = {}
+    for (const holdTypeEnumId of types)
+        ids[holdTypeEnumId] = call("create#mantle.order.OrderHoldReason", {
+            orderId,
+            holdTypeEnumId,
+            holdComment: "spec",
+            returnStatusId: "OrderPlaced",
+            placedDate: ec.user.nowTimestamp
+        }).orderHoldReasonId
+    return ids
+}
+
+feature("a person releases a Credit hold through its owner only, a Payment hold of their organization, and Assist's release a person's hold", {
+    when() {
+        const held = heldOrder(HELD, org, ["OhtCredit", "OhtPayment", "OhtManual"])
+        const other = heldOrder(HELD + "2", otherOrg, ["OhtPayment"])
+        const release = (service, orderHoldReasonId) => as(releaser, S + service, {orderHoldReasonId, releaseComment: "spec release"})
+        const open = orderHoldReasonId =>
+            ec.entity.find("mantle.order.OrderHoldReason").condition("orderHoldReasonId", orderHoldReasonId).disableAuthz().one()
+                .releasedDate == null
+        return {
+            creditDirect: release("release#OrderHold", held.OhtCredit),
+            creditPerson: release("release#PersonOrderHold", held.OhtCredit),
+            creditOpen: open(held.OhtCredit),
+            paymentPerson: release("release#PersonOrderHold", held.OhtPayment),
+            otherPayment: release("release#OrderHold", other.OhtPayment),
+            otherOpen: open(other.OhtPayment),
+            manual: release("release#PersonOrderHold", held.OhtManual),
+            manualOpen: open(held.OhtManual),
+            payment: release("release#OrderHold", held.OhtPayment)
+        }
+    },
+    then(r) {
+        r.creditDirect.error.includes("HOLD_TYPE_DENIED") && r.creditPerson.error.includes("HOLD_TYPE_DENIED") && r.creditOpen
+        r.paymentPerson.error.includes("HOLD_TYPE_DENIED")
+        r.otherPayment.error.includes("HOLD_UNAVAILABLE") && r.otherOpen
+        r.manual.error == "" && !r.manualOpen && r.manual.stillHeld == true
+        r.payment.error == ""
     }
 })
