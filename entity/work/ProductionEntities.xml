@@ -68,6 +68,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="ProductionCostReview" related="moqui.basic.StatusItem" short-alias="costReviewStatus">
             <key-map field-name="costReviewStatusId" related="statusId"/></relationship>
         <relationship type="many" related="mantle.work.production.ProductionRunMethod" short-alias="methods"/>
+        <relationship type="one-nofk" title="Demand" related="mantle.order.OrderItem">
+            <key-map field-name="demandOrderId" related="orderId"/>
+            <key-map field-name="demandOrderItemSeqId" related="orderItemSeqId"/></relationship>
         <index name="PRODRUN_DEMAND_ORDER"><index-field name="demandOrderId"/></index>
         <index name="PRODRUN_RELEASE"><index-field name="releaseDate"/></index>
     </entity>
@@ -202,6 +205,12 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.work.production.ProductionRunLine" short-alias="runLine"/>
         <relationship type="one" title="Substitute" related="mantle.product.Product" short-alias="substituteProduct">
             <key-map field-name="substituteProductId" related="productId"/></relationship>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="SubstituteRunLine" related="mantle.work.production.ProductionRunLine">
+            <key-map field-name="substituteRunLineId" related="productionRunLineId"/></relationship>
+        <relationship type="one-nofk" title="RequestedBy" related="moqui.security.UserAccount">
+            <key-map field-name="requestedByUserId" related="userId"/></relationship>
         <index name="PRODCHANGE_RUN"><index-field name="workEffortId"/></index>
     </entity>
 
@@ -244,6 +253,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="rateUomId"/></relationship>
         <relationship type="one" title="Variance" related="mantle.ledger.account.GlAccount" short-alias="varianceGlAccount">
             <key-map field-name="varianceGlAccountId" related="glAccountId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="PRODALLOCPOL_ORG"><index-field name="organizationPartyId"/></index>
     </entity>
 
@@ -331,8 +342,12 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Original" related="mantle.work.production.ProductionCostEvent"
                 short-alias="originalCostEvent">
             <key-map field-name="originalCostEventId" related="productionCostEventId"/></relationship>
-        <relationship type="one" title="CreatedBy" related="moqui.security.UserAccount" short-alias="createdByUser">
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount" short-alias="createdByUser">
             <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" related="mantle.order.OrderHeader"/>
+        <relationship type="one-nofk" related="mantle.order.OrderItem"/>
+        <relationship type="one-nofk" related="mantle.account.invoice.Invoice"/>
+        <relationship type="one-nofk" related="mantle.account.invoice.InvoiceItem"/>
         <index name="PRODCOSTEVT_SOURCE" unique="true">
             <index-field name="sourceRecordEntityName"/>
             <index-field name="sourceRecordId"/>
@@ -379,6 +394,8 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PRODCOSTALLOC_RUN"><index-field name="workEffortId"/></index>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
     </entity>
 
 <!-- Manufacturing's production downtime (design-manufacturing Downtime, §12 M6, D24, review Y3; impl-manufacturing P11): a
@@ -445,6 +462,18 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.work.effort.ResourceUnavailability"/>
         <relationship type="one" related="mantle.product.maintenance.AssetMaintenance"/>
         <relationship type="one" related="mantle.request.Request"/>
+        <relationship type="one-nofk" title="ReportedBy" related="moqui.security.UserAccount">
+            <key-map field-name="reportedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="ClosedBy" related="moqui.security.UserAccount">
+            <key-map field-name="closedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="OriginalDowntime" related="mantle.work.production.ProductionDowntime">
+            <key-map field-name="originalDowntimeId" related="productionDowntimeId"/></relationship>
+        <relationship type="one-nofk" title="CorrectionOfDowntime" related="mantle.work.production.ProductionDowntime">
+            <key-map field-name="correctionOfDowntimeId" related="productionDowntimeId"/></relationship>
+        <relationship type="one-nofk" title="SupersededByDowntime" related="mantle.work.production.ProductionDowntime">
+            <key-map field-name="supersededByDowntimeId" related="productionDowntimeId"/></relationship>
+        <relationship type="one-nofk" title="CorrectedBy" related="moqui.security.UserAccount">
+            <key-map field-name="correctedByUserId" related="userId"/></relationship>
         <index name="PRODDOWNTIME_FACILITY"><index-field name="facilityId"/><index-field name="fromDate"/></index>
         <index name="PRODDOWNTIME_ASSET"><index-field name="assetId"/></index>
     </entity>
@@ -499,6 +528,10 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="moqui.basic.UomConversion"/>
+        <relationship type="one" title="SubstitutionRule" related="moqui.basic.Enumeration">
+            <key-map field-name="substitutionRuleEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="mantle.product.bom.ProductBom"/>
     </entity>
 
 <!-- Manufacturing's production policy and reason codes (design-manufacturing ProductionSettings and ReasonCodes, §12 M1,
@@ -593,6 +626,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="ProductionLeadTimeBasis" related="moqui.basic.Enumeration"
                 short-alias="leadTimeBasisEnum"><key-map field-name="leadTimeBasisEnumId"/></relationship>
         <relationship type="one-nofk" related="mantle.work.calendar.Calendar"/>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="PRODUCTION_POLICY_DATE"><index-field name="organizationPartyId"/><index-field name="facilityId"/><index-field name="fromDate"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Production Consumption" enumTypeId="ProductionConsumption"/>
@@ -701,6 +736,8 @@ along with this software (see the LICENSE.md file). If not, see
         </relationship>
         <relationship type="one" title="ProductionReasonCategory" related="moqui.basic.Enumeration"
                 short-alias="reasonCategoryEnum"><key-map field-name="reasonCategoryEnumId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="PRODUCTION_REASON_DATE"><index-field name="organizationPartyId"/><index-field name="reasonCode"/><index-field name="fromDate"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Production Reason Category" enumTypeId="ProductionReasonCategory"/>
@@ -749,11 +786,17 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="operationWorkEffortId" related="workEffortId"/></relationship>
         <relationship type="one-nofk" related="mantle.work.production.ProductionRunLine"/>
         <relationship type="one-nofk" related="mantle.product.quality.InspectionTemplate"/>
-        <relationship type="one-nofk" title="ProductionStage" related="moqui.basic.Enumeration">
+        <relationship type="one" title="ProductionStage" related="moqui.basic.Enumeration">
             <key-map field-name="productionStageEnumId" related="enumId"/></relationship>
         <index name="PROD_QGATE_RUN"><index-field name="workEffortId"/></index>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="SamplePolicy" related="moqui.basic.Enumeration">
+            <key-map field-name="samplePolicyEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="SampleBasis" related="moqui.basic.Enumeration">
+            <key-map field-name="sampleBasisEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="Attached" related="moqui.basic.Enumeration">
+            <key-map field-name="attachedEnumId" related="enumId"/></relationship>
     </entity>
 
 <!-- Manufacturing's quantities, by-products and loss (design-manufacturing Quantities, ByProducts, ScrapLoss and §12.2; §12 M4
@@ -798,6 +841,10 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PRODQTYEVT_RUN"><index-field name="workEffortId"/></index>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="Quantity" related="moqui.basic.Uom">
+            <key-map field-name="quantityUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
     </entity>
 
     <!-- A production loss (M6, R-MFG-20) by one of its paths: issued components scrapped in WIP (PltComponentScrap: a scrap
@@ -846,6 +893,13 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.issuance.AssetIssuance" short-alias="assetIssuance"/>
         <relationship type="one" title="Rework" related="mantle.work.effort.WorkEffort" short-alias="reworkWorkEffort">
             <key-map field-name="reworkWorkEffortId" related="workEffortId"/></relationship>
+        <relationship type="one-nofk" related="mantle.product.asset.Lot"/>
+        <relationship type="one" title="Quantity" related="moqui.basic.Uom">
+            <key-map field-name="quantityUomId" related="uomId"/></relationship>
+        <relationship type="one" title="ReasonCategory" related="moqui.basic.Enumeration">
+            <key-map field-name="reasonCategoryEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="PRODLOSS_RUN"><index-field name="workEffortId"/></index>
     </entity>
 
@@ -890,6 +944,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="toFacilityId" related="facilityId"/></relationship>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="PRODSCHCHG_OPER"><index-field name="workEffortId"/></index>
         <index name="PRODSCHCHG_STATUS"><index-field name="statusId"/></index>
     </entity>
@@ -935,6 +991,11 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="amountUomId" related="uomId"/></relationship>
         <relationship type="one" title="ProductionCostValuation" related="moqui.basic.StatusItem" short-alias="valuation">
             <key-map field-name="valuationStatusId" related="statusId"/></relationship>
+        <relationship type="one-nofk" related="mantle.work.production.ProductionCostEvent"/>
+        <relationship type="one-nofk" title="StartedBy" related="moqui.security.UserAccount">
+            <key-map field-name="startedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="StoppedBy" related="moqui.security.UserAccount">
+            <key-map field-name="stoppedByUserId" related="userId"/></relationship>
         <index name="MACHRUNEVT_OPERATION"><index-field name="operationWorkEffortId"/></index>
         <index name="MACHRUNEVT_RUN"><index-field name="workEffortId"/></index>
     </entity>
@@ -967,6 +1028,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.security.UserAccount" short-alias="user"/>
         <relationship type="one" title="Value" related="moqui.basic.Uom" short-alias="valueUom">
             <key-map field-name="valueUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <index name="INSTRACK_OPERATION"><index-field name="operationWorkEffortId"/></index>
     </entity>
 
@@ -1025,6 +1088,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></relationship>
         <relationship type="one" title="ProductionSubcontract" related="moqui.basic.StatusItem" short-alias="status">
             <key-map field-name="statusId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="LastChangedBy" related="moqui.security.UserAccount">
+            <key-map field-name="lastChangedByUserId" related="userId"/></relationship>
         <index name="PRODSUB_OPERATION"><index-field name="operationWorkEffortId"/></index>
         <index name="PRODSUB_RUN"><index-field name="workEffortId"/></index>
         <index name="PRODSUB_SUPPLIER"><index-field name="supplierPartyId"/></index>
@@ -1079,6 +1146,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.work.production.WorkCenter"/>
         <relationship type="one" title="Currency" related="moqui.basic.Uom"><key-map field-name="priceUomId" related="uomId"/></relationship>
         <relationship type="one" title="WorkCenterRate" related="moqui.basic.StatusItem" short-alias="status"/>
+        <relationship type="one" title="ComponentType" related="moqui.basic.Enumeration">
+            <key-map field-name="componentTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="ApprovedBy" related="moqui.security.UserAccount">
+            <key-map field-name="approvedByUserId" related="userId"/></relationship>
         <seed-data>
             <moqui.basic.StatusType statusTypeId="WorkCenterRate" description="Work center rate"/>
             <moqui.basic.StatusItem statusId="WcrDraft" statusTypeId="WorkCenterRate" sequenceNum="1" description="Draft"/>

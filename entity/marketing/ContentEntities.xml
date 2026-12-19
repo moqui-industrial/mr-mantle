@@ -28,6 +28,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Organization" related="mantle.party.Party"><key-map field-name="organizationPartyId"
                 related="partyId"/></relationship>
         <relationship type="one" related="moqui.resource.wiki.WikiSpace"/>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="MARKETING_SPACE_DATE"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
     </entity>
 </entities>

@@ -19,6 +19,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="reviewedSourceRevision" type="text-long" enable-audit-log="true"/>
         <field name="reviewedByUserId" type="id" enable-audit-log="true"/>
         <field name="reviewedDate" type="date-time" enable-audit-log="true"/>
+        <relationship type="one-nofk" title="Source" related="mantle.product.ProductContent">
+            <key-map field-name="sourceProductContentId" related="productContentId"/></relationship>
+        <relationship type="one-nofk" title="ReviewedBy" related="moqui.security.UserAccount">
+            <key-map field-name="reviewedByUserId" related="userId"/></relationship>
     </extend-entity>
 
     <extend-entity entity-name="ProductCatalogOperation" package="mantle.product">
@@ -29,9 +33,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="outputContentLocation" type="text-medium" enable-audit-log="true"/>
         <field name="printJobId" type="id" enable-audit-log="true"/>
         <field name="lastError" type="text-long" enable-audit-log="true"/>
+        <relationship type="one-nofk" related="moqui.basic.print.PrintJob"/>
     </extend-entity>
 
-    <extend-entity entity-name="ProductAssoc" package="mantle.product"><field name="quantityUomId" type="id" enable-audit-log="true"/></extend-entity>
+    <extend-entity entity-name="ProductAssoc" package="mantle.product"><field name="quantityUomId" type="id" enable-audit-log="true"/>
+    <relationship type="one" title="Quantity" related="moqui.basic.Uom">
+        <key-map field-name="quantityUomId" related="uomId"/></relationship></extend-entity>
 
     <extend-entity entity-name="Product" package="mantle.product">
         <field name="storageTypeEnumId" type="id" enable-audit-log="true"><description>How the product must be stored
@@ -46,6 +53,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sourceOrderItemSeqId" type="id" enable-audit-log="true"/>
         <relationship type="one-nofk" title="Source" related="mantle.order.OrderHeader" short-alias="sourceOrder">
             <key-map field-name="sourceOrderId" related="orderId"/></relationship>
+        <relationship type="one-nofk" title="Source" related="mantle.order.OrderItem">
+            <key-map field-name="sourceOrderId" related="orderId"/>
+            <key-map field-name="sourceOrderItemSeqId" related="orderItemSeqId"/></relationship>
     </extend-entity>
 
 <!-- Store reviews (impl-commerce P9, F19, F41; design-commerce §4 Reviews, design-shop §5 PublicReviews and SubmitReview,
@@ -92,6 +102,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="exchangeRateDate" type="date-time" enable-audit-log="update"/>
         <field name="exchangeRateSource" type="text-medium" enable-audit-log="update"/>
         <field name="exchangeRateToUomId" type="id" enable-audit-log="update"/>
+        <relationship type="one-nofk" title="ExchangeRateTo" related="moqui.basic.Uom">
+            <key-map field-name="exchangeRateToUomId" related="uomId"/></relationship>
     </extend-entity>
 
     <extend-entity entity-name="AssetBookEvent" package="mantle.product.asset">
@@ -115,6 +127,14 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="disposalTypeEnumId"/></relationship>
         <relationship type="one-nofk" title="ReversalOf" related="mantle.product.asset.AssetBookEvent">
             <key-map field-name="reversalOfAssetBookEventId" related="assetBookEventId"/></relationship>
+        <relationship type="one-nofk" title="Buyer" related="mantle.party.Party">
+            <key-map field-name="buyerPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Sales" related="mantle.account.invoice.Invoice">
+            <key-map field-name="salesInvoiceId" related="invoiceId"/></relationship>
+        <relationship type="one-nofk" title="Source" related="mantle.account.invoice.Invoice">
+            <key-map field-name="sourceInvoiceId" related="invoiceId"/></relationship>
+        <relationship type="one-nofk" title="Source" related="mantle.product.receipt.AssetReceipt">
+            <key-map field-name="sourceAssetReceiptId" related="assetReceiptId"/></relationship>
         <index name="ASSET_BOOK_EVT_ASSET"><index-field name="assetId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType enumTypeId="AssetDisposalType" description="Asset disposal type"/>
@@ -257,6 +277,21 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="InventoryVarianceReason" related="moqui.basic.Enumeration"
                 short-alias="varianceReasonEnum">
             <key-map field-name="varianceReasonEnumId"/></relationship>
+        <relationship type="one-nofk" title="Owner" related="mantle.party.Party">
+            <key-map field-name="ownerPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="mantle.product.asset.AssetPool"/>
+        <relationship type="one" title="Asset" related="moqui.basic.StatusItem">
+            <key-map field-name="assetStatusId" related="statusId"/></relationship>
+        <relationship type="one-nofk" related="mantle.product.asset.Container"/>
+        <relationship type="one" title="Quantity" related="moqui.basic.Uom">
+            <key-map field-name="quantityUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="CountedBy" related="moqui.security.UserAccount">
+            <key-map field-name="countedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="ReviewedBy" related="moqui.security.UserAccount">
+            <key-map field-name="reviewedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="Post" related="mantle.product.asset.Asset">
+            <key-map field-name="postAssetId" related="assetId"/></relationship>
+        <relationship type="one-nofk" title="AssetDetail" related="mantle.product.asset.AssetDetail"/>
         <index name="PHYS_INV_CNT_INV"><index-field name="physicalInventoryId"/><index-field name="statusId"/></index>
         <index name="PHYS_INV_CNT_ASSET"><index-field name="assetId"/></index>
     </extend-entity>
@@ -272,6 +307,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="reviewedSourceRevision" type="text-long" enable-audit-log="true"/>
         <field name="reviewedByUserId" type="id" enable-audit-log="true"/>
         <field name="reviewedDate" type="date-time" enable-audit-log="true"/>
+        <relationship type="one-nofk" title="Source" related="mantle.product.category.ProductCategoryContent">
+            <key-map field-name="sourceProductCategoryContentId" related="productCategoryContentId"/></relationship>
+        <relationship type="one-nofk" title="ReviewedBy" related="moqui.security.UserAccount">
+            <key-map field-name="reviewedByUserId" related="userId"/></relationship>
     </extend-entity>
 
     <extend-entity entity-name="AssetIssuance" package="mantle.product.issuance">
@@ -328,9 +367,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sampleBasisEnumId" type="id" enable-audit-log="true"/>
         <field name="productBomId" type="id" enable-audit-log="true"/>
         <field name="operationWorkEffortId" type="id" enable-audit-log="true"/>
-        <relationship type="one-nofk" title="ProductionStage" related="moqui.basic.Enumeration">
+        <relationship type="one" title="ProductionStage" related="moqui.basic.Enumeration">
             <key-map field-name="productionStageEnumId" related="enumId"/></relationship>
-        <relationship type="one-nofk" title="SampleBasis" related="moqui.basic.Enumeration">
+        <relationship type="one" title="SampleBasis" related="moqui.basic.Enumeration">
             <key-map field-name="sampleBasisEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" related="mantle.product.bom.ProductBom"/>
         <relationship type="one-nofk" title="Operation" related="mantle.work.effort.WorkEffort">
@@ -343,6 +382,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productionRunLineId" type="id"/>
         <field name="productionQualityGateId" type="id"/>
         <relationship type="one-nofk" related="mantle.work.production.ProductionQualityGate"/>
+        <relationship type="one-nofk" title="Operation" related="mantle.work.effort.WorkEffort">
+            <key-map field-name="operationWorkEffortId" related="workEffortId"/></relationship>
+        <relationship type="one-nofk" related="mantle.work.production.ProductionRunLine"/>
         <index name="QUAL_INSP_WORK"><index-field name="workEffortId"/></index>
         <index name="QUAL_INSP_GATE"><index-field name="productionQualityGateId"/></index>
     </extend-entity>
@@ -393,5 +435,6 @@ along with this software (see the LICENSE.md file). If not, see
   <extend-entity entity-name="StoreItemFulfillment" package="mantle.product.store">
     <field name="subscriptionId" type="id"><description>For a paid-access line: the Subscription its settled term activated
       on its contract's resource instance.</description></field>
+    <relationship type="one-nofk" related="mantle.product.subscription.Subscription"/>
   </extend-entity>
 </entities>

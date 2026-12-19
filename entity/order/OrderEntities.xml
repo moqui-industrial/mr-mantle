@@ -80,7 +80,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="orderRevision" type="number-integer"/>
 
         <field name="currencyUomId" type="id"/>
-        <field name="billingAccountId" type="id" deprecated="true"/>
+        <field name="billingAccountId" type="id" deprecated="true">
+            <description>Legacy billing account identifier retained for import. BillingAccount has been retired.</description>
+        </field>
         <field name="productStoreId" type="id"/>
         <field name="salesChannelEnumId" type="id"/>
 
@@ -676,6 +678,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="returnStatusId" related="statusId"/></relationship>
         <relationship type="one" title="OrderHoldType" related="moqui.basic.Enumeration">
             <key-map field-name="holdTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="mantle.order.OrderPart"/>
         <index name="ORDER_HOLD_REASON_ORDER"><index-field name="orderId"/><index-field name="releasedDate"/></index>
         <seed-data>
             <!-- enumCode: the permission that releases the reason -->
@@ -881,6 +884,8 @@ along with this software (see the LICENSE.md file). If not, see
         <key-map field-name="shipmentMethodEnumId" related="enumId"/></relationship>
     <relationship type="one" title="Shipping" related="mantle.party.contact.ContactMech">
         <key-map field-name="shippingContactMechId" related="contactMechId"/></relationship>
+    <relationship type="one-nofk" title="AddressSuggestion" related="mantle.party.contact.ContactMech">
+        <key-map field-name="addressSuggestionId" related="contactMechId"/></relationship>
     <relationship type="one-nofk" title="TermsSitePage" related="mantle.public.PublicSitePage">
         <key-map field-name="termsSitePageId" related="publicSitePageId"/></relationship>
     <index name="ST_CHECKOUT_ORG"><index-field name="organizationPartyId"/><index-field name="storeCheckoutId"/></index>

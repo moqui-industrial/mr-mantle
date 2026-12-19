@@ -66,6 +66,15 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="directionEnumId" related="enumId"/></relationship>
         <relationship type="one" title="AttendanceSource" related="moqui.basic.Enumeration" short-alias="source">
             <key-map field-name="sourceEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="mantle.party.PartyRelationship"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="mantle.humanres.attendance.AttendanceImport"/>
+        <relationship type="one-nofk" related="mantle.facility.Facility"/>
+        <relationship type="one-nofk" title="RecordedBy" related="moqui.security.UserAccount">
+            <key-map field-name="recordedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" related="mantle.humanres.attendance.KioskBadge"/>
         <index name="ATT_PUNCH_SOURCE" unique="true"><index-field name="sourceKey"/></index>
         <index name="ATT_PUNCH_EMPL"><index-field name="partyRelationshipId"/><index-field name="punchDate"/></index>
         <index name="ATT_PUNCH_DAY"><index-field name="attendanceDayId"/></index>
@@ -109,6 +118,11 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="AttendanceDayStatus" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="many" related="mantle.humanres.attendance.AttendancePunch" short-alias="punches">
             <key-map field-name="attendanceDayId"/></relationship>
+        <relationship type="one" related="mantle.humanres.employment.Employment"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="AttendanceCorrection" related="mantle.humanres.attendance.AttendanceCorrection"/>
         <index name="ATT_DAY_EMPL" unique="true"><index-field name="partyRelationshipId"/><index-field name="attendanceDay"/></index>
         <index name="ATT_DAY_ORG"><index-field name="organizationPartyId"/><index-field name="attendanceDay"/></index>
         <index name="ATT_DAY_PARTY"><index-field name="partyId"/><index-field name="attendanceDay"/></index>
@@ -148,6 +162,14 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="AttendanceCorrectionStatus" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="many" related="mantle.humanres.attendance.AttendanceCorrectionInterval" short-alias="intervals">
             <key-map field-name="attendanceCorrectionId"/></relationship>
+        <relationship type="one-nofk" related="mantle.party.PartyRelationship"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Department" related="mantle.party.Party">
+            <key-map field-name="departmentPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="RequestedBy" related="moqui.security.UserAccount">
+            <key-map field-name="requestedByUserId" related="userId"/></relationship>
         <index name="ATT_CORR_DAY"><index-field name="attendanceDayId"/></index>
         <seed-data>
             <moqui.basic.StatusType statusTypeId="AttendanceCorrectionStatus" description="Attendance Correction Status"/>
@@ -196,6 +218,12 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="AttendanceImportStatus" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="many" related="mantle.humanres.attendance.AttendanceImportRow" short-alias="rows">
             <key-map field-name="attendanceImportId"/></relationship>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="ImportedBy" related="moqui.security.UserAccount">
+            <key-map field-name="importedByUserId" related="userId"/></relationship>
         <index name="ATT_IMPORT_ORG"><index-field name="organizationPartyId"/><index-field name="createdDate"/></index>
         <seed-data>
             <moqui.basic.StatusType statusTypeId="AttendanceImportStatus" description="Attendance Import Status"/>
@@ -228,6 +256,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="message" type="text-medium"/>
         <field name="attendancePunchId" type="id"/>
         <relationship type="one" related="mantle.humanres.attendance.AttendanceImport" short-alias="attendanceImport"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" related="mantle.party.PartyRelationship"/>
+        <relationship type="one-nofk" title="Direction" related="moqui.basic.Enumeration">
+            <key-map field-name="directionEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="mantle.humanres.attendance.AttendancePunch"/>
     </entity>
 
     <!-- P30: the clocking kiosk's identity (KioskIdentity.js) -->
@@ -261,6 +294,14 @@ along with this software (see the LICENSE.md file). If not, see
             nowhere until HR resets its PIN or issues a new badge</description></field>
         <field name="pinResetDate" type="date-time"><description>When HR last reset the PIN: wrong PINs before it no longer count
             toward the day's limit</description></field>
+        <relationship type="one" related="mantle.humanres.employment.Employment"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="IssuedBy" related="moqui.security.UserAccount">
+            <key-map field-name="issuedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="RevokedBy" related="moqui.security.UserAccount">
+            <key-map field-name="revokedByUserId" related="userId"/></relationship>
         <index name="KIOSK_BADGE_TOKEN" unique="true"><index-field name="tokenHash"/></index>
         <index name="KIOSK_BADGE_EMPL"><index-field name="partyRelationshipId"/><index-field name="issuedDate"/></index>
     </entity>
@@ -275,6 +316,8 @@ along with this software (see the LICENSE.md file). If not, see
             doubled this many times</description></field>
         <field name="lastUsedDate" type="date-time"/>
         <field name="lastDeviceId" type="id"/>
+        <relationship type="one-nofk" title="Last" related="moqui.security.DeviceCredential">
+            <key-map field-name="lastDeviceId" related="deviceCredentialId"/></relationship>
         <relationship type="one" related="mantle.humanres.attendance.KioskBadge" short-alias="badge"/>
     </entity>
 
@@ -291,6 +334,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="attemptDate" type="date-time"/>
         <field name="reasonCode" type="text-short"/>
         <relationship type="one-nofk" related="moqui.security.DeviceCredential" short-alias="device"/>
+        <relationship type="one-nofk" related="mantle.humanres.attendance.KioskBadge"/>
         <index name="KIOSK_ATTEMPT_DEVICE"><index-field name="deviceCredentialId"/><index-field name="attemptDate"/></index>
         <index name="KIOSK_ATTEMPT_DATE"><index-field name="attemptDate"/></index>
         <index name="KIOSK_ATTEMPT_BADGE"><index-field name="kioskBadgeId"/><index-field name="attemptDate"/></index>

@@ -27,6 +27,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sourceKey" type="text-medium"><description>The chat message an application was made from (chat:room:seq),
             once (create#ApplicationFromChat)</description></field>
         <relationship type="one-nofk" related="mantle.humanres.recruitment.JobOpening" short-alias="opening"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="moqui.basic.email.EmailMessage"/>
+        <relationship type="one-nofk" title="DuplicateOfApplication" related="mantle.humanres.employment.EmploymentApplication">
+            <key-map field-name="duplicateOfApplicationId" related="employmentApplicationId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="EMPL_APP_OPENING"><index-field name="jobOpeningId"/><index-field name="statusId"/></index>
         <index name="EMPL_APP_EMAIL"><index-field name="emailMessageId"/></index>
         <index name="EMPL_APP_PARTY"><index-field name="applyingPartyId"/></index>
@@ -43,6 +50,8 @@ along with this software (see the LICENSE.md file). If not, see
     <extend-entity entity-name="PayrollRun" package="mantle.humanres.payroll">
         <field name="exchangeBatchId" type="id"><description>The payroll exchange whose external results the run carries: its
             employments are never calculated here, and its approval binds the results as imported</description></field>
+        <relationship type="one-nofk" title="ExchangeBatch" related="mantle.humanres.payroll.PayrollExchangeBatch">
+            <key-map field-name="exchangeBatchId" related="payrollExchangeBatchId"/></relationship>
     </extend-entity>
 
     <extend-entity entity-name="PayrollRun" package="mantle.humanres.payroll">
@@ -50,6 +59,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="finalizedByUserId" type="id"/>
         <field name="finalizeMessage" type="text-long"><description>Why a finalization is still pending (a unit or a payee bucket
             that failed), cleared once it completes</description></field>
+        <relationship type="one-nofk" title="FinalizedBy" related="moqui.security.UserAccount">
+            <key-map field-name="finalizedByUserId" related="userId"/></relationship>
     </extend-entity>
 
     <extend-entity entity-name="PayrollRunEmployment" package="mantle.humanres.payroll">
@@ -63,11 +74,19 @@ along with this software (see the LICENSE.md file). If not, see
             withheld and owed amounts are held until its payee is paid</description></field>
         <field name="localizationExpenseGlAccountId" type="id" enable-audit-log="update"><description>The expense of the
             localization's employer amounts</description></field>
+        <relationship type="one" title="LocalizationPayee" related="mantle.party.Party">
+            <key-map field-name="localizationPayeePartyId" related="partyId"/></relationship>
+        <relationship type="one" title="LocalizationLiability" related="mantle.ledger.account.GlAccount">
+            <key-map field-name="localizationLiabilityGlAccountId" related="glAccountId"/></relationship>
+        <relationship type="one" title="LocalizationExpense" related="mantle.ledger.account.GlAccount">
+            <key-map field-name="localizationExpenseGlAccountId" related="glAccountId"/></relationship>
     </extend-entity>
 
     <extend-entity entity-name="PayrollComponentTerm" package="mantle.humanres.payroll">
         <field name="payeePartyId" type="id"><description>A deduction's or an employer contribution's payee (the People P27 review,
             the user's call of Nov 13, 2026): a finalization makes the withheld and owed amounts of its final slips one draft invoice
             from it a liability account (PayrollObligations.js payeeBuckets)</description></field>
+        <relationship type="one-nofk" title="Payee" related="mantle.party.Party">
+            <key-map field-name="payeePartyId" related="partyId"/></relationship>
     </extend-entity>
 </entities>

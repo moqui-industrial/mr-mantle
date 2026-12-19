@@ -39,6 +39,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.request.Request" short-alias="request"/>
         <relationship type="one" title="Employer" related="mantle.party.Party" short-alias="employer">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="mantle.party.PartyRelationship"/>
         <index name="PPL_CASE_OPER"><index-field name="operationKey"/></index>
         <seed-data>
             <!-- not a RequestType: the confidential type is offered by no request type list and accepted by no type check of
@@ -309,7 +310,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="linkedByUserId" type="id"/>
         <field name="linkedDate" type="date-time"/>
         <relationship type="one" related="mantle.request.Request" short-alias="request"/>
-        <relationship type="one" title="LinkedBy" related="moqui.security.UserAccount" short-alias="linkedByUser">
+        <relationship type="one-nofk" title="LinkedBy" related="moqui.security.UserAccount" short-alias="linkedByUser">
             <key-map field-name="linkedByUserId" related="userId"/></relationship>
         <index name="REQUEST_REC_RECORD" unique="false"><index-field name="recordEntityName"/><index-field name="recordId"/></index>
     </entity>
@@ -346,6 +347,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.shipment.Shipment" short-alias="shipment"/>
         <relationship type="one" related="mantle.shipment.ShipmentItemSource" short-alias="source"/>
         <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset"/>
+        <relationship type="one-nofk" title="From" related="mantle.facility.Facility">
+            <key-map field-name="fromFacilityId" related="facilityId"/></relationship>
+        <relationship type="one-nofk" title="AllocatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="allocatedByUserId" related="userId"/></relationship>
         <index name="INV_REQ_ALLOC_ITEM"><index-field name="requestId"/><index-field name="requestItemSeqId"/></index>
         <index name="INV_REQ_ALLOC_SRC"><index-field name="shipmentItemSourceId"/></index>
         <seed-data>

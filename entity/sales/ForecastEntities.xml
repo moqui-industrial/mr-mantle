@@ -54,7 +54,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="currencyUomId"/></relationship>
         <relationship type="one" title="SalesForecastBasis" related="moqui.basic.Enumeration">
             <key-map field-name="basisEnumId"/></relationship>
-        <relationship type="one" title="ForecastBy" related="moqui.security.UserAccount">
+        <relationship type="one-nofk" title="ForecastBy" related="moqui.security.UserAccount">
             <key-map field-name="forecastByUserId" related="userId"/></relationship>
         <index name="SALES_FCST_KEY" unique="true"><index-field name="organizationPartyId"/><index-field name="internalPartyId"/>
             <index-field name="timePeriodId"/><index-field name="currencyUomId"/></index>

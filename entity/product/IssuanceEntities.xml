@@ -58,7 +58,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.maintenance.AssetMaintenance" short-alias="assetMaintenance"/>
         <relationship type="many" related="mantle.work.effort.WorkEffortProduct" short-alias="workEffortProducts">
             <key-map field-name="workEffortId"/><key-map field-name="productId"/></relationship>
-        <relationship type="one" title="IssuedBy" related="moqui.security.UserAccount" short-alias="issuedByUserAccount">
+        <relationship type="one-nofk" title="IssuedBy" related="moqui.security.UserAccount" short-alias="issuedByUserAccount">
             <key-map field-name="issuedByUserId"/></relationship>
         <relationship type="one" title="AcctgTransResult" related="moqui.basic.Enumeration" short-alias="acctgTransResult">
             <key-map field-name="acctgTransResultEnumId"/></relationship>

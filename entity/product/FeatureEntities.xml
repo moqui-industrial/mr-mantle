@@ -396,6 +396,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="productFeatureId"/></relationship>
         <relationship type="one" title="To" related="mantle.product.feature.ProductFeature" short-alias="toFeature">
             <key-map field-name="toProductFeatureId"/></relationship>
+        <relationship type="one" related="mantle.product.Product"/>
         <seed-data>
             <!-- Product Feature Iactn Type -->
             <moqui.basic.EnumerationType description="Product Feature Interaction Type" enumTypeId="ProductFeatureIactnType"/>

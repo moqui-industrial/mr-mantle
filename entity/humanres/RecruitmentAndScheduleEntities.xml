@@ -44,7 +44,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="scorecardFormId" type="id"/>
         <field name="createdDate" type="date-time"/>
         <field name="createdByUserId" type="id"/>
-        <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" title="Owner" related="mantle.party.Party" short-alias="owner">
             <key-map field-name="ownerPartyId" related="partyId"/></relationship>
@@ -53,6 +53,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="scorecardFormId" related="formId"/></relationship>
         <relationship type="many" related="mantle.humanres.recruitment.JobOpeningPosition" short-alias="positions">
             <key-map field-name="jobOpeningId"/></relationship>
+        <relationship type="one-nofk" title="Intake" related="moqui.basic.email.EmailAccount">
+            <key-map field-name="intakeEmailAccountId" related="emailAccountId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="JOB_OPEN_ORG"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <index name="JOB_OPEN_TAG"><index-field name="intakePlusTag"/></index>
         <seed-data>
@@ -94,6 +98,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="invitationSendError" type="text-long"><description>Why it failed, for the recruiters</description></field>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="event"/>
         <relationship type="one" related="mantle.humanres.employment.EmploymentApplication" short-alias="application"/>
+        <relationship type="one-nofk" related="mantle.humanres.recruitment.JobOpening"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="moqui.screen.form.DbForm"/>
+        <relationship type="one-nofk" related="moqui.call.CallLink"/>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="APP_INTERVIEW_APP"><index-field name="employmentApplicationId"/></index>
         <seed-data>
             <!-- the interview's event is changed only through RecruitingServices (change#Interview, cancel#Interview), never on
@@ -161,6 +172,27 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.humanres.position.EmplPosition" short-alias="position"/>
         <relationship type="one-nofk" title="Currency" related="moqui.basic.Uom" short-alias="currency">
             <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Department" related="mantle.party.Party">
+            <key-map field-name="departmentPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Manager" related="mantle.party.Party">
+            <key-map field-name="managerPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="mantle.facility.Facility"/>
+        <relationship type="one-nofk" related="mantle.humanres.schedule.WorkingSchedule"/>
+        <relationship type="one-nofk" related="mantle.party.time.TimePeriodType"/>
+        <relationship type="one-nofk" title="IssuedBy" related="moqui.security.UserAccount">
+            <key-map field-name="issuedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="EmploymentLetter" related="mantle.humanres.employment.EmploymentLetter"/>
+        <relationship type="one-nofk" title="Letter" related="moqui.basic.email.EmailMessage">
+            <key-map field-name="letterEmailMessageId" related="emailMessageId"/></relationship>
+        <relationship type="one-nofk" title="ResponseBy" related="moqui.security.UserAccount">
+            <key-map field-name="responseByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" related="mantle.party.PartyRelationship"/>
+        <relationship type="one-nofk" related="mantle.humanres.employment.EmploymentChange"/>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="EMPL_OFFER_APP"><index-field name="employmentApplicationId"/></index>
         <index name="EMPL_OFFER_ORG"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <seed-data>
@@ -340,6 +372,14 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="operationKey" type="text-medium"><description>The creating request's key: a retry answers the first</description></field>
         <relationship type="one" title="ShiftAssignmentStatus" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one-nofk" related="mantle.facility.Facility" short-alias="facility"/>
+        <relationship type="one" related="mantle.humanres.employment.Employment"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="PublishedBy" related="moqui.security.UserAccount">
+            <key-map field-name="publishedByUserId" related="userId"/></relationship>
         <index name="SHIFT_PARTY"><index-field name="partyId"/><index-field name="startDate"/></index>
         <index name="SHIFT_ORG"><index-field name="organizationPartyId"/><index-field name="shiftDay"/></index>
         <index name="SHIFT_EMPL"><index-field name="partyRelationshipId"/></index>

@@ -214,6 +214,11 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="many" related="mantle.edi.EdiGroup" short-alias="groups">
             <key-map field-name="ediInterchangeId"/>
         </relationship>
+        <relationship type="one-nofk" related="moqui.service.message.SystemMessageRemote"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Partner" related="mantle.party.Party">
+            <key-map field-name="partnerPartyId" related="partyId"/></relationship>
         <index name="EDI_IC_CONTROL">
             <index-field name="partnerPartyId"/>
             <index-field name="controlNumber"/>
@@ -328,6 +333,21 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.shipment.Shipment" short-alias="shipment"/>
         <relationship type="one" related="mantle.account.invoice.Invoice" short-alias="invoice"/>
         <relationship type="one-nofk" related="moqui.service.message.SystemMessage" short-alias="systemMessage"/>
+        <relationship type="one-nofk" related="mantle.edi.EdiGroup"/>
+        <relationship type="one-nofk" related="moqui.service.message.SystemMessageRemote"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Partner" related="mantle.party.Party">
+            <key-map field-name="partnerPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="AckedInterchange" related="mantle.edi.EdiInterchange">
+            <key-map field-name="ackedInterchangeId" related="ediInterchangeId"/></relationship>
+        <relationship type="one-nofk" title="Acked" related="mantle.edi.EdiGroup">
+            <key-map field-name="ackedInterchangeId" related="ediInterchangeId"/>
+            <key-map field-name="ackedGroupSeqId" related="groupSeqId"/></relationship>
+        <relationship type="one-nofk" title="DuplicateOfDocument" related="mantle.edi.EdiDocument">
+            <key-map field-name="duplicateOfDocumentId" related="ediDocumentId"/></relationship>
+        <relationship type="one-nofk" title="AckDocument" related="mantle.edi.EdiDocument">
+            <key-map field-name="ackDocumentId" related="ediDocumentId"/></relationship>
         <index name="EDI_DOC_KEY">
             <index-field name="partnerPartyId"/>
             <index-field name="businessKey"/>

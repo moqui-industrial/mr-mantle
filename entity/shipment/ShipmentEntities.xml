@@ -326,6 +326,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="ShipmentItemSource" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one" related="mantle.account.invoice.InvoiceItem" short-alias="invoiceItem">
             <key-map field-name="invoiceId"/><key-map field-name="invoiceItemSeqId"/></relationship>
+        <relationship type="one-nofk" title="ReturnItemSeq" related="mantle.order.return.ReturnItem"/>
         <index name="SHIP_ITSRC_SHIPID"><index-field name="shipmentId"/></index>
         <index name="SHIP_SRC_VENDOR"><index-field name="vendorPartyId"/><index-field name="shipmentId"/></index>
         <index name="SHIP_SRC_STOCKOWNER"><index-field name="stockOwnerPartyId"/><index-field name="shipmentId"/></index>
@@ -521,7 +522,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="labelAmountUomId" related="uomId"/></relationship>
         <relationship type="one" title="ReplacedBy" related="mantle.shipment.ShipmentPackageLabel" short-alias="replacedBy">
             <key-map field-name="replacedByLabelId" related="shipmentPackageLabelId"/></relationship>
-        <relationship type="one" title="IssuedBy" related="moqui.security.UserAccount">
+        <relationship type="one-nofk" title="IssuedBy" related="moqui.security.UserAccount">
             <key-map field-name="issuedByUserId" related="userId"/></relationship>
         <relationship type="one-nofk" related="mantle.record.RecordContent" short-alias="file"/>
         <relationship type="one-nofk" related="mantle.shipment.Shipment" short-alias="shipment"/>
@@ -643,7 +644,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="originPostalContactMechId"/></relationship>
         <relationship type="one" title="Origin" related="mantle.party.contact.PostalAddress" short-alias="originPostalAddress">
             <key-map field-name="originPostalContactMechId"/></relationship>
-        <relationship type="one-nofk" title="Origin" related="mantle.party.contact.ContactMech" short-alias="originTelecom">
+        <relationship type="one-nofk" title="OriginTelecom" related="mantle.party.contact.ContactMech" short-alias="originTelecom">
             <key-map field-name="originTelecomContactMechId"/></relationship>
         <relationship type="one" title="Origin" related="mantle.party.contact.TelecomNumber">
             <key-map field-name="originTelecomContactMechId"/></relationship>
@@ -658,7 +659,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="destPostalContactMechId"/></relationship>
         <relationship type="one" title="Destination" related="mantle.party.contact.PostalAddress" short-alias="destPostalAddress">
             <key-map field-name="destPostalContactMechId"/></relationship>
-        <relationship type="one-nofk" title="Destination" related="mantle.party.contact.ContactMech" short-alias="destTelecom">
+        <relationship type="one-nofk" title="DestinationTelecom" related="mantle.party.contact.ContactMech" short-alias="destTelecom">
             <key-map field-name="destTelecomContactMechId"/></relationship>
         <relationship type="one" title="Destination" related="mantle.party.contact.TelecomNumber">
             <key-map field-name="destTelecomContactMechId"/></relationship>
@@ -740,8 +741,9 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="resolutionEnumId"/></relationship>
         <relationship type="one" title="Quantity" related="moqui.basic.Uom" short-alias="quantityUom">
             <key-map field-name="quantityUomId" related="uomId"/></relationship>
-        <relationship type="one" title="ReportedBy" related="moqui.security.UserAccount" short-alias="reportedBy">
+        <relationship type="one-nofk" title="ReportedBy" related="moqui.security.UserAccount" short-alias="reportedBy">
             <key-map field-name="reportedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" related="mantle.facility.FacilityLocation"/>
         <index name="SHPPKEXC_SOURCE"><index-field name="shipmentItemSourceId"/></index>
         <index name="SHPPKEXC_SHIPMENT"><index-field name="shipmentId"/></index>
         <index name="SHIP_PICK_EX_ORGANIZATION"><index-field name="organizationPartyId"/><index-field name="shipmentId"/></index>

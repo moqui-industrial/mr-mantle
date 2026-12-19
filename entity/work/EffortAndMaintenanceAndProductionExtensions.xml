@@ -55,6 +55,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" title="SubstituteOf" related="mantle.work.production.ProductionRunLine"
                 short-alias="substituteOf">
             <key-map field-name="substituteOfLineId" related="productionRunLineId"/></relationship>
+        <relationship type="one-nofk" title="ProductionChange" related="mantle.work.production.ProductionChange"/>
     </extend-entity>
 
     <!-- What a cost close posted of an allocation (P6's record): the cost component and account, the accounting day, and
@@ -86,6 +87,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="manualLine" type="text-indicator" enable-audit-log="true"/>
         <field name="sourceFacilityId" type="id" enable-audit-log="true"/>
         <field name="instructionText" type="text-medium" enable-audit-log="true"/>
+        <relationship type="one-nofk" title="Source" related="mantle.facility.Facility">
+            <key-map field-name="sourceFacilityId" related="facilityId"/></relationship>
     </extend-entity>
 
     <!-- A material line released short under a staged release: what was short at release. Its issue stays blocked

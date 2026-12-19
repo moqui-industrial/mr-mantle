@@ -49,7 +49,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="confirmEmailTemplateId" related="emailTemplateId"/></relationship>
         <relationship type="one" title="Notice" related="moqui.basic.email.EmailTemplate">
             <key-map field-name="noticeEmailTemplateId" related="emailTemplateId"/></relationship>
-        <relationship type="one" title="CreatedBy" related="moqui.security.UserAccount">
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
             <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one" title="UnsubscribeVerify" related="moqui.basic.email.EmailTemplate">
             <key-map field-name="unsubscribeVerifyEmailTemplateId" related="emailTemplateId"/></relationship>
@@ -108,6 +108,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="RequestedBy" related="moqui.security.UserAccount">
             <key-map field-name="requestedByUserId" related="userId"/></relationship>
         <relationship type="one" related="mantle.party.PartyConsent"/>
+        <relationship type="one-nofk" title="Purpose" related="moqui.basic.Enumeration">
+            <key-map field-name="purposeEnumId" related="enumId"/></relationship>
         <index name="SUBSCR_REQ_LIST_PARTY"><index-field name="contactListId"/><index-field name="partyId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Subscription request kind" enumTypeId="SubscriptionRequestKind"/>
@@ -175,9 +177,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="PartyConsentSource" related="moqui.basic.Enumeration" short-alias="source">
             <key-map field-name="sourceEnumId"/></relationship>
         <relationship type="one" title="AudienceImport" related="moqui.basic.StatusItem" short-alias="status"/>
-        <relationship type="one" title="StagedBy" related="moqui.security.UserAccount">
+        <relationship type="one-nofk" title="StagedBy" related="moqui.security.UserAccount">
             <key-map field-name="stagedByUserId" related="userId"/></relationship>
-        <relationship type="one" title="AppliedBy" related="moqui.security.UserAccount">
+        <relationship type="one-nofk" title="AppliedBy" related="moqui.security.UserAccount">
             <key-map field-name="appliedByUserId" related="userId"/></relationship>
         <index name="AUD_IMPORT_LIST"><index-field name="contactListId"/><index-field name="stagedDate"/></index>
         <index name="AUD_IMPORT_KEY"><index-field name="importKey"/></index>
@@ -300,6 +302,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="postingEnumId"/></relationship>
         <relationship type="one" title="ContactListDelivery" related="moqui.basic.Enumeration" short-alias="defaultDelivery">
             <key-map field-name="defaultDeliveryEnumId"/></relationship>
+        <relationship type="one-nofk" title="ReservedBySend" related="mantle.marketing.campaign.CampaignSend">
+            <key-map field-name="reservedBySendId" related="campaignSendId"/></relationship>
         <seed-data>
             <!-- Contact List Type -->
             <moqui.basic.EnumerationType description="Contact List Type" enumTypeId="ContactListType"/>

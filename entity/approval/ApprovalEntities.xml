@@ -128,6 +128,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="approverPermissionId" related="userPermissionId"/></relationship>
         <relationship type="one-nofk" related="moqui.basic.Uom" short-alias="currency">
             <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="APPR_POL_ORG_KIND"><index-field name="organizationPartyId"/><index-field name="approvalKindEnumId"/></index>
         <index name="APPR_POL_APPROVER"><index-field name="approverPartyId"/></index>
     </entity>
@@ -168,6 +170,14 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" title="RequestedBy" related="moqui.security.UserAccount" short-alias="requestedBy">
             <key-map field-name="requestedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="Department" related="mantle.party.Party">
+            <key-map field-name="departmentPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Subject" related="mantle.party.Party">
+            <key-map field-name="subjectPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Currency" related="moqui.basic.Uom">
+            <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="RequestedBy" related="mantle.party.Party">
+            <key-map field-name="requestedByPartyId" related="partyId"/></relationship>
         <index name="APPR_RECORD"><index-field name="recordEntityName"/><index-field name="recordId"/></index>
         <index name="APPR_ORG_STATUS"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <index name="APPR_REQUESTER"><index-field name="requestedByUserId"/><index-field name="statusId"/></index>
@@ -225,6 +235,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyId" type="id"/>
         <relationship type="one" related="mantle.approval.ApprovalStep" short-alias="step"/>
         <relationship type="one-nofk" related="moqui.security.UserAccount" short-alias="user"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
     </entity>
 
     <entity entity-name="ApprovalStepAssignment" package="mantle.approval" cache="never">
@@ -241,6 +252,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.approval.ApprovalStep" short-alias="step"/>
         <relationship type="one-nofk" title="Assigned" related="moqui.security.UserAccount" short-alias="assignedUser">
             <key-map field-name="assignedUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="AssignedBy" related="moqui.security.UserAccount">
+            <key-map field-name="assignedByUserId" related="userId"/></relationship>
         <index name="APPR_STEP_ASGN"><index-field name="approvalStepId"/></index>
     </entity>
 
@@ -285,6 +298,12 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="decidedByUserId" related="userId"/></relationship>
         <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="ApproverRole" related="moqui.basic.Enumeration">
+            <key-map field-name="approverRoleEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="DecidedBy" related="mantle.party.Party">
+            <key-map field-name="decidedByPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="RecordedBy" related="moqui.security.UserAccount">
+            <key-map field-name="recordedByUserId" related="userId"/></relationship>
         <index name="APPR_DEC_APPROVAL"><index-field name="approvalId"/></index>
         <index name="APPR_DEC_USER"><index-field name="decidedByUserId"/><index-field name="decisionDate"/></index>
         <seed-data>
@@ -320,6 +339,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="lastDate" type="date-time"><description>Their latest change</description></field>
         <field name="lastRevision" type="text-medium"><description>The record's revision after it, where the domain has one</description></field>
         <relationship type="one-nofk" related="moqui.security.UserAccount" short-alias="user"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
         <index name="APPR_CONTRIB_USER"><index-field name="userId"/></index>
     </entity>
 </entities>

@@ -375,6 +375,8 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" related="mantle.party.communication.CommunicationEvent">
       <key-map field-name="rootCommEventId" related="communicationEventId"/>
     </relationship>
+    <relationship type="one-nofk" title="AcceptedAnswer" related="mantle.party.communication.CommunicationEvent">
+        <key-map field-name="acceptedAnswerId" related="communicationEventId"/></relationship>
     <index name="FORUM_CATEGORY_TOPICS">
       <index-field name="siteId"/>
       <index-field name="contactListId"/>
@@ -414,6 +416,8 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="ForumPost" related="moqui.basic.StatusItem">
       <key-map field-name="statusId"/>
     </relationship>
+    <relationship type="one-nofk" title="DeletedBy" related="mantle.party.Party">
+        <key-map field-name="deletedByPartyId" related="partyId"/></relationship>
   </entity>
 
   <entity entity-name="ForumPostRevision" package="mantle.forum">
@@ -427,6 +431,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="reason" type="text-long"/>
     <field name="publicHistoryAllowed" type="text-indicator"/>
     <relationship type="one" related="mantle.party.communication.CommunicationEvent"/>
+    <relationship type="one-nofk" title="Editor" related="mantle.party.Party">
+        <key-map field-name="editorPartyId" related="partyId"/></relationship>
   </entity>
 
   <entity entity-name="ForumTopicUser" package="mantle.forum">
@@ -521,6 +527,12 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.party.Party"/>
     <relationship type="one" related="mantle.marketing.contact.ContactList"/>
+    <relationship type="one-nofk" title="Post" related="mantle.party.communication.CommunicationEvent">
+        <key-map field-name="postId" related="communicationEventId"/></relationship>
+    <relationship type="one-nofk" title="RootCommEvent" related="mantle.party.communication.CommunicationEvent">
+        <key-map field-name="rootCommEventId" related="communicationEventId"/></relationship>
+    <relationship type="one-nofk" title="ParentCommEvent" related="mantle.party.communication.CommunicationEvent">
+        <key-map field-name="parentCommEventId" related="communicationEventId"/></relationship>
     <index name="FORUM_DRAFT_OWNER">
       <index-field name="siteId"/>
       <index-field name="partyId"/>
@@ -554,6 +566,9 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="ForumAttachmentScan" related="moqui.basic.StatusItem">
       <key-map field-name="statusId"/>
     </relationship>
+    <relationship type="one-nofk" title="Owner" related="mantle.party.Party">
+        <key-map field-name="ownerPartyId" related="partyId"/></relationship>
+    <relationship type="one-nofk" related="mantle.forum.ForumDraft"/>
   </entity>
 
   <entity entity-name="ForumReviewItem" package="mantle.forum">
@@ -595,6 +610,10 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="ForumReviewReason" related="moqui.basic.Enumeration">
       <key-map field-name="reasonEnumId" related="enumId"/>
     </relationship>
+    <relationship type="one-nofk" title="ClaimedBy" related="mantle.party.Party">
+        <key-map field-name="claimedByPartyId" related="partyId"/></relationship>
+    <relationship type="one-nofk" title="LinkedReview" related="mantle.forum.ForumReviewItem">
+        <key-map field-name="linkedReviewId" related="forumReviewItemId"/></relationship>
   </entity>
 
   <entity entity-name="ForumReviewReport" package="mantle.forum">
@@ -613,6 +632,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="noteText" type="text-long"/>
     <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.forum.ForumReviewItem"/>
+    <relationship type="one-nofk" title="Staff" related="mantle.party.Party">
+        <key-map field-name="staffPartyId" related="partyId"/></relationship>
     <index name="FORUM_NOTE_REVIEW">
       <index-field name="forumReviewItemId"/>
       <index-field name="createdDate"/>
@@ -638,6 +659,8 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="Target" related="mantle.party.Party">
       <key-map field-name="targetPartyId"/>
     </relationship>
+    <relationship type="one-nofk" title="Staff" related="mantle.party.Party">
+        <key-map field-name="staffPartyId" related="partyId"/></relationship>
     <index name="FORUM_ACTION_LOG">
       <index-field name="siteId"/>
       <index-field name="createdDate"/>
@@ -696,6 +719,8 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="ForumSanctionType" related="moqui.basic.Enumeration">
       <key-map field-name="sanctionTypeEnumId" related="enumId"/>
     </relationship>
+    <relationship type="one-nofk" title="Staff" related="mantle.party.Party">
+        <key-map field-name="staffPartyId" related="partyId"/></relationship>
   </entity>
 
   <entity entity-name="ForumPolicy" package="mantle.forum">
@@ -825,6 +850,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="ForumJobRun" related="moqui.basic.StatusItem">
       <key-map field-name="statusId"/>
     </relationship>
+    <relationship type="one-nofk" related="mantle.party.Party"/>
   </entity>
 
   <entity entity-name="ForumJobItem" package="mantle.forum">
@@ -853,6 +879,7 @@ along with this software (see the LICENSE.md file). If not, see
       the address belongs to.</description></field>
     <field name="targetRecordId" type="id"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one" related="mantle.marketing.contact.ContactList"/>
     <index name="FORUM_ROUTE_ADDRESS" unique="true">
       <index-field name="address"/>
     </index>
@@ -903,6 +930,12 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="ForumHeldMail" related="moqui.basic.StatusItem">
       <key-map field-name="statusId"/>
     </relationship>
+    <relationship type="one-nofk" related="mantle.forum.ForumMailRoute"/>
+    <relationship type="one-nofk" related="mantle.marketing.contact.ContactList"/>
+    <relationship type="one-nofk" related="mantle.forum.ForumReviewItem"/>
+    <relationship type="one-nofk" title="Result" related="mantle.party.communication.CommunicationEvent">
+      <key-map field-name="resultId" related="communicationEventId"/>
+    </relationship>
   </entity>
 
   <entity entity-name="ForumReplyToken" package="mantle.forum">
@@ -917,6 +950,11 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="expireDate" type="date-time"/>
     <field name="revokedDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one-nofk" related="mantle.forum.ForumMailRoute"/>
+    <relationship type="one-nofk" title="RootCommEvent" related="mantle.party.communication.CommunicationEvent">
+        <key-map field-name="rootCommEventId" related="communicationEventId"/></relationship>
+    <relationship type="one-nofk" related="mantle.party.communication.CommunicationEvent"/>
+    <relationship type="one-nofk" related="mantle.party.Party"/>
     <index name="FORUM_REPLY_TOK_HASH" unique="true"><index-field name="tokenHash"/></index>
     <index name="FORUM_REPLY_TOKEN_EXPIRY">
       <index-field name="expireDate"/>
@@ -938,6 +976,10 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="createdDate" type="date-time"/>
     <field name="revision" type="number-integer"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one-nofk" related="mantle.forum.ForumMailRoute"/>
+    <relationship type="one-nofk" related="moqui.basic.email.EmailMessage"/>
+    <relationship type="one-nofk" title="Post" related="mantle.party.communication.CommunicationEvent">
+        <key-map field-name="postId" related="communicationEventId"/></relationship>
     <index name="FORUM_INBOUND_SITE">
       <index-field name="siteId"/>
       <index-field name="createdDate"/>
@@ -951,6 +993,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="lastOutboxId" type="id"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.party.Party"/>
+    <relationship type="one-nofk" title="LastOutbox" related="mantle.forum.ForumOutbox">
+        <key-map field-name="lastOutboxId" related="forumOutboxId"/></relationship>
   </entity>
 
   <entity entity-name="ForumParticipant" package="mantle.forum">
@@ -970,6 +1014,8 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="ForumParticipantRole" related="moqui.basic.Enumeration">
       <key-map field-name="roleEnumId" related="enumId"/>
     </relationship>
+    <relationship type="one-nofk" title="AddedBy" related="mantle.party.Party">
+        <key-map field-name="addedByPartyId" related="partyId"/></relationship>
   </entity>
 
   <entity entity-name="ForumMemberPreference" package="mantle.forum">
@@ -1012,6 +1058,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="ForumRuleAction" related="moqui.basic.Enumeration">
       <key-map field-name="actionEnumId" related="enumId"/>
     </relationship>
+    <relationship type="one" related="mantle.marketing.contact.ContactList"/>
   </entity>
 
   <entity entity-name="ForumTopicTimer" package="mantle.forum">
@@ -1038,6 +1085,10 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="ForumTopicTimer" related="moqui.basic.StatusItem">
       <key-map field-name="statusId"/>
     </relationship>
+    <relationship type="one-nofk" related="mantle.public.PublicSite"/>
+    <relationship type="one-nofk" related="mantle.marketing.contact.ContactList"/>
+    <relationship type="one-nofk" title="CreatedBy" related="mantle.party.Party">
+        <key-map field-name="createdByPartyId" related="partyId"/></relationship>
   </entity>
 
   <entity entity-name="ForumExport" package="mantle.forum">
@@ -1070,6 +1121,9 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="ForumExport" related="moqui.basic.StatusItem">
       <key-map field-name="statusId"/>
     </relationship>
+    <relationship type="one-nofk" related="mantle.party.Party"/>
+    <relationship type="one-nofk" related="mantle.marketing.contact.ContactList"/>
+    <relationship type="one-nofk" related="mantle.forum.ForumJobRun"/>
   </entity>
 
   <entity entity-name="ForumDataRequest" package="mantle.forum">
@@ -1100,6 +1154,11 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="ForumDataRequest" related="moqui.basic.StatusItem">
       <key-map field-name="statusId"/>
     </relationship>
+    <relationship type="one-nofk" related="mantle.party.Party"/>
+    <relationship type="one-nofk" title="DecidedBy" related="mantle.party.Party">
+        <key-map field-name="decidedByPartyId" related="partyId"/></relationship>
+    <relationship type="one-nofk" related="mantle.forum.ForumJobRun"/>
+    <relationship type="one-nofk" related="mantle.forum.ForumExport"/>
   </entity>
 
   <entity entity-name="ForumRetentionPolicy" package="mantle.forum">
@@ -1146,6 +1205,12 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="ForumImportRun" related="moqui.basic.StatusItem">
       <key-map field-name="statusId"/>
     </relationship>
+    <relationship type="one-nofk" title="ReportExport" related="mantle.forum.ForumExport">
+        <key-map field-name="reportExportId" related="forumExportId"/></relationship>
+    <relationship type="one-nofk" title="Operator" related="mantle.party.Party">
+        <key-map field-name="operatorPartyId" related="partyId"/></relationship>
+    <relationship type="one-nofk" title="Owner" related="mantle.party.Party">
+        <key-map field-name="ownerPartyId" related="partyId"/></relationship>
   </entity>
 
   <entity entity-name="ForumImportMap" package="mantle.forum">
@@ -1170,6 +1235,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="ForumImportMap" related="moqui.basic.StatusItem">
       <key-map field-name="statusId"/>
     </relationship>
+    <relationship type="one-nofk" related="mantle.forum.ForumImportRun"/>
   </entity>
 
   <entity entity-name="ForumImportMapping" package="mantle.forum">
@@ -1184,6 +1250,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="decidedByPartyId" type="id"/>
     <field name="decidedDate" type="date-time"/>
     <relationship type="one" related="mantle.forum.ForumImportRun"/>
+    <relationship type="one-nofk" title="DecidedBy" related="mantle.party.Party">
+        <key-map field-name="decidedByPartyId" related="partyId"/></relationship>
   </entity>
 
   <entity entity-name="ForumLegacyUrl" package="mantle.forum">
@@ -1195,6 +1263,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="targetRecordId" type="id"/>
     <field name="forumImportRunId" type="id"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one-nofk" related="mantle.forum.ForumImportRun"/>
     <index name="FORUM_LEGACY_PATH" unique="true"><index-field name="siteId"/><index-field name="sourcePath"/></index>
   </entity>
 
@@ -1204,6 +1273,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="targetRootCommEventId" type="id"/>
     <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one-nofk" title="TargetRootCommEvent" related="mantle.party.communication.CommunicationEvent">
+        <key-map field-name="targetRootCommEventId" related="communicationEventId"/></relationship>
   </entity>
 
   <entity entity-name="ForumTag" package="mantle.forum">
@@ -1235,6 +1306,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="siteId" type="id"/>
     <relationship type="one" related="mantle.forum.ForumTopic"/>
     <relationship type="one" related="mantle.forum.ForumTag"/>
+    <relationship type="one-nofk" related="mantle.public.PublicSite"/>
     <index name="FORUM_TOPIC_TAG_TAG">
       <index-field name="forumTagId"/>
       <index-field name="rootCommEventId"/>
@@ -1260,6 +1332,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.party.communication.CommunicationEvent"/>
     <relationship type="one" related="mantle.party.Party"/>
+    <relationship type="one-nofk" title="RootCommEvent" related="mantle.party.communication.CommunicationEvent">
+        <key-map field-name="rootCommEventId" related="communicationEventId"/></relationship>
   </entity>
 
   <entity entity-name="ForumBookmark" package="mantle.forum">
@@ -1275,6 +1349,9 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="revision" type="number-integer"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.party.Party"/>
+    <relationship type="one-nofk" title="RootCommEvent" related="mantle.party.communication.CommunicationEvent">
+        <key-map field-name="rootCommEventId" related="communicationEventId"/></relationship>
+    <relationship type="one-nofk" related="mantle.party.communication.CommunicationEvent"/>
     <index name="FORUM_BOOKMARK_OWNER">
       <index-field name="siteId"/>
       <index-field name="partyId"/>
@@ -1310,6 +1387,9 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="ForumPollResults" related="moqui.basic.Enumeration">
       <key-map field-name="resultsPolicyEnumId" related="enumId"/>
     </relationship>
+    <relationship type="one-nofk" related="mantle.public.PublicSite"/>
+    <relationship type="one-nofk" title="RootCommEvent" related="mantle.party.communication.CommunicationEvent">
+        <key-map field-name="rootCommEventId" related="communicationEventId"/></relationship>
   </entity>
 
   <entity entity-name="ForumPollOption" package="mantle.forum">

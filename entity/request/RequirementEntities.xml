@@ -142,7 +142,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" title="WorkRequirementFulfillmentType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="fulfillmentTypeEnumId"/></relationship>
-        <relationship type="one" title="LinkedBy" related="moqui.security.UserAccount" short-alias="linkedByUser">
+        <relationship type="one-nofk" title="LinkedBy" related="moqui.security.UserAccount" short-alias="linkedByUser">
             <key-map field-name="linkedByUserId" related="userId"/></relationship>
         <seed-data>
             <moqui.basic.EnumerationType description="Work Requirement Fulfillment Type" enumTypeId="WorkRequirementFulfillmentType"/>
@@ -193,6 +193,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="planningRunId"/></relationship>
         <relationship type="many" related="mantle.request.requirement.PlanningSuggestion" short-alias="suggestions">
             <key-map field-name="planningRunId"/></relationship>
+        <relationship type="one-nofk" title="SupersededByRun" related="mantle.request.requirement.PlanningRun">
+            <key-map field-name="supersededByRunId" related="planningRunId"/></relationship>
+        <relationship type="one-nofk" title="StartedBy" related="moqui.security.UserAccount">
+            <key-map field-name="startedByUserId" related="userId"/></relationship>
         <index name="PLANRUN_ORG_SET"><index-field name="organizationPartyId"/><index-field name="facilitySetHash"/>
             <index-field name="isCurrent"/></index>
     </entity>
@@ -272,6 +276,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Quantity" related="moqui.basic.Uom">
             <key-map field-name="quantityUomId" related="uomId"/></relationship>
         <relationship type="one-nofk" related="mantle.product.bom.ProductBom"/>
+        <relationship type="one-nofk" title="ParentSuggestion" related="mantle.request.requirement.PlanningSuggestion">
+            <key-map field-name="parentSuggestionId" related="planningSuggestionId"/></relationship>
+        <relationship type="one-nofk" title="Routing" related="mantle.work.effort.WorkEffort">
+            <key-map field-name="routingWorkEffortId" related="workEffortId"/></relationship>
         <index name="PLANSUGG_RUN"><index-field name="planningRunId"/><index-field name="productId"/></index>
         <index name="PLANSUGG_RQMT"><index-field name="requirementId"/></index>
         <seed-data>
@@ -325,6 +333,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.request.RequestItem">
             <key-map field-name="requestId"/><key-map field-name="requestItemSeqId"/></relationship>
         <relationship type="one-nofk" related="mantle.request.requirement.PlanningSuggestion"/>
+        <relationship type="one" title="Quantity" related="moqui.basic.Uom">
+            <key-map field-name="quantityUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="RQMTSUP_RQMT"><index-field name="requirementId"/></index>
         <index name="RQMTSUP_WORK"><index-field name="workEffortId"/></index>
         <seed-data>

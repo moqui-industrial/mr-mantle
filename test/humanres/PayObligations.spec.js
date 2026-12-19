@@ -437,11 +437,6 @@ feature("a group is live only with a real localization: the demonstration group'
 
 feature("finalizing releases nothing until every employee and the payee's amounts are made, then each obligation once", {
     when() {
-        // the localization's payee lost (a party that is none, as data), so the finalization cannot finish at once
-        call("update#mantle.humanres.payroll.PayrollGroup", {
-            payrollGroupId: state.group,
-            localizationPayeePartyId: prefix + "_NO_SUCH_PARTY"
-        })
         state.regular = approvedRun(state.group, state.period)
         const claimBefore = code(
             run(state.finance, "mantle.account.InvoiceServices.approve#Payable", {
@@ -449,30 +444,38 @@ feature("finalizing releases nothing until every employee and the payee's amount
                 lastUpdatedStamp: one(INVOICE, {invoiceId: state.claim}).lastUpdatedStamp
             })
         )
-        // the finalizing caller's transaction rolled back (a timeout, say) after the employees' own transactions committed: the run
-        // stays Finalizing, so the retry below goes on (the P27 review: it went back to Approved, its approval no longer holding)
-        login(state.payroll)
-        ec.artifactExecution.disableAuthz()
-        ec.message.pushErrors()
+        // Refuse the authority's invoice only. The pay group requires a real payee even while invoicing fails.
+        const sql = statement => ec.entity.runSqlStatement("transactional", statement, 1)
+        sql("ALTER TABLE INVOICE ADD CONSTRAINT PAYOBL_HOLD CHECK (FROM_PARTY_ID <> '" + state.authority + "')")
+        let rolledBack, pending
         try {
-            ec.transaction.runRequireNew(null, "The spec's caller rolled back", () => {
-                ec.service
-                    .sync()
-                    .name(R + "finalize#Run")
-                    .parameters({payrollRunId: state.regular})
-                    .call()
-                throw new Error("SPEC_ROLLBACK: the caller's transaction rolled back")
-            })
-        } catch (error) {
-            // the caller's rollback, as meant
-        } finally {
-            ec.message.clearErrors()
-            ec.message.popErrors()
-            login("john.doe")
+            // the finalizing caller's transaction rolled back (a timeout, say) after the employees' own transactions committed: the run
+            // stays Finalizing, so the retry below goes on (the P27 review: it went back to Approved, its approval no longer holding)
+            login(state.payroll)
             ec.artifactExecution.disableAuthz()
+            ec.message.pushErrors()
+            try {
+                ec.transaction.runRequireNew(null, "The spec's caller rolled back", () => {
+                    ec.service
+                        .sync()
+                        .name(R + "finalize#Run")
+                        .parameters({payrollRunId: state.regular})
+                        .call()
+                    throw new Error("SPEC_ROLLBACK: the caller's transaction rolled back")
+                })
+            } catch (error) {
+                // the caller's rollback, as meant
+            } finally {
+                ec.message.clearErrors()
+                ec.message.popErrors()
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+            }
+            rolledBack = one("mantle.humanres.payroll.PayrollRun", {payrollRunId: state.regular}).statusId
+            pending = run(state.payroll, R + "finalize#Run", {payrollRunId: state.regular})
+        } finally {
+            sql("ALTER TABLE INVOICE DROP CONSTRAINT PAYOBL_HOLD")
         }
-        const rolledBack = one("mantle.humanres.payroll.PayrollRun", {payrollRunId: state.regular}).statusId
-        const pending = run(state.payroll, R + "finalize#Run", {payrollRunId: state.regular})
         const net = obligationOf(state.regular, "PokNetPay", state.EMP)
         const netStatus = one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: net.invoiceId, direction: "payable"}).statusId
         const approveEarly = code(
@@ -482,11 +485,7 @@ feature("finalizing releases nothing until every employee and the payee's amount
             })
         )
         const settlementPending = run(state.payroll, R + "get#Settlement", {payrollRunId: state.regular})
-        // the payee fixed, a retry finishes; another makes nothing again
-        call("update#mantle.humanres.payroll.PayrollGroup", {
-            payrollGroupId: state.group,
-            localizationPayeePartyId: state.authority
-        })
+        // The invoice can be written again. A retry finishes and the next one creates no duplicates.
         const done = run(state.payroll, R + "finalize#Run", {payrollRunId: state.regular})
         const again = run(state.payroll, R + "finalize#Run", {payrollRunId: state.regular})
         const hr = run(account("HR", ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT"]), R + "finalize#Run", {payrollRunId: state.regular})
