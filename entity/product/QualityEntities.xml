@@ -52,6 +52,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.facility.Facility"/>
         <relationship type="many" related="mantle.product.quality.InspectionTemplateItem" short-alias="items">
             <key-map field-name="inspectionTemplateId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="INSP_TMPL_ORG"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
     </entity>
 
@@ -80,7 +82,11 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.quality.InspectionTemplate"/>
         <relationship type="one" title="InspectionReadingType" related="moqui.basic.Enumeration">
             <key-map field-name="readingTypeEnumId"/></relationship>
-        <relationship type="one-nofk" related="moqui.basic.Uom"/>
+        <relationship type="one" related="moqui.basic.Uom"/>
+        <relationship type="one-nofk" title="Characteristic" related="mantle.product.quality.InspectionTemplateItem">
+            <key-map field-name="characteristicId" related="inspectionTemplateItemId"/></relationship>
+        <relationship type="one-nofk" title="PreviousItem" related="mantle.product.quality.InspectionTemplateItem">
+            <key-map field-name="previousItemId" related="inspectionTemplateItemId"/></relationship>
         <index name="INSP_TMPL_ITEM_TMPL"><index-field name="inspectionTemplateId"/></index>
     </entity>
 
@@ -151,6 +157,24 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.product.quality.InspectionTemplate"/>
         <relationship type="one-nofk" title="Inspector" related="mantle.party.Party">
             <key-map field-name="inspectorPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="mantle.order.OrderHeader"/>
+        <relationship type="one-nofk" related="mantle.order.OrderItem"/>
+        <relationship type="one-nofk" related="mantle.order.return.ReturnHeader"/>
+        <relationship type="one-nofk" related="mantle.order.return.ReturnItem"/>
+        <relationship type="one-nofk" related="mantle.work.effort.WorkEffort"/>
+        <relationship type="one-nofk" title="Demand" related="mantle.order.OrderHeader">
+            <key-map field-name="demandOrderId" related="orderId"/></relationship>
+        <relationship type="one-nofk" title="Demand" related="mantle.order.OrderItem">
+            <key-map field-name="demandOrderId" related="orderId"/>
+            <key-map field-name="demandOrderItemSeqId" related="orderItemSeqId"/></relationship>
+        <relationship type="one-nofk" title="SubmittedBy" related="moqui.security.UserAccount">
+            <key-map field-name="submittedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="VerifiedBy" related="moqui.security.UserAccount">
+            <key-map field-name="verifiedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="PreviousInspection" related="mantle.product.quality.QualityInspection">
+            <key-map field-name="previousInspectionId" related="qualityInspectionId"/></relationship>
         <index name="QUAL_INSP_RECEIPT"><index-field name="assetReceiptId"/></index>
         <index name="QUAL_INSP_ORDER"><index-field name="orderId"/><index-field name="orderItemSeqId"/></index>
         <index name="QUAL_INSP_FACILITY"><index-field name="facilityId"/><index-field name="statusId"/></index>
@@ -176,6 +200,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="readByUserId" type="id"/>
         <relationship type="one" related="mantle.product.quality.QualityInspection"/>
         <relationship type="one" related="mantle.product.quality.InspectionTemplateItem"/>
+        <relationship type="one" related="moqui.basic.Uom"/>
+        <relationship type="one-nofk" title="ReadBy" related="moqui.security.UserAccount">
+            <key-map field-name="readByUserId" related="userId"/></relationship>
         <index name="INSP_READING_INSP"><index-field name="qualityInspectionId"/></index>
     </entity>
 
@@ -206,6 +233,18 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.product.asset.Asset"/>
         <relationship type="one-nofk" title="Result" related="mantle.product.asset.Asset">
             <key-map field-name="resultAssetId" related="assetId"/></relationship>
+        <relationship type="one-nofk" title="Asset" related="moqui.basic.StatusItem">
+            <key-map field-name="assetStatusId" related="statusId"/></relationship>
+        <relationship type="one-nofk" title="Reserved" related="mantle.order.OrderHeader">
+            <key-map field-name="reservedOrderId" related="orderId"/></relationship>
+        <relationship type="one-nofk" title="Reserved" related="mantle.order.OrderItem">
+            <key-map field-name="reservedOrderId" related="orderId"/>
+            <key-map field-name="reservedOrderItemSeqId" related="orderItemSeqId"/></relationship>
+        <relationship type="one-nofk" title="VarianceReason" related="moqui.basic.Enumeration">
+            <key-map field-name="varianceReasonEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="mantle.product.asset.PhysicalInventory"/>
+        <relationship type="one-nofk" title="DisposedBy" related="moqui.security.UserAccount">
+            <key-map field-name="disposedByUserId" related="userId"/></relationship>
         <index name="QUAL_INSP_DISP_RESULT"><index-field name="resultAssetId"/></index>
     </entity>
 

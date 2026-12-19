@@ -228,6 +228,13 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.shipment.ShipmentPackageRouteSeg" short-alias="packageRouteSeg">
             <key-map field-name="shipmentId"/><key-map field-name="shipmentPackageSeqId"/>
             <key-map field-name="shipmentRouteSegmentSeqId"/></relationship>
+        <relationship type="one-nofk" title="Carrier" related="mantle.party.Party">
+            <key-map field-name="carrierPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="ShipmentMethod" related="moqui.basic.Enumeration">
+            <key-map field-name="shipmentMethodEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="moqui.security.UserAccount"/>
+        <relationship type="one-nofk" title="Amount" related="moqui.basic.Uom">
+            <key-map field-name="amountUomId" related="uomId"/></relationship>
         <index name="SHP_GTW_REQ_PKG">
             <index-field name="shipmentId"/><index-field name="shipmentPackageSeqId"/>
             <index-field name="requestTypeEnumId"/></index>
@@ -288,6 +295,14 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="weight" type="number-decimal"/>
         <field name="issuedDate" type="date-time"/>
         <field name="refundedDate" type="date-time"/>
+        <relationship type="one-nofk" related="mantle.shipment.carrier.ShippingGatewayConfig"/>
+        <relationship type="one-nofk" related="mantle.shipment.Shipment"/>
+        <relationship type="one-nofk" related="mantle.shipment.ShipmentRouteSegment"/>
+        <relationship type="one-nofk" related="mantle.shipment.ShipmentPackage"/>
+        <relationship type="one-nofk" title="ShipmentMethod" related="moqui.basic.Enumeration">
+            <key-map field-name="shipmentMethodEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="Amount" related="moqui.basic.Uom">
+            <key-map field-name="amountUomId" related="uomId"/></relationship>
         <index name="TEST_CARRIER_LBL_REF"><index-field name="requestReference"/></index>
         <index name="TEST_CARRIER_LBL_PKG">
             <index-field name="shipmentId"/><index-field name="shipmentPackageSeqId"/></index>

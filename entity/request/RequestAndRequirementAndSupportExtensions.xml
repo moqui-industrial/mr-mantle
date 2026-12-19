@@ -29,7 +29,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="costCenterId" type="id" enable-audit-log="true"><description>The cost centre of the line: the request's
             organization or one that rolls up to it (PrtOrgRollup); a sourced line carries it to
             OrderItem.costCenterId</description></field>
-        <relationship type="one-nofk" title="Quantity" related="moqui.basic.Uom" short-alias="quantityUom">
+        <relationship type="one" title="Quantity" related="moqui.basic.Uom" short-alias="quantityUom">
             <key-map field-name="quantityUomId" related="uomId"/></relationship>
         <relationship type="one-nofk" title="CostCenter" related="mantle.party.Party" short-alias="costCenter">
             <key-map field-name="costCenterId" related="partyId"/></relationship>
@@ -160,6 +160,9 @@ along with this software (see the LICENSE.md file). If not, see
             last assigned by (assign#Case)</description></field>
         <field name="assignmentOutcomeEnumId" type="id" enable-audit-log="update"/>
         <field name="assignmentReason" type="text-medium" enable-audit-log="update"/>
+        <relationship type="one-nofk" related="mantle.request.support.ServiceAssignmentRule"/>
+        <relationship type="one-nofk" title="AssignmentOutcome" related="moqui.basic.Enumeration">
+            <key-map field-name="assignmentOutcomeEnumId" related="enumId"/></relationship>
     </extend-entity>
 
     <!-- the separation and the expiry of an order-change approval, by the organization's ServicePolicy row (P2) -->
@@ -186,6 +189,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="caseRelationId" type="id"/>
         <relationship type="one-nofk" title="CarriedFrom" related="mantle.request.support.CaseSlaEpisode" short-alias="carriedFrom">
             <key-map field-name="carriedFromEpisodeId" related="caseSlaEpisodeId"/></relationship>
+        <relationship type="one-nofk" related="mantle.request.support.CaseRelation"/>
     </extend-entity>
 
     <!-- The reports' cohorts and Home's measures read the clocks of a period by their start, end and breach -->

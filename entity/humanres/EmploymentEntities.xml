@@ -150,6 +150,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="TaxWork" related="mantle.party.contact.PostalAddress"
                       short-alias="taxWorkContactMech">
             <key-map field-name="taxWorkContactMechId"/></relationship>
+        <relationship type="one" title="Tax" related="moqui.screen.form.DbForm">
+            <key-map field-name="taxFormId" related="formId"/></relationship>
+        <relationship type="one" title="TaxClassification" related="moqui.basic.Enumeration">
+            <key-map field-name="taxClassificationEnumId" related="enumId"/></relationship>
 
         <seed-data>
             <!-- its note and message notices go to their named recipients alone (the user's call of Nov 12, 2026, People follow-up 1) -->
@@ -345,6 +349,31 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="statusId"/></relationship>
         <relationship type="one-nofk" title="RequestedBy" related="moqui.security.UserAccount" short-alias="requestedBy">
             <key-map field-name="requestedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Department" related="mantle.party.Party">
+            <key-map field-name="departmentPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="mantle.humanres.position.EmplPosition"/>
+        <relationship type="one-nofk" title="Manager" related="mantle.party.Party">
+            <key-map field-name="managerPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="mantle.facility.Facility"/>
+        <relationship type="one-nofk" related="mantle.humanres.schedule.WorkingSchedule"/>
+        <relationship type="one-nofk" title="HolidayCategory" related="mantle.work.effort.WorkEffortCategory">
+            <key-map field-name="holidayCategoryId" related="workEffortCategoryId"/></relationship>
+        <relationship type="one" title="TerminationReason" related="moqui.basic.Enumeration">
+            <key-map field-name="terminationReasonEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="TerminationType" related="moqui.basic.Enumeration">
+            <key-map field-name="terminationTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="EmploymentAssignment" related="mantle.humanres.employment.EmploymentAssignment"/>
+        <relationship type="one-nofk" title="WithdrawnBy" related="moqui.security.UserAccount">
+            <key-map field-name="withdrawnByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="SupersededByChange" related="mantle.humanres.employment.EmploymentChange">
+            <key-map field-name="supersededByChangeId" related="employmentChangeId"/></relationship>
+        <relationship type="one-nofk" title="CausedByChange" related="mantle.humanres.employment.EmploymentChange">
+            <key-map field-name="causedByChangeId" related="employmentChangeId"/></relationship>
+        <relationship type="one-nofk" title="AccessOperation" related="mantle.party.UserLifecycleOperation">
+            <key-map field-name="accessOperationId" related="userLifecycleOperationId"/></relationship>
         <index name="EMPL_CHG_EMPL"><index-field name="partyRelationshipId"/></index>
         <index name="EMPL_CHG_OPKEY"><index-field name="operationKey"/></index>
         <index name="EMPL_CHG_KIND"><index-field name="changeKindEnumId"/><index-field name="statusId"/></index>
@@ -384,7 +413,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="salaryCurrencyUomId" type="id"/>
         <field name="salaryPeriodTypeId" type="id"><description>The salary's pay frequency, a Payroll time period type</description></field>
         <field name="payGradeId" type="id"><description>A pay change's pay grade, when it names one</description></field>
-        <relationship type="one-nofk" related="mantle.humanres.employment.EmploymentChange" short-alias="change"/>
+        <relationship type="one" related="mantle.humanres.employment.EmploymentChange" short-alias="change"/>
         <relationship type="one-nofk" title="SalaryCurrency" related="moqui.basic.Uom" short-alias="salaryCurrency">
             <key-map field-name="salaryCurrencyUomId" related="uomId"/></relationship>
         <relationship type="one-nofk" title="SalaryPeriod" related="mantle.party.time.TimePeriodType" short-alias="salaryPeriodType">
@@ -410,6 +439,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="operationKey" type="text-medium"/>
         <field name="fromDate" type="date-time"><description>When it was started</description></field>
         <relationship type="one-nofk" related="moqui.security.UserAccount" short-alias="user"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="mantle.party.PartyRelationship"/>
         <index name="EMPL_DRAFT_USER"><index-field name="userId"/><index-field name="draftKind"/></index>
     </entity>
 
@@ -565,6 +597,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.other.tax.TaxAuthority"/>
         <relationship type="one" title="Garnish" related="mantle.party.Party">
             <key-map field-name="payeePartyId"/></relationship>
+        <relationship type="one" related="mantle.humanres.employment.PayrollAdjCalcService"/>
     </entity>
 
     <entity entity-name="EmploymentSalary" package="mantle.humanres.employment" use="configuration">
@@ -728,6 +761,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.service.ServiceRegister" short-alias="serviceRegister"/>
         <relationship type="many" related="mantle.humanres.employment.PayrollAdjCalcParameter" short-alias="parameters">
             <key-map field-name="adjCalcServiceId"/></relationship>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="PayrollPhase" related="moqui.basic.Enumeration">
+            <key-map field-name="payrollPhaseEnumId" related="enumId"/></relationship>
         <seed-data>
             <moqui.basic.Enumeration description="Payroll Adjustment Calculation" enumId="PayrollAdjustmentCalc" enumTypeId="ServiceRegisterType"/>
         </seed-data>
@@ -879,6 +916,16 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="includesPay" type="text-indicator"/>
         <field name="issuedDate" type="date-time"/>
         <field name="issuedByUserId" type="id"/>
+        <relationship type="one-nofk" related="mantle.humanres.recruitment.EmploymentOffer"/>
+        <relationship type="one-nofk" related="mantle.humanres.employment.EmploymentChange"/>
+        <relationship type="one" title="ChangeKind" related="moqui.basic.Enumeration">
+            <key-map field-name="changeKindEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="mantle.party.PartyRelationship"/>
+        <relationship type="one-nofk" title="IssuedBy" related="moqui.security.UserAccount">
+            <key-map field-name="issuedByUserId" related="userId"/></relationship>
         <index name="EMPL_LETTER_OFFER"><index-field name="employmentOfferId"/></index>
         <index name="EMPL_LETTER_CHANGE"><index-field name="employmentChangeId"/></index>
     </entity>

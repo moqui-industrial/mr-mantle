@@ -73,12 +73,18 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.request.RequestCategory" short-alias="queue"/>
         <relationship type="one" title="AssignmentDistribution" related="moqui.basic.Enumeration" short-alias="distribution">
             <key-map field-name="distributionEnumId" related="enumId"/></relationship>
-        <relationship type="one-nofk" title="Team" related="mantle.party.Party" short-alias="team">
+        <relationship type="one" title="Team" related="mantle.party.Party" short-alias="team">
             <key-map field-name="eligibleTeamPartyId" related="partyId"/></relationship>
-        <relationship type="one-nofk" title="Fallback" related="mantle.party.Party" short-alias="fallback">
+        <relationship type="one" title="Fallback" related="mantle.party.Party" short-alias="fallback">
             <key-map field-name="fallbackPartyId" related="partyId"/></relationship>
         <relationship type="many" related="mantle.request.support.ServiceAssignmentRuleParty" short-alias="eligibleParties">
             <key-map field-name="assignmentRuleId"/></relationship>
+        <relationship type="one-nofk" title="Root" related="mantle.request.support.ServiceAssignmentRule">
+            <key-map field-name="rootAssignmentRuleId" related="assignmentRuleId"/></relationship>
+        <relationship type="one-nofk" title="Previous" related="mantle.request.support.ServiceAssignmentRule">
+            <key-map field-name="previousAssignmentRuleId" related="assignmentRuleId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="SVC_ASSIGN_RULE_QUEUE"><index-field name="requestCategoryId"/></index>
         <index name="SVC_ASSIGN_RULE_ORG"><index-field name="organizationPartyId"/></index>
         <seed-data>
@@ -104,7 +110,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyId" type="id" is-pk="true" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
         <relationship type="one" related="mantle.request.support.ServiceAssignmentRule" short-alias="rule"/>
-        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one" related="mantle.party.Party"/>
         <index name="SVC_ASSIGN_RULE_PARTY"><index-field name="partyId"/></index>
     </entity>
 
@@ -152,6 +158,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="lastResultText" type="text-medium"/>
         <field name="lastAssignedDate" type="date-time"/>
         <field name="assignedCount" type="number-integer"/>
+        <relationship type="one-nofk" title="Last" related="mantle.party.Party">
+            <key-map field-name="lastPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Last" related="mantle.request.Request">
+            <key-map field-name="lastRequestId" related="requestId"/></relationship>
+        <relationship type="one-nofk" title="LastOutcome" related="moqui.basic.Enumeration">
+            <key-map field-name="lastOutcomeEnumId" related="enumId"/></relationship>
     </entity>
 
     <entity entity-name="SavedReply" package="mantle.request.support" cache="never">
@@ -190,6 +202,11 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.record.RecordTagDefinition" short-alias="tag"/>
         <relationship type="one" title="SavedReplyAction" related="moqui.basic.Enumeration" short-alias="action">
             <key-map field-name="actionEnumId" related="enumId"/></relationship>
+        <relationship type="one" related="moqui.basic.StatusItem"/>
+        <relationship type="one" title="Resolution" related="moqui.basic.Enumeration">
+            <key-map field-name="resolutionEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="Assignee" related="mantle.party.Party">
+            <key-map field-name="assigneePartyId" related="partyId"/></relationship>
         <index name="SAVED_REPLY_ACTION_TB"><index-field name="emailTextBlockId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Saved Reply Action" enumTypeId="SavedReplyAction"/>
@@ -227,6 +244,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="caseWorkflowId" related="statusFlowId"/></relationship>
         <relationship type="one-nofk" title="Intake" related="mantle.request.RequestCategory" short-alias="intakeCategory">
             <key-map field-name="intakeCategoryId" related="requestCategoryId"/></relationship>
+        <relationship type="one-nofk" related="mantle.party.communication.CommunicationEvent"/>
+        <relationship type="one-nofk" related="moqui.basic.email.EmailMessage"/>
         <seed-data>
             <!-- the statuses a case adds (F4): waiting for the customer (a pause) and on hold, each back to in progress or
                 closed -->
@@ -303,10 +322,16 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.request.RequestCategory" short-alias="category"/>
         <relationship type="one" title="ServiceQueueVisibility" related="moqui.basic.Enumeration" short-alias="visibility">
             <key-map field-name="visibilityEnumId" related="enumId"/></relationship>
-        <relationship type="one-nofk" title="Team" related="mantle.party.Party" short-alias="team">
+        <relationship type="one" title="Team" related="mantle.party.Party" short-alias="team">
             <key-map field-name="responsibleTeamPartyId" related="partyId"/></relationship>
-        <relationship type="one-nofk" title="FallbackAssignee" related="mantle.party.Party" short-alias="fallbackAssignee">
+        <relationship type="one" title="FallbackAssignee" related="mantle.party.Party" short-alias="fallbackAssignee">
             <key-map field-name="fallbackAssigneePartyId" related="partyId"/></relationship>
+        <relationship type="one" related="mantle.request.support.ServiceAssignmentRule"/>
+        <relationship type="one" related="mantle.request.support.ServiceLevelPolicy"/>
+        <relationship type="one-nofk" title="Template" related="moqui.screen.form.DbForm">
+            <key-map field-name="templateFormId" related="formId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="SERVICE_QUEUE_CAT"><index-field name="requestCategoryId"/></index>
     </entity>
 
@@ -335,6 +360,12 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="requestTypeEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" title="Default" related="mantle.request.RequestCategory" short-alias="defaultCategory">
             <key-map field-name="defaultCategoryId" related="requestCategoryId"/></relationship>
+        <relationship type="one" title="CaseWorkflow" related="moqui.basic.StatusFlow">
+            <key-map field-name="caseWorkflowId" related="statusFlowId"/></relationship>
+        <relationship type="one-nofk" title="Template" related="moqui.screen.form.DbForm">
+            <key-map field-name="templateFormId" related="formId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="SERVICE_REQ_TYPE_ORG"><index-field name="organizationPartyId"/><index-field name="requestTypeEnumId"/></index>
     </entity>
 
@@ -361,8 +392,14 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" title="Default" related="mantle.request.RequestCategory" short-alias="defaultCategory">
             <key-map field-name="defaultCategoryId" related="requestCategoryId"/></relationship>
-        <relationship type="one-nofk" title="ServiceUnknownSender" related="moqui.basic.Enumeration" short-alias="unknownSender">
+        <relationship type="one" title="ServiceUnknownSender" related="moqui.basic.Enumeration" short-alias="unknownSender">
             <key-map field-name="unknownSenderEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="CaseWorkflow" related="moqui.basic.StatusFlow">
+            <key-map field-name="caseWorkflowId" related="statusFlowId"/></relationship>
+        <relationship type="one" title="FallbackOwner" related="mantle.party.Party">
+            <key-map field-name="fallbackOwnerPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="SERVICE_POLICY_ORG"><index-field name="organizationPartyId"/></index>
     </entity>
 
@@ -451,12 +488,24 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="ServiceRouteChannel" related="moqui.basic.Enumeration" short-alias="channel">
             <key-map field-name="channelEnumId" related="enumId"/></relationship>
         <relationship type="one" related="mantle.request.RequestCategory" short-alias="queue"/>
-        <relationship type="one-nofk" title="RequestType" related="moqui.basic.Enumeration" short-alias="type">
+        <relationship type="one" title="RequestType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="requestTypeEnumId" related="enumId"/></relationship>
-        <relationship type="one-nofk" title="ServiceUnknownSender" related="moqui.basic.Enumeration" short-alias="unknownSender">
+        <relationship type="one" title="ServiceUnknownSender" related="moqui.basic.Enumeration" short-alias="unknownSender">
             <key-map field-name="unknownSenderEnumId" related="enumId"/></relationship>
-        <relationship type="one-nofk" title="ServiceAutoGenerated" related="moqui.basic.Enumeration" short-alias="autoGenerated">
+        <relationship type="one" title="ServiceAutoGenerated" related="moqui.basic.Enumeration" short-alias="autoGenerated">
             <key-map field-name="autoGeneratedEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="moqui.basic.email.EmailAccount"/>
+        <relationship type="one" related="mantle.public.PublicSite"/>
+        <relationship type="one" title="Forum" related="mantle.marketing.contact.ContactList">
+            <key-map field-name="forumContactListId" related="contactListId"/></relationship>
+        <relationship type="one-nofk" title="Template" related="moqui.screen.form.DbForm">
+            <key-map field-name="templateFormId" related="formId"/></relationship>
+        <relationship type="one-nofk" title="AckTextBlock" related="moqui.basic.email.EmailTextBlock">
+            <key-map field-name="ackTextBlockId" related="emailTextBlockId"/></relationship>
+        <relationship type="one-nofk" title="Reply" related="moqui.basic.email.EmailIdentity">
+            <key-map field-name="replyEmailIdentityId" related="emailIdentityId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="SERVICE_ROUTE_ORG"><index-field name="organizationPartyId"/></index>
         <index name="SERVICE_ROUTE_QUEUE"><index-field name="requestCategoryId"/></index>
         <seed-data>
@@ -534,6 +583,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="followUpTeamPartyId" related="partyId"/></relationship>
         <relationship type="many" related="mantle.request.support.FeedbackDeliveryPolicyQueue" short-alias="queues">
             <key-map field-name="feedbackDeliveryPolicyId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="FEEDBACK_POL_ORG"><index-field name="organizationPartyId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Feedback Frequency" enumTypeId="FeedbackFrequency"/>
@@ -581,6 +632,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" title="FeedbackFollowUpAction" related="moqui.basic.Enumeration" short-alias="action">
             <key-map field-name="actionEnumId" related="enumId"/></relationship>
         <relationship type="one" title="FeedbackFollowUpStatus" related="moqui.basic.StatusItem" short-alias="status"/>
+        <relationship type="one-nofk" related="moqui.screen.form.FormResponse"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <index name="FEEDBACK_FU_INV"><index-field name="formInvitationId"/></index>
         <index name="FEEDBACK_FU_ORG"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <seed-data>
@@ -647,6 +701,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="reviewTeamPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" title="Draft" related="moqui.resource.wiki.WikiSpace" short-alias="draftSpace">
             <key-map field-name="draftWikiSpaceId" related="wikiSpaceId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="SVC_KNOW_SRC_ORG"><index-field name="organizationPartyId"/></index>
         <index name="SVC_KNOW_SRC_SPACE"><index-field name="wikiSpaceId"/></index>
     </entity>
@@ -686,6 +742,12 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" title="ArticleFeedbackDecision" related="moqui.basic.Enumeration" short-alias="decision">
             <key-map field-name="decisionEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" related="mantle.work.effort.WorkEffort" short-alias="task"/>
+        <relationship type="one-nofk" title="SubmittedBy" related="moqui.security.UserAccount">
+            <key-map field-name="submittedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="SubmittedBy" related="mantle.party.Party">
+            <key-map field-name="submittedByPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="ReviewedBy" related="moqui.security.UserAccount">
+            <key-map field-name="reviewedByUserId" related="userId"/></relationship>
         <index name="ARTICLE_FB_PAGE"><index-field name="wikiPageId"/></index>
         <index name="ARTICLE_FB_ORG"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <seed-data>
@@ -789,6 +851,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="supportAppSettingId"/></relationship>
         <relationship type="many" related="mantle.request.support.SupportAppWikiSpace" short-alias="wikiSpaces">
             <key-map field-name="supportAppSettingId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="SUPPORT_APP_SETTING_ORG"><index-field name="organizationPartyId"/></index>
         <seed-data>
             <!-- seeds here, not in an extend-entity, which loads none (F150) -->
@@ -871,6 +935,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="relationTypeEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="moqui.security.UserAccount"/>
         <index name="CASE_REL_FROM"><index-field name="fromRequestId"/></index>
         <index name="CASE_REL_TO"><index-field name="toRequestId"/></index>
         <seed-data>
@@ -907,6 +972,14 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.party.communication.CommunicationEvent" short-alias="communicationEvent"/>
         <relationship type="one-nofk" title="RecordAudience" related="moqui.basic.Enumeration" short-alias="audience">
             <key-map field-name="audienceEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="To" related="mantle.request.Request">
+            <key-map field-name="toRequestId" related="requestId"/></relationship>
+        <relationship type="one-nofk" related="moqui.basic.email.EmailMessage"/>
+        <relationship type="one-nofk" related="mantle.record.RecordContent"/>
+        <relationship type="one-nofk" related="mantle.work.effort.WorkEffort"/>
+        <relationship type="one-nofk" related="mantle.request.support.CaseSlaEpisode"/>
+        <relationship type="one-nofk" title="CarriedEpisode" related="mantle.request.support.CaseSlaEpisode">
+            <key-map field-name="carriedEpisodeId" related="caseSlaEpisodeId"/></relationship>
         <index name="CASE_REL_ITEM_TO"><index-field name="toRequestId"/><index-field name="communicationEventId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Case Relation Item Type" enumTypeId="CaseRelationItemType"/>
@@ -958,16 +1031,20 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" related="mantle.request.RequestCategory" short-alias="category"/>
-        <relationship type="one-nofk" title="RequestType" related="moqui.basic.Enumeration" short-alias="type">
+        <relationship type="one" title="RequestType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="requestTypeEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" title="Customer" related="mantle.party.Party" short-alias="customer">
             <key-map field-name="customerPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" related="mantle.party.agreement.Agreement" short-alias="agreement"/>
         <relationship type="one-nofk" related="mantle.work.calendar.Calendar" short-alias="calendar"/>
-        <relationship type="one-nofk" title="SlaReopen" related="moqui.basic.Enumeration" short-alias="reopen">
+        <relationship type="one" title="SlaReopen" related="moqui.basic.Enumeration" short-alias="reopen">
             <key-map field-name="reopenEnumId" related="enumId"/></relationship>
         <relationship type="many" related="mantle.request.support.ServiceLevelTarget" short-alias="targets">
             <key-map field-name="serviceLevelPolicyId"/></relationship>
+        <relationship type="one-nofk" title="Previous" related="mantle.request.support.ServiceLevelPolicy">
+            <key-map field-name="previousServiceLevelPolicyId" related="serviceLevelPolicyId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="SLA_POLICY_ORG"><index-field name="organizationPartyId"/></index>
         <seed-data>
             <!-- what a reopen does to the resolution clock -->
@@ -1035,6 +1112,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.request.support.ServiceLevelTarget" short-alias="target"/>
         <relationship type="one-nofk" related="mantle.work.calendar.Calendar" short-alias="calendar"/>
         <relationship type="one" title="CaseSlaState" related="moqui.basic.StatusItem" short-alias="state"/>
+        <relationship type="one-nofk" title="PriorityBand" related="moqui.basic.Enumeration">
+            <key-map field-name="priorityBandEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <index name="CASE_SLA_EP_REQ"><index-field name="requestId"/></index>
         <index name="CASE_SLA_EP_DUE"><index-field name="statusId"/><index-field name="dueDate"/></index>
         <seed-data>
@@ -1092,6 +1173,12 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.request.support.CaseSlaEpisode" short-alias="episode"/>
         <relationship type="one" title="CaseSlaEventType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="eventTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="From" related="moqui.basic.StatusItem">
+            <key-map field-name="fromStatusId" related="statusId"/></relationship>
+        <relationship type="one-nofk" related="moqui.basic.StatusItem"/>
+        <relationship type="one-nofk" related="mantle.party.communication.CommunicationEvent"/>
+        <relationship type="one-nofk" related="mantle.work.effort.WorkEffort"/>
+        <relationship type="one-nofk" related="moqui.security.UserAccount"/>
         <index name="CASE_SLA_EV_REQ"><index-field name="requestId"/></index>
         <index name="CASE_SLA_EV_KEY" unique="true"><index-field name="eventKey"/></index>
         <seed-data>
@@ -1171,6 +1258,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="decidedByUserId" related="userId"/></relationship>
         <relationship type="one-nofk" title="ChargeCurrency" related="moqui.basic.Uom" short-alias="chargeCurrency">
             <key-map field-name="chargeCurrencyUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="DecidedBy" related="mantle.party.Party">
+            <key-map field-name="decidedByPartyId" related="partyId"/></relationship>
         <index name="WARRANTY_DEC_REQUEST"><index-field name="requestId"/><index-field name="sourceRevision"/></index>
         <!-- the seeds of the claim (extend-entity loads no seed-data) -->
         <seed-data>

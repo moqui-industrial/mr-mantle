@@ -330,7 +330,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="linkedByUserId" type="id"/>
         <field name="linkedDate" type="date-time"/>
         <relationship type="one" related="mantle.party.communication.CommunicationEvent" short-alias="communicationEvent"/>
-        <relationship type="one" title="LinkedBy" related="moqui.security.UserAccount" short-alias="linkedByUser">
+        <relationship type="one-nofk" title="LinkedBy" related="moqui.security.UserAccount" short-alias="linkedByUser">
             <key-map field-name="linkedByUserId" related="userId"/></relationship>
         <index name="COMMEVT_REC_RECORD" unique="false"><index-field name="recordEntityName"/><index-field name="recordId"/></index>
         <seed-data>

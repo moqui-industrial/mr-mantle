@@ -48,7 +48,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <field name="createdByUserId" type="id" create-only="true"/>
         <field name="description" type="text-medium" enable-audit-log="update"/>
-        <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="PeopleLeaveType" related="moqui.basic.Enumeration" short-alias="leaveType">
             <key-map field-name="leaveTypeEnumId" related="enumId"/></relationship>
@@ -58,6 +58,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="accrualFrequencyEnumId" related="enumId"/></relationship>
         <relationship type="many" related="mantle.humanres.leave.LeaveAccrualRule" short-alias="rules">
             <key-map field-name="leavePolicyId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="LEAVE_POLICY_ORG"><index-field name="organizationPartyId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Leave Unit" enumTypeId="LeaveUnit"/>
@@ -115,7 +117,14 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="operationKey" type="text-medium"/>
         <field name="assignedByUserId" type="id"/>
         <relationship type="one" related="mantle.humanres.leave.LeavePolicy" short-alias="policy"/>
-        <relationship type="one-nofk" related="mantle.humanres.employment.Employment" short-alias="employment"/>
+        <relationship type="one" related="mantle.humanres.employment.Employment" short-alias="employment"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="LeaveType" related="moqui.basic.Enumeration">
+            <key-map field-name="leaveTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="AssignedBy" related="moqui.security.UserAccount">
+            <key-map field-name="assignedByUserId" related="userId"/></relationship>
         <index name="LEAVE_ASSIGN_POLICY"><index-field name="leavePolicyId"/></index>
         <index name="LEAVE_ASSIGN_EMPL"><index-field name="partyRelationshipId"/></index>
     </entity>
@@ -140,6 +149,14 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.humanres.leave.LeavePolicy" short-alias="policy"/>
         <relationship type="one" title="LeaveBlockKind" related="moqui.basic.Enumeration" short-alias="blockKind">
             <key-map field-name="blockKindEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Department" related="mantle.party.Party">
+            <key-map field-name="departmentPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="LeaveType" related="moqui.basic.Enumeration">
+            <key-map field-name="leaveTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="CancelledBy" related="moqui.security.UserAccount">
+            <key-map field-name="cancelledByUserId" related="userId"/></relationship>
         <index name="LEAVE_BLOCK_ORG"><index-field name="organizationPartyId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Leave Block Kind" enumTypeId="LeaveBlockKind"/>
@@ -171,6 +188,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="allocatedDate" type="date-time"/>
         <field name="leaveLedgerEntryId" type="id"/>
         <relationship type="one" related="mantle.humanres.leave.LeavePolicy" short-alias="policy"/>
+        <relationship type="one" related="mantle.humanres.employment.Employment"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="LeaveType" related="moqui.basic.Enumeration">
+            <key-map field-name="leaveTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="AllocatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="allocatedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="LeaveLedgerEntry" related="mantle.humanres.leave.LeaveLedgerEntry"/>
         <index name="LEAVE_ALLOC_EMPL"><index-field name="partyRelationshipId"/><index-field name="leavePolicyId"/></index>
     </entity>
 
@@ -204,6 +230,20 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="entryTypeEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" related="mantle.humanres.leave.LeavePolicy" short-alias="policy"/>
         <relationship type="one-nofk" related="mantle.humanres.leave.LeaveAllocation" short-alias="allocation"/>
+        <relationship type="one-nofk" related="mantle.party.PartyRelationship"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="LeaveType" related="moqui.basic.Enumeration">
+            <key-map field-name="leaveTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="Unit" related="moqui.basic.Enumeration">
+            <key-map field-name="unitEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="mantle.humanres.leave.LeavePolicyAssignment"/>
+        <relationship type="one-nofk" related="mantle.humanres.leave.LeaveAccrualRule"/>
+        <relationship type="one-nofk" title="ReversedEntry" related="mantle.humanres.leave.LeaveLedgerEntry">
+            <key-map field-name="reversedEntryId" related="leaveLedgerEntryId"/></relationship>
+        <relationship type="one-nofk" title="PostedBy" related="moqui.security.UserAccount">
+            <key-map field-name="postedByUserId" related="userId"/></relationship>
         <index name="LEAVE_LEDGER_KEY" unique="true"><index-field name="sourceKey"/></index>
         <index name="LEAVE_LEDGER_EMPL"><index-field name="partyRelationshipId"/><index-field name="leaveTypeEnumId"/></index>
         <seed-data>
@@ -260,6 +300,24 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="LeaveRequestStatus" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="many" related="mantle.humanres.leave.LeaveRequestSegment" short-alias="segments">
             <key-map field-name="leaveRequestId"/></relationship>
+        <relationship type="one" related="mantle.humanres.employment.Employment"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Department" related="mantle.party.Party">
+            <key-map field-name="departmentPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="LeaveType" related="moqui.basic.Enumeration">
+            <key-map field-name="leaveTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="Unit" related="moqui.basic.Enumeration">
+            <key-map field-name="unitEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="RequestedBy" related="moqui.security.UserAccount">
+            <key-map field-name="requestedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="CancelledBy" related="moqui.security.UserAccount">
+            <key-map field-name="cancelledByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="ConsumptionEntry" related="mantle.humanres.leave.LeaveLedgerEntry">
+            <key-map field-name="consumptionEntryId" related="leaveLedgerEntryId"/></relationship>
+        <relationship type="one-nofk" title="ReversalEntry" related="mantle.humanres.leave.LeaveLedgerEntry">
+            <key-map field-name="reversalEntryId" related="leaveLedgerEntryId"/></relationship>
         <index name="LEAVE_REQ_EMPL"><index-field name="partyRelationshipId"/><index-field name="leaveTypeEnumId"/></index>
         <index name="LEAVE_REQ_PARTY"><index-field name="partyId"/><index-field name="fromDay"/></index>
         <index name="LEAVE_REQ_ORG"><index-field name="organizationPartyId"/><index-field name="fromDay"/></index>
@@ -299,6 +357,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.humanres.leave.LeaveRequest" short-alias="request"/>
         <relationship type="one" title="LeaveDayPart" related="moqui.basic.Enumeration" short-alias="dayPart">
             <key-map field-name="dayPartEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="mantle.work.effort.WorkEffort"/>
         <index name="LEAVE_SEG_EVENT"><index-field name="workEffortId"/></index>
         <seed-data>
             <!-- approved leave's "Out of office" is changed only through LeaveServices (a cancellation or change of the request),

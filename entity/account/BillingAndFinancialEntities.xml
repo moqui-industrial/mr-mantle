@@ -304,7 +304,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.order.OrderHeader" short-alias="orderHeader"/>
         <relationship type="one" related="mantle.order.OrderItem" short-alias="orderItem">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></relationship>
-        <relationship type="one" title="PerformedBy" related="moqui.security.UserAccount" short-alias="performedByUser">
+        <relationship type="one-nofk" title="PerformedBy" related="moqui.security.UserAccount" short-alias="performedByUser">
             <key-map field-name="performedByUserId"/></relationship>
         <relationship type="one" title="AcctgTransResult" related="moqui.basic.Enumeration" short-alias="acctgTransResultEnum">
             <key-map field-name="acctgTransResultEnumId"/></relationship>
@@ -314,6 +314,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="reverseOfTransId" related="finAccountTransId"/></relationship>
         <relationship type="one-nofk" title="Other" related="mantle.account.financial.FinancialAccountTrans">
             <key-map field-name="otherFinAccountTransId" related="finAccountTransId"/></relationship>
+        <relationship type="one-nofk" title="InvoiceItemSeq" related="mantle.account.invoice.InvoiceItem"/>
 
         <seed-data>
             <!-- Financial Account Trans Type -->

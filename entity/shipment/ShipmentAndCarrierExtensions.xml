@@ -51,6 +51,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="returnGatewayShipmentId" type="text-short"/>
         <field name="returnGatewayAmountUomId" type="id"/>
         <field name="returnLabelFileType" type="text-short"/>
+        <relationship type="one-nofk" title="DeliveryRecordedBy" related="moqui.security.UserAccount">
+            <key-map field-name="deliveryRecordedByUserId" related="userId"/></relationship>
+        <relationship type="one" title="GatewayAmount" related="moqui.basic.Uom">
+            <key-map field-name="gatewayAmountUomId" related="uomId"/></relationship>
+        <relationship type="one" title="ReturnGatewayAmount" related="moqui.basic.Uom">
+            <key-map field-name="returnGatewayAmountUomId" related="uomId"/></relationship>
     </extend-entity>
 
     <extend-entity entity-name="ShipmentItemSource" package="mantle.shipment">

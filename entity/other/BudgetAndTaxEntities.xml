@@ -45,6 +45,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Budget" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one" title="Currency" related="moqui.basic.Uom" short-alias="currencyUom">
             <key-map field-name="currencyUomId"/></relationship>
+        <relationship type="one" title="Sub" related="mantle.party.time.TimePeriodType">
+            <key-map field-name="subTimePeriodTypeId" related="timePeriodTypeId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="BUDGET_ORG"><index-field name="organizationPartyId"/><index-field name="budgetId"/></index>
         <seed-data>
             <!-- Budget Type -->
@@ -154,6 +158,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.other.budget.Budget"/>
+        <relationship type="one-nofk" title="RevisedBy" related="moqui.security.UserAccount">
+            <key-map field-name="revisedByUserId" related="userId"/></relationship>
         <index name="BUDGET_REVISION_ORG"><index-field name="organizationPartyId"/><index-field name="budgetId"/></index>
     </entity>
 
@@ -257,6 +263,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="stageEnumId" related="enumId"/></relationship>
         <relationship type="one" title="BudgetControlAction" related="moqui.basic.Enumeration">
             <key-map field-name="actionEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <seed-data>
             <moqui.basic.EnumerationType description="Budget Control Stage" enumTypeId="BudgetControlStage"/>
             <moqui.basic.Enumeration description="Request" enumId="BcsRequest" enumTypeId="BudgetControlStage"
@@ -328,6 +336,12 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="stageEnumId" related="enumId"/></relationship>
         <relationship type="one" title="BudgetCommitmentDecision" related="moqui.basic.Enumeration">
             <key-map field-name="decisionEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="Currency" related="moqui.basic.Uom">
+            <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="OverrideBy" related="moqui.security.UserAccount">
+            <key-map field-name="overrideByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <seed-data>
             <moqui.basic.StatusType description="Budget Commitment" statusTypeId="BudgetCommitment"/>
             <moqui.basic.StatusItem statusId="BcReserved" statusTypeId="BudgetCommitment" description="Reserved"
@@ -480,6 +494,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId"/></relationship>
         <relationship type="one" related="mantle.product.store.ProductStore"/>
         <relationship type="one" related="mantle.product.category.ProductCategory"/>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="TAX_AUTH_RATE_AUTH"><index-field name="taxAuthorityId"/><index-field name="fromDate"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Tax Authority Rate Type" enumTypeId="TaxAuthorityRateType"/>
@@ -534,6 +550,11 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.other.tax.TaxAuthority"/>
         <relationship type="one" related="moqui.screen.form.DbForm"/>
         <relationship type="one" related="moqui.screen.form.FormResponse"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="ExportedBy" related="moqui.security.UserAccount">
+            <key-map field-name="exportedByUserId" related="userId"/></relationship>
         <index name="TAX_STATEMENT_ORG"><index-field name="organizationPartyId"/><index-field name="taxStatementId"/></index>
         <seed-data>
             <moqui.basic.Enumeration description="Tax Statement" enumId="DbfpTaxStatement" enumTypeId="DbFormPurpose"/>

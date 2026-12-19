@@ -505,6 +505,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="endedByUserId" related="userId"/></relationship>
         <relationship type="one-nofk" title="IssuedBy" related="moqui.security.UserAccount">
             <key-map field-name="issuedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" related="mantle.order.OrderPart"/>
         <index name="SAL_QISS_ORDER"><index-field name="orderId"/><index-field name="orderRevision"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Sales quote issue end" enumTypeId="SalesQuoteIssueEnd"/>

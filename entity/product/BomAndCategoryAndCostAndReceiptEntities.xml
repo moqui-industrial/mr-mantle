@@ -67,6 +67,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Quantity" related="moqui.basic.Uom"><key-map field-name="quantityUomId" related="uomId"/></relationship>
         <relationship type="one" title="ProductBomItem" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="many" related="mantle.product.bom.ProductBomItemFeature" short-alias="features"/>
+        <relationship type="one" title="Role" related="moqui.basic.Enumeration">
+            <key-map field-name="roleEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="SubstitutionRule" related="moqui.basic.Enumeration">
+            <key-map field-name="substitutionRuleEnumId" related="enumId"/></relationship>
         <seed-data>
             <moqui.basic.StatusType statusTypeId="ProductBomItem" description="BOM line"/>
             <moqui.basic.StatusItem statusId="PbiDraft" statusTypeId="ProductBomItem" sequenceNum="1" description="Draft"/>
@@ -162,6 +166,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="ProductCategoryContentType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="categoryContentTypeEnumId"/></relationship>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
+        <relationship type="one-nofk" related="moqui.security.UserAccount"/>
         <index name="PRDCAT_CNT_CTTP"><index-field name="productCategoryId"/><index-field name="categoryContentTypeEnumId"/></index>
         <seed-data>
             <!-- Product Category Content Type -->
@@ -305,6 +310,11 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="priceUomId" related="uomId"/>
         </relationship>
         <relationship type="one" title="ProductStandardCost" related="moqui.basic.StatusItem" short-alias="status"/>
+        <relationship type="one-nofk" related="mantle.product.cost.ProductCostCalculation"/>
+        <relationship type="one-nofk" title="DraftedBy" related="moqui.security.UserAccount">
+            <key-map field-name="draftedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="LastEditedBy" related="moqui.security.UserAccount">
+            <key-map field-name="lastEditedByUserId" related="userId"/></relationship>
         <seed-data>
             <moqui.basic.StatusType statusTypeId="ProductStandardCost" description="Standard cost estimate"/>
             <moqui.basic.StatusItem statusId="PscDraft" statusTypeId="ProductStandardCost" sequenceNum="1" description="Draft"/>
@@ -351,6 +361,17 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.cost.ProductStandardCost">
             <key-map field-name="productStandardCostId" related="productStandardCostId"/>
         </relationship>
+        <relationship type="one" title="ComponentType" related="moqui.basic.Enumeration">
+            <key-map field-name="componentTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one" related="mantle.product.Product"/>
+        <relationship type="one" title="Quantity" related="moqui.basic.Uom">
+            <key-map field-name="quantityUomId" related="uomId"/></relationship>
+        <relationship type="one" title="Price" related="moqui.basic.Uom">
+            <key-map field-name="priceUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="LastEditedBy" related="moqui.security.UserAccount">
+            <key-map field-name="lastEditedByUserId" related="userId"/></relationship>
     </entity>
 
     <entity entity-name="ProductCostCalculation" package="mantle.product.cost" cache="never">
@@ -371,6 +392,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/>
         </relationship>
+        <relationship type="one-nofk" related="moqui.security.UserAccount"/>
+        <relationship type="one-nofk" title="Saved" related="mantle.product.cost.ProductStandardCost">
+            <key-map field-name="savedProductStandardCostId" related="productStandardCostId"/></relationship>
     </entity>
 
     <!-- ========================================================= -->
@@ -414,7 +438,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="many" related="mantle.work.effort.WorkEffortProduct" short-alias="workEffortProducts">
             <key-map field-name="workEffortId"/><key-map field-name="productId"/></relationship>
-        <relationship type="one" title="ReceivedBy" related="moqui.security.UserAccount" short-alias="receivedByUserAccount">
+        <relationship type="one-nofk" title="ReceivedBy" related="moqui.security.UserAccount" short-alias="receivedByUserAccount">
             <key-map field-name="receivedByUserId"/></relationship>
         <relationship type="one" title="RejectionReason" related="moqui.basic.Enumeration" short-alias="rejectionReason">
             <key-map field-name="rejectionReasonEnumId"/></relationship>

@@ -125,6 +125,13 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="dispositionEnumId"/></relationship>
         <relationship type="one-nofk" title="Project" related="mantle.work.effort.WorkEffort" short-alias="project">
             <key-map field-name="projectWorkEffortId" related="workEffortId"/></relationship>
+        <relationship type="one-nofk" title="HoldFrom" related="moqui.basic.StatusItem">
+            <key-map field-name="holdFromStatusId" related="statusId"/></relationship>
+        <relationship type="one-nofk" title="CostCenter" related="mantle.party.Party">
+            <key-map field-name="costCenterId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Procedure" related="mantle.work.effort.WorkEffort">
+            <key-map field-name="procedureWorkEffortId" related="workEffortId"/></relationship>
+        <relationship type="one-nofk" related="mantle.work.effort.ResourceUnavailability"/>
         <index name="MNT_WO_ASSET_MNT"><index-field name="assetMaintenanceId"/></index>
         <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/archive/Data-Model-Review.md, fault T4) -->
         <index name="MNT_WO_OPKEY_UQ" unique="true"><index-field name="operationKey"/></index>
@@ -179,6 +186,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="defaultMaintenanceTypeEnumId"/></relationship>
         <relationship type="one" title="MaintenanceClosurePolicy" related="moqui.basic.Enumeration" short-alias="closurePolicy">
             <key-map field-name="closurePolicyEnumId"/></relationship>
+        <relationship type="one" title="ApprovalThresholdCurrency" related="moqui.basic.Uom">
+            <key-map field-name="approvalThresholdCurrencyUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="MNT_POLICY_DATE"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
     </entity>
 
@@ -219,6 +230,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="statusId"/></relationship>
         <relationship type="many" related="mantle.work.maintenance.MaintenanceScheduleTerm" short-alias="terms">
             <key-map field-name="maintenanceScheduleId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="MNT_SCH_ORG"><index-field name="organizationPartyId"/></index>
         <index name="MNT_SCH_ASSET"><index-field name="assetId"/></index>
         <index name="MNT_SCH_FACILITY"><index-field name="facilityId"/></index>
@@ -296,6 +309,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="maintenanceTypeEnumId"/></relationship>
         <relationship type="one" title="Team" related="mantle.party.Party" short-alias="team">
             <key-map field-name="teamPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="MNT_TERM_DATE"><index-field name="maintenanceScheduleId"/><index-field name="fromDate"/></index>
     </entity>
 
@@ -342,6 +357,12 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one-nofk" title="CoveredBy" related="mantle.work.maintenance.MaintenanceOccurrence" short-alias="coveredBy">
             <key-map field-name="coveredByOccurrenceId" related="maintenanceOccurrenceId"/></relationship>
+        <relationship type="one-nofk" title="GeneratedBy" related="moqui.security.UserAccount">
+            <key-map field-name="generatedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="Uncounted" related="mantle.work.effort.WorkEffort">
+            <key-map field-name="uncountedWorkEffortId" related="workEffortId"/></relationship>
+        <relationship type="one-nofk" title="DecidedBy" related="moqui.security.UserAccount">
+            <key-map field-name="decidedByUserId" related="userId"/></relationship>
         <index name="MNT_OCC_KEY" unique="true"><index-field name="maintenanceScheduleId"/><index-field name="obligationKey"/></index>
         <index name="MNT_OCC_WORK"><index-field name="workEffortId"/></index>
         <index name="MNT_OCC_DUE"><index-field name="dueDate"/></index>
@@ -382,6 +403,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="AssetClass" related="moqui.basic.Enumeration" short-alias="assetClass">
             <key-map field-name="classEnumId" related="enumId"/></relationship>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="MNT_LKP_APPL_ENUM"><index-field name="enumId"/></index>
     </entity>
 
@@ -413,6 +436,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="defaultAssigneePartyId" related="partyId"/></relationship>
         <relationship type="one" title="Project" related="mantle.work.effort.WorkEffort" short-alias="project">
             <key-map field-name="projectWorkEffortId" related="workEffortId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="MNT_TEAM_DEF_ORG"><index-field name="organizationPartyId"/></index>
         <index name="MNT_TEAM_DATE"><index-field name="teamPartyId"/><index-field name="fromDate"/></index>
     </entity>
@@ -610,6 +635,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="vendorInvoiceId" related="invoiceId"/>
             <key-map field-name="vendorInvoiceItemSeqId" related="invoiceItemSeqId"/>
         </relationship>
+        <relationship type="one-nofk" title="Vendor" related="mantle.party.Party">
+            <key-map field-name="vendorPartyId" related="partyId"/></relationship>
     </entity>
 
     <entity entity-name="Timesheet" package="mantle.work.time" cache="never">

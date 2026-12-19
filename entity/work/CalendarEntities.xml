@@ -179,5 +179,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="purposeEnumId" type="id"><description>When set, only events of this purpose (a quicker check)</description></field>
         <field name="managedByText" type="text-medium"/>
         <field name="disabled" type="text-indicator"/>
+        <relationship type="one" title="Purpose" related="moqui.basic.Enumeration">
+            <key-map field-name="purposeEnumId" related="enumId"/></relationship>
     </entity>
 </entities>

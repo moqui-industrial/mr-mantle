@@ -45,7 +45,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="description" type="text-long"/>
         <field name="createdDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
-        <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="PayrollComponentKind" related="moqui.basic.Enumeration" short-alias="kind">
             <key-map field-name="componentKindEnumId" related="enumId"/></relationship>
@@ -123,6 +123,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="expenseGlAccountId" related="glAccountId"/></relationship>
         <relationship type="one-nofk" title="Liability" related="mantle.ledger.account.GlAccount" short-alias="liabilityAccount">
             <key-map field-name="liabilityGlAccountId" related="glAccountId"/></relationship>
+        <relationship type="one-nofk" title="PublishedBy" related="moqui.security.UserAccount">
+            <key-map field-name="publishedByUserId" related="userId"/></relationship>
         <index name="PAY_COMP_TERM_COMP"><index-field name="payrollComponentId"/></index>
     </entity>
 
@@ -157,7 +159,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="createdDate" type="date-time"/>
         <field name="publishedDate" type="date-time"><description>When its draft lines were last published: their approval's</description></field>
         <field name="publishedByUserId" type="id"><description>Who last asked to publish its draft lines</description></field>
-        <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="Currency" related="moqui.basic.Uom" short-alias="currency">
             <key-map field-name="currencyUomId" related="uomId"/></relationship>
@@ -166,6 +168,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="many" related="mantle.humanres.payroll.PayrollStructureComponent" short-alias="lines">
             <key-map field-name="payrollStructureId"/></relationship>
+        <relationship type="one-nofk" title="CopiedFromStructure" related="mantle.humanres.payroll.PayrollStructure">
+            <key-map field-name="copiedFromStructureId" related="payrollStructureId"/></relationship>
+        <relationship type="one-nofk" title="PublishedBy" related="moqui.security.UserAccount">
+            <key-map field-name="publishedByUserId" related="userId"/></relationship>
         <index name="PAY_STRUCT_ORG"><index-field name="organizationPartyId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Payroll Pay Basis" enumTypeId="PayrollPayBasis"/>
@@ -194,6 +200,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.humanres.payroll.PayrollStructure" short-alias="structure"/>
         <relationship type="one" related="mantle.humanres.payroll.PayrollComponent" short-alias="component"/>
         <relationship type="one" related="moqui.basic.StatusItem" short-alias="status"/>
+        <relationship type="one" title="Eligibility" related="moqui.basic.Enumeration">
+            <key-map field-name="eligibilityEnumId" related="enumId"/></relationship>
         <index name="PAY_STRUCT_LINE"><index-field name="payrollStructureId"/></index>
         <index name="PAY_STRUCT_LINE_COMP"><index-field name="payrollComponentId"/></index>
         <seed-data>
@@ -227,7 +235,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="description" type="text-long"/>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
-        <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="Currency" related="moqui.basic.Uom" short-alias="currency">
             <key-map field-name="currencyUomId" related="uomId"/></relationship>
@@ -356,6 +364,11 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.humanres.payroll.PayrollGroup" short-alias="group"/>
         <relationship type="many" related="mantle.humanres.payroll.PayrollAssignmentComponent" short-alias="electedComponents">
             <key-map field-name="payrollAssignmentId"/></relationship>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="AssignedBy" related="moqui.security.UserAccount">
+            <key-map field-name="assignedByUserId" related="userId"/></relationship>
         <index name="PAY_ASGN_EMPL"><index-field name="partyRelationshipId"/></index>
         <index name="PAY_ASGN_ORG"><index-field name="organizationPartyId"/></index>
         <index name="PAY_ASGN_STRUCT"><index-field name="payrollStructureId"/></index>
@@ -394,6 +407,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="createdDate" type="date-time"/>
         <relationship type="one" related="mantle.humanres.employment.Employment" short-alias="employment"/>
         <relationship type="one" related="mantle.humanres.payroll.PayrollLocalization" short-alias="localization"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="PAY_TAXPROF_EMPL"><index-field name="partyRelationshipId"/></index>
     </entity>
 
@@ -462,6 +480,20 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="many" related="mantle.humanres.payroll.PayrollInputSource" short-alias="sources">
             <key-map field-name="payrollInputId"/></relationship>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Quantity" related="moqui.basic.Uom">
+            <key-map field-name="quantityUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="Currency" related="moqui.basic.Uom">
+            <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="SeriesInput" related="mantle.humanres.payroll.PayrollInput">
+            <key-map field-name="seriesInputId" related="payrollInputId"/></relationship>
+        <relationship type="one-nofk" title="CorrectionOfInput" related="mantle.humanres.payroll.PayrollInput">
+            <key-map field-name="correctionOfInputId" related="payrollInputId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollRun"/>
         <index name="PAY_INPUT_EMPL"><index-field name="partyRelationshipId"/><index-field name="inputDay"/></index>
         <index name="PAY_INPUT_GROUP"><index-field name="payrollGroupId"/><index-field name="timePeriodId"/></index>
         <index name="PAY_INPUT_ORG"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
@@ -564,10 +596,16 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.humanres.payroll.PayrollGroup" short-alias="group"/>
-        <relationship type="one-nofk" related="mantle.party.time.TimePeriod" short-alias="period"/>
+        <relationship type="one" related="mantle.party.time.TimePeriod" short-alias="period"/>
         <relationship type="one" title="PayrollRunKind" related="moqui.basic.Enumeration" short-alias="kind">
             <key-map field-name="runKindEnumId" related="enumId"/></relationship>
         <relationship type="one" related="moqui.basic.StatusItem" short-alias="status"/>
+        <relationship type="one" title="Currency" related="moqui.basic.Uom">
+            <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="Corrects" related="mantle.humanres.payroll.Payslip">
+            <key-map field-name="correctsPayslipId" related="payslipId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="PAY_RUN_GROUP"><index-field name="payrollGroupId"/><index-field name="timePeriodId"/></index>
         <index name="PAY_RUN_ORG"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <index name="PAY_RUN_ACTIVE" unique="true"><index-field name="activeRunKey"/></index>
@@ -636,6 +674,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.humanres.payroll.PayrollRun" short-alias="run"/>
         <relationship type="one" related="mantle.humanres.employment.Employment" short-alias="employment"/>
         <relationship type="one" related="moqui.basic.StatusItem" short-alias="status"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollAssignment"/>
+        <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollStructure"/>
         <index name="PAY_RUN_EMPL_RUN" unique="true"><index-field name="payrollRunId"/><index-field name="partyRelationshipId"/></index>
         <index name="PAY_RUN_EMPL_REL"><index-field name="partyRelationshipId"/></index>
         <seed-data>
@@ -686,6 +727,14 @@ along with this software (see the LICENSE.md file). If not, see
             payslip line names its rule); none for a localization's item or an adjustment of a component outside the structure</description></field>
         <relationship type="one" related="mantle.humanres.payroll.PayrollRunEmployment" short-alias="unit"/>
         <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollComponent" short-alias="component"/>
+        <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollRun"/>
+        <relationship type="one-nofk" title="ComponentKind" related="moqui.basic.Enumeration">
+            <key-map field-name="componentKindEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="Currency" related="moqui.basic.Uom">
+            <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="Quantity" related="moqui.basic.Uom">
+            <key-map field-name="quantityUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollComponentTerm"/>
         <index name="PAY_RUN_RES_UNIT"><index-field name="payrollRunEmploymentId"/></index>
         <index name="PAY_RUN_RES_RUN"><index-field name="payrollRunId"/></index>
     </entity>
@@ -751,6 +800,15 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="many" related="mantle.humanres.payroll.PayslipItem" short-alias="items">
             <key-map field-name="payslipId"/></relationship>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollGroup"/>
+        <relationship type="one-nofk" related="mantle.party.time.TimePeriod"/>
+        <relationship type="one" title="Currency" related="moqui.basic.Uom">
+            <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <relationship type="one" title="RunKind" related="moqui.basic.Enumeration">
+            <key-map field-name="runKindEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="IssuedBy" related="moqui.security.UserAccount">
+            <key-map field-name="issuedByUserId" related="userId"/></relationship>
         <index name="PAYSLIP_UNIT" unique="true"><index-field name="payrollRunEmploymentId"/></index>
         <index name="PAYSLIP_RUN"><index-field name="payrollRunId"/></index>
         <index name="PAYSLIP_EMPL"><index-field name="partyRelationshipId"/><index-field name="payDay"/></index>
@@ -797,6 +855,12 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.humanres.payroll.Payslip" short-alias="payslip"/>
         <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollComponent" short-alias="component"/>
         <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollComponentTerm" short-alias="term"/>
+        <relationship type="one" title="ComponentKind" related="moqui.basic.Enumeration">
+            <key-map field-name="componentKindEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="Currency" related="moqui.basic.Uom">
+            <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <relationship type="one" title="Quantity" related="moqui.basic.Uom">
+            <key-map field-name="quantityUomId" related="uomId"/></relationship>
         <index name="PAYSLIP_ITEM_SLIP"><index-field name="payslipId"/></index>
     </entity>
 
@@ -874,6 +938,15 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="many" related="mantle.humanres.payroll.PayrollExchangeRow" short-alias="rows">
             <key-map field-name="payrollExchangeBatchId"/></relationship>
+        <relationship type="one-nofk" title="Currency" related="moqui.basic.Uom">
+            <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollRun"/>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="ReconciledBy" related="moqui.security.UserAccount">
+            <key-map field-name="reconciledByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="ExecutedBy" related="moqui.security.UserAccount">
+            <key-map field-name="executedByUserId" related="userId"/></relationship>
         <index name="PAY_XCHG_KEY" unique="true"><index-field name="batchKey"/></index>
         <index name="PAY_XCHG_ORG"><index-field name="organizationPartyId"/><index-field name="createdDate"/></index>
         <index name="PAY_XCHG_GROUP"><index-field name="payrollGroupId"/><index-field name="timePeriodId"/></index>
@@ -920,6 +993,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="message" type="text-medium"/>
         <field name="resultRef" type="text-medium"/>
         <relationship type="one" related="mantle.humanres.payroll.PayrollExchangeBatch" short-alias="batch"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" related="mantle.party.PartyRelationship"/>
+        <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollComponent"/>
+        <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollInput"/>
+        <relationship type="one-nofk" title="Currency" related="moqui.basic.Uom">
+            <key-map field-name="currencyUomId" related="uomId"/></relationship>
         <index name="PAY_XCHG_ROW_EMPL"><index-field name="partyRelationshipId"/></index>
     </entity>
 
@@ -960,6 +1039,16 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.account.invoice.Invoice" short-alias="invoice"/>
         <relationship type="one" title="PayrollObligationKind" related="moqui.basic.Enumeration" short-alias="kind">
             <key-map field-name="obligationKindEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="mantle.party.PartyRelationship"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Payee" related="mantle.party.Party">
+            <key-map field-name="payeePartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Currency" related="moqui.basic.Uom">
+            <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="PAY_OBLIG_KEY" unique="true"><index-field name="obligationKey"/></index>
         <index name="PAY_OBLIG_INVOICE" unique="true"><index-field name="invoiceId"/></index>
         <index name="PAY_OBLIG_RUN"><index-field name="payrollRunId"/></index>
@@ -999,6 +1088,17 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollComponent" short-alias="component"/>
         <relationship type="one" title="PayrollRecoveryRoute" related="moqui.basic.Enumeration" short-alias="route">
             <key-map field-name="recoveryRouteEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollRun"/>
+        <relationship type="one-nofk" related="mantle.party.PartyRelationship"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollGroup"/>
+        <relationship type="one-nofk" title="Currency" related="moqui.basic.Uom">
+            <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" related="mantle.account.invoice.Invoice"/>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="PAY_RECOV_SLIP" unique="true"><index-field name="payslipId"/></index>
         <index name="PAY_RECOV_EMPL"><index-field name="partyRelationshipId"/></index>
         <seed-data>

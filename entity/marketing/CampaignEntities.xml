@@ -63,6 +63,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="MarketingCampaign" related="moqui.basic.StatusItem"/>
         <relationship type="one" title="Cost" related="moqui.basic.Uom">
             <key-map field-name="costUomId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="RevisedBy" related="moqui.security.UserAccount">
+            <key-map field-name="revisedByUserId" related="userId"/></relationship>
         <seed-data>
             <!-- Marketing Campaign Status -->
             <moqui.basic.StatusType description="Marketing Campaign" statusTypeId="MarketingCampaign"/>
@@ -113,6 +117,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.marketing.campaign.MarketingCampaign"/>
         <relationship type="one" title="CampaignAssociationKind" related="moqui.basic.Enumeration">
             <key-map field-name="associationKindEnumId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <seed-data>
             <moqui.basic.EnumerationType description="Campaign Association Kind" enumTypeId="CampaignAssociationKind"/>
             <moqui.basic.Enumeration description="List" enumId="CakList" enumTypeId="CampaignAssociationKind" sequenceNum="1"/>
@@ -152,6 +158,16 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="CampaignCostSource" related="moqui.basic.Enumeration">
             <key-map field-name="costSourceEnumId"/></relationship>
         <relationship type="one" title="Currency" related="moqui.basic.Uom"><key-map field-name="currencyUomId"/></relationship>
+        <relationship type="one-nofk" related="mantle.account.invoice.Invoice"/>
+        <relationship type="one-nofk" related="mantle.account.invoice.InvoiceItem"/>
+        <relationship type="one-nofk" related="mantle.ledger.transaction.AcctgTrans"/>
+        <relationship type="one-nofk" related="mantle.ledger.transaction.AcctgTransEntry"/>
+        <relationship type="one-nofk" title="ReversalOfCost" related="mantle.marketing.campaign.CampaignCost">
+            <key-map field-name="reversalOfCostId" related="campaignCostId"/></relationship>
+        <relationship type="one-nofk" title="ReversedByCost" related="mantle.marketing.campaign.CampaignCost">
+            <key-map field-name="reversedByCostId" related="campaignCostId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="CMP_COST_ORG"><index-field name="organizationPartyId"/></index>
         <index name="CMP_COST_INV_ITEM"><index-field name="invoiceId"/><index-field name="invoiceItemSeqId"/></index>
         <index name="CMP_COST_ACCTG_ENTRY"><index-field name="acctgTransId"/><index-field name="acctgTransEntrySeqId"/></index>
@@ -186,6 +202,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" title="Organization" related="mantle.party.Party"><key-map field-name="organizationPartyId"/></relationship>
         <relationship type="one" title="Currency" related="moqui.basic.Uom"><key-map field-name="currencyUomId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <seed-data>
             <!-- Marketing's approvals on the one approval model (mantle.approval, plans/archive/Data-Model-Review.md M5; the MarketingDecision
                 rows they replace leave the model): one kind per target, its hook MarketingApprovals.js (CampaignServices
@@ -227,6 +245,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Organization" related="mantle.party.Party"><key-map field-name="organizationPartyId"/></relationship>
         <relationship type="one" title="MarketingVocabularyKind" related="moqui.basic.Enumeration">
             <key-map field-name="vocabularyKindEnumId"/></relationship>
+        <relationship type="one" related="moqui.basic.Enumeration"/>
+        <relationship type="one" title="Channel" related="moqui.basic.Enumeration">
+            <key-map field-name="channelEnumId" related="enumId"/></relationship>
         <seed-data>
             <moqui.basic.EnumerationType description="Marketing Vocabulary Kind" enumTypeId="MarketingVocabularyKind"/>
             <moqui.basic.Enumeration description="List type" enumId="MvkListType" enumTypeId="MarketingVocabularyKind" sequenceNum="1"/>
@@ -299,6 +320,14 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- no foreign key: each names the other, and the preparation's key to its send is the one checked -->
         <relationship type="one-nofk" related="mantle.marketing.campaign.CampaignSendPreparation" short-alias="preparation"/>
         <relationship type="one" title="Channel" related="moqui.basic.Enumeration"><key-map field-name="channelEnumId"/></relationship>
+        <relationship type="one-nofk" title="Purpose" related="moqui.basic.Enumeration">
+            <key-map field-name="purposeEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="RevisedBy" related="moqui.security.UserAccount">
+            <key-map field-name="revisedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="DuplicatedFromSend" related="mantle.marketing.campaign.CampaignSend">
+            <key-map field-name="duplicatedFromSendId" related="campaignSendId"/></relationship>
         <index name="CMP_SEND_CAMPAIGN"><index-field name="marketingCampaignId"/></index>
         <index name="CMP_SEND_ORG_STATUS"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <seed-data>
@@ -349,6 +378,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.marketing.campaign.CampaignSend"/>
         <relationship type="one" related="mantle.marketing.contact.ContactList"/>
         <relationship type="one" related="mantle.marketing.segment.MarketSegment"/>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="CMP_SEND_AUDIENCE"><index-field name="campaignSendId"/><index-field name="thruDate"/></index>
     </entity>
 
@@ -378,7 +409,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="bucketCountsJson" type="text-very-long"/>
         <relationship type="one" related="mantle.marketing.campaign.CampaignSend"/>
         <relationship type="one" related="mantle.marketing.campaign.MarketingPolicy"/>
-        <relationship type="one" title="PreparedBy" related="moqui.security.UserAccount"><key-map field-name="preparedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="PreparedBy" related="moqui.security.UserAccount"><key-map field-name="preparedByUserId" related="userId"/></relationship>
         <index name="CMP_SEND_PREP"><index-field name="campaignSendId"/><index-field name="sendRevision"/></index>
     </entity>
 
@@ -410,6 +441,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="CampaignRecipient" related="moqui.basic.StatusItem"/>
         <relationship type="one" title="Delivery" related="mantle.party.MessageDelivery">
             <key-map field-name="messageDeliveryId" related="messageDeliveryId"/></relationship>
+        <relationship type="one-nofk" title="Channel" related="moqui.basic.Enumeration">
+            <key-map field-name="channelEnumId" related="enumId"/></relationship>
         <index name="CMP_RCPT_ORG"><index-field name="organizationPartyId"/></index>
         <index name="CMP_RCPT_SEND"><index-field name="campaignSendId"/><index-field name="statusId"/></index>
         <index name="CMP_RCPT_PREP"><index-field name="campaignSendPreparationId"/><index-field name="statusId"/></index>
@@ -479,6 +512,14 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="CampaignExperimentMeasure" related="moqui.basic.Enumeration"><key-map field-name="measureEnumId"/></relationship>
         <relationship type="one" title="Winner" related="mantle.marketing.campaign.CampaignExperimentVariant">
             <key-map field-name="winnerVariantId" related="campaignExperimentVariantId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="EndedBy" related="moqui.security.UserAccount">
+            <key-map field-name="endedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="WinnerChosenBy" related="moqui.security.UserAccount">
+            <key-map field-name="winnerChosenByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="WinnerReleasedBy" related="moqui.security.UserAccount">
+            <key-map field-name="winnerReleasedByUserId" related="userId"/></relationship>
         <index name="CMP_EXPT_SEND"><index-field name="campaignSendId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Campaign Experiment Measure" enumTypeId="CampaignExperimentMeasure"/>
@@ -543,6 +584,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.public.PublicSitePage"/>
         <relationship type="one-nofk" related="moqui.resource.wiki.WikiPage"/>
         <relationship type="one-nofk" related="mantle.record.RecordContent"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="CMP_CONTENT_CAMPAIGN"><index-field name="marketingCampaignId"/></index>
         <index name="CMP_CONTENT_BLOG"><index-field name="wikiBlogId"/></index>
         <index name="CMP_CONTENT_PAGE"><index-field name="publicSitePageId"/></index>
@@ -567,6 +612,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.marketing.campaign.CampaignSendPreparation" short-alias="preparation"/>
         <relationship type="one" related="mantle.marketing.campaign.CampaignSend"/>
         <relationship type="one-nofk" related="moqui.resource.wiki.WikiBlog"/>
+        <relationship type="one-nofk" related="moqui.resource.wiki.WikiPage"/>
         <index name="CMP_SEND_POST_BLOG"><index-field name="wikiBlogId"/></index>
     </entity>
 </entities>

@@ -85,6 +85,16 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="MarketingAutomation" related="moqui.basic.StatusItem"/>
         <relationship type="one-nofk" title="Activation" related="mantle.approval.ApprovalDecision">
             <key-map field-name="activationDecisionId" related="approvalDecisionId"/></relationship>
+        <relationship type="one" title="Channel" related="moqui.basic.Enumeration">
+            <key-map field-name="channelEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="Purpose" related="moqui.basic.Enumeration">
+            <key-map field-name="purposeEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="RevisedBy" related="moqui.security.UserAccount">
+            <key-map field-name="revisedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="ActivatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="activatedByUserId" related="userId"/></relationship>
         <index name="MKT_AUTO_CAMPAIGN"><index-field name="marketingCampaignId"/></index>
         <index name="MKT_AUTO_ORG_STATUS"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <seed-data>
@@ -194,6 +204,11 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.marketing.automation.MarketingAutomation"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" title="AutomationSourceEvent" related="moqui.basic.StatusItem"/>
+        <relationship type="one-nofk" title="Trigger" related="moqui.basic.Enumeration">
+            <key-map field-name="triggerEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="AutomationEnrollment" related="mantle.marketing.automation.AutomationEnrollment"/>
+        <relationship type="one-nofk" title="FiledBy" related="moqui.security.UserAccount">
+            <key-map field-name="filedByUserId" related="userId"/></relationship>
         <index name="MKT_AUTO_EVENT_ORG"><index-field name="organizationPartyId"/></index>
         <index name="MKT_AUTO_EVENT_KEY" unique="true"><index-field name="marketingAutomationId"/><index-field name="sourceKey"/></index>
         <index name="MKT_AUTO_EVENT_STATUS"><index-field name="statusId"/><index-field name="filedDate"/></index>
@@ -238,6 +253,14 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.marketing.automation.AutomationSourceEvent"/>
         <relationship type="one" title="AutomationEnrollment" related="moqui.basic.StatusItem"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Trigger" related="moqui.basic.Enumeration">
+            <key-map field-name="triggerEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="AdmittedBy" related="moqui.security.UserAccount">
+            <key-map field-name="admittedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="EndedBy" related="moqui.security.UserAccount">
+            <key-map field-name="endedByUserId" related="userId"/></relationship>
         <index name="MKT_AUTO_ENR_KEY" unique="true"><index-field name="marketingAutomationId"/><index-field name="partyId"/>
             <index-field name="sourceKey"/></index>
         <index name="MKT_AUTO_ENR_DUE"><index-field name="statusId"/><index-field name="nextDueDate"/></index>
@@ -275,6 +298,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.marketing.campaign.CampaignRecipient"/>
         <relationship type="one" title="Delivery" related="mantle.party.MessageDelivery">
             <key-map field-name="messageDeliveryId" related="messageDeliveryId"/></relationship>
+        <relationship type="one-nofk" related="mantle.marketing.automation.MarketingAutomation"/>
+        <relationship type="one-nofk" title="StepKind" related="moqui.basic.Enumeration">
+            <key-map field-name="stepKindEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="mantle.marketing.campaign.CampaignSend"/>
         <index name="MKT_AUTO_EXEC_KEY" unique="true"><index-field name="automationEnrollmentId"/><index-field name="marketingAutomationStepId"/></index>
         <index name="MKT_AUTO_EXEC_OUTCOME"><index-field name="marketingAutomationId"/><index-field name="outcomeEnumId"/></index>
         <seed-data>

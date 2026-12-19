@@ -364,7 +364,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sellerOrderId" type="id"/>
         <field name="paymentId" type="id"/>
         <field name="invoiceId" type="id"/>
-        <field name="billingAccountId" type="id" deprecated="true"/>
+        <field name="billingAccountId" type="id" deprecated="true">
+            <description>Legacy billing account identifier retained for import. BillingAccount has been retired.</description>
+        </field>
         <field name="overrideGlAccountId" type="id">
             <description>If specified payment is applied directly against this GL account instead of the mapped AR/AP account</description></field>
         <field name="toPaymentId" type="id">
@@ -380,8 +382,6 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="paymentId"/></relationship>
         <relationship type="one" related="mantle.account.invoice.Invoice" short-alias="invoice">
             <key-map field-name="invoiceId"/></relationship>
-        <relationship type="one-nofk" related="mantle.account.invoice.InvoiceItem" short-alias="invoiceItem">
-            <key-map field-name="invoiceId"/><key-map field-name="invoiceItemSeqId"/></relationship>
         <relationship type="one" title="To" related="mantle.account.payment.Payment" short-alias="toPayment">
             <key-map field-name="toPaymentId"/></relationship>
         <relationship type="one" title="To" related="mantle.account.invoice.Invoice" short-alias="toInvoice">
