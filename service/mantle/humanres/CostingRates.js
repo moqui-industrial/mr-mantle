@@ -92,7 +92,7 @@ function requireRead() {
         denied("PERMISSION_DENIED", "Labor costing rates are not available")
 }
 function requireAdmin() {
-    if (!ec.user.userId || !ec.user.hasPermission("ACCOUNTING_ADMIN"))
+    if (!ec.user.userId || !lib.access.has("ACCOUNTING_ADMIN"))
         denied("PERMISSION_DENIED", "Only finance administration (ACCOUNTING_ADMIN) changes labor costing rates")
 }
 // The organizations whose rows the reader sees beside the shared ones: every one (all) for a holder of
@@ -110,7 +110,7 @@ function readOrganizations() {
 // active one when chosen); a shared row with every organization in that scope (no active organization) or the system
 // administrator. writeScope answers without refusing, for the lists; requireWrite refuses (PERMISSION_DENIED, ORGANIZATION_DENIED).
 function writeScope() {
-    if (!ec.user.userId || !ec.user.hasPermission("ACCOUNTING_ADMIN")) return {admin: false, shared: false, ids: []}
+    if (!ec.user.userId || !lib.access.has("ACCOUNTING_ADMIN")) return {admin: false, shared: false, ids: []}
     const a = policy().access("admin")
     const allowed = Array.from(a.allowedOrganizationPartyIds || [])
     const shared =

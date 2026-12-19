@@ -917,7 +917,7 @@ function getOrder(p) {
             shippedText: lib.dateText(shipment?.shipAfterDate || shipment?.estimatedShipDate || shipment?.lastUpdatedStamp)
         }
     })
-    const money = ec.user.hasPermission("RECEIVABLE_VIEW") || ec.user.hasPermission("ACCOUNTING_VIEW")
+    const money = lib.access.has("RECEIVABLE_VIEW") || lib.access.has("ACCOUNTING_VIEW")
     const invoices = money
         ? invoiceIds.map(invoiceId => {
               const invoice = one("mantle.account.invoice.Invoice", {invoiceId})

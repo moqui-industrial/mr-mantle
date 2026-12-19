@@ -42,8 +42,8 @@ function accountingCovers(organizationPartyId) {
 }
 // The read permission of each source kind, in the organization's books.
 const readsInvoice = organizationPartyId =>
-    (ec.user.hasPermission("PAYABLE_VIEW") || ec.user.hasPermission("ACCOUNTING_VIEW")) && accountingCovers(organizationPartyId)
-const readsLedger = organizationPartyId => ec.user.hasPermission("ACCOUNTING_VIEW") && accountingCovers(organizationPartyId)
+    (lib.access.has("PAYABLE_VIEW") || lib.access.has("ACCOUNTING_VIEW")) && accountingCovers(organizationPartyId)
+const readsLedger = organizationPartyId => lib.access.has("ACCOUNTING_VIEW") && accountingCovers(organizationPartyId)
 // A source line of the organization: {eligible, currencyUomId, label}, or a refusal. The line is read locked, so two campaigns
 // allocating it at once stay within its amount.
 function invoiceLine(organizationPartyId, invoiceId, invoiceItemSeqId) {
