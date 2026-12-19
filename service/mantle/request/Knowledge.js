@@ -32,7 +32,7 @@ const stopWords = new Set(
     )
 )
 
-const {blank, textOrNull: text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, textOrNull: text, yes: truthy, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const yn = (value, fallback = "N") => (value === true || value === "Y" || value === "true" ? "Y" : blank(value) ? fallback : "N")
 const now = () => ec.user.nowTimestamp
 const listOf = value =>
@@ -287,24 +287,18 @@ function meaningSearch() {
 // The pages of a space the wiki's page search finds for a subject by meaning (search#WikiPages with retrieval hybrid, under
 // the user's own view scope), best first; none when it did not go by meaning or failed, so the path matches stand alone.
 function pagesByMeaning(subject, wikiSpaceId) {
-    ec.message.pushErrors()
     try {
-        const out =
-            ec.service
-                .sync()
-                .name("org.moqui.resource.WikiServices.search#WikiPages")
-                .parameters({text: String(subject).trim(), wikiSpaceId, limit: 20, retrieval: "hybrid"})
-                .call() || {}
-        if (ec.message.hasError() || out.usedMeaning !== true) return []
-        return Array.from(out.pageList || [])
-            .map(row => row.wikiPageId)
-            .filter(Boolean)
+        const out = lib.probe("org.moqui.resource.WikiServices.search#WikiPages", {
+            text: String(subject).trim(),
+            wikiSpaceId,
+            limit: 20,
+            retrieval: "hybrid"
+        })
+        if (out.usedMeaning !== true) return []
+        return Array.from(out.pageList || []).map(row => row.wikiPageId).filter(Boolean)
     } catch (e) {
         ec.logger.warn("Article suggestions go by the page paths alone: " + e)
         return []
-    } finally {
-        ec.message.clearErrors()
-        ec.message.popErrors()
     }
 }
 // find#ArticleSuggestions: the articles of the organization's sources a subject matches, the requester's language first,
@@ -358,9 +352,11 @@ function suggestions(p) {
             ranks = new Map()
         if (meaning) {
             const pathIds = new Set(Array.from(pages).map(page => page.wikiPageId))
-            for (const wikiPageId of pagesByMeaning(subject, spaceId)) {
-                if (pathIds.has(wikiPageId) || ranks.has(wikiPageId)) continue
-                const page = one(PAGE, {wikiPageId})
+            const ids = pagesByMeaning(subject, spaceId).filter(id => !pathIds.has(id))
+            const byId = new Map(rowsIn(PAGE, "wikiPageId", ids, {wikiSpaceId: spaceId}).map(page => [page.wikiPageId, page]))
+            for (const wikiPageId of ids) {
+                if (ranks.has(wikiPageId)) continue
+                const page = byId.get(wikiPageId)
                 if (!page || page.wikiSpaceId !== spaceId) continue
                 ranks.set(wikiPageId, ranks.size + 1)
                 meant.push(page)
