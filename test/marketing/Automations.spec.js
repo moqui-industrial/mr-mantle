@@ -641,7 +641,19 @@ feature(
                     fromDate: ago(0.01)
                 })
             })
-            const admitted = admit(id)
+            // the job, which has no user of its own, leaves the owner's account signed in: marked logged out, every browser session
+            // of theirs would end at each run
+            system(() => run("update#moqui.security.UserAccount", {userId: users.salesDispatcher, hasLoggedOut: "N"}))
+            ec.user.logoutLocal()
+            const jobAuthz = ec.artifactExecution.disableAuthz()
+            let admitted, jobUserAfter
+            try {
+                admitted = run(A + "run#AutomationAdmission", {marketingAutomationId: id})
+                jobUserAfter = ec.user.userId || null
+            } finally {
+                if (!jobAuthz) ec.artifactExecution.enableAuthz()
+            }
+            const ownerLoggedOut = system(() => row("moqui.security.UserAccount", {userId: users.salesDispatcher}).hasLoggedOut)
             const nia = enrollmentOf(id, "Nia")
             // the owner loses the Sales read: the next run pauses the automation with the reason, and nothing is sent
             system(() => {
@@ -659,6 +671,8 @@ feature(
                 withoutSales,
                 activated,
                 admitted,
+                jobUserAfter,
+                ownerLoggedOut,
                 nia,
                 owner: row(AUTOMATION, {marketingAutomationId: id}).activatedByUserId,
                 after: row(AUTOMATION, {marketingAutomationId: id}),
@@ -672,6 +686,7 @@ feature(
             r.withoutSales.refusal.includes("NOT_READY") && r.withoutSales.refusal.includes("Sales leads")
             r.activated.refusal == "" && r.owner == users.salesDispatcher
             r.admitted.admitted == 1
+            r.jobUserAfter == null && r.ownerLoggedOut == "N"
             r.nia != null && r.nia.triggerEnumId == "AtrSegment"
             r.after.statusId == "MaPaused" && r.after.pauseNote.includes("cannot read segment Open leads")
             r.niaAfter.statusId == "AenActive" && r.niaSteps == 0

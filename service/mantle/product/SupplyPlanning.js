@@ -1857,11 +1857,11 @@ function runScheduled() {
             ec.logger.error("Scheduled supply plan " + schedule.planScheduleId + ": its result was not kept: " + error.message)
         }
     }
-    // back to the job's own user, or none: a schedule's user never outlives its run
+    // back to the job's own user, or none: a schedule's user never outlives its run, and their own sessions go on (logoutLocal)
     ec.message.pushErrors()
     try {
         if (previousUsername) ec.user.internalLoginUser(previousUsername)
-        else if (ec.user.userId) ec.user.logoutUser()
+        else if (ec.user.userId) ec.user.logoutLocal()
     } finally {
         ec.message.clearErrors()
         ec.message.popErrors()

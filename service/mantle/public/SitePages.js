@@ -1815,7 +1815,7 @@ function runScheduledSitePublications(p) {
         results
     }
 }
-// Run as a user for one scheduled item, then sign back in as the user before (or none).
+// Run as a user for one scheduled item, then sign back in as the user before (or none); the user's own sessions go on (logoutLocal).
 function asAuthor(userId, action) {
     const account = userId ? one("moqui.security.UserAccount", {userId}) : null
     const previous = ec.user.username
@@ -1827,7 +1827,7 @@ function asAuthor(userId, action) {
         if (signedIn || ec.user.userId) {
             if (previous) {
                 if (previous !== ec.user.username) ec.user.internalLoginUser(previous)
-            } else ec.user.logoutUser()
+            } else ec.user.logoutLocal()
         }
     }
 }

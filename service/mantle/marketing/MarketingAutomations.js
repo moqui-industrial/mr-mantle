@@ -318,12 +318,13 @@ function asOwner(automation, body) {
               : withoutAuthz(() => ownerProblem(automation))
         return withoutAuthz(() => body(problem && "Its owner " + ownerText(ownerUserId) + " " + problem))
     } finally {
-        // back to the user before the run, or none: an owner never outlives the run
+        // back to the user before the run, or none: an owner never outlives the run. logoutLocal, as logoutUser would mark the
+        // owner's account logged out and end their own sessions at every run
         ec.message.pushErrors()
         try {
             if (previous) {
                 if (ec.user.username !== previous) ec.user.internalLoginUser(previous)
-            } else if (ec.user.userId) ec.user.logoutUser()
+            } else if (ec.user.userId) ec.user.logoutLocal()
         } finally {
             ec.message.clearErrors()
             ec.message.popErrors()
