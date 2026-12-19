@@ -54,7 +54,23 @@ kit => {
     function hosted(name, parameters) {
         ec.message.pushErrors()
         try {
-            const out = ec.service.sync().name(name).parameters(parameters).call()
+            const call = ec.service.sync().name(name).parameters(parameters)
+            // Smithy supplies the committed author's identity and staged files after checking the destination.
+            // Deletion follows the owner's confirmation and removal of the Smithy links. Held reviews and their
+            // statuses are visible only through Smithy's own reader and moderation checks.
+            const application =
+                name === GIT + "commit#GitFiles" ||
+                name === GIT + "delete#GitRepository" ||
+                (name === GIT + "get#GitCommitStatuses" && parameters.includeHidden === true) ||
+                // Only the agreement evaluator supplies this reserved status, computed for the stored head.
+                (name === GIT + "create#GitCommitStatus" && parameters.context === "agreement/authors" && parameters.includeHidden === true) ||
+                (name === REVIEW + "create#MergeRequest" && parameters.hidden === true) ||
+                name === REVIEW + "set#MergeRequestHidden" ||
+                name === REVIEW + "get#MergeRequest" ||
+                name === REVIEW + "get#MergeRequestApprovals" ||
+                name === REVIEW + "get#MergeRequestDiff"
+            if (application && ec.artifactExecution.authzDisabled()) call.disableAuthz()
+            const out = call.call()
             if (!ec.message.hasError()) return {out: out || {}, problem: null}
             const problem = text(ec.message.getErrorsString()).split("\n")[0]
             ec.logger.warn("Smithy call of " + name + " refused: " + problem)

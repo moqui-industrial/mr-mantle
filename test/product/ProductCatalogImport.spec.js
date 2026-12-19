@@ -38,6 +38,9 @@ spec({
                 ["IMP_SUPPLIER", ["PRODUCT_CATALOG_VIEW", "SUPPLIER_PRICE_EDIT"]]
             ]) {
                 call("create#moqui.security.UserGroup", {userGroupId: id})
+                if (permissions.includes("SUPPLIER_PRICE_EDIT") || permissions.includes("PRICE_EDIT"))
+                    ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(id,
+                        ["mantle.product.PriceServices.store#ProductPrice", "mantle.product.PriceServices.expire#ProductPrice"])
                 for (const permission of permissions)
                     call("create#moqui.security.UserGroupPermission", {
                         userGroupId: id,

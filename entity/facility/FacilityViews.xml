@@ -124,6 +124,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PER" name="lastName"/>
         <alias entity-alias="PER" name="suffix"/>
         <alias entity-alias="ORG" name="organizationName"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="PTY" name="ptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="FacilityBoxTypeDetail" package="mantle.facility">
@@ -158,6 +160,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="facilityGeoPointId" entity-alias="FAC" field="geoPointId"/>
         <alias name="facilityCapacity" entity-alias="FAC" field="capacity"/>
         <alias name="facilityCapacityUomId" entity-alias="FAC" field="capacityUomId"/>
+        <alias entity-alias="FLOC" name="flocFacilityId" field="facilityId" default-select="false"/>
     </view-entity>
 
     <!-- A facility with its own point, for the facility map layer's bounded viewport query (mantle/other/MapPlaces.js) -->
@@ -182,6 +185,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="facilityId"/><key-map field-name="locationSeqId"/></member-entity>
         <alias-all entity-alias="PFL"/>
         <alias-all entity-alias="FLOC"/>
+        <alias entity-alias="FLOC" name="flocFacilityId" field="facilityId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="FacilityContactMechInfo" package="mantle.facility">
@@ -227,6 +231,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="facilityId"/></member-entity>
         <member-relationship entity-alias="SMEN" join-from-alias="OPRT" relationship="shipmentMethod" join-optional="true"/>
         <member-relationship entity-alias="OITM" join-from-alias="OPRT" relationship="items"/>
+        <alias entity-alias="OPRT" name="oprtOrderId" field="orderId" default-select="false"/>
         <alias entity-alias="OPRT" name="oprtOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OPRT" name="oprtBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
         <alias-all entity-alias="FAC"/>
@@ -239,6 +244,10 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="vendorRoleTypeId" entity-alias="VNDRL" field="roleTypeId"/>
         <alias name="itemTypeEnumId" entity-alias="OITM"/>
         <alias name="quantityTotal" entity-alias="OITM" field="quantity" function="sum"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
+        <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="FacilityShippingReservationSummary" package="mantle.facility">
@@ -247,7 +256,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-relationship entity-alias="OITM" join-from-alias="OPRT" relationship="items"/>
         <member-relationship entity-alias="ASR" join-from-alias="OITM" relationship="reservations"/>
         <member-relationship entity-alias="AST" join-from-alias="ASR" relationship="asset"/>
-        <member-relationship entity-alias="FLOC" join-from-alias="AST" relationship="location" join-optional="true"/>
+        <member-relationship entity-alias="FLOC" join-from-alias="AST" relationship="location" join-optional="true"
+                filter-through="AST"/>
         <alias entity-alias="OPRT" name="oprtOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OPRT" name="oprtBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
         <alias name="facilityId" entity-alias="OPRT"/>
@@ -267,5 +277,11 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="quantity" entity-alias="ASR" function="sum"/>
         <alias name="quantityNotAvailable" entity-alias="ASR" function="sum"/>
         <alias name="quantityNotIssued" entity-alias="ASR" function="sum"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
+        <alias entity-alias="AST" name="astOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="AST" name="astFacilityId" field="facilityId" default-select="false"/>
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
     </view-entity>
 </entities>

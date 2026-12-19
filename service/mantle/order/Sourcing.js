@@ -62,7 +62,7 @@ function requireOrganization(organizationPartyId) {
     if (
         !organizationPartyId ||
         !isInternal(organizationPartyId) ||
-        !facilityScope.owns(facilityScope.scope(), organizationPartyId)
+        !facilityScope.owns(facilityScope.scope("PURCHASING"), organizationPartyId)
     )
         denied("RECORD_UNAVAILABLE", "Organization " + (organizationPartyId || "") + " is not available")
     return String(organizationPartyId)
@@ -124,7 +124,7 @@ function rfqOf(requestId, lock = false) {
     const request = lock ? find(REQUEST, {requestId}).forUpdate(true).one() : one(REQUEST, {requestId})
     if (!request || request.requestTypeEnumId !== rfqType) unavailable()
     const organizationPartyId = request.organizationPartyId
-    if (!organizationPartyId || !facilityScope.owns(facilityScope.scope(), organizationPartyId)) unavailable()
+    if (!organizationPartyId || !facilityScope.owns(facilityScope.scope("PURCHASING"), organizationPartyId)) unavailable()
     return {request, requestId: String(requestId), organizationPartyId}
 }
 function requireOpen(rfq) {

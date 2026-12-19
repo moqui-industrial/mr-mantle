@@ -461,6 +461,26 @@ feature("a lot and a container are created with their authority, refusing duplic
         noMove.includes("STOCK_MOVE")
     }
 })
+feature("placing a container with no facility requires move permission and an authorized destination", {
+    when() {
+        const containerId = "TRC_NOT_PLACED"
+        call("create#mantle.product.asset.Container", {containerId})
+        const place = facilityId => attempt(A + "update#Container", {containerId, facilityId, locationSeqId: "PICK1"}).error
+        return {
+            reader: as("trc.reader", () => place(wh)),
+            other: as("trc.clerk", () => place(otherWh)),
+            own: as("trc.clerk", () => place(wh)),
+            saved: one("mantle.product.asset.Container", {containerId})
+        }
+    },
+    then({reader, other, own, saved}) {
+        reader.includes("STOCK_MOVE")
+        other.includes("RECORD_UNAVAILABLE")
+        own == ""
+        saved.facilityId == wh
+        saved.locationSeqId == "PICK1"
+    }
+})
 feature("a container's own fields change and an unplaced one is placed, a placed one only moves, with its authority", {
     when() {
         call("create#mantle.product.asset.Container", {containerId: "TRC_OTHER_BIN", facilityId: otherWh, description: "Theirs"})

@@ -353,7 +353,7 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
         </actions>
     </service>
-    <service verb="expand" noun="ChildOrganizationList">
+    <service verb="expand" noun="ChildOrganizationList" authz-action="view">
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="onlyWithNoAcctgPreference" type="Boolean" default="false"/>
@@ -430,9 +430,16 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="toRoleTypeId" value="OrgInternal"/>
                 </entity-find>
                 <if condition="(partyRelationshipList?.length &gt; 0)">
-                    <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="context" 
-                            in-map="{organizationPartyId:partyRelationshipList[0].toPartyId, glAccountTypeEnumId:glAccountTypeEnumId,
-                                asOfDate:asOfDate}"/>
+                    <!-- Only internal posting lookups follow the rollup beyond the caller's visible organizations. -->
+                    <set field="parentInput" from="{organizationPartyId:partyRelationshipList[0].toPartyId,
+                            glAccountTypeEnumId:glAccountTypeEnumId, asOfDate:asOfDate}"/>
+                    <if condition="ec.artifactExecution.authzDisabled()"><then>
+                        <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="context"
+                                in-map="parentInput" disable-authz="true"/>
+                    </then><else>
+                        <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="context"
+                                in-map="parentInput"/>
+                    </else></if>
                 </if>
             </if>
         </actions>
@@ -659,9 +666,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="currencyOut" from="null"/>
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="currencyTrans"/>
             <if condition="currencyTrans &amp;&amp; currencyTrans.isPosted != 'Y' &amp;&amp; currencyTrans.amountUomId">
-                <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="currencyPreferenceOut"
-                        in-map="{organizationPartyId:currencyTrans.organizationPartyId}"/>
-                <set field="baseCurrencyUomId" from="currencyPreferenceOut.partyAcctgPreference?.baseCurrencyUomId"/>
+                <set field="baseCurrencyUomId" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+                        .postingPreference(currencyTrans.organizationPartyId)?.baseCurrencyUomId"/>
                 <if condition="baseCurrencyUomId &amp;&amp; currencyTrans.amountUomId != baseCurrencyUomId">
                     <set field="currencyOut" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/Currencies.js')
                             .execute(verifyOnly ? 'convertible' : 'convert', {acctgTransId:acctgTransId})"/>
@@ -717,7 +723,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="useErrorJournal" from="true"/>
                 </if>
             </iterate>
-            <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="context" in-map="{organizationPartyId:acctgTrans.organizationPartyId}"/>
+            <set field="partyAcctgPreference" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+                    .postingPreference(acctgTrans.organizationPartyId)"/>
             <set field="doRealTimeGlSummary" from="partyAcctgPreference?.realTimeGlSummary == 'Y'"/>
             <if condition="useErrorJournal">
                 <if condition="partyAcctgPreference?.errorGlJournalId">
@@ -789,7 +796,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
             <if condition="useErrorJournal || ec.message.hasError()">
-                <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="context" in-map="{organizationPartyId:acctgTrans.organizationPartyId}"/>
+                <set field="partyAcctgPreference" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+                    .postingPreference(acctgTrans.organizationPartyId)"/>
                 <if condition="partyAcctgPreference?.errorGlJournalId">
                     <then>
                         <service-call name="update#mantle.ledger.transaction.AcctgTrans" in-map="{acctgTransId:acctgTransId, glJournalId:partyAcctgPreference.errorGlJournalId}"/>

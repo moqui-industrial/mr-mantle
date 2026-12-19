@@ -36,7 +36,7 @@ along with this software (see the LICENSE.md file). If not, see
             inside it), equipment model, state (open: draft and active, the default; draft; active; ended; all) and the trigger,
             procedure or team of the terms in effect. Each row carries its target, organization, model default, procedure, team,
             trigger and interval, its next due (a date in the target's zone, or a meter threshold), the age of its last reading,
-            its due state and its state. A holder of MAINTENANCE_ALL_ORGANIZATIONS with an active organization lists that
+            its due state and its state. A holder of maintenance administrator access with an active organization lists that
             organization's plans (F83).</description>
         <in-parameters>
             <parameter name="text"/>

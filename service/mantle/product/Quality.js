@@ -89,7 +89,7 @@ function requireAny(permissions) {
 }
 function scope() {
     if (!ec.user.userId) denied("PERMISSION_DENIED", "A signed-in user is required")
-    return facilityScope.scope()
+    return facilityScope.scope("MANUFACTURING")
 }
 function checkEnum(value, enumTypeId, label) {
     if (blank(value)) return null

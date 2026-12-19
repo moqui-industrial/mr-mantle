@@ -91,7 +91,7 @@ function requireOrganization(organizationPartyId) {
     if (
         !organizationPartyId ||
         !one("mantle.party.PartyRole", {partyId: organizationPartyId, roleTypeId: "OrgInternal"}) ||
-        !facilityScope.owns(facilityScope.scope(), organizationPartyId)
+        !facilityScope.owns(facilityScope.scope("PURCHASING"), organizationPartyId)
     )
         denied("RECORD_UNAVAILABLE", "Organization " + (organizationPartyId || "") + " is not available")
     return String(organizationPartyId)

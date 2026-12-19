@@ -177,6 +177,17 @@ spec({
         })
         state.admin = user("ADMIN", ["SUPPORT_POLICY_EDIT", "SUPPORT_CASE_MANAGE", "SUPPORT_CASE_EDIT"])
         state.agent = user("AGENT", ["SUPPORT_CASE_EDIT"])
+        // The worker authorizes the claimed send against the agent's saved reply operation.
+        const artifactGroupId = prefix + "_APPLY"
+        call("create#moqui.security.ArtifactGroup", {artifactGroupId, description: "Spec apply saved reply"})
+        call("create#moqui.security.ArtifactGroupMember", {
+            artifactGroupId, artifactTypeEnumId: "AT_SERVICE", artifactName: S + "apply#SavedReply",
+            nameIsPattern: "N", inheritAuthz: "Y"
+        })
+        call("create#moqui.security.ArtifactAuthz", {
+            artifactAuthzId: artifactGroupId, artifactGroupId, userGroupId: state.agent,
+            authzTypeEnumId: "AUTHZT_ALLOW", authzActionEnumId: "AUTHZA_ALL"
+        })
         state.agent2 = user("AGENT2", ["SUPPORT_CASE_EDIT"])
         state.reader = user("READER", [])
         state.otherAdmin = user("OTHER_ADMIN", ["SUPPORT_POLICY_EDIT", "SUPPORT_CASE_MANAGE", "SUPPORT_CASE_EDIT"], otherOrg)

@@ -292,6 +292,12 @@ spec({
         state.none = user("NONE", ["PURCHASE_APPROVE"], org)
         state.gateApprover = user("GATE_APPROVER", ["PURCHASE_APPROVE", "PURCHASE_ORDER_APPROVE"], gateOrg)
         state.gateBuyer = user("GATE_BUYER", ["PURCHASE_ORDER_EDIT"], gateOrg)
+        // Order approval dispatches this internal handler as the approver, on a separate worker.
+        const userGroupId = prefix + "_DISPATCH"
+        call("create#moqui.security.UserGroup", {userGroupId, description: "Drop-ship order commit handler"})
+        for (const userId of [ec.user.userId, state.buyer, state.gateApprover])
+            call("create#moqui.security.UserGroupMember", {userGroupId, userId, fromDate: since})
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(userGroupId, [D + "handle#OrderApprovedDropShip"], [])
         capture.enable()
     },
     cleanupSpec() {

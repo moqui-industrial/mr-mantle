@@ -443,8 +443,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="VisibleProjectInfo">
         <description>
             The projects the current user may see, as what a find of projects, tasks, requests or time applies as a condition
-            (no entity filter covers WorkEffort, Request or TimeEntry):
-            - allProjects: true for the ADMIN group, which sees every project; the lists below then do not limit a find.
+            (staff filters use this rule for work and requests):
+            - allProjects: true for a Projects administrator with no organization selected. A selection limits even
+              an administrator to the projects of the selected organization.
             - visibleProjectIds: the projects the user holds a current WorkEffortParty role on (memberProjectIds), and the
               projects with visibility All users or General (WevAllUsers, WevGeneral) of the user's organizations (orgIds:
               the filterOrgIds of PartyServices.get#PartyOrganizationInfo, the active organization when one is set): owned by
@@ -511,47 +512,62 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 return
             }
-            // every organization's projects: PROJECT_ALL_ORGANIZATIONS (ADMIN's by seed), as Mantle's has() reads it
-            allProjects = ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('PROJECT_ALL_ORGANIZATIONS')
+            const userScope = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectScope.js').scope()
+            allProjects = userScope.all
             if (!userPartyId) return
             const shared = ['WevAllUsers', 'WevGeneral']
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
-                const orgInfo = ec.service.sync().name('mantle.party.PartyServices.get#PartyOrganizationInfo').parameters({partyId: userPartyId}).call()
-                orgIds = Array.from(orgInfo?.filterOrgIds || [])
-                const visible = new Set()
-                const managed = new Set()
-                for (const row of ec.entity.find('mantle.work.effort.WorkEffortAndParty').condition('partyId', userPartyId)
-                        .condition('workEffortTypeEnumId', 'WetProject').conditionDate('fromDate', 'thruDate', null)
-                        .selectField('workEffortId').selectField('roleTypeId').list()) {
-                    if (!memberProjectIds.includes(row.workEffortId)) memberProjectIds.push(row.workEffortId)
-                    visible.add(row.workEffortId)
-                    if (row.roleTypeId === 'ProjectManager' || row.roleTypeId === 'Manager') managed.add(row.workEffortId)
+                orgIds = userScope.orgIds
+                if (userScope.selection) {
+                    // The selected organization's administrator manages its restricted projects too. Roles in
+                    // another organization cannot widen a selected administrative scope.
+                    visibleProjectIds = Array.from(ec.entity.find('mantle.work.effort.WorkEffort')
+                        .condition({workEffortTypeEnumId: 'WetProject', organizationPartyId: userScope.selection})
+                        .selectField('workEffortId').orderBy('workEffortId').list(), row => row.workEffortId)
+                    managedProjectIds = visibleProjectIds.slice()
+                    const allowed = new Set(visibleProjectIds)
+                    memberProjectIds = Array.from(new Set(Array.from(ec.entity.find('mantle.work.effort.WorkEffortParty')
+                        .condition('partyId', userPartyId).conditionDate('fromDate', 'thruDate', null)
+                        .selectField('workEffortId').list(), row => row.workEffortId).filter(id => allowed.has(id))))
+                } else {
+                    const visible = new Set()
+                    const managed = new Set()
+                    for (const row of ec.entity.find('mantle.work.effort.WorkEffortAndParty').condition('partyId', userPartyId)
+                            .condition('workEffortTypeEnumId', 'WetProject').conditionDate('fromDate', 'thruDate', null)
+                            .selectField('workEffortId').selectField('roleTypeId').list()) {
+                        if (!memberProjectIds.includes(row.workEffortId)) memberProjectIds.push(row.workEffortId)
+                        visible.add(row.workEffortId)
+                        if (row.roleTypeId === 'ProjectManager' || row.roleTypeId === 'Manager') managed.add(row.workEffortId)
+                    }
+                    if (orgIds.length) {
+                        // every visibility for a holder of PROJECT_VIEW_ALL, the shared ones for the rest
+                        const allOfOrgs = ec.user.hasPermission('PROJECT_VIEW_ALL')
+                        const byVisibility = (find) => allOfOrgs ? find : find.condition('visibilityEnumId', 'in', shared)
+                        for (const row of byVisibility(ec.entity.find('mantle.work.effort.WorkEffort').condition('organizationPartyId', 'in', orgIds)
+                                .condition('workEffortTypeEnumId', 'WetProject')).selectField('workEffortId').list()) visible.add(row.workEffortId)
+                        for (const row of byVisibility(ec.entity.find('mantle.work.effort.WorkEffortAndParty').condition('partyId', 'in', orgIds)
+                                .condition('workEffortTypeEnumId', 'WetProject')).conditionDate('fromDate', 'thruDate', null)
+                                .selectField('workEffortId').list()) visible.add(row.workEffortId)
+                    }
+                    for (const row of ec.entity.find('mantle.work.effort.WorkEffortAndParty').condition('partyId', userPartyId)
+                            .condition('workEffortTypeEnumId', 'WetTask').condition('visibilityEnumId', 'in', ['WevRestricted', 'WevConfidential'])
+                            .conditionDate('fromDate', 'thruDate', null).selectField('workEffortId').list()) {
+                        if (!restrictedItemIds.includes(row.workEffortId)) restrictedItemIds.push(row.workEffortId)
+                    }
+                    visibleProjectIds = Array.from(visible).sort()
+                    managedProjectIds = Array.from(managed).sort()
                 }
-                if (orgIds.length) {
-                    // every visibility for a holder of PROJECT_VIEW_ALL, the shared ones for the rest
-                    const allOfOrgs = ec.user.hasPermission('PROJECT_VIEW_ALL')
-                    const byVisibility = (find) => allOfOrgs ? find : find.condition('visibilityEnumId', 'in', shared)
-                    for (const row of byVisibility(ec.entity.find('mantle.work.effort.WorkEffort').condition('organizationPartyId', 'in', orgIds)
-                            .condition('workEffortTypeEnumId', 'WetProject')).selectField('workEffortId').list()) visible.add(row.workEffortId)
-                    for (const row of byVisibility(ec.entity.find('mantle.work.effort.WorkEffortAndParty').condition('partyId', 'in', orgIds)
-                            .condition('workEffortTypeEnumId', 'WetProject')).conditionDate('fromDate', 'thruDate', null)
-                            .selectField('workEffortId').list()) visible.add(row.workEffortId)
-                }
-                for (const row of ec.entity.find('mantle.work.effort.WorkEffortAndParty').condition('partyId', userPartyId)
-                        .condition('workEffortTypeEnumId', 'WetTask').condition('visibilityEnumId', 'in', ['WevRestricted', 'WevConfidential'])
-                        .conditionDate('fromDate', 'thruDate', null).selectField('workEffortId').list()) {
-                    if (!restrictedItemIds.includes(row.workEffortId)) restrictedItemIds.push(row.workEffortId)
-                }
-                visibleProjectIds = Array.from(visible).sort()
-                managedProjectIds = Array.from(managed).sort()
                 // a confidential issue's task is its Smithy Owners' and the operators': strict, so a failure hides them all
-                if (!allProjects && ec.entity.find('mantle.smithy.SmithyIssue').condition('confidential', 'Y').count() > 0) {
+                if (!ec.resource.script('component://mr-mantle/service/mantle/Access.js').systemAdmin()
+                        && ec.entity.find('mantle.smithy.SmithyIssue').condition('confidential', 'Y').count() > 0) {
                     ec.message.pushErrors()
                     try {
-                        // of the projects the user sees and of the tasks the user holds a role on, wherever they are
+                        // A Projects administrator's scope does not grant Smithy repository ownership.
+                        const candidates = allProjects ? Array.from(ec.entity.find('mantle.smithy.SmithyIssue')
+                                .condition('confidential', 'Y').selectField('workEffortId').list(), row => row.workEffortId) : restrictedItemIds
                         hiddenItemIds = Array.from(ec.service.sync().name('mantle.smithy.SmithyIssueServices.get#HiddenTaskIds')
-                                .parameters({userId: ec.user.userId, projectIdList: visibleProjectIds, workEffortIdList: restrictedItemIds})
+                                .parameters({userId: ec.user.userId, projectIdList: visibleProjectIds, workEffortIdList: candidates})
                                 .call()?.workEffortIdList || [])
                         if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                     } catch (err) {
@@ -606,7 +622,8 @@ along with this software (see the LICENSE.md file). If not, see
                 isMember = Array.from(vis.memberProjectIds || []).includes(workEffortId)
                 canView = all || Array.from(vis.visibleProjectIds || []).includes(workEffortId)
                 // a template is seen by those who make projects (PROJECT_MANAGE), as IronStone's Settings/Templates lists it
-                if (!canView && !vis.isClient && row.isTemplate === 'Y' && ec.user.hasPermission('PROJECT_MANAGE')) canView = true
+                if (!canView && !vis.isClient && row.isTemplate === 'Y' && ec.user.hasPermission('PROJECT_MANAGE')
+                        && (!row.organizationPartyId || Array.from(vis.orgIds || []).includes(row.organizationPartyId))) canView = true
                 canManage = canView && (all || Array.from(vis.managedProjectIds || []).includes(workEffortId) || ec.user.hasPermission('PROJECT_MANAGE'))
                 canUpdate = canView && (canManage || isMember) && row.statusId !== 'WeClosed'
                 // a client contact sees its client projects (get#VisibleProjectInfo) and changes nothing (impl-projects.md P10)
@@ -4015,7 +4032,8 @@ along with this software (see the LICENSE.md file). If not, see
             const out = ec.service.sync().name('mantle.work.ProjectServices.get#ProjectEstimate').parameters({workEffortId: workEffortId, depth: depth}).call() || {}
             if (ec.message.hasError()) return
             const vis = ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}
-            if (!(vis.allProjects || Array.from(vis.managedProjectIds || []).includes(workEffortId) || ec.user.hasPermission('MILESTONE_APPROVE'))) {
+            if (!(vis.allProjects || Array.from(vis.managedProjectIds || []).includes(workEffortId)
+                    || (Array.from(vis.visibleProjectIds || []).includes(workEffortId) && ec.user.hasPermission('MILESTONE_APPROVE')))) {
                 ec.message.addError(L('Only those who manage the project send its estimate')); return }
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {

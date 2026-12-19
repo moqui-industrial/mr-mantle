@@ -78,8 +78,7 @@ spec({
         call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: off.org, settings: {postingGuardEnabled: "N"}, changeReason: "Spec switch"})
         // exchange rates are every organization's: their finance administrators work in every organization (SEC-BOS-02)
         for (const fixture of [f, off])
-            call("create#moqui.security.UserGroupPermission", {userGroupId: fixture.users.financeadmin,
-                userPermissionId: "ACCOUNTING_ALL_ORGANIZATIONS", fromDate: 0})
+            ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(fixture.users.financeadmin, "ACCOUNTING")
     },
     setup() {
         ec.artifactExecution.disableAuthz()

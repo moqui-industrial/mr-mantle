@@ -79,7 +79,7 @@ function requireOrganization(organizationPartyId) {
     if (
         !organizationPartyId ||
         !isInternal(organizationPartyId) ||
-        !facilityScope.owns(facilityScope.scope(), organizationPartyId)
+        !facilityScope.owns(facilityScope.scope("PURCHASING"), organizationPartyId)
     )
         denied("RECORD_UNAVAILABLE", "Organization " + (organizationPartyId || "") + " is not available")
 }
@@ -102,7 +102,7 @@ function purchaseOrder(orderId, lock = false) {
             claim.supplierPartyId !== part.vendorPartyId
         )
             unavailable()
-    } else if (!facilityScope.owns(facilityScope.scope(), part.customerPartyId)) unavailable()
+    } else if (!facilityScope.owns(facilityScope.scope("PURCHASING"), part.customerPartyId)) unavailable()
     return {
         order,
         part,
@@ -468,9 +468,9 @@ function approvePermissions(part) {
     if (side === "sales")
         return salesOrders().gatedParts([part]).length ? ["SALES_ORDER_APPROVE"] : ["SALES_ORDER_APPROVE", "ORDER_APPROVE"]
     const permissions = ["ORDER_APPROVE"]
-    if (part.vendorPartyId && facilityScope.owns(facilityScope.requestScope(), part.vendorPartyId))
+    if (part.vendorPartyId && facilityScope.owns(facilityScope.scope("SALES"), part.vendorPartyId))
         permissions.push("SALES_ORDER_APPROVE")
-    if (part.customerPartyId && facilityScope.owns(facilityScope.requestScope(), part.customerPartyId))
+    if (part.customerPartyId && facilityScope.owns(facilityScope.scope("PURCHASING"), part.customerPartyId))
         permissions.push("PURCHASE_ORDER_APPROVE")
     return permissions
 }
@@ -490,7 +490,7 @@ function sideApprover(part) {
     if (side === "purchase") return ec.user.hasPermission("PURCHASE_ORDER_APPROVE")
     if (side === "sales") return salesApprover(part)
     return (
-        (facilityScope.owns(facilityScope.requestScope(), part.customerPartyId) &&
+        (facilityScope.owns(facilityScope.scope("PURCHASING"), part.customerPartyId) &&
             ec.user.hasPermission("PURCHASE_ORDER_APPROVE")) ||
         salesApprover(part)
     )
@@ -580,7 +580,7 @@ function holdScopeRefusal(orderId, orderPartSeqId, holdTypeEnumId) {
     if (holdTypeEnumId === "OhtPurchase" && !(parts.length && parts.every(isPurchasePart)))
         return "HOLD_TYPE_DIRECTION: A Purchase hold is placed on a purchase order only"
     if (!ec.user.userId) return null
-    const userScope = facilityScope.scope()
+    const userScope = facilityScope.scope("PURCHASING")
     if (userScope.systemAdmin || userScope.organizationPartyIds == null) return null
     const member = new Set(userScope.memberPartyIds)
     const allowed = parts.every(part => {

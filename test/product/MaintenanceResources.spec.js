@@ -4,7 +4,7 @@
 // parent cycle refused; another organization's equipment refused with the parameters that change the caller's own; a write
 // permission alone refused), the custody change (dated, the earlier holder ended at that date, a later date refused, F61) and the
 // facility's new fields and room features (store#Facility, store#FacilityFeature) with the inherited time zone, an
-// every-organization reader's list narrowed to the active organization (F83) but not a record's, the custody change inside an
+// administrator's lists and direct reads narrowed to the active organization, the custody change inside an
 // ended holding, the holder only the scope's organizations, their employees or the asset's owner (R7),
 // replace#AssetPartyAssignment's own refusal of a later date, and the equipment move (stock move authority,
 // both facilities, equipment only, audit-logged, out of its container).
@@ -159,7 +159,8 @@ spec({
         state.stock = asset("STOCK", orgA, state.room, {assetTypeEnumId: "AstTpInventory"})
         state.editOnly = user("EDITONLY", ["MAINTENANCE_RESOURCE_EDIT"], orgA)
         // every organization's reader, an agent of A and B, for the list's narrowing to the active organization (F83)
-        state.every = user("EVERY", ["MAINTENANCE_RESOURCE_VIEW", "MAINTENANCE_ALL_ORGANIZATIONS"], orgA)
+        state.every = user("EVERY", ["MAINTENANCE_RESOURCE_VIEW"], orgA)
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(state.every, "MAINTENANCE")
         call("create#mantle.party.PartyRelationship", {
             relationshipTypeEnumId: "PrtAgent",
             fromPartyId: prefix + "_USER_EVERY",
@@ -262,18 +263,24 @@ feature("the equipment writer refuses a parent cycle, another organization's equ
         ec.user.setPreference("ACTIVE_ORGANIZATION", orgA)
         login("john.doe")
         const everyActive = everyIds()
-        // a record of another organization the holder opens is read in the record check's scope: the facility itself and its
-        // equipment, while the roots stay the active organization's
-        const everyRecord = attempt(state.every, services + "find#MaintenanceFacilities", {facilityId: state.otherSite}).facilityList
+        // A facility id cannot override the selection. The same requests succeed when the administrator selects B.
+        const facility = () => attempt(state.every, services + "find#MaintenanceFacilities", {facilityId: state.otherSite}).facilityList
+        const equipment = () => attempt(state.every, services + "find#MaintenanceEquipment", {facilityId: state.otherSite}).equipmentList
+        const hiddenRecord = facility()
+        const hiddenEquipment = equipment()
         const everyRoots = attempt(state.every, services + "find#MaintenanceFacilities", {roots: true, text: "Maintenance resources"}).facilityList
-        const everyThere = attempt(state.every, services + "find#MaintenanceEquipment", {facilityId: state.otherSite}).equipmentList
+        login(state.every)
+        ec.user.setPreference("ACTIVE_ORGANIZATION", orgB)
+        login("john.doe")
+        const everyRecord = facility()
+        const everyThere = equipment()
         login(state.every)
         ec.user.setPreference("ACTIVE_ORGANIZATION", null)
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         const warrantyThru = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").calendarDateText(compressor.warrantyThruDate)
         return {cycle, renamed, otherRenamed, editOnly, created, otherOwner, compressor, warrantyThru, madeAsset, listed, everyAll, everyActive,
-            everyRecord, everyRoots, everyThere}
+            hiddenRecord, hiddenEquipment, everyRecord, everyRoots, everyThere}
     },
     then(r) {
         r.cycle.refused.includes("PARENT_CYCLE")
@@ -289,6 +296,8 @@ feature("the equipment writer refuses a parent cycle, another organization's equ
         !r.listed.equipmentList.some(row => row.assetId == state.otherPump)
         r.everyAll.includes(state.otherPump) && r.everyAll.includes(state.motor)
         !r.everyActive.includes(state.otherPump) && r.everyActive.includes(state.motor)
+        r.hiddenRecord == []
+        r.hiddenEquipment == []
         r.everyRecord.length == 1 && r.everyRecord[0].facilityId == state.otherSite && r.everyRecord[0].facilityName != ""
         !r.everyRoots.some(row => row.facilityId == state.otherSite) && r.everyRoots.some(row => row.facilityId == state.site)
         r.everyThere.some(row => row.assetId == state.otherPump)

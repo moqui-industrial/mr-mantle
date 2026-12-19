@@ -726,8 +726,10 @@ function generateFile(p) {
 // Write the bank file of an executed run's payments once: NACHA for ACH, which delivers them; Positive Pay for checks when
 // the bank account has a format.
 function writeFile(p) {
-    let run = runScope(p, "PAYMENT_EDIT", true)
+    const run = runScope(p, "PAYMENT_EDIT", true)
     requireFileReader(run)
+    if (!run.executeOperationKey || !["PrunApproved", "PrunExecuted"].includes(run.statusId))
+        denied("RUN_NOT_EXECUTED", "Execute the run first")
     const paymentIdList = [
         ...new Set(
             selectedItems(run.paymentRunId)
@@ -744,20 +746,18 @@ function writeFile(p) {
             null,
             zones.organizationZone(run.organizationPartyId)
         )
+        // The run already has an independent approval. Only this locked run supplies the bank,
+        // effective date and nonempty payment list. Direct file generation still requires run approval.
+        const generate = (name, fields) => ec.service.sync().name(name).parameters({
+            paymentMethodId: run.paymentMethodId, paymentIdList, thruDate, ...fields
+        }).disableAuthz().throwOnError(true).call()
         let made = null
         if (ach)
-            made = call("mantle.ext.account.NachaServices.generate#NachaFile", {
-                paymentMethodId: run.paymentMethodId,
-                paymentIdList,
-                thruDate,
+            made = generate("mantle.ext.account.NachaServices.generate#NachaFile", {
                 effectiveEntryDate: dayText(run.payDate) > today(run.organizationPartyId) ? dayText(run.payDate) : null
             })
         else if (bank?.posPayFormatEnumId)
-            made = call("mantle.ext.account.PositivePayServices.generate#PositivePayFile", {
-                paymentMethodId: run.paymentMethodId,
-                paymentIdList,
-                thruDate
-            })
+            made = generate("mantle.ext.account.PositivePayServices.generate#PositivePayFile", {})
         if (made?.paymentMethodFileId)
             call("update#" + R, {paymentRunId: run.paymentRunId, paymentMethodFileId: made.paymentMethodFileId})
     }
@@ -1087,7 +1087,7 @@ function requirePersonUpdate(payment, p) {
 //   PAYMENT_METHOD_UNAVAILABLE).
 // Such a payment moves on by the reviewed services, not by an update: a payment draft by change#PaymentState, a bill by a
 // payment run or preview#Settlement and apply#Settlement, a refund by preview#PaymentRefund and refund#ReviewedPayment.
-// A system administrator keeps the legacy status and any organization (ACCOUNTING_ALL_ORGANIZATIONS any organization);
+// A system administrator keeps the legacy status and any organization (accounting administrator access any organization);
 // the methods are checked for anyone. p: fromPartyId, toPartyId, statusId (none for the methods alone), the methods, and
 // received: a payment recorded on the payee's side (a deposit's bank line, create#TransPayment), whose payer's staff the
 // user need not be.
@@ -1098,12 +1098,9 @@ function requirePersonPayment(p) {
     const admin = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js").systemAdmin()
     if (!admin && leaves && p.statusId && !["PmntProposed", "PmntPromised"].includes(p.statusId))
         denied("STATUS_FLOW", "A payment from the organization starts proposed or promised, not " + p.statusId)
-    if (!admin && fromInternal && !p.received && !has("ACCOUNTING_ALL_ORGANIZATIONS")) {
-        const partyId = ec.user.userAccount?.partyId
-        const orgIds = partyId
-            ? Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo", {partyId}).userOrgIds || [])
-            : []
-        if (!orgIds.includes(p.fromPartyId))
+    if (fromInternal && !p.received) {
+        const {ids} = lib.policy.lib.access.scope("ACCOUNTING")
+        if (ids && !ids.includes(p.fromPartyId))
             denied("ORGANIZATION_DENIED", "The payment is from an organization you do not work for")
     }
     requireMethods(

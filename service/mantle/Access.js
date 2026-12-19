@@ -2,20 +2,12 @@
 // Disabling artifact authz does not bypass these checks. Every Mantle and application check of a permission asks has(), never
 // the ADMIN group beside hasPermission, so what an administrator turned off for agents holds there too (Big-Reviews1 1.5).
 // service/mantle/product/ProductAccess.js, its old place, answers with this.
-// The sealed every-organization reach (Mantle's and an application's MoquiConf.xml user-facade authz): each effective sealed
-// *_ALL_ORGANIZATIONS, and PUBLIC_SITE_OPERATE; a narrow credential's floor withholds them all
-const reach = () =>
-    Array.from(UserSecurityChecks.sealedPermissions() || []).filter(
-        permission => permission.endsWith("_ALL_ORGANIZATIONS") || permission === "PUBLIC_SITE_OPERATE"
-    )
+// System-wide authority still requires an unrestricted credential. Area access is attached to the root grant.
+const reach = () => ["PUBLIC_SITE_OPERATE", "INSTANCE_ADMIN"]
 const adminMember = () => !!ec.user.userId && ec.user.isInGroup("ADMIN")
-// The system administrator, where a check means the whole system and no permission names it: a member of ADMIN whose
-// every-organization reach this session holds (Big-Reviews1 1.5). A sign-in by a narrow credential (an app password, an
-// access token: its floor withholds every sealed permission) is not one, nor an agent's run of an administrator who turned
-// any of that reach off for agents. A check of every organization in one domain asks that domain's *_ALL_ORGANIZATIONS
-// through has() instead.
 function systemAdmin() {
-    return adminMember() && !reach().some(permission => ec.user.isPermissionWithheld(permission))
+    return adminMember() && !ec.user.isPermissionWithheld("INSTANCE_ADMIN") &&
+        !Array.from(ec.user.withheldArtifactGroupIds() || []).length && !reach().some(permission => ec.user.isPermissionWithheld(permission))
 }
 // A permission as the domain reads it: an administrator holds every one, except one they turned off for agents in an
 // agent's run or a narrow credential's floor withholds (ec.user.isPermissionWithheld, docs/ai/Assist.md), which no one
@@ -66,4 +58,62 @@ function heldBy(userIds, any = [], all = []) {
         )
     })
 }
-;({systemAdmin, has, managesMoney, heldBy, reach})
+// Only an active-only grant on an application's registered root carries every-organization reach. A dual
+// binding (for example a personal spreadsheet) is member-scoped. Check the actual screen decision too.
+function areaAdmin(area = null) {
+    if (!ec.user.userId || ec.user.hasPermission("PROJECT_CLIENT") || ec.user.isPermissionWithheld("INSTANCE_ADMIN")) return false
+    if (systemAdmin()) return true
+    const guard = ec.resource.script("component://framework/service/org/moqui/admin/GrantGuard.js")
+    const withheld = new Set(ec.user.withheldArtifactGroupIds() || [])
+    const groups = Array.from(ec.user.getUserGroupIdSet() || [])
+    for (const row of guard.protectedRows(groups, area)) {
+        if (!row.authorizationArea || row.authzServiceName || row.applyCond || withheld.has(row.artifactGroupId) ||
+            row.authzActionEnumId !== "AUTHZA_ALL") continue
+        const screens = ec.entity.find("moqui.security.ArtifactGroupMember")
+            .condition({artifactGroupId: row.artifactGroupId, artifactTypeEnumId: "AT_XML_SCREEN"}).disableAuthz().list()
+        for (const screen of Array.from(screens)) {
+            if (screen.nameIsPattern === "Y" || screen.filterMap) continue
+            if (ec.artifactExecution.isPermittedOwn(screen.artifactName, "AT_XML_SCREEN", "AUTHZA_VIEW", row.artifactAuthzId)) return true
+        }
+    }
+    return false
+}
+// Approval candidate selection for another user. Only unconditional always grants of that root qualify.
+// Check the current session instead for the acting user, including credential restrictions.
+function areaAdminFor(userId, area) {
+    if (userId === ec.user.userId) return areaAdmin(area)
+    if (!userId) return false
+    const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+    const groups = lib.rows("moqui.security.UserGroupMember", {userId}).filter(row => lib.active(row)).map(row => row.userGroupId)
+    if (groups.includes("ADMIN")) return true
+    if (lib.rows("moqui.security.UserGroupPermission", {userPermissionId: "PROJECT_CLIENT"})
+            .some(row => groups.includes(row.userGroupId) && lib.active(row))) return false
+    const guard = ec.resource.script("component://framework/service/org/moqui/admin/GrantGuard.js")
+    return guard.protectedRows(groups, area).some(row => !row.authzServiceName && !row.applyCond &&
+        row.authzTypeEnumId === "AUTHZT_ALWAYS" && row.authzActionEnumId === "AUTHZA_ALL" &&
+        lib.rows("moqui.security.ArtifactGroupMember", {artifactGroupId: row.artifactGroupId, artifactTypeEnumId: "AT_XML_SCREEN"})
+            .some(member => member.nameIsPattern !== "Y" && !member.filterMap))
+}
+// The membership input to authorization is always the signed-in user's. Never forward a caller's partyId.
+function organizations() {
+    const info = ec.service.sync().name("mantle.party.PartyServices.get#PartyOrganizationInfo").disableAuthz().call() || {}
+    // A direct service call has no enclosing screen to populate the filter context. Do not reuse stale
+    // membership after a change in the same request. Queued calls already pinned the selection.
+    const ctx = ec.user.context
+    const ids = Array.from(info.filterOrgIds || [])
+    if (!ctx.filterFacilityIds || !ctx.thirdPartyFacilityIds ||
+            JSON.stringify(Array.from(ctx.filterOrgIds || [])) !== JSON.stringify(ids))
+        ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js").setupFacilityFilters(ids)
+    ctx.filterOrgIds = ids
+    ctx.userOrgIds = Array.from(info.userOrgIds || [])
+    ctx.activeOrgId = info.activeOrgId || null
+    return info
+}
+// A selection in another area must never change this area's record defaults.
+function scope(area) {
+    const info = organizations()
+    const all = areaAdmin(area)
+    const active = all || Array.from(info.userOrgIds || []).includes(info.activeOrgId) ? info.activeOrgId || null : null
+    return {active, all, ids: all ? (active ? [active] : null) : Array.from(info.filterOrgIds || [])}
+}
+;({scope, organizations, systemAdmin, has, managesMoney, heldBy, reach, areaAdmin, areaAdminFor})

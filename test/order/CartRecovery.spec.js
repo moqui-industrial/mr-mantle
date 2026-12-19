@@ -193,6 +193,9 @@ const deliveries = orderId =>
     )
 const tokenOf = message => decodeURIComponent((/Recover\?recoveryToken=([A-Za-z0-9_%-]+)/.exec(message?.body || "") || [])[1] || "")
 
+const deliveryFixture = ec.resource.script("component://mr-mantle/test/party/DeliveryFixtures.js")
+let deliveryGrant
+
 spec({
     setupSpec() {
         capture.enable()
@@ -274,6 +277,7 @@ spec({
                 "COMMERCE_STORE_EDIT"
             ])
             users.reader = staff("reader", ["COMMERCE_VIEW", "COMMERCE_ORDER_VIEW"])
+            deliveryGrant = deliveryFixture.grant(users.operator)
             // another organization's operator, every recovery permission but not this store
             users.outsider = staff(
                 "outsider",
@@ -306,6 +310,7 @@ spec({
         })
     },
     cleanupSpec() {
+        system(() => deliveryFixture.remove(deliveryGrant))
         capture.reset()
         login("john.doe")
     }

@@ -25,7 +25,13 @@ function listEnded(priceListId, reason) {
         })
         .disableAuthz()
         .call()
-    lib.endRow(LIST, {productPriceListId: priceListId}, ec.user.nowTimestamp, reason)
+    // This standalone library test has no writer service above the fixture write.
+    const alreadyDisabled = ec.artifactExecution.disableAuthz()
+    try {
+        lib.endRow(LIST, {productPriceListId: priceListId}, ec.user.nowTimestamp, reason)
+    } finally {
+        if (!alreadyDisabled) ec.artifactExecution.enableAuthz()
+    }
     const row = ec.entity.find(LIST).condition({productPriceListId: priceListId}).useCache(false).disableAuthz().one()
     return {
         changeReason: row.changeReason,

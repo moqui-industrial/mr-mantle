@@ -1319,12 +1319,19 @@ function sendReport(p) {
             recipient + " is not an address of " + partyName(theCase.customerPartyId) + " or of its contacts"
         )
     const account = confirmations().senderAccount(p.emailAccountId, theCase.organizationPartyId)
-    const fileName = location => String(location).split("/").pop()
-    const attachmentList = [report, latest("WectAcknowledgment")].filter(Boolean).map(row => ({
-        attachmentLocation: String(row.contentLocation),
-        fileName: fileName(row.contentLocation),
-        contentType: ec.resource.getContentType(fileName(row.contentLocation)) || "application/pdf"
-    }))
+    // Keep the original on the work order. Give the draft its own copy, as for an uploaded attachment.
+    const attachmentList = [report, latest("WectAcknowledgment")].filter(Boolean).map(row => {
+        const fileName = String(row.contentLocation).split("/").pop()
+        const attachmentLocation = "dbresource://email/" + account.emailAccountId + "/" + ec.user.randomString(32)
+        const stream = ec.resource.getLocationReference(row.contentLocation).openStream()
+        if (!stream) denied("REPORT_REQUIRED", "The stored work order file is unavailable")
+        try {
+            ec.resource.getLocationReference(attachmentLocation).putStream(stream)
+        } finally {
+            stream.close()
+        }
+        return {attachmentLocation, fileName, contentType: ec.resource.getContentType(fileName) || "application/pdf"}
+    })
     const escapeHtml = value =>
         String(value).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c])
     const body =

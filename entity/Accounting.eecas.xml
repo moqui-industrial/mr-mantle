@@ -28,7 +28,9 @@ along with this software (see the LICENSE.md file). If not, see
     </eeca>
     <eeca id="InvoiceSetDueDate" entity="mantle.account.invoice.Invoice" on-create="true" on-update="true" run-on-error="false">
         <description>Set Invoice.dueDate based on invoiceDate and SettlementTerm</description>
-        <actions><service-call name="mantle.account.InvoiceServices.checkSet#InvoiceDueDate" in-map="{invoiceId:invoiceId}"/></actions>
+        <!-- Keep the written invoice consistent even when an authorized merge moves a filtered counterparty. -->
+        <actions><service-call name="mantle.account.InvoiceServices.checkSet#InvoiceDueDate" in-map="{invoiceId:invoiceId}"
+                disable-authz="true"/></actions>
     </eeca>
 
     <eeca id="PaymentUpdateTotals" entity="mantle.account.payment.Payment"

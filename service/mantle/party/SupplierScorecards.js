@@ -84,7 +84,7 @@ function numberOf(value, label, low, high, integer) {
 // The organization a read or change is for, in the user's organizations: the given one, else the active one, else the
 // user's first. It must be an internal organization.
 function scopeOf(p) {
-    const userScope = facilityScope.scope()
+    const userScope = facilityScope.scope("PURCHASING")
     if (!ec.user.userId || (!userScope.systemAdmin && ec.user.hasPermission("PROJECT_CLIENT")))
         denied("PERMISSION_DENIED", "Supplier performance is not available")
     const organizationPartyId = blank(p.organizationPartyId)

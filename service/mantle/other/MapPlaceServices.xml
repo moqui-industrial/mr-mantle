@@ -111,7 +111,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="FacilityPlace">
         <description>A facility's place: its own point, else its address's (addressPurpose, else its primary address): the
             address's own point or its postal code and country. Read in the caller's facility scope (FacilityScope.js: their
-            organizations, every one with FACILITY_ALL_ORGANIZATIONS); chooseLocation with FACILITY_EDIT there, as store#Facility.</description>
+            organizations, every one with warehouse administrator access); chooseLocation with FACILITY_EDIT there, as store#Facility.</description>
         <implements service="org.moqui.maps.MapServices.get#RecordMapContext"/>
         <actions>
             <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/other/MapPlaces.js').execute('facilityContext', context)"/>

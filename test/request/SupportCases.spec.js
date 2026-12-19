@@ -628,7 +628,7 @@ feature(
             code(r.otherCustomer) == "CUSTOMER_UNAVAILABLE"
             code(r.outsider) == "RECORD_UNAVAILABLE"
             code(r.reader) == "PERMISSION_DENIED"
-            code(r.wrongType) == "TYPE_NOT_OFFERED"
+            code(r.wrongType) == "QUEUE_UNAVAILABLE"
         }
     }
 )
@@ -992,7 +992,7 @@ feature("a retired tag is offered no more and put on no case again; a case keeps
 
 feature("update#Request refuses a case's close and due date from any other path (CASE_MANAGED), not a plain request's", {
     when() {
-        const plain = request(state.agent, {})
+        const plain = request(state.admin, {})
         return {
             close: run(state.admin, R + "update#Request", {
                 requestId: state.case,
@@ -1084,6 +1084,7 @@ feature("a privacy case lands in the restricted Privacy queue and only its team 
             call("create#moqui.security.UserGroupMember", {userGroupId: "SCS_RLI", userId, fromDate: since})
         const seen = username => {
             login(username)
+            call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
             ec.artifactExecution.enableAuthz()
             ec.message.pushErrors()
             try {
@@ -1102,6 +1103,7 @@ feature("a privacy case lands in the restricted Privacy queue and only its team 
                 ec.message.clearErrors()
                 ec.message.popErrors()
                 ec.artifactExecution.disableAuthz()
+                for (const name of ["userOrgIds", "filterOrgIds", "activeOrgId"]) delete ec.user.context[name]
                 login("john.doe")
             }
         }

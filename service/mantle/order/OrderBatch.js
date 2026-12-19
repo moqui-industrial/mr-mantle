@@ -44,10 +44,9 @@ function editPermissions(part) {
     if (vendorInternal && !customerInternal) return ["SALES_ORDER_EDIT"]
     if (customerInternal && !vendorInternal) return ["PURCHASE_ORDER_EDIT"]
     const scope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-    const user = scope.requestScope()
     const permissions = []
-    if (scope.owns(user,part.vendorPartyId)) permissions.push("SALES_ORDER_EDIT")
-    if (scope.owns(user,part.customerPartyId)) permissions.push("PURCHASE_ORDER_EDIT")
+    if (scope.owns(scope.scope("SALES"), part.vendorPartyId)) permissions.push("SALES_ORDER_EDIT")
+    if (scope.owns(scope.scope("PURCHASING"), part.customerPartyId)) permissions.push("PURCHASE_ORDER_EDIT")
     return permissions
 }
 function requireEdit(orderId, parts) {

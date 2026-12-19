@@ -162,7 +162,7 @@ function suggestionsOf(order, plannedProductIds) {
 // the caller's (the posting guard's scope), the line's source facility first.
 function stockOptionsFor(products, organizationPartyId, sourceFacilities) {
     if (!products.length) return {}
-    const stockScope = facilityScope.scope()
+    const stockScope = facilityScope.scope("MAINTENANCE")
     const assets = Array.from(
         find(ASSET)
             .condition("productId", "in", products)

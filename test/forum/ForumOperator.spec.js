@@ -30,6 +30,7 @@ const operatorAs = username => {
 }
 spec({
     setupSpec() {
+        login("john.doe")
         ec.artifactExecution.disableAuthz()
         make("moqui.security.UserAccount", {userId: operatorId, username: "spec.fop.operator", userFullName: "Spec Operator"})
         make("moqui.security.UserAccount", {userId: plainId, username: "spec.fop.plain", userFullName: "Spec Plain"})
@@ -47,6 +48,7 @@ spec({
             fromDate: 0
         })
         ec.artifactExecution.enableAuthz()
+        ec.user.logoutUser()
     }
 })
 

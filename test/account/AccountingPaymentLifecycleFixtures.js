@@ -10,6 +10,25 @@ function native(name, parameters) {
 }
 function fixtures(prefix) {
     const f = settlement.fixtures(prefix)
+    // Validation notices run after commit and need a real grant at both dispatches.
+    const artifactGroupId = "DRAFT_" + ec.user.randomString(18)
+    call("create#moqui.security.ArtifactGroup", {artifactGroupId, description: "Spec payment drafts"})
+    for (const operation of ["create#PaymentDraft", "store#PaymentDraft"])
+        call("create#moqui.security.ArtifactGroupMember", {
+            artifactGroupId, artifactName: "mantle.account.PaymentServices." + operation,
+            artifactTypeEnumId: "AT_SERVICE", nameIsPattern: "N", inheritAuthz: "Y",
+            filterMap: "({organizationPartyId:" + JSON.stringify(f.org) + "})"
+        })
+    call("create#moqui.security.ArtifactAuthz", {
+        artifactGroupId, artifactAuthzId: artifactGroupId, userGroupId: f.users.treasury,
+        authzTypeEnumId: "AUTHZT_ALLOW", authzActionEnumId: "AUTHZA_ALL"
+    })
+    call("create#moqui.security.ArtifactAuthzFilter", {artifactAuthzId: artifactGroupId, entityFilterSetId: "MANTLE_USER_ORG"})
+    // The fixture administrator also creates drafts to exercise follow-up operations.
+    call("create#moqui.security.ArtifactAuthz", {
+        artifactGroupId, artifactAuthzId: artifactGroupId + "_ADMIN", userGroupId: "ADMIN",
+        authzTypeEnumId: "AUTHZT_ALLOW", authzActionEnumId: "AUTHZA_ALL"
+    })
     f.methodId = prefix + "_BANK"
     f.customerMethodId = prefix + "_CUSTOMER_BANK"
     for (const [paymentMethodId, ownerPartyId, number] of [

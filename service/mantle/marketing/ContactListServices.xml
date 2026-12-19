@@ -44,7 +44,7 @@ along with this software (see the LICENSE.md file). If not, see
             archived) and has no member reading. contactList is null when the party may not see it. Another party's
             access to a mailbox is told only to a user who may see the mailbox's header; otherwise it is as for a party
             outside a private mailbox. A list that is not a mailbox is reached only by a user who works for its owner (or
-            holds MARKETING_ALL_ORGANIZATIONS, for an internal organization's), a contact administrator and ADMIN, whoever
+            holds marketing administrator access, for an internal organization's), a contact administrator and ADMIN, whoever
             the party asked about (impl-marketing P1, F77; mantle/marketing/MarketingAccess.js listReachable): to anyone
             else it answers as missing (exists false), and an unowned one (_NA_ or empty) is reached by no one else until
             an administrator adopts it. With no user (a run as the system) such a list is reached as before.
@@ -194,7 +194,7 @@ along with this software (see the LICENSE.md file). If not, see
             request#Subscriptions). A mailbox (type MAILBOX) needs a user with a party, is private unless
             isPublic=Y, and its posting policy defaults to ClpMembers and its default delivery to CldInbox. A list of another
             type belongs to ownerPartyId, an organization the caller works for (or any internal organization for a holder of
-            MARKETING_ALL_ORGANIZATIONS), refused otherwise and when none is named (ORGANIZATION_DENIED); a contact
+            marketing administrator access), refused otherwise and when none is named (ORGANIZATION_DENIED); a contact
             administrator and ADMIN may name any owner (impl-marketing P1, F77).
         </description>
         <in-parameters>

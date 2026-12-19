@@ -25,7 +25,7 @@ along with this software (see the LICENSE.md file). If not, see
             Found by id, name, serial, soft identifier or registration number, product, class, type, status, parent, facility
             (with those inside it), custodian and supplier warranty (expiring within thirty days, or expired); equipment that
             has left only with includeLeft. Each row carries its names, custodian and warranty state; no cost or book
-            value. A holder of MAINTENANCE_ALL_ORGANIZATIONS with an active organization lists its equipment alone (F83), but a
+            value. A holder of maintenance administrator access with an active organization lists its equipment alone (F83), but a
             facility's equipment is read in the record check's scope.</description>
         <in-parameters>
             <parameter name="text"/>
@@ -70,7 +70,7 @@ along with this software (see the LICENSE.md file). If not, see
             (hiddenAncestor, key hidden-n) with the facilities under it, never its name or id; with parentFacilityId, one level
             (hidden-n names an unnamed node's); with facilityId, that facility alone. Rows carry the type, the organization, the
             time zone (own or inherited), the state, the children and equipment counts and the current room features. A holder
-            of MAINTENANCE_ALL_ORGANIZATIONS with an active organization lists its facilities alone (F83), but a facility, or a
+            of maintenance administrator access with an active organization lists its facilities alone (F83), but a facility, or a
             level under a facility, is read in the record check's scope.</description>
         <in-parameters>
             <parameter name="facilityId"/>

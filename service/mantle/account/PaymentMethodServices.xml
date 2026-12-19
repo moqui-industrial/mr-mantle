@@ -55,10 +55,10 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="fullNumbers" from="(ec.user.userAccount?.partyId != null &amp;&amp; ec.user.userAccount.partyId == partyId)
                      || ec.user.hasPermission('PAYMENT_NUMBER_VIEW')"/>
             <if condition="paymentMethodId">
-                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod"/>
-                <!-- the partyId names the owner: another party's method is not answered (SEC-BAP-04) -->
-                <if condition="paymentMethod != null &amp;&amp; paymentMethod.ownerPartyId != partyId">
+                <entity-find-one entity-name="mantle.account.method.PaymentMethodDetail" value-field="visibleMethod"/>
+                <if condition="visibleMethod == null || visibleMethod.ownerPartyId != partyId">
                     <return error="true" message="Payment method ${paymentMethodId} not found for party ${partyId}"/></if>
+                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod"/>
             </if>
 
             <if condition="paymentMethod"><set field="paymentMethodTypeEnumId" from="paymentMethod.paymentMethodTypeEnumId"/></if>
@@ -178,6 +178,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="store" noun="PaymentMethodInfo">
+        <description>Create a payment method or update one with its billing contacts. On an existing card, submitting
+            a number or security code requires CARD_NUMBER_EDIT. An empty number keeps the stored number.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
 
@@ -228,8 +230,16 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="origPaymentMethodId" from="paymentMethodId"/>
             <if condition="paymentMethodId">
-                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod"/>
+                <entity-find-one entity-name="mantle.account.method.PaymentMethodDetail" value-field="visibleMethod"/>
+                <if condition="visibleMethod == null || visibleMethod.ownerPartyId != partyId">
+                    <return error="true" message="Payment method ${paymentMethodId} not found for party ${partyId}"/></if>
+                <set field="paymentMethod" from="visibleMethod"/>
                 <set field="paymentMethodTypeEnumId" from="paymentMethod.paymentMethodTypeEnumId"/>
+                <!-- Refuse before changing billing contacts. update#CreditCard also takes direct calls. -->
+                <if condition="paymentMethodTypeEnumId == 'PmtCreditCard' &amp;&amp; (cardNumber || cardSecurityCode || validateSecurityCode)
+                        &amp;&amp; !ec.user.hasPermission('CARD_NUMBER_EDIT')">
+                    <return error="true" message="PERMISSION_DENIED: CARD_NUMBER_EDIT is required to submit a number or security code for a stored card"/>
+                </if>
                 <if condition="!postalContactMechId"><set field="postalContactMechId" from="paymentMethod.postalContactMechId"/></if>
                 <if condition="!telecomContactMechId"><set field="telecomContactMechId" from="paymentMethod.telecomContactMechId"/></if>
                 <if condition="!emailContactMechId"><set field="emailContactMechId" from="paymentMethod.emailContactMechId"/></if>
@@ -480,8 +490,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="update" noun="CreditCard">
         <description>
-            Update a Credit Card for a Party. CreditCard is immutable, so this creates a new one and associates
-            it with the Party, expiring the old one (if there are any changes).
+            Update an internal organization's card in place. For other owners, a change creates a new card and expires
+            the old one. Submitting a number or security code requires CARD_NUMBER_EDIT, even for the same number.
 
             NOTE: if you want to update the PaymentMethod.trustLevelEnumId field, do so
             directly on the PaymentMethod entity (do not use this service).
@@ -495,6 +505,9 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="paymentMethodId" required="true"/></out-parameters>
         <actions>
+            <if condition="(cardNumber || cardSecurityCode || validateSecurityCode) &amp;&amp; !ec.user.hasPermission('CARD_NUMBER_EDIT')">
+                <return error="true" message="PERMISSION_DENIED: CARD_NUMBER_EDIT is required to submit a number or security code for a stored card"/>
+            </if>
             <entity-find-one entity-name="mantle.account.method.CreditCard" value-field="origCreditCard"/>
             <!-- don't allow clearing cardNumber even if null passed to service, needed for admin UI so can be left empty to retain masked number -->
             <if condition="!cardNumber"><set field="cardNumber" from="origCreditCard.cardNumber"/></if>

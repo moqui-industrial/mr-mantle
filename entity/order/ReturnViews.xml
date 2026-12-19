@@ -23,8 +23,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="customerPartyId" related="partyId"/></member-entity>
         <member-entity entity-alias="VNDRL" entity-name="mantle.party.PartyRole" join-from-alias="RTNH" join-optional="true">
             <key-map field-name="vendorPartyId" related="partyId"/></member-entity>
-        <member-relationship entity-alias="RITM" join-from-alias="RTNH" relationship="items" join-optional="true"/>
-        <member-relationship entity-alias="OHDR" join-from-alias="RITM" relationship="orderHeader" join-optional="true"/>
+        <member-relationship entity-alias="RITM" join-from-alias="RTNH" relationship="items" join-optional="true"
+                filter-through="RTNH"/>
+        <member-relationship entity-alias="OHDR" join-from-alias="RITM" relationship="orderHeader" join-optional="true"
+                filter-through="RTNH"/>
         <alias-all entity-alias="RTNH"/>
         <alias name="customerRoleTypeId" entity-alias="CSTRL" field="roleTypeId"/>
         <alias name="vendorRoleTypeId" entity-alias="VNDRL" field="roleTypeId"/>
@@ -44,6 +46,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-relationship entity-alias="IITM" join-from-alias="OIBL" relationship="invoiceItem"/>
 
         <!-- for the organization filter, only compared -->
+        <alias entity-alias="OPRT" name="oprtOrderId" field="orderId" default-select="false"/>
         <alias entity-alias="IITM" name="invoiceFromPartyId" default-select="false"/>
         <alias entity-alias="IITM" name="invoiceToPartyId" default-select="false"/>
         <alias entity-alias="IITM" name="invoiceOverrideOrgPartyId" default-select="false"/>
@@ -74,6 +77,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="statusId" entity-alias="RTIT"/>
         <alias name="responseAmount" entity-alias="RTIT"/>
         <alias name="returnQuantity" entity-alias="RTIT" function="sum"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="RTIT" name="rtitReturnVendorPartyId" field="returnVendorPartyId" default-select="false"/>
+        <alias entity-alias="RTIT" name="rtitReturnCustomerPartyId" field="returnCustomerPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="ReturnableReceiptView" package="mantle.order.return">
@@ -87,8 +93,11 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
         <member-entity entity-alias="OPRT" entity-name="mantle.order.OrderPart" join-from-alias="OITM">
             <key-map field-name="orderId"/><key-map field-name="orderPartSeqId"/></member-entity>
-        <member-entity entity-alias="ASST" entity-name="mantle.product.asset.Asset" join-from-alias="ARCT" join-optional="true">
+        <member-entity entity-alias="ASST" entity-name="mantle.product.asset.Asset" join-from-alias="ARCT" join-optional="true"
+                filter-through="ARCT">
             <key-map field-name="assetId"/></member-entity>
+        <alias entity-alias="OITM" name="oitmOrderId" field="orderId" default-select="false"/>
+        <alias entity-alias="OPRT" name="oprtOrderId" field="orderId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId"/>
         <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
         <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId"/>
@@ -108,6 +117,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="customerPartyId" entity-alias="OPRT"/>
         <alias name="lotId" entity-alias="ASST"/>
         <alias name="facilityId" entity-alias="ASST"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="SHPM" name="shpmFromPartyId" field="fromPartyId" default-select="false"/>
+        <alias entity-alias="SHPM" name="shpmToPartyId" field="toPartyId" default-select="false"/>
     </view-entity>
 
 <!-- The store worklists' joins (impl-commerce P8, COM-OPS; mantle.order.StoreOperationsServices, StoreOperations.js): a
@@ -130,5 +142,10 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="entryDate" entity-alias="RTNH"/>
         <alias name="orderId" entity-alias="RITM"/>
         <alias name="productStoreId" entity-alias="OHDR"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="RTNH" name="rtnhOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="RTNH" name="rtnhIntercompany" field="intercompany" default-select="false"/>
+        <alias entity-alias="RITM" name="ritmReturnVendorPartyId" field="returnVendorPartyId" default-select="false"/>
+        <alias entity-alias="RITM" name="ritmReturnCustomerPartyId" field="returnCustomerPartyId" default-select="false"/>
     </view-entity>
 </entities>

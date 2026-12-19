@@ -54,8 +54,11 @@ function within(key, id, action) {
     }
 }
 // With no user it answers yes: a job's cash is recorded as taken. What posts on its own (an application) asks postsFor.
-const worksFor = organizationPartyId => !ec.user.userId || access.has("ACCOUNTING_ALL_ORGANIZATIONS") ||
-    Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo").userOrgIds || []).includes(organizationPartyId)
+function worksFor(organizationPartyId) {
+    if (!ec.user.userId) return true
+    const {ids} = access.scope("ACCOUNTING")
+    return !ids || ids.includes(organizationPartyId)
+}
 const postsFor = organizationPartyId => accountingPolicy(organizationPartyId)?.postingGuardEnabled !== "Y" ||
     (!!ec.user.userId && worksFor(organizationPartyId))
 const portal = (payment, organizationPartyId) => doing(guard.PORTAL_PAYMENT, payment.paymentId) && payment.toPartyId === organizationPartyId
@@ -68,7 +71,7 @@ const returning = (invoiceId, action) => within(RETURN, invoiceId, action)
 // The side of an invoice between two internal organizations a payment is made in: the caller names it (organizationPartyId or
 // direction), else it is the active organization's; null when neither tells it.
 function sideOf(sides, {organizationPartyId, direction}) {
-    const active = ec.user.getPreference("ACTIVE_ORGANIZATION") || ec.user.context.activeOrgId
+    const active = ec.resource.script("component://mr-mantle/service/mantle/party/QueuedContext.js").selection() || ec.user.context.activeOrgId
     const named = organizationPartyId || direction
     const found = sides.filter(side => named
         ? (!organizationPartyId || side.organizationPartyId === organizationPartyId) && (!direction || side.direction === direction)

@@ -110,7 +110,9 @@ feature("two organizations, a store, a request, a project and tasks, messages an
             if (orgId) call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId,
                     fromRoleTypeId: "Employee", toPartyId: orgId, toRoleTypeId: "OrgInternal", fromDate: past })
         }
-        call("create#moqui.security.UserGroupMember", { userGroupId: "RV_FILTERED", userId: "EX_JOHN_DOE", fromDate: past })
+        // The administrator's root follows the active selection. A member-only grant would
+        // restrict this request to the store's staff even for the administrator.
+        call("create#moqui.security.UserGroupMember", { userGroupId: "RV_ACTIVE", userId: "EX_JOHN_DOE", fromDate: past })
 
         // the request: of RV_ORG's store, Pat a customer party, with a file
         call("create#mantle.product.store.ProductStore", { productStoreId: "RV_STORE", storeName: "Visibility Store", organizationPartyId: "RV_ORG" })
@@ -163,8 +165,9 @@ feature("under the user organization filter: a party, an organization member, re
         return { pat: as("rv.pat", sees), mo: as("rv.mo", sees), stan: as("rv.stan", sees), oz: as("rv.oz", sees), admin: as("john.doe", sees) }
     },
     then({ pat, mo, stan, oz, admin }) {
-        // Pat: the request and the task as a party, the messages filed on them and the reply in the request's thread, the public post
-        pat == { R1: true, T1: true, T2: false, ceRequest: true, ceReply: true, ceTask: true, ceToOz: false, cePublic: true, cePrivate: false, ceNone: false }
+        // A customer on an assigned request has no staff grant in the store's organization.
+        // Pat still sees the separate task assignment, its message and the public post.
+        pat == { R1: false, T1: true, T2: false, ceRequest: false, ceReply: false, ceTask: true, ceToOz: false, cePublic: true, cePrivate: false, ceNone: false }
         // Mo: the request by its store's organization, the task by its owner
         mo == { R1: true, T1: true, T2: false, ceRequest: true, ceReply: true, ceTask: true, ceToOz: false, cePublic: true, cePrivate: false, ceNone: false }
         // Stan: every request (an explicit entity authorization) and so its messages, no task
@@ -198,16 +201,18 @@ feature("a user who may not see a request reads none of its timeline and cannot 
         const oz = as("rv.oz", () => ({ timeline: errorOf(`${COMM}.get#RecordTimeline`, { recordEntityName: REQUEST, recordId: "RV-R1" }),
             follow: errorOf(`${COMM}.follow#Record`, { recordEntityName: REQUEST, recordId: "RV-R1" }) }))
         const followers = ec.entity.find("mantle.record.RecordFollower").condition({ recordId: "RV-R1", userId: users.Oz }).count()
-        return { oz, followers }
+        const pat = as("rv.pat", () => errorOf(`${COMM}.get#RecordTimeline`, { recordEntityName: REQUEST, recordId: "RV-R1" }))
+        return { oz, pat, followers }
     },
-    then({ oz, followers }) {
+    then({ oz, pat, followers }) {
+        pat.includes("RV-R1 not found")
         oz.timeline.includes("RV-R1 not found")
         oz.follow.includes("RV-R1 not found")
         followers == 0
     },
 })
 
-feature("a party, an organization member and ADMIN read the request's timeline, files and followers, and follow it", {
+feature("two organization members and ADMIN read the request's timeline, files and followers, and follow it", {
     when() {
         const read = () => {
             const timeline = call(`${COMM}.get#RecordTimeline`, { recordEntityName: REQUEST, recordId: "RV-R1" })
@@ -218,17 +223,17 @@ feature("a party, an organization member and ADMIN read the request's timeline, 
             return { titles: timeline.entryList.map((entry) => entry.title), files: files.entryList.map((entry) => entry.title),
                 isFollowing: followers.isFollowing, taskVisible: taskInfo.recordVisible }
         }
-        return { pat: as("rv.pat", read), mo: as("rv.mo", read), admin: as("john.doe", read) }
+        return { ace: as("rv.ace", read), mo: as("rv.mo", read), admin: as("john.doe", read) }
     },
-    then({ pat, mo, admin }) {
-        pat.titles.includes("On the request")
-        pat.titles.includes("Re: On the request")
-        pat.files == ["log.txt"]
-        pat.isFollowing
-        pat.taskVisible == true
+    then({ ace, mo, admin }) {
+        ace.titles.includes("On the request")
+        ace.titles.includes("Re: On the request")
+        ace.files == ["log.txt"]
+        ace.isFollowing
+        ace.taskVisible == true
         mo.files == ["log.txt"]
         mo.isFollowing
-        mo.titles == pat.titles
+        mo.titles == ace.titles
         admin.files == ["log.txt"]
         admin.isFollowing
     },
@@ -659,7 +664,7 @@ feature("search#Universal limits the active organization filter with no active o
         beaSees == { O1: true, O2: false, R1: true, T2: false }
         // the user organization filter: Mo a member of the restricted space, Pat the viewer of the restricted page
         mo == ["RV-O1", "RV-R1", "RV-T1", "RV_WP1", "RV_WP2"]
-        pat == ["RV-R1", "RV-T1", "RV_WP1", "RV_WP3"]
+        pat == ["RV-T1", "RV_WP1", "RV_WP3"]
         // Oz administers the restricted space
         oz == ["RV_WP1", "RV_WP2"]
         // no organization filter: every task, request and order, and the wiki's rule still

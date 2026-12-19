@@ -42,7 +42,7 @@ const withdrawn = row => row.thruDate != null && ms(row.thruDate) <= ms(row.from
 // The reader's scope: a production or method read permission, and the organizations whose facilities they work in.
 function readScope() {
     if (!readPermissions.some(lib.access.has)) denied("PERMISSION_DENIED", "Production or method read is required")
-    const userScope = facilityScope.scope()
+    const userScope = facilityScope.scope("MANUFACTURING")
     const methods = policy.capabilities()
     return Object.assign(userScope, {
         costRead: methods.costRead,

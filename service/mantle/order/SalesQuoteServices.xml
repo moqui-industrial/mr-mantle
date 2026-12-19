@@ -233,7 +233,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="orderRevision" from="deleted.orderRevision"/>
         </actions>
     </service>
-    <service verb="check" noun="QuoteAccess" allow-remote="false" read-only="true">
+    <service verb="check" noun="QuoteAccess" authz-action="view" allow-remote="false" read-only="true">
         <description>Whether the caller sees a quote (SalesAccess.js quoteOf: a seller of their sales scope, and the quote assigned
             to them or a team of theirs, or SALES_TEAM_VIEW) and may change it (SALES_QUOTE_EDIT): the record visibility of
             get#RecordLinkInfo and RecordFiles for a quote not yet placed and its files, in every app. P12 review: a quote template
@@ -250,7 +250,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canEdit" from="!!found.canEdit"/>
         </actions>
     </service>
-    <service verb="explain" noun="QuoteLinePrice" allow-remote="false" read-only="true">
+    <service verb="explain" noun="QuoteLinePrice" authz-action="view" allow-remote="false" read-only="true">
         <description>The safe explanation of a quote line's price for anyone who sees the quote (design §7, PriceExplain's Sales
             branch): the selected price, where it came from (a price, a customer price, a price list, the list price, an entered
             price with its reason, a free line), the calculated basis, the list price, the price list's name and today's price
@@ -525,7 +525,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="alreadyApplied" from="!!made.alreadyApplied"/>
         </actions>
     </service>
-    <service verb="preview" noun="QuoteRequestDecline" allow-remote="false" read-only="true">
+    <service verb="preview" noun="QuoteRequestDecline" authz-action="view" allow-remote="false" read-only="true">
         <description>What declining a request for quote tells its requester (design §5 Decline RFQ): whether it can be told from here
             (the request came in by a mailbox still active, and has an address), the address (its first message's sender, else the
             contact's or the customer's email), the mailbox it goes from, the subject and the default text. Changes nothing. Needs
@@ -576,7 +576,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="emailMessageId" from="declined.emailMessageId"/>
         </actions>
     </service>
-    <service verb="check" noun="QuoteRequestAccess" allow-remote="false" read-only="true">
+    <service verb="check" noun="QuoteRequestAccess" authz-action="view" allow-remote="false" read-only="true">
         <description>Whether the caller sees a request for quote (SalesAccess.js quoteRequestOf: an organization of their sales scope,
             and the request assigned to them or a team of theirs, or SALES_TEAM_VIEW) and may change it (SALES_QUOTE_EDIT, open): the
             record visibility of get#RecordLinkInfo and RecordFiles for an RqtQuote request and its files, in every app. A call with no
@@ -779,7 +779,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="orderRevision" from="ended.orderRevision"/>
         </actions>
     </service>
-    <service verb="preview" noun="QuoteTemplate" allow-remote="false" read-only="true">
+    <service verb="preview" noun="QuoteTemplate" authz-action="view" allow-remote="false" read-only="true">
         <description>An example quote of a template the caller sees (design §5 TemplatePreview): each line priced for a customer (an
             account of the organization, CUSTOMER_INVALID for another's; none: the seller's own price) in the template's currency as
             of a date (now when not given), with its source and warnings (no price, a product not usable for selling to the

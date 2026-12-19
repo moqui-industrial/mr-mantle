@@ -96,8 +96,9 @@ spec({
             users.adminBoth = user("adminboth", [orgA, orgB], ["SALES_VIEW", "SALES_CONFIGURE"])
             users.manager = user("manager", [orgA], ["SALES_VIEW", "SALES_TEAM_VIEW", "SALES_TEAM_MANAGE"])
             users.reader = user("reader", [orgA], ["SALES_VIEW"])
-            // P4: a configurer of every organization (SALES_ALL_ORGANIZATIONS), who alone changes the instance's lost reasons
-            users.adminAll = user("adminall", [orgA], ["SALES_VIEW", "SALES_CONFIGURE", "SALES_ALL_ORGANIZATIONS"])
+            // P4: a configurer of every organization (Sales administration), who alone changes the instance's lost reasons
+            users.adminAll = user("adminall", [orgA], ["SALES_VIEW", "SALES_CONFIGURE"])
+            ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(users.adminAll, "SALES")
             ids.repA = person("repa", [orgA])
             ids.repB = person("repb", [orgB])
         })

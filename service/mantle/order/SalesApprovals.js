@@ -1519,7 +1519,7 @@ function answerKind(p) {
         }
         case "mayDecide": {
             // beside them, the caller whose Sales scope is every organization (a system administrator, a holder of
-            // SALES_ALL_ORGANIZATIONS) decides a permission step; never a step of a named user or group
+            // sales administrator access) decides a permission step; never a step of a named user or group
             if (p.approverRoleEnumId && p.approverRoleEnumId !== "AprPermission") return {mayDecide: false}
             const caller = text(p.userId) === (ec.user.userId || "")
             return {mayDecide: caller && salesAccess.scope().allOrganizations}

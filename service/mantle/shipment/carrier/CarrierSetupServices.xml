@@ -162,7 +162,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.product.store.ProductStore" value-field="store" disable-authz="true"/>
             <set field="facilityScope" from="ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityScope.js')"/>
-            <if condition="store == null || !facilityScope.owns(facilityScope.scope(), store.organizationPartyId)">
+            <if condition="store == null || !facilityScope.owns(facilityScope.scope('COMMERCE'), store.organizationPartyId)">
                 <return error="true" message="RECORD_UNAVAILABLE: Store ${productStoreId} is not available"/></if>
             <entity-find-one entity-name="mantle.shipment.carrier.ShippingGatewayConfig" value-field="gateway" disable-authz="true"/>
             <if condition="gateway == null || !ec.resource.script('component://mr-mantle/service/mantle/shipment/Shipping.js').gatewayManaged(shippingGatewayConfigId)">

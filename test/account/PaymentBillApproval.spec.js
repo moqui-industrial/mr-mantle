@@ -435,7 +435,7 @@ feature("with invoice approval required a return's credit is refused to its draf
 })
 
 // M5, the lead's (a): who decides a bill's step is accounting's own (the hook's approvers and mayDecide): an accountant of every
-// organization (ACCOUNTING_ALL_ORGANIZATIONS) who is not on the buyer's staff decides it through the engine's route, and a user
+// organization (Accounting administration) who is not on the buyer's staff decides it through the engine's route, and a user
 // without INVOICE_APPROVE does not
 const approvePayable = (username, invoiceId) => {
     login(username)
@@ -476,7 +476,8 @@ const payableDecisions = invoiceId => {
 feature("an accountant of every organization who is not on its staff decides a bill's step, and a user without INVOICE_APPROVE does not", {
     when() {
         prefer(buyer, {invoiceApprovalRequired: "Y"})
-        const everywhere = outsider("ALL", ["INVOICE_APPROVE", "ACCOUNTING_ALL_ORGANIZATIONS", "PAYABLE_VIEW", "ACCOUNTING_VIEW"])
+        const everywhere = outsider("ALL", ["INVOICE_APPROVE", "PAYABLE_VIEW", "ACCOUNTING_VIEW"])
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(everywhere, "ACCOUNTING")
         const clerk = helper().user(buyer, "NOAPPROVE", ["PAYABLE_EDIT", "PAYABLE_VIEW", "ACCOUNTING_VIEW"])
         const invoiceId = bill()
         const refused = approvePayable(clerk, invoiceId)
@@ -500,7 +501,8 @@ feature("an administrator who holds INVOICE_APPROVE only as an administrator dec
         prefer(buyer, {invoiceApprovalRequired: "Y"})
         const admin = outsider("ADM", [])
         call("create#moqui.security.UserGroupMember", {userId: admin, userGroupId: "ADMIN", fromDate: 0})
-        const noGrant = outsider("NOGRANT", ["ACCOUNTING_ALL_ORGANIZATIONS", "PAYABLE_VIEW", "ACCOUNTING_VIEW"])
+        const noGrant = outsider("NOGRANT", ["PAYABLE_VIEW", "ACCOUNTING_VIEW"])
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(noGrant, "ACCOUNTING")
         const grant = one("moqui.security.UserGroupPermission", {userGroupPermissionId: "SEED_UGP_0075"})
         call("update#moqui.security.UserGroupPermission", {userGroupPermissionId: "SEED_UGP_0075", thruDate: ec.user.nowTimestamp})
         try {

@@ -2,7 +2,7 @@
 // ReportScopePolicy MantleOrganization; BOSS impl-insights P3, F11): the viewer's organizations on the field the dataset names,
 // the active one alone when set, a child organization with its parent, nothing for a viewer of no organization, every
 // organization for a system administrator. A finance administrator (ACCOUNTING_ADMIN) is bound to their own organizations
-// in Accounting's scope and active organization; every internal one takes ACCOUNTING_ALL_ORGANIZATIONS (SEC-BOS-02). New spec,
+// in Accounting's scope and active organization; an active-only Accounting root grants every internal one. New spec,
 // no Groovy original.
 const FILTER = "mantle.party.PartyServices.get#OrganizationRowFilter"
 const dayMillis = 86400000
@@ -113,6 +113,45 @@ feature("the user's organizations and the child on the dataset's field, or organ
     }
 })
 
+feature("a queued operation retains its selection, including none, and rejects an inaccessible one", {
+    when() {
+        login("orf.both", "moqui1!!")
+        ec.artifactExecution.disableAuthz()
+        const worker = ec.resource.script("component://mr-mantle/service/mantle/party/QueuedContext.js")
+        const restore = scope => worker.restore("mantle.party.PartyServices.get#OrganizationRowFilter", {}, null, scope)
+        try {
+            const all = restore(null)
+            ec.user.setPreference("ACTIVE_ORGANIZATION", "ORF_B")
+            const original = restore(all)
+            const noSelection = worker.selection()
+            delete ec.user.context.queuedActiveOrgId
+            const selected = restore(null)
+            ec.user.setPreference("ACTIVE_ORGANIZATION", "ORF_A")
+            restore(selected)
+            const pinned = worker.selection()
+            const ids = Array.from(ec.user.context.filterOrgIds)
+            let rejected = false
+            try {
+                restore({...selected, activeOrgId: "ORF_LOST"})
+            } catch (error) {
+                rejected = String(error).includes("no longer available")
+            }
+            return {original, noSelection, pinned, ids, rejected, preference: ec.user.getPreference("ACTIVE_ORGANIZATION")}
+        } finally {
+            delete ec.user.context.queuedActiveOrgId
+            ec.user.setPreference("ACTIVE_ORGANIZATION", null)
+        }
+    },
+    then({original, noSelection, pinned, ids, rejected, preference}) {
+        original.members == ["ORF_A", "ORF_B", "ORF_C"]
+        noSelection == null
+        pinned == "ORF_B"
+        ids == ["ORF_B"]
+        rejected
+        preference == "ORF_A"
+    }
+})
+
 feature("the active organization alone when the user has set one", {
     when() {
         login("orf.both", "moqui1!!")
@@ -151,7 +190,7 @@ feature("nothing for a user of no organization, everything for a system administ
 
 feature("a finance administrator's active organization outside their own widens nothing", {
     when() {
-        // with ACCOUNTING_ALL_ORGANIZATIONS a finance administrator selects any internal organization (get#PartyOrganizationInfo);
+        // an administrator can select another internal organization (get#PartyOrganizationInfo);
         // the dataset
         // filter keeps to the user's own organizations, here none
         const past = Date.now() - dayMillis
@@ -177,9 +216,9 @@ feature("a finance administrator's active organization outside their own widens 
     }
 })
 
-// SEC-BOS-02: ACCOUNTING_ADMIN works in the holder's own organizations, and an active organization outside them is dropped;
-// ACCOUNTING_ALL_ORGANIZATIONS (ADMIN's in the seed) opens every internal organization and lets one be selected
-feature("a finance administrator is bound to their own organizations; every organization takes ACCOUNTING_ALL_ORGANIZATIONS", {
+// A capability alone does not widen scope. The protected root selects another internal organization
+// while unrelated member grants keep the user's organizations, including their direct children.
+feature("an Accounting root administrator can select another organization without widening member grants", {
     when() {
         const past = Date.now() - dayMillis
         const partyId = call("mantle.party.PartyServices.create#Person", {firstName: "orf.finance", lastName: "RowFilter"}).partyId
@@ -199,28 +238,30 @@ feature("a finance administrator is bound to their own organizations; every orga
             const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
             const a = policy.access("admin")
             const out = {ids: Array.from(a.organizationPartyIds).sort(), active: a.activeOrganizationPartyId,
-                info: call("mantle.party.PartyServices.get#PartyOrganizationInfo", {}).activeOrgId || null}
+                info: call("mantle.party.PartyServices.get#PartyOrganizationInfo", {}).activeOrgId || null,
+                member: Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo", {}).filterOrgIds).sort()}
             ec.user.setPreference("ACTIVE_ORGANIZATION", null)
             login("john.doe")
             ec.artifactExecution.disableAuthz()
             return out
         }
         const own = scopeAs()
-        call("create#moqui.security.UserGroupPermission", {userGroupId: "ORF_FINANCE", userPermissionId: "ACCOUNTING_ALL_ORGANIZATIONS",
-            fromDate: past})
+        const grant = ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea("ORF_FINANCE", "ACCOUNTING")
         const every = scopeAs()
-        const seeded = ec.entity.find("moqui.security.UserGroupPermission").condition("userPermissionId", "ACCOUNTING_ALL_ORGANIZATIONS")
-            .condition("userGroupId", "ADMIN").count()
-        return {own, every, seeded}
+        call("create#moqui.security.ArtifactAuthzFilter", {artifactAuthzId: grant.artifactAuthzId, entityFilterSetId: "MANTLE_USER_ORG"})
+        const dual = scopeAs()
+        return {own, every, dual}
     },
-    then({own, every, seeded}) {
+    then({own, every, dual}) {
         own.ids.join() == "ORF_A,ORF_C"
         own.active == null
         own.info == null
         every.ids.includes("ORF_A") && every.ids.includes("ORF_B")
         every.active == "ORF_B"
         every.info == "ORF_B"
-        seeded == 1
+        every.member.join() == "ORF_A,ORF_C"
+        dual.info == null
+        dual.ids.join() == "ORF_A,ORF_C"
     }
 })
 

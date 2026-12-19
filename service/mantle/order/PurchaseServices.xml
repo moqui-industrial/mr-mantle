@@ -458,7 +458,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="ended" from="stored.ended"/>
         </actions>
     </service>
-    <service verb="preview" noun="PurchaseApproval" allow-remote="false">
+    <service verb="preview" noun="PurchaseApproval" authz-action="view" allow-remote="false">
         <description>The approval of a source explained, writing nothing (design ApprovalPreview): a purchase order (orderId),
             a supplier of an organization (supplierPartyId), or an amount of an organization and source type (with currency,
             facility and category). Its revision, amount, the steps the approval policy selects (or the no-policy rule's

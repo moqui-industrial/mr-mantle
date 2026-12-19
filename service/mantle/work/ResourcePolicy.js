@@ -974,7 +974,7 @@ function assetReachRefusal(asset) {
     const facility = asset.facilityId ? one("mantle.facility.Facility", {facilityId: asset.facilityId}) : null
     const owner = asset.ownerPartyId || facility?.ownerPartyId || null
     if (!owner || owner === "_NA_") return null
-    const userOrgIds = Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo").userOrgIds || [])
+    const userOrgIds = Array.from(ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations().userOrgIds || [])
     return userOrgIds.includes(owner) ? null : name + " is not available to book"
 }
 

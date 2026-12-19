@@ -1,6 +1,6 @@
 // The organization scope of stock records for the current user (impl-warehouse §2), on Mantle's one facility and stock
 // scope rule (mantle/facility/FacilityScope.js: the user's organizations by party relationship, narrowed to the active one
-// when it is theirs, every organization for a system administrator or FACILITY_ALL_ORGANIZATIONS). An asset is in scope
+// when it is theirs, every organization for a system administrator or warehouse administrator access). An asset is in scope
 // when its owner or its facility's owner is one of them; a facility when its owner is. Whether they read cost
 // (ACCOUNTING_VIEW). An app narrows this further (Warehouse's facility scope); nothing here widens what an app allows.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -26,7 +26,7 @@ function ownerAllowed(userScope, partyId) {
     return facilityScope.owns({organizationPartyIds: userScope.organizationIds}, partyId)
 }
 function facilityAllowed(userScope, facility) {
-    return !!facility && ownerAllowed(userScope, facility.ownerPartyId)
+    return !!facility && ownerAllowed(userScope, facilityScope.facilityOrganization(facility))
 }
 function assetAllowed(userScope, asset) {
     if (!asset) return false
@@ -37,15 +37,7 @@ function assetAllowed(userScope, asset) {
 }
 // The ids of the facilities in scope, for a query condition; null for every facility.
 function facilityIds(userScope) {
-    if (userScope.organizationIds == null) return null
-    if (!userScope.organizationIds.length) return []
-    return Array.from(
-        lib
-            .find("mantle.facility.Facility")
-            .condition("ownerPartyId", "in", userScope.organizationIds)
-            .selectField("facilityId")
-            .list()
-    ).map(row => row.facilityId)
+    return facilityScope.facilityIdsFor(userScope.organizationIds)
 }
 // A permission the user must hold, refused with PERMISSION_DENIED.
 function requirePermission(permission) {

@@ -235,7 +235,7 @@ feature("an audit reader reads the changes of its own organization's staff and n
     },
     then(out) {
         // reading needs the permission, in the framework's service and in Mantle's source
-        out.stranger.error.includes("ADMIN_AUDIT_VIEW is required")
+        out.stranger.error.includes("not authorized for AT_SERVICE [org.moqui.admin.AuditServices.find#Changes]")
         out.strangerSource.error.includes("ADMIN_AUDIT_VIEW is required")
         // its own organization's staff: the account's changes with their values, who made them and why
         out.one.error === ""

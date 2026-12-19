@@ -57,9 +57,9 @@ P4 and P5 use Mantle's existing services and extend them with parameters; the re
   is `Y`, the decision then marked self-approved; a change of the draft voids the approval. Where the kind requires an
   approval (the organization's rules, else the default step where `invoiceApprovalRequired` is `Y`) the finance
   approver's decision goes through the engine's `request` and `decide`, so rules, a quorum and steps apply and the invoice
-  moves once every step is approved (`APPROVAL_WAITING` till then). The deciders are the hook's: the holders of the step's
-  permission who work for the organization, and an `ACCOUNTING_ALL_ORGANIZATIONS` holder or an administrator holding it
-  through a group.
+  moves once every step is approved (`APPROVAL_WAITING` till then). The approval hook checks the step’s permission
+  and the organization. It also recognizes a system administrator or someone whose effective Accounting root grant
+  covers all organizations.
   Where none is required the workflow's check is the decision, recorded with `record`; R39's payer and an opening bill
   (`AdsImport`) are recorded too.
 - **Reads.** `find#Receivables`, `get#ReceivableSummary` and `get#InvoiceFinanceDetail` read the stored

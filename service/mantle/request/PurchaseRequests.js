@@ -85,7 +85,7 @@ function requireOrganization(organizationPartyId) {
     if (
         !organizationPartyId ||
         !isInternal(organizationPartyId) ||
-        !facilityScope.owns(facilityScope.scope(), organizationPartyId)
+        !facilityScope.owns(facilityScope.scope("PURCHASING"), organizationPartyId)
     )
         denied("RECORD_UNAVAILABLE", "Organization " + (organizationPartyId || "") + " is not available")
     return String(organizationPartyId)
@@ -102,7 +102,7 @@ function purchaseRequest(requestId, lock = false) {
     if (!request || request.requestTypeEnumId !== purchaseType) unavailable()
     const parties = rows(REQUEST_PARTY, {requestId}).filter(row => lib.active(row))
     const organizationPartyId = request.organizationPartyId
-    if (!organizationPartyId || !facilityScope.owns(facilityScope.scope(), organizationPartyId)) unavailable()
+    if (!organizationPartyId || !facilityScope.owns(facilityScope.scope("PURCHASING"), organizationPartyId)) unavailable()
     const partyId = ec.user.userAccount?.partyId || null
     const own =
         !!partyId &&

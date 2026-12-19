@@ -219,7 +219,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <description>Continue after this bill (bills are taken in invoice order).</description></parameter>
         </in-parameters>
     </service>
-    <service verb="preview" noun="LegacyMatches" allow-remote="false">
+    <service verb="preview" noun="LegacyMatches" authz-action="view" allow-remote="false">
         <description>Read only: for each product line of the bills, the link its evidence supports (its billing links,
             else its receipts), or why it is ambiguous (links or receipts of another party, product or order line, links
             over the line's quantity) or has no evidence; what the evidence does not explain is named and left unmatched.

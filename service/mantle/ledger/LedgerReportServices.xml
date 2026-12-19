@@ -65,7 +65,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
-    <service verb="run" noun="IncomeStatement">
+    <service verb="run" noun="IncomeStatement" authz-action="view">
         <implements service="mantle.ledger.LedgerReportServices.get#ReportBasicInfo"/>
         <out-parameters>
             <parameter name="classInfoById" type="Map"/>
@@ -120,7 +120,7 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
         </actions>
     </service>
-    <service verb="run" noun="BalanceSheet">
+    <service verb="run" noun="BalanceSheet" authz-action="view">
         <implements service="mantle.ledger.LedgerReportServices.get#ReportBasicInfo"/>
         <out-parameters>
             <parameter name="classInfoById" type="Map"/>
@@ -165,7 +165,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
-    <service verb="run" noun="CashFlowStatement">
+    <service verb="run" noun="CashFlowStatement" authz-action="view">
         <implements service="mantle.ledger.LedgerReportServices.run#IncomeStatement"/>
         <out-parameters>
             <!--
@@ -243,7 +243,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="netFinancingActivityMap" from="netFinancingActivityOut.totalPosted"/>
         </actions>
     </service>
-    <service verb="run" noun="RetainedEarningsStatement">
+    <service verb="run" noun="RetainedEarningsStatement" authz-action="view">
         <implements service="mantle.ledger.LedgerReportServices.run#IncomeStatement"/>
         <out-parameters>
             <!-- show RETAINED_EARNINGS, all from Income Statement (Net Income), DIVIDEND -->
@@ -264,7 +264,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
-    <service verb="run" noun="FinancialRatios">
+    <service verb="run" noun="FinancialRatios" authz-action="view">
         <implements service="mantle.ledger.LedgerReportServices.get#ReportBasicInfo"/>
         <out-parameters>
             <parameter name="classInfoById" type="Map"/>
@@ -648,7 +648,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
-    <service verb="run" noun="PostedAmountSummary">
+    <service verb="run" noun="PostedAmountSummary" authz-action="view">
         <description>Each account's posted debits, credits and net in one currency (the organization's base currency by
             default) between two days, by book day, with its balance before and after (design-accounting §13 PostedSummary).
             Without a fiscal period the through date is included, as this report always read it. Refuses a user without
@@ -1031,7 +1031,7 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
         </actions>
     </service>
-    <service verb="run" noun="PartnerLedger" allow-remote="false">
+    <service verb="run" noun="PartnerLedger" authz-action="view" allow-remote="false">
         <description>Each customer's (or supplier's) movements on the organization's receivable (or payable) accounts
             between two days or in a fiscal period, by book day, with opening, running and closing balances; each line names
             its invoice, payment or journal entry. More than 5,000 lines are named (complete false, incompleteReason) and
@@ -1063,7 +1063,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="incompleteReason" from="report.incompleteReason"/>
         </actions>
     </service>
-    <service verb="run" noun="OrganizationBalances" allow-remote="false">
+    <service verb="run" noun="OrganizationBalances" authz-action="view" allow-remote="false">
         <description>What the organization and each other internal organization owe one another through a day (every posted
             entry without one), by currency, from its due from and due to accounts (GatDueFromOrg, GatDueToOrg). Each row has
             dueFrom, dueTo and net (positive when the other owes this one) in the row's currency and baseNet in the base
@@ -1088,7 +1088,7 @@ along with this software (see the LICENSE.md file). If not, see
                 .execute('dueBetweenOrganizations', context))</script>
         </actions>
     </service>
-    <service verb="run" noun="InvoiceReconciliation" allow-remote="false">
+    <service verb="run" noun="InvoiceReconciliation" authz-action="view" allow-remote="false">
         <description>The invoice reconciliation of an organization's fiscal period, for receivables or payables: documents
             whose open amount differs from their receivable or payable postings, payments whose applied amount differs
             from theirs, unposted and unbalanced transactions, receivable or payable postings without an invoice and
@@ -1123,7 +1123,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="asOf" from="report.asOf"/>
         </actions>
     </service>
-    <service verb="run" noun="Aging" allow-remote="false">
+    <service verb="run" noun="Aging" authz-action="view" allow-remote="false">
         <description>The aging of an organization's receivables (or payables) as of a day, the organization's today by
             default: each invoice open on that day (issued by then, less what was applied by then), each portion of its due
             schedule in the bucket of its days past due on that day (current, four periods of periodDays, and over), or with

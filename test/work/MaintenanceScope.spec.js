@@ -1,6 +1,6 @@
 // Maintenance scope (mantle/work/MaintenanceAccess.js; IronStone Maintenance design §1.1, impl-maintenance P1): capabilities from
 // the maintenance permissions with the reads apart (a write permission alone reads nothing and has no organization), the
-// caller's organizations and MAINTENANCE_ALL_ORGANIZATIONS widening them (FACILITY_ALL_ORGANIZATIONS not); a facility's organization from its nearest owning
+// caller's organizations and Maintenance administration widening them (Warehouse administration not); a facility's organization from its nearest owning
 // ancestor and an asset's from its internal owner or its facility (a customer's asset in the organization's custody), each
 // refused outside the scope as a missing one is; a work effort's service organization from its root, read broadly with
 // MAINTENANCE_VIEW and only when assigned (to the step or its root, a current assignment) with MAINTENANCE_ASSIGNED_VIEW.
@@ -120,9 +120,12 @@ spec({
         state.planOnly = user("PLANONLY", ["MAINTENANCE_PLAN"], [orgA])
         state.tech = user("TECH", ["MAINTENANCE_ASSIGNED_VIEW", "MAINTENANCE_EXECUTE"], [orgA])
         state.tech2 = user("TECH2", ["MAINTENANCE_ASSIGNED_VIEW", "MAINTENANCE_EXECUTE"], [orgA])
-        state.every = user("EVERY", ["MAINTENANCE_VIEW", "MAINTENANCE_ALL_ORGANIZATIONS"], [orgA])
-        state.facilityAll = user("FACILITYALL", ["MAINTENANCE_VIEW", "FACILITY_ALL_ORGANIZATIONS"], [orgA])
-        state.allOnly = user("ALLONLY", ["MAINTENANCE_ALL_ORGANIZATIONS"], [orgA])
+        state.every = user("EVERY", ["MAINTENANCE_VIEW"], [orgA])
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(state.every, "MAINTENANCE")
+        state.facilityAll = user("FACILITYALL", ["MAINTENANCE_VIEW"], [orgA])
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(state.facilityAll, "WAREHOUSE")
+        state.allOnly = user("ALLONLY", [], [orgA])
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(state.allOnly, "MAINTENANCE")
         state.resources = user("RESOURCES", ["MAINTENANCE_RESOURCE_VIEW", "MAINTENANCE_RESOURCE_EDIT"], [orgA])
         // A's root owned by A with a step; B's root; a root with no owner in A's room; the technician assigned to the step only,
         // the second to the root, and the first's ended assignment to B's root
@@ -179,8 +182,8 @@ feature(
             planOnly.held == ["plan"]
             tech.orgs == [orgA]
             tech.held == ["anyRead", "assignedView", "execute", "resourceRead", "workRead"]
-            // MAINTENANCE_ALL_ORGANIZATIONS: every organization, B's site among them; it reads nothing by itself, and
-            // FACILITY_ALL_ORGANIZATIONS does not widen Maintenance (the user's call, P1 review)
+            // Maintenance administration: every organization, B's site among them; it reads nothing by itself, and
+            // Warehouse administration does not widen Maintenance (the user's call, P1 review)
             every.orgs == null
             every.all == true
             every.held.includes("allOrganizations")

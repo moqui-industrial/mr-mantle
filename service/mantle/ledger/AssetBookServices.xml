@@ -179,7 +179,7 @@
             <parameter name="accountingDate" type="Date"/>
         </in-parameters>
     </service>
-    <service verb="preview" noun="LandedCost" allow-remote="false">
+    <service verb="preview" noun="LandedCost" authz-action="view" allow-remote="false">
         <description>Each receipt line's share of a charge line by the basis, split by the receipt's stock still on hand
             (raising its asset's cost, also an asset a revaluation split it into) and already issued (to cost of goods sold,
             or production variance for stock issued to work), with the accounts, the new unit costs, the findings that keep

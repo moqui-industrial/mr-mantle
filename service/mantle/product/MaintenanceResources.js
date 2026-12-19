@@ -781,7 +781,7 @@ function moveEquipment(p) {
     }
     if (flag(p.preview)) return {effect, moved: false}
     if (!lib.access.has("STOCK_MOVE")) denied("PERMISSION_DENIED", "Stock move authority is required to move equipment")
-    const stockScope = facilityScope.scope()
+    const stockScope = facilityScope.scope("MAINTENANCE")
     // each facility by its owner or nearest owning ancestor, as Warehouse's facility checks read it (R8)
     for (const id of [asset.facilityId, toFacilityId].filter(Boolean))
         if (!facilityScope.ownsFacility(stockScope, id)) denied("RECORD_UNAVAILABLE", "Facility " + id + " is not available")
@@ -898,4 +898,4 @@ function run(op, p) {
     if (!Object.hasOwn(operations, op)) throw new Error("Unknown maintenance resource operation " + op)
     return operations[op](p || {})
 }
-;({execute: run, facilityTimeZone, facilityIdsOf, subtreeIds, stockTypes})
+;({execute: run, facilityTimeZone, facilityIdsOf, equipmentFind, subtreeIds, stockTypes})

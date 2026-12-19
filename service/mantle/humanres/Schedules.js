@@ -27,7 +27,7 @@
 //
 // Who: a staff reader of an employer reads its schedules and the holiday calendars (its own and the shared ones); a manager
 // (PEOPLE_TEAM_VIEW) reads the schedules their live reports follow. An HR editor (PEOPLE_HR_VIEW and PEOPLE_HR_EDIT) of the
-// employer changes its schedules, assigns them and changes its calendars; a shared calendar needs PEOPLE_ALL_ORGANIZATIONS too.
+// employer changes its schedules, assigns them and changes its calendars; a shared calendar needs people administrator access too.
 // Who follows a schedule is shown to an HR reader of its employer and, of their reports, to a manager. Missing and unauthorized
 // records are refused alike (RECORD_UNAVAILABLE).
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
@@ -689,7 +689,7 @@ function getHolidays(p) {
     }
 }
 // store#HolidayCalendar: a new calendar of an employer (organizationPartyId, an HR editor's) or shared by every employer (none:
-// PEOPLE_ALL_ORGANIZATIONS too), or a calendar's new name at its revision.
+// people administrator access too), or a calendar's new name at its revision.
 function storeHolidayCalendar(p) {
     const userScope = editorScope("Changing a holiday calendar")
     const name = text(p.calendarName)
@@ -700,7 +700,7 @@ function storeHolidayCalendar(p) {
         if (owner ? !userScope.organizationPartyIds.includes(owner) : !userScope.capabilities.allOrganizations)
             denied(
                 owner ? "ORGANIZATION_DENIED" : "PERMISSION_DENIED",
-                owner ? "Organization " + owner + " is not available" : "A shared calendar needs PEOPLE_ALL_ORGANIZATIONS"
+                owner ? "Organization " + owner + " is not available" : "A shared calendar needs people administrator access"
             )
         const created = call("create#" + CATEGORY, {categoryTypeEnumId: "WcatHoliday", description: name, ownerPartyId: owner})
         return {holidayCategoryId: created.workEffortCategoryId}

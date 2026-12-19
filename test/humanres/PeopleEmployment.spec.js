@@ -96,6 +96,7 @@ function user(kind, permissions, organizationPartyIds, partyId = null) {
         timeZone: ec.user.userAccount?.timeZone || "America/Chicago"
     })
     call("create#moqui.security.UserGroupMember", {userId: id, userGroupId: id, fromDate: since})
+    ec.resource.script("component://mr-mantle/test/ServiceGrants.js").grantEmployment(id, permissions)
     return id
 }
 // the employments (PrtEmployee relationships) of a person with an employer, and with an Employment row

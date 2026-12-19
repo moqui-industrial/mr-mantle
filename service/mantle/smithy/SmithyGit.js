@@ -15,7 +15,12 @@ kit => {
     /* A framework service after Smithy's own check: {out, problem}, the problem its first error, and out null for a
        service the framework does not have. */
     function called(name, parameters) {
-        const out = ec.service.sync().name(name).parameters(parameters).call()
+        const call = ec.service.sync().name(name).parameters(parameters)
+        // These two writes already require reauthenticate(), including PASS delegation freshness for
+        // passwordless accounts. The framework session alone cannot attest that remote sign-in.
+        if (ec.artifactExecution.authzDisabled() && (name === USER + "create#UserAccessToken" || name === USER + "create#UserSshKey"))
+            call.disableAuthz()
+        const out = call.call()
         if (!ec.message.hasError()) return {out: out || {}, problem: null}
         const problem = text(ec.message.getErrorsString()).split("\n")[0]
         ec.message.clearErrors()

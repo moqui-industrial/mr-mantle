@@ -78,6 +78,9 @@ function user(kind, permissions, organization = org) {
         passwordHashType: "SHA"
     })
     call("create#moqui.security.UserGroupMember", {userId: id, userGroupId: id, fromDate: since})
+    if (permissions.includes("PEOPLE_RECRUIT_EDIT"))
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(id,
+            ["change#Interview", "cancel#Interview"].map(action => "mantle.humanres.RecruitingServices." + action))
     state[kind + "_PARTY"] = partyId
     return id
 }

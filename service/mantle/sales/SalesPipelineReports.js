@@ -17,7 +17,7 @@
 // - A read past 2,000 deals is refused naming what to narrow (TOO_MANY_RECORDS), never counted short.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
-const {find, one, rows, denied, ms} = lib
+const {checkedFind, find, one, rows, denied, ms} = lib
 
 const OPPORTUNITY = "mantle.sales.opportunity.SalesOpportunity"
 const OPPORTUNITY_PARTY = "mantle.sales.opportunity.SalesOpportunityParty"
@@ -119,7 +119,7 @@ function idsWith(roleTypeId, partyId, at) {
 // The deals the reader sees under the filters, made by the time given: at most dealLimit, else refused.
 function deals(scope, p, at) {
     const {userScope, organizationPartyId} = scope
-    let query = find(OPPORTUNITY)
+    let query = checkedFind(OPPORTUNITY)
     if (organizationPartyId) query = query.condition("organizationPartyId", organizationPartyId)
     else if (userScope.organizationPartyIds != null) {
         if (!userScope.organizationPartyIds.length) return []

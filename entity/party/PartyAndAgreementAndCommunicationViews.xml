@@ -210,7 +210,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="EMCM" entity-name="mantle.party.contact.ContactMech" join-from-alias="EMPCM" join-optional="true">
             <key-map field-name="contactMechId"/></member-entity>
 
-        <member-entity entity-alias="ASST" entity-name="mantle.product.asset.Asset" join-from-alias="PTY" join-optional="true">
+        <member-entity entity-alias="ASST" entity-name="mantle.product.asset.Asset" join-from-alias="PTY" join-optional="true"
+                filter-through="PTY">
             <key-map field-name="partyId" related="ownerPartyId"/></member-entity>
 
         <!-- find#Party hasRole: any role, optional so the user's personal contacts (which have none) can come too. No member

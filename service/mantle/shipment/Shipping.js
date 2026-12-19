@@ -1514,7 +1514,6 @@ function finishOne(request) {
                 .sync()
                 .name(T + pendingTypes[request.requestTypeEnumId])
                 .parameters(parameters)
-                .disableAuthz()
                 .call() || {}
         if (ec.message.hasError()) throw Object.assign(new Error(ec.message.getErrorsString()), ec.message.errorMark())
         const item = Array.from(out.result?.packages || []).find(row => row.shipmentPackageSeqId === request.shipmentPackageSeqId)

@@ -697,7 +697,8 @@ feature("a goal is no work: Mantle's REST lists, reads, changes and copies none,
         out.after.workEffortName == out.goalName
         out.startEnd == null || out.startEnd.startDate == null
         // a goal refused as any work is (check#WorkEffortOpen); another work effort not a task refused as a parent
-        out.taskUnderGoal.output.includes("GOAL_NOT_WORK")
+        // REST refuses the parent before disclosing its type. The direct domain check below still rejects goals.
+        out.taskUnderGoal.output.includes("PERMISSION_DENIED")
         out.underGoal == "GOAL_NOT_WORK" && out.underEvent == "PARENT_NOT_TASK" && out.underTask == ""
         out.simpleUnderGoal == "GOAL_NOT_WORK" && out.simpleUnderEvent == "PARENT_NOT_TASK"
         out.moveUnderGoal == "GOAL_NOT_WORK" && out.moveUnderEvent == "PARENT_NOT_TASK"

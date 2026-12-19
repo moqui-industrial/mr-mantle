@@ -205,7 +205,9 @@ feature("the top product of the first order's week and the invoices by customer 
     when() {
         // the week before the one seven days after the first order is that order's week
         const top = call("mantle.sales.SalesReportServices.get#SalesTopProduct", { interval: "w", thruDate: ymd(day(8) + 7 * dayMillis) })
-        const classes = call("mantle.sales.SalesReportServices.get#InvoicesByCustomerClass", { interval: "M", poffset: 0, thruDate: ymd(day(1)) })
+        // Other currencies have their own line for each class. Only the retail fixture's USD totals apply here.
+        const classes = call("mantle.sales.SalesReportServices.get#InvoicesByCustomerClass", { interval: "M", poffset: 0, thruDate: ymd(day(1)),
+                fromPartyIds: ["ORG_ZIZI_RETAIL"], currencyUomIds: ["USD"] })
         const byClass = {}
         for (const line of classes.topCustomerClassList || []) if (line.customerClassId) byClass[line.customerClassId] = num(line.invoiceTotal)
         return { products: top.topProductList || [], byClass }
@@ -293,7 +295,9 @@ feature("only linked public notes reach a party document, while staff search fin
 // every party with no organization active, the active one's and shared ones with one
 feature("party search is held to the organizations the user's filters read, whatever the filter set's name (SET-UI-015)", {
     when() {
-        const found = () => Array.from(call("mantle.party.PartyServices.search#Party", { anyField: "Sfscope" }).documentList || [])
+        // The any-field search checks notes and loads the actor's organizations. A structured lookup
+        // exercises the filter before that context has been initialized.
+        const found = () => Array.from(call("mantle.party.PartyServices.search#Party", { lastName: "Sfscope" }).documentList || [])
             .map((document) => document.partyId).sort().join()
         const context = ec.user.context
         const forget = () => { for (const name of ["userOrgIds", "filterOrgIds", "activeOrgId"]) delete context[name] }
@@ -307,6 +311,7 @@ feature("party search is held to the organizations the user's filters read, what
             const adminActive = found()
             forget()
             ec.user.internalLoginUser("sf.org.user")
+            forget()
             const unknown = found()
             call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
             return { admin, adminActive, unknown, member: found() }

@@ -182,8 +182,7 @@ function invitationRefusal(ids, inviterUserId) {
     }
     return null
 }
-// Whether a group grants a sealed permission now: its membership at acceptance is written with authorization off, after
-// inviterRefusal found the inviter holds each one (the framework's EECA asks the current user, the invitee, who does not).
+// A sealed membership belongs to the inviter. The framework checks the grantor again on creation.
 function grantsSealed(groupId) {
     const sealed = new Set(Array.from(UserSecurityChecks.sealedPermissions()))
     const at = nowMs()
@@ -977,17 +976,23 @@ function acceptInvitation(p) {
             const principal = {userGroupId: groupId, userId: account.userId}
             const period = grantIdentity.grantWindow(rows(MEMBER, principal), now)
             if (!period) continue
-            const value = ec.entity.makeValue(MEMBER)
-            value.setFields({...principal, fromDate: iso(now), thruDate: iso(period.thruDate)}, true, null, null)
+            const create = () => {
+                const value = ec.entity.makeValue(MEMBER)
+                value.setFields({...principal, fromDate: iso(now), thruDate: iso(period.thruDate)}, true, null, null)
+                value.create()
+            }
             if (grantsSealed(groupId)) {
-                // the inviter holds its sealed permissions (inviterRefusal, just above): their grant, not the invitee's
-                ec.artifactExecution.disableAuthz()
-                try {
-                    value.create()
-                } finally {
-                    ec.artifactExecution.enableAuthz()
-                }
-            } else value.create()
+                // A fresh context keeps the invitee's session intact. Only the stored proposal's
+                // membership is created here, in this transaction, after inviterRefusal above.
+                const inviterId = row.inviterUserId
+                ec.artifactExecution.runAsSystem(() => {
+                    const inviter = one(ACCOUNT, {userId: inviterId})
+                    if (!inviter?.username || !ec.user.internalLoginUser(inviter.username) || ec.user.userId !== inviterId)
+                        throw new Error("The invitation's grantor is no longer available")
+                    ec.context.putAll({fromDate_changeReason: reason, thruDate_changeReason: reason})
+                    create()
+                })
+            } else create()
             added.push(groupId)
         }
     } finally {

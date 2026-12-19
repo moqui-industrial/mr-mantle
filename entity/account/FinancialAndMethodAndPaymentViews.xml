@@ -31,6 +31,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="OORG" name="organizationName"/>
         <alias entity-alias="OPER" name="firstName"/>
         <alias entity-alias="OPER" name="lastName"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="OPTY" name="optyOwnerPartyId" field="ownerPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="FinancialAccountAndTrans" package="mantle.account.financial">
@@ -68,17 +70,23 @@ along with this software (see the LICENSE.md file). If not, see
     <view-entity entity-name="PaymentMethodAndType" package="mantle.account.method">
         <member-entity entity-alias="PMD" entity-name="mantle.account.method.PaymentMethod"/>
         <member-relationship entity-alias="PMTE" join-from-alias="PMD" relationship="methodType"/>
+        <member-relationship entity-alias="PTY" join-from-alias="PMD" relationship="ownerParty"/>
         <alias-all entity-alias="PMD"/>
         <alias name="typeDescription" entity-alias="PMTE" field="description"/>
+        <alias entity-alias="PTY" name="partyOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="PTY" name="privateOwnerUserId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="PaymentMethodDetail" package="mantle.account.method">
         <member-entity entity-alias="PMD" entity-name="mantle.account.method.PaymentMethod"/>
         <member-relationship entity-alias="PMTE" join-from-alias="PMD" relationship="methodType"/>
         <member-relationship entity-alias="PGC" join-from-alias="PMD" relationship="gatewayConfig" join-optional="true"/>
+        <member-relationship entity-alias="PTY" join-from-alias="PMD" relationship="ownerParty"/>
         <alias-all entity-alias="PMD"/>
         <alias name="typeDescription" entity-alias="PMTE" field="description"/>
         <alias name="gatewayDescription" entity-alias="PGC" field="description"/>
+        <alias entity-alias="PTY" name="partyOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="PTY" name="privateOwnerUserId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="BankAccountCheckAndPayment" package="mantle.account.method">
@@ -115,6 +123,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="P" name="paymentStatusId" field="statusId"/>
         <alias entity-alias="P" name="fromPrivateOwnerUserId"/>
         <alias entity-alias="P" name="toPrivateOwnerUserId"/>
+        <alias entity-alias="P" name="pPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <!-- ========================================================= -->
@@ -214,6 +223,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="unappliedTotal" entity-alias="PMT" function="sum"/>
         <!-- for the organization filter of the payment, only compared -->
         <alias name="overrideOrgPartyId" entity-alias="PMT" default-select="false"/>
+        <alias entity-alias="PMT" name="pmtPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="PaymentOrgSummary" package="mantle.account.payment">
@@ -232,6 +242,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="amountTotal" entity-alias="PMT" field="amount" function="sum"/>
         <alias name="appliedTotal" entity-alias="PMT" function="sum"/>
         <alias name="unappliedTotal" entity-alias="PMT" function="sum"/>
+        <alias entity-alias="PMT" name="pmtPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="PaymentAndApplicationSummary" package="mantle.account.payment">
@@ -350,6 +361,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </econditions>
             </econditions>
         </entity-condition>
+        <alias entity-alias="PMT" name="pmtPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="PaymentGlImpactSummary" package="mantle.account.payment">
@@ -458,6 +470,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PAPP" name="paymentApplicationId" default-select="false"/>
         <alias entity-alias="PAPP" name="appliedDate"/>
         <alias entity-alias="PAPP" name="amountAppliedSum" field="amountApplied" function="sum"/>
+        <alias entity-alias="INV" name="invPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <!-- An application with the invoice it pays when it is applied to an invoice from another (a credit memo applied with
@@ -482,6 +495,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PAPP" name="paymentApplicationId" default-select="false"/>
         <alias entity-alias="PAPP" name="appliedDate"/>
         <alias entity-alias="PAPP" name="amountAppliedSum" field="amountApplied" function="sum"/>
+        <alias entity-alias="INV" name="invPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="CreditOrderPaymentSum" package="mantle.account.payment">
@@ -499,6 +513,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PMT" name="amountSum" field="amount" function="sum"/>
         <!-- for the organization filter of the payment, only compared -->
         <alias name="overrideOrgPartyId" entity-alias="PMT" default-select="false"/>
+        <alias entity-alias="PMT" name="pmtPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="CreditPaymentSum" package="mantle.account.payment">
@@ -513,6 +528,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PMT" name="unappliedSum" field="unappliedTotal" function="sum"/>
         <!-- for the organization filter of the payment, only compared -->
         <alias name="overrideOrgPartyId" entity-alias="PMT" default-select="false"/>
+        <alias entity-alias="PMT" name="pmtPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <!-- An optional refund source. Filtering the absent source as a required payment drops ordinary rows. -->
@@ -522,6 +538,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="P" name="fromPartyId"/>
         <alias entity-alias="P" name="toPartyId"/>
         <alias entity-alias="P" name="overrideOrgPartyId"/>
+        <alias entity-alias="P" name="pPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="PaymentFinance" package="mantle.account.payment" cache="never">
@@ -591,6 +608,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </complex-alias>
             </complex-alias>
         </alias>
+        <alias entity-alias="I" name="iPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="SettlementAppliedInvoiceId" package="mantle.account.payment" cache="never">

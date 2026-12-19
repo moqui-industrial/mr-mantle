@@ -358,6 +358,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- ========== Commits on tasks ========== -->
+    <!-- Work.gitecas.xml dispatches the event handlers after Git accepts a repository update. Those handlers
+         maintain Git links for the accepted update, without granting pushers direct access to project metadata
+         services. The reference checks use the original pusher and repository, including Smithy visibility. -->
 
     <service verb="store" noun="TaskCommit">
         <description>Link a commit (a map as org.moqui.git.GitServices.get#GitCommit gives it) to a work effort,
@@ -375,11 +378,16 @@ along with this software (see the LICENSE.md file). If not, see
                 <field-map field-name="workEffortId"/><field-map field-name="repositoryId"/>
                 <field-map field-name="commitId" from="commit.commitId"/></entity-find-one>
             <if condition="existing != null"><set field="created" from="false"/><return/></if>
-            <service-call name="create#mantle.work.effort.WorkEffortGitCommit" in-map="{workEffortId:workEffortId,
+            <script><![CDATA[
+                // Git event processing runs under the pusher for attribution. A manual link still uses the caller's grant.
+                const write = ec.service.sync().name('create#mantle.work.effort.WorkEffortGitCommit').parameters({workEffortId:workEffortId,
                     repositoryId:repositoryId, commitId:commit.commitId, summary:(commit.summary ?? '').substring(0, 255),
                     authorName:commit.authorName, authorEmail:commit.authorEmail, commitDate:commit.committerDate,
                     refName:refName, linkSourceEnumId:linkSourceEnumId, linkedByUserId:ec.user.userId,
-                    linkedDate:ec.user.nowTimestamp}"/>
+                    linkedDate:ec.user.nowTimestamp})
+                if (ec.artifactExecution.authzDisabled()) write.disableAuthz()
+                write.call()
+            ]]></script>
             <set field="created" from="true"/>
         </actions>
     </service>
@@ -408,7 +416,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="delete#mantle.work.effort.WorkEffortGitCommit" in-map="context"/>
         </actions>
     </service>
-    <service verb="link" noun="CommitReferences">
+    <service verb="link" noun="CommitReferences" allow-remote="false">
         <description>For the commit gitECA event: link the commit to each task its message names. A commit's message,
             summary and names are text as their author wrote them (a '&lt;' among them), never markup.</description>
         <implements service="org.moqui.GitServices.process#GitEca"/>
@@ -433,15 +441,17 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter>
         </in-parameters>
         <actions>
+            <if condition="!ec.artifactExecution.authzDisabled()">
+                <return error="true" message="Only Git events can dispatch this operation"/></if>
             <set field="trailerValues" from="commit?.trailers?.Task ?? []"/>
-            <service-call name="mantle.work.GitServices.get#RepositoryProjects" in-map="{repositoryId:repositoryId}"
+            <service-call name="mantle.work.GitServices.get#RepositoryProjects" disable-authz="true" in-map="{repositoryId:repositoryId}"
                     out-map="projectOut"/>
             <if condition="!projectOut.projectIdList.length &amp;&amp; !trailerValues.length"><return/></if>
-            <service-call name="mantle.work.GitServices.find#TaskReferences" out-map="refOut"
+            <service-call name="mantle.work.GitServices.find#TaskReferences" disable-authz="true" out-map="refOut"
                     in-map="{repositoryId:repositoryId, text:commit.message, trailerValues:trailerValues,
                         projectIdList:projectOut.projectIdList, userId:userId}"/>
             <iterate list="refOut.referenceList" entry="reference">
-                <service-call name="mantle.work.GitServices.store#TaskCommit" in-map="{workEffortId:reference.workEffortId,
+                <service-call name="mantle.work.GitServices.store#TaskCommit" disable-authz="true" in-map="{workEffortId:reference.workEffortId,
                         repositoryId:repositoryId, commit:commit, refName:refName, linkSourceEnumId:reference.linkSourceEnumId}"/>
             </iterate>
         </actions>
@@ -466,13 +476,22 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="workEffortId"/><econdition field-name="repositoryId"/><econdition field-name="refName"/>
             </entity-find>
             <if condition="currentRefs.length">
-                <service-call name="update#mantle.work.effort.WorkEffortGitRef"
-                        in-map="{workEffortGitRefId:currentRefs[0].workEffortGitRefId, objectId:objectId ?? currentRefs[0].objectId}"/>
+                <script><![CDATA[
+                    const write = ec.service.sync().name('update#mantle.work.effort.WorkEffortGitRef')
+                        .parameters({workEffortGitRefId:currentRefs[0].workEffortGitRefId, objectId:objectId ?? currentRefs[0].objectId})
+                    if (ec.artifactExecution.authzDisabled()) write.disableAuthz()
+                    write.call()
+                ]]></script>
                 <return/>
             </if>
-            <service-call name="create#mantle.work.effort.WorkEffortGitRef" in-map="{workEffortId:workEffortId,
+            <script><![CDATA[
+                // Git event processing runs under the pusher for attribution. A manual link still uses the caller's grant.
+                const write = ec.service.sync().name('create#mantle.work.effort.WorkEffortGitRef').parameters({workEffortId:workEffortId,
                     repositoryId:repositoryId, refName:refName, refType:refType, objectId:objectId,
-                    linkSourceEnumId:linkSourceEnumId, linkedByUserId:ec.user.userId, linkedDate:ec.user.nowTimestamp}"/>
+                    linkSourceEnumId:linkSourceEnumId, linkedByUserId:ec.user.userId, linkedDate:ec.user.nowTimestamp})
+                if (ec.artifactExecution.authzDisabled()) write.disableAuthz()
+                write.call()
+            ]]></script>
         </actions>
     </service>
     <service verb="add" noun="WorkEffortRef">
@@ -508,7 +527,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="update#mantle.work.effort.WorkEffortGitRef" in-map="{workEffortGitRefId, thruDate:ec.user.nowTimestamp}"/>
         </actions>
     </service>
-    <service verb="link" noun="RefByName">
+    <service verb="link" noun="RefByName" allow-remote="false">
         <description>For the tag event and a branch's ref-update create event: link the ref to the work efforts its
             name names, under the projects linked to the repository. A tag: the name before its first '/' is the ID
             of the project, a milestone or a task (PROJ/v1.0, PROJ-100023/review, or PROJ-100023 alone); an annotated
@@ -530,7 +549,9 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter>
         </in-parameters>
         <actions>
-            <service-call name="mantle.work.GitServices.get#RepositoryProjects" in-map="{repositoryId:repositoryId}"
+            <if condition="!ec.artifactExecution.authzDisabled()">
+                <return error="true" message="Only Git events can dispatch this operation"/></if>
+            <service-call name="mantle.work.GitServices.get#RepositoryProjects" disable-authz="true" in-map="{repositoryId:repositoryId}"
                     out-map="projectOut"/>
             <set field="projectIdList" from="projectOut.projectIdList"/>
             <if condition="!projectIdList.length"><return/></if>
@@ -567,7 +588,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!namedOut.allowed"><set field="named" from="null"/></if>
             </if>
             <if condition="named">
-                <service-call name="mantle.work.GitServices.store#WorkEffortRef" in-map="{workEffortId:named.workEffortId,
+                <service-call name="mantle.work.GitServices.store#WorkEffortRef" disable-authz="true" in-map="{workEffortId:named.workEffortId,
                         repositoryId:repositoryId, refName:refName, objectId:objectId,
                         linkSourceEnumId:isTag ? 'WglsTagName' : 'WglsBranchName'}"/>
             </if>
@@ -584,54 +605,58 @@ along with this software (see the LICENSE.md file). If not, see
                     </entity-find>
                     <iterate list="releaseList" entry="release">
                         <if condition="release.workEffortId != named?.workEffortId">
-                            <service-call name="mantle.work.GitServices.store#WorkEffortRef" in-map="{workEffortId:release.workEffortId,
+                            <service-call name="mantle.work.GitServices.store#WorkEffortRef" disable-authz="true" in-map="{workEffortId:release.workEffortId,
                                     repositoryId:repositoryId, refName:refName, objectId:objectId, linkSourceEnumId:'WglsReleaseVersion'}"/>
                         </if>
                     </iterate>
                 </if>
             </if>
             <if condition="isTag &amp;&amp; tag?.annotated">
-                <service-call name="mantle.work.GitServices.find#TaskReferences" out-map="refOut"
+                <service-call name="mantle.work.GitServices.find#TaskReferences" disable-authz="true" out-map="refOut"
                         in-map="{repositoryId:repositoryId, text:tag.message, projectIdList:projectIdList, userId:userId}"/>
                 <iterate list="refOut.referenceList" entry="reference">
                     <if condition="reference.workEffortId != named?.workEffortId">
-                        <service-call name="mantle.work.GitServices.store#WorkEffortRef" in-map="{workEffortId:reference.workEffortId,
+                        <service-call name="mantle.work.GitServices.store#WorkEffortRef" disable-authz="true" in-map="{workEffortId:reference.workEffortId,
                                 repositoryId:repositoryId, refName:refName, objectId:objectId, linkSourceEnumId:'WglsTagMessage'}"/>
                     </if>
                 </iterate>
             </if>
         </actions>
     </service>
-    <service verb="close" noun="RefLinks">
+    <service verb="close" noun="RefLinks" allow-remote="false">
         <description>For a ref-update delete event: end the links of a deleted branch or tag.</description>
         <implements service="org.moqui.GitServices.process#GitEca"/>
         <actions>
+            <if condition="!ec.artifactExecution.authzDisabled()">
+                <return error="true" message="Only Git events can dispatch this operation"/></if>
             <entity-find entity-name="mantle.work.effort.WorkEffortGitRef" list="linkList">
                 <econdition field-name="repositoryId"/><econdition field-name="refName"/>
                 <date-filter from-field-name="linkedDate" thru-field-name="thruDate"/></entity-find>
             <iterate list="linkList" entry="link">
-                <service-call name="update#mantle.work.effort.WorkEffortGitRef" in-map="{workEffortGitRefId:link.workEffortGitRefId, thruDate:ec.user.nowTimestamp}"/>
+                <service-call name="update#mantle.work.effort.WorkEffortGitRef" disable-authz="true" in-map="{workEffortGitRefId:link.workEffortGitRefId, thruDate:ec.user.nowTimestamp}"/>
             </iterate>
         </actions>
     </service>
 
     <!-- ========== Keywords ========== -->
 
-    <service verb="apply" noun="CommitKeywords">
+    <service verb="apply" noun="CommitKeywords" allow-remote="false">
         <description>For a ref-update event of the default branch: complete (and resolve) each task a commit the branch
             gained names after Fixes, Closes or Resolves. Only commits made after the repository was linked to the task's
             project count, so the first fetch of a mirror does not complete tasks from old history; a task already
             complete, closed or cancelled, or whose status flow has no way to Complete from where it is, is left.</description>
         <implements service="org.moqui.GitServices.process#GitEca"/>
         <actions>
-            <service-call name="mantle.work.GitServices.get#RepositoryProjects" in-map="{repositoryId:repositoryId}"
+            <if condition="!ec.artifactExecution.authzDisabled()">
+                <return error="true" message="Only Git events can dispatch this operation"/></if>
+            <service-call name="mantle.work.GitServices.get#RepositoryProjects" disable-authz="true" in-map="{repositoryId:repositoryId}"
                     out-map="projectOut"/>
             <if condition="!projectOut.projectIdList.length"><return/></if>
             <iterate list="newCommitIds" entry="commitId">
-                <service-call name="org.moqui.git.GitServices.get#GitCommit" out-map="found"
+                <service-call name="org.moqui.git.GitServices.get#GitCommit" disable-authz="true" out-map="found"
                         in-map="{repositoryId:repositoryId, commitId:commitId, stats:false}"/>
                 <if condition="!found.commit"><continue/></if>
-                <service-call name="mantle.work.GitServices.find#TaskReferences" out-map="refOut"
+                <service-call name="mantle.work.GitServices.find#TaskReferences" disable-authz="true" out-map="refOut"
                         in-map="{repositoryId:repositoryId, text:found.commit.message, projectIdList:projectOut.projectIdList,
                             userId:userId}"/>
                 <iterate list="refOut.referenceList" entry="reference">
@@ -639,7 +664,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="link" from="projectOut.linkList.find(link => link.workEffortId == reference.rootWorkEffortId)"/>
                     <!-- a commit time has whole seconds -->
                     <if condition="!link || Number(found.commit.committerDate) + 999 &lt; Number(link.fromDate)"><continue/></if>
-                    <service-call name="mantle.work.GitServices.complete#TaskFromCommit"
+                    <service-call name="mantle.work.GitServices.complete#TaskFromCommit" disable-authz="true"
                             in-map="{workEffortId:reference.workEffortId, commitId:commitId}"/>
                 </iterate>
             </iterate>
@@ -666,8 +691,13 @@ along with this software (see the LICENSE.md file). If not, see
                 <log level="info" message="Task ${workEffortId} named by commit ${commitId} cannot go from ${task.statusId} to WeComplete"/>
                 <return/>
             </if>
-            <service-call name="update#mantle.work.effort.WorkEffort"
-                    in-map="{workEffortId:workEffortId, statusId:'WeComplete', resolutionEnumId:'WerCompleted'}"/>
+            <script><![CDATA[
+                // The event has already checked the task, repository, pusher and status.
+                const write = ec.service.sync().name('update#mantle.work.effort.WorkEffort')
+                    .parameters({workEffortId:workEffortId, statusId:'WeComplete', resolutionEnumId:'WerCompleted'})
+                if (ec.artifactExecution.authzDisabled()) write.disableAuthz()
+                write.call()
+            ]]></script>
             <set field="completed" from="true"/>
         </actions>
     </service>
@@ -854,7 +884,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
         ]]></script></actions>
     </service>
-    <service verb="handle" noun="MergeRequestEvent">
+    <service verb="handle" noun="MergeRequestEvent" allow-remote="false">
         <description>The gitECA-style rules of a merge request's events (service/Work.secas.xml, after the framework's
             org.moqui.git.GitReviewServices services): opened, updated, ready and reopened link its work items
             (link#MergeRequestItems), and opened or ready move them to In Review (move#MergeRequestItemsToReview); merged
@@ -870,6 +900,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="userIdList" type="List"><description>For review_requested: the reviewers asked</description></parameter>
         </in-parameters>
         <actions><script><![CDATA[
+            if (!ec.artifactExecution.authzDisabled()) { ec.message.addError('Only Git events can dispatch this operation'); return }
             const mr = ec.entity.find('moqui.resource.GitMergeRequest').condition('mergeRequestId', mergeRequestId).disableAuthz().one()
             if (mr == null) return
             const actor = actorUserId || ec.user.userId || null
@@ -957,7 +988,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
         ]]></script></actions>
     </service>
-    <service verb="notify" noun="CommitStatusFailed">
+    <service verb="notify" noun="CommitStatusFailed" allow-remote="false">
         <description>A failure or error status posted on a commit (the SECA on org.moqui.git.GitServices.create#GitCommitStatus):
             topic CommitStatusFailed to the commit's author (its Moqui-User-Id, else the user accounts with its email), to
             the authors of the open merge requests whose head it is, and for a pipeline's status (a ci/ context, which the
@@ -968,6 +999,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters><parameter name="commitStatusId" required="true"/></in-parameters>
         <out-parameters><parameter name="notifiedUserIdList" type="List"/></out-parameters>
         <actions><script><![CDATA[
+            if (!ec.artifactExecution.authzDisabled()) { ec.message.addError('Only Git events can dispatch this operation'); return }
             notifiedUserIdList = []
             const status = ec.entity.find('moqui.resource.GitCommitStatus').condition('commitStatusId', commitStatusId).disableAuthz().one()
             if (status == null || !['failure', 'error'].includes(status.stateCode)) return
@@ -1550,7 +1582,8 @@ along with this software (see the LICENSE.md file). If not, see
                 // a client contact who signs in (PROJECT_CLIENT; impl-projects.md P10): only views, and only a repository of one of its
                 // client projects that shares its repositories (its own party's or its organization's client role), whatever other
                 // role its party holds; a failed check gives nothing
-                const client = ec.service.sync().name('mantle.work.ProjectServices.get#ClientProjectInfo').parameter('userId', userId).call()
+                const client = ec.service.sync().name('mantle.work.ProjectServices.get#ClientProjectInfo')
+                        .parameter('userId', userId).disableAuthz().call()
                 if (ec.message.hasError() || client == null) return false
                 if (client.isClient)
                     return action === 'AUTHZA_VIEW' && projectIds.some((id) => Array.from(client.shareRepositoryProjectIds || []).includes(id))

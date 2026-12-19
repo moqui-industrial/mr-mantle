@@ -5,31 +5,23 @@
 // session is narrowed as the host narrows an agent's run (isPermissionWithheld true and hasPermission false for the withheld
 // permission). A sign-in by a narrow credential is real here: an access token, signed in by ec.user.loginUserKey with its
 // scope, whose credential floor withholds every sealed permission (withhold.rs credential_floor), so an administrator's
-// every-organization reach, each sealed, is not held, and neither Mantle's scopes (Sales, Marketing, Maintenance) nor
+// area grants cannot widen organization scope. Neither Mantle's scopes (Sales, Marketing, Maintenance) nor
 // systemAdmin() pass on the ADMIN group then (Big-Reviews1 1.5).
 // Run: ./moq test mr-mantle --spec AccessWithheld
 const access = () => ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const workflow = () => ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflow.js")
 const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
 const WITHHELD = "ACCOUNTING_GL_POST"
-// Mantle's sealed every-organization reach (MoquiConf.xml authz), which a narrow credential's floor withholds; Access.js
-// reach() reads it from the effective sealed list
-const REACH = [
-    "ACCOUNTING_ALL_ORGANIZATIONS",
-    "COMMERCE_ALL_ORGANIZATIONS",
-    "FACILITY_ALL_ORGANIZATIONS",
-    "MAINTENANCE_ALL_ORGANIZATIONS",
-    "MARKETING_ALL_ORGANIZATIONS",
-    "PEOPLE_ALL_ORGANIZATIONS",
-    "SALES_ALL_ORGANIZATIONS",
-    "PROJECT_ALL_ORGANIZATIONS",
-    "PUBLIC_SITE_OPERATE"
-]
-let holder, own
+const AREAS = ["ACCOUNTING", "COMMERCE", "WAREHOUSE", "MAINTENANCE", "MARKETING", "PEOPLE", "SALES", "PROJECTS"]
+let holder, accounting, own
 // narrow the session as an agent's run of a user who turned the permissions off is narrowed (WITHHELD by default), or as a
 // narrow credential's floor narrows it, until widen()
-function narrow(withheld = [WITHHELD]) {
-    own = {isPermissionWithheld: ec.user.isPermissionWithheld, hasPermission: ec.user.hasPermission}
+function narrow(withheld = [WITHHELD], groups = []) {
+    own = {
+        isPermissionWithheld: ec.user.isPermissionWithheld, hasPermission: ec.user.hasPermission,
+        withheldArtifactGroupIds: ec.user.withheldArtifactGroupIds
+    }
+    ec.user.withheldArtifactGroupIds = () => groups
     ec.user.isPermissionWithheld = permission => withheld.includes(permission)
     ec.user.hasPermission = permission => !withheld.includes(permission) && own.hasPermission.call(ec.user, permission)
 }
@@ -37,6 +29,7 @@ function widen() {
     if (!own) return
     ec.user.isPermissionWithheld = own.isPermissionWithheld
     ec.user.hasPermission = own.hasPermission
+    ec.user.withheldArtifactGroupIds = own.withheldArtifactGroupIds
     own = null
 }
 spec({
@@ -45,6 +38,7 @@ spec({
         ec.artifactExecution.disableAuthz()
         const f = settle().fixtures("SPEC_AWH")
         holder = settle().user(f, "POST", [WITHHELD, "ACCOUNTING_VIEW"])
+        accounting = ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(holder, "ACCOUNTING")
     },
     cleanup() {
         widen()
@@ -84,6 +78,25 @@ feature("an administrator's withheld permission is refused, the others still hel
     }
 })
 
+feature("withholding the Accounting root narrows its administrator while retaining ordinary Accounting access", {
+    when() {
+        login(holder)
+        const before = access().areaAdmin("ACCOUNTING")
+        const other = access().areaAdmin("SALES")
+        narrow([], [accounting.artifactGroupId])
+        const withheld = access().areaAdmin("ACCOUNTING")
+        const view = access().has("ACCOUNTING_VIEW")
+        widen()
+        return {before, other, withheld, view, after: access().areaAdmin("ACCOUNTING")}
+    },
+    then({before, other, withheld, view, after}) {
+        before && after
+        other === false
+        withheld === false
+        view === true
+    }
+})
+
 feature(
     "signed in by an access token (a narrow credential: its floor withholds every sealed permission) an administrator's every-organization scopes and systemAdmin() are refused",
     {
@@ -96,11 +109,11 @@ feature(
                     .allOrganizations,
                 maintenance: ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js").scope()
                     .allOrganizations,
-                projects: access().has("PROJECT_ALL_ORGANIZATIONS"),
+                areas: AREAS.filter(area => access().areaAdmin(area)),
                 view: access().has("SALES_VIEW")
             })
             const before = scopes()
-            const reach = Array.from(access().reach())
+            const sealed = Array.from(UserSecurityChecks.sealedPermissions())
             const token = ec.service
                 .sync()
                 .name("org.moqui.impl.UserServices.create#UserAccessToken")
@@ -113,17 +126,18 @@ feature(
             try {
                 floored = Object.assign(scopes(), {
                     userId: ec.user.userId,
-                    withheld: ec.user.isPermissionWithheld("SALES_ALL_ORGANIZATIONS")
+                    withheld: ec.user.isPermissionWithheld("INSTANCE_ADMIN")
                 })
             } finally {
                 ec.message.clearErrors()
                 login("john.doe")
             }
-            return {before, reach, signedIn, floored}
+            return {before, sealed, signedIn, floored}
         },
-        then({before, reach, signedIn, floored}) {
-            before.system && before.sales && before.marketing && before.maintenance && before.projects
-            REACH.every(permission => reach.includes(permission))
+        then({before, sealed, signedIn, floored}) {
+            before.system && before.sales && before.marketing && before.maintenance
+            before.areas == AREAS
+            sealed.includes("INSTANCE_ADMIN") && sealed.includes("PUBLIC_SITE_OPERATE")
             signedIn
             floored.userId == "EX_JOHN_DOE"
             floored.withheld === true
@@ -131,7 +145,7 @@ feature(
             floored.sales === false
             floored.marketing === false
             floored.maintenance === false
-            floored.projects === false
+            floored.areas == []
             // what is not sealed an administrator still holds
             floored.view === true
         }

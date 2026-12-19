@@ -13,10 +13,13 @@ along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
 <eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
+    <!-- The write's own check has run. Its derived hours must count every contributing row, even entries
+         the writer cannot read. Defaults apply to the pending row and membership changes resync the same
+         project's documentation. Keep these internal calls local to the rule. -->
     <eeca id="TimeEntryUpdateTask" entity="mantle.work.time.TimeEntry"
             on-create="true" on-update="true" on-delete="true" get-entire-entity="true">
         <condition><expression>workEffortId</expression></condition>
-        <actions><service-call name="mantle.work.TaskServices.update#TaskFromTime" in-map="context"/></actions>
+        <actions><service-call name="mantle.work.TaskServices.update#TaskFromTime" disable-authz="true" in-map="context"/></actions>
     </eeca>
 
     <!-- an estimate, the hours left or the hours allowed are never less than nothing, whatever writes them (the calendar, task,
@@ -41,18 +44,18 @@ along with this software (see the LICENSE.md file). If not, see
     <eeca id="WorkEffortUpdateProject" entity="mantle.work.effort.WorkEffort"
             on-create="true" on-update="true" on-delete="true" get-entire-entity="true">
         <condition><expression>rootWorkEffortId != null &amp;&amp; workEffortTypeEnumId == 'WetTask'</expression></condition>
-        <actions><service-call name="mantle.work.TaskServices.update#ProjectTimeFromTask" in-map="context"/></actions>
+        <actions><service-call name="mantle.work.TaskServices.update#ProjectTimeFromTask" disable-authz="true" in-map="context"/></actions>
     </eeca>
     <eeca id="WorkEffortTaskDefault" entity="mantle.work.effort.WorkEffort"
             on-create="true" on-update="true" on-delete="false" run-before="true" get-entire-entity="true">
         <condition><expression>workEffortTypeEnumId == 'WetTask'</expression></condition>
-        <actions><service-call name="mantle.work.TaskServices.set#TaskDefaults" in-map="context"/></actions>
+        <actions><service-call name="mantle.work.TaskServices.set#TaskDefaults" disable-authz="true" in-map="context"/></actions>
     </eeca>
     <!-- IronStone Projects (impl-projects.md P4b): a project's documentation space follows its internal members -->
     <eeca id="WorkEffortPartyDocsUsers" entity="mantle.work.effort.WorkEffortParty"
             on-create="true" on-update="true" on-delete="true" get-entire-entity="true">
         <condition><expression>workEffortId</expression></condition>
-        <actions><service-call name="mantle.work.ProjectServices.sync#ProjectDocsSpaceUsers" in-map="{workEffortId:workEffortId}"/></actions>
+        <actions><service-call name="mantle.work.ProjectServices.sync#ProjectDocsSpaceUsers" disable-authz="true" in-map="{workEffortId:workEffortId}"/></actions>
     </eeca>
     <!-- IronStone Projects (impl-projects.md P5): a request follows its work items' status (complete#RequestFromWork) -->
     <eeca id="WorkEffortRequestFromWork" entity="mantle.work.effort.WorkEffort" on-update="true" get-entire-entity="true" get-original-value="true">

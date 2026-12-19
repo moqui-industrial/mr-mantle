@@ -2993,6 +2993,10 @@ General Order Placement and eCommerce Usage
             <!-- create new OrderHeader -->
             <entity-create value-field="orderHeader"/>
             <set field="orderId" from="orderHeader.orderId"/>
+            <!-- Nested line total calculations need the new base before its cadence is saved. -->
+            <if condition="ec.context.sharedMap.salesRecurringSourceId === baseOrderId">
+                <script>ec.context.sharedMap.salesRecurringBaseId = orderId</script>
+            </if>
 
             <entity-find entity-name="mantle.order.OrderPart" list="valueList">
                 <econdition field-name="orderId" from="baseOrderId"/></entity-find>

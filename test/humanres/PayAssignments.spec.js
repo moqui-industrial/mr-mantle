@@ -91,6 +91,7 @@ function user(kind, permissions, organizationPartyIds, partyId = null) {
         timeZone: ec.user.userAccount?.timeZone || "America/Chicago"
     })
     call("create#moqui.security.UserGroupMember", {userId: id, userGroupId: id, fromDate: since})
+    ec.resource.script("component://mr-mantle/test/ServiceGrants.js").grantEmployment(id, permissions)
     return id
 }
 // a published component of the employer with one published term (configuration is P22's, made here as data)

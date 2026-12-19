@@ -143,6 +143,31 @@ feature("branch and tag names link to their task or project", {
     },
 })
 
+feature("an inherited service grant cannot impersonate a Git branch deletion", {
+    when() {
+        const refName = `refs/tags/${taskTwo}/done`
+        let refusal = ""
+        ec.artifactExecution.enableAuthz()
+        ec.artifactExecution.push("component://tools/screen/System.xml", "AT_XML_SCREEN", "AUTHZA_ALL", true)
+        try {
+            call("mantle.work.GitServices.close#RefLinks", {repositoryId, refName})
+            refusal = ec.message.getErrorsString()
+        } catch (error) {
+            refusal = String(error.message || error)
+        } finally {
+            ec.message.clearErrors()
+            ec.artifactExecution.pop()
+            ec.artifactExecution.disableAuthz()
+        }
+        const ref = ec.entity.find("mantle.work.effort.WorkEffortGitRef").condition({repositoryId, refName}).one()
+        return {refusal, ref}
+    },
+    then({refusal, ref}) {
+        refusal.includes("Only Git events")
+        ref.thruDate == null
+    },
+})
+
 feature("the members of a project may use its repositories", {
     when() {
         const account = call("mantle.party.PartyServices.create#Account", { firstName: "Git", lastName: "Member",

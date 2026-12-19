@@ -48,11 +48,21 @@ kit => {
     function engine(name, parameters) {
         ec.message.pushErrors()
         try {
-            const out = ec.service
-                .sync()
-                .name(CI + name)
-                .parameters(parameters)
-                .call()
+            const call = ec.service.sync().name(CI + name).parameters(parameters)
+            // Owner keys come from Smithy, hidden runs pass its visibility rules, and deployment moves
+            // follow its role and requester checks. Ordinary repository operations stay with the caller.
+            const application =
+                // poolsFor keeps only enabled pools shared with or assigned to the checked owner.
+                name === "find#RunnerPools" ||
+                (parameters.ownerId && ["get#RunnerUsage", "find#CiEnvironments", "store#CiEnvironment", "delete#CiEnvironment"].includes(name)) ||
+                ["request#GitDeployment", "decide#GitDeployment", "cancel#GitDeployment"].includes(name) ||
+                (parameters.includeHidden === true &&
+                    [
+                        "get#PipelineRun", "get#JobRun", "find#PipelineRuns", "get#JobLog", "send#RunArtifact",
+                        "get#RunArtifact", "rerun#PipelineRun", "cancel#PipelineRun", "retry#JobRun", "approve#PipelineRun"
+                    ].includes(name))
+            if (application && ec.artifactExecution.authzDisabled()) call.disableAuthz()
+            const out = call.call()
             if (!ec.message.hasError()) return {out: out || {}, problem: null}
             return {out: out || {}, problem: text(ec.message.getErrorsString()).split("\n")[0]}
         } finally {
@@ -1608,12 +1618,12 @@ kit => {
         const fileAt = (revision, includeHidden) => {
             ec.message.pushErrors()
             try {
-                const out =
-                    ec.service
-                        .sync()
-                        .name(GIT + "get#GitBlob")
-                        .parameters({repositoryId: r.repo.repositoryId, revision, path: "ci.xml", includeHidden})
-                        .call() || {}
+                const call = ec.service
+                    .sync()
+                    .name(GIT + "get#GitBlob")
+                    .parameters({repositoryId: r.repo.repositoryId, revision, path: "ci.xml", includeHidden})
+                if (includeHidden && ec.artifactExecution.authzDisabled()) call.disableAuthz()
+                const out = call.call() || {}
                 if (ec.message.hasError()) return {failed: true}
                 // no size: no file there
                 if (out.size == null) return {text: null}

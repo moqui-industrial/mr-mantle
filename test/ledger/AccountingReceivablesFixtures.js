@@ -11,6 +11,11 @@ function versioned(name, fields) {
     return {...fields, lastUpdatedStamp: current?.lastUpdatedStamp}
 }
 const call = (name, fields) => lib.call(name, versioned(name, fields))
+// This fixture has no application screen. Give the sender an inheritable grant on send#Invoice
+// so the after-commit callback can verify that grant again in the same organization.
+function grantInvoiceSend(f) {
+    ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(f.users.ar, ["mantle.account.InvoiceServices.send#Invoice"])
+}
 function fixtures(prefix) {
     const org = prefix + "_ORG",
         customer = prefix + "_CUSTOMER"
@@ -130,4 +135,4 @@ function cleanupLocks(organizationPartyId) {
         }
     }
 }
-;({fixtures, draft, rejected, cleanupLocks, call, lib})
+;({fixtures, grantInvoiceSend, draft, rejected, cleanupLocks, call, lib})

@@ -238,17 +238,13 @@ function seatsTaken(eventRegistrationOfferId, eventTicketTypeId = null) {
     ).filter(row => row.statusId !== "EvrHeld" || row.holdExpireDate == null || ms(row.holdExpireDate) > at).length
 }
 const waitlisted = eventRegistrationOfferId => find(REGISTRATION, {eventRegistrationOfferId, statusId: "EvrWaitlisted"}).count()
-// The organization's currency: its accounting preference's (its own, else the settings it rolls up to, find#PartyAcctgPreference).
+// The offer's organization may use a parent book. Pricing needs only its currency,
+// even when the events manager cannot open that parent organization's settings.
 function currencyOf(organizationPartyId) {
-    try {
-        return (
-            call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference
-                ?.baseCurrencyUomId || null
-        )
-    } catch (error) {
-        ec.message.clearErrors()
-        return one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId})?.baseCurrencyUomId || null
-    }
+    if (!organizationPartyId) return null
+    const owner = ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js").ownerOf(organizationPartyId)
+    return find("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: owner})
+        .selectField("baseCurrencyUomId").one()?.baseCurrencyUomId || null
 }
 // A ticket's price now: {free, price, priceUomId, priceText} by its source; a product with no price in the currency is not
 // available (priced false), never free.
