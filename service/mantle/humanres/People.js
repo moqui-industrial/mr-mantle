@@ -411,7 +411,7 @@ function withoutManager(organizationPartyIds, asOf) {
 function personNames(partyIds) {
     if (!partyIds.length) return {}
     const people = Array.from(find("mantle.party.Person").condition("partyId", "in", partyIds).list())
-    return Object.fromEntries(people.map(row => [row.partyId, [row.firstName, row.lastName].filter(Boolean).join(" ")]))
+    return Object.fromEntries(people.map(row => [row.partyId, lib.personName(row.firstName, null, row.lastName)]))
 }
 function organizationNames(partyIds) {
     if (!partyIds.length) return {}

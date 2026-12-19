@@ -73,11 +73,11 @@
             localized="${orderId}${orderPartSeqId ? ':' + orderPartSeqId : ''}:${orderItemSeqId}"/>
 
     <moqui.basic.LocalizedMessage locale="default" original="PartyFullNameTemplate"
-            localized="${organizationName||''}${firstName||''}${middleName ? ' ' + middleName : ''}${lastName ? ' ' + lastName : ''}"/>
+            localized="${organizationName || ec.resource.script('component://mr-mantle/service/mantle/party/PartyNames.js').personName(firstName, middleName, lastName)}"/>
     <moqui.basic.LocalizedMessage locale="default" original="PartyNameOnlyTemplate"
-            localized="${organizationName||''}${firstName||''}${lastName ? ' ' + lastName : ''}"/>
+            localized="${organizationName || ec.resource.script('component://mr-mantle/service/mantle/party/PartyNames.js').personName(firstName, null, lastName)}"/>
     <moqui.basic.LocalizedMessage locale="default" original="PartyNameTemplate"
-            localized="${pseudoId}: ${organizationName||''}${firstName||''}${lastName ? ' ' + lastName : ''}"/>
+            localized="${pseudoId}: ${organizationName || ec.resource.script('component://mr-mantle/service/mantle/party/PartyNames.js').personName(firstName, null, lastName)}"/>
     <moqui.basic.LocalizedMessage locale="default" original="PaymentMethodAndTypeTemplate"
             localized="${typeDescription} - ${description||''}"/>
     <moqui.basic.LocalizedMessage locale="default" original="PaymentMethodDetailTemplate"
