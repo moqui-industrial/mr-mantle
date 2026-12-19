@@ -331,7 +331,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="repeated" from="found.repeated"/>
         </actions>
     </service>
-    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+    <service verb="answer" noun="ApprovalKind" authz-action="view" allow-remote="false">
         <description>The hook of a return exception's kind of approval (ApprovalKind RakReturnException; ReturnPolicies.js
             answerKind), which the approval engine calls with authorization disabled: the return's revision, its notice's words
             (ReturnExceptionApproval: the return, revision, organization, customer, the exceptions, the reason and who asked,

@@ -399,11 +399,11 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- P30, the clocking kiosk (design-people §6 ClockingKiosk, §15 the badge, PE-05; impl-people P30): a worker clocks in and out at a
         registered shared device by badge and PIN (record#KioskPunch, only in that device's request, as its display account with
-        PEOPLE_KIOSK_PUNCH), HR issues, prints, revokes, resets and reads the badges, and the worker sets their own PIN
+        the punch service grant), HR issues, prints, revokes, resets and reads the badges, and the worker sets their own PIN
         (KioskIdentity.js). -->
     <service verb="record" noun="KioskPunch" allow-remote="false">
         <description>A worker clocks in or out now (the server's time) at a registered clocking device: only in the device's own request,
-            whose display account is the user and holds PEOPLE_KIOSK_PUNCH (DEVICE_REQUIRED, PERMISSION_DENIED). The worker is the one
+            whose display account is the user and holds this service's own grant (DEVICE_REQUIRED, PERMISSION_DENIED). The worker is the one
             the badge's number (badgeText, typed or scanned) and the PIN prove: an unknown number (BADGE_UNKNOWN), a revoked badge
             (BADGE_REVOKED), one stopped by a day's wrong PINs (BADGE_DISABLED), a locked one (PIN_LIMITED), one whose worker has
             not set their PIN in self-service yet (PIN_NOT_SET) and a wrong PIN (PIN_WRONG; the fifth in a row locks the badge for
@@ -441,9 +441,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="resolve" noun="KioskBadge" allow-remote="false">
-        <description>The scan-input resolver of a clocking device (only in a registered device's request with PEOPLE_KIOSK_PUNCH): the
-            scanned or typed text, when it is a badge's number, answered as the badge read with nothing looked up, so a scan tells
-            nothing of whom it belongs to; record#KioskPunch checks it with the PIN. No match otherwise.</description>
+        <description>Checks that a registered clocking device has a direct grant for record#KioskPunch. Returns the scanned
+            or typed text if it has the format of a badge number, without looking up its owner. The punch service verifies
+            the badge and PIN.</description>
         <in-parameters>
             <parameter name="scanText" required="true"/>
             <parameter name="allowedTypes" type="List"/>

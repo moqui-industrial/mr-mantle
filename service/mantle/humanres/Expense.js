@@ -96,14 +96,14 @@ const employmentRow = partyRelationshipId =>
     partyRelationshipId ? oneWith(RELATIONSHIP, {partyRelationshipId}, {relationshipTypeEnumId: "PrtEmployee"}) : null
 const currentAt = (row, atMs) => !!row && lib.active(row, atMs)
 // The caller's People scope with the employers whose claims and advances they manage (PEOPLE_EXPENSE_MANAGE): the internal
-// organizations they work in, or the active one (every internal organization with PEOPLE_ALL_ORGANIZATIONS), read as People's
+// organizations they work in, or the active one (every internal organization with people administrator access), read as People's
 // staff reads read theirs. PEOPLE_EXPENSE_MANAGE is no staff read: it opens no person's People record.
 function expenseScope() {
     const userScope = people.scopeOf()
     const caps = userScope.capabilities
     let managed = []
     if (caps.expenseManage && ec.user.userId) {
-        const info = call("mantle.party.PartyServices.get#PartyOrganizationInfo")
+        const info = ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations()
         managed = people.employers({staff: true, allOrganizations: caps.allOrganizations}, info).organizationPartyIds
     }
     return Object.assign(userScope, {expenseOrganizationPartyIds: managed})

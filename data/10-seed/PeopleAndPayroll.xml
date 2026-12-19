@@ -242,4 +242,10 @@
             artifactName="mantle\.humanres\.PayrollExchangeServices\.(find#ExchangeRuns|find#ExportScopes|export#InputsTransfer)"/>
     <moqui.security.ArtifactAuthz artifactAuthzId="MantlePeoplePayrollExchangeALL" userGroupId="ALL_USERS"
             artifactGroupId="MantlePeoplePayrollExchange" authzTypeEnumId="AUTHZT_ALLOW" authzActionEnumId="AUTHZA_ALL"/>
+
+    <!-- WepTraining is seeded in EffortEntities.xml. -->
+    <!-- the session's event is changed only on the session (DevelopmentServices.store#Training: its dates, trainer,
+        revision and places), never on Commons' event screens or over CalDAV (impl-people P19 review, R1) -->
+    <mantle.work.calendar.EventManager eventManagerId="PeopleTrainingSession" entityName="mantle.humanres.ability.TrainingSession"
+            purposeEnumId="WepTraining" managedByText="its People training session"/>
 </entity-facade-xml>

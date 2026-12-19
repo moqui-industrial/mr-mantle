@@ -41,7 +41,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ========== Capacity ========== -->
 
-    <service verb="get" noun="PartyCapacity">
+    <service verb="get" noun="PartyCapacity" allow-remote="false">
         <description>The capacity of people from fromDate to thruDate (days, inclusive; at most 400 days), each {partyId, source
             (schedule: a People working schedule or a published shift plans some day, impl-people P9 and P14: a shift's hours
             replace the schedule's that day and no holiday takes it; available: their WetAvailable working hours; policy: the
@@ -144,7 +144,9 @@ capacityList = []
                 return found
             }
             const calendar = (person, typeId) => {
-                const out = ec.service.sync().name('mantle.work.EventServices.get#FullCalendarData').parameters({partyId: person, start: fromText,
+                // Availability must include private time off, even for a planner who cannot open the leave event.
+                // Read just WetAvailable or WetTimeOff here and return hours, never calendar records.
+                const out = ec.service.sync().name('mantle.work.EventServices.get#FullCalendarData').disableAuthz().parameters({partyId: person, start: fromText,
                     end: dayText(dayNum(thruText) + 1), includeAllUsers: false, excludeCancelled: true, maxRangeDays: 0, workEffortTypeEnumIds: [typeId], titleGString: '-'}).call()
                 if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                 return Array.from(out?.eventList || [])

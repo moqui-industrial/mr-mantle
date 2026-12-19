@@ -32,6 +32,7 @@ spec({
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         f = helper().fixtures("LEDGER_SEND")
+        helper().grantInvoiceSend(f)
         capture.enable()
     },
     setup() {

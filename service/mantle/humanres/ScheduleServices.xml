@@ -20,7 +20,7 @@ along with this software (see the LICENSE.md file). If not, see
     timesheet policy, so Projects' capacity and timesheets' expected hours follow it (F23). Each service checks the caller's People
     scope (People.js) and the People permissions itself, then reads and writes with authorization off, and names no application
     group. Reads need a staff read of the employer (a manager reads the schedules their reports follow); changes PEOPLE_HR_VIEW
-    and PEOPLE_HR_EDIT, a shared calendar PEOPLE_ALL_ORGANIZATIONS too. Rows are ended, never deleted.
+    and PEOPLE_HR_EDIT, a shared calendar people administrator access too. Rows are ended, never deleted.
     P14 (design §6 ShiftRoster; Shifts.js): the shift roster, an employment's dated shifts, rostered by the person's manager
     (PEOPLE_TEAM_VIEW, a live line at the employer) or an HR editor of the employer, each with PEOPLE_ROSTER_EDIT (the user's call,
     impl-people §4, Nov 12, 2026; without it they read the roster), drafts until published; a published shift is
@@ -242,7 +242,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A new holiday calendar (a WorkEffortCategory of type WcatHoliday) of an employer (organizationPartyId) or, with
             none, shared by every employer, or a calendar's new name at its revision (expectedRevision). No employer follows a
             calendar until a schedule (or an assignment) names it. Needs PEOPLE_HR_VIEW and PEOPLE_HR_EDIT of the employer
-            (PERMISSION_DENIED, ORGANIZATION_DENIED); a shared calendar PEOPLE_ALL_ORGANIZATIONS too. Refuses NAME_REQUIRED, a
+            (PERMISSION_DENIED, ORGANIZATION_DENIED); a shared calendar people administrator access too. Refuses NAME_REQUIRED, a
             calendar the caller does not change (RECORD_UNAVAILABLE), REVISION_CHANGED.</description>
         <in-parameters>
             <parameter name="holidayCategoryId"/>
@@ -265,7 +265,7 @@ along with this software (see the LICENSE.md file). If not, see
             workEffortName on holidayDate, in the calendar, with no owner (so only the schedules that name the calendar take the
             day, not every employee of an organization); or a holiday's new name or day at its revision (expectedRevision); or with
             remove, a holiday removed. Needs PEOPLE_HR_VIEW and PEOPLE_HR_EDIT of the calendar's employer (a shared calendar
-            PEOPLE_ALL_ORGANIZATIONS too). Refuses: a calendar or holiday the caller does not change (RECORD_UNAVAILABLE),
+            people administrator access too). Refuses: a calendar or holiday the caller does not change (RECORD_UNAVAILABLE),
             NAME_REQUIRED, DATE_REQUIRED, DAY_TAKEN (the calendar has a holiday that day), REVISION_CHANGED, HOLIDAY_PAST (a holiday
             whose day has passed stays as it was, and none is added on or moves to a past day).</description>
         <in-parameters>

@@ -209,7 +209,8 @@ spec({
             users.repB = user("repb", [orgB], rep)
             users.admin = user("admin", [orgA, orgB], ["SALES_VIEW", "SALES_CONFIGURE"])
             // a Sales approver of every organization on no organization's staff, and one of none
-            users.allOrg = user("allorg", [], ["SALES_VIEW", "SALES_APPROVE", "SALES_ALL_ORGANIZATIONS"])
+            users.allOrg = user("allorg", [], ["SALES_VIEW", "SALES_APPROVE"])
+            ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(users.allOrg, "SALES")
             users.outsider = user("outsider", [], ["SALES_VIEW", "SALES_APPROVE"])
             accounts.a = account("a", orgA)
             accounts.b = account("b", orgB)

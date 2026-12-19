@@ -333,6 +333,11 @@ spec({
             filterDate: ec.user.nowTimestamp
         })
         user("SHP_SHIPPER", ["SHIPMENT_SHIP"])
+        // The direct carrier call and the webhook run as the fixture administrator, without the shipper's screen.
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services("ADMIN",
+            [S + "receive#Webhook", "mantle.shipment.CarrierServices.request#ShipmentLabels"], [])
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services("SHP_SHIPPER_G", [T + "request#PackageLabels", T + "refund#PackageLabels"],
+            ["MANTLE_USER_ORG", "MANTLE_STOCK_FACILITY"])
         call("create#mantle.facility.Facility", {facilityId: facility, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})
         call("create#mantle.facility.FacilityLocation", {
             facilityId: facility,

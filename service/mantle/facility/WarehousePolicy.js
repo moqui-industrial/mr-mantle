@@ -106,9 +106,10 @@ function guard(p, write = false) {
     const facilityId = p.facilityId || (store && !p.organizationPartyId ? store.inventoryFacilityId : null)
     const facility = facilityId && facilityId !== "_NA_" ? one(E + "Facility", {facilityId}) : null
     if (facilityId && facilityId !== "_NA_" && !facility) throw new Error("Facility is not available")
+    const facilityOrgId = facilityScope.facilityOrganization(facility)
     const organizationPartyId =
         p.organizationPartyId ||
-        facility?.ownerPartyId ||
+        facilityOrgId ||
         store?.organizationPartyId ||
         s.activeOrganizationPartyId ||
         s.memberPartyIds[0]
@@ -118,7 +119,7 @@ function guard(p, write = false) {
         !facilityScope.owns(s, organizationPartyId)
     )
         throw new Error("Warehouse organization is not available")
-    if (facility && (facility.ownerPartyId !== organizationPartyId || !facilityScope.owns(s, facility.ownerPartyId)))
+    if (facility && facilityOrgId !== organizationPartyId)
         throw new Error("Facility is not in the available warehouse organization")
     if (store && store.organizationPartyId !== organizationPartyId)
         throw new Error("Store is not in the available warehouse organization")

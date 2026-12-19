@@ -188,7 +188,7 @@
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Costs.js').execute('approve',context))</script>
         </actions>
     </service>
-    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+    <service verb="answer" noun="ApprovalKind" authz-action="view" allow-remote="false">
         <description>The hook of a standard estimate's approval (ApprovalKind AakStandardCost; Costs.js answerKind), which the
             approval engine calls with authorization disabled: the estimate's revision (its header and components), its words,
             its authors (its contributors, drafter, editors and each component's), and the organization's dated

@@ -269,10 +269,10 @@ function pageOf(sitePageId, need = null, forUpdate = false) {
     return found
 }
 // Advance a site's generation in the caller's transaction; the new generation.
-function advance(siteId) {
+function advance(siteId, write = call) {
     const site = find(SITE, {siteId}).forUpdate(true).one()
     const generation = Number(site?.generation || 0) + 1
-    call("update#" + SITE, {siteId, generation})
+    write("update#" + SITE, {siteId, generation})
     return generation
 }
 const mountBase = mount => (mount.pathPrefix === "/" ? "" : mount.pathPrefix || "")
@@ -899,12 +899,12 @@ function publishSitePage(p) {
     return out
 }
 // Make a version live: the page's published wiki version and the binding's, with the window; the site's generation.
-function activatePage(page, store, versionName, fromDate, thruDate, userId, reason, revision) {
+function activatePage(page, store, versionName, fromDate, thruDate, userId, reason, revision, write = call) {
     const wiki = wikiOf(page)
     asSpaceWriter(() =>
         call(WIKI + "set#PublishedVersion", {wikiPageId: wiki.wikiPageId, publishedVersionName: versionName})
     )
-    call("update#" + PAGE, {
+    write("update#" + PAGE, {
         publicSitePageId: page.publicSitePageId,
         versionName,
         fromDate,
@@ -921,7 +921,7 @@ function activatePage(page, store, versionName, fromDate, thruDate, userId, reas
         publicationRevision: revision,
         changeReason: reason
     })
-    return advance(page.siteId)
+    return advance(page.siteId, write)
 }
 
 // ===== get#SitePage (the live read of Commerce's pages) =====
@@ -1649,24 +1649,24 @@ function publishMenu(ctx, menu, action, fromDate, thruDate, reason) {
     }
 }
 // Serialized by the menu lock. A replacement made in the same tick closes the old version at its start.
-function activateMenuVersion(ctx, navigationId, publicSiteNavigationVersionId, fromDate) {
+function activateMenuVersion(ctx, navigationId, publicSiteNavigationVersionId, fromDate, write = call) {
     const active = rows(NAV_VERSION, {publicSiteNavigationId: navigationId, publicationStateEnumId: "SpsActive"})
     if (active.some(row => ms(row.fromDate) > fromDate))
         refuse("REVISION_STALE", "A later menu is already published")
     for (const row of active)
         if ((ms(row.thruDate) ?? Infinity) > fromDate)
-            call("update#" + NAV_VERSION, {
+            write("update#" + NAV_VERSION, {
                 publicSiteNavigationVersionId: row.publicSiteNavigationVersionId,
                 thruDate: fromDate,
                 publicationStateEnumId: "SpsSuperseded"
             })
-    call("update#" + NAV_VERSION, {
+    write("update#" + NAV_VERSION, {
         publicSiteNavigationVersionId,
         publicationStateEnumId: "SpsActive",
         failureCode: null,
         failureMessage: null
     })
-    return advance(ctx.site.siteId)
+    return advance(ctx.site.siteId, write)
 }
 function publishRedirect(ctx, redirect, action, fromDate, thruDate, reason) {
     const now = nowMs()
@@ -1815,7 +1815,7 @@ function runScheduledSitePublications(p) {
         results
     }
 }
-// Run as a user for one scheduled item, then sign back in as the user before (or none).
+// Run as a user for one scheduled item, then sign back in as the user before (or none); the user's own sessions go on (logoutLocal).
 function asAuthor(userId, action) {
     const account = userId ? one("moqui.security.UserAccount", {userId}) : null
     const previous = ec.user.username
@@ -1827,9 +1827,15 @@ function asAuthor(userId, action) {
         if (signedIn || ec.user.userId) {
             if (previous) {
                 if (previous !== ec.user.username) ec.user.internalLoginUser(previous)
-            } else ec.user.logoutUser()
+            } else ec.user.logoutLocal()
         }
     }
+}
+// The scheduler has no app screen to inherit. Its fixed updates finalize the locked item after
+// the author and destination checks, or record a refusal after restoring the job identity.
+function scheduledWrite(name, fields) {
+    ec.service.sync().name(name).parameters(fields).disableAuthz().call()
+    if (ec.message.hasError()) throw lib.errorsError()
 }
 // run#ScheduledSitePublication: one scheduled page, menu version or redirect, revalidated as the user who scheduled it
 // (COMMERCE_PUBLISH and the store still theirs, the version or destinations still valid) and then activated; a refusal is
@@ -1842,7 +1848,7 @@ function runScheduledSitePublication(p) {
         try {
             const generation = asAuthor(page.scheduledByUserId, () => {
                 const {store} = pageOf(page.publicSitePageId, "publish")
-                const versionName = versionOf(wikiOf(page), page.scheduledVersionName)
+                const versionName = ec.artifactExecution.runAsSystem(() => versionOf(wikiOf(page), page.scheduledVersionName))
                 if (routeTaken(page, page.siteId, page.appMountId, page.routePath, page.locale))
                     refuse("ROUTE_TAKEN", "Another page of the site has the route " + page.routePath)
                 const thru = ms(page.scheduledThruDate)
@@ -1855,7 +1861,8 @@ function runScheduledSitePublication(p) {
                     thru,
                     page.scheduledByUserId,
                     page.changeReason,
-                    Number(page.publicationRevision || 0) + 1
+                    Number(page.publicationRevision || 0) + 1,
+                    scheduledWrite
                 )
             })
             return {result: {ok: true, generation}}
@@ -1874,7 +1881,7 @@ function runScheduledSitePublication(p) {
                 const ctx = contextOf(site, mount, store)
                 windowOpen(version.thruDate)
                 checkMenu(ctx, lib.json(version.snapshotText, []) || [])
-                return activateMenuVersion(ctx, menu.publicSiteNavigationId, version.publicSiteNavigationVersionId, ms(version.fromDate))
+                return activateMenuVersion(ctx, menu.publicSiteNavigationId, version.publicSiteNavigationVersionId, ms(version.fromDate), scheduledWrite)
             })
             return {result: {ok: true, generation}}
         } catch (error) {
@@ -1890,8 +1897,8 @@ function runScheduledSitePublication(p) {
             const ctx = contextOf(site, mount, store)
             windowOpen(redirect.thruDate)
             checkRedirect(ctx, redirect)
-            call("update#" + REDIRECT, {publicSiteRedirectId: redirect.publicSiteRedirectId, publicationStateEnumId: "SpsActive"})
-            return advance(site.siteId)
+            scheduledWrite("update#" + REDIRECT, {publicSiteRedirectId: redirect.publicSiteRedirectId, publicationStateEnumId: "SpsActive"})
+            return advance(site.siteId, scheduledWrite)
         })
         return {result: {ok: true, generation}}
     } catch (error) {
@@ -1928,19 +1935,19 @@ function recordFailure(item, code, message) {
         .replace(/^[A-Z_]+: /, "")
         .slice(0, 255)
     if (item.kind === "page")
-        call("update#" + PAGE, {publicSitePageId: item.id, failureCode: code, failureMessage, failureDate: nowMs()})
+        scheduledWrite("update#" + PAGE, {publicSitePageId: item.id, failureCode: code, failureMessage, failureDate: nowMs()})
     else if (item.kind === "menu") {
         find(NAV, {publicSiteNavigationId: item.id}).forUpdate(true).one()
         const version = scheduledVersion(item)
         if (!version) return
-        call("update#" + NAV_VERSION, {
+        scheduledWrite("update#" + NAV_VERSION, {
             publicSiteNavigationVersionId: version.publicSiteNavigationVersionId,
             publicationStateEnumId: "SpsFailed",
             failureCode: code,
             failureMessage
         })
     } else
-        call("update#" + REDIRECT, {
+        scheduledWrite("update#" + REDIRECT, {
             publicSiteRedirectId: item.id,
             publicationStateEnumId: "SpsFailed",
             failureCode: code,

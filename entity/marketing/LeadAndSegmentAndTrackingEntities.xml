@@ -68,6 +68,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="teamPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" title="Replaces" related="mantle.marketing.lead.MarketingLeadRule" short-alias="replaces">
             <key-map field-name="replacesLeadRuleId" related="marketingLeadRuleId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="EndedBy" related="moqui.security.UserAccount">
+            <key-map field-name="endedByUserId" related="userId"/></relationship>
         <index name="MKT_LEAD_RULE_SRC"><index-field name="sourceKindEnumId"/><index-field name="recordId"/></index>
         <index name="MKT_LEAD_RULE_ORG"><index-field name="organizationPartyId"/></index>
         <seed-data>
@@ -116,6 +120,13 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.party.FormPublication" short-alias="publication">
             <key-map field-name="formPublicationId"/></relationship>
         <relationship type="one-nofk" related="mantle.sales.opportunity.SalesOpportunity" short-alias="opportunity"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="moqui.screen.form.FormResponse"/>
+        <relationship type="one-nofk" related="mantle.marketing.campaign.MarketingCampaign"/>
+        <relationship type="one-nofk" related="mantle.sales.opportunity.SalesLeadIntake"/>
+        <relationship type="one-nofk" title="ReprocessedBy" related="moqui.security.UserAccount">
+            <key-map field-name="reprocessedByUserId" related="userId"/></relationship>
         <index name="MKT_LEAD_CAP_EVENT" unique="true"><index-field name="marketingLeadRuleId"/><index-field name="sourceKindEnumId"/>
             <index-field name="recordId"/></index>
         <index name="MKT_LEAD_CAP_KEY" unique="true"><index-field name="operationKey"/></index>
@@ -156,7 +167,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" related="mantle.marketing.segment.MarketSegment"/>
-        <relationship type="one" title="CreatedBy" related="moqui.security.UserAccount">
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
             <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="MKT_SEG_FILTER_DATE"><index-field name="marketSegmentId"/><index-field name="fromDate"/></index>
     </entity>
@@ -218,6 +229,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="parentMarketSegmentId"/></relationship>
         <relationship type="one" title="Owner" related="mantle.party.Party" short-alias="owner">
             <key-map field-name="ownerPartyId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <seed-data>
             <!-- Market Segment Type -->
             <moqui.basic.EnumerationType description="Market Segment Type" enumTypeId="MarketSegmentType"/>
@@ -307,6 +320,11 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="TrackingEventKind" related="moqui.basic.Enumeration">
             <key-map field-name="eventKindEnumId"/></relationship>
         <relationship type="one-nofk" related="mantle.marketing.campaign.CampaignRecipient"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="mantle.marketing.campaign.MarketingCampaign"/>
+        <relationship type="one-nofk" related="mantle.public.PublicSite"/>
+        <relationship type="one-nofk" related="mantle.marketing.campaign.CampaignSend"/>
         <index name="MKT_TRK_EVT_CODE"><index-field name="trackingCodeId"/><index-field name="eventDate"/></index>
         <index name="MKT_TRK_EVT_SITE"><index-field name="siteId"/><index-field name="eventDate"/></index>
         <index name="MKT_TRK_EVT_RCPT"><index-field name="campaignRecipientId"/></index>
@@ -336,6 +354,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="createdDate" type="date-time"/>
         <field name="expireDate" type="date-time"/>
         <relationship type="one" related="mantle.marketing.campaign.CampaignRecipient"/>
+        <relationship type="one-nofk" related="mantle.marketing.campaign.CampaignSend"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <index name="MKT_TRK_TOK_HASH" unique="true"><index-field name="tokenHash"/></index>
         <index name="MKT_TRK_TOK_RCPT"><index-field name="campaignRecipientId"/></index>
     </entity>
@@ -465,6 +486,16 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="outcomeKindEnumId"/></relationship>
         <relationship type="one" title="MarketingAttributionBasis" related="moqui.basic.Enumeration">
             <key-map field-name="basisEnumId"/></relationship>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="mantle.marketing.tracking.MarketingTrackingEvent"/>
+        <relationship type="one-nofk" related="mantle.sales.opportunity.SalesOpportunity"/>
+        <relationship type="one-nofk" title="DecidedBy" related="moqui.security.UserAccount">
+            <key-map field-name="decidedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="SupersedesLink" related="mantle.marketing.tracking.MarketingOutcomeLink">
+            <key-map field-name="supersedesLinkId" related="marketingOutcomeLinkId"/></relationship>
+        <relationship type="one-nofk" title="SupersededByLink" related="mantle.marketing.tracking.MarketingOutcomeLink">
+            <key-map field-name="supersededByLinkId" related="marketingOutcomeLinkId"/></relationship>
         <index name="MKT_OUTCOME_ORDER"><index-field name="orderId"/><index-field name="thruDate"/></index>
         <index name="MKT_OUTCOME_CAMPAIGN"><index-field name="marketingCampaignId"/><index-field name="placedDate"/></index>
         <index name="MKT_OUTCOME_ORG"><index-field name="organizationPartyId"/><index-field name="placedDate"/></index>

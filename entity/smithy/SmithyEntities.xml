@@ -47,6 +47,14 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="homeGroupId" related="smithyGroupId"/></relationship>
         <relationship type="one" title="SmithyOutsideRunApproval" related="moqui.basic.Enumeration">
             <key-map field-name="outsideRunApprovalEnumId"/></relationship>
+        <relationship type="one" title="GroupCreate" related="moqui.basic.Enumeration">
+            <key-map field-name="groupCreateEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="RepositoryCreate" related="moqui.basic.Enumeration">
+            <key-map field-name="repositoryCreateEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="ForkCreate" related="moqui.basic.Enumeration">
+            <key-map field-name="forkCreateEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="Account" related="mantle.marketing.contact.ContactList">
+            <key-map field-name="accountContactListId" related="contactListId"/></relationship>
         <seed-data>
             <!-- When an outside run waits for a Maintainer (Data-Model-Review #31): the enumCode is the word operations take and return -->
             <moqui.basic.EnumerationType description="Smithy Outside Run Approval" enumTypeId="SmithyOutsideRunApproval"/>
@@ -101,13 +109,33 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Parent" related="mantle.smithy.SmithyGroup">
             <key-map field-name="parentGroupId" related="smithyGroupId"/></relationship>
         <relationship type="one-nofk" related="mantle.forum.ForumCategory"/>
-        <relationship type="one-nofk" title="SmithyVisibility" related="moqui.basic.Enumeration">
+        <relationship type="one" title="SmithyVisibility" related="moqui.basic.Enumeration">
             <key-map field-name="visibilityEnumId" related="enumId"/></relationship>
-        <relationship type="one-nofk" title="SmithyAgreement" related="moqui.basic.Enumeration">
+        <relationship type="one" title="SmithyAgreement" related="moqui.basic.Enumeration">
             <key-map field-name="agreementEnumId" related="enumId"/></relationship>
         <relationship type="one" title="SmithyGroup" related="moqui.basic.StatusItem"/>
         <relationship type="one" title="SmithyOutsideRunApproval" related="moqui.basic.Enumeration">
             <key-map field-name="outsideRunApprovalEnumId"/></relationship>
+        <relationship type="one-nofk" title="Avatar" related="mantle.forum.ForumAttachment">
+            <key-map field-name="avatarId" related="forumAttachmentId"/></relationship>
+        <relationship type="one-nofk" title="RequestedBy" related="mantle.party.Party">
+            <key-map field-name="requestedByPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="DecidedBy" related="mantle.party.Party">
+            <key-map field-name="decidedByPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="News" related="mantle.marketing.contact.ContactList">
+            <key-map field-name="newsContactListId" related="contactListId"/></relationship>
+        <relationship type="one-nofk" related="mantle.work.effort.WorkEffort"/>
+        <relationship type="one-nofk" title="Issue" related="moqui.resource.GitRepository">
+            <key-map field-name="issueRepositoryId" related="repositoryId"/></relationship>
+        <relationship type="one-nofk" title="Landing" related="moqui.resource.GitRepository">
+            <key-map field-name="landingRepositoryId" related="repositoryId"/></relationship>
+        <relationship type="one-nofk" related="moqui.resource.GitRunnerPool"/>
+        <relationship type="one-nofk" title="Outside" related="moqui.resource.GitRunnerPool">
+            <key-map field-name="outsideRunnerPoolId" related="runnerPoolId"/></relationship>
+        <relationship type="one-nofk" title="HiddenBy" related="mantle.party.Party">
+            <key-map field-name="hiddenByPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="mantle.party.Party">
+            <key-map field-name="createdByPartyId" related="partyId"/></relationship>
         <index name="SMITHY_GROUP_PATH" unique="true"><index-field name="siteId"/><index-field name="groupPath"/></index>
         <index name="SMITHY_GROUP_PARENT"><index-field name="siteId"/><index-field name="parentGroupId"/><index-field name="pathSegment"/></index>
         <index name="SMITHY_GROUP_CATEGORY"><index-field name="contactListId"/></index>
@@ -126,8 +154,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="revision" type="number-integer"/>
         <relationship type="one" related="mantle.smithy.SmithyGroup"/>
         <relationship type="one" related="mantle.party.Party"/>
-        <relationship type="one-nofk" title="SmithyRole" related="moqui.basic.Enumeration">
+        <relationship type="one" title="SmithyRole" related="moqui.basic.Enumeration">
             <key-map field-name="roleEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="mantle.public.PublicSite"/>
+        <relationship type="one-nofk" title="AddedBy" related="mantle.party.Party">
+            <key-map field-name="addedByPartyId" related="partyId"/></relationship>
         <index name="SMITHY_GROUP_PARTY_SITE"><index-field name="siteId"/><index-field name="partyId"/></index>
     </entity>
 
@@ -182,10 +213,16 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.forum.ForumCategory"/>
         <relationship type="one-nofk" title="SmithyArtifactKind" related="moqui.basic.Enumeration">
             <key-map field-name="artifactKindEnumId" related="enumId"/></relationship>
-        <relationship type="one-nofk" title="SmithyVisibility" related="moqui.basic.Enumeration">
+        <relationship type="one" title="SmithyVisibility" related="moqui.basic.Enumeration">
             <key-map field-name="visibilityEnumId" related="enumId"/></relationship>
-        <relationship type="one-nofk" title="SmithyAgreement" related="moqui.basic.Enumeration">
+        <relationship type="one" title="SmithyAgreement" related="moqui.basic.Enumeration">
             <key-map field-name="agreementEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="Confidential" related="mantle.work.effort.WorkEffort">
+            <key-map field-name="confidentialWorkEffortId" related="workEffortId"/></relationship>
+        <relationship type="one-nofk" title="HiddenBy" related="mantle.party.Party">
+            <key-map field-name="hiddenByPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="mantle.party.Party">
+            <key-map field-name="createdByPartyId" related="partyId"/></relationship>
         <index name="SMITHY_REPO_PATH" unique="true"><index-field name="repositoryPath"/></index>
         <index name="SMITHY_REPO_GROUP"><index-field name="siteId"/><index-field name="smithyGroupId"/><index-field name="slug"/></index>
         <index name="SMITHY_REPO_OWNER"><index-field name="siteId"/><index-field name="ownerPartyId"/><index-field name="slug"/></index>
@@ -207,8 +244,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="revision" type="number-integer"/>
         <relationship type="one" related="mantle.smithy.SmithyRepository"/>
         <relationship type="one" related="mantle.party.Party"/>
-        <relationship type="one-nofk" title="SmithyRole" related="moqui.basic.Enumeration">
+        <relationship type="one" title="SmithyRole" related="moqui.basic.Enumeration">
             <key-map field-name="roleEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="mantle.public.PublicSite"/>
+        <relationship type="one-nofk" title="AddedBy" related="mantle.party.Party">
+            <key-map field-name="addedByPartyId" related="partyId"/></relationship>
         <index name="SMITHY_REPO_PARTY"><index-field name="siteId"/><index-field name="partyId"/></index>
     </entity>
 
@@ -231,6 +271,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.work.effort.WorkEffort"/>
         <relationship type="one-nofk" related="mantle.forum.ForumTopic">
             <key-map field-name="rootCommEventId"/></relationship>
+        <relationship type="one-nofk" related="mantle.public.PublicSite"/>
+        <relationship type="one-nofk" title="Reporter" related="mantle.party.Party">
+            <key-map field-name="reporterPartyId" related="partyId"/></relationship>
         <index name="SMITHY_ISSUE_TASK" unique="true"><index-field name="workEffortId"/></index>
         <index name="SMITHY_ISSUE_TOPIC" unique="true"><index-field name="rootCommEventId"/></index>
         <index name="SMITHY_ISSUE_LIST"><index-field name="siteId"/><index-field name="repositoryId"/><index-field name="confidential"/></index>
@@ -247,6 +290,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="description" type="text-medium"><description>Plain text; the label's name is the category's description</description></field>
         <relationship type="one" related="mantle.smithy.SmithyRepository"/>
         <relationship type="one-nofk" related="mantle.work.effort.WorkEffortCategory"/>
+        <relationship type="one-nofk" related="mantle.public.PublicSite"/>
         <index name="SMITHY_LABEL_CATEGORY"><index-field name="workEffortCategoryId"/></index>
     </entity>
 
@@ -258,6 +302,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="siteId" type="id"/>
         <relationship type="one" related="mantle.smithy.SmithyRepository"/>
         <relationship type="one-nofk" related="mantle.work.effort.WorkEffort"/>
+        <relationship type="one-nofk" related="mantle.public.PublicSite"/>
         <index name="SMITHY_MILESTONE_WORK"><index-field name="workEffortId"/></index>
     </entity>
 
@@ -287,6 +332,17 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.smithy.SmithyRepository"/>
         <relationship type="one-nofk" related="mantle.forum.ForumTopic">
             <key-map field-name="rootCommEventId"/></relationship>
+        <relationship type="one-nofk" related="mantle.public.PublicSite"/>
+        <relationship type="one-nofk" title="Author" related="mantle.party.Party">
+            <key-map field-name="authorPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="AgreementState" related="moqui.basic.Enumeration">
+            <key-map field-name="agreementStateEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="BotOperator" related="mantle.party.Party">
+            <key-map field-name="botOperatorPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="BotConfirmedBy" related="mantle.party.Party">
+            <key-map field-name="botConfirmedByPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="RunApprovedBy" related="mantle.party.Party">
+            <key-map field-name="runApprovedByPartyId" related="partyId"/></relationship>
         <index name="SMITHY_MR_TOPIC" unique="true"><index-field name="rootCommEventId"/></index>
         <index name="SMITHY_MR_REPO"><index-field name="siteId"/><index-field name="repositoryId"/></index>
     </entity>
@@ -310,6 +366,12 @@ along with this software (see the LICENSE.md file). If not, see
             commit that added the line was found, so whose it is cannot be said</description></field>
         <field name="blobId" type="text-short"><description>The file's blob the row was read from</description></field>
         <field name="checkedDate" type="date-time"/>
+        <relationship type="one-nofk" related="moqui.resource.GitRepository"/>
+        <relationship type="one-nofk" title="List" related="moqui.basic.Enumeration">
+            <key-map field-name="listEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="mantle.public.PublicSite"/>
+        <relationship type="one-nofk" title="Author" related="mantle.party.Party">
+            <key-map field-name="authorPartyId" related="partyId"/></relationship>
         <index name="SMITHY_SIGNATURE" unique="true"><index-field name="repositoryId"/><index-field name="refName"/><index-field name="listEnumId"/><index-field name="login"/></index>
     </entity>
 
@@ -324,6 +386,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="authFlowId" type="id"/>
         <field name="provenDate" type="date-time"/>
         <relationship type="one" related="moqui.security.UserAccount"/>
+        <relationship type="one-nofk" related="moqui.security.sso.AuthFlow"/>
     </entity>
 
     <entity entity-name="SmithyAccount" package="mantle.smithy">
@@ -354,6 +417,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one-nofk" title="BotOperator" related="mantle.party.Party">
             <key-map field-name="botOperatorPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="SetBy" related="mantle.party.Party">
+            <key-map field-name="setByPartyId" related="partyId"/></relationship>
         <index name="SMITHY_ACCOUNT_LOGIN" unique="true"><index-field name="siteId"/><index-field name="githubLogin"/></index>
         <index name="SMITHY_ACCOUNT_GITHUB_ID"><index-field name="githubUserId"/></index>
     </entity>
@@ -405,6 +470,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="moqui.resource.GitRunArtifact"/>
         <relationship type="one-nofk" title="SmithyAssetKind" related="moqui.basic.Enumeration">
             <key-map field-name="assetKindEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" related="moqui.resource.GitPipelineRun"/>
+        <relationship type="one-nofk" title="UploadedBy" related="mantle.party.Party">
+            <key-map field-name="uploadedByPartyId" related="partyId"/></relationship>
         <index name="SMITHY_ASSET_TAG"><index-field name="repositoryId"/><index-field name="tagName"/></index>
     </entity>
 
@@ -425,6 +493,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.public.PublicSite"/>
         <relationship type="one-nofk" title="SmithyRedirectSource" related="moqui.basic.Enumeration">
             <key-map field-name="sourceEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="mantle.party.Party">
+            <key-map field-name="createdByPartyId" related="partyId"/></relationship>
         <index name="SMITHY_REDIRECT_OLD"><index-field name="siteId"/><index-field name="oldPath"/></index>
     </entity>
 
@@ -459,6 +529,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" title="SmithyImportSource" related="moqui.basic.Enumeration">
             <key-map field-name="sourceEnumId" related="enumId"/></relationship>
         <relationship type="one" title="SmithyImport" related="moqui.basic.StatusItem"/>
+        <relationship type="one-nofk" title="StartedBy" related="mantle.party.Party">
+            <key-map field-name="startedByPartyId" related="partyId"/></relationship>
         <index name="SMITHY_IMPORT_GROUP"><index-field name="siteId"/><index-field name="smithyGroupId"/></index>
         <index name="SMITHY_IMPORT_REPO"><index-field name="repositoryId"/><index-field name="statusId"/></index>
     </entity>
@@ -480,6 +552,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="errorText" type="text-long"/>
         <relationship type="one" related="mantle.public.PublicSite"/>
         <relationship type="one-nofk" related="mantle.smithy.SmithyRepository"/>
+        <relationship type="one-nofk" related="mantle.smithy.SmithyImportRun"/>
+        <relationship type="one" related="moqui.basic.StatusItem"/>
         <index name="SMITHY_IMPORT_STATE"><index-field name="siteId"/><index-field name="repositoryId"/><index-field name="sourceType"/><index-field name="statusId"/></index>
     </entity>
 
@@ -497,11 +571,17 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="pipelineRunId" type="id"/>
         <field name="approvedDate" type="date-time"/>
         <relationship type="one-nofk" related="moqui.resource.GitMergeRequest"/>
+        <relationship type="one-nofk" related="moqui.resource.GitRepository"/>
+        <relationship type="one-nofk" title="ApprovedBy" related="moqui.security.UserAccount">
+            <key-map field-name="approvedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" related="moqui.resource.GitPipelineRun"/>
     </entity>
     <!-- SEC-PFS-102: who set a webhook's address, or turned it on last: its deliveries are held to that account's rights -->
     <extend-entity entity-name="GitWebhook" package="moqui.resource">
         <field name="urlSetByUserId" type="id"><description>The Smithy Maintainer who set the URL, or turned the webhook on
             last (SmithyGit.js storeWebhook); its deliveries stop once that account no longer holds the delete right
             (SmithyCore.js pauseLostWebhooks).</description></field>
+        <relationship type="one-nofk" title="UrlSetBy" related="moqui.security.UserAccount">
+            <key-map field-name="urlSetByUserId" related="userId"/></relationship>
     </extend-entity>
 </entities>

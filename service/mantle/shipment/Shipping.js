@@ -1514,7 +1514,6 @@ function finishOne(request) {
                 .sync()
                 .name(T + pendingTypes[request.requestTypeEnumId])
                 .parameters(parameters)
-                .disableAuthz()
                 .call() || {}
         if (ec.message.hasError()) throw Object.assign(new Error(ec.message.getErrorsString()), ec.message.errorMark())
         const item = Array.from(out.result?.packages || []).find(row => row.shipmentPackageSeqId === request.shipmentPackageSeqId)
@@ -1529,9 +1528,10 @@ function finishOne(request) {
     } finally {
         ec.message.clearErrors()
         ec.message.popErrors()
-        // back to the caller (the job's or the consume's own user, or none); never used in a web request
+        // back to the caller (the job's or the consume's own user, or none); never used in a web request; the
+        // request's user keeps their own sessions (logoutLocal)
         if (ec.user.username !== previous) {
-            ec.user.logoutUser()
+            ec.user.logoutLocal()
             if (previous && !ec.user.internalLoginUser(previous))
                 ec.logger.error("Pending shipping requests: could not sign " + previous + " in again")
         }

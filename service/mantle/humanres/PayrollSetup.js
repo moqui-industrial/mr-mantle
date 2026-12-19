@@ -12,7 +12,7 @@
 // A grade is owned by an employer (PayGrade.organizationPartyId) or shared by every employer (no owner; impl-people §4, the
 // user's call of Nov 11, 2026): an owned grade is read by that employer's staff readers and changed by its payroll editors, and
 // is another employer's to no one else (a missing grade); a shared grade is read by every staff reader and changed only by a
-// payroll editor who also holds PEOPLE_ALL_ORGANIZATIONS (ADMIN holds it). A position takes its employer's grades and the
+// payroll editor who also holds people administrator access (ADMIN holds it). A position takes its employer's grades and the
 // shared ones (Positions.js). Job classes stay shared by every employer.
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -54,7 +54,7 @@ function readableCondition(userScope) {
 const readsGrade = (userScope, grade) =>
     !grade.organizationPartyId || userScope.organizationPartyIds.includes(grade.organizationPartyId)
 // Whether the caller changes a grade of the owner (null for a shared one): a payroll editor of that employer, or for a shared
-// grade one who also holds PEOPLE_ALL_ORGANIZATIONS.
+// grade one who also holds people administrator access.
 function editsGrade(userScope, organizationPartyId) {
     const caps = userScope.capabilities
     if (!caps.payrollView || !caps.payrollEdit) return false
@@ -179,7 +179,7 @@ function findPayGrades(p) {
 // ===== store#PayGrade =====
 // A new grade, a grade's new name or comments, and a new band from a date (design §5 GradeBand): the band in effect then ends
 // on that date and the new one starts, both kept. Refused: a caller without PAYROLL_VIEW and PAYROLL_EDIT (PERMISSION_DENIED);
-// an owner outside the scope (ORGANIZATION_DENIED); a new or changed shared grade without PEOPLE_ALL_ORGANIZATIONS
+// an owner outside the scope (ORGANIZATION_DENIED); a new or changed shared grade without people administrator access
 // (PERMISSION_DENIED); no name (NAME_REQUIRED); a missing grade or another employer's (RECORD_UNAVAILABLE); another owner
 // (OWNER_CHANGE); a revision other than the one read (REVISION_CHANGED); a band
 // with no currency (CURRENCY_REQUIRED) or an unknown one (CURRENCY_INVALID), no frequency (FREQUENCY_REQUIRED) or one that is
@@ -237,12 +237,12 @@ function addBand(payGradeId, p) {
     }).payGradeSalaryId
 }
 const sharedDenied = () =>
-    denied("PERMISSION_DENIED", "A pay grade shared by every employer is changed only with PEOPLE_ALL_ORGANIZATIONS")
+    denied("PERMISSION_DENIED", "A pay grade shared by every employer is changed only with people administrator access")
 function storePayGrade(p) {
     const userScope = editorScope()
     const withBand = bandFields.some(field => text(p[field]))
     if (!text(p.payGradeId)) {
-        // the owner: an employer the caller edits the grades of, or none (shared) for a holder of PEOPLE_ALL_ORGANIZATIONS
+        // the owner: an employer the caller edits the grades of, or none (shared) for a holder of people administrator access
         const organizationPartyId = text(p.organizationPartyId) || null
         if (organizationPartyId) people.requireOrganization(userScope, organizationPartyId)
         else if (!editsGrade(userScope, null)) sharedDenied()
@@ -257,7 +257,7 @@ function storePayGrade(p) {
     }
     const payGradeId = text(p.payGradeId)
     const grade = find(GRADE, {payGradeId}).forNoKeyUpdate(true).one()
-    // another employer's grade is a missing one; a shared one is changed with PEOPLE_ALL_ORGANIZATIONS alone
+    // another employer's grade is a missing one; a shared one is changed with people administrator access alone
     if (!grade || !readsGrade(userScope, grade)) denied("RECORD_UNAVAILABLE", "Pay grade " + payGradeId + " is not available")
     if (!editsGrade(userScope, grade.organizationPartyId || null)) sharedDenied()
     if (text(p.organizationPartyId) && text(p.organizationPartyId) !== (grade.organizationPartyId || ""))

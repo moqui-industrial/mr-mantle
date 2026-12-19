@@ -5,7 +5,7 @@
 // - capabilities come from the People permissions and the payroll ones (capabilityPermissions), never a group name; an edit
 //   permission alone reads nothing;
 // - a staff reader (staffReads) sees the employers among their own organizations (get#PartyOrganizationInfo's userOrgIds that
-//   hold OrgInternal), only the active one when it is theirs; a holder of PEOPLE_ALL_ORGANIZATIONS (a system administrator too)
+//   hold OrgInternal), only the active one when it is theirs; a holder of people administrator access (a system administrator too)
 //   sees every internal organization, or the active one, which widens the scope and reads nothing by itself. PartyRelationship has no organization filter (MANTLE_USER_ORG_8 is off), so employment is checked here, and
 //   Party is read with authorization off after these checks;
 // - a unit is an employer or an OrgDepartment or OrgTeam organization that rolls up to one (PrtOrgRollup, walked level by
@@ -55,12 +55,10 @@ const capabilityPermissions = {
     payrollEdit: "PAYROLL_EDIT",
     payrollApprove: "PAYROLL_APPROVE",
     // P22 review (the user's call, impl-people §4, Nov 12, 2026): payroll configuration, in place of PEOPLE_CONFIGURE there
-    payrollConfigure: "PAYROLL_CONFIGURE",
-    // the scope of a staff read in every internal organization, as COMMERCE_ALL_ORGANIZATIONS and FACILITY_ALL_ORGANIZATIONS
-    allOrganizations: "PEOPLE_ALL_ORGANIZATIONS"
+    payrollConfigure: "PAYROLL_CONFIGURE"
 }
 // The capabilities that read across an employer. An edit, import or approve permission alone reads nothing, nor does
-// PEOPLE_ALL_ORGANIZATIONS, which only widens a read's employers. PAYROLL_VIEW is no staff read either (People P31, the lead's call,
+// people administrator access, which only widens a read's employers. PAYROLL_VIEW is no staff read either (People P31, the lead's call,
 // impl-people §4, Nov 13, 2026): a payroll reader reads People's people and pay with a People read permission beside it (the payroll
 // groups hold PEOPLE_DIRECTORY_VIEW), and a finance group's PAYROLL_VIEW, which opens payroll-origin documents in Accounting
 // (mantle/account/PayrollOrigin.js), reads nothing here.
@@ -69,6 +67,7 @@ const staffReads = ["directory", "hrView", "recruitView", "developView", "caseHa
 function capabilities() {
     const found = {}
     for (const [name, permission] of Object.entries(capabilityPermissions)) found[name] = access.has(permission)
+    found.allOrganizations = access.areaAdmin("PEOPLE")
     found.staff = staffReads.some(name => found[name])
     return found
 }
@@ -96,7 +95,7 @@ function partyIdsWithRole(partyIds, roleTypeIds) {
 // The employers a staff reader sees (none when the caller reads no employer), the active one and whether they are every one.
 function employers(caps, info) {
     if (!caps.staff) return {organizationPartyIds: [], activeOrganizationPartyId: null, allOrganizations: false}
-    // PEOPLE_ALL_ORGANIZATIONS (ADMIN holds every permission): every internal organization, or the active one
+    // people administrator access (ADMIN holds every permission): every internal organization, or the active one
     if (caps.allOrganizations) {
         const all = rows("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).map(row => row.partyId)
         const activeId = all.includes(info.activeOrgId) ? info.activeOrgId : null
@@ -290,7 +289,7 @@ function managersByEmployment(partyIds, asOf) {
 function scopeOf() {
     const caps = capabilities()
     const partyId = ec.user.userAccount?.partyId || null
-    const info = ec.user.userId && caps.staff ? call("mantle.party.PartyServices.get#PartyOrganizationInfo") : {}
+    const info = ec.user.userId && caps.staff ? ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations() : {}
     const employed = employers(caps, info)
     const ownEmployments = partyId
         ? Array.from(current(employmentFind().condition("fromPartyId", partyId), null).list()).map(employmentOf)

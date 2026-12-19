@@ -56,7 +56,7 @@ function protect(bytes, use, organizationPartyId) {
 // An organization of the user's (EVIDENCE_ADMIN in it), or refused.
 function organizationFor(organizationPartyId) {
     if (!ec.user.userId || !access.has("EVIDENCE_ADMIN")) denied("PERMISSION_DENIED", "EVIDENCE_ADMIN is required")
-    if (!internal(organizationPartyId) || !facilityScope.owns(facilityScope.requestScope(), organizationPartyId))
+    if (!internal(organizationPartyId) || !facilityScope.owns(facilityScope.scope("COMMONS"), organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Organization " + (organizationPartyId || "") + " is not available")
     return organizationPartyId
 }

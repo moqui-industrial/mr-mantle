@@ -213,6 +213,7 @@ spec({
 feature("a mail delivered twice makes one lead in the plus-tag team's queue, read by that team and not another organization", {
     when() {
         const rule = {ruleOwnerUserId: users.rep}
+        const direct = as(users.westRep, "create#LeadFromEmail", Object.assign({emailMessageId: prefix + "_M1"}, rule))
         const first = asSystem("create#LeadFromEmail", Object.assign({emailMessageId: prefix + "_M1"}, rule))
         const second = asSystem("create#LeadFromEmail", Object.assign({emailMessageId: prefix + "_M2"}, rule))
         // a rule of a user who works for no team's organization files nothing
@@ -256,6 +257,7 @@ feature("a mail delivered twice makes one lead in the plus-tag team's queue, rea
                 }).length
         )
         return {
+            direct,
             first,
             second,
             stranger,
@@ -273,6 +275,7 @@ feature("a mail delivered twice makes one lead in the plus-tag team's queue, rea
         }
     },
     then(r) {
+        r.direct.refused.includes("RULE_NOT_ALLOWED")
         r.first.refused == ""
         r.first.alreadyApplied == false
         r.second.refused == ""

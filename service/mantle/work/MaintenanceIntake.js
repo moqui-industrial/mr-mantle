@@ -25,7 +25,7 @@ const maintenanceWork = ec.resource.script("component://mr-mantle/service/mantle
 const maintenanceStack = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceStack.js")
 // a team's organization, People's rule (its rollups, else its internal owner; impl-people follow-up 3)
 const units = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/UnitEmployers.js")
-const {find, one, denied, call, ms} = lib
+const {checkedFind, checkedOne, find, one, denied, call, ms} = lib
 
 const REQUEST = "mantle.request.Request"
 const REQUEST_VIEW = "mantle.work.maintenance.MaintenanceRequestDetail"
@@ -430,7 +430,7 @@ function requestRows(rows, reach) {
 }
 function findRequests(p) {
     const reach = requestScope()
-    let query = find(REQUEST_VIEW)
+    let query = checkedFind(REQUEST_VIEW)
         .condition("requestTypeEnumId", requestType)
         .condition("organizationPartyId", "is-not-null", null)
     if (reach.triage) {
@@ -494,7 +494,7 @@ const triageFields = [
 // A request the caller triages: RqtMaintenance of their organizations (missing and outside alike RECORD_UNAVAILABLE).
 function triageRequest(reach, requestId) {
     const id = text(requestId)
-    const request = id ? one(REQUEST, {requestId: id}) : null
+    const request = id ? checkedOne(REQUEST, {requestId: id}) : null
     const organizationPartyId = request ? requestOrganization(id) : null
     if (!request || request.requestTypeEnumId !== requestType || !maintenanceAccess.covers(reach.userScope, organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Request " + (id || "") + " is not available")

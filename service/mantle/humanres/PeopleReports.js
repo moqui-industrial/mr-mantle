@@ -848,7 +848,7 @@ const readable = (report, caps) => report.needs.some(capability => caps[capabili
 function employersFor(report, userScope) {
     const caps = userScope.capabilities
     if (report.reportId !== "expenses" || !caps.expenseManage || !ec.user.userId) return userScope.organizationPartyIds
-    const info = lib.call("mantle.party.PartyServices.get#PartyOrganizationInfo")
+    const info = ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations()
     const managed = people.employers({staff: true, allOrganizations: caps.allOrganizations}, info).organizationPartyIds
     return unique((caps.hrView ? userScope.organizationPartyIds : []).concat(managed))
 }

@@ -16,18 +16,21 @@ const kind = out => out.kind || null
 const store = (username, more) =>
     op(username, "storeIssueMailRoute", {groupId: ids.groupId, repositoryId: ids.repositoryId, address: ADDRESS, ...more})
 const mail = (from, subject, text, more = {}) =>
-    lib.run("mantle.forum.DeliveryServices.process#Inbound", {
-        emailMessageId: null,
-        headers: {
-            "delivered-to": ADDRESS,
-            "message-id": "<" + ec.user.randomString(16) + "@shr.test>",
-            "authentication-results": "gw.example.test; dmarc=pass header.from=" + from.replace(/^.*@|>.*$/g, ""),
-            from
-        },
-        fields: {from, subject, toList: [ADDRESS]},
-        bodyPartList: [{contentType: "text/plain; charset=utf-8", contentText: text}],
-        ...more
-    }).result
+    // The mail gateway runs without a Smithy session.
+    lib.as(null, () =>
+        lib.run("mantle.forum.DeliveryServices.process#Inbound", {
+            emailMessageId: null,
+            headers: {
+                "delivered-to": ADDRESS,
+                "message-id": "<" + ec.user.randomString(16) + "@shr.test>",
+                "authentication-results": "gw.example.test; dmarc=pass header.from=" + from.replace(/^.*@|>.*$/g, ""),
+                from
+            },
+            fields: {from, subject, toList: [ADDRESS]},
+            bodyPartList: [{contentType: "text/plain; charset=utf-8", contentText: text}],
+            ...more
+        }).result
+    )
 const issues = () =>
     Array.from(
         ec.entity

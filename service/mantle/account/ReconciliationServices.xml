@@ -394,7 +394,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="glAccountId"><description>A fee's expense account or interest's income account</description></parameter>
         </in-parameters>
     </service>
-    <service verb="preview" noun="BankLinePayment" allow-remote="false">
+    <service verb="preview" noun="BankLinePayment" authz-action="view" allow-remote="false">
         <description>What recording a bank line as a payment would record, checked as record#BankLinePayment checks it,
             changing nothing (BankReconciliation.js linePaymentReview). Refuses a user without bank reconciliation
             (BANK_RECONCILE) in the bank account's organization, and for a receipt without payment edit (PAYMENT_EDIT); a
@@ -690,7 +690,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ========== Bank accounts, statement imports and statement sessions (BANK_RECONCILE) ========== -->
 
-    <service verb="check" noun="BankAccess" allow-remote="false">
+    <service verb="check" noun="BankAccess" authz-action="view" allow-remote="false">
         <description>The organization of a bank account (or the organization given) and what the user may do with its
             bank lines. Refuses a method that is not an internal organization's, an organization the user does not work in,
             and a user without bank reconciliation, accounting view or administration authority; with need reconcile, a
@@ -1521,7 +1521,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
         </actions>
     </service>
-    <service verb="test" noun="Rule" allow-remote="false">
+    <service verb="test" noun="Rule" authz-action="view" allow-remote="false">
         <description>Preview a bank match rule, stored (bankMatchRuleId) or as it is being written (its fields), against
             the open bank lines of the organization without changing anything: every line it matches, the payments it
             finds for each, whether the match is ambiguous (no payment, several, or another rule matching first or with

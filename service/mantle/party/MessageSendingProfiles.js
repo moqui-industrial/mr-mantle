@@ -4,7 +4,7 @@
  * design-drawers-commons' Mailboxes row): the business use of infrastructure Admin approved.
  *
  * - Who: a holder of MESSAGE_SENDING_CONFIGURE reads and writes the profiles of the organizations they work for (every internal one
- *   for a system administrator or a holder of MARKETING_ALL_ORGANIZATIONS); Marketing's configurer, authors and dispatchers read
+ *   for a system administrator or a holder of marketing administrator access); Marketing's configurer, authors and dispatchers read
  *   them (MARKETING_CONFIGURE, MARKETING_SEND_EDIT, MARKETING_DISPATCH), to see readiness and choose one. Another organization's
  *   profile answers as missing.
  * - The relay is chosen from what Admin approved: an EmailServer no mail account owns (design-admin §9), named by its id; no answer
@@ -41,7 +41,7 @@ const fixRoutes = {profile: "marketingSendingProfiles", relay: "adminMailRelay",
 
 // ===== scope =====
 function scopeOf() {
-    const all = access.has("MARKETING_ALL_ORGANIZATIONS")
+    const all = access.areaAdmin("MARKETING")
     const configure = access.has("MESSAGE_SENDING_CONFIGURE")
     const read =
         configure ||

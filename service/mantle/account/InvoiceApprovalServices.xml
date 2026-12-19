@@ -16,9 +16,9 @@ along with this software (see the LICENSE.md file). If not, see
     the hook of their kinds. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
-    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+    <service verb="answer" noun="ApprovalKind" authz-action="view" allow-remote="false">
         <description>The hook of the kinds AakInvoice (a receivable book's approval), AakPayable (a payable book's) and
-            AakPaymentRun, which the approval engine calls with authorization disabled: an invoice's revision is its draft's
+            AakPaymentRun, a read the approval engine makes as the current user: an invoice's revision is its draft's
             fingerprint and a run's the version of its selection; an invoice kind's default step applies only where the
             organization's invoiceApprovalRequired is Y, and the organization's allowAccountingSelfApproval lets a contributor
             approve, marked self-approved.</description>

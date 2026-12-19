@@ -362,7 +362,7 @@ along with this software (see the LICENSE.md file). If not, see
             (REASON_REQUIRED), which the audit log keeps. A blank parentFacilityId keeps the stored parent unless
             clearParent; a parent equal to the stored one is kept without being checked again. The scope is
             FacilityScope.js's: the user's organizations (the active one when it is theirs), every one with
-            FACILITY_ALL_ORGANIZATIONS. Contact details go through create#Facility and update#Facility. bookable (Y or N),
+            warehouse administrator access. Contact details go through create#Facility and update#Facility. bookable (Y or N),
             capacity (above zero), capacityUomId and timeZone (a known zone id) are checked (VALUE_INVALID) and an empty one
             clears it (impl-maintenance P2, F16).</description>
         <in-parameters>

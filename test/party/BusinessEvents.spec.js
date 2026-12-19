@@ -129,3 +129,54 @@ feature("a published price list is one marker of its organization, made from the
         unknown.includes("Unknown business event")
     }
 })
+
+// The closer, publisher or sender holds the owner's service, never the engine's business annotation artifact.
+feature("an owner with no grant of the report engine's still leaves the marker, and may not write one directly", {
+    when() {
+        const id = "BEV_OWNER"
+        call("create#moqui.security.UserAccount", {
+            userId: id,
+            username: id.toLowerCase(),
+            currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+            passwordHashType: "SHA"
+        })
+        call("create#moqui.security.UserGroup", {userGroupId: id, description: "Business events spec owner"})
+        call("create#moqui.security.UserGroupMember", {userGroupId: id, userId: id, fromDate: 0})
+        call("create#moqui.security.ArtifactGroup", {artifactGroupId: id, description: "Business events spec"})
+        call("create#moqui.security.ArtifactGroupMember", {
+            artifactGroupId: id,
+            artifactName: RECORD,
+            artifactTypeEnumId: "AT_SERVICE",
+            nameIsPattern: "N",
+            inheritAuthz: "Y"
+        })
+        call("create#moqui.security.ArtifactAuthz", {
+            artifactAuthzId: id,
+            artifactGroupId: id,
+            userGroupId: id,
+            authzTypeEnumId: "AUTHZT_ALLOW",
+            authzActionEnumId: "AUTHZA_ALL"
+        })
+        login(id.toLowerCase())
+        ec.artifactExecution.enableAuthz()
+        try {
+            const out = attempt({event: "PeriodClosed", recordId: "BEV_RUN"})
+            let direct = ""
+            try {
+                call("org.moqui.report.ReportServices.create#Annotation", {source: "business", event: "PeriodClosed", text: "Forged"})
+            } catch (error) {
+                direct = String(error.message)
+            }
+            ec.message.clearErrors()
+            return {out, direct, userId: ec.user.userId}
+        } finally {
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+        }
+    },
+    then({out, direct, userId}) {
+        out.recorded == true
+        direct.includes("is not authorized for AT_SERVICE")
+        userId == "BEV_OWNER"
+    }
+})

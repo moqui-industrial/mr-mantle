@@ -102,8 +102,8 @@ function part(p, old) {
 function authority(...owners) {
     if (!ec.user.userId) return
     const access = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-    const user = access.requestScope()
-    if (!user.systemAdmin && (!ec.user.hasPermission("SALES_ORDER_EDIT") || !owners.every(id => access.owns(user, id))))
+    const user = access.scope("SALES")
+    if ((!user.systemAdmin && !ec.user.hasPermission("SALES_ORDER_EDIT")) || !owners.every(id => access.owns(user, id)))
         denied("ORDER_UNAVAILABLE", "Choose an available order")
 }
 // Adding a new internal seller to a draft creates its own order. Reuse the existing one

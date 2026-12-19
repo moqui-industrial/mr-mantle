@@ -82,7 +82,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- Financial Account CrUD Services -->
     <!-- =============================== -->
 
-    <service verb="check" noun="FinancialAccountAccess" allow-remote="false">
+    <service verb="check" noun="FinancialAccountAccess" authz-action="view" allow-remote="false">
         <description>The organization of a financial account (or the organization given) and what the user may do there.
             Refuses an account or organization the user does not work in, and a user without payment view, accounting view
             or administration authority; with need edit, a user without payment edit and payment view authority. The
@@ -311,6 +311,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!finAccountId"><return error="true" message="Cannot calculate Financial Account totals, no finAccountId passed"/></if>
 
             <entity-find-one entity-name="mantle.account.financial.FinancialAccount" value-field="financialAccount" for-update="true"/>
+            <if condition="!financialAccount"><return error="true" message="Financial account not available"/></if>
             <set field="currencyUomId" from="financialAccount.currencyUomId"/>
 
             <!-- View queries won't work with transaction cache (for data updated within the tx), so if active use different approach -->

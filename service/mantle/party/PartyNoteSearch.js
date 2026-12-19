@@ -43,7 +43,7 @@ function notesMatched(text, limits = {}) {
     )
         return none
     const admin = access.systemAdmin()
-    const organizations = admin ? [] : Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo").userOrgIds || [])
+    const organizations = admin ? [] : Array.from(ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations().userOrgIds || [])
     if (!admin && !organizations.length) return none
     const noteLimit = limits.noteLimit ?? 500,
         partyLimit = limits.partyLimit ?? 200

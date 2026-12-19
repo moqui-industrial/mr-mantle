@@ -2081,16 +2081,16 @@ feature("a posting lock holds while the posting guard is off", {
 })
 
 // SEC-BOS-140: with the posting guard on, a finance administrator of another organization (ACCOUNTING_ADMIN alone) does not
-// post to this one; ACCOUNTING_ALL_ORGANIZATIONS does
+// post to this one; Accounting administration does
 feature("the posting guard holds a finance administrator to their own organizations", {
     when() {
         const fixtures = ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
         const elsewhere = fixtures.user({org: "ORG_ZIZI_RETAIL"}, "FCADMIN", ["ACCOUNTING_ADMIN", "ACCOUNTING_GL_POST"])
         const everywhere = fixtures.user({org: "ORG_ZIZI_RETAIL"}, "FCALL", [
             "ACCOUNTING_ADMIN",
-            "ACCOUNTING_GL_POST",
-            "ACCOUNTING_ALL_ORGANIZATIONS"
+            "ACCOUNTING_GL_POST"
         ])
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(everywhere, "ACCOUNTING")
         const draft = native("JournalServices.store#DraftEntry", {
             organizationPartyId: org,
             description: "Other administrator"

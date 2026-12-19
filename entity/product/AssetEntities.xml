@@ -49,6 +49,24 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.ledger.transaction.AcctgTrans">
             <key-map field-name="acctgTransId" related="acctgTransId"/>
         </relationship>
+        <relationship type="one-nofk" title="Source" related="mantle.product.asset.Asset">
+            <key-map field-name="sourceAssetId" related="assetId"/></relationship>
+        <relationship type="one-nofk" title="UnitCost" related="moqui.basic.Uom">
+            <key-map field-name="unitCostUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" related="mantle.product.Product"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="mantle.facility.Facility"/>
+        <relationship type="one-nofk" title="Quantity" related="moqui.basic.Uom">
+            <key-map field-name="quantityUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="Amount" related="moqui.basic.Uom">
+            <key-map field-name="amountUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="Asset" related="mantle.ledger.account.GlAccount">
+            <key-map field-name="assetGlAccountId" related="glAccountId"/></relationship>
+        <relationship type="one-nofk" title="Offset" related="mantle.ledger.account.GlAccount">
+            <key-map field-name="offsetGlAccountId" related="glAccountId"/></relationship>
+        <relationship type="one-nofk" title="PostedBy" related="moqui.security.UserAccount">
+            <key-map field-name="postedByUserId" related="userId"/></relationship>
     </entity>
 
     <entity entity-name="AssetRevaluationPreview" package="mantle.product.asset" cache="never">
@@ -65,6 +83,14 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="inputHash" type="text-medium" enable-audit-log="true"/>
         <field name="complete" type="text-indicator" enable-audit-log="true"/>
         <field name="postedAcctgTransId" type="id" enable-audit-log="true"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="mantle.product.Product"/>
+        <relationship type="one-nofk" related="mantle.facility.Facility"/>
+        <relationship type="one-nofk" related="mantle.product.cost.ProductStandardCost"/>
+        <relationship type="one-nofk" related="moqui.security.UserAccount"/>
+        <relationship type="one-nofk" title="Posted" related="mantle.ledger.transaction.AcctgTrans">
+            <key-map field-name="postedAcctgTransId" related="acctgTransId"/></relationship>
     </entity>
 
 <!-- Fixed asset books (mantle.ledger.AssetBookServices, logic in ledger/FixedAssets.js): an organization's book defaults by
@@ -116,6 +142,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="gainGlAccountId" related="glAccountId"/></relationship>
         <relationship type="one" title="Loss" related="mantle.ledger.account.GlAccount">
             <key-map field-name="lossGlAccountId" related="glAccountId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="FA_CLASS_ORG"><index-field name="organizationPartyId"/><index-field name="classEnumId"/></index>
     </entity>
 
@@ -265,6 +293,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="assetId"/></relationship>
         <relationship type="many" related="mantle.product.receipt.AssetReceipt" short-alias="receipts">
             <key-map field-name="assetId"/></relationship>
+        <relationship type="one" title="Capacity" related="moqui.basic.Uom">
+            <key-map field-name="capacityUomId" related="uomId"/></relationship>
 
         <index name="ASSET_SN"><index-field name="serialNumber"/></index>
         <!-- this index is used for the main asset reservation query, important for larger Asset tables -->
@@ -936,6 +966,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="assetPoolId"/></relationship>
         <relationship type="many" related="mantle.product.asset.AssetPoolStore" short-alias="poolStores">
             <key-map field-name="assetPoolId"/></relationship>
+        <relationship type="one" title="Owner" related="mantle.party.Party">
+            <key-map field-name="ownerPartyId" related="partyId"/></relationship>
         <index name="ASSET_POOL_PSEUDO" unique="true"><index-field name="pseudoId"/><index-field name="ownerPartyId"/></index>
     </entity>
 
@@ -1000,6 +1032,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="containerTypeEnumId"/></relationship>
         <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
         <relationship type="one-nofk" related="mantle.facility.FacilityLocation" short-alias="location"/>
+        <relationship type="one-nofk" related="moqui.basic.GeoPoint"/>
         <!-- NOTE: this was a unique index but that limits the usefulness of serialNumber and doesn't handle real world
             situations with containers of different types or in different facilities with the same serialNumber -->
         <index name="CONTNR_SER_NUM" unique="false"><index-field name="serialNumber"/></index>

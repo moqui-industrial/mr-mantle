@@ -128,6 +128,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="ORG"/>
         <alias name="username" entity-alias="USRACT"/>
         <alias name="partyOwnerPartyId" entity-alias="PTY" field="ownerPartyId"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
     </view-entity>
 
     <!-- ========================================================= -->

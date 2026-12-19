@@ -356,7 +356,11 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 // each part in a transaction of its own: an error in one marks only its own transaction rollback-only
                 const callService = (name, parameters) => {
-                    const out = ec.service.sync().name(name).parameters(parameters).requireNewTransaction(true).call()
+                    const call = ec.service.sync().name(name).parameters(parameters).requireNewTransaction(true)
+                    // The shell publisher requests the recipient's counts. Only an internal caller
+                    // passed the cross-user guard above. Preserve that check on the six fixed reads.
+                    if (wasDisabled && userId !== currentUserId) call.disableAuthz()
+                    const out = call.call()
                     if (out == null) throw new Error(`${name} answered nothing`)
                     return out
                 }
@@ -547,6 +551,7 @@ along with this software (see the LICENSE.md file). If not, see
             facilities of filterOrgIds: those they own and, below them, those with no owner of their own (a facility's
             organization is its nearest owning ancestor's, FacilityScope.js), for a filter of stock by where it is (Marble
             ERP's asset filter: an asset its organization owns or one in its facilities, as StockScope.js assetAllowed).
+            Trading areas also use thirdPartyFacilityIds from the user context for facilities outside internal organizations.
         </description>
         <out-parameters>
             <parameter name="userOrgList" type="List"><parameter name="userOrg" type="Map">
@@ -568,6 +573,7 @@ along with this software (see the LICENSE.md file). If not, see
                     ec.user.context.userOrgIds = []
                     ec.user.context.filterOrgIds = []
                     ec.user.context.filterFacilityIds = []
+                    ec.user.context.thirdPartyFacilityIds = []
                     ec.user.context.activeOrgId = null
                 </script>
                 <set field="userOrgIds" from="[]"/>
@@ -578,26 +584,15 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- get activeOrgId, userOrgIds, filterOrgIds -->
-            <service-call name="mantle.party.PartyServices.get#PartyOrganizationInfo" out-map="context" in-map="{partyId:partyId}"/>
+            <!-- Establish the caller’s membership before applying filters that depend on it. -->
+            <service-call disable-authz="true" name="mantle.party.PartyServices.get#PartyOrganizationInfo" out-map="context" in-map="{partyId:partyId}"/>
 
             <!-- set userOrgIds, filterOrgIds, and activeOrgId in user context -->
-            <!-- the facilities of filterOrgIds: owned, then the owner-less ones below them (a facility tree deeper than 12 is
-                taken to be a cycle, as FacilityScope.js takes it) -->
             <script><![CDATA[
-                const facilityIds = new Set()
-                const orgIds = Array.from(filterOrgIds || [])
-                let frontier = orgIds.length ? Array.from(ec.entity.find('mantle.facility.Facility').condition('ownerPartyId', 'in', orgIds)
-                    .selectField('facilityId').disableAuthz().list()).map(row => row.facilityId) : []
-                for (let depth = 0; frontier.length && depth < 12; depth++) {
-                    frontier.forEach(id => facilityIds.add(id))
-                    frontier = Array.from(ec.entity.find('mantle.facility.Facility').condition('parentFacilityId', 'in', frontier)
-                        .condition('ownerPartyId', null).selectField('facilityId').disableAuthz().list())
-                        .map(row => row.facilityId).filter(id => !facilityIds.has(id))
-                }
-                filterFacilityIds = Array.from(facilityIds).sort()
+                filterFacilityIds = ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityScope.js')
+                    .setupFacilityFilters(filterOrgIds)
                 ec.user.context.userOrgIds = userOrgIds
                 ec.user.context.filterOrgIds = filterOrgIds
-                ec.user.context.filterFacilityIds = filterFacilityIds
                 ec.user.context.activeOrgId = activeOrgId
             ]]></script>
 
@@ -683,6 +678,20 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
         </actions>
     </service>
+    <service verb="setup" noun="QueuedContext" allow-remote="false" read-only="true">
+        <description>Worker dispatch only. Recompute membership before restoring the original selection.</description>
+        <in-parameters>
+            <parameter name="serviceName" required="true"/>
+            <parameter name="parameters" type="Map"/>
+            <parameter name="artifactAuthzId"/>
+            <parameter name="submittedScope" type="Map"/>
+        </in-parameters>
+        <out-parameters><parameter name="scope" type="Map"/></out-parameters>
+        <actions><script>
+            scope = ec.resource.script("component://mr-mantle/service/mantle/party/QueuedContext.js")
+                .restore(serviceName, parameters, artifactAuthzId, submittedScope)
+        </script></actions>
+    </service>
     <service verb="get" noun="PartyOrganizationInfo">
         <in-parameters><parameter name="partyId" default="ec.user.userAccount?.partyId"/></in-parameters>
         <out-parameters>
@@ -696,28 +705,31 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
 
-            <service-call name="mantle.party.PartyServices.get#PartyInternalOrgIds" in-map="{partyId: partyId}" out-map="context"/>
+            <!-- Establish the caller’s membership before applying filters that depend on it. -->
+            <service-call disable-authz="true" name="mantle.party.PartyServices.get#PartyInternalOrgIds" in-map="{partyId: partyId}" out-map="context"/>
 
             <!-- active org -->
-            <set field="activeOrgId" from="ec.user.getPreference('ACTIVE_ORGANIZATION')"/>
+            <set field="activeOrgId" from="ec.resource.script('component://mr-mantle/service/mantle/party/QueuedContext.js').selection()"/>
             <if condition="activeOrgId != null &amp;&amp; activeOrgId.length == 0"><set field="activeOrgId" from="null"/></if>
             <!-- if active org is not valid for the user ignore it -->
-            <!-- Accounting in every organization (ACCOUNTING_ALL_ORGANIZATIONS, ADMIN's; never ACCOUNTING_ADMIN alone, SEC-BOS-02) may
-                select another internal organization; this only selects scope and grants no financial operation. -->
-            <set field="financeActiveOrgAllowed" from="false"/>
-            <if condition="activeOrgId &amp;&amp; partyId == ec.user.userAccount?.partyId &amp;&amp; (ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('ACCOUNTING_ALL_ORGANIZATIONS'))">
-                <entity-find-one entity-name="mantle.party.PartyRole" value-field="financeActiveOrgRole" cache="true">
+            <!-- Only a root administrator can keep a selection outside their memberships. Member filters
+                 still use all their own organizations in every other area. -->
+            <set field="outsideOrgAllowed" from="false"/>
+            <if condition="activeOrgId &amp;&amp; partyId == ec.user.userAccount?.partyId &amp;&amp; (ec.resource.script('component://mr-mantle/service/mantle/Access.js').areaAdmin())">
+                <entity-find-one entity-name="mantle.party.PartyRole" value-field="outsideOrgRole" cache="true" disable-authz="true">
                     <field-map field-name="partyId" from="activeOrgId"/><field-map field-name="roleTypeId" value="OrgInternal"/>
                 </entity-find-one>
-                <set field="financeActiveOrgAllowed" from="!!financeActiveOrgRole"/>
+                <set field="outsideOrgAllowed" from="!!outsideOrgRole"/>
             </if>
-            <if condition="activeOrgId &amp;&amp; !userOrgIds.includes(activeOrgId) &amp;&amp; !financeActiveOrgAllowed">
+            <if condition="activeOrgId &amp;&amp; !userOrgIds.includes(activeOrgId) &amp;&amp; !outsideOrgAllowed">
                 <set field="activeOrgId" from="null"/>
-                <script>ec.user.setPreference('ACTIVE_ORGANIZATION', null)</script>
+                <if condition="partyId == ec.user.userAccount?.partyId &amp;&amp; ec.user.context.queuedActiveOrgId == null">
+                    <script>ec.user.setPreference('ACTIVE_ORGANIZATION', null)</script>
+                </if>
             </if>
 
             <!-- get org ids to filter by (for queries, etc) -->
-            <set field="filterOrgIds" from="activeOrgId ? [activeOrgId] : userOrgIds"/>
+            <set field="filterOrgIds" from="activeOrgId &amp;&amp; userOrgIds.includes(activeOrgId) ? [activeOrgId] : userOrgIds"/>
         </actions>
     </service>
 

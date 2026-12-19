@@ -10,7 +10,7 @@
 // an invoice where invoiceApprovalRequired is Y), it is asked and decided through the engine (request, decide): rules,
 // quorum, steps and separation apply, and an approval complete only when every step is. Who may decide a step is accounting's
 // own (the hook's approvers): the holders of the step's permission who work for the organization (an agent, employee or
-// member of it or of an organization it rolls up to, AccountingApprovers.usersOf); an ACCOUNTING_ALL_ORGANIZATIONS holder or an
+// member of it or of an organization it rolls up to, AccountingApprovers.usersOf); an accounting administrator access holder or an
 // administrator decides too (mayDecide) without being listed; who holds a permission is read as ProductAccess.has reads it
 // (holdsPermission: an administrator holds every one, a project client none). The workflow checks the permission and the
 // contributors first, for its own refusals. Where nothing is required (an invoice of an organization that does not approve its
@@ -285,12 +285,12 @@ function organizationHolders(permission, organizationPartyId) {
     const users = accountingApprovers().usersOf(organizationPartyId)
     return access().heldBy(users, [permission])
 }
-// Whether a user does accounting in every organization: an administrator, or ACCOUNTING_ALL_ORGANIZATIONS as
+// Whether a user does accounting in every organization: an administrator, or accounting administrator access as
 // ProductAccess.has reads it (never a project client).
 function allOrganizations(userId) {
     const memberships = Array.from(find("moqui.security.UserGroupMember", {userId}).list()).filter(row => lib.active(row))
     if (memberships.some(row => row.userGroupId === "ADMIN")) return true
-    return access().heldBy([userId], ["ACCOUNTING_ALL_ORGANIZATIONS"]).length > 0
+    return access().areaAdminFor(userId, "ACCOUNTING")
 }
 const access = () => ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
 const accountingApprovers = () => ec.resource.script("component://mr-mantle/service/mantle/account/AccountingApprovers.js")

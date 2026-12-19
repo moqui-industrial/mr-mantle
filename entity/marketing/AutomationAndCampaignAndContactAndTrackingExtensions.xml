@@ -75,6 +75,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" title="Release" related="mantle.approval.ApprovalDecision">
             <key-map field-name="releaseDecisionId" related="approvalDecisionId"/></relationship>
         <relationship type="one" related="mantle.party.communication.CommunicationEvent"/>
+        <relationship type="one-nofk" title="ReleasedBy" related="moqui.security.UserAccount">
+            <key-map field-name="releasedByUserId" related="userId"/></relationship>
     </extend-entity>
 
     <!-- A recipient's dispatch: the claim of the worker that holds it (claimKey, until leaseUntilDate: a page claimed again after the
@@ -197,6 +199,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="siteId"/></relationship>
         <relationship type="one" title="Verification" related="mantle.party.MessageDelivery">
             <key-map field-name="verificationDeliveryId" related="messageDeliveryId"/></relationship>
+        <relationship type="one-nofk" title="RequestGroup" related="mantle.marketing.contact.SubscriptionRequest">
+            <key-map field-name="requestGroupId" related="subscriptionRequestId"/></relationship>
         <index name="SUBSCR_REQ_GROUP"><index-field name="requestGroupId"/></index>
         <index name="SUBSCR_REQ_KEY" unique="true"><index-field name="requestKey"/><index-field name="contactListId"/></index>
     </extend-entity>
@@ -231,6 +235,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.public.PublicSitePage"/>
         <relationship type="one" title="TrackingDestinationKind" related="moqui.basic.Enumeration">
             <key-map field-name="destinationKindEnumId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="TRK_CODE_PUBLIC" unique="true"><index-field name="publicCode"/></index>
         <index name="TRK_CODE_ORG"><index-field name="organizationPartyId"/></index>
         <seed-data>

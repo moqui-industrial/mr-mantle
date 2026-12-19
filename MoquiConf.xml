@@ -95,20 +95,10 @@
         DG8; SmithyImportServices.handle#SsoLinked checks the flow, its endpoints and the provider's host) -->
     <user-facade>
         <login sso-linked-service="mantle.smithy.SmithyImportServices.handle#SsoLinked"/>
-        <!-- an app's every-organization reach (SEC-BOS-84): only a holder grants one, gives a membership of a group that carries
-            it (an app's administrator group) or invites into one, so an access administrator of one organization does not widen
-            anyone's scope, their own included; ADMIN holds them all. Added to the framework's list as elements, never by the
-            sealed-permissions attribute, which would replace it. -->
-        <authz>
-            <sealed-permission name="ACCOUNTING_ALL_ORGANIZATIONS"/>
-            <sealed-permission name="COMMERCE_ALL_ORGANIZATIONS"/>
-            <sealed-permission name="FACILITY_ALL_ORGANIZATIONS"/>
-            <sealed-permission name="MAINTENANCE_ALL_ORGANIZATIONS"/>
-            <sealed-permission name="MARKETING_ALL_ORGANIZATIONS"/>
-            <sealed-permission name="PEOPLE_ALL_ORGANIZATIONS"/>
-            <sealed-permission name="SALES_ALL_ORGANIZATIONS"/>
-            <!-- every organization's work, and the operator of every public site (Big-Reviews1 2.2) -->
-            <sealed-permission name="PROJECT_ALL_ORGANIZATIONS"/>
+        <!-- Organization scope follows protected root grants. A queued service restores the
+             submitting user's selected organization after checking its current authority. -->
+        <authz queued-context-service="mantle.party.PartyServices.setup#QueuedContext">
+            <!-- the operator of every public site (Big-Reviews1 2.2) -->
             <sealed-permission name="PUBLIC_SITE_OPERATE"/>
         </authz>
     </user-facade>

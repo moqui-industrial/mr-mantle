@@ -336,9 +336,10 @@ feature("a queue's routes: mail with an acknowledgement, a replacement ending th
     }
 })
 
-feature("FACILITY_ALL_ORGANIZATIONS widens no Customer Service reach: another organization's queue is refused (SEC-BAP-99)", {
+feature("Warehouse administration widens no Customer Service reach: another organization's queue is refused (SEC-BAP-99)", {
     when() {
-        const wide = user("FACILITY_WIDE", ["SUPPORT_POLICY_EDIT", "FACILITY_ALL_ORGANIZATIONS"])
+        const wide = user("FACILITY_WIDE", ["SUPPORT_POLICY_EDIT"])
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(wide, "WAREHOUSE")
         return {
             other: run(wide, S + "save#ServiceQueue", {organizationPartyId: otherOrg, description: "Not theirs"}),
             own: run(wide, S + "save#ServiceQueue", {organizationPartyId: org, description: "Theirs"})

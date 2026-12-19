@@ -220,7 +220,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="webOrderBcc" type="text-medium"/>
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
         <field name="createdByUserId" type="id" create-only="true"/>
-        <relationship type="one" title="CreatedBy" related="moqui.security.UserAccount">
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
             <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
         <relationship type="one" title="ProductStoreEmailType" related="moqui.basic.Enumeration" short-alias="type">
@@ -425,7 +425,7 @@ along with this software (see the LICENSE.md file). If not, see
             checkout policy names its reason, impl-commerce P6). Why it ended is the audit log's, with thruDate; the store's
             History shows both.</description></field>
         <field name="createdByUserId" type="id" create-only="true"/>
-        <relationship type="one" title="CreatedBy" related="moqui.security.UserAccount">
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
             <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
         <relationship type="one" title="ProductStoreSettingType" related="moqui.basic.Enumeration" short-alias="type">
@@ -500,6 +500,10 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- For defaultTradeTermEnumId terms are defined with enumTypeId="TermType" in entity/account/InvoiceEntities.xml -->
         <relationship type="one" title="TermType" related="moqui.basic.Enumeration" short-alias="defaultTradeTermEnum">
             <key-map field-name="defaultTradeTermEnumId"/></relationship>
+        <relationship type="one" title="CustomsContents" related="moqui.basic.Enumeration">
+            <key-map field-name="customsContentsEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="CustomsNonDelivery" related="moqui.basic.Enumeration">
+            <key-map field-name="customsNonDeliveryEnumId" related="enumId"/></relationship>
     </entity>
 
     <entity entity-name="ProductStoreShipOption" package="mantle.product.store">
@@ -567,7 +571,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
         <relationship type="one" title="ProductStoreContentType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="contentTypeEnumId"/></relationship>
-        <relationship type="one" title="ProductStoreWikiSpaceType" related="moqui.basic.Enumeration" short-alias="type">
+        <relationship type="one" title="ProductStoreWikiSpaceType" related="moqui.basic.Enumeration" short-alias="spaceType">
             <key-map field-name="spaceTypeEnumId"/></relationship>
         <seed-data>
             <moqui.basic.EnumerationType description="Product Store Content Type" enumTypeId="ProductStoreContentType"/>
@@ -713,6 +717,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="weightUomId"/></relationship>
         <relationship type="one" title="Currency" related="moqui.basic.Uom" short-alias="currencyUom">
             <key-map field-name="currencyUomId"/></relationship>
+        <relationship type="one-nofk" title="Previous" related="mantle.product.store.ProductStoreShippingRate">
+            <key-map field-name="previousProductStoreShippingRateId" related="productStoreShippingRateId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="PS_SHIP_RATE_STORE"><index-field name="productStoreId"/></index>
         <seed-data>
             <!-- the checkout policy (CheckoutSettings' CheckoutPolicy and TaxDisplay), each a dated ProductStoreSetting type that
@@ -781,6 +789,12 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" related="mantle.product.store.ProductStore"/>
     <relationship type="one" related="mantle.account.invoice.Invoice"/>
     <relationship type="one" title="StoreItemFulfillmentStep" related="moqui.basic.StatusItem"/>
+    <relationship type="one-nofk" related="mantle.order.OrderPart"/>
+    <relationship type="one-nofk" related="mantle.product.Product"/>
+    <relationship type="one-nofk" related="mantle.public.PublicSite"/>
+    <relationship type="one-nofk" title="Recipient" related="mantle.party.Party">
+        <key-map field-name="recipientPartyId" related="partyId"/></relationship>
+    <relationship type="one-nofk" related="mantle.account.payment.Payment"/>
     <index name="ST_ITEM_FULFILLMENT_ORG"><index-field name="organizationPartyId"/><index-field name="storeItemFulfillmentId"/></index>
     <index name="STORE_FULFILL_ITEM" unique="true">
       <index-field name="orderId"/>
@@ -853,6 +867,10 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="StoreDownloadRevokeReason" related="moqui.basic.Enumeration">
       <key-map field-name="revokeReasonEnumId" related="enumId"/>
     </relationship>
+    <relationship type="one-nofk" related="mantle.order.OrderItem"/>
+    <relationship type="one-nofk" related="mantle.product.Product"/>
+    <relationship type="one-nofk" related="mantle.product.store.ProductStore"/>
+    <relationship type="one-nofk" related="mantle.public.PublicSite"/>
     <index name="ST_DOWNLOAD_GRANT_ORG"><index-field name="organizationPartyId"/><index-field name="storeDownloadGrantId"/></index>
     <index name="STORE_GRANT_SOURCE" unique="true">
       <index-field name="orderId"/>
@@ -973,6 +991,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.store.ProductStoreFeed" short-alias="feed"/>
         <relationship type="one-nofk" title="Active" related="mantle.product.store.ProductStoreFeedBuild" short-alias="activeBuild">
             <key-map field-name="activeBuildId" related="productStoreFeedBuildId"/></relationship>
+        <relationship type="one-nofk" title="ActivatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="activatedByUserId" related="userId"/></relationship>
     </entity>
 
     <entity entity-name="ProductStoreFeedBuild" package="mantle.product.store" cache="never">
@@ -1010,6 +1030,13 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.store.ProductStoreFeed" short-alias="feed"/>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
         <relationship type="one" title="BuildStatus" related="moqui.basic.StatusItem" short-alias="buildStatus"/>
+        <relationship type="one-nofk" related="mantle.public.PublicSite"/>
+        <relationship type="one-nofk" title="Format" related="moqui.basic.Enumeration">
+            <key-map field-name="formatEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="Currency" related="moqui.basic.Uom">
+            <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="BuiltBy" related="moqui.security.UserAccount">
+            <key-map field-name="builtByUserId" related="userId"/></relationship>
         <index name="PSFEEDBLD_FEED"><index-field name="productStoreFeedId"/><index-field name="startedDate"/></index>
         <seed-data>
             <moqui.basic.StatusType statusTypeId="StoreFeedBuildStatus" description="Store Feed Build Status"/>

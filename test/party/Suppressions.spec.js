@@ -18,10 +18,14 @@ let blockId, listId
 // the spec's own blocks among those found (a demo instance holds others)
 const ownBlocks = found => Array.from(found.suppressionList).filter(block => /suppress\.example\.test$/.test(block.destinationText))
 
+const deliveryFixture = ec.resource.script("component://mr-mantle/test/party/DeliveryFixtures.js")
+let deliveryGrant
+
 spec({
     setupSpec() {
         capture.enable()
         system(() => {
+            deliveryGrant = deliveryFixture.grantAdminTemplate()
             organization(orgA, "Suppressions A")
             organization(orgB, "Suppressions B")
             users.editor = user(
@@ -75,6 +79,7 @@ spec({
         })
     },
     cleanupSpec() {
+        system(() => deliveryFixture.remove(deliveryGrant))
         capture.reset()
     }
 })

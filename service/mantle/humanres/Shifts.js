@@ -23,7 +23,7 @@
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
-const {find, one, oneWith, denied, call} = lib
+const {checkedFind, find, one, oneWith, denied, call} = lib
 const schedules = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Schedules.js")
 const leave = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Leave.js")
 
@@ -460,7 +460,7 @@ function getRoster(p) {
     const leaveOf = leaveDays(partyIds, fromDay, thruDay)
     const shiftRows = partyIds.length
         ? Array.from(
-              find(SHIFT)
+              checkedFind(SHIFT)
                   .condition(
                       "partyRelationshipId",
                       "in",
@@ -802,11 +802,11 @@ function publishShifts(p) {
 
 // ===== published shifts: the worker's, the team calendar's and the projected calendar =====
 // The published shifts of people, from fromMs to thruMs: reach is a list of conditions (a person, a person at employers, employers).
-function publishedShifts(reach, fromMs, thruMs) {
+function publishedShifts(reach, fromMs, thruMs, query = find) {
     if (!reach.length) return []
     const factory = ec.entity.conditionFactory
     return Array.from(
-        find(SHIFT)
+        query(SHIFT)
             .condition(reach.length === 1 ? reach[0] : factory.makeCondition(reach, "or"))
             .condition("statusId", "ShsPublished")
             .condition("startDate", "less", stamp(thruMs))
@@ -827,7 +827,8 @@ function getMyShifts(p) {
     const rowList = publishedShifts(
         [factory.makeCondition("partyId", "equals", userScope.partyId)],
         instantIn(fromDay, "00:00", null),
-        instantIn(addDay(fromDay, days), "00:00", null)
+        instantIn(addDay(fromDay, days), "00:00", null),
+        checkedFind
     )
     const names = namesOf(rowList)
     // the rosterer's comments (the reason given for a shift or its change) stay the roster's, never the worker's

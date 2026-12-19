@@ -416,6 +416,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
         <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
+        <relationship type="one" title="ReorderMethod" related="moqui.basic.Enumeration">
+            <key-map field-name="reorderMethodEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="AbcClass" related="moqui.basic.Enumeration">
+            <key-map field-name="abcClassEnumId" related="enumId"/></relationship>
     </entity>
 
     <entity entity-name="ProductFacilityLocation" package="mantle.facility" cache="never">
@@ -471,6 +475,11 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="countModeEnumId"/></relationship>
         <relationship type="one" title="Assignee" related="mantle.party.Party" short-alias="assignee">
             <key-map field-name="assigneePartyId" related="partyId"/></relationship>
+        <relationship type="one" related="mantle.facility.FacilityLocation"/>
+        <relationship type="one-nofk" title="Previous" related="mantle.facility.CountSchedule">
+            <key-map field-name="previousCountScheduleId" related="countScheduleId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="COUNT_SCHED_ORG"><index-field name="organizationPartyId"/><index-field name="facilityId"/></index>
     </entity>
 
@@ -519,6 +528,16 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="toLocationTypeEnumId"/></relationship>
         <relationship type="one" title="Capacity" related="moqui.basic.Uom" short-alias="capacityUom">
             <key-map field-name="capacityUomId"/></relationship>
+        <relationship type="one" title="From" related="mantle.facility.FacilityLocation">
+            <key-map field-name="facilityId"/>
+            <key-map field-name="fromLocationSeqId" related="locationSeqId"/></relationship>
+        <relationship type="one" title="To" related="mantle.facility.FacilityLocation">
+            <key-map field-name="facilityId"/>
+            <key-map field-name="toLocationSeqId" related="locationSeqId"/></relationship>
+        <relationship type="one-nofk" title="Previous" related="mantle.facility.PutawayRule">
+            <key-map field-name="previousPutawayRuleId" related="putawayRuleId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="PUTAWAY_RULE_FAC"><index-field name="facilityId"/><index-field name="thruDate"/></index>
     </entity>
 
@@ -581,6 +600,17 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="AssetReservationAuto" related="moqui.basic.Enumeration"
                 short-alias="reservationAutoEnum">
             <key-map field-name="reservationAutoEnumId"/></relationship>
+        <relationship type="one" title="Receiving" related="mantle.facility.FacilityLocation">
+            <key-map field-name="facilityId"/>
+            <key-map field-name="receivingLocationSeqId" related="locationSeqId"/></relationship>
+        <relationship type="one" title="Quarantine" related="mantle.facility.FacilityLocation">
+            <key-map field-name="facilityId"/>
+            <key-map field-name="quarantineLocationSeqId" related="locationSeqId"/></relationship>
+        <relationship type="one" title="Staging" related="mantle.facility.FacilityLocation">
+            <key-map field-name="facilityId"/>
+            <key-map field-name="stagingLocationSeqId" related="locationSeqId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="WH_POLICY_PERIOD"><index-field name="organizationPartyId"/><index-field name="policyType"/><index-field name="facilityId"/><index-field name="productId"/>
             <index-field name="fromDate"/><index-field name="thruDate"/></index>
         <seed-data>

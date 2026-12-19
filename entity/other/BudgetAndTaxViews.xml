@@ -54,6 +54,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="itemAmount" entity-alias="BIT" field="amount"/>
         <alias name="itemProductId" entity-alias="BIT" field="productId"/>
         <alias name="itemQuantity" entity-alias="BIT" field="quantity"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="BIDET" name="bidetOrganizationPartyId" field="organizationPartyId" default-select="false"/>
     </view-entity>
     <view-entity entity-name="BudgetAndParty" package="mantle.other.budget">
         <member-entity entity-alias="BGT" entity-name="mantle.other.budget.Budget"/>
@@ -153,5 +155,6 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="accountingDate" entity-alias="INV"/>
         <alias name="currencyUomId" entity-alias="INV"/>
         <alias name="productStoreId" entity-alias="INV"/>
+        <alias entity-alias="INV" name="invPayrollOrigin" field="payrollOrigin" default-select="false"/>
     </view-entity>
 </entities>

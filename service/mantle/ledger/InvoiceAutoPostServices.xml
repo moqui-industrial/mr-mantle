@@ -45,8 +45,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="invoiceId"/><order-by field-name="invoiceItemSeqId"/></entity-find>
             <if condition="!invoiceItemList?.length"><return message="Invoice ${invoiceId} has no items, not posting to GL"/></if>
 
+            <!-- The invoice was read above under the caller's grant. Posting may inherit settings from a parent book. -->
             <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoicePartyAcctgPreferences"
-                    in-map="{invoice:invoice}" out-map="context"/>
+                    in-map="{invoice:invoice}" out-map="context" disable-authz="true"/>
 
             <!-- if no preferences for from or to, we shouldn't post anything -->
             <if condition="!fromPartyAcctgPreference &amp;&amp; !toPartyAcctgPreference">
@@ -583,8 +584,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="invoiceItem == null"><return error="true" message="Could not find Invoice Item with ID ${invoiceId}:${invoiceItemSeqId}"/></if>
             <if condition="invoiceItem.isAdjustment != 'Y'"><return error="true" message="Invoice Item with ID ${invoiceId}:${invoiceItemSeqId} is not an Adjustment item, cannot post separately to GL"/></if>
 
+            <!-- The invoice was read above under the caller's grant. Posting may inherit settings from a parent book. -->
             <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoicePartyAcctgPreferences"
-                    in-map="{invoice:invoice}" out-map="context"/>
+                    in-map="{invoice:invoice}" out-map="context" disable-authz="true"/>
 
             <!-- if no preferences for from or to, we shouldn't post anything -->
             <if condition="!fromPartyAcctgPreference &amp;&amp; !toPartyAcctgPreference">
@@ -820,18 +822,22 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="books" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js').books(invoice)"/>
             <set field="fromBookId" from="books.from"/>
             <set field="toBookId" from="books.to"/>
-            <if condition="fromBookId">
-                <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="fromPapOut"
-                        in-map="{organizationPartyId:fromBookId}"/>
-                <set field="fromPartyAcctgPreference" from="fromPapOut.partyAcctgPreference"/>
-            </if>
-            <if condition="toBookId">
-                <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="toPapOut"
-                        in-map="{organizationPartyId:toBookId}"/>
-                <set field="toPartyAcctgPreference" from="toPapOut.partyAcctgPreference"/>
-            </if>
-            <!-- the books' posting guard, AccountingPolicy's in effect now (R42) -->
             <set field="organizationPolicies" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')"/>
+            <if condition="ec.artifactExecution.authzDisabled()"><then>
+                <set field="fromPartyAcctgPreference" from="organizationPolicies.postingPreference(fromBookId)"/>
+                <set field="toPartyAcctgPreference" from="organizationPolicies.postingPreference(toBookId)"/>
+            </then><else>
+                <if condition="fromBookId">
+                    <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="fromPapOut"
+                            in-map="{organizationPartyId:fromBookId}"/>
+                    <set field="fromPartyAcctgPreference" from="fromPapOut.partyAcctgPreference"/>
+                </if>
+                <if condition="toBookId">
+                    <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="toPapOut"
+                            in-map="{organizationPartyId:toBookId}"/>
+                    <set field="toPartyAcctgPreference" from="toPapOut.partyAcctgPreference"/>
+                </if>
+            </else></if>
             <set field="fromPostingGuard" from="!!fromBookId &amp;&amp; organizationPolicies.accounting(fromBookId).postingGuardEnabled === 'Y'"/>
             <set field="toPostingGuard" from="!!toBookId &amp;&amp; organizationPolicies.accounting(toBookId).postingGuardEnabled === 'Y'"/>
         </actions>

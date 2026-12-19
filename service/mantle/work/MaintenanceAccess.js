@@ -8,8 +8,8 @@
 //   view, assigned-work view and own-request view are separate; a write permission alone reads nothing (reads).
 // - The caller's organizations are their own (get#PartyOrganizationInfo over get#PartyInternalOrgIds, as FacilityScope.js reads
 //   them), narrowed to the active one when it is theirs; every organization (organizationPartyIds null) for a system
-//   administrator or a holder of MAINTENANCE_ALL_ORGANIZATIONS, which reads nothing by itself; none for a caller who reads
-//   nothing. FACILITY_ALL_ORGANIZATIONS, the facility and stock scope's widening, does not widen Maintenance's (the user's
+//   administrator or a holder of maintenance administrator access, which reads nothing by itself; none for a caller who reads
+//   nothing. warehouse administrator access, the facility and stock scope's widening, does not widen Maintenance's (the user's
 //   call, impl-maintenance P1 review).
 // - A facility's organization is its owner, else its nearest owning ancestor (parentFacilityId); an asset's is its owner when
 //   that is an internal organization, else its facility's (equipment in the organization's custody); a work order's root is
@@ -48,9 +48,7 @@ const permissions = {
     bookingApprove: "RESOURCE_BOOKING_APPROVE",
     policyView: "RESOURCE_POLICY_VIEW",
     policyEdit: "RESOURCE_POLICY_EDIT",
-    facilityEdit: "FACILITY_EDIT",
-    // the scope of a read in every internal organization; no read by itself
-    allOrganizations: "MAINTENANCE_ALL_ORGANIZATIONS"
+    facilityEdit: "FACILITY_EDIT"
 }
 // The derived reads, each from view permissions only: maintenance work (broad or assigned), equipment and facilities, and
 // anything of Maintenance at all (an organization's scope). The requester's own-request view is Commons' intake, not a read
@@ -63,20 +61,20 @@ const reads = {
 function capabilities() {
     const found = {}
     for (const [name, permission] of Object.entries(permissions)) found[name] = access.has(permission)
+    found.allOrganizations = access.areaAdmin("MAINTENANCE")
     for (const [name, from] of Object.entries(reads)) found[name] = from.some(capability => found[capability])
     return found
 }
 
 // ===== scope =====
-// The caller's own organizations (as FacilityScope.js reads them, without its FACILITY_ALL_ORGANIZATIONS widening): those they
+// The caller's own organizations (as FacilityScope.js reads them, without its warehouse administrator access widening): those they
 // belong to, narrowed to the active one when it is theirs; an active organization they do not belong to is set aside.
 function ownOrganizations() {
-    const info = ec.user.userId
-        ? ec.service.sync().name("mantle.party.PartyServices.get#PartyOrganizationInfo").disableAuthz().call() || {}
-        : {}
+    const info = ec.user.userId ? access.organizations() : {}
     const memberPartyIds = Array.from(info.userOrgIds || [])
     const filtered = Array.from(info.filterOrgIds || []).filter(partyId => memberPartyIds.includes(partyId))
     return {
+        selection: info.activeOrgId || null,
         activeOrganizationPartyId: memberPartyIds.includes(info.activeOrgId) ? info.activeOrgId : null,
         organizationPartyIds: filtered.length ? filtered : memberPartyIds
     }
@@ -90,8 +88,8 @@ function scope() {
         capabilities: caps,
         partyId: ec.user.userAccount?.partyId || null,
         allOrganizations: all,
-        activeOrganizationPartyId: own?.activeOrganizationPartyId || null,
-        organizationPartyIds: own ? (all ? null : own.organizationPartyIds) : []
+        activeOrganizationPartyId: all ? own.selection : own?.activeOrganizationPartyId || null,
+        organizationPartyIds: all ? (own.selection ? [own.selection] : null) : own?.organizationPartyIds || []
     }
 }
 // The organizations a requester reports for and follows reports of (impl-maintenance P4, F78): their own, as ownOrganizations

@@ -168,7 +168,7 @@ const planning = () => ec.resource.script("component://mr-mantle/service/mantle/
 // The operation's outside processing asked for: the subcontract, its requirement (the same organization, the
 // supplier's Supplier party), the demand link to the operation, and its suggestion in the current supply plans.
 function request(p) {
-    const userScope = facilityScope.scope()
+    const userScope = facilityScope.scope("MANUFACTURING")
     const {operation, run} = operationOf(userScope, p.operationWorkEffortId)
     if (!requestableStatuses.includes(run.statusId))
         denied("RUN_NOT_RELEASED", "Work order " + run.workEffortId + " is " + runText(run.statusId))
@@ -256,7 +256,7 @@ function request(p) {
 // suggestions follow); after it only the lead time, the vendor facility and the price basis, since the order is the
 // buyer's. The price basis is a buyer's or price reader's.
 function store(p) {
-    const userScope = facilityScope.scope()
+    const userScope = facilityScope.scope("MANUFACTURING")
     const subcontract = subcontractOf(userScope, {productionSubcontractId: p.productionSubcontractId}, true)
     if (!subcontract) denied("RECORD_UNAVAILABLE", "Subcontract " + (p.productionSubcontractId || "") + " is not available")
     const {run} = operationOf(userScope, subcontract.operationWorkEffortId)
@@ -464,7 +464,7 @@ function outputOf(run, operationWorkEffortId) {
 // the run from there); and the dispatches and returns with their state.
 function materials(p) {
     requireAny(readPermissions.concat(["STOCK_ISSUE"]))
-    const userScope = facilityScope.scope()
+    const userScope = facilityScope.scope("MANUFACTURING")
     const {operation, run} = operationOf(userScope, p.operationWorkEffortId)
     const subcontract = subcontractOf(userScope, {operationWorkEffortId: operation.workEffortId})
     const shipments = shipmentsOf(operation.workEffortId)
@@ -582,7 +582,7 @@ function agreementRow(subcontract, prices) {
 }
 function status(p) {
     requireAny(readPermissions.concat(["STOCK_ISSUE"]))
-    const userScope = facilityScope.scope()
+    const userScope = facilityScope.scope("MANUFACTURING")
     const {operation, run} = operationOf(userScope, p.operationWorkEffortId)
     const prices = priceRead()
     const financial = access.has("ACCOUNTING_VIEW")
@@ -680,7 +680,7 @@ function status(p) {
 // run, order status and state; a page at a time.
 function findOperations(p) {
     requireAny(readPermissions)
-    const userScope = facilityScope.scope()
+    const userScope = facilityScope.scope("MANUFACTURING")
     const prices = priceRead()
     let runQuery = find(RUN_WORK, {purposeEnumId: runPurpose})
     if (userScope.organizationPartyIds)
@@ -788,7 +788,7 @@ function findOperations(p) {
 // for a price reader (a purchase) or a price viewer (a sale).
 function order(p) {
     requireAny(readPermissions)
-    const userScope = facilityScope.scope()
+    const userScope = facilityScope.scope("MANUFACTURING")
     const header = blank(p.orderId) ? null : one(HEADER, {orderId: p.orderId})
     if (!header) denied("RECORD_UNAVAILABLE", "Order " + (p.orderId || "") + " is not available")
     const items = rows(ITEM, {orderId: header.orderId}).sort((a, b) =>
@@ -884,7 +884,7 @@ function order(p) {
 // stock (the organization's throughout).
 function shipment(p) {
     requireAny(readPermissions.concat(["STOCK_ISSUE"]))
-    const userScope = facilityScope.scope()
+    const userScope = facilityScope.scope("MANUFACTURING")
     const row = blank(p.shipmentId) ? null : one(SHIPMENT, {shipmentId: p.shipmentId})
     if (!row || !row.subcontractWorkEffortId)
         denied("RECORD_UNAVAILABLE", "Shipment " + (p.shipmentId || "") + " is not available")

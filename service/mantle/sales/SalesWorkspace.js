@@ -16,7 +16,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const settings = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesSettings.js")
 const opportunities = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesOpportunities.js")
-const {find, one, rows, denied, call, ms} = lib
+const {checkedFind, find, one, rows, denied, call, ms} = lib
 
 const OPPORTUNITY = "mantle.sales.opportunity.SalesOpportunity"
 const OPPORTUNITY_PARTY = "mantle.sales.opportunity.SalesOpportunityParty"
@@ -278,7 +278,7 @@ function ownedDeals(partyId) {
         "or"
     )
     return Array.from(
-        find(OPPORTUNITY)
+        checkedFind(OPPORTUNITY)
             .condition("salesOpportunityId", "in", Array.from(new Set(ids)))
             .condition(open)
             .orderBy("salesOpportunityId")

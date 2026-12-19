@@ -18,7 +18,7 @@ along with this software (see the LICENSE.md file). If not, see
     the compensation Employee360 shows (PayrollAssignments.js), read with PAYROLL_VIEW and changed with PAYROLL_VIEW and PAYROLL_EDIT. A band's amounts are answered only to a holder of PAYROLL_VIEW; any other staff
     reader gets a grade's name alone. A grade is owned by an employer (organizationPartyId), read by that employer's readers and
     changed by its payroll editors, or shared by every employer (no owner), read by every staff reader and changed only by a payroll
-    editor who also holds PEOPLE_ALL_ORGANIZATIONS (impl-people §4, Nov 11, 2026). Each service checks the People and payroll permissions itself, then reads and writes with
+    editor who also holds people administrator access (impl-people §4, Nov 11, 2026). Each service checks the People and payroll permissions itself, then reads and writes with
     authorization off, and names no application group. Bands are ended, never deleted, and change no employment salary. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
@@ -77,7 +77,7 @@ along with this software (see the LICENSE.md file). If not, see
             and the new one starts, both kept; no employment salary is changed. A band needs a currency, a pay frequency (a
             Payroll time period type) and a minimum, reference (amount, F4) and maximum, the minimum at most the reference and the
             reference at most the maximum. Refuses a caller without PAYROLL_VIEW and PAYROLL_EDIT (PERMISSION_DENIED), an owner
-            outside the scope (ORGANIZATION_DENIED), a new or changed shared grade without PEOPLE_ALL_ORGANIZATIONS
+            outside the scope (ORGANIZATION_DENIED), a new or changed shared grade without people administrator access
             (PERMISSION_DENIED), no name (NAME_REQUIRED), a missing grade or another employer's (RECORD_UNAVAILABLE), another owner
             (OWNER_CHANGE), a revision other than the one read (REVISION_CHANGED), no or an
             unknown currency (CURRENCY_REQUIRED, CURRENCY_INVALID), no or another frequency (FREQUENCY_REQUIRED,

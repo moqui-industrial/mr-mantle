@@ -24,10 +24,14 @@ const domain = "bounce.profiles.example.test"
 const users = {}
 let profileId
 
+const deliveryFixture = ec.resource.script("component://mr-mantle/test/party/DeliveryFixtures.js")
+let deliveryGrant
+
 spec({
     setupSpec() {
         capture.enable()
         system(() => {
+            deliveryGrant = deliveryFixture.grantAdminTemplate()
             organization(orgA, "Profiles A")
             organization(orgB, "Profiles B")
             users.configurer = user(prefix, "configurer", [orgA], ["MESSAGE_SENDING_CONFIGURE"])
@@ -74,6 +78,7 @@ spec({
         })
     },
     cleanupSpec() {
+        system(() => deliveryFixture.remove(deliveryGrant))
         capture.reset()
     }
 })

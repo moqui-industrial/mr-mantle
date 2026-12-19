@@ -3,7 +3,7 @@
 // leave another organization's opportunity, forecast and agreement out of a find under an app's ordinary grant
 // (MANTLE_USER_ORG), and an administrator's grant (MANTLE_ACTIVE_ORG) finds every organization's until one is active and then
 // that one's only; and SalesAccess.js gives a Sales reader their own organizations, a write permission alone none, and refuses
-// another organization with a reason code, but for a holder of SALES_ALL_ORGANIZATIONS, who reads every one (that permission
+// another organization with a reason code, but for a Sales administrator, who reads every one (that grant
 // alone reading nothing). Standalone: spec-local organizations, records, groups and users; the grants are
 // spec-local artifact groups carrying the filter sets, as an app root's do.
 // Run: ./moq test mr-mantle --spec SalesOrganizationScope
@@ -143,10 +143,12 @@ spec({
             users.rep = user("rep", [orgA], ["SALES_VIEW"], prefix + "_USER_GRANT")
             users.admin = user("admin", [orgA, orgB], ["SALES_VIEW", "SALES_CONFIGURE"], prefix + "_ADMIN_GRANT")
             users.editor = user("editor", [orgA], ["SALES_OPPORTUNITY_EDIT"], null)
-            // every organization's reader (SALES_ALL_ORGANIZATIONS, the Sales administrator's), an agent of A alone, and the
+            // every organization's reader (Sales administration), an agent of A alone, and the
             // permission alone, which reads nothing
-            users.all = user("all", [orgA], ["SALES_VIEW", "SALES_ALL_ORGANIZATIONS"], null)
-            users.allOnly = user("allonly", [orgA], ["SALES_ALL_ORGANIZATIONS"], null)
+            users.all = user("all", [orgA], ["SALES_VIEW"], null)
+            ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(users.all, "SALES")
+            users.allOnly = user("allonly", [orgA], [], null)
+            ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(users.allOnly, "SALES")
             for (const [suffix, organizationPartyId] of [
                 ["A", orgA],
                 ["B", orgB]

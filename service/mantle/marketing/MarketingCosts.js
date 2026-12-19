@@ -28,7 +28,7 @@ const money = (value, currencyUomId) =>
     value == null ? "" : currencyUomId ? ec.l10n.formatCurrency(value, currencyUomId) || String(value) : String(value)
 
 // Whether Accounting's own scope covers the organization for the user (AccountingPolicy access: the organizations the user works
-// in, every internal one for its administrator), so a Marketing scope wider than the user's books (MARKETING_ALL_ORGANIZATIONS)
+// in, every internal one for its administrator), so a Marketing scope wider than the user's books (marketing administrator access)
 // reads no line Accounting would not show them (P2 review).
 function accountingCovers(organizationPartyId) {
     let ids = []
@@ -42,8 +42,8 @@ function accountingCovers(organizationPartyId) {
 }
 // The read permission of each source kind, in the organization's books.
 const readsInvoice = organizationPartyId =>
-    (ec.user.hasPermission("PAYABLE_VIEW") || ec.user.hasPermission("ACCOUNTING_VIEW")) && accountingCovers(organizationPartyId)
-const readsLedger = organizationPartyId => ec.user.hasPermission("ACCOUNTING_VIEW") && accountingCovers(organizationPartyId)
+    (lib.access.has("PAYABLE_VIEW") || lib.access.has("ACCOUNTING_VIEW")) && accountingCovers(organizationPartyId)
+const readsLedger = organizationPartyId => lib.access.has("ACCOUNTING_VIEW") && accountingCovers(organizationPartyId)
 // A source line of the organization: {eligible, currencyUomId, label}, or a refusal. The line is read locked, so two campaigns
 // allocating it at once stay within its amount.
 function invoiceLine(organizationPartyId, invoiceId, invoiceItemSeqId) {

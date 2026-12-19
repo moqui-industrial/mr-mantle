@@ -98,7 +98,7 @@ function readable(partyId) {
     if (party.privateOwnerUserId && party.privateOwnerUserId !== ec.user.userId) unavailable()
     const owner = party.ownerPartyId || "_NA_"
     if (owner !== "_NA_") {
-        const org = call("mantle.party.PartyServices.get#PartyOrganizationInfo")
+        const org = ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations()
         if (!Array.from(org.userOrgIds || []).includes(owner)) unavailable()
     }
     return party
@@ -142,7 +142,7 @@ function requirePartyEdit(partyId) {
     const organizations = internalAbove(id)
     if (organizations.length) {
         if (!access.has("ADMIN_SETTINGS_MANAGE")) refused(id, "ADMIN_SETTINGS_MANAGE: it is an internal organization's")
-        const mine = Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo").userOrgIds || [])
+        const mine = Array.from(ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations().userOrgIds || [])
         if (!mine.includes(id) && !organizations.some(orgId => mine.includes(orgId))) refused(id, "work in its organization")
         return party
     }

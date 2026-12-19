@@ -53,6 +53,9 @@ function party(partyId, name, roleTypeId, ownerPartyId, typeId = "PtyOrganizatio
 function user(kind, permissions, organizationPartyId = org) {
     const id = prefix + "_" + kind
     call("create#moqui.security.UserGroup", {userGroupId: id, description: "Managed repair " + kind})
+    if (permissions.includes("SUPPORT_CASE_EDIT"))
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(id,
+            [W + "decide#WarrantyClaim", "org.moqui.mail.EmailClientServices.deliver#ClaimedDraft"])
     for (const permission of permissions)
         call("create#moqui.security.UserGroupPermission", {userGroupId: id, userPermissionId: permission, fromDate: since})
     party(id, "Managed repair " + kind, null, organizationPartyId, "PtyPerson")

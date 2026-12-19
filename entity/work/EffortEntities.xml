@@ -88,6 +88,14 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="correctionOfUnavailabilityId" related="resourceUnavailabilityId"/></relationship>
         <relationship type="one-nofk" title="MaintenanceDisposition" related="moqui.basic.Enumeration"
                 short-alias="dispositionEnum"><key-map field-name="dispositionEnumId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="OriginalUnavailability" related="mantle.work.effort.ResourceUnavailability">
+            <key-map field-name="originalUnavailabilityId" related="resourceUnavailabilityId"/></relationship>
+        <relationship type="one-nofk" title="CorrectedBy" related="moqui.security.UserAccount">
+            <key-map field-name="correctedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="EndedBy" related="moqui.security.UserAccount">
+            <key-map field-name="endedByUserId" related="userId"/></relationship>
         <index name="RESUNAVAIL_ASSET"><index-field name="assetId"/><index-field name="thruDate"/></index>
         <index name="RESUNAVAIL_FACILITY"><index-field name="facilityId"/><index-field name="thruDate"/></index>
         <index name="RESUNAVAIL_WORK"><index-field name="workEffortId"/></index>
@@ -130,6 +138,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="ResourceBookingApprovalMode" related="moqui.basic.Enumeration" short-alias="approvalMode">
             <key-map field-name="approvalModeEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="RESBKPOL_ASSET"><index-field name="assetId"/><index-field name="fromDate"/></index>
         <index name="RESBKPOL_FACILITY"><index-field name="facilityId"/><index-field name="fromDate"/></index>
     </entity>
@@ -297,6 +307,9 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="workEffortId"/></relationship>
         <relationship type="many" related="mantle.work.calendar.CalendarWorkEffort" short-alias="calendars">
             <key-map field-name="workEffortId"/></relationship>
+        <relationship type="one" related="moqui.basic.StatusFlow"/>
+        <relationship type="one" title="ShipmentMethod" related="moqui.basic.Enumeration">
+            <key-map field-name="shipmentMethodEnumId" related="enumId"/></relationship>
 
         <index name="WORK_EFF_ST_WET" unique="false"><index-field name="statusId"/><index-field name="workEffortTypeEnumId"/></index>
 
@@ -522,7 +535,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="comments" type="text-medium"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset"/>
-        <relationship type="one" title="DecidedBy" related="moqui.security.UserAccount" short-alias="decidedByUser">
+        <relationship type="one-nofk" title="DecidedBy" related="moqui.security.UserAccount" short-alias="decidedByUser">
             <key-map field-name="decidedByUserId"/></relationship>
         <relationship type="one" title="WorkEffortAssetAssign" related="moqui.basic.StatusItem" short-alias="status"/>
         <index name="WE_ASSET_WORK"><index-field name="workEffortId"/><index-field name="assetId"/>
@@ -684,6 +697,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.work.effort.WorkEffort"/>
         <relationship type="one" title="WorkEffortContentType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="contentTypeEnumId"/></relationship>
+        <relationship type="one-nofk" related="moqui.security.UserAccount"/>
         <seed-data>
             <!-- Work Effort Content Type -->
             <moqui.basic.EnumerationType description="Work Effort Content Type" enumTypeId="WorkEffortContentType"/>
@@ -741,7 +755,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="comments" type="text-medium"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
-        <relationship type="one" title="DecidedBy" related="moqui.security.UserAccount" short-alias="decidedByUser">
+        <relationship type="one-nofk" title="DecidedBy" related="moqui.security.UserAccount" short-alias="decidedByUser">
             <key-map field-name="decidedByUserId"/></relationship>
         <relationship type="one" title="WorkEffortFacilityType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="typeEnumId"/></relationship>
@@ -956,7 +970,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="linkedByUserId" type="id"/>
         <field name="linkedDate" type="date-time"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
-        <relationship type="one" title="LinkedBy" related="moqui.security.UserAccount" short-alias="linkedByUser">
+        <relationship type="one-nofk" title="LinkedBy" related="moqui.security.UserAccount" short-alias="linkedByUser">
             <key-map field-name="linkedByUserId" related="userId"/></relationship>
         <index name="WORKEFF_REC_RECORD" unique="false"><index-field name="recordEntityName"/><index-field name="recordId"/></index>
     </entity>
@@ -1080,6 +1094,9 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" title="Triage" related="mantle.party.Party" short-alias="triageParty">
             <key-map field-name="intakeTriagePartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
+        <relationship type="one" related="mantle.account.invoice.SettlementTerm"/>
         <index name="PROJECT_POLICY_ORG"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
     </entity>
     <!-- The icon an organization chose for a work item type, when it is not the standard one (ProjWorkItemTypes' icons). -->
@@ -1356,7 +1373,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.resource.GitRepository"/>
         <relationship type="one" title="WorkEffortGitLinkSource" related="moqui.basic.Enumeration" short-alias="linkSource">
             <key-map field-name="linkSourceEnumId"/></relationship>
-        <relationship type="one" title="LinkedBy" related="moqui.security.UserAccount" short-alias="linkedByUser">
+        <relationship type="one-nofk" title="LinkedBy" related="moqui.security.UserAccount" short-alias="linkedByUser">
             <key-map field-name="linkedByUserId" related="userId"/></relationship>
         <index name="WORKEFF_GIT_COMMIT"><index-field name="repositoryId"/><index-field name="commitId"/></index>
         <seed-data>
@@ -1389,8 +1406,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.resource.GitMergeRequest" short-alias="mergeRequest"/>
         <relationship type="one" title="WorkEffortGitLinkSource" related="moqui.basic.Enumeration" short-alias="linkSource">
             <key-map field-name="linkSourceEnumId"/></relationship>
-        <relationship type="one" title="LinkedBy" related="moqui.security.UserAccount" short-alias="linkedByUser">
+        <relationship type="one-nofk" title="LinkedBy" related="moqui.security.UserAccount" short-alias="linkedByUser">
             <key-map field-name="linkedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" related="moqui.resource.GitRepository"/>
         <index name="WORKEFF_GIT_MR"><index-field name="mergeRequestId"/></index>
     </entity>
 
@@ -1411,7 +1429,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.resource.GitRepository"/>
         <relationship type="one" title="WorkEffortGitLinkSource" related="moqui.basic.Enumeration" short-alias="linkSource">
             <key-map field-name="linkSourceEnumId"/></relationship>
-        <relationship type="one" title="LinkedBy" related="moqui.security.UserAccount" short-alias="linkedByUser">
+        <relationship type="one-nofk" title="LinkedBy" related="moqui.security.UserAccount" short-alias="linkedByUser">
             <key-map field-name="linkedByUserId" related="userId"/></relationship>
         <index name="WORKEFF_GIT_REF"><index-field name="repositoryId"/><index-field name="refName"/></index>
         <index name="WE_GIT_REF_DATE"><index-field name="workEffortId"/><index-field name="repositoryId"/><index-field name="refName"/><index-field name="linkedDate"/></index>
@@ -1467,6 +1485,18 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" title="WorkProcessPolicy" related="moqui.basic.Enumeration" short-alias="policy">
             <key-map field-name="processPolicyEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="MaintenanceType" related="moqui.basic.Enumeration">
+            <key-map field-name="maintenanceTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="Applicable" related="mantle.product.Product">
+            <key-map field-name="applicableProductId" related="productId"/></relationship>
+        <relationship type="one" title="ApplicableAssetClass" related="moqui.basic.Enumeration">
+            <key-map field-name="applicableAssetClassEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="ApplicableFacilityType" related="moqui.basic.Enumeration">
+            <key-map field-name="applicableFacilityTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="Source" related="mantle.work.effort.WorkEffort">
+            <key-map field-name="sourceWorkEffortId" related="workEffortId"/></relationship>
+        <relationship type="one-nofk" title="PublishedContent" related="mantle.work.effort.WorkEffortContent">
+            <key-map field-name="publishedContentId" related="workEffortContentId"/></relationship>
         <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/archive/Data-Model-Review.md, fault T4) -->
         <index name="WE_PROC_POL_OPKEY_UQ" unique="true"><index-field name="operationKey"/></index>
         <seed-data>
@@ -1521,8 +1551,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="WorkStepResponseKind" related="moqui.basic.Enumeration" short-alias="responseKind">
             <key-map field-name="responseKindEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" related="mantle.work.measurement.MeasurementType" short-alias="measurementType"/>
-        <relationship type="one-nofk" title="Measurement" related="moqui.basic.Uom" short-alias="measurementUom">
+        <relationship type="one" title="Measurement" related="moqui.basic.Uom" short-alias="measurementUom">
             <key-map field-name="measurementUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="WE_STEP_DATE"><index-field name="workEffortId"/><index-field name="fromDate"/></index>
     </entity>
 
@@ -1566,6 +1598,17 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="outcomeEnumId" related="enumId"/></relationship>
         <relationship type="one" title="WorkCheckStatus" related="moqui.basic.StatusItem" short-alias="checkStatus"/>
         <relationship type="one-nofk" related="mantle.work.measurement.Measurement" short-alias="measurement"/>
+        <relationship type="one-nofk" title="Root" related="mantle.work.effort.WorkEffort">
+            <key-map field-name="rootWorkEffortId" related="workEffortId"/></relationship>
+        <relationship type="one" title="ResponseKind" related="moqui.basic.Enumeration">
+            <key-map field-name="responseKindEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="Measurement" related="moqui.basic.Uom">
+            <key-map field-name="measurementUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" related="moqui.security.UserAccount"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="SupersededCheck" related="mantle.work.effort.WorkEffortCheck">
+            <key-map field-name="supersededCheckId" related="workEffortCheckId"/></relationship>
+        <relationship type="one-nofk" related="mantle.work.effort.WorkEffortExecutionAmendment"/>
         <index name="WE_CHECK_STEP"><index-field name="workEffortId"/></index>
         <index name="WE_CHECK_ROOT"><index-field name="rootWorkEffortId"/></index>
         <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/archive/Data-Model-Review.md, fault T4) -->
@@ -1629,6 +1672,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="workEffortExecutionAmendmentId" type="id"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one-nofk" related="mantle.work.effort.WorkEffortCheck" short-alias="check"/>
+        <relationship type="one-nofk" title="Root" related="mantle.work.effort.WorkEffort">
+            <key-map field-name="rootWorkEffortId" related="workEffortId"/></relationship>
+        <relationship type="one-nofk" related="moqui.security.UserAccount"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" related="mantle.work.effort.WorkEffortExecutionAmendment"/>
         <index name="WE_WAIVER_STEP"><index-field name="workEffortId"/></index>
         <index name="WE_WAIVER_ROOT"><index-field name="rootWorkEffortId"/></index>
     </entity>
@@ -1648,6 +1696,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="operationHash" type="text-medium"/>
         <relationship type="one" title="Root" related="mantle.work.effort.WorkEffort" short-alias="root">
             <key-map field-name="rootWorkEffortId" related="workEffortId"/></relationship>
+        <relationship type="one-nofk" related="moqui.security.UserAccount"/>
         <index name="WE_AMEND_ROOT"><index-field name="rootWorkEffortId"/></index>
         <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/archive/Data-Model-Review.md, fault T4) -->
         <index name="WE_AMEND_OPKEY_UQ" unique="true"><index-field name="operationKey"/></index>

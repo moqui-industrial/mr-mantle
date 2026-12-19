@@ -169,7 +169,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(decided)</script>
         </actions>
     </service>
-    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+    <service verb="answer" noun="ApprovalKind" authz-action="view" allow-remote="false">
         <description>The hook of the order change's kind of approval (ApprovalKind OakOrderChange; OrderChanges.js answerKind),
             which the approval engine calls with authorization disabled: the proposal's revision (the time of the last change
             to its key fields), its notice's words (OrderChangeApproval: the proposal, its order and revision, kind, customer,

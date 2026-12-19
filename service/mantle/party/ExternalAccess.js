@@ -308,7 +308,7 @@ function create(p) {
     const thruDate = new Date(p.thruDate ? Math.min(lib.ms(p.thruDate), latest) : Date.now() + days * 86400000)
     if (!(lib.ms(thruDate) > Date.now())) denied("EXPIRY_INVALID", "Choose an expiry in the future")
     const token = ec.user.randomString(48)
-    const out = call("create#" + C, {
+    const fields = {
         organizationPartyId: record.organizationPartyId,
         partyId: record.partyId,
         recordType: p.recordType,
@@ -321,7 +321,16 @@ function create(p) {
         fromDate: ec.user.nowTimestamp,
         thruDate,
         createdByUserId: ec.user.userId
-    })
+    }
+    // The internal confirmation builder supplies the placed order. Its one view link is
+    // issued by the seller, even if a customer placed the order from a public portal.
+    const caller = ec.artifactExecution.authzDisabled() && ec.artifactExecution.getStack()[0]
+    const confirmation = p.recordType === "SalesOrder" && fields.scopes === "OrderView" &&
+        fields.issuerKind === "organization" && caller?.typeEnumId === "AT_SERVICE" &&
+        caller.name === "mantle.order.SalesOrderServices.build#OrderConfirmationMessage"
+    const out = confirmation
+        ? ec.service.sync().name("create#" + C).parameters(fields).disableAuthz().throwOnError(true).call()
+        : call("create#" + C, fields)
     // the link: the record's page of the organization's first published site with the app (Sales P13: a scope's own page, on a
     // site whose mount of its app targets the organization)
     const apps = ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
@@ -593,7 +602,7 @@ function issued(p) {
         .condition(cf.makeCondition("thruDate", "greater", ec.user.nowTimestamp))
         .condition("recordType", "in", kinds)
     if (!p.all) query = query.condition("createdByUserId", ec.user.userId)
-    if (!lib.access.systemAdmin() && !lib.entityLib.access.has("ACCOUNTING_ALL_ORGANIZATIONS")) {
+    if (!lib.access.systemAdmin() && !lib.entityLib.access.areaAdmin("ACCOUNTING")) {
         const partyId = ec.user.userAccount?.partyId
         const orgIds = partyId
             ? Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo", {partyId}).userOrgIds || [])

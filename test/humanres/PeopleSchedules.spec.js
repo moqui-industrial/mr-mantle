@@ -74,6 +74,7 @@ function user(kind, permissions, organizationPartyIds, partyId = null) {
         timeZone: "America/Chicago"
     })
     call("create#moqui.security.UserGroupMember", {userId: id, userGroupId: id, fromDate: since})
+    ec.resource.script("component://mr-mantle/test/ServiceGrants.js").grantEmployment(id, permissions)
     return id
 }
 const revisionOf = workingScheduleId => run(state.hr, S + "get#Schedule", {workingScheduleId}).schedule?.revision
@@ -405,6 +406,7 @@ feature(
                 userPermissionId: "PEOPLE_REQUEST_APPROVE",
                 fromDate: since
             })
+            ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(state.uMgr, [P + "approve#EmploymentChange"])
             const benEmp = rows("mantle.party.PartyRelationship", {
                 relationshipTypeEnumId: "PrtEmployee",
                 fromPartyId: state.ben,

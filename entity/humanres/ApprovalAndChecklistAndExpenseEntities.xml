@@ -117,7 +117,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
-        <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="ChecklistLifecycleKind" related="moqui.basic.Enumeration" short-alias="kind">
             <key-map field-name="lifecycleKindEnumId" related="enumId"/></relationship>
@@ -183,6 +183,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="templateWorkEffortId" related="workEffortId"/></relationship>
         <relationship type="one" title="ChecklistLifecycleKind" related="moqui.basic.Enumeration" short-alias="kind">
             <key-map field-name="lifecycleKindEnumId" related="enumId"/></relationship>
+        <relationship type="one" related="mantle.humanres.employment.Employment"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <index name="EMPL_CHKL_CHANGE"><index-field name="employmentChangeId"/></index>
         <index name="EMPL_CHKL_EMPL"><index-field name="partyRelationshipId"/></index>
     </entity>
@@ -236,6 +240,17 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="routeEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" title="ExpenseClaimReservedRoute" related="moqui.basic.Enumeration" short-alias="reservedRoute">
             <key-map field-name="reservedRouteEnumId" related="enumId"/></relationship>
+        <relationship type="one" related="mantle.humanres.employment.Employment"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Department" related="mantle.party.Party">
+            <key-map field-name="departmentPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="mantle.work.effort.WorkEffort"/>
+        <relationship type="one-nofk" title="ReservedBy" related="moqui.security.UserAccount">
+            <key-map field-name="reservedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="EXP_CLAIM_PARTY"><index-field name="partyId"/><index-field name="statusId"/></index>
         <index name="EXP_CLAIM_ORG"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/archive/Data-Model-Review.md, fault T1) -->
@@ -277,6 +292,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.humanres.expense.ExpenseClaim"/>
         <relationship type="one-nofk" related="mantle.record.RecordContent"/>
         <relationship type="one-nofk" related="moqui.resource.ProtectedContentUse"/>
+        <relationship type="one-nofk" related="mantle.account.invoice.InvoiceItem"/>
         <index name="EXP_RECEIPT_USE" unique="true">
             <index-field name="invoiceId"/><index-field name="receiptRevisionId"/><index-field name="recordContentId"/>
             <index-field name="invoiceItemSeqId"/>
@@ -338,6 +354,16 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="operationKey" type="text-medium"/>
         <relationship type="one-nofk" related="mantle.account.invoice.Invoice" short-alias="invoice"/>
         <relationship type="one" title="EmployeeAdvanceStatus" related="moqui.basic.StatusItem" short-alias="status"/>
+        <relationship type="one" related="mantle.humanres.employment.Employment"/>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Department" related="mantle.party.Party">
+            <key-map field-name="departmentPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="Currency" related="moqui.basic.Uom">
+            <key-map field-name="currencyUomId" related="uomId"/></relationship>
+        <relationship type="one-nofk" title="RequestedBy" related="moqui.security.UserAccount">
+            <key-map field-name="requestedByUserId" related="userId"/></relationship>
         <index name="EMP_ADV_PARTY"><index-field name="partyId"/><index-field name="statusId"/></index>
         <index name="EMP_ADV_ORG"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <index name="EMP_ADV_INVOICE"><index-field name="invoiceId"/></index>
@@ -367,6 +393,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.humanres.expense.EmployeeAdvance" short-alias="advance"/>
         <relationship type="one-nofk" title="Credit" related="mantle.account.invoice.Invoice" short-alias="credit">
             <key-map field-name="creditInvoiceId" related="invoiceId"/></relationship>
+        <relationship type="one-nofk" related="mantle.account.invoice.Invoice"/>
+        <relationship type="one-nofk" title="AppliedBy" related="moqui.security.UserAccount">
+            <key-map field-name="appliedByUserId" related="userId"/></relationship>
         <index name="EMP_ADV_APP_CREDIT"><index-field name="creditInvoiceId"/></index>
     </entity>
 </entities>

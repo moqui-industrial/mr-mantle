@@ -1017,7 +1017,7 @@ feature("an entry goes only on its own person's timesheet: one who may record th
     }
 })
 
-feature("PROJECT_ALL_ORGANIZATIONS, not the ADMIN group, is every organization's work: its holder sees every project and changes another organization's task of no project, one without it neither", {
+feature("a Projects administrator sees every project and changes tasks outside projects across organizations", {
     when() {
         call("create#mantle.work.effort.WorkEffort", {
             workEffortId: "WTA_O2_TASK",
@@ -1027,11 +1027,7 @@ feature("PROJECT_ALL_ORGANIZATIONS, not the ADMIN group, is every organization's
             statusId: "WeInPlanning"
         })
         call("create#moqui.security.UserGroup", {userGroupId: "WTA_ALL_ORGS", description: "Spec every organization's work"})
-        call("create#moqui.security.UserGroupPermission", {
-            userGroupId: "WTA_ALL_ORGS",
-            userPermissionId: "PROJECT_ALL_ORGANIZATIONS",
-            fromDate: 0
-        })
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea("WTA_ALL_ORGS", "PROJECTS")
         const {userGroupMemberId} = call("create#moqui.security.UserGroupMember", {userGroupId: "WTA_ALL_ORGS", userId: users.Pat, fromDate: 0})
         const reads = first =>
             as(`wta.${first.toLowerCase()}`, () => ({

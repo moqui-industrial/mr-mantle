@@ -228,6 +228,7 @@ feature("a follower of the other organization is told of an internal note withou
             login(username)
             clearOrganizations()
             const was = ec.artifactExecution.disableAuthz()
+            call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
             ec.artifactExecution.push(SCREEN, "AT_XML_SCREEN", "AUTHZA_VIEW", false)
             try {
                 call("mantle.party.CommunicationServices.log#RecordNote", {

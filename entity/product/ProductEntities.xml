@@ -31,9 +31,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="idPolicy" type="text-short" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <field name="createdByUserId" type="id" create-only="true"/>
-        <relationship type="one" title="CreatedBy" related="moqui.security.UserAccount">
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
             <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="DefaultProductType" related="moqui.basic.Enumeration">
+            <key-map field-name="defaultProductTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="DefaultAmount" related="moqui.basic.Uom">
+            <key-map field-name="defaultAmountUomId" related="uomId"/></relationship>
+        <relationship type="one" title="DefaultCurrency" related="moqui.basic.Uom">
+            <key-map field-name="defaultCurrencyUomId" related="uomId"/></relationship>
         <index name="PRD_CATALOG_SETTING_DATE"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
     </entity>
 
@@ -49,7 +55,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="identifierPattern" type="text-medium" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <field name="createdByUserId" type="id" create-only="true"/>
-        <relationship type="one" title="CreatedBy" related="moqui.security.UserAccount">
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
             <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <index name="PRD_VARIANT_SETTING_DATE"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
@@ -82,6 +88,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.Product"/>
         <relationship type="one" title="Owner" related="mantle.party.Party"><key-map field-name="ownerPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" related="moqui.service.OperationReceipt"/>
+        <relationship type="one-nofk" title="SubmittedBy" related="moqui.security.UserAccount">
+            <key-map field-name="submittedByUserId" related="userId"/></relationship>
     </entity>
 
     <entity entity-name="ProductCatalogOperationItem" package="mantle.product">
@@ -94,6 +102,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="errorMessage" type="text-long"/>
         <field name="completedDate" type="date-time"/>
         <relationship type="one" related="mantle.product.ProductCatalogOperation"/>
+        <relationship type="one-nofk" title="Result" related="mantle.product.Product">
+            <key-map field-name="resultProductId" related="productId"/></relationship>
     </entity>
 
     <entity entity-name="ContentEditConflict" package="mantle.product" cache="never" create-only="true">
@@ -107,6 +117,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="submittedMetadataJson" type="text-very-long"/>
         <field name="submittedByUserId" type="id"/>
         <field name="submittedDate" type="date-time"/>
+        <relationship type="one-nofk" title="SubmittedBy" related="moqui.security.UserAccount">
+            <key-map field-name="submittedByUserId" related="userId"/></relationship>
     </entity>
 
     <!-- ========================================================= -->
@@ -468,6 +480,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="productContentTypeEnumId"/></relationship>
         <relationship type="one" related="mantle.product.feature.ProductFeature" short-alias="feature"/>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
+        <relationship type="one-nofk" related="moqui.security.UserAccount"/>
         <seed-data>
             <!-- Product Content Type -->
             <moqui.basic.EnumerationType description="Product Content Type" enumTypeId="ProductContentType"/>
@@ -835,6 +848,12 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="supplierRatingTypeEnumId"/></relationship>
         <relationship type="one" title="Quantity" related="moqui.basic.Uom" short-alias="quantityUom">
             <key-map field-name="quantityUomId"/></relationship>
+        <relationship type="one" title="Vendor" related="mantle.party.Party">
+            <key-map field-name="vendorPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="Customer" related="mantle.party.Party">
+            <key-map field-name="customerPartyId" related="partyId"/></relationship>
+        <relationship type="one" related="mantle.party.agreement.Agreement"/>
+        <relationship type="one" related="mantle.party.agreement.AgreementItem"/>
 
         <seed-data>
             <!-- Product Price Type -->
@@ -952,6 +971,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="columnsJson" type="text-very-long"/>
         <field name="keyFields" type="text-long"/>
         <field name="sequenceNum" type="number-integer"/>
+        <relationship type="one-nofk" title="Permission" related="moqui.security.UserPermission">
+            <key-map field-name="permissionId" related="userPermissionId"/></relationship>
+        <relationship type="one-nofk" title="ReadPermission" related="moqui.security.UserPermission">
+            <key-map field-name="readPermissionId" related="userPermissionId"/></relationship>
     </entity>
 
     <entity entity-name="ProductIdentifierPolicy" package="mantle.product" cache="never">
@@ -968,6 +991,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="ProductIdType" related="moqui.basic.Enumeration">
+            <key-map field-name="productIdTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
     </entity>
 
     <entity entity-name="ProductPriceList" package="mantle.product">
@@ -989,6 +1016,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <relationship type="one" title="Organization" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="ProductPriceList" related="moqui.basic.StatusItem" short-alias="status"/>
+        <relationship type="one" title="PricePurpose" related="moqui.basic.Enumeration">
+            <key-map field-name="pricePurposeEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="Price" related="moqui.basic.Uom">
+            <key-map field-name="priceUomId" related="uomId"/></relationship>
+        <relationship type="one" related="mantle.product.store.ProductStore"/>
+        <relationship type="one" related="mantle.party.agreement.Agreement"/>
+        <relationship type="one" related="mantle.party.agreement.AgreementItem"/>
+        <relationship type="one" related="mantle.party.PartyClassification"/>
+        <relationship type="one" related="moqui.basic.Geo"/>
         <seed-data>
             <moqui.basic.StatusType statusTypeId="ProductPriceList" description="Price list"/>
             <moqui.basic.StatusItem statusId="PplDraft" statusTypeId="ProductPriceList" sequenceNum="1" description="Draft"/>
@@ -1040,6 +1076,17 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="maximumPrice" type="currency-precise" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <relationship type="one" related="mantle.product.ProductPriceList"/>
+        <relationship type="one" related="mantle.product.Product"/>
+        <relationship type="one" related="mantle.product.category.ProductCategory"/>
+        <relationship type="one" related="mantle.product.feature.ProductFeature"/>
+        <relationship type="one" related="mantle.party.PartyClassification"/>
+        <relationship type="one" related="moqui.basic.Geo"/>
+        <relationship type="one" title="Quantity" related="moqui.basic.Uom">
+            <key-map field-name="quantityUomId" related="uomId"/></relationship>
+        <relationship type="one" title="BasePriceType" related="moqui.basic.Enumeration">
+            <key-map field-name="basePriceTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="BasePriceList" related="mantle.product.ProductPriceList">
+            <key-map field-name="basePriceListId" related="productPriceListId"/></relationship>
     </entity>
 
     <entity entity-name="ProductPricingSetting" package="mantle.product">
@@ -1054,9 +1101,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="allowedPurposeIds" type="text-long" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <field name="createdByUserId" type="id" create-only="true"/>
-        <relationship type="one" title="CreatedBy" related="moqui.security.UserAccount">
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
             <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one" title="Organization" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="Default" related="mantle.product.ProductPriceList">
+            <key-map field-name="defaultProductPriceListId" related="productPriceListId"/></relationship>
+        <relationship type="one" title="DefaultCurrency" related="moqui.basic.Uom">
+            <key-map field-name="defaultCurrencyUomId" related="uomId"/></relationship>
+        <relationship type="one" title="DefaultPurpose" related="moqui.basic.Enumeration">
+            <key-map field-name="defaultPurposeEnumId" related="enumId"/></relationship>
         <index name="PRD_PRICING_SETTING_DATE"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
     </entity>
 

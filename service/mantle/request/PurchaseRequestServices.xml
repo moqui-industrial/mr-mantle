@@ -236,7 +236,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="operationKey"/>
         </in-parameters>
     </service>
-    <service verb="preview" noun="PurchaseSourcing" allow-remote="false">
+    <service verb="preview" noun="PurchaseSourcing" authz-action="view" allow-remote="false">
         <description>The sourcing of approved request lines explained, writing nothing (design RequestSourcing SourceDemand
             and SourceGroups): each line's required, sourced and remaining quantity, supplier and route, ready or why not
             (NOT_APPROVED, ALREADY_SOURCED, MISSING_SUPPLIER, PRODUCT_REQUIRED, NO_CUSTOMER_LINE; EXISTING once this operation

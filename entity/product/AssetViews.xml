@@ -166,6 +166,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PROD" name="productName"/>
         <alias entity-alias="PROD" name="productTypeEnumId"/>
         <alias entity-alias="PROD" name="productClassEnumId"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="PROD" name="prodOwnerPartyId" field="ownerPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="AssetFindView" package="mantle.product.asset">
@@ -174,11 +176,13 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="facilityId"/></member-entity>
         <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="AST">
             <key-map field-name="productId"/></member-entity>
-        <member-entity entity-alias="ORFAC" entity-name="mantle.facility.Facility" join-from-alias="AST" join-optional="true">
+        <member-entity entity-alias="ORFAC" entity-name="mantle.facility.Facility" join-from-alias="AST" join-optional="true"
+                filter-through="AST">
             <key-map field-name="originFacilityId" related="facilityId"/></member-entity>
         <member-entity entity-alias="ALOT" entity-name="mantle.product.asset.Lot" join-from-alias="AST" join-optional="true">
             <key-map field-name="lotId"/></member-entity>
-        <member-relationship entity-alias="AOITM" join-from-alias="AST" relationship="acquireOrderItem" join-optional="true"/>
+        <member-relationship entity-alias="AOITM" join-from-alias="AST" relationship="acquireOrderItem" join-optional="true"
+                filter-through="AST"/>
         <alias-all entity-alias="AST"/>
         <alias entity-alias="FAC" name="facilityName"/>
         <alias entity-alias="FAC" name="facilityOwnerPartyId" field="ownerPartyId"/>
@@ -193,6 +197,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="ALOT" name="lotNumber"/>
         <alias entity-alias="ALOT" name="expirationDate"/>
         <alias entity-alias="AOITM" name="acquireUnitAmount" field="unitAmount"/>
+        <alias entity-alias="FAC" name="facFacilityId" field="facilityId" default-select="false"/>
     </view-entity>
 
     <!-- An asset with its own point, and the owner of the facility that holds it, for the asset map layer's bounded viewport
@@ -201,7 +206,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="AST" entity-name="mantle.product.asset.Asset"/>
         <member-entity entity-alias="GPT" entity-name="moqui.basic.GeoPoint" join-from-alias="AST">
             <key-map field-name="geoPointId"/></member-entity>
-        <member-entity entity-alias="FAC" entity-name="mantle.facility.Facility" join-from-alias="AST" join-optional="true">
+        <member-entity entity-alias="FAC" entity-name="mantle.facility.Facility" join-from-alias="AST" join-optional="true"
+                filter-through="AST">
             <key-map field-name="facilityId"/></member-entity>
         <alias name="assetId" entity-alias="AST"/>
         <alias name="assetName" entity-alias="AST"/>
@@ -217,7 +223,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <view-entity entity-name="AssetLocationDetail" package="mantle.product.asset">
         <member-entity entity-alias="AST" entity-name="mantle.product.asset.Asset"/>
-        <member-entity entity-alias="FCL" entity-name="mantle.facility.FacilityLocation" join-from-alias="AST" join-optional="true">
+        <member-entity entity-alias="FCL" entity-name="mantle.facility.FacilityLocation" join-from-alias="AST" join-optional="true"
+                filter-through="AST">
             <key-map field-name="facilityId"/><key-map field-name="locationSeqId"/></member-entity>
         <alias-all entity-alias="AST"/>
         <alias-all entity-alias="FCL"><exclude field="geoPointId"/><exclude field="capacity"/><exclude field="capacityUomId"/></alias-all>
@@ -225,7 +232,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <view-entity entity-name="AssetLocationSummary" package="mantle.product.asset">
         <member-entity entity-alias="AST" entity-name="mantle.product.asset.Asset"/>
-        <member-entity entity-alias="FCL" entity-name="mantle.facility.FacilityLocation" join-from-alias="AST" join-optional="true">
+        <member-entity entity-alias="FCL" entity-name="mantle.facility.FacilityLocation" join-from-alias="AST" join-optional="true"
+                filter-through="AST">
             <key-map field-name="facilityId"/><key-map field-name="locationSeqId"/></member-entity>
         <alias-all entity-alias="AST"><exclude field="availableToPromiseTotal"/><exclude field="quantityOnHandTotal"/></alias-all>
         <alias-all entity-alias="FCL"><exclude field="geoPointId"/><exclude field="capacity"/><exclude field="capacityUomId"/></alias-all>
@@ -235,7 +243,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <view-entity entity-name="AssetLocationProductUomDetail" package="mantle.product.asset">
         <member-entity entity-alias="AST" entity-name="mantle.product.asset.Asset"/>
-        <member-entity entity-alias="FCL" entity-name="mantle.facility.FacilityLocation" join-from-alias="AST" join-optional="true">
+        <member-entity entity-alias="FCL" entity-name="mantle.facility.FacilityLocation" join-from-alias="AST" join-optional="true"
+                filter-through="AST">
             <key-map field-name="facilityId"/><key-map field-name="locationSeqId"/></member-entity>
         <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="AST" join-optional="true">
             <key-map field-name="productId"/></member-entity>
@@ -257,9 +266,11 @@ along with this software (see the LICENSE.md file). If not, see
 
     <view-entity entity-name="AssetLocationOriginDetail" package="mantle.product.asset">
         <member-entity entity-alias="AST" entity-name="mantle.product.asset.Asset"/>
-        <member-entity entity-alias="FCL" entity-name="mantle.facility.FacilityLocation" join-from-alias="AST" join-optional="true">
+        <member-entity entity-alias="FCL" entity-name="mantle.facility.FacilityLocation" join-from-alias="AST" join-optional="true"
+                filter-through="AST">
             <key-map field-name="facilityId"/><key-map field-name="locationSeqId"/></member-entity>
-        <member-entity entity-alias="ORFAC" entity-name="mantle.facility.Facility" join-from-alias="AST" join-optional="true">
+        <member-entity entity-alias="ORFAC" entity-name="mantle.facility.Facility" join-from-alias="AST" join-optional="true"
+                filter-through="AST">
             <key-map field-name="originFacilityId" related="facilityId"/></member-entity>
         <member-entity entity-alias="OOPTY" entity-name="mantle.party.Party" join-from-alias="ORFAC" join-optional="true">
             <key-map field-name="ownerPartyId" related="partyId"/></member-entity>
@@ -274,9 +285,11 @@ along with this software (see the LICENSE.md file). If not, see
 
     <view-entity entity-name="AssetLocationOriginProductUomDetail" package="mantle.product.asset">
         <member-entity entity-alias="AST" entity-name="mantle.product.asset.Asset"/>
-        <member-entity entity-alias="FCL" entity-name="mantle.facility.FacilityLocation" join-from-alias="AST" join-optional="true">
+        <member-entity entity-alias="FCL" entity-name="mantle.facility.FacilityLocation" join-from-alias="AST" join-optional="true"
+                filter-through="AST">
             <key-map field-name="facilityId"/><key-map field-name="locationSeqId"/></member-entity>
-        <member-entity entity-alias="ORFAC" entity-name="mantle.facility.Facility" join-from-alias="AST" join-optional="true">
+        <member-entity entity-alias="ORFAC" entity-name="mantle.facility.Facility" join-from-alias="AST" join-optional="true"
+                filter-through="AST">
             <key-map field-name="originFacilityId" related="facilityId"/></member-entity>
         <member-entity entity-alias="OOPTY" entity-name="mantle.party.Party" join-from-alias="ORFAC" join-optional="true">
             <key-map field-name="ownerPartyId" related="partyId"/></member-entity>
@@ -388,6 +401,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PFA1" name="productFeatureId1" field="productFeatureId"/>
         <alias entity-alias="PFA2" name="productFeatureId2" field="productFeatureId"/>
         <alias entity-alias="PFA3" name="productFeatureId3" field="productFeatureId"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="PROD" name="prodOwnerPartyId" field="ownerPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="AssetReceiptSummaryCategoryFeatureView" package="mantle.product.asset">
@@ -419,6 +434,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PFA3" name="productFeatureId3" field="productFeatureId"/>
         <alias entity-alias="AST" name="ownerPartyId"/>
         <alias entity-alias="AST" name="facilityId"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="ContainerAndAsset" package="mantle.product.asset">
@@ -432,6 +449,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="ASST" name="productId"/>
         <alias entity-alias="ASST" name="availableToPromiseTotal"/>
         <alias entity-alias="ASST" name="quantityOnHandTotal"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="ASST" name="asstOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="ASST" name="asstFacilityId" field="facilityId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="LotAndAsset" package="mantle.product.asset">
@@ -443,6 +463,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="ALOT"/>
         <alias entity-alias="AST" name="assetId"/>
         <alias entity-alias="AST" name="assetFacilityId" field="facilityId"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="AST" name="astOwnerPartyId" field="ownerPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="LotAndMfgParty" package="mantle.product.asset">
@@ -477,7 +499,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition entity-alias="PGLA" field-name="productId" to-entity-alias="AST" to-field-name="productId"/>
             </econditions></entity-condition>
         </member-entity>
-        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="AST" join-optional="true">
+        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="AST" join-optional="true"
+                filter-through="AST">
             <key-map field-name="productId"/></member-entity>
         <alias-all entity-alias="GLACT"><exclude field="productId"/></alias-all>
         <alias-all entity-alias="GLAO"/>
@@ -528,6 +551,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="productStoreId"/></member-entity>
         <alias-all entity-alias="ASPS"/>
         <alias-all entity-alias="PDST"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="PDST" name="pdstProductStoreId" field="productStoreId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="AssetAndReceipt" package="mantle.product.asset">
@@ -554,6 +579,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="AST" name="acquireCost"/>
         <alias entity-alias="AST" name="acquireCostUomId"/>
         <alias entity-alias="PRD" name="productName"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="AssetMaintenanceOrderItemDetail" package="mantle.product.maintenance">

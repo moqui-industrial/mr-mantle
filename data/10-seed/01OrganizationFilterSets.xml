@@ -1,9 +1,135 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md. -->
 <entity-facade-xml type="seed">
-    <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_USER_ORG" description="User Organization Filters"/>
+    <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_USER_ORG" organizationScope="Member" description="User Organization Filters"/>
+    <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_STOCK_FACILITY" description="Facilities of the user's organizations" allowMissingAlias="N"/>
 
-    <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_ACTIVE_ORG" description="Active Organization Filters" applyCond="activeOrgId" allowMissingAlias="Y"/>
+    <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_ACTIVE_ORG" organizationScope="Active" description="Active Organization Filters" applyCond="activeOrgId" allowMissingAlias="Y"/>
+
+    <!-- Employer records for staff grants. Self-service and team grants use the narrower person and manager checks. -->
+    <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_HR_ORG" description="People staff by employer" allowMissingAlias="N">
+        <filters entityFilterId="MANTLE_HR_ORG_PerformanceReview" entityName="mantle.humanres.ability.PerformanceReview"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PersonGoal" entityName="mantle.humanres.ability.PersonGoal"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PersonTraining" entityName="mantle.humanres.ability.PersonTraining"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_ReviewCycle" entityName="mantle.humanres.ability.ReviewCycle"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_ReviewTemplate" entityName="mantle.humanres.ability.ReviewTemplate"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_TrainingClass" entityName="mantle.humanres.ability.TrainingClass"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_TrainingSession" entityName="mantle.humanres.ability.TrainingSession"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_AttendanceCorrection" entityName="mantle.humanres.attendance.AttendanceCorrection"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_AttendanceDay" entityName="mantle.humanres.attendance.AttendanceDay"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_AttendanceImport" entityName="mantle.humanres.attendance.AttendanceImport"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_AttendancePunch" entityName="mantle.humanres.attendance.AttendancePunch"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_KioskBadge" entityName="mantle.humanres.attendance.KioskBadge"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_ChecklistTemplate" entityName="mantle.humanres.checklist.ChecklistTemplate"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_EmploymentChecklist" entityName="mantle.humanres.checklist.EmploymentChecklist"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_EmploymentAndRelationship" entityName="mantle.humanres.employment.EmploymentAndRelationship"
+                filterMap="({toPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_EmploymentAssignment" entityName="mantle.humanres.employment.EmploymentAssignment"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_EmploymentChange" entityName="mantle.humanres.employment.EmploymentChange"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_EmploymentDraft" entityName="mantle.humanres.employment.EmploymentDraft"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_EmploymentFromDetail" entityName="mantle.humanres.employment.EmploymentFromDetail"
+                filterMap="({toPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_EmploymentLetter" entityName="mantle.humanres.employment.EmploymentLetter"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PayrollAdjCalcService" entityName="mantle.humanres.employment.PayrollAdjCalcService"
+                filterMap="({_join:'or', _list:[{organizationPartyId:(filterOrgIds || [])}, {organizationPartyId:null}]})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PayrollAdjustment" entityName="mantle.humanres.employment.PayrollAdjustment"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_WorkTypeGlOverride" entityName="mantle.humanres.employment.WorkTypeGlOverride"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_EmployeeAdvance" entityName="mantle.humanres.expense.EmployeeAdvance"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_ExpenseClaim" entityName="mantle.humanres.expense.ExpenseClaim"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_LeaveAllocation" entityName="mantle.humanres.leave.LeaveAllocation"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_LeaveBlockedInterval" entityName="mantle.humanres.leave.LeaveBlockedInterval"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_LeaveLedgerEntry" entityName="mantle.humanres.leave.LeaveLedgerEntry"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_LeavePolicy" entityName="mantle.humanres.leave.LeavePolicy"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_LeavePolicyAssignment" entityName="mantle.humanres.leave.LeavePolicyAssignment"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_LeaveRequest" entityName="mantle.humanres.leave.LeaveRequest"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PayrollAssignment" entityName="mantle.humanres.payroll.PayrollAssignment"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PayrollComponent" entityName="mantle.humanres.payroll.PayrollComponent"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PayrollExchangeBatch" entityName="mantle.humanres.payroll.PayrollExchangeBatch"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PayrollGroup" entityName="mantle.humanres.payroll.PayrollGroup"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PayrollInput" entityName="mantle.humanres.payroll.PayrollInput"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PayrollObligation" entityName="mantle.humanres.payroll.PayrollObligation"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PayrollRecovery" entityName="mantle.humanres.payroll.PayrollRecovery"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PayrollRun" entityName="mantle.humanres.payroll.PayrollRun"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PayrollStructure" entityName="mantle.humanres.payroll.PayrollStructure"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PayrollTaxProfile" entityName="mantle.humanres.payroll.PayrollTaxProfile"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_Payslip" entityName="mantle.humanres.payroll.Payslip"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_EmplPosition" entityName="mantle.humanres.position.EmplPosition"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PayGrade" entityName="mantle.humanres.rate.PayGrade"
+                filterMap="({_join:'or', _list:[{organizationPartyId:(filterOrgIds || [])}, {organizationPartyId:null}]})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_ApplicationInterview" entityName="mantle.humanres.recruitment.ApplicationInterview"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_EmploymentOffer" entityName="mantle.humanres.recruitment.EmploymentOffer"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_JobOpening" entityName="mantle.humanres.recruitment.JobOpening"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_ShiftAssignment" entityName="mantle.humanres.schedule.ShiftAssignment"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_WorkingSchedule" entityName="mantle.humanres.schedule.WorkingSchedule"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+    </moqui.security.EntityFilterSet>
+
+    <!-- A finance user may also hold a payroll role. Evaluate their permission across all memberships on every find,
+         independent of which finance grant won. CalcGrid keeps its unconditional CALC_NO_PAYROLL. -->
+    <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_NO_PAYROLL" description="Finance documents without payroll"
+            applyCond="!ec.user.hasPermission('PAYROLL_VIEW')" allowMissingAlias="N">
+        <filters entityFilterId="MANTLE_NO_PAYROLL_Invoice" entityName="mantle.account.invoice.Invoice"
+                filterMap="({_join:'or', _list:[{payrollOrigin:null}, {payrollOrigin:'Y', _comp:'!='}]})"/>
+        <filters entityFilterId="MANTLE_NO_PAYROLL_Payment" entityName="mantle.account.payment.Payment"
+                filterMap="({_join:'or', _list:[{payrollOrigin:null}, {payrollOrigin:'Y', _comp:'!='}]})"/>
+        <filters entityFilterId="MANTLE_NO_PAYROLL_AcctgTrans" entityName="mantle.ledger.transaction.AcctgTrans"
+                filterMap="({_join:'or', _list:[{payrollOrigin:null}, {payrollOrigin:'Y', _comp:'!='}]})"/>
+        <filters entityFilterId="MNP_InvoiceAndOrganization" entityName="mantle.account.invoice.InvoiceAndOrganization"
+                filterMap="({_join:'or', _list:[{payrollOrigin:null}, {payrollOrigin:'Y', _comp:'!='}]})"/>
+        <filters entityFilterId="MNP_PaymentAndOrganization" entityName="mantle.account.payment.PaymentAndOrganization"
+                filterMap="({_join:'or', _list:[{payrollOrigin:null}, {payrollOrigin:'Y', _comp:'!='}]})"/>
+        <filters entityFilterId="MNP_PaymentFinance" entityName="mantle.account.payment.PaymentFinance"
+                filterMap="({_join:'or', _list:[{payrollOrigin:null}, {payrollOrigin:'Y', _comp:'!='}]})"/>
+        <!-- The balance projections join a finance view, not the document itself. -->
+        <filters entityFilterId="MNP_SettlementPaymentBalance" entityName="mantle.account.payment.SettlementPaymentBalance"
+                filterMap="({_join:'or', _list:[{payrollOrigin:null}, {payrollOrigin:'Y', _comp:'!='}]})"/>
+        <filters entityFilterId="MNP_SettlementInvoiceBalance" entityName="mantle.account.payment.SettlementInvoiceBalance"
+                filterMap="({_join:'or', _list:[{payrollOrigin:null}, {payrollOrigin:'Y', _comp:'!='}]})"/>
+    </moqui.security.EntityFilterSet>
 
     <!-- An internal note on a record two organizations share is its writer's organization's (mr-moqui plans/Big-Reviews1.md
         2.6, Q5); a note for the other side, or one with no writer's organization, keeps the record's visibility. Seed, not

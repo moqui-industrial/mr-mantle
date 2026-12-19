@@ -86,6 +86,13 @@ along with this software (see the LICENSE.md file). If not, see
                         {workEffortId: workEffortId, rootId: row.rootWorkEffortId || workEffortId}))
                 return
             }
+            if (app === 'projects') {
+                const selection = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectScope.js').scope().selection
+                if (selection && row.organizationPartyId && row.organizationPartyId !== selection) {
+                    if (need !== 'check') ec.message.addError(notAvailable())
+                    return
+                }
+            }
             found = true
             // Projects: the project's visibility first (get#VisibleProjectInfo, impl-projects.md F1)
             let projectVisible = false
@@ -125,21 +132,14 @@ along with this software (see the LICENSE.md file). If not, see
                     .condition('recordEntityName', 'mantle.work.effort.WorkEffort').condition('recordId', workEffortId)
                     .condition('userId', ec.user.userId).count() > 0
             canUpdate = isOwner || isAssignee
-            // a task of no project, by the projects rule (Mantle's own checks, WorkAccess.js, and Marble): PROJECT_ALL_ORGANIZATIONS
+            // a task of no project, by the projects rule (Mantle's own checks, WorkAccess.js, and Marble): projects administrator access
             // (ADMIN's by seed), and a holder of
             // PROJECT_MANAGE (never a client contact) when the task is of one of the user's organizations (its owner, an
             // organization or a person of one) or of none, change it too (an app's full group, mr-marble plan/impl-projects.md);
             // the commons rule (a person's own tasks, IronStone Commons) stays the owner's and the assignees'
             if (app === 'projects' && !row.rootWorkEffortId && !canUpdate && ec.user.userId && !ec.user.hasPermission('PROJECT_CLIENT')) {
-                if (ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('PROJECT_ALL_ORGANIZATIONS')) canUpdate = true
-                else if (ec.user.hasPermission('PROJECT_MANAGE')) {
-                    const orgsOf = (id) => id ? Array.from(ec.service.sync().name('mantle.party.PartyServices.get#PartyOrganizationInfo')
-                            .parameters({partyId: id}).disableAuthz().call()?.filterOrgIds || []) : []
-                    const owner = row.ownerPartyId ? ec.entity.find('mantle.party.Party').condition('partyId', row.ownerPartyId).disableAuthz().one() : null
-                    const taskOrgs = row.organizationPartyId ? [row.organizationPartyId] : !owner ? [] : owner.partyTypeEnumId === 'PtyOrganization' ? [owner.partyId] : orgsOf(owner.partyId)
-                    const userOrgs = orgsOf(partyId)
-                    canUpdate = !taskOrgs.length || taskOrgs.some((id) => userOrgs.includes(id))
-                }
+                canUpdate = ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js')
+                        .managesUnprojected(row.ownerPartyId, row.organizationPartyId)
             }
             if (app === 'projects' && row.rootWorkEffortId) {
                 if (!projectInfo) projectInfo = ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}

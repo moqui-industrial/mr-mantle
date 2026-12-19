@@ -91,7 +91,7 @@ along with this software (see the LICENSE.md file). If not, see
     <extend-entity entity-name="OrderItemParty" package="mantle.order">
         <field name="organizationPartyId" type="id"/>
         <field name="buyerOrganizationPartyId" type="id"/>
-        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="scopeOrganization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
             <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
@@ -118,7 +118,7 @@ along with this software (see the LICENSE.md file). If not, see
     <extend-entity entity-name="OrderPartParty" package="mantle.order">
         <field name="organizationPartyId" type="id"/>
         <field name="buyerOrganizationPartyId" type="id"/>
-        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="scopeOrganization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
             <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>

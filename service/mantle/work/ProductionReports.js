@@ -153,7 +153,7 @@ function periodOf(p, days = defaultDays) {
 function begin(p, options = {}) {
     requireView()
     if (!ec.user.userId) denied("PERMISSION_DENIED", "A signed-in user is required")
-    const userScope = facilityScope.scope()
+    const userScope = facilityScope.scope("MANUFACTURING")
     const organizationPartyId = str(p.organizationPartyId)
     if (organizationPartyId && !facilityScope.owns(userScope, organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Organization " + organizationPartyId + " is not available")

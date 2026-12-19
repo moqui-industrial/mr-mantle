@@ -27,9 +27,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="asset" from="assetReceipt['mantle.product.asset.Asset']"/>
             <set field="organizationPartyId" from="assetReceipt.organizationPartyId"/>
 
-            <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="papOut"
-                    in-map="{organizationPartyId:organizationPartyId}"/>
-            <set field="partyAcctgPreference" from="papOut.partyAcctgPreference"/>
+            <!-- The inventory row supplies the owner. Read only its posting settings, including those inherited. -->
+            <set field="partyAcctgPreference" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+                    .postingPreference(organizationPartyId)"/>
             <!-- if no preference we shouldn't post anything -->
             <if condition="!partyAcctgPreference">
                 <log level="trace" message="Not posting Asset Receipt ${assetReceiptId}, could not find PartyAcctgPreference for Owner Party ${organizationPartyId}"/>
@@ -56,8 +56,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="(existingTransList?.length > 0)">
                 <return message="Asset Receipt ${assetReceiptId} has already been posted in accounting transaction [${existingTransList.map((trans) =&gt; trans.acctgTransId).join(', ')}]"/></if>
 
-            <!-- get assetTypeGlAccount -->
-            <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" out-map="context"
+            <!-- The stock row fixes the organization. Its posting account may be inherited from a parent book. -->
+            <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" out-map="context" disable-authz="true"
                     in-map="{organizationPartyId:organizationPartyId, assetTypeEnumId:asset.assetTypeEnumId,
                         classEnumId:asset.classEnumId, assetId:asset.assetId, asOfDate:assetReceipt.receivedDate}"/>
             <!--
@@ -246,9 +246,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="asset" from="assetIssuance['mantle.product.asset.Asset']"/>
             <set field="organizationPartyId" from="assetIssuance.organizationPartyId"/>
 
-            <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="papOut"
-                    in-map="{organizationPartyId:organizationPartyId}"/>
-            <set field="partyAcctgPreference" from="papOut.partyAcctgPreference"/>
+            <!-- The inventory row supplies the owner. Read only its posting settings, including those inherited. -->
+            <set field="partyAcctgPreference" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+                    .postingPreference(organizationPartyId)"/>
             <!-- if no preference we shouldn't post anything -->
             <if condition="!partyAcctgPreference">
                 <log level="trace" message="Not posting Asset Issuance ${assetIssuanceId}, could not find PartyAcctgPreference for Owner Party ${organizationPartyId}"/>
@@ -274,8 +274,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="(existingTransList?.length > 0)">
                 <return message="Asset Issuance ${assetIssuanceId} has already been posted in accounting transaction [${existingTransList.map((trans) =&gt; trans.acctgTransId).join(', ')}]"/></if>
 
-            <!-- get assetTypeGlAccount -->
-            <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" out-map="context"
+            <!-- The stock row fixes the organization. Its posting account may be inherited from a parent book. -->
+            <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" out-map="context" disable-authz="true"
                     in-map="{organizationPartyId:organizationPartyId, assetTypeEnumId:asset.assetTypeEnumId,
                         classEnumId:asset.classEnumId, assetId:asset.assetId, asOfDate:assetIssuance.issuedDate}"/>
             <!--
@@ -872,9 +872,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="quantity" from="isFound ? toDecimal(assetDetail.quantityOnHandDiff) : toDecimal(assetDetail.quantityOnHandDiff).multiply(-1)"/>
             <set field="amount" from="quantity.multiply(asset.acquireCost)"/>
 
-            <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="papOut"
-                    in-map="{organizationPartyId:organizationPartyId}"/>
-            <set field="partyAcctgPreference" from="papOut.partyAcctgPreference"/>
+            <!-- The inventory row supplies the owner. Read only its posting settings, including those inherited. -->
+            <set field="partyAcctgPreference" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+                    .postingPreference(organizationPartyId)"/>
             <!-- if no preference we shouldn't post anything -->
             <if condition="!partyAcctgPreference">
                 <log level="trace" message="Not posting Physical Inventory ${assetDetail.physicalInventoryId} variance for Asset Detail ${assetDetailId}, could not find PartyAcctgPreference for Owner Party ${organizationPartyId}"/>
@@ -883,8 +883,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
 
-            <!-- get assetTypeGlAccount -->
-            <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" out-map="context"
+            <!-- The stock row fixes the organization. Its posting account may be inherited from a parent book. -->
+            <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" out-map="context" disable-authz="true"
                     in-map="{organizationPartyId:organizationPartyId, assetTypeEnumId:asset.assetTypeEnumId,
                         classEnumId:asset.classEnumId, assetId:asset.assetId, asOfDate:transactionDate}"/>
 
@@ -1075,10 +1075,16 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="toRoleTypeId" value="OrgInternal"/>
                 </entity-find>
                 <if condition="(partyRelationshipList?.length > 0)">
-                    <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" out-map="context"
-                            in-map="{organizationPartyId:partyRelationshipList[0].toPartyId,
-                                assetTypeEnumId:assetTypeEnumId, classEnumId:classEnumId, assetId:assetId,
-                                asOfDate:asOfDate}"/>
+                    <!-- Only internal posting lookups follow the rollup beyond the caller's visible organizations. -->
+                    <set field="parentInput" from="{organizationPartyId:partyRelationshipList[0].toPartyId,
+                            assetTypeEnumId:assetTypeEnumId, classEnumId:classEnumId, assetId:assetId, asOfDate:asOfDate}"/>
+                    <if condition="ec.artifactExecution.authzDisabled()"><then>
+                        <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" out-map="context"
+                                in-map="parentInput" disable-authz="true"/>
+                    </then><else>
+                        <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" out-map="context"
+                                in-map="parentInput"/>
+                    </else></if>
                 </if>
             </if>
         </actions>

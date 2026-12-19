@@ -45,7 +45,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="invoiceScheduleId" from="stored.invoiceScheduleId"/>
         </actions>
     </service>
-    <service verb="preview" noun="Period" allow-remote="false">
+    <service verb="preview" noun="Period" authz-action="view" allow-remote="false">
         <description>The draft a period of a schedule would make (its next period by default): the day, the due day by its
             term, the party, the lines and total copied from the template, and the invoice already made for it, or why
             making it failed. Changes nothing. Refuses a day that is not one of the schedule's. Needs the side's view

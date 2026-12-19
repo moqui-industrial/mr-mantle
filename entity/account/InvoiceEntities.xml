@@ -70,7 +70,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromPartyId" type="id" enable-audit-log="update"/>
         <field name="toPartyId" type="id" enable-audit-log="update"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
-        <field name="billingAccountId" type="id" deprecated="true"/>
+        <field name="billingAccountId" type="id" deprecated="true">
+            <description>Legacy billing account identifier retained for import. BillingAccount has been retired.</description>
+        </field>
         <field name="invoiceDate" type="date-time" enable-audit-log="update"/>
         <field name="dueDate" type="date" enable-audit-log="update"><description>The calendar day it is due, in its
             organization's books: the same day for every reader, overdue from the day after</description></field>

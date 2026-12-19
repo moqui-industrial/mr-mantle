@@ -289,7 +289,7 @@ function setCategory(p) {
 function supplierOwners(organizationPartyId, permission = "SUPPLIER_PROFILE_EDIT") {
     if (!blank(organizationPartyId)) return [workflowLib.organization(organizationPartyId, permission, false)]
     if (!access.has(permission)) denied("PERMISSION_DENIED", permission + " authority is required")
-    return facilityScope.requestScope().organizationPartyIds
+    return facilityScope.scope("PURCHASING").organizationPartyIds
 }
 function supplierFind(owners, roleTypeIds = ["Supplier"]) {
     const factory = ec.entity.conditionFactory

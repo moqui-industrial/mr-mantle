@@ -292,6 +292,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.order.OrderHeader"/>
         <relationship type="one-nofk" related="mantle.product.quality.QualityInspection"/>
         <relationship type="one-nofk" related="mantle.request.Request"/>
+        <relationship type="one-nofk" related="mantle.order.OrderItem"/>
     </entity>
 
     <entity entity-name="SupplierRisk" package="mantle.party.supplier" cache="never">

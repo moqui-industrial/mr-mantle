@@ -672,7 +672,7 @@ function getProposals(p) {
     }
 }
 // Exchange rates are global UomConversion rows, so every writer of an active rate (store#Rate, the CSV import, an accepted
-// proposal) needs finance administration of every organization: ACCOUNTING_ADMIN with ACCOUNTING_ALL_ORGANIZATIONS (with which
+// proposal) needs finance administration of every organization: ACCOUNTING_ADMIN with accounting administrator access (with which
 // AccountingPolicy scopes it to every internal organization), or a system administrator; never a capability limited to some
 // organizations (F420).
 function ratesAdmin() {
@@ -686,7 +686,7 @@ function ratesAdminRefusal() {
     if (domain.systemAdmin()) return null
     if (!lib.capabilities().admin)
         return "Exchange rates are shared by every organization: finance administration is required"
-    // an organization-limited finance administrator (ACCOUNTING_ADMIN without ACCOUNTING_ALL_ORGANIZATIONS, SEC-BOS-02) must not
+    // an organization-limited finance administrator (ACCOUNTING_ADMIN without accounting administrator access, SEC-BOS-02) must not
     // set the rates every organization posts at
     const internal = find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).count()
     if (lib.access("admin").organizationPartyIds.length < internal)

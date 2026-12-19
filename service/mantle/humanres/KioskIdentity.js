@@ -15,7 +15,7 @@
 //   the PIN they have, and HR resets a forgotten one (reset#KioskPin: a new one-time PIN or none), which stops the badge until the
 //   worker sets theirs again. HR never learns the worker's PIN: it is never the one-time PIN.
 // - At a kiosk the proof is checked in this order: the request is a registered device's whose display account is the user, and
-//   holds PEOPLE_KIOSK_PUNCH; the device is not pausing (KIOSK_WAIT: after many refusals at it lately each next proof waits a
+//   holds the record#KioskPunch grant; the device is not pausing (KIOSK_WAIT: after many refusals at it lately each next proof waits a
 //   growing pause, at most a few seconds, after the last refusal, and is not checked or counted sooner; nobody is ever shut out for
 //   longer); the badge's number is known (BADGE_UNKNOWN), and then, under the badge's row lock so attempts at once are counted one
 //   by one: not revoked (BADGE_REVOKED), not stopped (BADGE_DISABLED), not locked (PIN_LIMITED), its PIN set by the worker
@@ -31,7 +31,7 @@
 // - The scan resolver answers the scanned text as the badge read, looking nothing up, so a scan learns nothing of whom a number
 //   belongs to: the worker is named only once badge and PIN prove them.
 // Who: an HR editor of the employer (PEOPLE_HR_VIEW and PEOPLE_HR_EDIT) issues, revokes, resets and reads a badge's state; only its
-// issuer prints it; the worker (PEOPLE_SELF_SERVICE) sets their own badge's PIN; a device's display account with PEOPLE_KIOSK_PUNCH
+// issuer prints it; the worker (PEOPLE_SELF_SERVICE) sets their own badge's PIN; a device's display account with the record#KioskPunch grant
 // proves a worker. Missing and unauthorized records are refused alike (RECORD_UNAVAILABLE).
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -447,19 +447,21 @@ function setMyPin(p) {
 }
 
 // ===== at a kiosk =====
-// The registered device of this request, whose display account is the user, with PEOPLE_KIOSK_PUNCH; else refused.
+// The registered device of this request, whose display account is the user, with the record#KioskPunch grant; else refused.
 function deviceOfRequest() {
     const current = UserSecurityChecks.currentDevice()
     const device = current?.deviceId ? one(DEVICE, {deviceCredentialId: current.deviceId}) : null
     if (!device || !ec.user.userId || device.displayUserId !== ec.user.userId)
         denied("DEVICE_REQUIRED", "A kiosk punch is recorded only at a registered clocking device")
-    if (!ec.user.hasPermission("PEOPLE_KIOSK_PUNCH")) denied("PERMISSION_DENIED", "This device does not record punches")
+    if (ec.user.isPermissionWithheld("PEOPLE_KIOSK_PUNCH") ||
+        !ec.artifactExecution.isPermittedOwn("mantle.humanres.AttendanceServices.record#KioskPunch", "AT_SERVICE", "AUTHZA_ALL"))
+        denied("PERMISSION_DENIED", "This device does not record punches")
     return device
 }
 // The organizations the device serves: those of its display account's party.
 function deviceEmployers() {
     const partyId = ec.user.userAccount?.partyId
-    return partyId ? Array.from(call("mantle.party.PartyServices.get#PartyInternalOrgIds", {partyId}).userOrgIds || []) : []
+    return partyId ? Array.from(ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations().userOrgIds || []) : []
 }
 // a refused attempt at the device (by its id), or with none a wrong PIN in self-service
 const recordAttempt = (deviceId, reasonCode, kioskBadgeId) =>

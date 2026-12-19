@@ -62,11 +62,9 @@ function shipmentPosting(tx) {
     return billing.every(row => orders.sameGroup(payment, row.orderId)) && shipment(paymentId, invoiceId, billing)
 }
 function authority(owner, seller) {
-    if (access.systemAdmin()) return
     if (!access.has("PAYMENT_EDIT")) unavailable()
-    if (access.has("ACCOUNTING_ALL_ORGANIZATIONS")) return
-    const orgs = Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo").userOrgIds || [])
-    if (!orgs.includes(owner) || !orgs.includes(seller)) unavailable()
+    const {ids} = access.scope("ACCOUNTING")
+    if (ids && (!ids.includes(owner) || !ids.includes(seller))) unavailable()
 }
 function prove(payment, invoice, orderId, part) {
     const billing = rows("mantle.order.OrderItemBilling", {invoiceId: invoice.invoiceId})
@@ -174,7 +172,7 @@ function billings(payment) {
     let ids = [payment.orderId]
     if (payment.isGroupPayment === "Y") {
         const scope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-        const actor = scope.requestScope()
+        const actor = scope.scope("ACCOUNTING")
         const header = "mantle.order.OrderHeader"
         const lead = one(header, {orderId: payment.orderId})
         ids = [lead, ...rows(header, {leadOrderId: payment.orderId})]

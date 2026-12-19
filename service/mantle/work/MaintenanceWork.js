@@ -59,7 +59,7 @@ const costs = () => ec.resource.script("component://mr-mantle/service/mantle/wor
 const repairs = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceRepairs.js")
 // P8: the qualification check of assignment and Start, and the bulk assignment's messages
 const dispatch = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceDispatch.js")
-const {find, one, oneWith, denied, call, ms} = lib
+const {checkedFind, find, one, oneWith, denied, call, ms} = lib
 
 const WORK = "mantle.work.effort.WorkEffort"
 const ORDER = "mantle.work.maintenance.MaintenanceWorkOrder"
@@ -1702,7 +1702,7 @@ function assignedRootIds(partyId, roleTypeId = assigneeRole) {
 }
 // The scoped query of work orders, with the filters; the caller pages it.
 function scopedQuery(userScope, p) {
-    let query = find(ORDER_VIEW).condition(
+    let query = checkedFind(ORDER_VIEW).condition(
         anyOf([factory().makeCondition("isTemplate", "is-null", null), factory().makeCondition("isTemplate", "equals", "N")])
     )
     const scoped = listScope(userScope)

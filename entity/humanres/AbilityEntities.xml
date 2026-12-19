@@ -81,7 +81,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="sourceEnumId"/></relationship>
         <relationship type="one" title="Assessor" related="mantle.party.Party">
             <key-map field-name="assessorPartyId"/></relationship>
-        <relationship type="one" title="EvaluatedBy" related="moqui.security.UserAccount">
+        <relationship type="one-nofk" title="EvaluatedBy" related="moqui.security.UserAccount">
             <key-map field-name="evaluatedByUserId"/></relationship>
         <relationship type="one" related="mantle.humanres.ability.PartyQualification"/>
         <index name="PTY_SKL_EVAL_PARTY"><index-field name="partyId"/><index-field name="skillTypeEnumId"/></index>
@@ -127,6 +127,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="verificationStatusId"/></relationship>
         <relationship type="one-nofk" title="Renews" related="mantle.humanres.ability.PartyQualification">
             <key-map field-name="renewsQualificationId" related="partyQualificationId"/></relationship>
+        <relationship type="one-nofk" title="SubmittedBy" related="moqui.security.UserAccount">
+            <key-map field-name="submittedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="VerifiedBy" related="moqui.security.UserAccount">
+            <key-map field-name="verifiedByUserId" related="userId"/></relationship>
         <index name="PTY_QUAL_PARTY"><index-field name="partyId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Qualification Type" enumTypeId="QualificationType"/>
@@ -214,6 +218,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="qualificationTypeEnumId"/></relationship>
         <relationship type="one-nofk" title="Assessment" related="moqui.screen.form.DbForm">
             <key-map field-name="assessmentFormId" related="formId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <seed-data>
             <moqui.basic.EnumerationType description="Training Class Type" enumTypeId="TrainingClassType"/>
             <moqui.basic.Enumeration enumId="TrctBasic" description="Basic Training" enumTypeId="TrainingClassType"/>
@@ -245,13 +251,9 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="trainerPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" title="Assessment" related="moqui.screen.form.DbForm">
             <key-map field-name="assessmentFormId" related="formId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="TRN_SESSION_ORG"><index-field name="organizationPartyId"/></index>
-        <seed-data>
-            <!-- the session's event is changed only on the session (DevelopmentServices.store#Training: its dates, trainer,
-                revision and places), never on Commons' event screens or over CalDAV (impl-people P19 review, R1) -->
-            <mantle.work.calendar.EventManager eventManagerId="PeopleTrainingSession" entityName="mantle.humanres.ability.TrainingSession"
-                    purposeEnumId="WepTraining" managedByText="its People training session"/>
-        </seed-data>
     </entity>
 
     <entity entity-name="PersonTraining" package="mantle.humanres.ability" cache="never">
@@ -293,6 +295,12 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.humanres.ability.TrainingClass"/>
         <relationship type="one" title="PersonTrainingStatus" related="moqui.basic.StatusItem"/>
         <relationship type="one-nofk" related="mantle.humanres.ability.PartyQualification"/>
+        <relationship type="one-nofk" title="Department" related="mantle.party.Party">
+            <key-map field-name="departmentPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="RequestedBy" related="moqui.security.UserAccount">
+            <key-map field-name="requestedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="AttendanceBy" related="moqui.security.UserAccount">
+            <key-map field-name="attendanceByUserId" related="userId"/></relationship>
         <index name="PRS_TRN_SESSION"><index-field name="workEffortId"/></index>
         <index name="PRS_TRN_PARTY"><index-field name="partyId"/></index>
         <seed-data>
@@ -336,6 +344,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Assessor" related="mantle.party.Party">
             <key-map field-name="assessorPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" related="moqui.screen.form.FormResponse"/>
+        <relationship type="one-nofk" title="AssessedBy" related="moqui.security.UserAccount">
+            <key-map field-name="assessedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" related="moqui.screen.form.DbForm"/>
+        <relationship type="one-nofk" related="mantle.party.FormInvitation"/>
         <index name="PRS_TRN_RES_ENR"><index-field name="personTrainingId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Training Result" enumTypeId="TrainingResult"/>
@@ -385,6 +397,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="managerFormId" related="formId"/></relationship>
         <relationship type="one-nofk" title="FeedbackForm" related="moqui.screen.form.DbForm">
             <key-map field-name="feedbackFormId" related="formId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="REV_TMPL_ORG"><index-field name="organizationPartyId"/></index>
     </entity>
 
@@ -416,6 +430,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="departmentPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.humanres.ability.ReviewTemplate"/>
         <relationship type="one" title="ReviewCycleStatus" related="moqui.basic.StatusItem"/>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="REV_CYCLE_ORG"><index-field name="organizationPartyId"/></index>
         <seed-data>
             <moqui.basic.StatusType statusTypeId="ReviewCycleStatus" description="Review Cycle Status"/>
@@ -462,6 +478,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="PerformanceReviewStatus" related="moqui.basic.StatusItem"/>
         <relationship type="one-nofk" title="PerformanceReviewRating" related="moqui.basic.Enumeration">
             <key-map field-name="ratingEnumId"/></relationship>
+        <relationship type="one-nofk" title="Department" related="mantle.party.Party">
+            <key-map field-name="departmentPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="ReleasedBy" related="moqui.security.UserAccount">
+            <key-map field-name="releasedByUserId" related="userId"/></relationship>
         <index name="PRF_REV_CYCLE"><index-field name="reviewCycleId"/></index>
         <index name="PRF_REV_PARTY"><index-field name="partyId"/></index>
         <index name="PRF_REV_MANAGER"><index-field name="managerPartyId"/></index>
@@ -526,6 +546,14 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.party.Party"/>
         <relationship type="one" title="PerformanceReviewStepStatus" related="moqui.basic.StatusItem"/>
         <relationship type="one-nofk" related="moqui.screen.form.FormResponse"/>
+        <relationship type="one-nofk" related="moqui.screen.form.DbForm"/>
+        <relationship type="one-nofk" related="mantle.party.FormInvitation"/>
+        <relationship type="one-nofk" title="Rating" related="moqui.basic.Enumeration">
+            <key-map field-name="ratingEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="SubmittedBy" related="moqui.security.UserAccount">
+            <key-map field-name="submittedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="RequestedBy" related="mantle.party.Party">
+            <key-map field-name="requestedByPartyId" related="partyId"/></relationship>
         <index name="PRF_STEP_REVIEW"><index-field name="performanceReviewId"/></index>
         <index name="PRF_STEP_PARTY"><index-field name="partyId"/></index>
         <seed-data>
@@ -557,6 +585,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.humanres.ability.PerformanceReview"/>
         <relationship type="one" title="Author" related="mantle.party.Party">
             <key-map field-name="authorPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Author" related="moqui.security.UserAccount">
+            <key-map field-name="authorUserId" related="userId"/></relationship>
         <index name="PRF_NOTE_REVIEW"><index-field name="performanceReviewId"/></index>
     </entity>
 
@@ -595,6 +626,11 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.humanres.ability.PerformanceReview"/>
         <relationship type="one-nofk" title="GoalOutcome" related="moqui.basic.Enumeration">
             <key-map field-name="outcomeEnumId"/></relationship>
+        <relationship type="one-nofk" related="mantle.party.PartyRelationship"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="PRS_GOAL_PARTY"><index-field name="partyId"/></index>
         <index name="PRS_GOAL_REVIEW"><index-field name="performanceReviewId"/></index>
         <seed-data>

@@ -2,7 +2,7 @@
 const P = "mantle.product.",
     E = P + "ProductPrice",
     PS = P + "PriceServices."
-const {find, one, rows} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {checkedOne, checkedRows, find, one, rows} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const map = r => (r.getMap ? r.getMap() : Object.assign({}, r))
 const ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v)))
 const {active, rowInEffect, endRow} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -383,7 +383,7 @@ function findPrices(p) {
     if (!canRead) throw new Error("Price read authority is required")
     const at = ms(p.asOfDate || ec.user.nowTimestamp),
         out = []
-    for (const row of rows(E, {productId: p.productId})) {
+    for (const row of checkedRows(E, {productId: p.productId})) {
         if (p.productPriceId && row.productPriceId !== p.productPriceId) continue
         if (!p.includeHistory && !p.productPriceId && !active(row, at)) continue
         if (p.priceTypeEnumId && row.priceTypeEnumId !== p.priceTypeEnumId) continue
@@ -408,7 +408,7 @@ function findPrices(p) {
 // direction the current rules no longer allow.
 const scopeFields = ["productId", "vendorPartyId", "customerPartyId", "productStoreId", "agreementId", "priceTypeEnumId"]
 function earlierScopesVisible(p) {
-    const row = one(E, {productPriceId: p.productPriceId})
+    const row = checkedOne(E, {productPriceId: p.productPriceId})
     if (!row) return {visible: false}
     const admin = call(P + "ProductServices.get#CatalogOwnerScope").systemAdmin
     const logs = rows("moqui.entity.EntityAuditLog", {changedEntityName: E, pkPrimaryValue: row.productPriceId}).filter(

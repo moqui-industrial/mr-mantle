@@ -91,6 +91,7 @@ const dueNow = contractId =>
         })
     )
 const state = {}
+const deliveryFixture = ec.resource.script("component://mr-mantle/test/party/DeliveryFixtures.js")
 // Commerce P12's staff: a spec-local group with the permissions, a member of the organization (a store-limited one through a
 // StoreStaff row)
 const staffIds = {
@@ -308,7 +309,17 @@ spec({
                     emailTemplateId: prefix + "_" + type
                 })
             }
+            // The nightly and hourly job entry points run in parallel and queue post-commit work.
+            state.renewalGrants = ["mantle.order.OrderServices.create#RecurringOrders", R + "dispatch#Renewal", R + "run#Renewals"]
+                .map(service => deliveryFixture.grant("ADMIN", service))
             account(ids.buyer, true)
+            // Without a storefront screen, give the approval callback its checked initiating
+            // checkout or renewal service to replay, never a direct order or fulfillment grant.
+            make("moqui.security.UserGroup", {userGroupId: ids.buyer, description: "Subscription checkout buyer"})
+            make("moqui.security.UserGroupMember", {userGroupId: ids.buyer, userId: ids.buyer, fromDate: 0})
+            ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+                .services(ids.buyer, [CHECKOUT + "submit#Checkout", CHECKOUT + "get#CheckoutPaymentResult",
+                    R + "change#SubscriptionMethod", R + "resume#Renewal"], [])
             account(ids.unverified, false)
             // Commerce P12: a second store of the organization, another organization, the staff and a resource whose handler
             // is not installed
@@ -329,6 +340,7 @@ spec({
             })
             const manage = ["COMMERCE_VIEW", "COMMERCE_ORDER_VIEW", "COMMERCE_SUBSCRIPTION_MANAGE"]
             staff(staffIds.operator, ids.org, manage)
+            ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(staffIds.operator, [R + "retry#Renewal"])
             staff(staffIds.reader, ids.org, ["COMMERCE_VIEW", "COMMERCE_ORDER_VIEW"])
             staff(staffIds.limited, ids.org, manage)
             make(S + "ProductStoreParty", {
@@ -357,7 +369,7 @@ spec({
         })
     },
     cleanupSpec() {
-        login("john.doe")
+        system(() => (state.renewalGrants || []).forEach(id => deliveryFixture.remove(id)))
     }
 })
 

@@ -5,7 +5,7 @@
 // job title from the seat held; a manager reading the positions of the department they lead only; a pay grade's dated band, in
 // order and with its currency and frequency, ending the band before it and changing no salary; and a grade's amounts absent for
 // an HR reader without PAYROLL_VIEW, on the grade and the position alike; a grade owned by an employer read and changed by that
-// employer's payroll alone, a shared grade changed only with PEOPLE_ALL_ORGANIZATIONS, and a position taking its employer's
+// employer's payroll alone, a shared grade changed only with People administration, and a position taking its employer's
 // grades and the shared ones (impl-people §4, Nov 11, 2026). Standalone: spec-local organizations, people,
 // employments, groups and users, with artifact authorization disabled (the rules are the services' own checks).
 // Run: ./moq test mr-mantle --spec PeoplePositions
@@ -103,9 +103,10 @@ spec({
         state.payrollB = user("PAYB", ["PEOPLE_DIRECTORY_VIEW", "PAYROLL_VIEW", "PAYROLL_EDIT"], [orgB])
         state.payrollAll = user(
             "PAYALL",
-            ["PEOPLE_DIRECTORY_VIEW", "PAYROLL_VIEW", "PAYROLL_EDIT", "PEOPLE_ALL_ORGANIZATIONS"],
+            ["PEOPLE_DIRECTORY_VIEW", "PAYROLL_VIEW", "PAYROLL_EDIT"],
             [orgA]
         )
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(state.payrollAll, "PEOPLE")
         state.manager = user("LEAD", ["PEOPLE_TEAM_VIEW"], [], state.LEAD)
         // A's departments (Stores led by LEAD, Office) with a team under Stores; B's department
         const unit = (username, unitKind, organizationName, parentPartyId, headPartyId = null) =>
@@ -549,7 +550,7 @@ feature(
 )
 
 feature(
-    "a grade owned by an employer is read and changed by that employer's payroll alone; a shared grade is changed only with PEOPLE_ALL_ORGANIZATIONS; a position takes its employer's grades and the shared ones",
+    "a grade owned by an employer is read and changed by that employer's payroll alone; a shared grade is changed only with People administration; a position takes its employer's grades and the shared ones",
     {
         when() {
             const store = (username, parameters) => run(username, G + "store#PayGrade", parameters)
@@ -668,7 +669,8 @@ feature(
 // every organization; the same rename by A's HR is answered for a class only A's positions hold
 feature("a job class another employer's position holds is changed only by an HR editor of every organization", {
     when() {
-        const hrAll = user("HRALL", ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT", "PEOPLE_ALL_ORGANIZATIONS"], [orgA])
+        const hrAll = user("HRALL", ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT"], [orgA])
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(hrAll, "PEOPLE")
         const store = (username, parameters) => run(username, S + "store#JobClass", parameters)
         const revision = classId => run(state.hr, S + "get#JobClass", {emplPositionClassId: classId}).jobClass.revision
         const shared = store(state.hr, {title: "Pos spec shared class"}).emplPositionClassId

@@ -120,6 +120,8 @@ along with this software (see the LICENSE.md file). If not, see
             MaintenanceResourceServices.record#MaintenanceMeter -->
         <relationship type="one" title="ReadingReason" related="moqui.basic.Enumeration">
             <key-map field-name="readingReasonEnumId"/></relationship>
+        <relationship type="one" related="mantle.product.maintenance.ProductMeter"/>
+        <relationship type="one-nofk" related="mantle.work.effort.WorkEffort"/>
         <index name="ASSET_METER_READING"><index-field name="assetId"/><index-field name="readingDate"/></index>
         <index name="ASSET_METER_MODEL_DATE" unique="true"><index-field name="assetId"/>
             <index-field name="productMeterId"/><index-field name="readingDate"/></index>
@@ -362,6 +364,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="parentResourceId" related="subscriptionResourceId"/></relationship>
         <relationship type="many" related="mantle.product.subscription.ProductSubscriptionResource" short-alias="products">
             <key-map field-name="subscriptionResourceId"/></relationship>
+        <relationship type="one" title="RevokeAccessTime" related="moqui.basic.Uom">
+            <key-map field-name="revokeAccessTimeUomId" related="uomId"/></relationship>
+        <relationship type="one" title="DestroyTime" related="moqui.basic.Uom">
+            <key-map field-name="destroyTimeUomId" related="uomId"/></relationship>
 
         <master>
             <detail relationship="parent"/>
@@ -398,6 +404,8 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="Currency" related="moqui.basic.Uom">
       <key-map field-name="currencyUomId" related="uomId"/>
     </relationship>
+    <relationship type="one-nofk" title="ChangedBy" related="moqui.security.UserAccount">
+        <key-map field-name="changedByUserId" related="userId"/></relationship>
     <index name="STORE_OFFER_STORE">
       <index-field name="productStoreId"/>
       <index-field name="productId"/>
@@ -460,6 +468,18 @@ along with this software (see the LICENSE.md file). If not, see
       <key-map field-name="baseOrderId" related="orderId"/>
     </relationship>
     <relationship type="one" title="StoreContractState" related="moqui.basic.StatusItem"/>
+    <relationship type="one-nofk" related="mantle.public.PublicSite"/>
+    <relationship type="one-nofk" related="mantle.product.Product"/>
+    <relationship type="one-nofk" related="mantle.product.subscription.SubscriptionResource"/>
+    <relationship type="one" title="Currency" related="moqui.basic.Uom">
+        <key-map field-name="currencyUomId" related="uomId"/></relationship>
+    <relationship type="one-nofk" title="Origin" related="mantle.order.OrderItem">
+        <key-map field-name="originOrderId" related="orderId"/>
+        <key-map field-name="originOrderItemSeqId" related="orderItemSeqId"/></relationship>
+    <relationship type="one-nofk" title="ConsentMethod" related="mantle.account.method.PaymentMethod">
+        <key-map field-name="consentMethodId" related="paymentMethodId"/></relationship>
+    <relationship type="one-nofk" title="Consent" related="mantle.account.payment.Payment">
+        <key-map field-name="consentPaymentId" related="paymentId"/></relationship>
     <index name="ST_RECURRING_CONTRACT_ORG"><index-field name="organizationPartyId"/><index-field name="storeRecurringContractId"/></index>
     <index name="STORE_CONTRACT_CUSTOMER">
       <index-field name="customerPartyId"/>
@@ -523,6 +543,8 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" related="mantle.order.OrderHeader"/>
     <relationship type="one" related="mantle.account.payment.Payment"/>
     <relationship type="one" title="StoreRenewalState" related="moqui.basic.StatusItem"/>
+    <relationship type="one-nofk" related="mantle.account.invoice.Invoice"/>
+    <relationship type="one-nofk" related="mantle.product.subscription.Subscription"/>
     <index name="ST_RENEWAL_OCCURRENCE_ORG"><index-field name="organizationPartyId"/><index-field name="storeRenewalOccurrenceId"/></index>
     <index name="STORE_RENEWAL_PERIOD" unique="true">
       <index-field name="storeRecurringContractId"/>

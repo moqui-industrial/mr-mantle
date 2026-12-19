@@ -67,6 +67,9 @@ function run(username, service, parameters) {
 function user(kind, permissions) {
     const id = prefix + "_" + kind
     call("create#moqui.security.UserGroup", {userGroupId: id, description: "Award " + kind})
+    if (permissions.includes("SUPPLIER_PRICE_EDIT") || permissions.includes("PRICE_EDIT"))
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(id,
+            ["mantle.product.PriceServices.store#ProductPrice", "mantle.product.PriceServices.expire#ProductPrice"])
     for (const permission of permissions)
         call("create#moqui.security.UserGroupPermission", {userGroupId: id, userPermissionId: permission, fromDate: since})
     call("create#mantle.party.Party", {partyId: id, partyTypeEnumId: "PtyPerson"})

@@ -1,7 +1,7 @@
 // People scope (mantle.humanres.PeopleServices; IronStone People design §1.1, impl-people P1): a staff reader's employers and the
 // units under them, another employer and a forged one refused by reason code, an edit permission alone reading nothing, nor
 // PAYROLL_VIEW alone (impl-people P31 review), and
-// PEOPLE_ALL_ORGANIZATIONS widening a staff read to every internal organization while reading nothing by itself; a person
+// People administration widening a staff read to every internal organization while reading nothing by itself; a person
 // admitted by employment and its dates (a directory reader the current employments, an HR reader the history too), by the live
 // reporting line and as self, and a person outside the scope refused as a missing one; Home's counts (distinct people against
 // employments, the joins and exits of 30 days, an HR reader's due work); the setup readiness answering Admin's contract; and (P8)
@@ -133,8 +133,10 @@ spec({
         state.payrollOnly = user("PAYROLLONLY", ["PAYROLL_VIEW"], [orgA])
         state.configure = user("CONFIGURE", ["PEOPLE_CONFIGURE"], [orgA, orgB])
         state.manager = user("MGR", ["PEOPLE_TEAM_VIEW", "PEOPLE_SELF_SERVICE"], [], state.MANAGER)
-        state.everyHr = user("EVERYHR", ["PEOPLE_HR_VIEW", "PEOPLE_ALL_ORGANIZATIONS"], [orgA])
-        state.everyOnly = user("EVERYONLY", ["PEOPLE_ALL_ORGANIZATIONS"], [orgA])
+        state.everyHr = user("EVERYHR", ["PEOPLE_HR_VIEW"], [orgA])
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(state.everyHr, "PEOPLE")
+        state.everyOnly = user("EVERYONLY", [], [orgA])
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea(state.everyOnly, "PEOPLE")
     },
     cleanupSpec() {
         ec.message.clearErrors()
@@ -143,7 +145,7 @@ spec({
 })
 
 feature(
-    "a staff reader's scope is their employers and the units under them; another employer is refused by reason code, an edit permission alone reads nothing, nor PAYROLL_VIEW alone, and PEOPLE_ALL_ORGANIZATIONS widens a read to every employer",
+    "a staff reader's scope is their employers and the units under them; another employer is refused by reason code, an edit permission alone reads nothing, nor PAYROLL_VIEW alone, and People administration widens a read to every employer",
     {
         when() {
             const hr = run(state.hr, S + "get#Scope")
@@ -152,7 +154,7 @@ feature(
             const forged = run(state.hr, S + "get#Scope", {organizationPartyId: prefix + "_FORGED"})
             const editOnly = run(state.editOnly, S + "get#Scope")
             const payrollOnly = run(state.payrollOnly, S + "get#Scope")
-            // an agent of A holding PEOPLE_ALL_ORGANIZATIONS with an HR read: B and its employee too; the permission alone: nothing
+            // an agent of A holding People administration with an HR read: B and its employee too; the grant alone: nothing
             const every = run(state.everyHr, S + "get#Scope")
             const everyB = run(state.everyHr, S + "get#Scope", {organizationPartyId: orgB, partyId: state.BETA})
             const everyOnly = run(state.everyOnly, S + "get#Scope")

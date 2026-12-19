@@ -184,7 +184,7 @@ function info(orderId) {
     const order = header(orderId)
     if (!order || !order.organizationPartyId) unavailable()
     const scope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-    const user = scope.requestScope()
+    const user = scope.scope("SALES")
     if (!scope.owns(user, order.organizationPartyId)) unavailable()
     return acrossBooks(() => {
         const lead = leadOf(order)

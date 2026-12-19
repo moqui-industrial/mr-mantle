@@ -28,6 +28,14 @@ const scopes = {
 // a type's scope: its row of the table, {} (shows nothing under a limit) for a type not in it
 const scopeOf = type => (Object.prototype.hasOwnProperty.call(scopes, type) ? scopes[type] : {})
 
+// Applications can define their own membership filter sets. An active-only binding may not
+// apply when the user has no selection, or has selected an organization in another application.
+function memberScope(sets) {
+    return sets.has("MANTLE_USER_ORG") || (sets.size > 0 && ec.entity.find("moqui.security.EntityFilterSet")
+        .condition("entityFilterSetId", "in", Array.from(sets)).condition("organizationScope", "Member")
+        .disableAuthz().count() > 0)
+}
+
 // the user's organization limit, as get#RecordLinkInfo has it: every filter set on a party find is looked at (an
 // authorization may carry MANTLE_PRIVATE_CONTACT and others beside the organization set); the organizations, or null for
 // none
@@ -39,7 +47,7 @@ function organizationLimit() {
     const activeOrgId = ec.user.context.activeOrgId || null
     const filterOrgIds = Array.from(ec.user.context.filterOrgIds || [])
     let filterSets = filterSetIds()
-    if (filterSets.has("MANTLE_USER_ORG")) return filterOrgIds
+    if (memberScope(filterSets)) return filterOrgIds
     if (filterSets.has("MANTLE_ACTIVE_ORG")) return activeOrgId ? [activeOrgId] : filterOrgIds
     if (activeOrgId) return null
     // MANTLE_ACTIVE_ORG applies only with an active organization (its applyCond): whether the authorization names it is
@@ -250,6 +258,7 @@ function hideClauses(type) {
 ;({
     scopes,
     scopeOf,
+    memberScope,
     organizationLimit,
     findOrganizations,
     scopeClauses,

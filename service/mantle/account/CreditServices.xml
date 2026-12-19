@@ -151,7 +151,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="stillHeld" from="released.stillHeld"/>
         </actions>
     </service>
-    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+    <service verb="answer" noun="ApprovalKind" authz-action="view" allow-remote="false">
         <description>The hook of a credit hold's release (ApprovalKind AakCreditHold; Credit.js answerKind), which the approval
             engine calls with authorization disabled: the hold's revision (its placement), its words, the order's enterer and
             placer as the authors of its steps, and the organization's allowAccountingSelfApproval as its self-approval policy.</description>

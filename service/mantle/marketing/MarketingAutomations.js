@@ -318,12 +318,13 @@ function asOwner(automation, body) {
               : withoutAuthz(() => ownerProblem(automation))
         return withoutAuthz(() => body(problem && "Its owner " + ownerText(ownerUserId) + " " + problem))
     } finally {
-        // back to the user before the run, or none: an owner never outlives the run
+        // back to the user before the run, or none: an owner never outlives the run. logoutLocal, as logoutUser would mark the
+        // owner's account logged out and end their own sessions at every run
         ec.message.pushErrors()
         try {
             if (previous) {
                 if (ec.user.username !== previous) ec.user.internalLoginUser(previous)
-            } else if (ec.user.userId) ec.user.logoutUser()
+            } else if (ec.user.userId) ec.user.logoutLocal()
         } finally {
             ec.message.clearErrors()
             ec.message.popErrors()
@@ -1271,8 +1272,13 @@ function enrollParty(p) {
     })
     const event = one(EVENT, {automationSourceEventId: filed.automationSourceEventId})
     if (event.partyId !== partyId) denied("OPERATION_KEY_USED", "That operation key enrolled someone else")
-    // admitted now by the same rule, as the automation's owner (admitEvent signs them in and puts the caller back)
-    if (event.statusId === "AseFiled") admitEvent({automationSourceEventId: event.automationSourceEventId})
+    // Run the same admission service as the job under the activated owner's identity. It locks and
+    // rechecks the event and owner in this transaction. The editor's grant ends at the identity switch.
+    if (event.statusId === "AseFiled")
+        asOwner(automation, problem => {
+            if (problem) return pauseFor(automation, problem)
+            return call(SERVICES + "admit#SourceEvent", {automationSourceEventId: event.automationSourceEventId})
+        })
     const after = one(EVENT, {automationSourceEventId: event.automationSourceEventId})
     return {
         automationSourceEventId: after.automationSourceEventId,
@@ -1315,7 +1321,8 @@ function runSteps(p) {
         totals.enrollments++
     }
     // signed in once as the automation's owner, so each enrollment's step does not sign in again
-    for (const [marketingAutomationId, enrollmentIds] of byAutomation)
+    for (const [marketingAutomationId, enrollmentIds] of byAutomation) {
+        const ready = []
         asOwner(automations.get(marketingAutomationId), () => {
             for (const automationEnrollmentId of enrollmentIds) {
                 let out
@@ -1330,15 +1337,20 @@ function runSteps(p) {
                 }
                 for (const deliveryId of Array.from(out.deliveryIdList || [])) {
                     totals.handedOff++
-                    if (!attempt) continue
-                    try {
-                        apart("mantle.party.MessageServices.attempt#Delivery", {deliveryId})
-                    } catch (error) {
-                        ec.logger.error("Delivery " + deliveryId + " attempt failed: " + String(error.message).split("\n")[0])
-                    }
+                    if (attempt) ready.push(deliveryId)
                 }
             }
         })
+        // Only deliveries just committed by checked owner steps reach the ledger. Its first
+        // attempt runs under the job's own authority, just as a later retry does.
+        for (const deliveryId of ready) {
+            try {
+                apart("mantle.party.MessageServices.attempt#Delivery", {deliveryId})
+            } catch (error) {
+                ec.logger.error("Delivery " + deliveryId + " attempt failed: " + String(error.message).split("\n")[0])
+            }
+        }
+    }
     return totals
 }
 // process#EnrollmentStep (internal, its own transaction): one due enrollment's steps run under its lock, until a wait, a

@@ -10,7 +10,7 @@
 //   ended, never deleted, and one required again starts a new row). Classes are shared by every employer: a staff
 //   reader reads them, an HR editor (PEOPLE_HR_VIEW and PEOPLE_HR_EDIT) changes them, and a used class is ended (thruDate), never
 //   deleted, so its positions keep it and no new position takes it. A class a current position of an employer outside the
-//   editor's scope holds is another employer's too: only a holder of PEOPLE_ALL_ORGANIZATIONS changes, ends or re-requires it
+//   editor's scope holds is another employer's too: only a holder of people administrator access changes, ends or re-requires it
 //   (CLASS_SHARED, SEC-BOS-120);
 // - a position is a dated seat, an EmplPosition of its legal employer (organizationPartyId, which create#Employment checks), in a
 //   department (departmentPartyId, an OrgDepartment that rolls up to the employer), of a class, with a pay grade by name only.
@@ -862,7 +862,7 @@ function getJobClass(p) {
 // store#JobClass: a new job class, or a class's title, description, work types or end. Refused: a caller without PEOPLE_HR_VIEW
 // and PEOPLE_HR_EDIT (PERMISSION_DENIED); no title (TITLE_REQUIRED); a work type that is not one (WORK_TYPE_INVALID); a missing
 // class (RECORD_UNAVAILABLE); an end of an ended class (CLASS_ENDED); a revision other than the one read (REVISION_CHANGED); a
-// class another employer's current position holds, for one without PEOPLE_ALL_ORGANIZATIONS (CLASS_SHARED).
+// class another employer's current position holds, for one without people administrator access (CLASS_SHARED).
 function workTypeIds(value) {
     const list = (Array.isArray(value) ? value : value == null || value === "" ? [] : String(value).split(","))
         .map(text)
@@ -877,7 +877,7 @@ function workTypeIds(value) {
     return ids
 }
 // CLASS_SHARED (SEC-BOS-120): a class a current position, or a rate (a worker or costing rate by class) not ended, of an employer
-// outside the caller's scope uses changes only for a holder of PEOPLE_ALL_ORGANIZATIONS, as its title, end and requirements are
+// outside the caller's scope uses changes only for a holder of people administrator access, as its title, end and requirements are
 // what that employer's positions, staffing and rates read. A rate shared by every organization (no organization) is no
 // other employer's.
 function checkClassReach(userScope, positionClass) {

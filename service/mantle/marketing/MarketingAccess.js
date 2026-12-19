@@ -9,14 +9,14 @@
 //   or a supplied app root. A write permission alone reads nothing (reads): a Marketing read is MARKETING_VIEW,
 //   MARKETING_AUDIENCE_VIEW or MARKETING_REPORT_VIEW.
 // - The caller's organizations are their own (get#PartyOrganizationInfo), narrowed to the active one when it is theirs; every
-//   organization (organizationPartyIds null) for a system administrator or a holder of MARKETING_ALL_ORGANIZATIONS, which reads
+//   organization (organizationPartyIds null) for a system administrator or a holder of marketing administrator access, which reads
 //   nothing by itself (as Sales', People's and Maintenance's: the Marketing administrator's); none for a caller who reads
 //   nothing.
 // - An unowned record (an owner or organization that is empty or _NA_, a legacy campaign, list or segment) is no organization's:
 //   no scope covers it, so nothing reads or writes it through a Marketing service until an administrator adopts it
 //   (MarketingAdoption.js).
 // - A contact list that is not a mailbox (listReachable): reached by a user who works for its owner, a holder of
-//   MARKETING_ALL_ORGANIZATIONS for an owner that is an internal organization, and a contact administrator (CONTACT_ADMIN) or
+//   marketing administrator access for an owner that is an internal organization, and a contact administrator (CONTACT_ADMIN) or
 //   ADMIN, who keep every list for Comms' Consent screens (impl-marketing F77). A mailbox keeps its own rules
 //   (ContactListServices get#ContactListAccess).
 // - Refusals carry reason codes (EntityLib.js denied): an organization outside the scope ORGANIZATION_DENIED, a missing
@@ -51,9 +51,7 @@ const permissions = {
     templateView: "MESSAGE_TEMPLATE_VIEW",
     templateEdit: "MESSAGE_TEMPLATE_EDIT",
     sendingConfigure: "MESSAGE_SENDING_CONFIGURE",
-    suppressionReview: "MESSAGE_SUPPRESSION_REVIEW",
-    // the scope of a read in every internal organization; no read by itself
-    allOrganizations: "MARKETING_ALL_ORGANIZATIONS"
+    suppressionReview: "MESSAGE_SUPPRESSION_REVIEW"
 }
 // The derived reads, each from view permissions only: anything of Marketing in an organization (anyRead), its person-level
 // audiences (audienceRead) and its aggregate reports (reportRead).
@@ -65,6 +63,7 @@ const reads = {
 function capabilities() {
     const found = {}
     for (const [name, permission] of Object.entries(permissions)) found[name] = access.has(permission)
+    found.allOrganizations = access.areaAdmin("MARKETING")
     for (const [name, from] of Object.entries(reads)) found[name] = from.some(capability => found[capability])
     return found
 }
@@ -72,13 +71,12 @@ function capabilities() {
 // ===== scope =====
 // The organizations the caller belongs to and their active one (set aside when it is not theirs).
 function memberOrganizations() {
-    const info = ec.user.userId
-        ? ec.service.sync().name("mantle.party.PartyServices.get#PartyOrganizationInfo").disableAuthz().call() || {}
-        : {}
+    const info = ec.user.userId ? access.organizations() : {}
     const memberPartyIds = Array.from(info.userOrgIds || [])
     const filtered = Array.from(info.filterOrgIds || []).filter(partyId => memberPartyIds.includes(partyId))
     return {
         memberPartyIds,
+        selection: info.activeOrgId || null,
         activeOrganizationPartyId: memberPartyIds.includes(info.activeOrgId) ? info.activeOrgId : null,
         organizationPartyIds: filtered.length ? filtered : memberPartyIds
     }
@@ -92,8 +90,8 @@ function scope() {
         capabilities: caps,
         partyId: ec.user.userAccount?.partyId || null,
         allOrganizations: all,
-        activeOrganizationPartyId: own?.activeOrganizationPartyId || null,
-        organizationPartyIds: own ? (all ? null : own.organizationPartyIds) : []
+        activeOrganizationPartyId: all ? own.selection : own?.activeOrganizationPartyId || null,
+        organizationPartyIds: all ? (own.selection ? [own.selection] : null) : own?.organizationPartyIds || []
     }
 }
 // An owner or organization that makes a record no organization's: empty or _NA_.
@@ -133,14 +131,14 @@ function organizationIds(userScope) {
 // A contact administrator keeps every list, as Comms' Consent screens need, and ADMIN with them.
 const contactAdministrator = () => access.has("CONTACT_ADMIN")
 // Whether the current user may reach a contact list that is not a mailbox through the list services (get#ContactListAccess's
-// non-mailbox branch): a contact administrator any; a user who works for its owner, or a holder of MARKETING_ALL_ORGANIZATIONS
+// non-mailbox branch): a contact administrator any; a user who works for its owner, or a holder of marketing administrator access
 // when its owner is an internal organization; an unowned list nobody else until it is adopted. With no user (a run with
 // authorization off, as the system) the list services behave as before.
 function listReachable(ownerPartyId) {
     if (!ec.user.userId) return true
     if (contactAdministrator()) return true
     if (unowned(ownerPartyId)) return false
-    if (access.has("MARKETING_ALL_ORGANIZATIONS") && internalOrganization(ownerPartyId)) return true
+    if (access.areaAdmin("MARKETING") && internalOrganization(ownerPartyId)) return true
     return memberOrganizations().memberPartyIds.includes(ownerPartyId)
 }
 // The owner a new contact list that is not a mailbox may take (create#ContactList): one the caller may reach, which a contact

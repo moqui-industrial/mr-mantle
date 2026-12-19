@@ -21,7 +21,7 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="get" noun="FormScope" allow-remote="false" read-only="true">
         <description>The scope service of Marketing's form purposes (mantle.party.FormPurpose scopeServiceName): the organizations of
-            the caller's Marketing scope (every internal one for a holder of MARKETING_ALL_ORGANIZATIONS or a system administrator),
+            the caller's Marketing scope (every internal one for a holder of marketing administrator access or a system administrator),
             none for a caller who reads nothing of Marketing.</description>
         <out-parameters><parameter name="organizationPartyIds" type="List"/></out-parameters>
         <actions>

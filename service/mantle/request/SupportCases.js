@@ -13,6 +13,7 @@
 // SUPPORT_CASE_MANAGE or SUPPORT_POLICY_EDIT and the case's organization (FacilityScope requestScope, get#PartyOrganizationInfo); they
 // write the Request through its entity so Mantle's update#Request guard, which refuses a case's due date, resolution or close
 // from any other path, does not stop them. Refusals carry reason codes (EntityLib.denied).
+const queueAccess = ec.resource.script("component://mr-mantle/service/mantle/request/QueueAccess.js")
 const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const recordTags = ec.resource.script("component://mr-mantle/service/mantle/record/RecordTags.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -448,6 +449,9 @@ function caseOf(requestId, lock = false) {
     const parties = partiesOf(requestId)
     const organizationPartyId = request.organizationPartyId
     if (!organizationPartyId || !facilityScope.owns(facilityScope.requestScope(), organizationPartyId)) unavailable()
+    const current = queueOf(request.requestCategoryId)
+    if ((current && current.organizationPartyId !== organizationPartyId) ||
+        !queueAccess.canWork(current?.queue, organizationPartyId, roleParty(parties, "Assignee"))) unavailable()
     return {
         request,
         profile,
@@ -564,7 +568,7 @@ function create(p) {
     const type = typeOf(organizationPartyId, requestTypeEnumId)
     const requestCategoryId = p.requestCategoryId || type?.defaultCategoryId || policyOf(organizationPartyId).defaultCategoryId
     const queue = queueOf(requestCategoryId)
-    if (!queue || queue.organizationPartyId !== organizationPartyId)
+    if (!queue || queue.organizationPartyId !== organizationPartyId || !queueAccess.canWork(queue.queue, organizationPartyId))
         denied("QUEUE_UNAVAILABLE", "Choose a service queue of " + partyName(organizationPartyId))
     const offered = listOf(queue.queue.offeredTypeEnumIds)
     if (offered.length && !offered.includes(requestTypeEnumId))
@@ -655,7 +659,7 @@ function update(p) {
     let queue = queueOf(theCase.request.requestCategoryId)?.queue || null
     if (!blank(p.requestCategoryId) && p.requestCategoryId !== theCase.request.requestCategoryId) {
         const moved = queueOf(p.requestCategoryId)
-        if (!moved || moved.organizationPartyId !== theCase.organizationPartyId)
+        if (!moved || moved.organizationPartyId !== theCase.organizationPartyId || !queueAccess.canWork(moved.queue, theCase.organizationPartyId))
             denied("QUEUE_UNAVAILABLE", "Queue " + p.requestCategoryId + " is not a service queue of the case's organization")
         fields.requestCategoryId = p.requestCategoryId
         queue = moved.queue

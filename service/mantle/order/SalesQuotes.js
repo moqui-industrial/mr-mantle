@@ -370,15 +370,20 @@ function createQuote(p, kind = "quote") {
     const productStoreId = text(p.productStoreId)
     if (productStoreId && one("mantle.product.store.ProductStore", {productStoreId})?.organizationPartyId !== organizationPartyId)
         denied("STORE_INVALID", "Choose a store of the selling organization")
-    const preference =
-        call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference || {}
     if (template && text(p.currencyUomId) && text(p.currencyUomId) !== template.order.currencyUomId)
         denied("TEMPLATE_CURRENCY", "Quote template " + template.order.orderId + " is in " + template.order.currencyUomId)
+    // The seller passed requireOrganization above. Its ledger preferences may be inherited from
+    // a parent outside the representative's scope. Only the default currency is needed here.
+    const sellerCurrency = () => {
+        const owner = ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js").ownerOf(organizationPartyId)
+        return find("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: owner})
+            .selectField("baseCurrencyUomId").one()?.baseCurrencyUomId
+    }
     const currencyUomId =
         template?.order.currencyUomId ||
         text(p.currencyUomId) ||
         opportunity?.currencyUomId ||
-        preference.baseCurrencyUomId ||
+        sellerCurrency() ||
         null
     if (!currencyUomId) denied("CURRENCY_REQUIRED", "Choose the quote's currency")
     if (one("moqui.basic.Uom", {uomId: currencyUomId})?.uomTypeEnumId !== "UT_CURRENCY_MEASURE")
@@ -416,13 +421,14 @@ function createQuote(p, kind = "quote") {
     const created = template
         ? templates().cloneForQuote(template, Object.assign({enteredByPartyId: userScope.partyId}, values))
         : call("mantle.order.OrderServices.create#Order", values)
-    // follow-up 5: the part ships from the seller's default facility (SalesPolicy.defaultFacilityId; none, no facility)
-    approvals().applyDefaultFacility(created.orderId)
     const assign = (partyId, roleTypeId) => {
         if (partyId && !one(PART_PARTY, {orderId: created.orderId, orderPartSeqId: created.orderPartSeqId, partyId, roleTypeId}))
             call("create#" + PART_PARTY, {orderId: created.orderId, orderPartSeqId: created.orderPartSeqId, partyId, roleTypeId})
     }
     assign(userScope.partyId, roles.owner)
+    // The representative must be assigned before updating the part. Its ownership rule reads
+    // the current row through the representative's order filter.
+    approvals().applyDefaultFacility(created.orderId)
     // Sales P10: a quote made from an RFQ takes the RFQ's team (create#QuoteFromRequest's own value, never a service parameter)
     const requestTeam = text(p.requestTeamPartyId)
     assign(

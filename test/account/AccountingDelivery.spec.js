@@ -46,6 +46,9 @@ spec({
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         f = helper().fixtures("NATIVE_SEND")
+        helper().grantInvoiceSend(f)
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services("ADMIN",
+            ["mantle.account.InvoiceServices.send#InvoiceStoreEmail", "mantle.account.InvoiceServices.send#Invoice"], [])
         capture.enable()
     },
     setup() {

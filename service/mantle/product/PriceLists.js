@@ -5,7 +5,7 @@ const P = "mantle.product.",
     R = P + "ProductPriceRule",
     A = P + "ProductPriceListParty",
     S = P + "ProductPricingSetting"
-const {find, one, rows, map} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {checkedRows, find, one, rows, map} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v)))
 const {active: at, rowInEffect, denied, endRow} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const iso = v => new Date(ms(v)).toISOString()
@@ -152,7 +152,7 @@ function listInfo(r, date) {
 function findLists(p) {
     const date = p.asOfDate || ec.user.nowTimestamp,
         out = []
-    for (const r of rows(L)) {
+    for (const r of checkedRows(L)) {
         try {
             getList(r.productPriceListId)
             if (

@@ -16,12 +16,12 @@
 // the employer (organizationPartyId given, else the person's employers at the date: a PrtEmployee relationship in effect), by the
 // same rules, then the shared rows (no organization), which are every row before P10's review, so production's lookup is
 // unchanged where no organization keeps its own. Accounting maintains the rows by organization as it scopes finance
-// administration (AccountingPolicy.access: every internal organization with ACCOUNTING_ALL_ORGANIZATIONS, else the user's own, the
+// administration (AccountingPolicy.access: every internal organization with accounting administrator access, else the user's own, the
 // active one when chosen); a shared row is
 // every organization's, so it is changed only by finance administration working for every organization (no active
-// organization chosen) or the system administrator, as a shared pay grade needs PEOPLE_ALL_ORGANIZATIONS. Accounting's readers,
+// organization chosen) or the system administrator, as a shared pay grade needs people administrator access. Accounting's readers,
 // payroll and those who manage project money read the shared rows and those of their organizations (every organization for
-// ACCOUNTING_ALL_ORGANIZATIONS or PEOPLE_ALL_ORGANIZATIONS).
+// accounting administrator access or people administrator access).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, denied} = lib
 
@@ -92,25 +92,25 @@ function requireRead() {
         denied("PERMISSION_DENIED", "Labor costing rates are not available")
 }
 function requireAdmin() {
-    if (!ec.user.userId || !ec.user.hasPermission("ACCOUNTING_ADMIN"))
+    if (!ec.user.userId || !lib.access.has("ACCOUNTING_ADMIN"))
         denied("PERMISSION_DENIED", "Only finance administration (ACCOUNTING_ADMIN) changes labor costing rates")
 }
 // The organizations whose rows the reader sees beside the shared ones: every one (all) for a holder of
-// ACCOUNTING_ALL_ORGANIZATIONS or PEOPLE_ALL_ORGANIZATIONS (ADMIN's by seed, as has() reads them), else the user's own
+// accounting administrator access or people administrator access (ADMIN's by seed, as has() reads them), else the user's own
 // organizations (SEC-BOS-02: ACCOUNTING_ADMIN alone is the user's own).
 function readOrganizations() {
-    if (ec.user.userId && (lib.access.has("ACCOUNTING_ALL_ORGANIZATIONS") || lib.access.has("PEOPLE_ALL_ORGANIZATIONS")))
+    if (ec.user.userId && (lib.access.areaAdmin("ACCOUNTING") || lib.access.areaAdmin("PEOPLE")))
         return {all: true, ids: []}
-    const info = ec.user.userId ? lib.call("mantle.party.PartyServices.get#PartyOrganizationInfo") : {}
+    const info = ec.user.userId ? ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations() : {}
     return {all: false, ids: Array.from(info?.userOrgIds || [])}
 }
 // Who changes a row of an organization (organizationPartyId) or a shared one (none): finance administration (ACCOUNTING_ADMIN)
 // with the organization in its Accounting scope (AccountingPolicy.access: every internal organization with
-// ACCOUNTING_ALL_ORGANIZATIONS, else the user's own, narrowed to the
+// accounting administrator access, else the user's own, narrowed to the
 // active one when chosen); a shared row with every organization in that scope (no active organization) or the system
 // administrator. writeScope answers without refusing, for the lists; requireWrite refuses (PERMISSION_DENIED, ORGANIZATION_DENIED).
 function writeScope() {
-    if (!ec.user.userId || !ec.user.hasPermission("ACCOUNTING_ADMIN")) return {admin: false, shared: false, ids: []}
+    if (!ec.user.userId || !lib.access.has("ACCOUNTING_ADMIN")) return {admin: false, shared: false, ids: []}
     const a = policy().access("admin")
     const allowed = Array.from(a.allowedOrganizationPartyIds || [])
     const shared =

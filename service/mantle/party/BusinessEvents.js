@@ -91,7 +91,7 @@ const events = {
     }
 }
 
-// record#BusinessEvent: the marker of one event, written with authorization off (the owner's service checked its own
+// record#BusinessEvent: the marker of one event, written as the system (the owner's service checked its own
 // permission; the engine's business source is the owner's to write). A failure is logged and answered, not thrown.
 function record(p) {
     const read = Object.prototype.hasOwnProperty.call(events, p.event) ? events[p.event] : null
@@ -100,23 +100,29 @@ function record(p) {
     try {
         const marker = read(String(p.recordId))
         if (!marker) return {recorded: false}
-        const written = ec.service
-            .sync()
-            .name(ANNOTATION)
-            .parameters({
-                source: "business",
-                event: p.event,
-                eventKey: p.event + ":" + p.recordId,
-                text: String(marker.text).slice(0, 250),
-                time: marker.time || undefined,
-                timeEnd: marker.timeEnd || undefined,
-                organizationPartyId: marker.organizationPartyId,
-                recordType: marker.recordType,
-                recordId: String(marker.recordId || p.recordId)
-            })
-            .requireNewTransaction(true)
-            .call()
-        if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+        // As the system: the engine asks for a grant of its own on business events, which no user holds, and a user's nested
+        // call is checked even under a disabled one. The owner's service checked its permission before the commit.
+        const written = ec.artifactExecution.runAsSystem(() => {
+            const out =
+                ec.service
+                    .sync()
+                    .name(ANNOTATION)
+                    .parameters({
+                        source: "business",
+                        event: p.event,
+                        eventKey: p.event + ":" + p.recordId,
+                        text: String(marker.text).slice(0, 250),
+                        time: marker.time || undefined,
+                        timeEnd: marker.timeEnd || undefined,
+                        organizationPartyId: marker.organizationPartyId,
+                        recordType: marker.recordType,
+                        recordId: String(marker.recordId || p.recordId)
+                    })
+                    .requireNewTransaction(true)
+                    .call() || {}
+            if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+            return {annotationId: out.annotationId}
+        })
         return {recorded: true, annotationId: written.annotationId}
     } catch (error) {
         ec.message.clearErrors()

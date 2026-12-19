@@ -315,6 +315,8 @@ feature(
                 const was = ec.artifactExecution.disableAuthz()
                 const to = forum.replyAddress(SITE, root, null, partyId, postId)
                 if (!was) ec.artifactExecution.enableAuthz()
+                // The gateway has no Smithy session. Only the confirmed mail sender may post.
+                if (ec.user.userId) ec.user.logoutUser()
                 return lib.run("mantle.forum.DeliveryServices.process#Inbound", {
                     emailMessageId: null,
                     headers: {

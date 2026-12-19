@@ -444,7 +444,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.basic.StatusItem"/>
         <relationship type="one" title="RequestedBy" related="moqui.security.UserAccount">
             <key-map field-name="requestedByUserId" related="userId"/></relationship>
-        <relationship type="one-nofk" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Subject" short-alias="subjectParty" related="mantle.party.Party"/>
         <relationship type="many" related="mantle.party.UserLifecycleOperationStep" short-alias="steps">
             <key-map field-name="userLifecycleOperationId"/></relationship>
         <index name="USER_LIFE_OPKEY" unique="true"><index-field name="operationKey"/></index>
@@ -1492,7 +1492,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" title="Other" related="mantle.party.Party" short-alias="otherParty">
             <key-map field-name="otherPartyId" related="partyId"/></relationship>
-        <relationship type="one" title="DecidedBy" related="moqui.security.UserAccount" short-alias="decidedByUser">
+        <relationship type="one-nofk" title="DecidedBy" related="moqui.security.UserAccount" short-alias="decidedByUser">
             <key-map field-name="decidedByUserId" related="userId"/></relationship>
         <index name="PTY_NOTDUP_OTHER"><index-field name="otherPartyId"/></index>
     </entity>

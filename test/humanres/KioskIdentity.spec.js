@@ -140,7 +140,7 @@ spec({
         // access administrators (who revoke devices in Admin) on the staff of A and of B
         state.access = user("ACCESS", ["ADMIN_ACCESS_MANAGE"], state.hrParty)
         state.accessB = user("ACCESSB", ["ADMIN_ACCESS_MANAGE"], state.hrBParty)
-        // the clocking device's display account: a member of A, in a registered bundle holding PEOPLE_KIOSK_PUNCH alone
+        // the clocking device's display account: a member of A, in a registered bundle granting only record#KioskPunch
         state.displayParty = person("DISPLAY")
         call("create#mantle.party.PartyRelationship", {
             relationshipTypeEnumId: "PrtMember",
@@ -150,7 +150,12 @@ spec({
             fromDate: since
         })
         state.display = prefix + "_DISPLAY"
-        group(state.display, ["PEOPLE_KIOSK_PUNCH"])
+        group(state.display, [])
+        call("create#moqui.security.ArtifactGroup", {artifactGroupId: state.display})
+        call("create#moqui.security.ArtifactGroupMember", {artifactGroupId: state.display,
+            artifactTypeEnumId: "AT_SERVICE", artifactName: A + "record#KioskPunch", inheritAuthz: "Y"})
+        call("create#moqui.security.ArtifactAuthz", {artifactAuthzId: state.display, userGroupId: state.display,
+            artifactGroupId: state.display, authzTypeEnumId: "AUTHZT_ALLOW", authzActionEnumId: "AUTHZA_ALL"})
         call("create#moqui.security.CapabilityBundle", {
             userGroupId: state.display,
             appName: "People",
@@ -296,7 +301,7 @@ feature(
 feature("a punch outside a device's request is refused; at the device the worker is the one badge and PIN prove", {
     when() {
         return {
-            // the instance administrator holds PEOPLE_KIOSK_PUNCH (ADMIN's), and no display account signs in to call it outside one
+            // an instance administrator is still outside a device request, and no display account signs in to call it outside one
             rested: rest(),
             adminDirect: code(run("john.doe", A + "record#KioskPunch", {badgeText: state.ana1.number, pin: "2468"})),
             hrDirect: code(run(state.hr, A + "record#KioskPunch", {badgeText: state.ana1.number, pin: "2468"})),
