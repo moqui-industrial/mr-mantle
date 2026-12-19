@@ -505,7 +505,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- ===== production's approvals on the one approval model (ProductionApprovals.js; plans/archive/Data-Model-Review.md M5) ===== -->
-    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+    <service verb="answer" noun="ApprovalKind" authz-action="view" allow-remote="false">
         <description>The hook of production's kinds of approval (ApprovalKind WakProductionLoss, WakOverproduction,
             WakDowntime, WakScheduleChange, WakSubstitution, WakAmendment, WakStagedRelease, WakStartOverride and WakCostReview;
             ProductionApprovals.js answerKind), which the approval engine calls with authorization disabled: each record's

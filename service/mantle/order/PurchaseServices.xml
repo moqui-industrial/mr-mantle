@@ -599,7 +599,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="decision" value="refused"/>
         </actions>
     </service>
-    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+    <service verb="answer" noun="ApprovalKind" authz-action="view" allow-remote="false">
         <description>The hook of Purchasing's kinds of approval (ApprovalKind.hookServiceName of PasOrder, PasAgreement,
             PasRequest, PasAward and PasSupplier; PurchaseApprovals.js answerKind), which the approval engine calls with
             authorization disabled: each source's revision, its notice's fields, the rules whose category and facility fit

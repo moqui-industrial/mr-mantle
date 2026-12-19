@@ -490,7 +490,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
-    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+    <service verb="answer" noun="ApprovalKind" authz-action="view" allow-remote="false">
         <description>The hook of the budget's kind of approval (ApprovalKind AakBudget; Budgets.js answerKind), which the approval
             engine calls with authorization disabled: the budget's revision (its header's, items' and details' last change), its
             words, and the organization's allowAccountingSelfApproval as its self-approval policy where a rule says nothing.</description>

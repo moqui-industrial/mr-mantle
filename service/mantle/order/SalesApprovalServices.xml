@@ -269,7 +269,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="decision" value="refused"/>
         </actions>
     </service>
-    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+    <service verb="answer" noun="ApprovalKind" authz-action="view" allow-remote="false">
         <description>The hook of Sales' kinds of approval (ApprovalKind.hookServiceName of SapQuote and SapOrder), which the approval
             engine calls with authorization disabled: the order's revision (orderRevision), the notice's words (the quote, its
             customer and the kinds of its rules, never an amount), the rules the order meets (all of them, in parallel), the manual-price

@@ -15,7 +15,7 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- Work's approvals on the one approval model (plans/archive/Data-Model-Review.md M5, R35; WorkApprovals.js): the hook of the kinds
     WakMilestone, WakProcedure, WakRoutingRelease, WakBomRelease and WakAllocation. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
-    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+    <service verb="answer" noun="ApprovalKind" authz-action="view" allow-remote="false">
         <description>The hook of work's kinds of approval (WorkApprovals.js answerKind), which the approval engine calls with
             authorization disabled: each record's revision (a gate's approver, a procedure's latest authored change, a method's
             draft fingerprint, an allocation's terms) and words; a gate's approver party and their users as its one step's

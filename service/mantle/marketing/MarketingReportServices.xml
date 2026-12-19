@@ -133,7 +133,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingReports.js').execute('trackingLinkResults', context))</script></actions>
     </service>
-    <service verb="count" noun="Visits" allow-remote="false" read-only="true">
+    <service verb="count" noun="Visits" authz-action="view" allow-remote="false" read-only="true">
         <description>Marketing.Visits: the organization's visits from fromDate until thruDate, the distinct visitor keys of its non-automated link clicks and page visits plus each such event with no key; of one campaign, or of the links whose UTM source (and medium) Sales' lead source map sends to dataSourceId now. A Marketing reader or a Sales report reader of the organization (ORGANIZATION_DENIED otherwise); a count only.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
@@ -147,7 +147,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingReports.js').execute('countVisits', context))</script></actions>
     </service>
-    <service verb="count" noun="SalesVisits" allow-remote="false" read-only="true">
+    <service verb="count" noun="SalesVisits" authz-action="view" allow-remote="false" read-only="true">
         <description>The visit step of Sales' PipelineAnalysis funnel (impl-sales P19's contract): count#Visits for the organization, period, campaign and lead source.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
@@ -161,7 +161,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingReports.js').execute('countVisits', context))</script></actions>
     </service>
-    <service verb="count" noun="StoreConversions" allow-remote="false" read-only="true">
+    <service verb="count" noun="StoreConversions" authz-action="view" allow-remote="false" read-only="true">
         <description>Commerce's Online sales (impl-commerce §7): the stores' orders placed from fromDate until thruDate and how many have a campaign as their primary attribution, with that value by currency; each store one of the caller's Commerce stores (RECORD_UNAVAILABLE otherwise).</description>
         <in-parameters>
             <parameter name="productStoreIds" type="List"/>

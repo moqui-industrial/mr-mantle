@@ -424,7 +424,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="selfApproval" from="found.selfApproval"/>
         </actions>
     </service>
-    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+    <service verb="answer" noun="ApprovalKind" authz-action="view" allow-remote="false">
         <description>The hook of Marketing's kinds of approval (ApprovalKind MakCampaign, MakSend, MakAutomation, MakPage;
             MarketingApprovals.js answerKind), which the approval engine calls with authorization disabled: the target's revision
             (its own counter), its notice's words (never an audience or an address), its authors as the contributors of every step,

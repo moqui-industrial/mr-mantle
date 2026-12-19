@@ -19,7 +19,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="define" noun="Kind" type="interface">
         <description>The hook of a kind of approval (ApprovalKind.hookServiceName): one service per domain, called by the engine
-            with authorization disabled, for the kind named and one hookOperation. A domain adds a kind as an Enumeration of type
+            as the current user, for the kind named and one hookOperation. It only reads, and declares authz-action="view": a
+            reader of a record asks it whether the record needs approval, under a grant of view only. A domain adds a kind as an Enumeration of type
             ApprovalKind, an ApprovalKind row naming its subject's entity and this service, and its rules as ApprovalPolicy rows
             (with an extension keyed by approvalPolicyId for its own match facts). An operation the hook does not implement answers
             nothing, and the engine's default applies. The operations:

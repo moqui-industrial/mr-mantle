@@ -1068,6 +1068,30 @@ feature("a named requester and one with no party are self; a hook's default step
     }
 })
 
+// A view-only reader of a record asks its kind's hook whether it needs approval (a finance reader's draft invoice), so a hook
+// left at its verb's action (all) hides the record from them.
+feature("the hook of every shipped kind of approval is declared a read", {
+    when() {
+        const hooks = Array.from(find("mantle.approval.ApprovalKind", {}).condition("hookServiceName", "is-not-null", null).list())
+            .filter(row => !row.approvalKindEnumId.startsWith(prefix) && !row.hookServiceName.startsWith("mantle.approvaltest."))
+            .map(row => row.hookServiceName)
+        const names = Array.from(new Set(hooks))
+        const notRead = names.filter(name => {
+            const [path, noun] = name.split("#")
+            const at = path.lastIndexOf(".")
+            const definition = MNode.parse("component://mr-mantle/service/" + path.slice(0, at).replace(/\./g, "/") + ".xml")
+                .children("service")
+                .find(node => node.attribute("verb") === path.slice(at + 1) && node.attribute("noun") === noun)
+            return definition?.attribute("authz-action") !== "view"
+        })
+        return {count: names.length, notRead}
+    },
+    then({count, notRead}) {
+        count > 5
+        notRead == []
+    }
+})
+
 function lib() {
     return ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 }

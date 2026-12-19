@@ -17,7 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     step), mayDecide (an active member of APR_ENG_ADMITTED) and holdsPermission (ProductAccess.heldBy: an administrator holds
     every permission, a project client none). Only a kind whose ApprovalKind row names it calls it: the spec's. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
-    <service verb="answer" noun="TestKind" allow-remote="false">
+    <service verb="answer" noun="TestKind" authz-action="view" allow-remote="false">
         <implements service="mantle.approval.ApprovalServices.define#Kind"/>
         <actions><script><![CDATA[
             const lib = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')

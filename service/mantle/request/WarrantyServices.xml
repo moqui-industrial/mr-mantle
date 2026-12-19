@@ -271,7 +271,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(warrantyOut)</script>
         </actions>
     </service>
-    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+    <service verb="answer" noun="ApprovalKind" authz-action="view" allow-remote="false">
         <description>The hook of a warranty exception's kind of approval (ApprovalKind RqkWarrantyException; Warranty.js
             answerKind), which the approval engine calls with authorization disabled: the claim's revision (its claim revision and
             current decision), its notice's words (WarrantyExceptionApproval: the claim, outcome, customer and organization, never
