@@ -366,7 +366,8 @@ function projectRank(repositoryId, a) {
         .sync()
         .name("mantle.work.ProjectServices.get#ClientProjectInfo")
         .parameter("userId", a.userId)
-        .call()
+        // This lookup computes a candidate's rank. Only a client project sharing this repository counts.
+        .disableAuthz().call()
     if (ec.message.hasError() || client == null) return 0
     if (client.isClient)
         return projectIds.some(id => Array.from(client.shareRepositoryProjectIds || []).includes(id)) ? RANK.SmrGuest : 0
