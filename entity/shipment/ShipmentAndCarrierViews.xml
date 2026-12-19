@@ -150,12 +150,12 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="productId"/><key-map field-name="shipmentId"/></member-entity>
         <member-entity entity-alias="ASIS" entity-name="mantle.product.issuance.AssetIssuance" join-from-alias="SHITM" join-optional="true">
             <key-map field-name="productId"/><key-map field-name="shipmentId"/></member-entity>
+        <alias-all entity-alias="SHITM"/>
+        <alias-all entity-alias="PROD"/>
         <alias entity-alias="ASRC" name="joinedAssetReceiptId" field="assetReceiptId" default-select="false"/>
         <alias entity-alias="ASIS" name="joinedAssetIssuanceId" field="assetIssuanceId" default-select="false"/>
         <alias entity-alias="ASRC" name="receiptOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="ASIS" name="issuanceOrganizationPartyId" field="organizationPartyId" default-select="false"/>
-        <alias-all entity-alias="SHITM"/>
-        <alias-all entity-alias="PROD"/>
         <alias name="quantityAcceptedTotal" entity-alias="ASRC" field="quantityAccepted" function="sum"/>
         <alias name="quantityRejectedTotal" entity-alias="ASRC" field="quantityRejected" function="sum"/>
         <alias name="quantityTotal" entity-alias="ASIS" field="quantity" function="sum"/>
@@ -166,13 +166,13 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="SIS" entity-name="mantle.shipment.ShipmentItemSource"/>
         <member-entity entity-alias="SHMT" entity-name="mantle.shipment.Shipment" join-from-alias="SIS">
             <key-map field-name="shipmentId"/></member-entity>
+        <alias-all entity-alias="SIS"/>
+        <alias-all entity-alias="SHMT"><exclude field="statusId"/><exclude field="binLocationNumber"/></alias-all>
         <alias entity-alias="SIS" name="sisVendorPartyId" field="vendorPartyId"/>
         <alias entity-alias="SIS" name="sisStockOwnerPartyId" field="stockOwnerPartyId"/>
         <alias entity-alias="SIS" name="sisDispatchOrganizationPartyId" field="dispatchOrganizationPartyId"/>
         <alias entity-alias="SIS" name="sisReceiptOrganizationPartyId" field="receiptOrganizationPartyId"/>
         <alias entity-alias="SIS" name="sisShipmentItemSourceId" field="shipmentItemSourceId"/>
-        <alias-all entity-alias="SIS"/>
-        <alias-all entity-alias="SHMT"><exclude field="statusId"/><exclude field="binLocationNumber"/></alias-all>
         <alias name="shipmentStatusId" entity-alias="SHMT" field="statusId"/>
         <alias name="shipmentBinLocationNumber" entity-alias="SHMT" field="binLocationNumber"/>
     </view-entity>
@@ -194,11 +194,11 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="shipmentId"/></member-entity>
         <member-entity entity-alias="OITM" entity-name="mantle.order.OrderItem" join-from-alias="SIS">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
+        <alias-all entity-alias="SIS"><exclude field="orderPartSeqId"/><exclude field="quantity"/><exclude field="quantityNotHandled"/></alias-all>
         <alias entity-alias="OITM" name="oitmOrderId" field="orderId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId" default-select="false"/>
-        <alias-all entity-alias="SIS"><exclude field="orderPartSeqId"/><exclude field="quantity"/><exclude field="quantityNotHandled"/></alias-all>
         <alias name="shipmentStatusId" entity-alias="SHMT" field="statusId"/>
         <alias name="quantity" entity-alias="SIS" function="sum"/>
         <alias name="quantityNotHandled" entity-alias="SIS" function="sum"/>
@@ -273,12 +273,12 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="invoiceId"/></member-entity>
         <member-entity entity-alias="PMT" entity-name="mantle.account.payment.Payment" join-from-alias="PAPP">
             <key-map field-name="paymentId"/></member-entity>
+        <alias-all entity-alias="PMT"/>
         <alias entity-alias="SIS" name="sisVendorPartyId" field="vendorPartyId"/>
         <alias entity-alias="SIS" name="sisStockOwnerPartyId" field="stockOwnerPartyId"/>
         <alias entity-alias="SIS" name="sisDispatchOrganizationPartyId" field="dispatchOrganizationPartyId"/>
         <alias entity-alias="SIS" name="sisReceiptOrganizationPartyId" field="receiptOrganizationPartyId"/>
         <alias entity-alias="SIS" name="sisShipmentItemSourceId" field="shipmentItemSourceId"/>
-        <alias-all entity-alias="PMT"/>
         <alias name="shipmentId" entity-alias="SIS"/>
         <alias name="invoiceId" entity-alias="SIS"/>
         <alias name="paymentId" entity-alias="PAPP"/>
@@ -295,12 +295,12 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="SIS" entity-name="mantle.shipment.ShipmentItemSource"/>
         <member-entity entity-alias="PMT" entity-name="mantle.account.payment.Payment" join-from-alias="SIS">
             <key-map field-name="orderId"/></member-entity>
+        <alias-all entity-alias="PMT"/>
         <alias entity-alias="SIS" name="sisVendorPartyId" field="vendorPartyId"/>
         <alias entity-alias="SIS" name="sisStockOwnerPartyId" field="stockOwnerPartyId"/>
         <alias entity-alias="SIS" name="sisDispatchOrganizationPartyId" field="dispatchOrganizationPartyId"/>
         <alias entity-alias="SIS" name="sisReceiptOrganizationPartyId" field="receiptOrganizationPartyId"/>
         <alias entity-alias="SIS" name="sisShipmentItemSourceId" field="shipmentItemSourceId"/>
-        <alias-all entity-alias="PMT"/>
         <alias name="shipmentId" entity-alias="SIS"/>
         <alias name="orderId" entity-alias="SIS"/>
     </view-entity>
@@ -318,10 +318,10 @@ along with this software (see the LICENSE.md file). If not, see
         <member-relationship entity-alias="SRS" join-from-alias="SPRS" relationship="routeSegment"/>
         <member-entity entity-alias="TPCLS" entity-name="mantle.party.PartyClassificationAppl" join-from-alias="SHMT" join-optional="true">
             <key-map field-name="toPartyId" related="partyId"/></member-entity>
-        <alias entity-alias="SPRS" name="sprsOrganizationPartyId" field="organizationPartyId"/>
         <alias-all entity-alias="SPRS"/>
         <alias-all entity-alias="SHMT"/>
         <alias-all entity-alias="SRS"><exclude field="statusId"/><exclude field="costUomId"/><exclude field="estimatedArrivalDate"/></alias-all>
+        <alias entity-alias="SPRS" name="sprsOrganizationPartyId" field="organizationPartyId"/>
         <alias name="customerClassificationId" entity-alias="TPCLS" field="partyClassificationId"/>
         <alias name="customerClassFromDate" entity-alias="TPCLS" field="fromDate"/>
         <alias name="customerClassThruDate" entity-alias="TPCLS" field="thruDate"/>
