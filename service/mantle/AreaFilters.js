@@ -30,21 +30,24 @@ function sales(kind) {
     if (approver || caps.orderChange) {
         const statuses = caps.orderChange ? rules.changeStatuses : ["OrderPlaced", "OrderHold"]
         // A pending purchase order, template or unplaced quote is not a sales order. As in orderOf,
-        // the seller must be the seller of every part. Check the parts together for the candidate orders.
+        // the seller must be the seller of every part.
         const cf = ec.entity.conditionFactory
         const decided = approver ? rules.decidedOrderIds() : []
         const pending = cf.makeCondition("statusId", "in", statuses)
-        const candidates = orders().condition(decided.length ?
+        // One row per part with only the columns the rule reads: a busy organization has thousands of open orders, and
+        // every checked find of an order asks this.
+        const candidates = find("mantle.order.OrderHeaderAndPart").condition(decided.length ?
             cf.makeCondition(pending, "or", cf.makeCondition("orderId", "in", decided)) : pending)
-        const byId = new Map(Array.from(candidates.list(), order => [order.orderId, order]))
+        if (user.organizationPartyIds != null) candidates.condition("orhdOrganizationPartyId", "in", user.organizationPartyIds)
+        for (const field of ["orderId", "orderPartSeqId", "orhdOrganizationPartyId", "statusId", "orderPurposeEnumId", "placedDate",
+                "vendorPartyId", "customerPartyId"]) candidates.selectField(field)
         const valid = new Map()
-        if (byId.size)
-            for (const part of find("mantle.order.OrderPart").condition("orderId", "in", Array.from(byId.keys()))
-                    .orderBy("orderPartSeqId").list()) {
-                const order = byId.get(part.orderId)
-                valid.set(part.orderId, valid.has(part.orderId) ?
-                    valid.get(part.orderId) && part.vendorPartyId === order.organizationPartyId : rules.isSalesOrder(order, part))
-            }
+        for (const row of candidates.orderBy("orderId,orderPartSeqId").list()) {
+            const organizationPartyId = row.orhdOrganizationPartyId
+            valid.set(row.orderId, valid.has(row.orderId) ? valid.get(row.orderId) && row.vendorPartyId === organizationPartyId :
+                rules.isSalesOrder({organizationPartyId, statusId: row.statusId, orderPurposeEnumId: row.orderPurposeEnumId,
+                    placedDate: row.placedDate}, row))
+        }
         for (const [id, matches] of valid) if (matches) allowed.push(id)
     }
     if (caps.approve) {
