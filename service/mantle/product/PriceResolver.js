@@ -636,8 +636,10 @@ function applyList(p) {
             )
                 selected = candidate
         }
+        // listEligible requires the same organization. Avoid checking grants on every other seller's lists.
+        const owner = c.organizationPartyId ? {organizationPartyId: c.organizationPartyId} : {}
         if (!selected)
-            for (const list of rows(P + "ProductPriceList").sort(
+            for (const list of rows(P + "ProductPriceList", owner).sort(
                 (a, b) =>
                     Number(a.priority || 0) - Number(b.priority || 0) ||
                     String(a.productPriceListId).localeCompare(String(b.productPriceListId))

@@ -326,7 +326,7 @@ feature("a published fixed price-list rule, including zero, satisfies selling-pr
             call("create#mantle.product.Product", {
                 productId: "CHK_LIST_ONLY",
                 productName: "Fixed-list product",
-                ownerPartyId: "CHK_ORG",
+                ownerPartyId: "_NA_",
                 productTypeEnumId: "PtAsset",
                 amountUomId: "OTH_ea"
             })
@@ -356,12 +356,50 @@ feature("a published fixed price-list rule, including zero, satisfies selling-pr
                 changeReason: "Reviewed fixed zero price"
             })
         })
-        return as("john.doe", () => call(S + "validate#Catalog", {productIds: ["CHK_LIST_ONLY"], checkIds: ["prices"]}))
+        return as("john.doe", () =>
+            call(S + "validate#Catalog", {organizationPartyId: "CHK_ORG", productIds: ["CHK_LIST_ONLY"], checkIds: ["prices"]})
+        )
     },
     then(report) {
         report.valid == true
         report.issueRows.length == 0
         report.missingPriceCount == 0
+    }
+})
+feature("readiness checks shared products for each seller and returns only the caller's organizations", {
+    when() {
+        const ids = ["CHK_ORG", "CHK_FOREIGN"]
+        const batch = () => Array.from(call(S + "get#CatalogReadiness", {organizationPartyIds: [...ids, ids[0]]}).summaries)
+        const results = as("john.doe", () => {
+            // Only CHK_ORG has a member of this cyclic category. The other catalog must still check the category itself.
+            const setOwner = ownerPartyId =>
+                call("update#mantle.product.category.ProductCategory", {productCategoryId: "CHK_CAT_A", ownerPartyId})
+            setOwner("_NA_")
+            try {
+                const summaries = batch()
+                return ids.map(organizationPartyId => {
+                    const full = call(S + "validate#Catalog", {organizationPartyId})
+                    const row = summaries.find(r => r.organizationPartyId === organizationPartyId)
+                    return {
+                        matches:
+                            summaries.length === 2 &&
+                            row.checkedCount === full.checkedCount &&
+                            row.issueCount === full.issueCount &&
+                            row.valid === full.valid,
+                        missing: full.issueRows.some(r => r.productId === "CHK_LIST_ONLY" && r.checkId === "prices")
+                    }
+                })
+            } finally {
+                setOwner("CHK_ORG")
+            }
+        })
+        return {results, visible: as("chk_all", batch).map(r => r.organizationPartyId)}
+    },
+    then({results, visible}) {
+        results.every(r => r.matches)
+        !results[0].missing
+        results[1].missing
+        visible == ["CHK_ORG"]
     }
 })
 feature("a broken price-list base is a named independent finding and does not poison later checks or the caller transaction", {

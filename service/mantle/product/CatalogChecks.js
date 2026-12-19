@@ -44,8 +44,59 @@ function settings(org, date) {
             : ["productName", "productTypeEnumId", "amountUomId"]
     }
 }
-function validate(p) {
-    const s = policy().scope(p),
+// Accumulate the same checks as validate#Catalog, without building a copy of the shared issues per organization.
+function readiness(organizationPartyIds) {
+    const s = policy().scope({})
+    const requested = new Set(organizationPartyIds)
+    const counts = () => ({checkedCount: 0, issueCount: 0, valid: true})
+    const owners = new Map()
+    for (const {partyId} of rows("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}))
+        if (requested.has(partyId) && (s.systemAdmin || s.ownerPartyIds.includes(partyId))) owners.set(partyId, counts())
+    if (!owners.size) return []
+    const shared = counts()
+    const bucket = id => (!id || id === "_NA_" ? shared : owners.get(id))
+    const note = (id, severity) => {
+        const out = bucket(id)
+        out.issueCount++
+        if (severity === "error") out.valid = false
+    }
+    validate({}, {s, owners, bucket, note})
+    return Array.from(owners, ([organizationPartyId, own]) => ({
+        organizationPartyId,
+        checkedCount: shared.checkedCount + own.checkedCount,
+        issueCount: shared.issueCount + own.issueCount,
+        valid: shared.valid && own.valid
+    }))
+}
+
+// An empty price history alone cannot rule out a virtual's price, a selling organization's list or a custom
+// modifier. Only skip the resolver when none of those sources can supply a price.
+function priceSources(history, productIds) {
+    const custom = rows("mantle.product.ProductPriceModify").some(
+        modifier =>
+            one("moqui.service.ServiceRegister", {serviceRegisterId: modifier.serviceRegisterId})?.serviceName !==
+                "mantle.product.PriceServices.modify#ProductPriceList" || modifier.parameters?.length
+    )
+    if (custom) return () => true
+    const {rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+    const variants = new Set()
+    for (let start = 0; start < productIds.length; start += 500)
+        for (const row of rowsIn("mantle.product.ProductAssoc", "toProductId", productIds.slice(start, start + 500), {
+            productAssocTypeEnumId: "PatVariant"
+        }))
+            variants.add(row.toProductId)
+    const sellers = new Set(
+        rows("mantle.product.ProductPriceList", {direction: "sales", statusId: "PplPublished"}).map(
+            row => row.organizationPartyId
+        )
+    )
+    for (const row of rows("mantle.product.ProductPricingSetting"))
+        if (row.defaultProductPriceListId) sellers.add(row.organizationPartyId)
+    return (productId, seller) => history.has(productId) || variants.has(productId) || sellers.has(seller)
+}
+
+function validate(p, batch = null) {
+    const s = batch ? batch.s : policy().scope(p),
         date = p.asOfDate || ec.user.nowTimestamp
     if (!Number.isFinite(ms(date))) throw new Error("Choose a valid check date")
     const allowed = options(),
@@ -63,8 +114,11 @@ function validate(p) {
         issues = [],
         productRows = [],
         examined = new Set(),
-        checkedCategories = new Set(),
-        add = (product, checkId, severity, evidence, action = "Review the product") =>
+        // A member product covers its category only in the catalogs that include that product.
+        checkedCategories = new Map(),
+        categoryScope = owner => (batch && owner && owner !== "_NA_" ? owner : null),
+        add = (product, checkId, severity, evidence, action = "Review the product") => {
+            if (batch) return batch.note(product.ownerPartyId, severity)
             issues.push({
                 productId: product?.productId || null,
                 productName: product?.productName || null,
@@ -73,6 +127,7 @@ function validate(p) {
                 evidence,
                 suggestedAction: action
             })
+        }
     const category = id => {
         const r = one("mantle.product.category.ProductCategory", {productCategoryId: id})
         if (!r || (!s.systemAdmin && !s.ownerPartyIds.includes(r.ownerPartyId || "_NA_")))
@@ -116,7 +171,7 @@ function validate(p) {
     if (candidates.length && !s.edit) throw new Error("Catalog edit authority is required to check proposed rows")
     if ((ids?.length || 0) + candidates.length > 5000) throw new Error("Check at most 5000 selected products")
     const addProduct = r => {
-        if (examined.has(r.productId)) return
+        if (examined.has(r.productId) || (batch && !batch.bucket(r.ownerPartyId))) return
         if (p.organizationPartyId && (r.ownerPartyId || "_NA_") !== "_NA_" && r.ownerPartyId !== s.organizationPartyId) return
         if (!p.includeInactive && ["PrdObsolete", "PrdDiscontinued"].includes(r.statusId)) return
         if (
@@ -175,9 +230,23 @@ function validate(p) {
         }
         walk(start)
     }
+    const productIds = productRows.map(product => product.productId)
+    const needsHistory = selected.has("prices") || selected.has("caseUnits") || (selected.has("legacyPacks") && priceRead())
+    const history =
+        needsHistory && !candidates.length
+            ? ec.resource.script("component://mr-mantle/service/mantle/product/PricePolicy.js").catalogHistory(productIds, s)
+            : null
+    const canSell = selected.has("prices") && hasAny(["PRICE_VIEW", "PRICE_EDIT"])
+    const mayResolve = canSell && batch ? priceSources(history, productIds) : () => true
+    const ownerSettings = new Map()
+    const settingsFor = id => {
+        if (!ownerSettings.has(id)) ownerSettings.set(id, settings(id, date))
+        return ownerSettings.get(id)
+    }
     for (const product of productRows) {
+        if (batch) batch.bucket(product.ownerPartyId).checkedCount++
         run(product, "requiredFields", () => {
-            for (const field of settings(product.ownerPartyId, date).requiredFields)
+            for (const field of settingsFor(product.ownerPartyId).requiredFields)
                 if (product[field] == null || product[field] === "")
                     add(product, "requiredFields", "error", "Required field is empty: " + field, "Fill " + field)
         })
@@ -195,7 +264,7 @@ function validate(p) {
                         add(product, "identifiers", "error", r.productIdTypeEnumId + ": " + issue, "Review the typed identifier")
                 }
         })
-        let readablePrices = null
+        let readablePrices = history ? history.get(product.productId) || [] : null
         const prices = () => {
             if (!readablePrices)
                 readablePrices =
@@ -209,32 +278,49 @@ function validate(p) {
             if (
                 product.salesAllowed !== "N" &&
                 product.productTypeEnumId !== "PtVirtual" &&
-                hasAny(["PRICE_VIEW", "PRICE_EDIT"]) &&
+                canSell &&
                 !now.some(
                     r => !r.vendorPartyId || one("mantle.party.PartyRole", {partyId: r.vendorPartyId, roleTypeId: "OrgInternal"})
-                ) &&
-                !call("mantle.product.PriceServices.get#ProductPrice", {
-                    productId: product.productId,
-                    vendorPartyId: one("mantle.party.PartyRole", {partyId: product.ownerPartyId, roleTypeId: "OrgInternal"})
-                        ? product.ownerPartyId
-                        : s.organizationPartyId,
-                    organizationPartyId: one("mantle.party.PartyRole", {partyId: product.ownerPartyId, roleTypeId: "OrgInternal"})
-                        ? product.ownerPartyId
-                        : s.organizationPartyId,
-                    direction: "sales",
-                    quantity: 1,
-                    quantityUomId: product.amountUomId,
-                    validDate: date,
-                    priceUomId: settings(product.ownerPartyId, date).defaultCurrencyUomId
-                }).priceAvailable
-            )
-                add(
-                    product,
-                    "prices",
-                    "warning",
-                    "No effective readable selling price",
-                    "Add a selling price or a price-list rule"
                 )
+            ) {
+                const owner = product.ownerPartyId
+                const internal =
+                    owner && owner !== "_NA_" && one("mantle.party.PartyRole", {partyId: owner, roleTypeId: "OrgInternal"})
+                const sellers = internal ? [owner] : batch ? batch.owners.keys() : [s.organizationPartyId]
+                const priceUomId = settingsFor(owner).defaultCurrencyUomId
+                for (const seller of sellers) {
+                    try {
+                        if (
+                            mayResolve(product.productId, seller) &&
+                            call("mantle.product.PriceServices.get#ProductPrice", {
+                                productId: product.productId,
+                                vendorPartyId: seller,
+                                organizationPartyId: seller,
+                                direction: "sales",
+                                quantity: 1,
+                                quantityUomId: product.amountUomId,
+                                validDate: date,
+                                priceUomId
+                            }).priceAvailable
+                        )
+                            continue
+                        if (batch) batch.note(seller, "warning")
+                        else
+                            add(
+                                product,
+                                "prices",
+                                "warning",
+                                "No effective readable selling price",
+                                "Add a selling price or a price-list rule"
+                            )
+                    } catch (error) {
+                        if (!batch) throw error
+                        ec.logger.error("Catalog price " + product.productId + " for " + seller + ": " + error)
+                        ec.message.clearErrors()
+                        batch.note(seller, "error")
+                    }
+                }
+            }
             const keys = [
                 "priceTypeEnumId",
                 "priceUomId",
@@ -324,7 +410,9 @@ function validate(p) {
                 r => active(r, date)
             )) {
                 category(membership.productCategoryId)
-                checkedCategories.add(membership.productCategoryId)
+                const id = membership.productCategoryId
+                if (!checkedCategories.has(id)) checkedCategories.set(id, new Set())
+                checkedCategories.get(id).add(categoryScope(product.ownerPartyId))
                 graph(
                     membership.productCategoryId,
                     id => rows("mantle.product.category.ProductCategoryRollup", {productCategoryId: id}),
@@ -401,8 +489,12 @@ function validate(p) {
     }
     if (selected.has("categoryCycles") && (!ids || p.productCategoryId))
         for (const r of rows("mantle.product.category.ProductCategory")) {
+            const covered = checkedCategories.get(r.productCategoryId)
+            const owner = categoryScope(r.ownerPartyId)
             if (
-                checkedCategories.has(r.productCategoryId) ||
+                (batch && !batch.bucket(r.ownerPartyId)) ||
+                covered?.has(null) ||
+                covered?.has(owner) ||
                 (categoryIds && !categoryIds.has(r.productCategoryId)) ||
                 (!s.systemAdmin && !s.ownerPartyIds.includes(r.ownerPartyId || "_NA_")) ||
                 (p.organizationPartyId && (r.ownerPartyId || "_NA_") !== "_NA_" && r.ownerPartyId !== s.organizationPartyId)
@@ -417,6 +509,11 @@ function validate(p) {
                 )
             } catch (e) {
                 ec.logger.error("Catalog category " + r.productCategoryId + ": " + e)
+                if (batch) {
+                    if (owner || !covered) batch.note(owner, "error")
+                    else for (const id of batch.owners.keys()) if (!covered.has(id)) batch.note(id, "error")
+                    continue
+                }
                 issues.push({
                     productId: null,
                     productCategoryId: r.productCategoryId,
@@ -440,4 +537,4 @@ function validate(p) {
         asOfDate: date
     }
 }
-;({validate, settings, options})
+;({validate, readiness, settings, options})
