@@ -134,10 +134,14 @@ function link(invitationId, token) {
     return token
 }
 
+const deliveryFixture = ec.resource.script("component://mr-mantle/test/party/DeliveryFixtures.js")
+let deliveryGrant
+
 spec({
     setupSpec() {
         login("john.doe")
         ec.artifactExecution.disableAuthz()
+        deliveryGrant = deliveryFixture.grant("ADMIN", F + "send#Invitations")
         party(org, "Feedback Spec Org", "OrgInternal", null, "PtyOrganization", "service@feedback-spec.example.test")
         party(otherOrg, "Feedback Spec Other Org", "OrgInternal")
         party(customer, "Feedback Spec Customer", "Customer", org, "PtyOrganization", "buyer@feedback-customer.example.test")
@@ -207,6 +211,7 @@ spec({
     },
     cleanupSpec() {
         ec.artifactExecution.disableAuthz()
+        deliveryFixture.remove(deliveryGrant)
         // the site is listed by PASS's Sites; nothing else of this spec is another's
         for (const entity of ["mantle.public.PublicSiteApp", "mantle.public.PublicSiteHost", "mantle.public.PublicSite"])
             for (const id of [siteId, otherSiteId]) find(entity, {siteId: id}).deleteAll()

@@ -1848,11 +1848,12 @@ function runScheduled() {
             })
         }
         try {
-            probe("store#" + SCHEDULE_STATE, {
+            // The scheduler records its own due row even when the planner lost access or could not sign in.
+            ec.artifactExecution.runAsSystem(() => probe("store#" + SCHEDULE_STATE, {
                 planScheduleId: schedule.planScheduleId,
                 nextRunDate: new Date(ms(now) + Number(schedule.intervalHours || 24) * 3600000),
                 lastRunMessage: message
-            })
+            }))
         } catch (error) {
             ec.logger.error("Scheduled supply plan " + schedule.planScheduleId + ": its result was not kept: " + error.message)
         }
@@ -2249,9 +2250,10 @@ function convertOutside(p, suggestion, run, requirement, remaining) {
 // ancestor's). The order is never placed or approved (Purchasing's).
 function draftOrderLine(p, line) {
     const {organizationPartyId, supplierPartyId, productId} = line
-    const currencyUomId =
-        call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference
-            ?.baseCurrencyUomId || null
+    // The checked buying organization may inherit its currency from a parent outside the planner's scope.
+    const owner = ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js").ownerOf(organizationPartyId)
+    const currencyUomId = find("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: owner})
+        .selectField("baseCurrencyUomId").one()?.baseCurrencyUomId
     if (!currencyUomId) denied("CURRENCY_REQUIRED", "Organization " + organizationPartyId + " has no accounting currency")
     const price = call("mantle.product.PriceServices.get#ProductPrice", {
         productId,

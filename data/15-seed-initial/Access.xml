@@ -364,10 +364,19 @@
     <!-- Mantle's map adapters (data/10-seed/MapPlaces.xml, service/mantle/other/MapPlaceServices.xml): the framework's local-map
         dialog's grants reach no service it calls (MAPS_DIALOG is not inherited), so the adapter services are granted to every
         user, ALWAYS as the dialog is, so an application that denies its groups Mantle's services does not take a record's map
-        from them; not inherited, as each reads and writes only after its own check. -->
+        from them. The four writers check access, version and the point before creating the new location
+        and linking it to the checked record. Only these writers need their grant for the nested writes. -->
     <moqui.security.ArtifactGroup artifactGroupId="MantleMapPlaceServices" description="Mantle's map adapters"/>
     <moqui.security.ArtifactGroupMember artifactGroupId="MantleMapPlaceServices" artifactTypeEnumId="AT_SERVICE" inheritAuthz="N"
-            nameIsPattern="Y" artifactName="mantle\.other\.MapPlaceServices\.(get|store|find)#[A-Za-z]+"/>
+            nameIsPattern="Y" artifactName="mantle\.other\.MapPlaceServices\.(get|find)#[A-Za-z]+"/>
+    <moqui.security.ArtifactGroupMember artifactGroupId="MantleMapPlaceServices" artifactTypeEnumId="AT_SERVICE" inheritAuthz="Y"
+            nameIsPattern="N" artifactName="mantle.other.MapPlaceServices.store#PostalAddressPlace"/>
+    <moqui.security.ArtifactGroupMember artifactGroupId="MantleMapPlaceServices" artifactTypeEnumId="AT_SERVICE" inheritAuthz="Y"
+            nameIsPattern="N" artifactName="mantle.other.MapPlaceServices.store#PartyPlace"/>
+    <moqui.security.ArtifactGroupMember artifactGroupId="MantleMapPlaceServices" artifactTypeEnumId="AT_SERVICE" inheritAuthz="Y"
+            nameIsPattern="N" artifactName="mantle.other.MapPlaceServices.store#FacilityPlace"/>
+    <moqui.security.ArtifactGroupMember artifactGroupId="MantleMapPlaceServices" artifactTypeEnumId="AT_SERVICE" inheritAuthz="Y"
+            nameIsPattern="N" artifactName="mantle.other.MapPlaceServices.store#AssetPlace"/>
     <moqui.security.ArtifactAuthz artifactAuthzId="MantleMapPlaceServicesALL" userGroupId="ALL_USERS"
             artifactGroupId="MantleMapPlaceServices" authzTypeEnumId="AUTHZT_ALWAYS" authzActionEnumId="AUTHZA_ALL"/>
     <!-- choosing the map location of the business addresses and the own point of the parties of the user's organizations (an

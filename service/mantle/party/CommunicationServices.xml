@@ -2153,7 +2153,7 @@ along with this software (see the LICENSE.md file). If not, see
             an internal organization itself, else its owner) are also held to the user's organizations, every one for a
             system administrator (SEC-BAP-89). A work effort, a request, a communication event and an order also
             follow per-user rules (IronStone R4, R5) under an organization filter. The
-            organization filter is the MANTLE_USER_ORG or MANTLE_ACTIVE_ORG filter set of the authorization: its
+            organization filter is a Member filter set or MANTLE_ACTIVE_ORG on the authorization: its
             organizations are filterOrgIds (setup#UserOrganizationInfo), the active organization for MANTLE_ACTIVE_ORG,
             and all of the user's organizations when the authorization names MANTLE_ACTIVE_ORG and no organization is
             active (the set's applyCond leaves it off then, but the user still has the filter here).
@@ -2384,7 +2384,8 @@ along with this software (see the LICENSE.md file). If not, see
                     const activeOrgId = ec.user.context.activeOrgId || null
                     const filterOrgIds = Array.from(ec.user.context.filterOrgIds || [])
                     let sets = filterSets()
-                    if (sets.has('MANTLE_USER_ORG')) orgIds = filterOrgIds
+                    const member = ec.resource.script('component://mr-mantle/service/mantle/search/SearchScope.js').memberScope(sets)
+                    if (member) orgIds = filterOrgIds
                     else if (sets.has('MANTLE_ACTIVE_ORG')) orgIds = activeOrgId ? [activeOrgId] : filterOrgIds
                     else if (!activeOrgId) {
                         // MANTLE_ACTIVE_ORG applies only with an active organization (its applyCond): whether the

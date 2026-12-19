@@ -84,6 +84,7 @@ spec({
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         f = settlement().fixtures("ACCT_PORTAL")
+        ec.resource.script("component://mr-mantle/test/ledger/AccountingReceivablesFixtures.js").grantInvoiceSend(f)
         other = settlement().fixtures("ACCT_PORTAL_OTHER")
         site = publicSite("ACCT_PORTAL_SITE", f.org, "billing.portal.example.test")
         otherSite = publicSite("ACCT_PORTAL_OTHER_SITE", other.org, "billing.other.example.test")

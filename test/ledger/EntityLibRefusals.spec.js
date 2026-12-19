@@ -183,7 +183,13 @@ feature("posting keys are claimed globally before work and retain the durable po
             const op = begin("O1", 10)
             const pending = read().completedDate == null
             const duplicate = thrown(() => begin("O1", 10))
-            lib.complete(op, "TestEntity", "ID", {value: 10})
+            // This standalone library test has no writer service above the fixture write.
+            const alreadyDisabled = ec.artifactExecution.disableAuthz()
+            try {
+                lib.complete(op, "TestEntity", "ID", {value: 10})
+            } finally {
+                if (!alreadyDisabled) ec.artifactExecution.enableAuthz()
+            }
             const again = lib.previous(begin("O1", 10))
             const changed = thrown(() => begin("O1", 11))
             const other = thrown(() => begin("O2", 10))

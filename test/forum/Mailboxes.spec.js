@@ -68,6 +68,10 @@ feature("seven users", {
             const user = ec.entity.find('moqui.security.UserAccount').condition('username', username).one()
             call('create#moqui.security.UserGroupMember', {userId:user.userId, userGroupId:'MBX_INTERNAL', fromDate:effectiveTime - minute})
         }
+        // Each membership change or mailbox update registers its own visibility refresh (Forum.secas.xml).
+        const changes = ["update#ContactList", "join#ContactList", "leave#ContactList", "add#ContactListParty",
+            "end#ContactListParty", "remove#ContactListParty", "decline#ContactListParty"]
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services("MBX_INTERNAL", changes.map(name => LISTS + "." + name), [])
         return {}
     },
     then() {

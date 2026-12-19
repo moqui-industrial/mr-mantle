@@ -58,6 +58,9 @@ function invoke(service, parameters) {
 const run = (username, service, parameters) => as(username, () => invoke(service, parameters))
 function user(partyId, permissions, organizationPartyId = org) {
     call("create#moqui.security.UserGroup", {userGroupId: partyId + "_G"})
+    if (permissions.includes("SUPPLY_PLAN_RUN"))
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(partyId + "_G", [S + "run#SupplyPlan"],
+            ["MANTLE_USER_ORG", "MANTLE_STOCK_FACILITY"])
     for (const userPermissionId of permissions)
         call("create#moqui.security.UserGroupPermission", {userGroupId: partyId + "_G", userPermissionId, fromDate: since})
     call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson"})

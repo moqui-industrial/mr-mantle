@@ -18,11 +18,15 @@ const queue = values =>
         Object.assign({sourceEnumId: ids.source, templateKey: ids.sent, bodyParameters: {title: "Spec notice"}}, values)
     )
 
+const deliveryFixture = ec.resource.script("component://mr-mantle/test/party/DeliveryFixtures.js")
+let deliveryGrant
+
 spec({
     setupSpec() {
         capture.enable()
         login("john.doe")
         ec.artifactExecution.disableAuthz()
+        deliveryGrant = deliveryFixture.grantAdminTemplate()
         call("create#moqui.basic.Enumeration", {
             enumId: ids.source,
             enumTypeId: "MessageDeliverySource",
@@ -63,6 +67,7 @@ spec({
         })
     },
     cleanupSpec() {
+        deliveryFixture.remove(deliveryGrant)
         ec.artifactExecution.enableAuthz()
         capture.reset()
     }

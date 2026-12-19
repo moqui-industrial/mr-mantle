@@ -410,63 +410,66 @@ const subjectName = subject =>
         .trim()
         .substring(0, 255) || null
 function leadFromEmail(p) {
-    const wasDisabled = ec.artifactExecution.disableAuthz()
-    try {
-        const emailMessageId = text(p.emailMessageId)
-        const message = emailMessageId ? one("moqui.basic.email.EmailMessage", {emailMessageId}) : null
-        if (!message) denied("RECORD_UNAVAILABLE", "Email message " + (emailMessageId || "") + " is not available")
-        // the rule's owner holds SALES_OPPORTUNITY_EDIT now (the user's call of Nov 13, impl-sales P6), as People's recruiting rule
-        // asks its edit permission: an employee of the organization without it files nothing of their mailbox into a sales queue
-        if (!userHolds(text(p.ruleOwnerUserId), "SALES_OPPORTUNITY_EDIT"))
-            denied("RULE_NOT_ALLOWED", "The rule's owner may not make sales leads (SALES_OPPORTUNITY_EDIT is required)")
-        const team = intakeTeam(message, p.value, p.ruleOwnerUserId)
-        if (!team) denied("TEAM_UNAVAILABLE", "No sales team takes mail at the addresses of message " + emailMessageId)
-        const defaultSource = rows("mantle.party.PartySetting", {partyId: team.teamPartyId, partySettingTypeId: sourceSetting})[0]
-        const offered = defaultSource?.settingValue
-            ? settings.sourcesOffered(team.organizationPartyId).some(row => row.dataSourceId === defaultSource.settingValue)
-            : false
-        const answer = storeLeadIntake({
-            organizationPartyId: team.organizationPartyId,
-            sourceKind: "emailMessage",
-            sourceId: emailIdentity(message),
-            submittedName: message.fromName || null,
-            submittedEmail: message.fromAddress || null,
-            opportunityName: subjectName(message.subject),
-            description: (message.bodyText || plainText(message.body)).substring(0, 20000) || null,
-            defaultDataSourceId: offered ? defaultSource.settingValue : null,
-            teamPartyId: team.teamPartyId
-        })
-        // the message on the lead's history, as the evidence of the intake (its files stay on the message)
-        if (!answer.alreadyApplied) {
-            // in an error frame of its own, so a failure to file leaves the lead made (P5 review R2)
-            ec.message.pushErrors()
-            try {
-                const event = call("mantle.party.CommunicationServices.create#EmailCommunicationEvent", {emailMessageId})
-                if (event.communicationEventId)
-                    call("mantle.party.CommunicationServices.link#CommunicationEventRecord", {
+    // Only the mail rule engine may supply the message and its rule owner.
+    if (!ec.artifactExecution.authzDisabled()) denied("RULE_NOT_ALLOWED", "create#LeadFromEmail is internal")
+    const emailMessageId = text(p.emailMessageId)
+    const message = emailMessageId ? one("moqui.basic.email.EmailMessage", {emailMessageId}) : null
+    if (!message) denied("RECORD_UNAVAILABLE", "Email message " + (emailMessageId || "") + " is not available")
+    // the rule's owner holds SALES_OPPORTUNITY_EDIT now (the user's call of Nov 13, impl-sales P6), as People's recruiting rule
+    // asks its edit permission: an employee of the organization without it files nothing of their mailbox into a sales queue
+    if (!userHolds(text(p.ruleOwnerUserId), "SALES_OPPORTUNITY_EDIT"))
+        denied("RULE_NOT_ALLOWED", "The rule's owner may not make sales leads (SALES_OPPORTUNITY_EDIT is required)")
+    const team = intakeTeam(message, p.value, p.ruleOwnerUserId)
+    if (!team) denied("TEAM_UNAVAILABLE", "No sales team takes mail at the addresses of message " + emailMessageId)
+    const defaultSource = rows("mantle.party.PartySetting", {partyId: team.teamPartyId, partySettingTypeId: sourceSetting})[0]
+    const offered = defaultSource?.settingValue
+        ? settings.sourcesOffered(team.organizationPartyId).some(row => row.dataSourceId === defaultSource.settingValue)
+        : false
+    const answer = storeLeadIntake({
+        organizationPartyId: team.organizationPartyId,
+        sourceKind: "emailMessage",
+        sourceId: emailIdentity(message),
+        submittedName: message.fromName || null,
+        submittedEmail: message.fromAddress || null,
+        opportunityName: subjectName(message.subject),
+        description: (message.bodyText || plainText(message.body)).substring(0, 20000) || null,
+        defaultDataSourceId: offered ? defaultSource.settingValue : null,
+        teamPartyId: team.teamPartyId
+    })
+    // the message on the lead's history, as the evidence of the intake (its files stay on the message)
+    if (!answer.alreadyApplied) {
+        // in an error frame of its own, so a failure to file leaves the lead made (P5 review R2)
+        ec.message.pushErrors()
+        try {
+            // Only the rule's message and the lead it just created, after the owner and team checks above.
+            const event = ec.service.sync().name("mantle.party.CommunicationServices.create#EmailCommunicationEvent")
+                .parameters({emailMessageId}).disableAuthz().call()
+            if (ec.message.hasError()) throw lib.errorsError()
+            if (event?.communicationEventId) {
+                ec.service.sync().name("mantle.party.CommunicationServices.link#CommunicationEventRecord")
+                    .parameters({
                         communicationEventId: event.communicationEventId,
                         recordEntityName: OPPORTUNITY,
                         recordId: answer.salesOpportunityId,
                         checkRecord: false
-                    })
-            } catch (error) {
-                ec.logger.error(
-                    "Email " +
-                        emailMessageId +
-                        " made lead " +
-                        answer.salesOpportunityId +
-                        " but was not filed on it: " +
-                        error.message
-                )
-            } finally {
-                ec.message.clearErrors()
-                ec.message.popErrors()
+                    }).disableAuthz().call()
+                if (ec.message.hasError()) throw lib.errorsError()
             }
+        } catch (error) {
+            ec.logger.error(
+                "Email " +
+                    emailMessageId +
+                    " made lead " +
+                    answer.salesOpportunityId +
+                    " but was not filed on it: " +
+                    error.message
+            )
+        } finally {
+            ec.message.clearErrors()
+            ec.message.popErrors()
         }
-        return answer
-    } finally {
-        if (!wasDisabled) ec.artifactExecution.enableAuthz()
     }
+    return answer
 }
 
 // ===== store#LeadSourceMapping, find#LeadSourceMappings =====

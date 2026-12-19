@@ -60,6 +60,13 @@ function ownerOf(organizationPartyId, date) {
             .selectField("organizationPartyId").useCache(true).one())
     return owner(date) || (date && owner()) || organizationPartyId
 }
+// Posting reaches an inherited book through the organization of an already checked invoice
+// or transaction. Only the settings used to post are needed from the governing organization.
+function postingPreference(organizationPartyId) {
+    if (!organizationPartyId) return null
+    return find("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: ownerOf(organizationPartyId)})
+        .selectField("organizationPartyId,baseCurrencyUomId,realTimeGlSummary,errorGlJournalId").one()
+}
 // The organization and its rollup parents as the preference lookup walks them (find#PartyAcctgPreference): at each step the first
 // parent its find answers, so of two parents at one distance the same one; for the switches read field by field (SalesPolicy's
 // order switches, the kit cost).
@@ -222,6 +229,7 @@ function storeSwitches(organizationPartyId, settings, changeReason) {
     warehouseFields,
     rowOf,
     ownerOf,
+    postingPreference,
     rollupChain,
     accounting,
     document,

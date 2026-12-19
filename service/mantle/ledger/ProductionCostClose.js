@@ -243,22 +243,24 @@ function storePolicy(p) {
 }
 
 // ===== accounts =====
+// runOf has checked the run and its organization. The posting accounts may come from
+// a parent outside the poster's membership. Read only the account used by this close.
 function defaultAccount(org, glAccountTypeEnumId, asOfDate) {
-    return call("mantle.ledger.LedgerServices.get#DefaultGlAccountByType", {
+    return ec.service.sync().name("mantle.ledger.LedgerServices.get#DefaultGlAccountByType").parameters({
         organizationPartyId: org,
         glAccountTypeEnumId,
         asOfDate
-    }).glAccountId
+    }).disableAuthz().throwOnError(true).call().glAccountId
 }
 function assetTypeAccount(org, asset, asOfDate) {
     return (
-        call("mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount", {
+        ec.service.sync().name("mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount").parameters({
             organizationPartyId: org,
             assetTypeEnumId: asset?.assetTypeEnumId || "AstTpInventory",
             classEnumId: asset?.classEnumId || null,
             assetId: asset?.assetId || null,
             asOfDate
-        }).assetTypeGlAccount || null
+        }).disableAuthz().throwOnError(true).call().assetTypeGlAccount || null
     )
 }
 // The accounts of a run's close: its WIP account (the inventory type's, as the stock hooks post it), the applied and accrual
@@ -499,7 +501,8 @@ function calculate(p, lock = false) {
     const findings = []
     const warnings = []
     const finding = (code, message) => findings.push({code, message})
-    const currency = lib.preference(org).baseCurrencyUomId || null
+    const currency = ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
+        .postingPreference(org)?.baseCurrencyUomId || null
     if (mode === "close" && run.statusId !== "WeComplete")
         finding("RUN_NOT_COMPLETE", "Work order " + run.workEffortId + " is " + statusText(run.statusId) + "; complete it first")
     // a close the policy asks a review for: one requested at the run's revision now, which the close approves (R14)

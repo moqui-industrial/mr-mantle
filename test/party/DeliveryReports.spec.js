@@ -69,10 +69,14 @@ const keyOf = name => row("mantle.party.MessageDelivery", {messageDeliveryId: de
 const verp = name => "bounces+" + deliveries[name] + "." + keyOf(name) + "@" + domain
 const processReport = emailMessageId => system(() => lib.run(M + "process#DeliveryReport", {emailMessageId}))
 
+const deliveryFixture = ec.resource.script("component://mr-mantle/test/party/DeliveryFixtures.js")
+let deliveryGrant
+
 spec({
     setupSpec() {
         capture.enable()
         system(() => {
+            deliveryGrant = deliveryFixture.grantAdminTemplate()
             organization(orgA, "Reports A")
             organization(prefix + "_ORG_B", "Reports B")
             // suppression reviewers of each organization, for the receipts (P6 review)
@@ -133,6 +137,7 @@ spec({
         })
     },
     cleanupSpec() {
+        system(() => deliveryFixture.remove(deliveryGrant))
         capture.reset()
     }
 })

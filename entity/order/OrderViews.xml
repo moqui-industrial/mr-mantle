@@ -74,7 +74,6 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="ORHD" entity-name="mantle.order.OrderHeader"/>
         <member-entity entity-alias="OPRT" entity-name="mantle.order.OrderPart" join-from-alias="ORHD">
             <key-map field-name="orderId"/></member-entity>
-        <alias entity-alias="OPRT" name="oprtOrderId" field="orderId" default-select="false"/>
         <alias entity-alias="ORHD" name="orhdOrganizationPartyId" field="organizationPartyId"/>
         <alias entity-alias="ORHD" name="orhdBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
         <alias entity-alias="ORHD" name="orhdOrderId" field="orderId"/>
@@ -85,6 +84,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="partStatusId" entity-alias="OPRT" field="statusId"/>
         <!-- the lastUpdatedStamp on OrderHeader gets all major order updates because of the revisionNumber increment on major field changes -->
         <alias name="lastUpdatedStamp" entity-alias="ORHD"/>
+        <!-- Keep the first column used by existing CalcGrid sales workbooks ahead of this filter-only alias. -->
+        <alias entity-alias="OPRT" name="oprtOrderId" field="orderId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="OrderPartFindView" package="mantle.order">

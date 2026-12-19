@@ -1367,8 +1367,11 @@ along with this software (see the LICENSE.md file). If not, see
             if (!partyIds.length) return
 
             // the parties the user can see as contacts (filter#VisibleContacts)
-            const contacts = new Set(Array.from(ec.service.sync().name('mantle.party.ContactBookServices.filter#VisibleContacts')
-                    .parameters({userId: userId, partyIdList: partyIds}).call()?.visiblePartyIdList || []))
+            // A hook may run on behalf of a different account only after the explicit caller check above.
+            const visibleCall = ec.service.sync().name('mantle.party.ContactBookServices.filter#VisibleContacts')
+                    .parameters({userId, partyIdList: partyIds})
+            if (userId !== ec.user.userId && ec.artifactExecution.authzDisabled()) visibleCall.disableAuthz()
+            const contacts = new Set(Array.from(visibleCall.call()?.visiblePartyIdList || []))
             contactAddressList = wanted.filter((address) => Array.from(partiesOf.get(address) || []).some((id) => contacts.has(id)))
         ]]></script></actions>
     </service>
@@ -1549,8 +1552,11 @@ along with this software (see the LICENSE.md file). If not, see
             if (users.length) for (const account of ec.entity.find('moqui.security.UserAccount').condition('userId', 'in', users)
                     .selectField('userId,partyId').list()) if (account.partyId) candidates.add(account.partyId)
             if (!candidates.size) return
-            const visible = Array.from(ec.service.sync().name('mantle.party.ContactBookServices.filter#VisibleContacts')
-                    .parameters({userId: userId, partyIdList: Array.from(candidates)}).call()?.visiblePartyIdList || []).slice(0, 100)
+            // A hook may run on behalf of a different account only after the explicit caller check above.
+            const visibleCall = ec.service.sync().name('mantle.party.ContactBookServices.filter#VisibleContacts')
+                    .parameters({userId, partyIdList: Array.from(candidates)})
+            if (userId !== ec.user.userId && ec.artifactExecution.authzDisabled()) visibleCall.disableAuthz()
+            const visible = Array.from(visibleCall.call()?.visiblePartyIdList || []).slice(0, 100)
             if (!visible.length) return
             // each contact's name and own addresses: its user account first, so the link to a user is always inside the 10
             const addressesOf = new Map(visible.map((id) => [id, []]))

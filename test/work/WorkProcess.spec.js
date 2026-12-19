@@ -100,12 +100,14 @@ spec({
             fromDate: since
         })
         state.hr = user("HR", ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT"], state.hrParty)
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(state.hr, [P + "hire#Employee", P + "apply#EmploymentChange"])
         state.readerParty = person("READER")
         state.reader = user("READER", ["PEOPLE_HR_VIEW"], state.readerParty)
         state.worker = person("WORKER")
         state.mgr = person("MGR")
         call("mantle.humanres.EmploymentServices.create#Employment", {fromPartyId: state.mgr, toPartyId: org, fromDate: since})
         state.uMgr = user("MGR", ["PEOPLE_TEAM_VIEW", "PEOPLE_REQUEST_APPROVE"], state.mgr)
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(state.uMgr, [P + "decide#EmploymentChange"])
     },
     cleanupSpec() {
         ec.message.clearErrors()
