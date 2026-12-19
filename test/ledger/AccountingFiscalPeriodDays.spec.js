@@ -6,7 +6,8 @@
 // made the same way. The step back is one period only, and never next to or inside a closed period: a back-dated or
 // mistyped day before a closed earliest year gets no periods and its posting is refused, and a closed quarter gets no
 // months. A term (a drop-down's current value, a period id) finds that period of a rolled-up organization and makes
-// none. Each feature pins the clock, so this holds at any time of day.
+// none. A reader whose grant is view only still gets the periods of a day nobody posted to yet, though the reader may make
+// no period. Each feature pins the clock, so this holds at any time of day.
 const DAY_MS = 86400000
 const parent = "FPD_PARENT",
     other = "FPD_OTHER",
@@ -300,5 +301,76 @@ feature("a term finds a rolled-up organization's period by its id or name and ma
         byName.map(row => row.id) == [december.id]
         none == []
         countAfter == count
+    }
+})
+
+feature("a view-only reader is the first to ask for a day: its periods are made, the reader still may make none", {
+    when() {
+        const books = "FPD_READ_BOOKS",
+            rolledUp = "FPD_READ_CHILD",
+            readerId = "FPD_READER"
+        // the grant and its holder are set up by the administrator
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        for (const partyId of [books, rolledUp]) organization(partyId)
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtOrgRollup",
+            fromPartyId: rolledUp,
+            fromRoleTypeId: "OrgInternal",
+            toPartyId: books,
+            toRoleTypeId: "OrgInternal",
+            fromDate: 0
+        })
+        call("create#mantle.party.Party", {partyId: readerId, partyTypeEnumId: "PtyPerson"})
+        call("create#moqui.security.UserAccount", {
+            userId: readerId,
+            username: readerId.toLowerCase(),
+            partyId: readerId,
+            timeZone: "America/Chicago",
+            currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+            passwordHashType: "SHA"
+        })
+        call("create#moqui.security.UserGroup", {userGroupId: readerId, description: "Spec fiscal period reader"})
+        call("create#moqui.security.UserGroupMember", {userGroupId: readerId, userId: readerId, fromDate: 0})
+        call("create#moqui.security.ArtifactGroup", {artifactGroupId: readerId, description: "Spec fiscal period reads"})
+        call("create#moqui.security.ArtifactGroupMember", {
+            artifactGroupId: readerId,
+            artifactName: "mantle.ledger.LedgerServices.get#OrganizationFiscalTimePeriods",
+            artifactTypeEnumId: "AT_SERVICE",
+            nameIsPattern: "N",
+            inheritAuthz: "Y"
+        })
+        call("create#moqui.security.ArtifactAuthz", {
+            artifactAuthzId: readerId,
+            artifactGroupId: readerId,
+            userGroupId: readerId,
+            authzTypeEnumId: "AUTHZT_ALWAYS",
+            authzActionEnumId: "AUTHZA_VIEW"
+        })
+        login(readerId.toLowerCase())
+        ec.artifactExecution.enableAuthz()
+        try {
+            return pinned(Date.UTC(2032, 4, 10, 17, 0), () => {
+                const months = lookup(rolledUp, "FiscalMonth")
+                const own = lookup(books, null)
+                let refused = ""
+                try {
+                    call("mantle.ledger.LedgerServices.check#NextFiscalTimePeriods", {organizationPartyId: books})
+                } catch (error) {
+                    refused = String(error.message)
+                }
+                ec.message.clearErrors()
+                return {months, own, refused, userId: ec.user.userId}
+            })
+        } finally {
+            ec.artifactExecution.disableAuthz()
+            login("fpd_chicago")
+        }
+    },
+    then({months, own, refused, userId}) {
+        months.map(row => row.partyId + " " + row.from) == ["FPD_READ_CHILD 2032-05-01"]
+        types(own) == ["FiscalMonth", "FiscalQuarter", "FiscalYear"]
+        refused.includes("is not authorized for AT_SERVICE")
+        userId == "FPD_READER"
     }
 })

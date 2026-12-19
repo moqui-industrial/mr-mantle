@@ -1235,6 +1235,28 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="timePeriodId" from="term" ignore="!term"/>
                 </econditions>
             </entity-find>
+            <!-- Making the missing periods of a day is upkeep of an internal organization's calendar, not the caller's change:
+                a reader whose grant is view only may be the first to ask for a new month. So the same lookup runs as the
+                system, which makes them below, and the caller reads what it made. -->
+            <if condition="ec.user.userId &amp;&amp; incompleteOf(timePeriodList)">
+                <entity-find-one entity-name="mantle.party.PartyRole" value-field="internalRole" cache="true" disable-authz="true">
+                    <field-map field-name="partyId" from="organizationPartyId"/>
+                    <field-map field-name="roleTypeId" value="OrgInternal"/>
+                </entity-find-one>
+                <if condition="internalRole">
+                    <script><![CDATA[
+                        const library = 'component://framework/service/org/moqui/ScriptLib.js'
+                        const madeIds = ec.artifactExecution.runAsSystem(() => Array.from(ec.resource.script(library)
+                                .call('mantle.ledger.LedgerServices.get#OrganizationFiscalTimePeriods', {organizationPartyId,
+                                    accountingDate: filterSqlDate, timePeriodTypeId: requestedTypeId, term}).timePeriodList || [])
+                                .map(row => row.timePeriodId))
+                        const made = madeIds.length ? Array.from(ec.entity.find('mantle.party.time.TimePeriodAndType')
+                                .condition('timePeriodId', 'in', madeIds).list()) : []
+                        timePeriodList = madeIds.map(id => made.find(row => row.timePeriodId === id)).filter(row => row)
+                    ]]></script>
+                    <return/>
+                </if>
+            </if>
             <if condition="incompleteOf(timePeriodList)">
                 <!-- see if a parent org has time periods, if so create for current org based on them -->
                 <entity-find entity-name="mantle.party.PartyRelationship" list="partyRelationshipList" cache="true">
