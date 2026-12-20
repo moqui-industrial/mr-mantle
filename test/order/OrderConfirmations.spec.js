@@ -301,6 +301,50 @@ feature("a retry answers the first send; a second resend to a contact is a secon
     }
 })
 
+// The OrderConfirmationSendFailed rule runs for every message whose send fails, as whoever sent it: a store's mail to a buyer
+// who holds no grant (an approval email sent as the signed-in buyer whose payment approved the order) keeps its failure
+feature("a store email a user with no grant sends that fails keeps its failure on the message, not only a resend's", {
+    when() {
+        call("create#moqui.basic.email.EmailTemplate", {
+            emailTemplateId: prefix + "_NOTICE",
+            description: "Confirmation spec store notice",
+            emailServerId: prefix + "_MAIL",
+            fromAddress: "store@confirmation-org.example",
+            subject: "Your order",
+            bodyScreenLocation: "component://framework/screen/ScreenRenderEmail.xml"
+        })
+        call("create#mantle.product.store.ProductStoreEmail", {
+            productStoreEmailId: prefix + "_APPROVED",
+            productStoreId: prefix + "_STORE",
+            emailTypeEnumId: "PsetOrderApproved",
+            emailTemplateId: prefix + "_NOTICE",
+            fromDate: since
+        })
+        const before = new Set(rows("moqui.basic.email.EmailMessage", {emailTemplateId: prefix + "_NOTICE"}).map(row => row.emailMessageId))
+        // with no capture the spec's mail server refuses the connection; the reader holds no grant, and authorization is on
+        capture.disable()
+        login(state.reader)
+        try {
+            ec.service.sync().name("mantle.order.OrderInfoServices.send#OrderStoreEmail")
+                .parameters({orderId: prefix + "_SO_STORE", emailTypeEnumId: "PsetOrderApproved"}).call()
+            ec.message.clearErrors()
+        } finally {
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+        }
+        ec.factory.waitWorkerPoolEmpty(50)
+        const made = rows("moqui.basic.email.EmailMessage", {emailTemplateId: prefix + "_NOTICE"}).filter(row => !before.has(row.emailMessageId))
+        const message = made.length ? messageOf(made[0].emailMessageId) : null
+        capture.enable()
+        return {made: made.length, message}
+    },
+    then({made, message}) {
+        made == 1
+        message.sendError != null
+        message.statusId == "ES_READY"
+    }
+})
+
 feature("placement stores the confirmation only for an organization that turned it on; a failed resend is cancelled", {
     when() {
         const stored = orderId => rows("mantle.order.OrderContent", {orderId, orderContentTypeEnumId: "OctOrderConfirmation"})
