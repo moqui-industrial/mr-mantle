@@ -1,4 +1,4 @@
-// The BOSS demo's Utah nexus of Ziziwork Retail (impl-marketing follow-up 1, the user's call) taxes the POPC_DEFAULT and ZIZI_RETAIL
+// The BOSS demo's Utah nexus of Biziwork Retail (impl-marketing follow-up 1, the user's call) taxes the POPC_DEFAULT and ZIZI_RETAIL
 // stores' orders and Retail's storeless ones in Utah. Mantle's classic chain over that store and seller (OrderProcureToPayBasicFlow's
 // stock and ledger, OrderToCashBasicFlow, ReturnToResponseBasicFlow) keeps the figures it was written with, as Mantle stands without
 // BOSS: each of the two sales flows suspends Retail's nexus for its run and puts it back in cleanupSpec (which runs even when

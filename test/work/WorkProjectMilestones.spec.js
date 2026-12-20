@@ -8,7 +8,7 @@
 // a client invoice (mantle.account.InvoiceServices.create#MilestoneInvoiceItems: WorkEffortBilling, OrderItemBilling) with approved time
 // on the same invoice, a removed line and a cancelled invoice making the shares due again, and the project's money
 // (get#ProjectMoneySummary). New spec, no Groovy original.
-// In a Work group project of its own (TMS: john.doe its manager, joe.developer a programmer, Ziziwork Services the vendor, a client
+// In a Work group project of its own (TMS: john.doe its manager, joe.developer a programmer, Biziwork Services the vendor, a client
 // organization of its own and its contact as the ClientManager, who has no user), in May 2027.
 const PROJECT = "mantle.work.ProjectServices"
 const INVOICE = "mantle.account.InvoiceServices"

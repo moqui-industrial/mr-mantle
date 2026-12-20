@@ -26,7 +26,7 @@ feature("set up a company bank account with NACHA settings, a payee and ACH paym
         payeeId = call("mantle.party.PartyServices.create#Person", { firstName: "Pat", lastName: "Payee" }).partyId
         companyBankId = call("mantle.account.PaymentMethodServices.create#BankAccount", { ownerPartyId: organizationPartyId,
                 description: "Company ACH", bankName: "Test Bank", routingNumber: "021000021", accountNumber: "5550001234",
-                typeEnumId: "BatChecking", currencyUomId: "USD", companyNameOnAccount: "Ziziwork Retail",
+                typeEnumId: "BatChecking", currencyUomId: "USD", companyNameOnAccount: "Biziwork Retail",
                 nachaImmedDest: "021000021", nachaImmedOrig: "1234567890", nachaCompanyId: "1234567890",
                 nachaEntryDescription: "PAYROLL" }).paymentMethodId
         payeeBankId = call("mantle.account.PaymentMethodServices.create#BankAccount", { ownerPartyId: payeeId, description: "Payee Checking",

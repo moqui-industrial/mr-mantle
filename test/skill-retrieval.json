@@ -5,7 +5,7 @@
         {"query": "her mobile is +1 503 555 0148, save it", "expect": ["contact-info"]},
         {"query": "change the customer's email address", "expect": ["contact-info"]},
         {"query": "update contact details for this supplier", "expect": ["contact-info"]},
-        {"query": "set the primary telephone of Ziziwork", "expect": ["contact-info"]},
+        {"query": "set the primary telephone of Biziwork", "expect": ["contact-info"]},
         {"query": "store a new postal address for the customer", "expect": ["contact-info", "address-entry"]},
         {"query": "the shipping address is 123 Main St, Portland, Oregon 97201", "expect": ["address-entry"]},
         {"query": "which state code do I use for Oregon", "expect": ["address-entry"]},

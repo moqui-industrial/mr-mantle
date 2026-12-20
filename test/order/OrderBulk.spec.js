@@ -1,7 +1,7 @@
 // Orders stored from an external source (store#Order create and revise) and bulk part status changes
 // (mantle.order.OrderBulkServices). New spec, no Groovy original.
 // The seller is the spec's own internal organization, with no tax nexus and no organization above it (so no inherited tax
-// gateway): the orders stay untaxed whatever a component's demo data gives Ziziwork Retail (the BOSS demo's Utah nexus).
+// gateway): the orders stay untaxed whatever a component's demo data gives Biziwork Retail (the BOSS demo's Utah nexus).
 const effectiveTime = Date.now()
 const vendorId = "OBULK_SELLER", facilityId = "ZIRET_WH"
 let orderId, partSeqId, firstItemSeqId, otherOrderId

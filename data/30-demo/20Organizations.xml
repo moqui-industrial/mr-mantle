@@ -10,15 +10,15 @@
     <mantle.humanres.position.EmplPositionClass title="Programmer" emplPositionClassId="Programmer"/>
     <mantle.humanres.position.EmplPositionClassWorkType emplPositionClassId="Programmer" workTypeEnumId="WktpProgramming"/>
 
-    <!-- ========== DEMO VENDOR Ziziwork Industries (internal organization) DATA ========== -->
+    <!-- ========== DEMO VENDOR Biziwork Industries (internal organization) DATA ========== -->
     <mantle.party.Party partyId="ORG_ZIZI_CORP" pseudoId="ZICORP" partyTypeEnumId="PtyOrganization" ownerPartyId="ORG_ZIZI_CORP"/>
-    <mantle.party.Organization partyId="ORG_ZIZI_CORP" organizationName="Ziziwork Industries"/>
+    <mantle.party.Organization partyId="ORG_ZIZI_CORP" organizationName="Biziwork Industries"/>
     <mantle.party.PartyRole partyId="ORG_ZIZI_CORP" roleTypeId="OrgInternal"/>
     <mantle.party.PartyContent partyContentId="ZICORP_LOGO" partyId="ORG_ZIZI_CORP" partyContentTypeEnumId="PcntLogoImage"
             contentLocation="component://mr-marble/screen/ssstatic/images/Return.png"/>
 
     <mantle.party.Party partyId="ORG_ZIZI_SALES" pseudoId="ZISAL" partyTypeEnumId="PtyOrganization" ownerPartyId="ORG_ZIZI_SALES"/>
-    <mantle.party.Organization partyId="ORG_ZIZI_SALES" organizationName="Ziziwork Sales"/>
+    <mantle.party.Organization partyId="ORG_ZIZI_SALES" organizationName="Biziwork Sales"/>
     <mantle.party.PartyRole partyId="ORG_ZIZI_SALES" roleTypeId="OrgInternal"/>
     <mantle.party.PartyRole partyId="ORG_ZIZI_SALES" roleTypeId="Vendor"/>
     <mantle.party.PartyRelationship partyRelationshipId="ORG_ZIZI_SALES" relationshipTypeEnumId="PrtOrgRollup"
@@ -26,14 +26,14 @@
             fromDate="1265184000000"/>
 
     <mantle.party.Party partyId="ORG_ZIZI_HR" pseudoId="ZIHR" partyTypeEnumId="PtyOrganization" ownerPartyId="ORG_ZIZI_HR"/>
-    <mantle.party.Organization partyId="ORG_ZIZI_HR" organizationName="Ziziwork Human Resources"/>
+    <mantle.party.Organization partyId="ORG_ZIZI_HR" organizationName="Biziwork Human Resources"/>
     <mantle.party.PartyRole partyId="ORG_ZIZI_HR" roleTypeId="OrgInternal"/>
     <mantle.party.PartyRelationship partyRelationshipId="ORG_ZIZI_HR" relationshipTypeEnumId="PrtOrgRollup"
             fromPartyId="ORG_ZIZI_HR" fromRoleTypeId="OrgInternal" toPartyId="ORG_ZIZI_CORP" toRoleTypeId="OrgInternal"
             fromDate="1265184000000"/>
 
     <mantle.party.Party partyId="ORG_ZIZI_SERVICES" pseudoId="ZISER" partyTypeEnumId="PtyOrganization" ownerPartyId="ORG_ZIZI_SERVICES"/>
-    <mantle.party.Organization partyId="ORG_ZIZI_SERVICES" organizationName="Ziziwork Services"/>
+    <mantle.party.Organization partyId="ORG_ZIZI_SERVICES" organizationName="Biziwork Services"/>
     <mantle.party.PartyRole partyId="ORG_ZIZI_SERVICES" roleTypeId="OrgInternal"/>
     <mantle.party.PartyRole partyId="ORG_ZIZI_SERVICES" roleTypeId="Vendor"/>
     <mantle.party.PartyContent partyContentId="ZISER_LOGO" partyId="ORG_ZIZI_SERVICES" partyContentTypeEnumId="PcntLogoImage"
@@ -43,7 +43,7 @@
             fromPartyId="ORG_ZIZI_SERVICES" fromRoleTypeId="OrgInternal" toPartyId="ORG_ZIZI_CORP" toRoleTypeId="OrgInternal"
             fromDate="1265184000000"/>
     <mantle.party.contact.ContactMech contactMechId="ORG_ZIZI_SVCS_PA" contactMechTypeEnumId="CmtPostalAddress"/>
-    <mantle.party.contact.PostalAddress contactMechId="ORG_ZIZI_SVCS_PA" toName="Ziziwork Services"
+    <mantle.party.contact.PostalAddress contactMechId="ORG_ZIZI_SVCS_PA" toName="Biziwork Services"
             address1="51 W. Center St." address2="" unitNumber="1234"
             city="Orem" stateProvinceGeoId="USA_UT" countryGeoId="USA" postalCode="84057" postalCodeExt="4605"/>
     <mantle.party.contact.PartyContactMech partyContactMechId="PCM_1f8c18b24d5f5ab45f2d2f35" partyId="ORG_ZIZI_SERVICES" contactMechId="ORG_ZIZI_SVCS_PA"
@@ -68,11 +68,11 @@
             contactMechPurposeId="EmailBilling" fromDate="1265184000000"/>
 
     <mantle.party.Party partyId="ORG_ZIZI_DEVA" pseudoId="ZIDVA" partyTypeEnumId="PtyOrganization" ownerPartyId="ORG_ZIZI_SERVICES"/>
-    <mantle.party.Organization partyId="ORG_ZIZI_DEVA" organizationName="Ziziwork Dev Team A"/>
+    <mantle.party.Organization partyId="ORG_ZIZI_DEVA" organizationName="Biziwork Dev Team A"/>
     <mantle.party.PartyRole partyId="ORG_ZIZI_DEVA" roleTypeId="OrgTeam"/>
 
     <mantle.party.Party partyId="ORG_ZIZI_DEVB" pseudoId="ZIDVB" partyTypeEnumId="PtyOrganization" ownerPartyId="ORG_ZIZI_SERVICES"/>
-    <mantle.party.Organization partyId="ORG_ZIZI_DEVB" organizationName="Ziziwork Dev Team B"/>
+    <mantle.party.Organization partyId="ORG_ZIZI_DEVB" organizationName="Biziwork Dev Team B"/>
     <mantle.party.PartyRole partyId="ORG_ZIZI_DEVB" roleTypeId="OrgTeam"/>
 
     <!-- Add Mantle data for the John Doe user (other user data in Moqui example component) -->
@@ -134,7 +134,7 @@
             passwordHint="framework name, lowercase" currencyUomId="USD" locale="en_US" timeZone="US/Eastern"
             emailAddress="bob.developer@test.com" partyId="ORG_ZIZI_BD"/>
 
-    <!-- Ziziwork Accounting Configuration -->
+    <!-- Biziwork Accounting Configuration -->
     <mantle.ledger.LedgerServices.initPartyAccountingConfiguration sourcePartyId="DefaultSettings"
             organizationPartyId="ORG_ZIZI_CORP" realTimeGlSummary="Y"/>
 
@@ -220,21 +220,21 @@
 
     <!-- ========== DEMO RETAILER DATA ========== -->
     <mantle.party.Party partyId="ORG_ZIZI_RETAIL" pseudoId="ZIRET" partyTypeEnumId="PtyOrganization" ownerPartyId="ORG_ZIZI_RETAIL">
-        <organization organizationName="Ziziwork Retail &amp; Wholesale"/>
+        <organization organizationName="Biziwork Retail &amp; Wholesale"/>
         <roles roleTypeId="OrgInternal"/>
 
         <contents partyContentId="ZIRET_LOGO" partyContentTypeEnumId="PcntLogoImage"
                 contentLocation="component://mr-marble/screen/ssstatic/images/Customer.png"/>
 
         <mantle.party.contact.ContactMech contactMechId="ORG_ZIZI_RTL_PA" contactMechTypeEnumId="CmtPostalAddress">
-            <mantle.party.contact.PostalAddress toName="Ziziwork Retail &amp; Wholesale"
+            <mantle.party.contact.PostalAddress toName="Biziwork Retail &amp; Wholesale"
                     address1="51 W. Center St." address2="" unitNumber="2345"
                     city="Orem" stateProvinceGeoId="USA_UT" countryGeoId="USA" postalCode="84057" postalCodeExt="4605"/>
             <mantle.party.contact.PartyContactMech partyContactMechId="PCM_404f9e14dc722a2f6cbee45d" contactMechPurposeId="PostalPayment" fromDate="1265184000000"/>
             <mantle.party.contact.PartyContactMech partyContactMechId="PCM_36d86ae39f64b0441bd99c7e" contactMechPurposeId="PostalBilling" fromDate="1265184000000"/>
         </mantle.party.contact.ContactMech>
         <mantle.party.contact.ContactMech contactMechId="ORG_ZIZI_RTL_SA" contactMechTypeEnumId="CmtPostalAddress">
-            <mantle.party.contact.PostalAddress toName="Ziziwork Retail &amp; Wholesale"
+            <mantle.party.contact.PostalAddress toName="Biziwork Retail &amp; Wholesale"
                     address1="51 W. Center St." address2="" unitNumber="5432"
                     city="Orem" stateProvinceGeoId="USA_UT" countryGeoId="USA" postalCode="84057" postalCodeExt="4605"/>
             <mantle.party.contact.PartyContactMech partyContactMechId="PCM_ab0a640b57c69ed112e786db" contactMechPurposeId="PostalShippingDest" fromDate="1265184000000"/>
@@ -275,7 +275,7 @@
         <paymentMethods paymentMethodId="ZIRET_BA" paymentMethodTypeEnumId="PmtBankAccount" currencyUomId="USD"
                 ownerPartyId="ORG_ZIZI_RETAIL" fromDate="1265184000000" description="Demo Bank Account"
                 postalContactMechId="ORG_ZIZI_RTL_PA" telecomContactMechId="ORG_ZIZI_RTL_PT"
-                companyNameOnAccount="Ziziwork Retail">
+                companyNameOnAccount="Biziwork Retail">
             <bankAccount bankName="Demo Bank" typeEnumId="BatChecking" routingNumber="123456789" accountNumber="54321"
                     lastCheckNumber="1000" posPayFormatEnumId="PmftZionsBankCsv"
                     nachaImmedDest="123456789" nachaImmedOrig="000054321" nachaCompanyId="54321" nachaEntryDescription="Operations"/>
