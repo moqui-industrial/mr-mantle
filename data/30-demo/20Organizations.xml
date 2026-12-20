@@ -19,6 +19,10 @@
 
     <mantle.party.Party partyId="ORG_ZIZI_SALES" pseudoId="ZISAL" partyTypeEnumId="PtyOrganization" ownerPartyId="ORG_ZIZI_SALES"/>
     <mantle.party.Organization partyId="ORG_ZIZI_SALES" organizationName="Biziwork Sales"/>
+    <!-- the address its order confirmations go from (Sales' storeless confirmation asks the seller's primary email) -->
+    <mantle.party.contact.ContactMech contactMechId="ORG_ZIZI_SALES_EM" contactMechTypeEnumId="CmtEmailAddress" infoString="sales.biziwork@test.com"/>
+    <mantle.party.contact.PartyContactMech partyContactMechId="ORG_ZIZI_SALES_PCM_EM" partyId="ORG_ZIZI_SALES" contactMechId="ORG_ZIZI_SALES_EM" contactMechPurposeId="EmailPrimary"
+            fromDate="1265184000000"/>
     <mantle.party.PartyRole partyId="ORG_ZIZI_SALES" roleTypeId="OrgInternal"/>
     <mantle.party.PartyRole partyId="ORG_ZIZI_SALES" roleTypeId="Vendor"/>
     <mantle.party.PartyRelationship partyRelationshipId="ORG_ZIZI_SALES" relationshipTypeEnumId="PrtOrgRollup"
