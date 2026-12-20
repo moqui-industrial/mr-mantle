@@ -459,11 +459,16 @@ function addVideoCall(p) {
             mustRsvp: "Y"
         })
     }
-    const sent = call("mantle.work.EventServices.send#EventInvitations", {
-        workEffortId: eventId,
-        message: text(p.note),
-        eventUrl: text(p.eventUrl)
-    })
+    // sent as the system, as an application sends the invitations of an event it keeps (check#EventAccess): the work order's
+    // rules were checked above, and the Maintenance area filter of the caller's grant does not read a personal event; the
+    // organizer is still the event's owner
+    const sent = ec.artifactExecution.runAsSystem(() =>
+        call("mantle.work.EventServices.send#EventInvitations", {
+            workEffortId: eventId,
+            message: text(p.note),
+            eventUrl: text(p.eventUrl)
+        })
+    )
     const result = {
         eventWorkEffortId: eventId,
         callLinkId: link.callLinkId,

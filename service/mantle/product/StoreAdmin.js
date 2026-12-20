@@ -572,19 +572,24 @@ function getStoreSites(p) {
     return {productStoreId: store.productStoreId, sites}
 }
 
-// The organization's defaults for a new store: its base currency (find#PartyAcctgPreference) and document locale
-// (find#DocumentPolicy), else the user's locale; never a fixed currency or language.
+// The organization's defaults for a new store: its base currency (its own PartyAcctgPreference, else the one it inherits) and
+// document locale (find#DocumentPolicy), else the user's locale; never a fixed currency or language. The organization passed
+// organizationOf; its preference may be a parent's outside the manager's scope, so only the currency is read from it, by key.
 function organizationDefaults(organizationPartyId) {
-    let preference = null,
+    let currencyUomId = null,
         documents = null
     try {
-        preference = call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference
+        const policies = ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
+        const owner = policies.ownerOf(organizationPartyId)
+        currencyUomId =
+            find("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: owner}).selectField("baseCurrencyUomId").one()
+                ?.baseCurrencyUomId || null
         documents = call("mantle.ledger.LedgerServices.find#DocumentPolicy", {organizationPartyId}).documentPolicy
     } catch (error) {
         ec.logger.warn("Store defaults of organization " + organizationPartyId + ": " + error.message)
     }
     return {
-        defaultCurrencyUomId: preference?.baseCurrencyUomId || null,
+        defaultCurrencyUomId: currencyUomId,
         defaultLocale: documents?.documentLocale || ec.user.locale?.toString?.() || null
     }
 }
