@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md. -->
+<!-- The demo community, Biziwork's public site ZIZI_COMMUNITY (data/30-demo/50Community.xml): public git hosting (Smithy) and the
+    Forum, with content by the demo users written through their own services, so a demo server and a development database
+    have something to show in both. CommunityDemo.js has the content. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="load" noun="CommunityDemo" authenticate="anonymous-all" allow-remote="false">
+        <description>Stores, each part once and in a transaction of its own:
+            - site: ZIZI_COMMUNITY, published on community.zizi.localhost, with Smithy at its root and Forum, Account and Members
+              mounts, registration closed; john.doe its owner, joe.developer and bob.developer members, each with a handle and
+              a confirmed address.
+            - forum: the categories Announcements, Help and Break room with topics, replies, reactions and an accepted answer.
+            - smithy: the public group biziwork and its repository memo-express (database) with commits, labels, issues, the
+              release v1.0 and the open merge request !1 of the branch shipping-notice with bob's comment on a line. It needs git
+              hosting, a build feature.
+            A part that fails is logged by name and the others are still loaded. Dates are counted back from the load.</description>
+        <actions><script><![CDATA[
+            const startUser = ec.user.username || null
+            for (const name of ['site', 'forum', 'smithy']) {
+                ec.message.pushErrors()
+                try {
+                    ec.service.sync().name('mantle.public.CommunityDemoServices.load#CommunityDemoPart').parameter('part', name).requireNewTransaction(true).call()
+                    if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+                } catch (err) {
+                    ec.logger.error(`Community demo: the part ${name} was not loaded: ${err && err.message ? err.message : err}`)
+                } finally {
+                    ec.message.clearErrors()
+                    ec.message.popErrors()
+                    if (ec.user.username && ec.user.username !== startUser) ec.user.logoutUser()
+                    ec.user.setEffectiveTime(null)
+                }
+            }
+        ]]></script></actions>
+    </service>
+    <service verb="load" noun="CommunityDemoPart" authenticate="anonymous-all" allow-remote="false" transaction-timeout="300">
+        <description>One part of load#CommunityDemo: site, forum or smithy, when it is not there yet.</description>
+        <in-parameters><parameter name="part" required="true"/></in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/public/CommunityDemo.js').load(part)</script></actions>
+    </service>
+</services>

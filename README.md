@@ -27,7 +27,8 @@ It has no screens of its own. To see it at work, run one of those applications.
   - `15-seed-initial/` holds initial settings that a deployment can change. Omit this type on routine seed reloads.
   - `20-install/` holds installation defaults to review or customize before loading, including regional geography,
     the chart of accounts and its posting mappings.
-  - `30-demo/` holds Ziziwork Industries and example integrations for demo, development and tests.
+  - `30-demo/` holds Biziwork Industries, its public community (a forum and a git repository) and example integrations for
+    demo, development and tests.
   The loader reads a directory's files in name order, then visits each subdirectory in name order, depth first.
   The XML root's `type` selects which records load. Seed grants need the `MANTLE_USER_ORG` and `MANTLE_ACTIVE_ORG`
   filter sets. Their definitions load first in `10-seed/`, and their customizable filter rules load in `15-seed-initial/`.
