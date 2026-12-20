@@ -7,10 +7,13 @@
 // template; sends through the mail capture.
 // Run: ./moq test mr-mantle --spec SalesQuoteIssue
 const fx = ec.resource.script("component://mr-mantle/test/order/SalesQuoteIssueFixtures.js")
-const {system, as, make, one, revision, status, proposedQuote, attempt, deliveries, key, quoteService} = fx
+const {system, as, make, one, revision, status, proposedQuote, deliveries, key, quoteService} = fx
 const capture = ec.factory.getTool("MailCapture")
 let f
 const shared = {}
+// send#Quote dispatches on commit. A second attempt can skip a delivery the worker already claimed,
+// leaving the ledger at MdsSending and the capture empty when the spec reads them.
+const waitForDelivery = () => assert(ec.factory.waitWorkerPoolEmpty(50), "Quote delivery worker did not finish")
 
 spec({
     stepwise: true,
@@ -85,7 +88,7 @@ feature("a send issues the quote at its revision with its PDF; a file, a note an
             note: "As discussed",
             operationKey: key("send")
         })
-        attempt(sent.issueId)
+        waitForDelivery()
         const issue = one("mantle.sales.quote.SalesQuoteIssue", {salesQuoteIssueId: sent.issueId})
         const content = one("mantle.order.OrderContent", {orderContentId: issue.orderContentId})
         const pdf = system(() => ec.resource.getLocationReference(issue.contentLocation).getExists())
@@ -139,7 +142,7 @@ feature("a second send retries only the failed recipient and keeps the one issue
             recipientPartyIds: [f.contacts.mailed, f.contacts.unmailed],
             operationKey: key("again")
         })
-        attempt(again.issueId)
+        waitForDelivery()
         const stillFailed = deliveries(again.issueId).find(row => row.recipientPartyId == f.contacts.unmailed).statusId
         // the contact gets an email; the next send reaches them alone
         system(() => fx.email(f.contacts.unmailed, "sqi_unmailed@issue.example.test"))
@@ -149,7 +152,7 @@ feature("a second send retries only the failed recipient and keeps the one issue
             recipientPartyIds: [f.contacts.mailed, f.contacts.unmailed],
             operationKey: key("third")
         })
-        attempt(third.issueId)
+        waitForDelivery()
         // a change to the stored file after issue reaches no send: the issued bytes are kept apart
         const issue = one("mantle.sales.quote.SalesQuoteIssue", {salesQuoteIssueId: third.issueId})
         system(() => ec.resource.getLocationReference(issue.contentLocation).putBytes(new Uint8Array([102, 111, 114, 103, 101, 100])))
@@ -227,6 +230,7 @@ feature("revise ends the issue and keeps its PDF; the revised quote is issued an
         })
         const reproposed = as(f.users.rep, quoteService + "propose#Quote", {orderId, orderRevision: revision(orderId)})
         const resent = as(f.users.rep, "send#Quote", {orderId, orderRevision: revision(orderId), operationKey: key("resent")})
+        waitForDelivery()
         const ended = one("mantle.sales.quote.SalesQuoteIssue", {salesQuoteIssueId: firstIssue})
         const pdfKept = system(() => ec.resource.getLocationReference(ended.contentLocation).getExists())
         // a line changed under the issue (the native order entry, outside Sales) ends it: a later revision
@@ -276,7 +280,7 @@ feature(
                 sendMode: "organization",
                 operationKey: key("nofrom")
             })
-            attempt(sent.issueId)
+            waitForDelivery()
             const noSender = deliveries(sent.issueId)[0]
             const noSenderMails = capture.getMessages().length
             // the organization gets an address: the next send reaches the contact from it
@@ -287,7 +291,7 @@ feature(
                 sendMode: "organization",
                 operationKey: key("withfrom")
             })
-            attempt(again.issueId)
+            waitForDelivery()
             const sentMails = capture.getMessages()
             // reminders: none while the organization has no reminder days, one once it has
             system(() =>

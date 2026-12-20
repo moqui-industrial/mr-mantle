@@ -32,7 +32,7 @@ const stopWords = new Set(
     )
 )
 
-const {blank, textOrNull: text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, textOrNull: text, yes: truthy, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const yn = (value, fallback = "N") => (value === true || value === "Y" || value === "true" ? "Y" : blank(value) ? fallback : "N")
 const now = () => ec.user.nowTimestamp
 const listOf = value =>
@@ -275,8 +275,36 @@ function requesterLanguage(p, theCase) {
     }
     return null
 }
+// Whether the install's search finds by meaning (the search's semantic and hybrid capabilities, an embedding model set up).
+function meaningSearch() {
+    try {
+        const capabilities = Array.from(ec.search.capabilities() || []).map(String)
+        return capabilities.includes("semantic") && capabilities.includes("hybrid")
+    } catch (e) {
+        return false
+    }
+}
+// The pages of a space the wiki's page search finds for a subject by meaning (search#WikiPages with retrieval hybrid, under
+// the user's own view scope), best first; none when it did not go by meaning or failed, so the path matches stand alone.
+function pagesByMeaning(subject, wikiSpaceId) {
+    try {
+        const out = lib.probe("org.moqui.resource.WikiServices.search#WikiPages", {
+            text: String(subject).trim(),
+            wikiSpaceId,
+            limit: 20,
+            retrieval: "hybrid"
+        })
+        if (out.usedMeaning !== true) return []
+        return Array.from(out.pageList || []).map(row => row.wikiPageId).filter(Boolean)
+    } catch (e) {
+        ec.logger.warn("Article suggestions go by the page paths alone: " + e)
+        return []
+    }
+}
 // find#ArticleSuggestions: the articles of the organization's sources a subject matches, the requester's language first,
-// then by the queue or product category the source is for, the words matched and the source's priority.
+// then by the queue or product category the source is for, the words matched and the source's priority. On an agent's
+// surface of an install whose search finds by meaning, also the pages the wiki's page search finds for the subject by meaning,
+// each checked as a path match is and listed after every page a word matched.
 function suggestions(p) {
     const customerVisible = truthy(p.customerVisible)
     const theCase = p.requestId ? caseOf(p.requestId) : null
@@ -292,12 +320,16 @@ function suggestions(p) {
     const sources = allSources.filter(source => source.allowSuggestions !== "N")
     const offered = customerVisible ? sources.filter(source => customerAudiences.includes(source.audienceEnumId)) : sources
     const requesterLanguageCode = requesterLanguage(p, theCase)
-    const words = wordsOf(blank(p.text) && theCase ? theCase.request.requestName : p.text)
+    const subject = blank(p.text) && theCase ? theCase.request.requestName : p.text
+    const words = wordsOf(subject)
     const result = {articleList: [], requesterLanguage: requesterLanguageCode, configured: sources.length > 0}
     if (!offered.length || !words.length) return result
     const requestCategoryId = p.requestCategoryId || theCase?.request.requestCategoryId || null
     const linked = new Set(theCase ? rows(PAGE_REQUEST, {requestId: theCase.requestId}).map(row => row.wikiPageId) : [])
     const scope = customerVisible ? null : viewScope()
+    // by meaning too on an agent's surface only: the wiki's page search goes by the signed-in user's own view scope and its
+    // document holds a page's current text, which may be newer than the published version a customer may read
+    const meaning = !customerVisible && meaningSearch()
     const factory = ec.entity.conditionFactory
     const found = new Map()
     for (const spaceId of Array.from(new Set(offered.map(source => source.wikiSpaceId)))) {
@@ -315,7 +347,22 @@ function suggestions(p) {
             .orderBy("pagePath")
             .limit(100)
             .list()
-        for (const page of pages) {
+        // the pages found only by meaning, each as its row is now and of this space, with its place in the search's answer
+        const meant = [],
+            ranks = new Map()
+        if (meaning) {
+            const pathIds = new Set(Array.from(pages).map(page => page.wikiPageId))
+            const ids = pagesByMeaning(subject, spaceId).filter(id => !pathIds.has(id))
+            const byId = new Map(rowsIn(PAGE, "wikiPageId", ids, {wikiSpaceId: spaceId}).map(page => [page.wikiPageId, page]))
+            for (const wikiPageId of ids) {
+                if (ranks.has(wikiPageId)) continue
+                const page = byId.get(wikiPageId)
+                if (!page || page.wikiSpaceId !== spaceId) continue
+                ranks.set(wikiPageId, ranks.size + 1)
+                meant.push(page)
+            }
+        }
+        for (const page of meant.length ? Array.from(pages).concat(meant) : pages) {
             if (!page.pagePath || found.has(page.wikiPageId)) continue
             if (customerVisible ? page.restrictView === "Y" || !page.publishedVersionName : scope.hidden.has(page.wikiPageId))
                 continue
@@ -324,19 +371,23 @@ function suggestions(p) {
             if (!source || !offered.includes(source)) continue
             const haystack = pathWords(page.pagePath)
             const score = words.filter(word => haystack.includes(word)).length
-            if (!score) continue
-            found.set(page.wikiPageId, {page, source, space, score})
+            const rank = ranks.get(page.wikiPageId) || 0
+            if (!score && !rank) continue
+            found.set(page.wikiPageId, {page, source, space, score, rank})
         }
     }
     const audienceText = enumId => one("moqui.basic.Enumeration", {enumId})?.description || enumId
     const ranked = Array.from(found.values()).sort(
         (a, b) =>
+            // a page found only by meaning (rank) after every page a word matched, which keep the order they had
+            !!a.rank - !!b.rank ||
             (b.source.localeLanguage === requesterLanguageCode) - (a.source.localeLanguage === requesterLanguageCode) ||
             (b.source.requestCategoryId && b.source.requestCategoryId === requestCategoryId) -
                 (a.source.requestCategoryId && a.source.requestCategoryId === requestCategoryId) ||
             (!!p.productCategoryId && b.source.productCategoryId === p.productCategoryId) -
                 (!!p.productCategoryId && a.source.productCategoryId === p.productCategoryId) ||
             b.score - a.score ||
+            a.rank - b.rank ||
             (a.source.sequenceNum ?? 99) - (b.source.sequenceNum ?? 99) ||
             String(a.page.pagePath).localeCompare(String(b.page.pagePath))
     )

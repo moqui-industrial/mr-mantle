@@ -229,6 +229,7 @@ function partyVisible(partyId) {
     const row = partyId ? one("mantle.party.Party", {partyId}) : null
     return !!row && !privateToOther(row)
 }
+const {personName, displayName} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNames.js")
 // Names of the parties the user may see, by party ID, read in one query; a party another user keeps private is left out.
 function partyNames(ids) {
     const unique = [...new Set(ids.filter(Boolean))]
@@ -236,8 +237,7 @@ function partyNames(ids) {
     const names = {}
     for (const row of find("mantle.party.PartyDetail").condition("partyId", "in", unique).list()) {
         if (privateToOther(row)) continue
-        names[row.partyId] =
-            row.organizationName || [row.firstName, row.middleName, row.lastName].filter(Boolean).join(" ") || row.partyId
+        names[row.partyId] = displayName(row, true) || row.partyId
     }
     return names
 }
@@ -259,8 +259,7 @@ function partyName(partyId, options = {}) {
     const row = one("mantle.party.PartyDetail", {partyId})
     const id = (options.pseudoId && row?.pseudoId) || partyId
     if (!row || namesHidden(row, options)) return id
-    const names = [row.firstName, options.middle ? row.middleName : null, row.lastName]
-    return row.organizationName || names.filter(Boolean).join(" ") || id
+    return displayName(row, options.middle) || id
 }
 // One page of a query, with the page fields a form-list reads, both plain and prefixed by field. With options.noLimitCap, a
 // request with pageNoLimit (a form-list's export) gets every row on one page, up to that cap.
@@ -505,6 +504,7 @@ function previous(op) {
     daysAgo,
     internalOrganizationOf,
     display,
+    personName,
     partyNames,
     partyName,
     partyVisible,

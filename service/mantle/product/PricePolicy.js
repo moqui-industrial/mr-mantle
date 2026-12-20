@@ -52,9 +52,8 @@ function denied(reason, message) {
     error.reason = reason
     return error
 }
-function access(r, write = false) {
-    const scope = call(P + "ProductServices.get#CatalogOwnerScope"),
-        admin = scope.systemAdmin,
+function access(r, write = false, scope = call(P + "ProductServices.get#CatalogOwnerScope")) {
+    const admin = scope.systemAdmin,
         b = one(P + "Product", {productId: r.productId}),
         d = direction(r)
     if (!b || (!admin && !scope.ownerPartyIds.includes(b.ownerPartyId))) throw new Error("Price record is not available")
@@ -365,6 +364,24 @@ function expire(p) {
     endRow(E, {productPriceId: old.productPriceId}, new Date(at).toISOString(), p.changeReason)
     return {productPriceId: old.productPriceId}
 }
+// Only the catalog validator passes its locally resolved scope. Keep the same row checks as findPrices,
+// including counterparty privacy, direction and valuation permissions, without resolving memberships per row.
+function catalogHistory(productIds, scope) {
+    const {rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+    const history = new Map()
+    for (let start = 0; start < productIds.length; start += 500) {
+        for (const row of rowsIn(E, "productId", productIds.slice(start, start + 500))) {
+            if (!history.has(row.productId)) history.set(row.productId, [])
+            try {
+                access(row, false, scope)
+                history.get(row.productId).push(map(row))
+            } catch (e) {
+                // As in findPrices, only rows the caller may read enter the check.
+            }
+        }
+    }
+    return history
+}
 function findPrices(p) {
     const scope = call(P + "ProductServices.get#CatalogOwnerScope"),
         b = one(P + "Product", {productId: p.productId})
@@ -439,4 +456,4 @@ function execute(op, p) {
         earlierScopesVisible
     }[op](p)
 }
-;({execute, direction, overlaps, successorRefusal})
+;({execute, direction, overlaps, successorRefusal, catalogHistory})
