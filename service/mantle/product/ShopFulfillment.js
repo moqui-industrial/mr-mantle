@@ -127,8 +127,11 @@ const downloadContents = productId =>
 
 // ===== fulfillment =====
 // fulfill#ShopOrder (the ShopOrderApprovedFulfillDigital SECA, the job): an approved Shop order's digital lines get their
-// fulfillment rows, then advance. A non-Shop order, or one with no digital line, is left as it is.
-function fulfillOrder(p) {
+// fulfillment rows, then advance. A non-Shop order, or one with no digital line, is left as it is. As the system: the SECA
+// runs as whoever approved the order (a staff approver, or the signed-in buyer whose payment approved it), and a user's
+// nested call is checked even under a disabled one; the approval was that caller's to make, the fulfillment is Mantle's.
+const fulfillOrder = p => ec.artifactExecution.runAsSystem(() => fulfillApproved(p))
+function fulfillApproved(p) {
     const order = one("mantle.order.OrderHeader", {orderId: p.orderId})
     const source = order ? sourceOf(order.orderId) : null
     if (!source || !approvedOrderStatuses.includes(order.statusId)) return {fulfilled: false}
@@ -728,7 +731,9 @@ const operations = {
     issueDownload,
     getDownloadFile,
     reconcileRefunded,
-    approvedEmailSkipped: p => ({skip: allDigitalShopOrder(p.orderId)}),
+    // as the system, as fulfillOrder: the OrderApprovedSendEmail SECA asks it as whoever approved (a renewal's source reads
+    // the customer's email, which a buyer who approved by a card change holds no grant to)
+    approvedEmailSkipped: p => ec.artifactExecution.runAsSystem(() => ({skip: allDigitalShopOrder(p.orderId)})),
     runStep: p => {
         if (!steps[p.step]) throw new Error("Unknown Shop fulfillment step " + p.step)
         return steps[p.step](p) || {}
