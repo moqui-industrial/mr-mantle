@@ -1090,7 +1090,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="emailAccountId"/>
             <parameter name="emailRuleId"/>
             <parameter name="ruleOwnerUserId"/>
-            <parameter name="value"><description>The project (workEffortId), or empty for the plus tag</description></parameter>
+            <parameter name="value"><description>The service queue (requestCategoryId) or the project (workEffortId), or empty for
+                the plus tag; an id that is both is the project's when the rule may file into it, else the queue's</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="requestId"/>
@@ -1109,7 +1110,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (already) { requestId = already.requestId; return }
                 // a service queue's mail (Customer Service P6)
                 const channels = ec.resource.script('component://mr-mantle/service/mantle/request/Channels.js')
-                const queueId = channels.queueOfValue(value)
+                const queueId = channels.queueOfValue(value, {emailMessageId: emailMessageId,
+                    emailAccountId: emailAccountId || message.emailAccountId, ruleOwnerUserId: ruleOwnerUserId || null})
                 if (queueId) {
                     const intake = channels.execute('mailIntake', {emailMessageId: emailMessageId, emailAccountId: emailAccountId || message.emailAccountId,
                         ruleOwnerUserId: ruleOwnerUserId || null, requestCategoryId: queueId})

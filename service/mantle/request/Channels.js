@@ -100,14 +100,16 @@ function forumRoute(siteId, forumContactListId) {
         null
     )
 }
-// The queue a mail rule's value names: a service queue (a RequestCategory with an owner and a current ServiceQueue row) that
-// is not a project's id; a project keeps Projects' intake (impl-projects F6).
-function queueOfValue(value) {
+// The queue a mail rule's value names: a service queue (a RequestCategory with an owner and a current ServiceQueue row). The
+// ids of queues and projects are numbered each from the same first one, so a value can be both: it is the project's, whose
+// mail is Projects' intake (impl-projects F6), only when the rule may file into that project. mail is the message and the
+// rule: emailMessageId, emailAccountId, ruleOwnerUserId.
+function queueOfValue(value, mail) {
     const id = text(value)
-    if (!id) return null
+    if (!id || !cases.queueOf(id)) return null
     const project = one("mantle.work.effort.WorkEffort", {workEffortId: id})
-    if (project?.workEffortTypeEnumId === "WetProject") return null
-    return cases.queueOf(id) ? id : null
+    if (project?.workEffortTypeEnumId !== "WetProject") return id
+    return call(R + "find#EmailIntakeProject", {...mail, value: id}).project ? null : id
 }
 function routeKey(row) {
     return [

@@ -1268,3 +1268,26 @@ feature("a route saved again keeps what is not given, its template too, and clea
         cleared.templateFormId == null && cleared.rateLimitPerHour == null && cleared.channelEnumId == "SrcWebForm"
     }
 })
+
+feature("a queue's mail is the queue's though a project has the queue's number, unless the rule may file into that project", {
+    when() {
+        const workEffortId = state.queue
+        if (!one("mantle.work.effort.WorkEffort", {workEffortId}))
+            call("create#mantle.work.effort.WorkEffort", {workEffortId, workEffortTypeEnumId: "WetProject", workEffortName: "SCH same number"})
+        const send = subject => receive({fromAddress: "dana.sch@example.com", subject, bodyText: "Which is it?"})
+        const toQueue = send("SCH Same number")
+        mail(toQueue)
+        // the rule's owner on the project
+        const adminPartyId = one("moqui.security.UserAccount", {userId: state.admin}).partyId
+        call("create#mantle.work.effort.WorkEffortParty", {workEffortId, partyId: adminPartyId, roleTypeId: "Manager", fromDate: since})
+        const toProject = send("SCH Same number, the project's")
+        mail(toProject)
+        const categoryOf = message => one("mantle.request.Request", {requestId: requestOf(message)}).requestCategoryId
+        return {type: one("mantle.work.effort.WorkEffort", {workEffortId}).workEffortTypeEnumId, queued: categoryOf(toQueue), filed: categoryOf(toProject)}
+    },
+    then({type, queued, filed}) {
+        type == "WetProject"
+        queued == state.queue
+        filed == null
+    }
+})
