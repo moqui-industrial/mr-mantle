@@ -1,6 +1,7 @@
 /* The demo community's content (CommunityDemoServices.xml load#CommunityDemo): the site ZIZI_COMMUNITY, its Forum and its
  * Smithy. Everything but the site's own rows is written through the services PASS calls, as the demo users, each step at a
  * time before the load. CC0 plus patent grant. */
+const {one} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const SITE = "ZIZI_COMMUNITY"
 const DAY = 86400000
 const people = {
@@ -9,7 +10,6 @@ const people = {
     bob: {userId: "ORG_ZIZI_BD", username: "bob.developer", handle: "bob", displayName: "Bob Developer", role: "PsroMember"}
 }
 const start = Date.now()
-const one = (entity, key) => ec.entity.find(entity).condition(key).disableAuthz().one()
 
 function call(name, parameters) {
     const out = ec.service.sync().name(name).parameters(parameters).call()
