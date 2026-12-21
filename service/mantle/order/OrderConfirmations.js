@@ -367,8 +367,10 @@ function storeOnPlace(p) {
     }
 }
 
-// cancel#FailedConfirmationSend: a resend whose send failed is cancelled, not left editable in the shared mailbox's Outbox.
-function cancelFailed(p) {
+// cancel#FailedConfirmationSend: a resend whose send failed is cancelled, not left editable in the shared mailbox's Outbox. As
+// the system: the OrderConfirmationSendFailed rule calls it for any failed send, as whoever sent it.
+const cancelFailed = p => ec.artifactExecution.runAsSystem(() => cancelFailedSend(p))
+function cancelFailedSend(p) {
     const sends = find(EMAIL, {emailMessageId: p.emailMessageId}).condition("orderContentId", "is-not-null", null).count()
     if (!sends) return {cancelled: false}
     const message = find("moqui.basic.email.EmailMessage", {emailMessageId: p.emailMessageId}).forUpdate(true).one()

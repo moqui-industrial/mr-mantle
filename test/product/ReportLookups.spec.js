@@ -48,7 +48,7 @@ feature("lookup by an id finds the record of each kind", {
 
 feature("filtered search over the mantle index", {
     when() {
-        const out = call("mantle.GeneralServices.search#MantleFiltered", { indexName: "mantle", queryString: "Ziziwork", documentType: "MantleParty" })
+        const out = call("mantle.GeneralServices.search#MantleFiltered", { indexName: "mantle", queryString: "Biziwork", documentType: "MantleParty" })
         const general = call("mantle.GeneralServices.search#MantleFiltered", { indexName: "mantle", queryString: "DEMO" })
         return { out, general }
     },

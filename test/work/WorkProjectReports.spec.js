@@ -6,7 +6,7 @@
 // the progress breakdown down the tree (get#ProgressBreakdown), and get#ProjectStats' danger only with an estimate (F70). Every report
 // is limited to the projects the user sees and money is given only to those who manage it. New spec, no Groovy original.
 // In a Work group project of its own (RPT: john.doe its manager, ADMIN; joe.developer a programmer and bob.developer a quality
-// analyst, neither managing money; Ziziwork Services the vendor, a client of its own) and a second Work group project only John Doe is
+// analyst, neither managing money; Biziwork Services the vendor, a client of its own) and a second Work group project only John Doe is
 // on (RPX), in the weeks of May 3 and 10, 2027.
 const REPORT = "mantle.work.ProjectReportServices"
 const PROJECT = "mantle.work.ProjectServices"

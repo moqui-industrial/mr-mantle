@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md. -->
+<entity-facade-xml type="demo">
+    <!-- Biziwork's public community: Smithy and the Forum with content by the demo users (service/mantle/public/CommunityDemo.js).
+        PASS serves it on a host that a conf's public-site binds to the site ZIZI_COMMUNITY. -->
+    <mantle.public.CommunityDemoServices.load-CommunityDemo/>
+</entity-facade-xml>

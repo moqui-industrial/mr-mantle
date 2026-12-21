@@ -476,8 +476,15 @@ feature("a party row does not show a confidential issue's task to a non-Owner: n
             lib.make("mantle.work.effort.WorkEffortParty", {workEffortId: task, partyId, roleTypeId: "Assignee", fromDate: now - 1000})
             lib.make("mantle.work.effort.WorkEffortReminder", {workEffortId: task, partyId, reminderSeqId: "01", offsetMinutes: 0})
         }
-        lib.make("mantle.work.time.TimeEntry", {timeEntryId: "SMC_TE_PM", workEffortId: task, partyId: "SMC_PM", hours: 2, fromDate: now - 3600000,
-            thruDate: now - 1000})
+        const entryStart = now - 3600000
+        lib.make("mantle.work.time.TimeEntry", {
+            timeEntryId: "SMC_TE_PM",
+            workEffortId: task,
+            partyId: "SMC_PM",
+            hours: 2,
+            fromDate: entryStart,
+            thruDate: now - 1000
+        })
         const call = (username, name, parameters) =>
             lib.as(username, () => ec.service.sync().name(name).parameters(parameters || {}).disableAuthz().call() || {})
         const mine = username => Array.from(call(username, "mantle.work.TaskServices.get#MyTasks").taskList || []).some(row => row.workEffortId == task)
@@ -515,7 +522,9 @@ feature("a party row does not show a confidential issue's task to a non-Owner: n
             hiddenWithTask: Array.from(ec.service.sync().name("mantle.smithy.SmithyIssueServices.get#HiddenTaskIds")
                 .parameters({userId: pmUser, workEffortIdList: ["SMC_PLAIN", task]}).disableAuthz().call()?.workEffortIdList || [])
         }
-        const row = Array.from(call("SMC_PM", "mantle.work.TimesheetServices.get#PartyWeek").week?.rowList || []).find(one => one.workEffortId == task)
+        // In the first hour of a new week the entry started in the previous week.
+        const week = call("SMC_PM", "mantle.work.TimesheetServices.get#PartyWeek", {date: entryStart}).week
+        const row = Array.from(week.rowList).find(one => one.workEffortId == task)
         // and no non-Owner is given a row: BOSS's reassign and field edit (replace#WorkEffortParty), add#WorkEffortParty
         const refused = (verb, parameters) => {
             ec.service.sync().name("mantle.work.WorkEffortServices." + verb + "#WorkEffortParty").parameters({workEffortId: task, roleTypeId: "Assignee", ...parameters})
@@ -568,6 +577,7 @@ feature("a party row does not show a confidential issue's task to a non-Owner: n
         // marked sent, so the job does not try it again
         sent == true
         // the manager's own hours on it stay, without its name or project
+        row != null
         row.total == 2
         row.hidden == true
         row.workEffortName != name

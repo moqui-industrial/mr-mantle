@@ -28,7 +28,7 @@ feature("find the current fiscal month", {
     },
     then({ info }) {
         timePeriodId != null
-        info.organizationName == "Ziziwork Retail & Wholesale"
+        info.organizationName == "Biziwork Retail & Wholesale"
         info.currencyUomId == currencyUomId
         info.timePeriodIdList.length == 1
         info.timePeriodIdMap[timePeriodId].partyId == organizationPartyId

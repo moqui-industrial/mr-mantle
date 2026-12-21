@@ -76,9 +76,9 @@ feature("top products and invoices by customer class", {
 
 feature("universal search", {
     when() {
-        const error = errorOf("mantle.search.UniversalSearchServices.search#Universal", { q: "Ziziwork" })
+        const error = errorOf("mantle.search.UniversalSearchServices.search#Universal", { q: "Biziwork" })
         let out = null
-        if (searchAvailable) out = call("mantle.search.UniversalSearchServices.search#Universal", { q: "Ziziwork" })
+        if (searchAvailable) out = call("mantle.search.UniversalSearchServices.search#Universal", { q: "Biziwork" })
         return { error, out }
     },
     then({ error, out }) {

@@ -5,7 +5,7 @@
 // with approvedOnly, billableOnly and a selection; the project linked by WorkEffortInvoice; payment terms giving the due date), the time
 // behind its items (get#InvoiceTimeDetail), Home's unbilled amount (get#ProjectHomeCounts) and a cancelled invoice freeing its time.
 // New spec, no Groovy original.
-// In a Work group project of its own (TBL: john.doe its manager, joe.developer a programmer, bob.developer a quality analyst, Ziziwork
+// In a Work group project of its own (TBL: john.doe its manager, joe.developer a programmer, bob.developer a quality analyst, Biziwork
 // Services the vendor, a client organization of its own), in the weeks of April 5 and 12, 2027.
 const TS = "mantle.work.TimesheetServices"
 const TIME = "mantle.work.TimeServices"
@@ -251,7 +251,7 @@ feature("a rate of no project may be an organization's: it bills that organizati
         if (!one("mantle.work.effort.WorkEffort", { workEffortId: "TBL_OTHER" }))
             call("create#mantle.work.effort.WorkEffort", { workEffortId: "TBL_OTHER", workEffortTypeEnumId: "WetProject", workEffortName: "Billing walk other",
                 ownerPartyId: CLIENT, statusId: "WeInProgress" })
-        // a project the client holds and Ziziwork Services works as its Vendor: the vendor's rates apply
+        // a project the client holds and Biziwork Services works as its Vendor: the vendor's rates apply
         if (!one("mantle.work.effort.WorkEffort", { workEffortId: "TBLV" })) {
             call(`${PROJECT}.create#Project`, { workEffortId: "TBLV", workEffortName: "Billing walk vendor",
                 ownerPartyId: CLIENT, vendorPartyId: "ORG_ZIZI_SERVICES", statusId: "WeInProgress" })

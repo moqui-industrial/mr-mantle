@@ -15,12 +15,15 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- A confirmation resend whose send fails (mantle.order.OrderConfirmationServices.cancel#FailedConfirmationSend,
     impl-customer-service P3): the mail client keeps a failed send in the Outbox, where a mailbox user could edit its
     recipient and send the stored PDF outside the resend's recipient check; it is cancelled instead (ES_CANCELLED keeps its
-    sendError, and OrderDetail shows the result). Acts only on a message an OrderEmailMessage names with its orderContentId. -->
+    sendError, and OrderDetail shows the result). Acts only on a message an OrderEmailMessage names with its orderContentId.
+    The rule runs for every failed send, as whoever sent it, often a user with no grant on it (a buyer whose payment approved
+    the order): it is Mantle's own bookkeeping, so the call is not checked and the service works as the system, and a
+    refusal never undoes the failure the mail client keeps on the message. -->
 <eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
     <eeca id="OrderConfirmationSendFailed" entity="moqui.basic.email.EmailMessage" on-update="true" run-on-error="false"
             get-entire-entity="true" get-original-value="true">
         <condition><expression>statusId == 'ES_READY' &amp;&amp; sendError &amp;&amp; !originalValue?.sendError</expression></condition>
         <actions><service-call name="mantle.order.OrderConfirmationServices.cancel#FailedConfirmationSend"
-                in-map="{emailMessageId:emailMessageId}"/></actions>
+                in-map="{emailMessageId:emailMessageId}" disable-authz="true"/></actions>
     </eeca>
 </eecas>

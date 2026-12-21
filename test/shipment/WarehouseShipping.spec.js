@@ -166,6 +166,7 @@ const issuedLabels = (shipmentId, shipmentPackageSeqId, isReturnLabel = "N") =>
     rows("mantle.shipment.ShipmentPackageLabel", {shipmentId, shipmentPackageSeqId, isReturnLabel}).sort((a, b) =>
         a.shipmentPackageLabelId.localeCompare(b.shipmentPackageLabelId)
     )
+const shipmentFiles = () => ec.resource.script("component://mr-mantle/service/mantle/shipment/ShipmentLabels.js")
 const labelBytes = row =>
     ec.resource.script("component://mr-mantle/service/mantle/shipment/ShipmentLabels.js").bytes(row.shipmentId, row.shipmentPackageLabelId)
 const gatewayRequests = shipmentId => rows("mantle.shipment.carrier.ShippingGatewayRequest", {shipmentId})
@@ -371,7 +372,13 @@ feature("both packages' labels are bought once through the test carrier; a retry
         const first = run("wsh_shipper", T + "request#PackageLabels", request)
         const retry = run("wsh_shipper", T + "request#PackageLabels", request)
         const again = run("wsh_shipper", T + "request#PackageLabels", labelRequest(shipmentId))
+        const files = shipmentFiles()
+        const items = files.printItems(shipmentId, [first.result])
+        const missing = files.printItems(shipmentId, [{shipmentId, packages: [{state: "done", shipmentPackageLabelId: "missing"}]}])
+        const repeats = files.printItems(shipmentId, [retry.result, again.result])
+        const printable = files.printFile(shipmentId, items[0].shipmentPackageLabelId)
         return {
+            items, missing, repeats, printable,
             packer,
             unbound,
             notAllowed,
@@ -383,7 +390,12 @@ feature("both packages' labels are bought once through the test carrier; a retry
             requests: gatewayRequests(shipmentId)
         }
     },
-    then({packer, unbound, notAllowed, first, retry, again, labels, segs, requests}) {
+    then({items, missing, repeats, printable, packer, unbound, notAllowed, first, retry, again, labels, segs, requests}) {
+        items.length == 2
+        items.every((item, i) => item.shipmentPackageSeqId == segs[i].shipmentPackageSeqId && item.direction == "outgoing" &&
+            item.shipmentPackageLabelId == first.result.packages[i].shipmentPackageLabelId && item.role == "label" && item.copies == 1)
+        !repeats.length && !missing.length
+        pdfText(printable).startsWith("%PDF-1.")
         packer.error.includes("PERMISSION_DENIED")
         unbound.error.includes("GATEWAY_NOT_FOR_CARRIER")
         notAllowed.error.includes("TEST_GATEWAY")
@@ -618,9 +630,17 @@ feature("an open inspection holds dispatch; a label refund before ship reverses 
             labelRequest(shipmentId, {shipmentMethodEnumId: "ShMthNextDay"})
         )
         const returnLabels = run("wsh_shipper", T + "request#PackageLabels", labelRequest(shipmentId, {returnLabels: "Y"}))
+        const outgoing = shipmentFiles().printItems(shipmentId)
         const beforeRefund = routeSegs(shipmentId)
         const refund = run("wsh_shipper", T + "refund#PackageLabels", {operationKey: key(), shipmentId})
+        const refusedFile = (shipmentId, id) => {
+            try { shipmentFiles().printFile(shipmentId, id); return false }
+            catch (e) { return e.reason === "NO_LABEL" }
+        }
         const afterRefund = {
+            current: shipmentFiles().printItems(shipmentId),
+            oldRefused: refusedFile(shipmentId, outgoing[0].shipmentPackageLabelId),
+            otherRefused: refusedFile("OTHER", outgoing[1].shipmentPackageLabelId),
             status: shipmentOf(shipmentId).statusId,
             issued: issuedTotal(shipmentId),
             segs: routeSegs(shipmentId),
@@ -717,6 +737,8 @@ feature("an open inspection holds dispatch; a label refund before ship reverses 
         // another method while labels are on the packages: refund first (B5)
         changeCarrier.error.includes("LABEL_EXISTS")
         returnLabels.result.resultCode == "LABELED"
+        afterRefund.current.length == 2 && afterRefund.current.every(item => item.direction == "return")
+        afterRefund.oldRefused && afterRefund.otherRefused
         beforeRefund.every(row => row.returnGatewayLabelId && row.returnTrackingCode && row.returnLabelImage != null)
         refund.result.resultCode == "REFUNDED"
         refund.result.statusId == "ShipPacked"

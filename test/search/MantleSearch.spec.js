@@ -139,8 +139,8 @@ function settle() {
 // the universal search for a name every organization in the demo data has, with the type facet
 // limit 500: a one-sided finance reader's total is the authorized page (F439, F446), so a page of 100 fills up in a full
 // run (Shop P5 review) and the limited total could no longer be less than the administrator's
-const universalSearch = () => call("mantle.search.UniversalSearchServices.search#Universal", { q: "ziziwork", limit: 500, facets: ["entityType"] })
-const generalSearch = () => call("mantle.GeneralServices.search#MantleFiltered", { indexName: "mantle", queryString: "Ziziwork", pageSize: 100 })
+const universalSearch = () => call("mantle.search.UniversalSearchServices.search#Universal", { q: "biziwork", limit: 500, facets: ["entityType"] })
+const generalSearch = () => call("mantle.GeneralServices.search#MantleFiltered", { indexName: "mantle", queryString: "Biziwork", pageSize: 100 })
 
 feature("the sales fixture loads and its feed is indexed", {
     when() {
@@ -335,7 +335,7 @@ feature("party search is held to the organizations the user's filters read, what
 feature("the universal search as an administrator", {
     when() {
         const typed = call("mantle.search.UniversalSearchServices.search#Universal", { q: "sfixture", entityType: "MantleOrder,MantleInvoice" })
-        const suggest = call("mantle.search.UniversalSearchServices.search#Universal", { q: "ziziwork ret", mode: "autocomplete" })
+        const suggest = call("mantle.search.UniversalSearchServices.search#Universal", { q: "biziwork ret", mode: "autocomplete" })
         let semanticError = ""
         try {
             call("mantle.search.UniversalSearchServices.search#Universal", { q: "pump", mode: "semantic" })
@@ -349,7 +349,7 @@ feature("the universal search as an administrator", {
         num(typed.total) == 5
         // no link of the boss set leads to the generic entity screens
         typed.results.every((result) => result.url == null)
-        suggested.includes("Ziziwork Retail Warehouse")
+        suggested.includes("Biziwork Retail Warehouse")
         semanticError.includes("semantic capability")
     },
 })
@@ -375,14 +375,19 @@ feature("a user limited to their organizations finds only their records", {
                     .map((name) => result.attributes?.[name] ?? result.key?.[name]).filter((owner) => owner != null)
                     .some((owner) => allowed.includes(owner) || owner == "_NA_"))
                 .map((result) => `${result.entityType}:${result.id}`)
-            return { everything, universalAll, allowed, limited, universal, facetTotal, unowned }
+            // a message only from a list everyone reads: a public forum category (the demo community's)
+            const hiddenMessages = universal.results.filter((result) => result.entityType == "MantleCommunicationEvent").filter((result) => {
+                const event = ec.entity.find("mantle.party.communication.CommunicationEvent").condition("communicationEventId", result.key.communicationEventId).disableAuthz().one()
+                return ec.entity.find("mantle.forum.ForumCategory").condition("contactListId", event.contactListId).disableAuthz().one()?.visibilityEnumId != "FcvPublic"
+            })
+            return { everything, universalAll, allowed, limited, universal, facetTotal, unowned, hiddenMessages }
         } finally {
             ec.artifactExecution.disableAuthz()
             for (const name of ["userOrgIds", "filterOrgIds", "activeOrgId"]) delete ec.user.context[name]
             login("john.doe")
         }
     },
-    then({ everything, universalAll, allowed, limited, universal, facetTotal, unowned }) {
+    then({ everything, universalAll, allowed, limited, universal, facetTotal, unowned, hiddenMessages }) {
         allowed.includes("ORG_ZIZI_RETAIL")
         // the user's own organization's records
         limited.documentList.length > 0
@@ -396,7 +401,7 @@ feature("a user limited to their organizations finds only their records", {
         num(universal.total) < universalAll
         // the type facet counts the same authorized matches as the total
         facetTotal == num(universal.total)
-        universal.results.every((result) => result.entityType != "MantleCommunicationEvent")
+        hiddenMessages.length == 0
         unowned.length == 0
     },
 })

@@ -841,9 +841,9 @@ function sendOne(plan, item) {
             resultMessage: asked ? "Found at the gateway after an earlier request got no answer" : null
         })
         if (routeSeg && plan.kind !== "refund")
-            ec.transaction.runRequireNew(null, "Record a label's gateway request", () =>
-                issuedLabels().requested(routeSeg, kind.returnLabels, item.requestId)
-            )
+            ec.transaction.runRequireNew(null, "Record a label's gateway request", () => {
+                out.shipmentPackageLabelId = issuedLabels().requested(routeSeg, kind.returnLabels, item.requestId)
+            })
         if (item.dropReturnLabel) dropReturnLabel(routeSeg)
         if (item.elsewhere && plan.kind === "label") returnToRequest(plan, item.requestId)
         return Object.assign(out, {state: "done", recovered: !!asked, trackingCode: value("trackingCode")})

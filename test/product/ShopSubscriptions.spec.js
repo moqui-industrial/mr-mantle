@@ -313,13 +313,8 @@ spec({
             state.renewalGrants = ["mantle.order.OrderServices.create#RecurringOrders", R + "dispatch#Renewal", R + "run#Renewals"]
                 .map(service => deliveryFixture.grant("ADMIN", service))
             account(ids.buyer, true)
-            // Without a storefront screen, give the approval callback its checked initiating
-            // checkout or renewal service to replay, never a direct order or fulfillment grant.
-            make("moqui.security.UserGroup", {userGroupId: ids.buyer, description: "Subscription checkout buyer"})
-            make("moqui.security.UserGroupMember", {userGroupId: ids.buyer, userId: ids.buyer, fromDate: 0})
-            ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
-                .services(ids.buyer, [CHECKOUT + "submit#Checkout", CHECKOUT + "get#CheckoutPaymentResult",
-                    R + "change#SubscriptionMethod", R + "resume#Renewal"], [])
+            // The buyer holds no grant, as a storefront's buyer does not: the checkout and renewal services are anonymous-all,
+            // and the approval's fulfillment and activation are Mantle's own (ShopFulfillment.js runs them as the system).
             account(ids.unverified, false)
             // Commerce P12: a second store of the organization, another organization, the staff and a resource whose handler
             // is not installed
