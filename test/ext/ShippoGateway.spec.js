@@ -1196,3 +1196,16 @@ feature("a connection at an internal address is refused unless it allows the pri
         allowed.includes("No answer from Shippo") && !allowed.includes("internal address")
     }
 })
+
+feature("carrier label stock determines the native job dimensions and format", {
+    when() {
+        const {media} = ec.resource.script("component://mr-mantle/service/mantle/shipment/ShipmentLabels.js")
+        return {pdf: media("PDF_4x6"), png: media("PNG_2.3x7.5"), plain: media("PNG"), raw: media("ZPLII")}
+    },
+    then({pdf, png, plain, raw}) {
+        pdf.format == "pdf" && pdf.widthMm == 101.6 && pdf.heightMm == 152.4
+        png.format == "png" && png.widthMm == 58.42 && png.heightMm == 190.5
+        plain.format == "png" && !plain.widthMm && !plain.heightMm
+        raw.format == "zpl" && !raw.widthMm
+    }
+})

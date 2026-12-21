@@ -2040,6 +2040,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="shipmentId" required="true"/>
             <parameter name="networkPrinterId"/>
+            <parameter name="shipmentPackageLabelId"><description>Print only this current issued file. The label
+                determines its package, route and direction.</description></parameter>
             <parameter name="shipmentRouteSegmentSeqId"/>
             <parameter name="shipmentPackageSeqId"/>
             <parameter name="makeDefaultPrinter" type="Boolean" default="false"/>
@@ -2053,6 +2055,16 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!networkPrinterId"><set field="networkPrinterId" from="ec.user.getPreference('Shipment.networkPrinterId.default')"/></if>
             <if condition="!networkPrinterId"><return error="true" message="No networkPrinterId specified and no Shipment.networkPrinterId.default preference found"/></if>
             <if condition="makeDefaultPrinter"><script>ec.user.setPreference('Shipment.networkPrinterId.default', networkPrinterId)</script></if>
+
+            <if condition="shipmentPackageLabelId">
+                <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipmentForPrint"/>
+                <if condition="!shipmentForPrint"><return error="true" message="Shipment not available"/></if>
+                <set field="labelBytes" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentLabels.js').printFile(shipmentId, shipmentPackageLabelId)"/>
+                <service-call name="org.moqui.impl.PrintServices.print#Document" out-map="sent"
+                        in-map="{networkPrinterId:networkPrinterId, jobName:'ShipmentLabel-' + shipmentPackageLabelId, serialBlob:labelBytes}"/>
+                <set field="printJobIdList" from="[sent.printJobId]"/>
+                <return/>
+            </if>
 
             <entity-find entity-name="mantle.shipment.ShipmentPackageRouteSeg" list="packageRouteSegList">
                 <econdition field-name="shipmentId"/>

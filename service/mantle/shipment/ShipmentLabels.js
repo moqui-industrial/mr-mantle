@@ -136,6 +136,7 @@ function requested(segment, isReturn, shippingGatewayRequestId) {
             shippingGatewayConfigId: request.shippingGatewayConfigId
         })
         .update()
+    return current.shipmentPackageLabelId
 }
 // Labels are never deleted or given to another package, and a refund or replacement is not undone.
 function guard(row, original, deleted) {
@@ -158,4 +159,81 @@ function bytes(shipmentId, shipmentPackageLabelId) {
     if (!row || row.shipmentId !== shipmentId || !row.recordContentId) denied("NO_LABEL", "The label's file is not available")
     return files().bytes(LABEL, shipmentPackageLabelId, row.recordContentId, PURPOSE)
 }
-;({track, requested, guard, labels, bytes})
+// Physical dimensions of the carrier's stock. A plain PNG carries no paper size. Leave it unset for the
+// operator to supply, even if the last job used a 4 by 6 label.
+function media(type) {
+    const sizes = {
+        "2.3x7.5": [58.42, 190.5], "4x6": [101.6, 152.4], "4x8": [101.6, 203.2],
+        A4: [210, 297], A5: [148, 210], A6: [105, 148]
+    }
+    const [name, size] = String(type || "").split("_")
+    const format = name === "ZPLII" ? "zpl" : name === "PNG" ? "png" : name === "PDF" ? "pdf" : "auto"
+    return sizes[size] ? {format, widthMm: sizes[size][0], heightMm: sizes[size][1]} : {format}
+}
+const usable = row => row?.statusId === "SplIssued" && !row.removedDate && !row.refundedDate
+const route = row => one("mantle.shipment.ShipmentPackageRouteSeg", keyOf(row))
+function source(row, segment, invoice) {
+    const back = row.isReturnLabel === "Y"
+    if (!segment || (!back && segment.gatewayRefundStatus)) return null
+    if (invoice)
+        return back
+            ? {url: segment.returnIntlInvoiceUrl}
+            : {url: segment.internationalInvoiceUrl, image: segment.internationalInvoice}
+    return {
+        retained: row.recordContentId,
+        image: back ? segment.returnLabelImage : segment.labelImage,
+        url: back ? segment.returnLabelUrl : segment.labelUrl
+    }
+}
+// After a shipment access check. Pass the outgoing and return replies to select exactly this purchase,
+// or omit them for a deliberate reprint. Neither the carrier URL nor the file leaves with this list.
+function printItems(shipmentId, purchases = null) {
+    const issued = new Map()
+    for (const result of purchases || []) {
+        if (result?.alreadyApplied || result?.shipmentId !== shipmentId) continue
+        for (const item of result.packages || [])
+            if (item.state === "done" && item.shipmentPackageLabelId)
+                issued.set(item.shipmentPackageLabelId, item.requestId)
+    }
+    if (purchases && !issued.size) return []
+    const items = []
+    for (const row of labels(shipmentId)) {
+        const id = row.shipmentPackageLabelId
+        if (!usable(row) || (purchases && (!issued.has(id) || issued.get(id) !== row.shippingGatewayRequestId))) continue
+        const segment = route(row)
+        for (const invoice of [false, true]) {
+            const file = source(row, segment, invoice)
+            if (!file || (!file.retained && !file.image && !file.url)) continue
+            items.push({
+                itemId: (invoice ? "shipment-invoice-" : "shipment-label-") + id,
+                shipmentPackageLabelId: id,
+                ...keyOf(row),
+                direction: row.isReturnLabel === "Y" ? "return" : "outgoing",
+                copies: 1,
+                role: invoice ? "main" : "label",
+                ...(invoice ? {format: "pdf"} : media(row.labelFileType))
+            })
+        }
+    }
+    return items
+}
+// Resolve again at submission. A replaced or refunded file remains available in history but is no longer printable.
+function printFile(shipmentId, shipmentPackageLabelId, invoice = false) {
+    const row = one(LABEL, {shipmentPackageLabelId})
+    const file = usable(row) && row.shipmentId === shipmentId && source(row, route(row), invoice)
+    if (!file) denied("NO_LABEL", "This shipping label is no longer available")
+    if (file.retained) return bytes(shipmentId, shipmentPackageLabelId)
+    if (file.image) return file.image
+    if (file.url) {
+        const {refusal} = ec.service.sync().name("mantle.account.GatewayConnectionServices.check#LabelUrl")
+            .parameter("url", String(file.url)).call()
+        if (refusal) denied("LABEL_URL_REFUSED", refusal)
+        const response = ec.service.rest().method("GET").uri(String(file.url)).timeout(60).denyInternal().call()
+        if (response.statusCode === 200) {
+            const data = response.bytes()
+            if (data?.length) return data
+        }
+    }
+    denied("NO_LABEL", "This shipping file is not available")
+}
+;({track, requested, guard, labels, bytes, media, printItems, printFile})

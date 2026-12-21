@@ -3258,8 +3258,8 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="result" type="Map"><description>resultCode (LABELED, PARTIAL, FAILED, PENDING), shipmentId,
                 statusId, packages (shipmentPackageSeqId, requestId, state done, skipped, failed, unknown or pending,
-                trackingCode, recovered, reasonCode, message), doneCount, failedCount, unknownCount and the operation
-                fields.</description></parameter>
+                shipmentPackageLabelId for an issued label, trackingCode, recovered, reasonCode, message), doneCount,
+                failedCount, unknownCount and the operation fields. An alreadyApplied result is not a fresh issue.</description></parameter>
         </out-parameters>
         <actions>
             <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/Shipping.js')
