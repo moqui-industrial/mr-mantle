@@ -343,6 +343,31 @@ function file(p) {
         contentType: ref.getContentType()
     }
 }
+// An explicit provider for Assist. Authorize the invoice before looking up its content. Keep the
+// supporting-file and protected-use checks of the record owner, including expiry and audience.
+function documentFile(p) {
+    lib.readInvoice(p)
+    const content = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
+    const row = content.one(INVOICE, p.invoiceId, p.invoiceContentId)
+    if (!row || claimReceipt(row) || (row.audienceEnumId && row.audienceEnumId !== "RecInternal")) unavailable()
+    let purpose = null
+    let fileName
+    if (isIssued(row)) {
+        if (!row.contentUseId || !row.contentHash || row.isImmutable !== "Y" ||
+                (row.importedEvidenceStatus && row.importedEvidenceStatus !== "verified")) unavailable()
+        const use = one("moqui.resource.ProtectedContentUse", {contentUseId: row.contentUseId})
+        if (use?.audience !== "internal" || !["invoice-pdf", "invoice-support", "attachment"].includes(use.purpose)) unavailable()
+        purpose = use.purpose
+        const blob = one("moqui.resource.ContentBlob", {blobId: row.contentHash})
+        if (blob?.blobSize == null || blob.blobSize > 16 * 1024 * 1024) unavailable()
+        fileName = purpose === "invoice-pdf" ? "Invoice-" + p.invoiceId + ".pdf"
+            : String(row.contentLocation || "").split("/").pop() || "Attachment-" + row.recordContentId
+    } else {
+        fileName = source(row).fileName
+    }
+    const contentBytes = content.bytes(INVOICE, p.invoiceId, p.invoiceContentId, purpose)
+    return {contentBytes, fileName, contentType: ec.resource.contentTypeOf(fileName) || "application/octet-stream"}
+}
 function claimReceipt(row) {
     return row.contentTypeEnumId === "IctReceipt" && one("mantle.humanres.expense.ExpenseClaim", {invoiceId: row.recordId})
 }
@@ -391,7 +416,7 @@ function guardContent(p) {
     return {}
 }
 
-const operations = {options, annotate, freeze, assertMutable, guardContent, issue, file}
+const operations = {options, annotate, freeze, assertMutable, guardContent, issue, file, documentFile}
 ;({
     execute: (op, parameters) => {
         if (!operations[op]) denied("OPERATION_UNKNOWN", "Unknown invoice attachment operation " + op)

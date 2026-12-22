@@ -1086,3 +1086,31 @@ feature(
         }
     }
 )
+
+feature("statement documents mask bank data and never import or apply returns", {
+    when() {
+        const before = lines(f.bankId)
+        const read = (formatEnumId, statementText) =>
+            native("read#StatementDocument", {paymentMethodId: f.bankId, formatEnumId, statementText}).text
+        const ofx = read("SifOfx", `OFXHEADER:100
+<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>USD
+<BANKACCTFROM><BANKID>111000025<ACCTID>123456789<ACCTTYPE>CHECKING</BANKACCTFROM>
+<BANKTRANLIST><STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261020<TRNAMT>35.55<FITID>PrivateText<NAME>Supplier</STMTTRN>
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`)
+        const bai2 = read("SifBai2", bai("PrivateText"))
+        const nacha = read("NachaReturn", "621111000025123456789".padEnd(29) + "0000005000PrivateText".padEnd(65)
+            + "\n" + "799R01".padEnd(94) + "\n" + "9".repeat(94))
+        const after = lines(f.bankId)
+        login(f.users.reader)
+        const refused = rejected("read#StatementDocument", {paymentMethodId: f.bankId, formatEnumId: "SifBai2", statementText: bai("PrivateText")})
+        return {ofx, bai2, nacha, before, after, refused}
+    },
+    then({ofx, bai2, nacha, before, after, refused}) {
+        ofx.includes("35.55\tUSD\tCREDIT")
+        bai2.includes("-20.00\tUSD\t475")
+        nacha.includes("50.00\tUSD\tR01")
+        !/PrivateText|123456789|111000025|Supplier|memo/.test(ofx + bai2 + nacha)
+        after == before
+        refused.includes("PERMISSION_DENIED")
+    }
+})

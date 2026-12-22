@@ -13,6 +13,17 @@ along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="read" noun="StatementDocument" authz-action="view" read-only="true" allow-remote="false">
+        <description>Masked transaction rows, without importing the statement or applying any returns.</description>
+        <in-parameters>
+            <parameter name="paymentMethodId" required="true"/>
+            <parameter name="formatEnumId" required="true"/>
+            <parameter name="statementText" required="true" allow-html="any"/>
+        </in-parameters>
+        <out-parameters><parameter name="text"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script("component://mr-mantle/service/mantle/account/BankReconciliation.js")
+            .execute("statementDocument", context))</script></actions>
+    </service>
     <service verb="match" noun="PaymentMethodTransUnmatched">
         <description>Reconcile the open bank lines of a bank account with the one payment or ledger entry each matches: by
             check or reference number, else by amount within lookBackDays before the line. A line with more than one
