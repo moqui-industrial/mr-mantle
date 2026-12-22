@@ -1464,7 +1464,42 @@ function linePaymentRecord(p) {
     return Object.assign(review, {paymentId: created.paymentId})
 }
 
+// A statement selected from Files. Keep row numbers, amounts, dates and type codes. Never expose
+// account identifiers, payment ids, the original record, a bank's free text or the parser's diagnostics.
+function statementDocument({paymentMethodId, statementText, formatEnumId}) {
+    const {method} = bank({paymentMethodId, need: "reconcile"})
+    const account = one("mantle.account.method.BankAccount", {paymentMethodId})
+    if (!account || !statementText || statementText.length > MAX_TEXT) return {}
+    const output = ["Source row\tDate\tAmount\tCurrency\tCode\tStatus"]
+    if (formatEnumId === "NachaReturn") {
+        if (statementText.split(/\r\n|\r|\n/, MAX_ROWS * 3 + 1).length > MAX_ROWS * 3) return {}
+        const batch = ec.resource.script("component://mr-mantle/service/mantle/ext/account/NachaReturns.js")
+            .parse(statementText)
+        if (ec.message.hasError() || batch.length > MAX_ROWS) return {}
+        for (const entry of batch) {
+            const last = entry.addendums?.[entry.addendums.length - 1]
+            const code = last?.returnReasonCode || last?.changeCode || ""
+            if (!/^[RC]\d{2}$/.test(code)) return {}
+            output.push([entry.sourceRow, "", decimalText(entry.amount.setScale(2, "HALF_UP")), "USD", code, "unverified"].join("\t"))
+        }
+    } else {
+        if (!["SifOfx", "SifBai2"].includes(formatEnumId)) return {}
+        const result = (formatEnumId === "SifOfx" ? parseOfx : parseBai2)(statementText, method, account)
+        if (result.fileErrors.length || result.rows.length > MAX_ROWS) return {}
+        const currency = result.currencyUomId || method.currencyUomId || ""
+        if (!/^[A-Z]{3}$/.test(currency)) return {}
+        for (const row of result.rows) {
+            const day = row.postedDate ? dayText(String(lib.ms(row.postedDate)), method.ownerPartyId) : ""
+            const code = /^(?:[A-Z]{1,16}|\d{3})$/.test(row.transCode || "") ? row.transCode : ""
+            const status = row.error ? "invalid" : row.duplicateInFile ? "duplicate" : "unverified"
+            output.push([row.sourceRow, day, row.transAmount, currency, code, status].join("\t"))
+        }
+    }
+    return output.length > 1 ? {text: output.join("\n")} : {}
+}
+
 const operations = {
+    statementDocument,
     statementImportRuns,
     bank,
     statement,
