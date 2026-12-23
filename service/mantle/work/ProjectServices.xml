@@ -177,8 +177,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="Project">
-        <description>Changes a project. Called by a person (not through another Mantle service), by one who manages it, and it goes
-            only under a project they manage too (WorkAccess.js requireProject).</description>
+        <description>Changes a project. Called by a person (not through another Mantle service), by one who manages it; it stays a
+            project, goes only under a project they manage too, and a party new in its role is one they may put on a project
+            (WorkAccess.js requireProjectUpdate).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk">
@@ -193,12 +194,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="managerPartyId"/>
         </in-parameters>
         <actions>
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(workEffortId, 'manage')"><return/></if>
-            <if condition="parentWorkEffortId"><script><![CDATA[
-                // another program than its own: one the user manages
-                const parentId = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).disableAuthz().one()?.parentWorkEffortId
-                if (parentWorkEffortId !== parentId) ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(parentWorkEffortId)
-            ]]></script><if condition="ec.message.hasError()"><return/></if></if>
+            <!-- who may change it, where it may go and whom they put on it (WorkAccess.js requireProjectUpdate; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProjectUpdate(context)"><return/></if>
             <!-- a closed project is read only except for the status change that reopens it -->
             <set field="reopening" from="statusId &amp;&amp; statusId != 'WeClosed' &amp;&amp; ec.entity.find('mantle.work.effort.WorkEffort')
                     .condition('workEffortId', workEffortId).disableAuthz().one()?.statusId == 'WeClosed'"/>
