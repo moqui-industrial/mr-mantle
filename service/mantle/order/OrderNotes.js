@@ -381,6 +381,16 @@ function requirePayer(part, changes) {
         changes
     )
 }
+// A person's purchase orders of a request (create#PurchaseRequestOrder): a new order of the organization that buys, paid by a
+// method of its own
+function requirePersonPurchase(p) {
+    if (!lib.personCall()) return
+    requirePersonPart({customerPartyId: p.customerPartyId})
+    if (!blank(p.paymentMethodId))
+        ec.resource
+            .script("component://mr-mantle/service/mantle/account/PaymentRuns.js")
+            .requireMethods({payment: null, payers: new Set([p.customerPartyId]), payee: null, outgoing: true}, {paymentMethodId: p.paymentMethodId})
+}
 function requirePartChange(orderId, orderPartSeqId, changes) {
     if (blank(orderPartSeqId)) denied("ORDER_PART_REQUIRED", "Choose the order part")
     const found = one(PART, {orderId, orderPartSeqId})
@@ -471,6 +481,7 @@ const entry = {createNote, updateNote, deleteNote, addPartParty, removePartParty
     requirePartChange,
     requirePersonEdit,
     requirePersonCopy,
+    requirePersonPurchase,
     requirePersonPart,
     requirePersonStock,
     requirePersonShipPart,

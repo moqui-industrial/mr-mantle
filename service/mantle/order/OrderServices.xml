@@ -3840,6 +3840,8 @@ General Order Placement and eCommerce Usage
             <parameter name="orderPartSeqId" required="true"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: PURCHASE_ORDER_EDIT for an organization of the user's, and its own payment method (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonPurchase({customerPartyId, paymentMethodId})</script>
             <entity-find-one entity-name="mantle.request.Request" value-field="request"/>
             <if condition="!request.facilityId">
                 <return error="true" message="Request ${requestId} has no Facility set."/>
