@@ -1,7 +1,7 @@
-// The fixtures of the specs of a sales order's edits (SalesOrderEdits, SalesOrderPayments), under the prefix each gives: an
-// organization that keeps its books, with a warehouse and two products at 7.00, 100 of each in stock (the first also priced in
-// another unit); two customers with addresses and a card; and the users who edit, propose, approve and read its orders, or belong
-// to another organization.
+// The fixtures of the specs of a sales order's edits (SalesOrderEdits, SalesOrderPayments, SalesOrderParts), under the prefix each
+// gives: an organization that keeps its books, with a warehouse and two products at 7.00, 100 of each in stock (the first also
+// priced in another unit); two customers with addresses and a card; and the users who edit, propose, approve and read its orders,
+// or belong to another organization.
 const S = "mantle.order.SalesOrderServices.",
     O = "mantle.order.OrderServices."
 const since = "2000-01-01T00:00:00Z"
@@ -86,17 +86,19 @@ function fixtures(prefix) {
             countryGeoId: "USA",
             contactMechPurposeId: purpose
         }).contactMechId
-    const paymentMethod = (ownerPartyId, paymentGatewayConfigId) =>
-        call("mantle.account.PaymentMethodServices.store#PaymentMethodInfo", {
+    const paymentMethod = (ownerPartyId, paymentGatewayConfigId) => {
+        const {paymentMethodId} = call("mantle.account.PaymentMethodServices.store#PaymentMethodInfo", {
             partyId: ownerPartyId,
             paymentMethodTypeEnumId: "PmtCreditCard",
             firstNameOnAccount: "Order",
             lastNameOnAccount: "Edits",
             cardNumber: "4111111111111111",
             expireMonth: "12",
-            expireYear: "2030",
-            paymentMethod: {paymentGatewayConfigId}
-        }).paymentMethodId
+            expireYear: "2030"
+        })
+        call("update#mantle.account.method.PaymentMethod", {paymentMethodId, paymentGatewayConfigId})
+        return paymentMethodId
+    }
     const addLines = (orderId, orderPartSeqId, lines) => {
         for (const [productId, quantity, unitAmount] of lines)
             call(O + "add#OrderProductQuantity", {

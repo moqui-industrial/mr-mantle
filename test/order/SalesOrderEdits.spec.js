@@ -2,7 +2,7 @@
 // Sales: a placed, a processing and a held order's lines, header and delivery changed at the revision read, an old revision
 // refused; an approved order, on hold too, and a line on a shipment, billed or returned, refused; another organization's order
 // answered as missing and Sales' reads still closed to the desk; the credit check of a raised total; edits and approvals at the
-// same moment. SalesOrderPayments has its payments and its parts. Standalone: SalesOrderEditFixtures.
+// same moment. SalesOrderPayments has its payments, SalesOrderParts its parts. Standalone: SalesOrderEditFixtures.
 // Run: ./moq test mr-mantle --spec SalesOrderEdits
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
 const {S, O, since, find, one, rows, n, code, user, run, orderOf, partOf, itemOf, revisionOf, reserved, hold, release} = lib
