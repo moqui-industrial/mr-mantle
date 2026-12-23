@@ -238,14 +238,8 @@ function site(id, staff = false) {
             m.statusId === 'PspActive' &&
             m.roleEnumId === 'PsroOwner' &&
             !sanctioned(id, m.partyId, null, 'suspend')
-    if (staff && !owner && !isOperator())
-        fail('Unauthorized', 'Site owner access required')
-    if (staff) {
-        v = one(S + 'PublicSite', { siteId: id }, true)
-        if (!v) missing()
-    }
-    // Internal staff keep using bound mailboxes through Comms before publication; category access still decides
-    // what they can read there.
+    // An unpublished site is Not Found, as an id of none is, before anything else is said of it. Internal staff keep using
+    // bound mailboxes through Comms before publication; category access still decides what they can read there.
     if (
         v.statusId !== 'PsiPublished' &&
         !owner &&
@@ -253,6 +247,12 @@ function site(id, staff = false) {
         !internalParty(me())
     )
         missing()
+    if (staff && !owner && !isOperator())
+        fail('Unauthorized', 'Site owner access required')
+    if (staff) {
+        v = one(S + 'PublicSite', { siteId: id }, true)
+        if (!v) missing()
+    }
     return v
 }
 function revision(row, expected) {

@@ -771,3 +771,66 @@ feature("SEC-PSF-81: an attachment download under another app's mount of the sit
         html.includes('src="/forum/download?attachmentId=FSRFORUM1"')
     }
 })
+
+feature("a site that is not published is Not Found to everyone but its owner, by its settings operations too", {
+    when() {
+        const HELD = "FSR_HELD"
+        lib.site(HELD)
+        lib.make("mantle.public.PublicSiteParty", {
+            siteId: HELD,
+            partyId: "FSR_OWNER",
+            statusId: "PspActive",
+            roleEnumId: "PsroOwner",
+            joinedDate: ec.user.nowTimestamp,
+            fromDate: ec.user.nowTimestamp,
+            revision: 1
+        })
+        const asked = (username, siteId) => ["findCategories", "findMembers"].map(name => kind(lib.op(username, siteId, name)))
+        const published = asked("FSR_BEN", HELD)
+        lib.set("mantle.public.PublicSite", {siteId: HELD}, {statusId: "PsiDisabled"})
+        return {
+            published,
+            visitor: asked(null, HELD),
+            member: asked("FSR_BEN", HELD),
+            unknown: asked(null, "FSR_NO_SITE"),
+            owner: kind(lib.op("FSR_OWNER", HELD, "findCategories"))
+        }
+    },
+    then({published, visitor, member, unknown, owner}) {
+        published[0] == null
+        unknown == ["NotFound", "NotFound"]
+        visitor == unknown
+        member == unknown
+        owner == null
+    }
+})
+
+feature("a review is claimed and decided by the site's staff, and a member who is none is refused", {
+    when() {
+        lib.settled(SITE, "FSR_ANN")
+        const topic = op("FSR_ANN", "publishPost", {
+            contactListId: ids.general,
+            title: "FSR to review",
+            body: "<p>FSR to review</p>",
+            operationId: operationId()
+        })
+        const {reviewId} = op("FSR_BEN", "flagPost", {postId: topic.rootCommEventId, reason: "Spam", operationId: operationId()})
+        const revision = () => Number(lib.row("mantle.forum.ForumReviewItem", {forumReviewItemId: reviewId}).revision)
+        const decide = username =>
+            op(username, "decideReview", {reviewId, decision: "dismissed", reason: "It is fine", expectedRevision: revision()})
+        return {
+            memberClaims: kind(op("FSR_BEN", "claimReview", {reviewId, expectedRevision: revision()})),
+            memberDecides: kind(decide("FSR_BEN")),
+            claimed: kind(op("FSR_MOD", "claimReview", {reviewId, expectedRevision: revision()})),
+            decided: kind(decide("FSR_MOD")),
+            state: lib.row("mantle.forum.ForumReviewItem", {forumReviewItemId: reviewId}).statusId
+        }
+    },
+    then({memberClaims, memberDecides, claimed, decided, state}) {
+        memberClaims == "Unauthorized"
+        memberDecides == "Unauthorized"
+        claimed == null
+        decided == null
+        state != "FriClaimed"
+    }
+})

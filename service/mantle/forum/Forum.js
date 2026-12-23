@@ -493,9 +493,11 @@ methods.joinSite = (p) => {
     }
 }
 methods.leaveSite = (p) => {
-    one(S + 'PublicSite', { siteId: p.siteId }, true)
     site(p.siteId)
-    const m = member(p.siteId, requireUser())
+    const partyId = requireUser()
+    if (!member(p.siteId, partyId)) missing()
+    one(S + 'PublicSite', { siteId: p.siteId }, true)
+    const m = member(p.siteId, partyId)
     if (!m) missing()
     if (m.roleEnumId === 'PsroOwner') protectOwner(p.siteId, m.partyId)
     revision(m, p.expectedRevision)
@@ -654,9 +656,9 @@ methods.findMembers = (p) => {
     }
 }
 methods.storeProfile = (p) => {
-    one(S + 'PublicSite', { siteId: p.siteId }, true)
     site(p.siteId)
     const partyId = requireUser()
+    one(S + 'PublicSite', { siteId: p.siteId }, true)
     const membership = member(p.siteId, partyId)
     if (
         !membership ||
