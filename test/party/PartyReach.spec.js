@@ -49,7 +49,7 @@ function result(name, params) {
 // as the sender with authorization on, as an app screen would call: the user's organizations in the user context, the
 // services authorized by PRCH_FILTERED and its MANTLE_USER_ORG filter set
 function filteredAs(username, action) {
-    login(username, "moqui1!!")
+    login(username, "Lantern-quartz-41!")
     call(P + "setup#UserOrganizationInfo", {})
     ec.artifactExecution.enableAuthz()
     try {
@@ -134,8 +134,8 @@ feature("two internal organizations owning themselves, a sender and a colleague 
                 partyId: made[key],
                 emailAddress: "prch." + key.toLowerCase() + "." + run + "@example.com",
                 username: "prch." + key.toLowerCase() + "." + run,
-                newPassword: "moqui1!!",
-                newPasswordVerify: "moqui1!!"
+                newPassword: "Lantern-quartz-41!",
+                newPasswordVerify: "Lantern-quartz-41!"
             }).userId
             call("create#moqui.security.UserGroupMember", {userGroupId: "PRCH_FILTERED", userId, fromDate: effectiveTime - dayMillis})
             return userId

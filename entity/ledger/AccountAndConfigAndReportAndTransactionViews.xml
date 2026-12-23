@@ -328,6 +328,19 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
     </view-entity>
 
+    <!-- hemp: mr-mantle:data-statement/AccountingSettings#dxuiq -->
+    <view-entity entity-name="TimePeriodCloseRun" package="mantle.ledger.transaction">
+        <description>A period with its close runs, or with none: whether it is closed and what its runs say, read by one
+            statement, since a close commits both at once (PeriodClose.js periodState).</description>
+        <member-entity entity-alias="TP" entity-name="mantle.party.time.TimePeriod"/>
+        <member-entity entity-alias="ACR" entity-name="mantle.ledger.transaction.AccountingCloseRun" join-from-alias="TP"
+                join-optional="true"><key-map field-name="timePeriodId"/></member-entity>
+        <alias entity-alias="TP" name="timePeriodId"/>
+        <alias entity-alias="TP" name="periodIsClosed" field="isClosed"/>
+        <alias-all entity-alias="ACR"><exclude field="timePeriodId"/></alias-all>
+        <alias entity-alias="ACR" name="lastUpdatedStamp"/>
+    </view-entity>
+
     <view-entity entity-name="AcctgTransEntrySummary" package="mantle.ledger.transaction">
         <member-entity entity-alias="ATE" entity-name="mantle.ledger.transaction.AcctgTransEntry"/>
         <alias-all entity-alias="ATE"><exclude field="amount"/></alias-all>

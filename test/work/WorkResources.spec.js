@@ -319,7 +319,7 @@ feature("joe requests Sam for 8 more hours; john rejects it; joe may not cancel 
 // PAYROLL_VIEW, a contractor's with TIME_ENTRY_RATE
 feature("the staffing candidates' cost rates: TIME_ENTRY_RATE alone sees the contractor's, not the employee's; PAYROLL_VIEW sees both", {
     when() {
-        const password = "moqui1!!"
+        const password = "Lantern-quartz-41!"
         const groups = { RSW_RATES: ["TIME_ENTRY_RATE"], RSW_PAYROLL: ["TIME_ENTRY_RATE", "PAYROLL_VIEW"] }
         for (const [userGroupId, permissions] of Object.entries(groups)) {
             call("create#moqui.security.UserGroup", { userGroupId, description: `Resource walk ${userGroupId}` })
@@ -330,6 +330,10 @@ feature("the staffing candidates' cost rates: TIME_ENTRY_RATE alone sees the con
             const userId = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: `${username}@example.com`, username,
                     newPassword: password, newPasswordVerify: password, timeZone: "America/Chicago" }).userId
             call("create#moqui.security.UserGroupMember", { userGroupId, userId, fromDate: 0 })
+            // payroll reads the pay of the employer it works for
+            if (userGroupId === "RSW_PAYROLL")
+                call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId, fromRoleTypeId: "Employee",
+                        toPartyId: "ORG_ZIZI_SERVICES", toRoleTypeId: "OrgInternal", fromDate: at("2027-01-01", 0) })
         }
         // Sam is an employee, Pat a contractor; each has a worker pay rate
         call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: "RSW_SAM", fromRoleTypeId: "Employee",

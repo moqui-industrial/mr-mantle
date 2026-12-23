@@ -487,13 +487,16 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="AssetAcquireCost" transaction-timeout="600">
-        <description>Update (or set) Asset.acquireCost and re-post all GL transactions for receipt, issuance, and physical inventory changes.</description>
+        <description>Update (or set) Asset.acquireCost and re-post all GL transactions for receipt, issuance, and physical inventory changes.
+            A person's call needs ACCOUNTING_POSTED_EDIT, an asset of the user's organizations (RECORD_UNAVAILABLE) and, for a new
+            owner, one of those organizations (OWNER_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="assetId" required="true"/>
             <parameter name="acquireCost" type="BigDecimal" required="true"/>
             <parameter name="ownerPartyId"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').requirePersonCorrection(context)</script>
             <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset" for-update="true"/>
             <set field="asset.acquireCost" from="acquireCost"/>
             <if condition="ownerPartyId"><set field="asset.ownerPartyId" from="ownerPartyId"/></if>
@@ -505,7 +508,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="update" noun="ProductAcquireCost" transaction-timeout="600">
         <description>For given productId and optional facilityId, receivedDate_from, and receivedDate_thru: update (or set)
-            all Asset.acquireCost and re-post all GL transactions for receipt, issuance, and physical inventory changes.</description>
+            all Asset.acquireCost and re-post all GL transactions for receipt, issuance, and physical inventory changes.
+            A person's call needs ACCOUNTING_POSTED_EDIT and changes only the assets of the user's organizations, a new owner
+            being one of them (OWNER_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="productId" required="true"/>
             <parameter name="facilityId"/>
@@ -515,8 +520,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="ownerPartyId"/>
         </in-parameters>
         <actions>
+            <set field="stockScope" value="component://mr-mantle/service/mantle/product/StockScope.js"/>
+            <script>ec.resource.script(stockScope).requirePersonCorrection({ownerPartyId:ownerPartyId})</script>
+            <set field="correctionCond" from="ec.resource.script(stockScope).personCorrectionCondition()"/>
             <entity-find entity-name="mantle.product.asset.Asset" list="assetList">
                 <econdition field-name="productId"/>
+                <econdition-object field="correctionCond"/><!-- ignored if null -->
                 <econdition field-name="facilityId" ignore-if-empty="true"/>
                 <econdition field-name="receivedDate" operator="greater-equals" from="receivedDate_from" ignore-if-empty="true"/>
                 <econdition field-name="receivedDate" operator="less-equals" from="receivedDate_thru" ignore-if-empty="true"/>
@@ -821,6 +830,8 @@ along with this software (see the LICENSE.md file). If not, see
                 expiryDate.</description></parameter>
         </out-parameters>
         <actions>
+            <!-- a person's call: a warehouse permission or the order's edit permission, in the order's organization (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonStock(orderId)</script>
             <set field="nowTimestamp" from="ec.user.nowTimestamp"/>
 
             <!-- do a FOR UPDATE query on OrderItem as a semaphore (will also need on Asset records, done below) -->
@@ -1316,8 +1327,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="orderItemSeqId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: a warehouse permission or the order's edit permission, in the order's organization (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonStock(orderId)</script>
             <!-- do a FOR UPDATE query on OrderItem as a semaphore -->
             <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem" for-update="true"/>
+            <if condition="orderItem == null"><return message="Order Item ${orderId}:${orderItemSeqId} not found"/></if>
 
             <entity-find entity-name="mantle.product.issuance.AssetReservation" list="existingResList" for-update="true">
                 <econdition field-name="orderId"/><econdition field-name="orderItemSeqId"/></entity-find>
@@ -1332,6 +1346,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="orderId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: a warehouse permission or the order's edit permission, in the order's organization (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonStock(orderId)</script>
             <!-- do a FOR UPDATE query on OrderItem as a semaphore -->
             <entity-find entity-name="mantle.order.OrderItem" list="orderItemList" for-update="true">
                 <econdition field-name="orderId"/></entity-find>
@@ -2388,6 +2404,11 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="assetIssuanceId"/></out-parameters>
         <actions>
+            <!-- a person's call: STOCK_ISSUE, an asset and work of the user's organizations (StockScope.js), and no fields of the
+                issuance, which Mantle's production and maintenance services give -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').requirePersonIssue({assetId, workEffortId})</script>
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <set field="issuanceFields" from="null"/></if>
             <if condition="asset == null">
                 <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset" for-update="true">
                     <field-map field-name="assetId"/></entity-find-one>
@@ -2496,12 +2517,15 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="assetIdList" type="List"><parameter name="assetId"/></parameter></out-parameters>
         <actions>
+            <!-- a person's call: STOCK_ISSUE, a facility and work of the user's organizations (StockScope.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').requirePersonIssue({facilityId, workEffortId})</script>
             <entity-find entity-name="mantle.product.asset.Asset" list="assetList">
                 <econdition field-name="productId"/><econdition field-name="facilityId"/>
                 <econdition field-name="availableToPromiseTotal" operator="greater" from="0"/>
                 <econdition field-name="statusId" value="AstAvailable"/>
                 <order-by field-name="receivedDate"/>
             </entity-find>
+            <set field="assetList" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').issuable(assetList)"/>
             <set field="assetIdList" from="[]"/>
             <set field="remainingQuantity" from="quantity"/>
             <iterate list="assetList" entry="asset">
@@ -2885,7 +2909,11 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:interface/ShipmentRest mr-mantle:process/ReceiveStock -->
     <service verb="receive" noun="Asset">
         <!-- NOTE: tested with transaction="cache" and works fine, but only a small performance improvement (this is a fairly small service) -->
-        <description>Receive an Asset</description>
+        <description>Receive an Asset. A person's call (a screen, REST, an app's service) requires STOCK_RECEIVE; it is refused
+            for a facility, asset, container, work effort or owner outside the user's organizations (RECORD_UNAVAILABLE), for a
+            cost given without financial read (COST_NOT_PERMITTED), and for the stock of a shipment, an order or a return
+            (RECEIPT_PATH: received through its own receipt), which a system administrator may still name. Mantle's own
+            receipts, which call it, check theirs.</description>
         <in-parameters>
             <parameter name="assetId"><description>If specified receives to that Asset (uncommon) otherwise creates a new one.</description></parameter>
             <auto-parameters entity-name="mantle.product.asset.Asset" include="nonpk"/>
@@ -2959,6 +2987,10 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!ownerPartyId"><set field="ownerPartyId" from="workEffort?.ownerPartyId"/></if>
             <!-- get ownerPartyId from Facility if needed (final default, who owns the facility it's going into) -->
             <if condition="!ownerPartyId"><set field="ownerPartyId" from="facility?.ownerPartyId"/></if>
+
+            <!-- a person's call: STOCK_RECEIVE, the records it names and the owner in the user's organizations, a cost only with
+                financial read (StockScope.js requirePersonReceive); Mantle's receipts beneath check their own -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').requirePersonReceive(context)</script>
 
             <if condition="locationSeqId"><then>
                 <!-- make sure location exists -->
@@ -3112,6 +3144,13 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="update" noun="AssetAndReceipt">
+        <description>Correct what a receipt recorded: the receipt, its asset, the quantity and the postings that follow. A person's
+            call needs STOCK_RECEIVE and the asset's own receipt, in the user's organizations (RECORD_UNAVAILABLE). It changes the
+            quantities and rejection reason, the received date, the lot, serial number, pool, location, container and comments,
+            and the cost; the owner, facility, status and expiry are changed on the asset (CHANGE_PATH), except that incoming
+            stock given its received date becomes available. Once the asset is posted, a changed cost, received date or accepted
+            quantity needs ACCOUNTING_POSTED_EDIT. Other parameters are for Mantle's services beneath, which check their
+            own.</description>
         <in-parameters>
             <parameter name="assetId" required="true"/>
             <parameter name="assetReceiptId"><description>If not specified will look it up with assetId and shipmentId.</description></parameter>
@@ -3158,6 +3197,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.product.receipt.AssetReceipt" value-field="originalAssetReceipt"/>
             </else></if>
             <if condition="!assetReceiptId"><return error="true" message="Cannot update Asset and Receipt, could not find AssetReceipt record for assetId [${assetId}], shipmentId [${shipmentId}]"/></if>
+            <!-- a person's call: checked, and what it does not take kept as stored (StockScope.js); null for Mantle's own -->
+            <set field="stockScope" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js')"/>
+            <set field="personChange" from="stockScope.personReceiptChange(context, originalAssetReceipt)"/>
+            <if condition="personChange"><script>Object.assign(context, personChange)</script></if>
 
             <!-- calculate the quantityAccepted difference, will be set in quantityOnHandDiff and availableToPromiseDiff -->
             <set field="quantityDiff" from="toDecimal(quantityAccepted != null ? quantityAccepted : (originalAssetReceipt.quantityAccepted ?? 0)).subtract(originalAssetReceipt.quantityAccepted ?? 0)"/>
@@ -3196,11 +3239,12 @@ along with this software (see the LICENSE.md file). If not, see
                 </else></if>
             </else-if></if>
 
-            <if condition="!receivedDate &amp;&amp; statusId &amp;&amp; statusId != 'AstIncoming'">
+            <if condition="!personChange &amp;&amp; !receivedDate &amp;&amp; statusId &amp;&amp; statusId != 'AstIncoming'">
                 <set field="receivedDate" from="ec.user.nowTimestamp"/></if>
 
             <!-- update AssetReceipt -->
-            <service-call name="update#mantle.product.receipt.AssetReceipt" in-map="context" out-map="context"/>
+            <service-call name="update#mantle.product.receipt.AssetReceipt" out-map="context"
+                    in-map="personChange ? stockScope.receiptFields(context) : context"/>
 
             <!-- update ShipmentItemSource -->
             <entity-find-one entity-name="mantle.shipment.ShipmentItemSource" value-field="shipmentItemSource" for-update="true">
@@ -3215,7 +3259,8 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- update the Asset record -->
-            <service-call name="update#mantle.product.asset.Asset" in-map="context" out-map="context"/>
+            <service-call name="update#mantle.product.asset.Asset" out-map="context"
+                    in-map="personChange ? stockScope.receiptFields(context) : context"/>
 
             <!-- before adjusting new quantity see if we just changed status to Available and if so set ATP to QOH -->
             <if condition="toDecimal(oldAtp ?? 0).compare(0) &lt;= 0 &amp;&amp; statusId == 'AstAvailable' &amp;&amp; oldStatusId != 'AstAvailable'">
@@ -3228,7 +3273,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.product.AssetServices.reserve#IncreasedAsset" in-map="{assetId:assetId}"/>
             </if>
 
-            <if condition="!quantityDiff.isZero()"><service-call name="mantle.product.AssetServices.change#AssetQuantity" in-map="context"/></if>
+            <if condition="!quantityDiff.isZero()"><service-call name="mantle.product.AssetServices.change#AssetQuantity"
+                    in-map="personChange ? stockScope.receiptFields(context) : context"/></if>
 
             <!-- if acquireCost is updated adjust the GL, if set from null do GL posting -->
             <!-- if quantityAccepted is updated and GL entry exists adjust the GL! -->
@@ -3926,13 +3972,17 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="update" noun="PhysicalInventoryDate">
-        <description>Update date on PhysicalInventory, AssetDetail, and repost AcctgTrans with new date</description>
+        <description>Update date on PhysicalInventory, AssetDetail, and repost AcctgTrans with new date. A person's call needs a
+            count of the user's organizations (RECORD_UNAVAILABLE) and ACCOUNTING_POSTED_EDIT to move changes of stock the count
+            recorded to another date, else STOCK_COUNT.</description>
         <in-parameters>
             <parameter name="physicalInventoryId" required="true"/>
             <parameter name="physicalInventoryDate" required="true"/>
             <parameter name="comments"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js')
+                .requirePersonCountDate(physicalInventoryId, physicalInventoryDate)</script>
             <set field="updateMap" from="{physicalInventoryId:physicalInventoryId, physicalInventoryDate:physicalInventoryDate}"/>
             <if condition="comments"><set field="updateMap.comments" from="comments"/></if>
             <service-call name="update#mantle.product.asset.PhysicalInventory" in-map="updateMap"/>

@@ -513,8 +513,8 @@ feature("a goal met ends an enrollment; a stopped enrollment does not resume; st
             reason: "Again"
         })
         const leeNewKey = enroll(users.audience, "Lee", "l2")
-        // an agent of someone who turned dispatching off for agents enrolls a person, which runs as the automation's owner: the
-        // session is that someone's again after it, and dispatching still off
+        // an agent of someone who turned dispatching off for agents enrolls a person, which runs as the automation's owner, as narrow
+        // as the agent: it waits for the job, pauses nothing, and the session is that someone's again, dispatching still off
         system(() => grants.services(users.enroller, [A + "enroll#Party", A + "pause#Automation"], []))
         ec.user.internalLoginUser(users.enroller)
         const byAgent = withWithheld({permissions: ["MARKETING_DISPATCH"]}, () => {
@@ -538,9 +538,20 @@ feature("a goal met ends an enrollment; a stopped enrollment does not resume; st
             }
         })
         login(lib.OPERATOR)
+        const statusId = row(AUTOMATION, {marketingAutomationId: id}).statusId
+        // with no owner to run it the automation pauses, and the person filed is admitted once it runs again
+        system(() => run("update#" + AUTOMATION, {marketingAutomationId: id, activatedByUserId: null}))
+        const mia = enroll(users.audience, "Mia", "m1")
+        const pausedStatusId = row(AUTOMATION, {marketingAutomationId: id}).statusId
+        const resumed = activate(users.dispatcher, id)
+        admit(id)
         return {
             byAgent,
-            statusId: row(AUTOMATION, {marketingAutomationId: id}).statusId,
+            statusId,
+            mia,
+            pausedStatusId,
+            resumed,
+            miaEnrollment: enrollmentOf(id, "Mia"),
             byAuthor,
             noEvidence,
             kim,
@@ -566,9 +577,12 @@ feature("a goal met ends an enrollment; a stopped enrollment does not resume; st
         r.leeAfter.statusId == "AenStopped" && r.leeSteps == 0
         r.stopAgain.refusal.includes("STATUS_INVALID")
         r.leeNewKey.admitted == false && r.leeNewKey.reasonCode == "ALREADY_ENROLLED"
-        r.byAgent.enrolled.reasonCode == "ALREADY_ENROLLED" && r.byAgent.username == users.enroller
+        r.byAgent.enrolled.reasonCode == "WAITING" && r.byAgent.username == users.enroller
         r.byAgent.dispatches == false && r.byAgent.paused.refusal.includes("PERMISSION_DENIED")
         r.statusId == "MaActive"
+        r.mia.refusal == "" && r.mia.admitted == false && r.pausedStatusId == "MaPaused"
+        r.mia.reasonCode == "WAITING" && r.mia.reasonText == "Waits for the automation's next run"
+        r.resumed.refusal == "" && r.miaEnrollment.statusId == "AenActive"
         r.mail == 0
     }
 })

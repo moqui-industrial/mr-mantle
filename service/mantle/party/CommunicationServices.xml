@@ -20,6 +20,9 @@ along with this software (see the LICENSE.md file). If not, see
             a watcher, or a party the event was filed on), newest first unless ordered otherwise. Posts to a mailbox
             (contactListId set) belong to the mailbox's members and are left out unless includeListPosts is true, a
             contactListId is given, or the post was filed on the party (its _NA_ row, link#CommunicationEventRecord).
+            Of a person who works, or worked, for one of our organizations a Message is their own correspondence: it is listed
+            to them, to a user who takes part in it, and when it was filed on them (MessageAccess.js timelineCondition); of a
+            customer or a supplier it is the history everyone who sees them reads.
             For audience customer keep only external and public events. A note about another record never appears
             just because this party wrote it.
         </description>
@@ -40,7 +43,11 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- list posts are left out, except those filed on the party -->
             <script><![CDATA[
-                if (ec.user.userId && (ec.user.hasPermission('EXTERNAL_USER') || ec.user.hasPermission('PROJECT_CLIENT'))) audience = 'customer'
+                const external = !!ec.user.userId && (ec.user.hasPermission('EXTERNAL_USER') || ec.user.hasPermission('PROJECT_CLIENT'))
+                // staff who ask for what a customer sees of a person (Customer Service's contact history) read the party as one
+                messageCondition = audience === 'customer' && !external ? null
+                        : ec.resource.script('component://mr-mantle/service/mantle/party/MessageAccess.js').timelineCondition(partyId)
+                if (external) audience = 'customer'
                 linkedPostIds = includeListPosts || contactListId ? [] : Array.from(ec.entity.find('mantle.party.communication.CommunicationEventPartyAndEvent')
                         .condition('partyId', partyId).condition('roleTypeId', '_NA_').condition('contactListId', 'not-equals', null)
                         .selectField('communicationEventId').list()).map((row) => row.communicationEventId)
@@ -64,6 +71,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </econditions>
                 <econdition field-name="communicationEventTypeId" operator="in"/>
                 <econdition field-name="audienceEnumId" operator="in" from="['RecExternal','RecPublic']" ignore="audience !== 'customer'"/>
+                <econdition-object field="messageCondition"/>
                 <econditions combine="or">
                     <econdition field-name="isRecordNote" operator="not-equals" value="Y" or-null="true"/>
                     <econditions>
@@ -373,7 +381,10 @@ along with this software (see the LICENSE.md file). If not, see
             parent's sender and its To recipients, with its Cc recipients as cc, less the replier. replyToSenderOnly
             answers only the parent's sender (its recipient when the replier sent it), as an internal message off the
             mailbox. toPartyIdList, ccPartyIdList and mentionPartyIdList add recipients. The from party must be able to
-            see the parent Message: from, to or a recipient of it, or a post of a mailbox it may read.
+            see the parent Message: from, to or a recipient of it, or a post of a mailbox it may read. The user must be able
+            to see any other parent: by get#RecordLinkInfo's rule for a communication event, or on the record named by
+            recordEntityName and recordId (check#RecordNoteAccess, action view). The from party is the user's own, except in
+            work with authorization off.
         </description>
         <in-parameters>
             <parameter name="parentCommEventId" required="true" default="communicationEventId"/>
@@ -383,6 +394,9 @@ along with this software (see the LICENSE.md file). If not, see
                 allow-html="app", a Comment as allow-html="safe" (SEC-CLI-82)</description></parameter>
             <parameter name="contentType" default-value="text/plain"/>
             <parameter name="fromPartyId" default="ec.user.userAccount.partyId"/>
+            <parameter name="recordEntityName"><description>With recordId, the record on whose timeline the user answers the
+                parent, such as a party a note is on</description></parameter>
+            <parameter name="recordId"/>
             <parameter name="statusId" default-value="CeReceived"/>
             <parameter name="replyToSenderOnly" type="Boolean" default="false"/>
             <parameter name="toPartyIdList" type="List"/>
@@ -402,6 +416,8 @@ along with this software (see the LICENSE.md file). If not, see
                     .map((id) => String(id).trim()).filter((id) => id)
             const parent = ec.entity.find('mantle.party.communication.CommunicationEvent').condition('communicationEventId', parentCommEventId).one()
             if (parent == null) { ec.message.addError(`Communication event ${parentCommEventId} not found`); return }
+            if (ec.user.userId && !ec.artifactExecution.authzDisabled() && (fromPartyId || null) !== (ec.user.userAccount?.partyId || null)) {
+                ec.message.addError('A reply is from the user who writes it'); return }
             // IronStone People P21 review: a note or message filed on a confidential case is answered only by its people; a private
             // note is answered by a private note (log#RecordNote)
             if (ec.user.userId && ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').hidden([parentCommEventId]).length) {
@@ -420,9 +436,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             if (isMessage) {
                 // the replier sees the parent: from, to or a recipient of it, or a post of a mailbox it may read
-                let visible = parent.fromPartyId === fromPartyId || parent.toPartyId === fromPartyId ||
-                        ec.entity.find('mantle.party.communication.CommunicationEventParty').condition('communicationEventId', parentCommEventId)
-                            .condition('partyId', fromPartyId).count() > 0
+                let visible = ec.resource.script('component://mr-mantle/service/mantle/party/MessageAccess.js').takesPart(parent, fromPartyId)
                 if (!visible && parent.contactListId) {
                     const access = ec.service.sync().name('mantle.marketing.ContactListServices.get#ContactListAccess')
                             .parameters({contactListId: parent.contactListId, partyId: fromPartyId}).call()
@@ -430,6 +444,15 @@ along with this software (see the LICENSE.md file). If not, see
                     visible = access.isMailbox && (access.canReadAll || access.canReadOwn)
                 }
                 if (!visible) { ec.message.addError(`Communication event ${parentCommEventId} not found`); return }
+            } else if (recordEntityName && recordId) {
+                ec.service.sync().name('mantle.party.CommunicationServices.check#RecordNoteAccess').parameters({recordEntityName, recordId,
+                    communicationEventId: parentCommEventId, action: 'view'}).call()
+                if (ec.message.hasError()) return
+            } else if (ec.user.userId) {
+                const seen = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo').parameters({
+                    recordEntityName: 'mantle.party.communication.CommunicationEvent', recordId: parentCommEventId, checkOnly: true}).call()
+                if (ec.message.hasError()) return
+                if (seen?.recordVisible !== true) { ec.message.addError(`Communication event ${parentCommEventId} not found`); return }
             }
 
             const toIds = []
@@ -724,8 +747,10 @@ along with this software (see the LICENSE.md file). If not, see
                             .selectField('partyId').limit(500).disableAuthz().list()) found.add(row.partyId)
                     const mechIds = Array.from(ec.entity.find('mantle.party.contact.ContactMech').condition('contactMechTypeEnumId', 'CmtEmailAddress')
                             .condition(like('infoString', key)).selectField('contactMechId').limit(500).disableAuthz().list()).map((row) => row.contactMechId)
-                    if (mechIds.length) for (const row of ec.entity.find('mantle.party.contact.PartyContactMech').condition('contactMechId', 'in', mechIds)
-                            .selectField('partyId').disableAuthz().list()) found.add(row.partyId)
+                    // not by an address an employee keeps private (PersonPrivacy.js)
+                    if (mechIds.length) for (const row of ec.resource.script('component://mr-mantle/service/mantle/party/PersonPrivacy.js').shownContacts(
+                            ec.entity.find('mantle.party.contact.PartyContactMech').condition('contactMechId', 'in', mechIds)
+                            .selectField('partyId').selectField('contactMechPurposeId').disableAuthz().list())) found.add(row.partyId)
                     partyCache[key] = Array.from(found)
                     return partyCache[key]
                 }
@@ -2286,6 +2311,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="checkRecord" type="Boolean" default="true"/>
             <parameter name="checkOnly" type="Boolean" default="false"><description>Check the record and answer recordVisible
                 instead of adding an error: a record type that is not one or a record the user may not see gives false</description></parameter>
+            <parameter name="recordFile"><description>With checkOnly, a file or folder in the record's folder of the records drive:
+                recordVisible is whether the user may read it too (fileRule)</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="recordEntityName"><description>The full entity name</description></parameter>
@@ -2298,6 +2325,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contentEntity" type="Map"><description>{entityName, keyField, typeField, dateField}</description></parameter>
             <parameter name="recordVisible" type="Boolean"><description>Whether the user may see the record; null when it was
                 not checked (checkRecord false)</description></parameter>
+            <parameter name="fileRule" type="Boolean"><description>With checkOnly, whether some who see the record do not read
+                all its files, so each is asked for (recordFile): a party's kept slots and its Constitution (PartyContent.js), a
+                payment's check images (PaymentWorkflow.js treasury), an agreement's approved document, which shows its prices
+                (PurchaseAgreements.js)</description></parameter>
             <parameter name="notVisibleReason"><description>With checkOnly, why recordVisible is false (for a log, not for the
                 user)</description></parameter>
         </out-parameters>
@@ -3067,9 +3098,18 @@ along with this software (see the LICENSE.md file). If not, see
 
             // strict: a check that fails (an exception, or an error from a service it calls) is not visible, and logged
             let isVisible = false
+            // a file of the record (its content_<id> folder in the records drive) that not everyone who sees the record reads
+            const fileRules = {
+                [PARTY]: () => ec.resource.script('component://mr-mantle/service/mantle/party/PartyContent.js').inFolder(recordId, recordFile),
+                'mantle.account.payment.Payment': () => ec.resource.script('component://mr-mantle/service/mantle/account/PaymentWorkflow.js')
+                        .readsFile(recordId, recordFile),
+                'mantle.party.agreement.Agreement': () => ec.resource.script('component://mr-mantle/service/mantle/party/PurchaseAgreements.js')
+                        .readsFile(recordFile)
+            }
+            fileRule = checkOnly && Object.hasOwn(fileRules, recordEntityName)
             ec.message.pushErrors()
             try {
-                isVisible = visible(recordEntityName, recordKeyField, recordId, 0)
+                isVisible = visible(recordEntityName, recordKeyField, recordId, 0) && (!fileRule || !recordFile || fileRules[recordEntityName]())
                 if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
             } catch (err) {
                 ec.logger.error(`Record visibility of ${recordEntityName} ${recordId} for user ${ec.user.userId} not checked, not visible: ` +
@@ -3731,7 +3771,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             The history of a record, newest first: its communication events (messages; a Comment is a note) through the
             own join or CommunicationEventRecord with the replies in their threads, and for a party those it is from, to
-            or a party to (find#PartyCommunicationEvents, mailbox posts left out unless includeListPosts). Done activities (work efforts
+            or a party to (find#PartyCommunicationEvents, mailbox posts left out unless includeListPosts, and of a person who
+            works for us the Messages the user takes no part in). Done activities (work efforts
             with the purpose WepPhoneCall, WepEmail, WepToDo or WepMeeting through RequestWorkEffort, WikiPageWorkEffort
             or WorkEffortRecord); its changes from the entity audit log, never of a field its entity marks ai-opt-out or
             encrypted or names as a password, secret or token (SEC-BAP-94), nor of an ownership field such as ownerPartyId or
@@ -4052,12 +4093,16 @@ along with this software (see the LICENSE.md file). If not, see
                 const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
                 let find = contentInfo.recordEntityName ? files.find(contentInfo.recordEntityName, recordId) :
                         ec.entity.find(contentInfo.entityName).condition(contentInfo.keyField, recordId)
+                let withheldTypes = []
                 if (contentInfo.recordEntityName === 'mantle.account.payment.Payment') {
                     const payments = ec.resource.script('component://mr-mantle/service/mantle/account/PaymentWorkflow.js')
-                    if (!payments.treasury(payments.paymentScope({paymentId:recordId})))
-                        find = find.condition(cf.makeCondition([cf.makeCondition('contentTypeEnumId','is-null',null),
-                                cf.makeCondition('contentTypeEnumId','not-equals','PctCheckImage')], 'or'))
-                }
+                    if (!payments.treasury(payments.paymentScope({paymentId:recordId}))) withheldTypes = ['PctCheckImage']
+                } else if (contentInfo.recordEntityName === 'mantle.account.method.PaymentMethod' && !ec.resource
+                        .script('component://mr-mantle/service/mantle/party/PartyContentReaders.js').readsSignatures())
+                    withheldTypes = ['PmctSignaturePrimary', 'PmctSignatureSecondary']
+                if (withheldTypes.length)
+                    find = find.condition(cf.makeCondition([cf.makeCondition('contentTypeEnumId','is-null',null),
+                            cf.makeCondition('contentTypeEnumId','not-in',withheldTypes)], 'or'))
                 find = find.orderBy('-' + contentInfo.dateField).limit(fetch)
                 if (before) find = find.condition(cf.makeCondition(contentInfo.dateField, 'less', before))
                 for (const value of find.list()) {
@@ -4315,22 +4360,22 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="check" noun="RecordNoteAccess" allow-remote="false">
         <description>
-            Whether the current user may read (action read), change (action update) or delete (action delete) a note on a record's
-            timeline: a
-            Comment communication event (a note, a comment or a reply to one, not cancelled; a Message or an email once sent
+            Whether the current user may answer (action view), change (action update) or delete (action delete) a note on a
+            record's timeline: a Comment communication event (a note, a comment or a reply to one, not cancelled; a Message or an email once sent
             stays as it is) on a record the user may see (get#RecordLinkInfo with checkRecord: the entity filters and the
             per-user rules of IronStone R5 and R28). The note is on the record through the record's own join or a
             CommunicationEventRecord, of the note or of the root of its thread; for a party the note is from or to it or has
             a CommunicationEventParty row of it. Its author (the from party is the user's party) changes it; its author or a
-            user in the ADMIN group deletes it, and not while it has replies. An error otherwise; a note that is not on the
-            record is not found, and so is a private note of a work item that the user may not read (isPrivate for one they
-            may; its replies do not hold it, since its author may not read them).
+            user in the ADMIN group deletes it, and not while it has replies. Action view asks only that it is on the record and
+            the user may read it, and takes a Message too. An error otherwise; a note that is not on the record is not found, and
+            so is a private note of a work item that the user may not read (isPrivate for one they may; its replies do not hold
+            it, since its author may not read them).
         </description>
         <in-parameters>
             <parameter name="recordEntityName" required="true"/>
             <parameter name="recordId" required="true"/>
             <parameter name="communicationEventId" required="true"/>
-            <parameter name="action" default-value="update"><description>read, update or delete</description></parameter>
+            <parameter name="action" default-value="update"><description>view, update or delete</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="recordEntityName"><description>The full entity name</description></parameter>
@@ -4346,7 +4391,7 @@ along with this software (see the LICENSE.md file). If not, see
             isAdmin = false
             isPrivate = false
             ownJoin = null
-            if (!['read', 'update', 'delete'].includes(action)) { ec.message.addError(`Note action ${action} is not read, update or delete`); return }
+            if (!['view', 'update', 'delete'].includes(action)) { ec.message.addError(`Note action ${action} is not view, update or delete`); return }
             const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
                     .parameters({recordEntityName: recordEntityName, recordId: recordId}).call()
             if (ec.message.hasError()) return
@@ -4382,8 +4427,10 @@ along with this software (see the LICENSE.md file). If not, see
                 }
             }
             // another organization's internal note on a shared record (Big-Reviews1 2.6) is not found, by any reader
-            if (!on || (!isPrivate && !notes.exclusive(value, recordEntityName, recordId)) || !notes.writerReadable(value)) { notFound(); return }
-            if (value.communicationEventTypeId !== 'Comment') {
+            // a note is changed only on the one record it is on, and a party shows only a note on no other (RecordNotes.js partyOnly)
+            const alone = isPrivate || action === 'view' && !info.isParty || notes.exclusive(value, recordEntityName, recordId)
+            if (!on || !alone || !notes.writerReadable(value)) { notFound(); return }
+            if (action !== 'view' && value.communicationEventTypeId !== 'Comment') {
                 ec.message.addError(action === 'update' ? 'Only a note or a comment can be changed: a message once sent stays as it is'
                         : 'Only a note or a comment can be deleted: take a message off the record instead')
                 return
@@ -4515,7 +4562,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="react" noun="RecordNote">
         <description>
-            Puts the user's reaction on another person's note on a record they may read (check#RecordNoteAccess, action read), or
+            Puts the user's reaction on another person's note on a record they may read (check#RecordNoteAccess, action view), or
             takes it off (on false): like, thanks, insightful, agree or laugh, the forum's (NoteReactions.js), each once a person.
             Nobody is told. A client contact has no notes to react to, so to one the note is not found.
         </description>
@@ -4534,8 +4581,9 @@ along with this software (see the LICENSE.md file). If not, see
             if (!notes.KEYS.includes(reactionKey)) { ec.message.addError('Choose one of the reactions'); return }
             if (ec.user.hasPermission('PROJECT_CLIENT')) { ec.message.addError(`Note ${communicationEventId} not found`); return }
             const access = ec.service.sync().name('mantle.party.CommunicationServices.check#RecordNoteAccess').parameters({
-                recordEntityName: recordEntityName, recordId: recordId, communicationEventId: communicationEventId, action: 'read'}).call()
+                recordEntityName: recordEntityName, recordId: recordId, communicationEventId: communicationEventId, action: 'view'}).call()
             if (ec.message.hasError()) return
+            if (access.commEvent.communicationEventTypeId !== 'Comment') { ec.message.addError('Only a note or a comment takes a reaction'); return }
             if (access.isAuthor) { ec.message.addError('You may not react to your own note'); return }
             const partyId = ec.user.userAccount?.partyId
             if (!partyId) { ec.message.addError('Your account has no person, so it may not react'); return }
@@ -4550,7 +4598,7 @@ along with this software (see the LICENSE.md file). If not, see
             CommunicationEventParty, CommunicationEventPurpose, CommunicationEventProduct and ForumReaction rows, and its
             CommunicationEventContent rows with their files under the event's content folder (a file that cannot be
             deleted is logged; its row is gone). An event with replies is not deleted. For the callers that checked who may
-            delete it (delete#RecordNote, mantle.request.RequestServices.delete#RequestComment).
+            delete it (delete#RecordNote, mantle.request.RequestServices.delete#RequestComment, mantle.work.TaskServices.delete#TaskComment).
         </description>
         <in-parameters><parameter name="communicationEventId" required="true"/></in-parameters>
         <out-parameters><parameter name="deletedFileCount" type="Integer"/></out-parameters>

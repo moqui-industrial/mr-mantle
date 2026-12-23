@@ -35,7 +35,7 @@ function result(name, params) {
         return {error: String(e.message)}
     }
 }
-// as username with artifact authorization on, as a screen calls the services; a spec user (password moqui1!!) has confirmed who
+// as username with artifact authorization on, as a screen calls the services; a spec user (password Lantern-quartz-41!) has confirmed who
 // they are just now (reauthenticate#User), as revoking another account's access needs (require#RecentAuth), unless stale
 function as(username, action, stale = false) {
     ec.user.internalLoginUser(username)
@@ -43,7 +43,7 @@ function as(username, action, stale = false) {
         ec.service
             .sync()
             .name("org.moqui.sso.RecentAuthServices.reauthenticate#User")
-            .parameters({password: "moqui1!!"})
+            .parameters({password: "Lantern-quartz-41!"})
             .disableAuthz()
             .call()
     ec.artifactExecution.enableAuthz()
@@ -137,8 +137,8 @@ feature("two internal organizations, their operators, staff with sessions and ke
                 partyId: parties[key],
                 emailAddress: username + "@example.com",
                 username,
-                newPassword: "moqui1!!",
-                newPasswordVerify: "moqui1!!"
+                newPassword: "Lantern-quartz-41!",
+                newPasswordVerify: "Lantern-quartz-41!"
             }).userId
             for (const org of orgs)
                 call("create#mantle.party.PartyRelationship", {

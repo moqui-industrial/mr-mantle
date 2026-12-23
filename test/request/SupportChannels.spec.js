@@ -1097,8 +1097,8 @@ feature("a forum topic escalated through a route: in the queue on ScForum, held 
             partyId: poster,
             username: "sch.poster",
             emailAddress: "pat.sch@example.test",
-            newPassword: "moqui1!!",
-            newPasswordVerify: "moqui1!!"
+            newPassword: "Lantern-quartz-41!",
+            newPasswordVerify: "Lantern-quartz-41!"
         })
         const at = Date.now()
         call("create#mantle.public.PublicSiteParty", {
@@ -1136,7 +1136,7 @@ feature("a forum topic escalated through a route: in the queue on ScForum, held 
                 revision: 1
             })
         }
-        login("sch.poster", "moqui1!!")
+        login("sch.poster", "Lantern-quartz-41!")
         const rootId = forum(F + "publish#Post", {
             siteId,
             contactListId: categoryId,
