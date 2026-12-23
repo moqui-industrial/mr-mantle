@@ -2,10 +2,10 @@
 // only. A method whose bank account cannot be read is logged and left out. Its identifications, masked, never a tax one.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const {find, one, denied} = lib
+const {masked} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 // SEC-BOS-82: identifications that are tax fields, payroll's and tax setup's (the same list as humanres/Employees.js
 // taxIdTypes): never answered or written by Accounting's customer and supplier finance
 const taxIdTypes = ["PtidSsn", "PtidFein", "PtidFuid"]
-const masked = value => (value ? "•••• " + String(value).slice(-4) : "")
 function paymentMethods(p) {
     const methods = Array.from(
         find("mantle.account.method.PaymentMethod", {ownerPartyId: p.customerPartyId})
@@ -18,13 +18,13 @@ function paymentMethods(p) {
     for (const method of methods) {
         try {
             const bank = one("mantle.account.method.BankAccount", {paymentMethodId: method.paymentMethodId})
-            const digits = bank?.accountNumber ? String(bank.accountNumber).slice(-4) : ""
+            const number = masked(bank?.accountNumber)
             rows.push({
                 paymentMethodId: method.paymentMethodId,
                 paymentMethodTypeEnumId: method.paymentMethodTypeEnumId,
-                description: bank ? (bank.bankName || "Bank account") + (digits ? " •••• " + digits : "") : method.description,
+                description: bank ? [bank.bankName || "Bank account", number].filter(Boolean).join(" ") : method.description,
                 bankName: bank?.bankName || "",
-                maskedAccountNumber: digits ? "•••• " + digits : "",
+                maskedAccountNumber: number,
                 fromDate: method.fromDate,
                 thruDate: method.thruDate,
                 lastUpdatedStamp: method.lastUpdatedStamp

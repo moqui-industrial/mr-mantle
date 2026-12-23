@@ -465,7 +465,7 @@ along with this software (see the LICENSE.md file). If not, see
                         partPaymentInfo.creditCard = creditCard
                         partPaymentInfo.creditCardTypeEnum = creditCard?.type
                         const cardNumber = creditCard?.cardNumber
-                        partPaymentInfo.maskedCardNumber = cardNumber ? '*'.repeat(Math.max(cardNumber.length - 4, 0)) + cardNumber.slice(-4) : ''
+                        partPaymentInfo.maskedCardNumber = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').maskedCard(cardNumber)
                         partPaymentInfo.postalAddress = withoutAccessCode(paymentMethod.PostalAddress)
                         partPaymentInfo.postalAddressStateGeo = partPaymentInfo.postalAddress?.["StateProvince#moqui.basic.Geo"]
                         partPaymentInfo.telecomNumber = paymentMethod.TelecomNumber

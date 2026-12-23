@@ -1,10 +1,9 @@
 // The number a party is registered under with a tax authority (TaxAuthorityParty.partyTaxId, encrypted): what of it is answered, and what
 // is taken when it is saved. Every service that reads or saves one goes through here; the whole number leaves the server only by
 // mantle.other.TaxServices.get#TaxRegistrationNumber.
-const {denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {masked} = ec.resource.script("component://mr-mantle/service/mantle/account/CustomerFinance.js")
+const {denied, masked} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 
-// Registrations as a list answers them, the number by its last four characters
+// Registrations as a list answers them, the number masked
 const listed = rows => Array.from(rows).map(row => Object.assign({}, row.getMap(), {partyTaxId: masked(row.partyTaxId)}))
 
 // The number to store for what a form sent: a form shows the stored one masked, so its masked form sent back is the stored one and
