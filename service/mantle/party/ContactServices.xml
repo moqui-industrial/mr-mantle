@@ -90,6 +90,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <field-map field-name="contactMechId" from="postalContactMechId"/></entity-find-one>
             <entity-find-one entity-name="mantle.party.contact.PostalAddress" value-field="postalAddress">
                 <field-map field-name="contactMechId" from="postalContactMechId"/></entity-find-one>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').withoutAccessCode(postalAddress)</script>
             <set field="postalAddressStateGeo" from="postalAddress?.stateProvinceGeo"/>
             <set field="postalAddressCountryGeo" from="postalAddress?.countryGeo"/>
             <set field="postalAddressGeoPoint" from="postalAddress?.geoPoint"/>
@@ -342,6 +343,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <field-map field-name="contactMechId" from="postalContactMechId"/></entity-find-one>
                     <entity-find-one entity-name="mantle.party.contact.PostalAddress" value-field="postalAddress">
                         <field-map field-name="contactMechId" from="postalContactMechId"/></entity-find-one>
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').withoutAccessCode(postalAddress)</script>
                     <if condition="postalAddress == null">
                         <log level="error" message="No PostalAddress found for contactMechId ${postalContactMechId} which is used for Party with partyId ${partyId} with contactMechPurposeId ${postalPcm.contactMechPurposeId}"/>
                         <continue/>

@@ -396,6 +396,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- get order info by part for more detailed display -->
             <script><![CDATA[
+            const {withoutAccessCode} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyContacts.js")
             orderPartInfoList = []
             for (const orderPart of orderPartList) {
                 const partStatusItem = orderPart.status
@@ -465,7 +466,7 @@ along with this software (see the LICENSE.md file). If not, see
                         partPaymentInfo.creditCardTypeEnum = creditCard?.type
                         const cardNumber = creditCard?.cardNumber
                         partPaymentInfo.maskedCardNumber = cardNumber ? '*'.repeat(Math.max(cardNumber.length - 4, 0)) + cardNumber.slice(-4) : ''
-                        partPaymentInfo.postalAddress = paymentMethod.PostalAddress
+                        partPaymentInfo.postalAddress = withoutAccessCode(paymentMethod.PostalAddress)
                         partPaymentInfo.postalAddressStateGeo = partPaymentInfo.postalAddress?.["StateProvince#moqui.basic.Geo"]
                         partPaymentInfo.telecomNumber = paymentMethod.TelecomNumber
                         partPaymentInfo.paymentMethodTypeEnum = paymentMethod.methodType
@@ -495,7 +496,7 @@ along with this software (see the LICENSE.md file). If not, see
                 partShipmentIdSet.sort()
 
                 const telecomNumber = orderPart['mantle.party.contact.TelecomNumber']
-                const postalAddress = orderPart['mantle.party.contact.PostalAddress']
+                const postalAddress = withoutAccessCode(orderPart['mantle.party.contact.PostalAddress'])
                 const postalAddressStateGeo = postalAddress?.["StateProvince#moqui.basic.Geo"]
                 const facility = orderPart['mantle.facility.Facility']
                 let facilityContactInfo = null

@@ -29,7 +29,9 @@ a shared calendar's password (`CalendarShare.passwordHash`), a registration's cr
 | `PartyQualification.referenceNumber` | The number of a licence, certificate or identity document | Encrypted, and kept from AI | People, within its scope |
 | `PayrollTaxProfile.profileValues` | A worker's tax declarations | Encrypted | `PAYROLL_VIEW` of the employer |
 | `Person.mothersMaidenName` | A security answer elsewhere | Encrypted | - |
-| `TaxAuthorityParty.partyTaxId`, `Employee.taxAccountNumbers` | Tax identification numbers | **Not encrypted** | As the record, and shown whole: `TaxAuthorityParty.partyTaxId` on the tax pages of a customer and a supplier |
+| `TaxAuthorityParty.partyTaxId` | The number a party is registered under with a tax authority | Encrypted, and kept from AI | The last four characters where shown; whole to `TAX_STATEMENT_EDIT`, one at a time (`TaxServices.get#TaxRegistrationNumber`), and to `ACCOUNTING_ADMIN` for the organization's own |
+| `Employee.taxAccountNumbers` | An employee's numbers with tax authorities | Encrypted, and kept from AI | - |
+| The form a `TaxStatement` names: the answers of a W-2 or a 1099, the taxpayer numbers of both parties among them | What was filed | **Not encrypted**: they are the framework's `FormResponseAnswer` | As the statement; the numbers of a 1099 by their last four digits on its page, whole in its export |
 | `BankAccount.routingNumber` | The bank of an account | Not encrypted: it is public, and names no account | As the payment method |
 | `EmploymentOffer.payAmount`, `EmploymentChangePay.salaryAmount`, and the rows of `EmploymentSalary`, `EmploymentPayBasis`, `EmploymentPayHistory`, `EmployeeAdvance` and `EmploymentBenefit` | What a person is or was offered and paid | Not encrypted | `PAYROLL_VIEW` of the employer; a person who is offered a post, their own letter |
 | The rows of `PayrollInput`, `PayrollRunEmployment`, `PayrollRunResult`, `Payslip`, `PayslipItem`, `PayrollExchangeRow`, `PayrollObligation`, `PayrollRecovery` and `TaxStatement` | A pay run: each amount with how it came about, what was paid and withheld | Not encrypted | The same; a worker their own issued payslips |
@@ -37,7 +39,8 @@ a shared calendar's password (`CalendarShare.passwordHash`), a registration's cr
 | The rows of `EmploymentLeave` and `LeaveRequest` | Leave and its reason, which can tell of health | Not encrypted | By the caller's People scope |
 | The rows of `PeopleCase`, `PerformanceReview`, `PerformanceNote` and `UnemploymentClaim` | Confidential cases, reviews and claims about a worker | Not encrypted | A case, who holds `PEOPLE_CASE_HANDLE` for the employer; a review, the people in it and `PEOPLE_DEVELOP_VIEW`; a note, its author |
 | `Person.birthDate`, `Person.gender`, `Person.maritalStatusEnumId`, `Person.residenceStatusEnumId` | About a person | Not encrypted | As the person's record |
-| `PostalAddress.accessCode`, `PostalAddress.directions` | A door or gate code, and the way to a home | **Not encrypted** | As the address |
+| `PostalAddress.accessCode` | A door or gate code | Encrypted, and kept from AI | Who ships to the address, with the shipment; every other read of the address leaves it out |
+| `PostalAddress.directions` | The way to a home | Not encrypted | As the address |
 | The rows of `PartyGeoPoint` | Where a person lives or is | Not encrypted | As the person's record |
 | `CommunicationEvent.subject`, `CommunicationEvent.body`, `CommunicationEvent.note`; `Request.description`; `ForumHeldMail.body`; forum posts that not everyone may read, with their `ForumPostRevision` rows | The content of messages: mail, notes, cases, private conversations | Not encrypted | The people it was sent to or shared with, by the service that owns it |
 

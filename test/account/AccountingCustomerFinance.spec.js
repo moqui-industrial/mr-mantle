@@ -424,12 +424,26 @@ feature("tax users maintain dated customer registrations and AR cannot submit th
         const service = "mantle.account.CustomerFinanceServices.store#CustomerTaxRegistration"
         const stale = helper().rejected(service, change)
         const unknown = helper().rejected(service, {...change, taxAuthorityPartyId: "OTHER_REGISTRATION"})
+        const number = taxAuthorityPartyId =>
+            ec.entity.find("mantle.other.tax.TaxAuthorityParty").condition({taxAuthorityPartyId}).disableAuthz().one()
+        // the form sends back what it was shown
+        const shown = number(created.taxAuthorityPartyId)
+        native("store#CustomerTaxRegistration", {
+            ...change, lastUpdatedStamp: shown.lastUpdatedStamp, partyTaxId: row.partyTaxId, isExempt: "Y"
+        })
+        const kept = number(created.taxAuthorityPartyId)
+        const maskedText = helper().rejected(service, {...change, lastUpdatedStamp: kept.lastUpdatedStamp, partyTaxId: "•••• 1111"})
+        const whole = {organizationPartyId: f.org, taxAuthorityPartyId: created.taxAuthorityPartyId}
+        const asked = helper().call("mantle.other.TaxServices.get#TaxRegistrationNumber", whole)
+        login(f.users.ar)
+        const askedByAr = helper().rejected("mantle.other.TaxServices.get#TaxRegistrationNumber", whole)
+        login(f.users.tax)
         const next = native("store#CustomerTaxRegistration", {...parameters, fromDate: 100000})
         const overlap = helper().rejected(service, {...parameters, fromDate: 50000})
         const after = native("get#CustomerFinance", {organizationPartyId: f.org, customerPartyId: f.customer})
-        return {refused, created, changed, stale, unknown, next, overlap, detail: after}
+        return {refused, created, changed, stale, unknown, next, overlap, detail: after, row, kept, maskedText, asked, askedByAr}
     },
-    then({refused, created, changed, stale, unknown, next, overlap, detail}) {
+    then({refused, created, changed, stale, unknown, next, overlap, detail, row, kept, maskedText, asked, askedByAr}) {
         refused.includes("PERMISSION_DENIED")
         !!created.taxAuthorityPartyId
         changed.taxAuthorityPartyId == created.taxAuthorityPartyId
@@ -437,7 +451,14 @@ feature("tax users maintain dated customer registrations and AR cannot submit th
         stale.includes("STALE_REVISION")
         unknown.includes("STALE_REVISION")
         overlap.includes("DATED_OVERLAP")
-        detail.taxRegistrations.filter(row => row.taxAuthorityId == "UsaIrs" && row.partyTaxId == "12-3456789").length == 2
+        detail.taxRegistrations.filter(row => row.taxAuthorityId == "UsaIrs" && row.partyTaxId == "•••• 6789").length == 2
+        !JSON.stringify(detail).includes("12-3456789")
+        row.partyTaxId == "•••• 6789"
+        kept.partyTaxId == "12-3456789" && kept.isExempt == "Y"
+        maskedText.includes("TAX_ID_MASKED")
+        // the whole number, one registration at a time, for who keeps tax statements
+        asked.partyTaxId == "12-3456789"
+        askedByAr.includes("PERMISSION_DENIED")
     }
 })
 feature("customer aging by due date and the latest received payment are by currency", {

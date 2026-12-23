@@ -19,8 +19,11 @@ decimal, an integer) is refused when the text is not one, before the service run
 | Product identifiers | By the identifier's policy, its check digit included | `product/Identifiers.js` |
 | Quantity of a cart line | At most 999 | `order/ShopCart.js` |
 
-There is no format for a postal code or a tax identification: a postal code is taken as it is written, and
-`TaxAuthority.taxIdFormatPattern` holds a pattern that no service applies.
+The number of a tax registration (`TaxAuthorityParty.partyTaxId`) has its authority's own format, the regular expression in
+`TaxAuthority.taxIdFormatPattern`, which the whole number must match (`other/TaxIds.js`: `store#Authority` for the
+organization's own, `store#CustomerTaxRegistration` for a customer's). An authority without a pattern takes any number, and so
+does one whose pattern cannot be read, which is logged; `store#Authority` saves no such pattern. There is no format for a
+postal code, which is taken as it is written.
 
 ## Forum and repositories
 

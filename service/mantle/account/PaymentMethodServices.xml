@@ -83,7 +83,8 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <!-- TODO: support other payment method types -->
 
-                <set field="postalAddress" from="paymentMethod['mantle.party.contact.PostalAddress']"/>
+                <set field="postalAddress" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js')
+                        .withoutAccessCode(paymentMethod['mantle.party.contact.PostalAddress'])"/>
                 <set field="postalAddressStateGeo" from="postalAddress?.['StateProvince#moqui.basic.Geo']"/>
                 <set field="postalContactMechId" from="paymentMethod.postalContactMechId"/>
 
@@ -162,7 +163,8 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <!-- TODO: support other payment method types -->
 
-                <set field="infoMap.postalAddress" from="paymentMethod['mantle.party.contact.PostalAddress']"/>
+                <set field="infoMap.postalAddress" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js')
+                        .withoutAccessCode(paymentMethod['mantle.party.contact.PostalAddress'])"/>
                 <set field="infoMap.postalAddressStateGeo" from="infoMap.postalAddress?.['StateProvince#moqui.basic.Geo']"/>
                 <set field="infoMap.postalContactMechId" from="paymentMethod.postalContactMechId"/>
 

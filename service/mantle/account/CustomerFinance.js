@@ -63,6 +63,7 @@ function identifications(p) {
 const operations = {paymentMethods, identifications}
 ;({
     taxIdTypes,
+    masked,
     execute: (op, parameters) => {
         if (!operations[op]) denied("OPERATION_UNKNOWN", "Unknown customer finance operation " + op)
         return operations[op](parameters)
