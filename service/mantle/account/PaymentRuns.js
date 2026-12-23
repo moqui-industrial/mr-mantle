@@ -1191,10 +1191,9 @@ function personal() {
     const {personCall, ruleBeneath} = lib.entityLib
     return personCall() && !ruleBeneath()
 }
-// What a person's call that applies, unapplies, links or numbers payments (apply#InvoicePayment, apply#PaymentToPayment,
-// apply#OrderPaymentsToInvoice, unapply#PaymentApplication, set#PaymentRefundFor, assign#BankAccountCheckNumber; Marble, REST) asks of
-// each payment, found as the user: update#Payment's PAYMENT_EDIT in its organization, or its order's edit permission while it is
-// not authorized.
+// What a person's call that applies, unapplies, links or numbers payments (apply#PaymentToPayment, apply#OrderPaymentsToInvoice,
+// unapply#PaymentApplication, set#PaymentRefundFor, assign#BankAccountCheckNumber; Marble, REST) asks of each payment, found as the
+// user: update#Payment's PAYMENT_EDIT in its organization, or its order's edit permission while it is not authorized.
 function personPayments(...paymentIds) {
     if (!personal()) return
     for (const paymentId of paymentIds.filter(Boolean)) {
@@ -1202,6 +1201,13 @@ function personPayments(...paymentIds) {
         if (!payment) denied("PAYMENT_UNAVAILABLE", "Payment " + paymentId + " is not available")
         if (!requirePersonEdit(payment) && !unsent(payment)) requireFinance()
     }
+}
+// apply#InvoicePayment's check for a person's call: the edit permission of the invoice's side in its organization, as a reviewed
+// settlement asks (PaymentSettlement.js apply), or what personPayments asks. The two have the same parties.
+function personApply(paymentId, side) {
+    if (!personal()) return
+    if (!has("PAYMENT_EDIT") && has(lib.invoice(side).permission)) return
+    personPayments(paymentId)
 }
 // void#Payment's check for a person's call (REST): the payment's, and ACCOUNTING_POSTED_EDIT when it is posted, as
 // cancel#PaymentWithInvoices asks.
@@ -1235,4 +1241,4 @@ function personGateway(payment) {
     if (ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").personCall()) requirePersonEdit(payment)
 }
 ;({execute: run, version, supplierBank, requireMethods, requirePersonUpdate, requirePersonPayment, personAuthorize, personGateway,
-    personal, personPayments, personVoid, personSend})
+    personal, personPayments, personApply, personVoid, personSend})

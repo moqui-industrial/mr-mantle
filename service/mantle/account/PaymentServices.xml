@@ -1008,7 +1008,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Apply a delivered or confirmed payment to an issued invoice of the opposite parties, for at most the
             invoice's unpaid and the payment's unapplied total, and mark the invoice paid when nothing is left unpaid. Locks
             the organization and both documents first. Refuses an application dated before a document's posting, an internal
-            transfer, a gateway authorization or held provider cash, and an amount finer than the currency.</description>
+            transfer, a gateway authorization or held provider cash, and an amount finer than the currency. A person's call
+            needs the edit permission of the invoice's side or the payment's (PaymentRuns.js personApply).</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
             <parameter name="invoiceId" required="true"/>
@@ -1030,8 +1031,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="amountApplied" type="BigDecimal"/>
         </out-parameters>
         <actions>
-            <!-- a person's call: who may change the payment (PaymentRuns.js) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personPayments(paymentId)</script>
+            <!-- a person's call: who may settle the invoice or change the payment (PaymentRuns.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personApply(paymentId, {invoiceId, organizationPartyId, direction})</script>
             <set field="settlement" value="component://mr-mantle/service/mantle/account/PaymentSettlement.js"/>
             <script>ec.resource.script(settlement).execute('lockApplication',
                 {paymentIds:[paymentId], invoiceIds:[invoiceId]})</script>

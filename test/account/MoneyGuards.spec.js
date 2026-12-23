@@ -558,22 +558,22 @@ feature("a clerk with payment edit moves the balance of the organization's store
     }
 })
 
-feature("a clerk with payment edit applies a receipt to an invoice and un-applies it, and a reader of payments does not", {
+feature("a receivables clerk applies a receipt to an invoice, and one with payment edit un-applies it", {
     when() {
         const P = "mantle.account.PaymentServices."
         const invoiceId = settle().invoice(f, "100"), paymentId = settle().payment(f, "60")
         const unpaid = () => toDecimal(row(invoiceId).unpaidTotal).toNumber()
         login(reader)
-        const byReader = settle().rejected(P + "apply#InvoicePayment", {paymentId, invoiceId})
-        login(clerk)
         const {paymentApplicationId, amountApplied} = settle().call(P + "apply#InvoicePayment", {paymentId, invoiceId})
         const applied = unpaid()
+        const undone = settle().rejected(P + "unapply#PaymentApplication", {paymentApplicationId})
+        login(clerk)
         settle().call(P + "unapply#PaymentApplication", {paymentApplicationId})
         login("john.doe")
-        return {byReader, amountApplied, applied, after: unpaid()}
+        return {undone, amountApplied, applied, after: unpaid()}
     },
-    then({byReader, amountApplied, applied, after}) {
-        byReader.includes("PERMISSION_DENIED")
+    then({undone, amountApplied, applied, after}) {
+        undone.includes("PERMISSION_DENIED")
         toDecimal(amountApplied).toNumber() == 60 && applied == 40 && after == 100
     }
 })

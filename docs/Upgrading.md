@@ -413,8 +413,8 @@ A person's or a REST client's own call of these older services needs a permissio
 
 - `apply#InvoicePayment`, `apply#PaymentToPayment`, `apply#OrderPaymentsToInvoice`, `unapply#PaymentApplication`,
   `set#PaymentRefundFor`, `assign#BankAccountCheckNumber`, `send#PromisedPayment` and `void#Payment`: `PAYMENT_EDIT` in the
-  payment's organization (an order's payment not yet authorized: the order's edit permission); a posted payment is voided with
-  `ACCOUNTING_POSTED_EDIT` too. `send#PromisedPayment` delivers a receipt; a payment from the organization is delivered by
+  payment's organization (an order's payment not yet authorized: the order's edit permission). `apply#InvoicePayment` takes the
+  edit permission of the invoice's side too, as a settlement does. A posted payment is voided with `ACCOUNTING_POSTED_EDIT` too. `send#PromisedPayment` delivers a receipt; a payment from the organization is delivered by
   `change#PaymentState`, a payment run or a settlement.
 - the movements and holds of a stored-value account (`FinancialAccountServices` `adjust#`, `deposit#`, `withdraw#`, `transfer#`,
   `disburse#`, `replenish#`, `authorize#`, `reverse#FinancialAccountTrans`, `expire#FinancialAccountAuth`): `PAYMENT_EDIT` and

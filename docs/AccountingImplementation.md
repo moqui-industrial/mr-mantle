@@ -115,7 +115,8 @@ write-offs (`ItemPromptDiscount`, `ItemWriteOff`) on an explicit account. Confir
 The `apply#*` services lock the organization and both documents, and refuse for every caller an application dated
 before a document's posting, an internal transfer, a gateway authorization or held gateway cash, and an amount finer
 than the currency. A person's own call of them (Marble, REST) needs what `update#Payment` asks of each payment
-(`PaymentRuns.js` `personPayments`). `unapply#PaymentApplication` refuses the application that funds a completed
+(`PaymentRuns.js` `personPayments`), or for a payment to an invoice the edit permission of the invoice's side, as
+`apply#Settlement` does (`personApply`). `unapply#PaymentApplication` refuses the application that funds a completed
 refund, and leaves `Invoice.paidDate` as it was. `PostingGuard`, inside `post#AcctgTrans` and the apply and unapply
 services, checks the periods, locks, source postings and accounts.
 
