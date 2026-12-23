@@ -373,7 +373,10 @@ along with this software (see the LICENSE.md file). If not, see
             parent's sender and its To recipients, with its Cc recipients as cc, less the replier. replyToSenderOnly
             answers only the parent's sender (its recipient when the replier sent it), as an internal message off the
             mailbox. toPartyIdList, ccPartyIdList and mentionPartyIdList add recipients. The from party must be able to
-            see the parent Message: from, to or a recipient of it, or a post of a mailbox it may read.
+            see the parent Message: from, to or a recipient of it, or a post of a mailbox it may read. The user must be able
+            to see any other parent: by get#RecordLinkInfo's rule for a communication event, or on the record named by
+            recordEntityName and recordId (check#RecordNoteAccess, action view). The from party is the user's own, except in
+            work with authorization off.
         </description>
         <in-parameters>
             <parameter name="parentCommEventId" required="true" default="communicationEventId"/>
@@ -383,6 +386,9 @@ along with this software (see the LICENSE.md file). If not, see
                 allow-html="app", a Comment as allow-html="safe" (SEC-CLI-82)</description></parameter>
             <parameter name="contentType" default-value="text/plain"/>
             <parameter name="fromPartyId" default="ec.user.userAccount.partyId"/>
+            <parameter name="recordEntityName"><description>With recordId, the record on whose timeline the user answers the
+                parent, such as a party a note is on</description></parameter>
+            <parameter name="recordId"/>
             <parameter name="statusId" default-value="CeReceived"/>
             <parameter name="replyToSenderOnly" type="Boolean" default="false"/>
             <parameter name="toPartyIdList" type="List"/>
@@ -402,6 +408,8 @@ along with this software (see the LICENSE.md file). If not, see
                     .map((id) => String(id).trim()).filter((id) => id)
             const parent = ec.entity.find('mantle.party.communication.CommunicationEvent').condition('communicationEventId', parentCommEventId).one()
             if (parent == null) { ec.message.addError(`Communication event ${parentCommEventId} not found`); return }
+            if (ec.user.userId && !ec.artifactExecution.authzDisabled() && (fromPartyId || null) !== (ec.user.userAccount?.partyId || null)) {
+                ec.message.addError('A reply is from the user who writes it'); return }
             // IronStone People P21 review: a note or message filed on a confidential case is answered only by its people
             if (ec.user.userId && ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenEventIds([parentCommEventId]).length) {
                 ec.message.addError(`Communication event ${parentCommEventId} not found`); return }
@@ -419,9 +427,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             if (isMessage) {
                 // the replier sees the parent: from, to or a recipient of it, or a post of a mailbox it may read
-                let visible = parent.fromPartyId === fromPartyId || parent.toPartyId === fromPartyId ||
-                        ec.entity.find('mantle.party.communication.CommunicationEventParty').condition('communicationEventId', parentCommEventId)
-                            .condition('partyId', fromPartyId).count() > 0
+                let visible = ec.resource.script('component://mr-mantle/service/mantle/party/MessageAccess.js').takesPart(parent, fromPartyId)
                 if (!visible && parent.contactListId) {
                     const access = ec.service.sync().name('mantle.marketing.ContactListServices.get#ContactListAccess')
                             .parameters({contactListId: parent.contactListId, partyId: fromPartyId}).call()
@@ -429,6 +435,15 @@ along with this software (see the LICENSE.md file). If not, see
                     visible = access.isMailbox && (access.canReadAll || access.canReadOwn)
                 }
                 if (!visible) { ec.message.addError(`Communication event ${parentCommEventId} not found`); return }
+            } else if (recordEntityName && recordId) {
+                ec.service.sync().name('mantle.party.CommunicationServices.check#RecordNoteAccess').parameters({recordEntityName, recordId,
+                    communicationEventId: parentCommEventId, action: 'view'}).call()
+                if (ec.message.hasError()) return
+            } else if (ec.user.userId) {
+                const seen = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo').parameters({
+                    recordEntityName: 'mantle.party.communication.CommunicationEvent', recordId: parentCommEventId, checkOnly: true}).call()
+                if (ec.message.hasError()) return
+                if (seen?.recordVisible !== true) { ec.message.addError(`Communication event ${parentCommEventId} not found`); return }
             }
 
             const toIds = []
