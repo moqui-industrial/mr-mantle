@@ -13,7 +13,8 @@
 // employment's PEOPLE_HR_EDIT, a customer's or sales account's SALES_ACCOUNT_EDIT, a sales team's SALES_TEAM_MANAGE, a
 // supplier's or vendor's SUPPLIER_PROFILE_EDIT, a carrier's SHIPPING_CARRIER_EDIT, a directory contact's CONTACT_ADMIN);
 // OrgInternal, any role of an internal organization and any role not listed (the other Org* roles, OrgAccountingTemplate,
-// a system role) are a system administrator's (ROLE_PROTECTED).
+// a system role) are a system administrator's (ROLE_PROTECTED). A party a person makes takes its role by the same rule
+// (requireNewParty), but for a customer, a supplier or a contact, which anyone who may make a party makes.
 //
 // A party's contact information is changed by a person (requirePartyEdit; each ContactServices create#, update#, store#,
 // delete# and undelete# for a party, mr-moqui plans/Big-Reviews1.md 2.1) on their own party and their own personal contact;
@@ -118,8 +119,12 @@ function internalAbove(partyId) {
     }
     return found
 }
-const refused = (partyId, needs) =>
-    denied("PERMISSION_DENIED", "Changing the contact information of party " + partyId + " needs " + needs)
+// Whether the user works in one of these organizations.
+function worksIn(organizationPartyIds) {
+    const mine = Array.from(ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations().userOrgIds || [])
+    return organizationPartyIds.some(partyId => mine.includes(partyId))
+}
+const refused = (partyId, needs) => denied("PERMISSION_DENIED", "Changing party " + partyId + " needs " + needs)
 // Whether the user may change the party's contact information (refuses otherwise); the party.
 function requirePartyEdit(partyId) {
     const id = text(partyId)
@@ -142,8 +147,7 @@ function requirePartyEdit(partyId) {
     const organizations = internalAbove(id)
     if (organizations.length) {
         if (!access.has("ADMIN_SETTINGS_MANAGE")) refused(id, "ADMIN_SETTINGS_MANAGE: it is an internal organization's")
-        const mine = Array.from(ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations().userOrgIds || [])
-        if (!mine.includes(id) && !organizations.some(orgId => mine.includes(orgId))) refused(id, "work in its organization")
+        if (!worksIn([id, ...organizations])) refused(id, "work in its organization")
         return party
     }
     if (access.has("CONTACT_ADMIN")) return party
@@ -260,22 +264,57 @@ function deleteNote(p) {
 // role's kind.
 function requireRole(partyId, roleTypeId) {
     const party = readable(partyId)
+    return {party, roleTypeId: requireRoleKind(roleTypeId, internal(party.partyId))}
+}
+// The role, when the user may give or take it by its kind: every role is a system administrator's to change, OrgInternal and
+// those of an internal organization no one else's.
+function requireRoleKind(roleTypeId, ofInternal = false) {
     const role = text(roleTypeId)
     if (!role || !one("mantle.party.RoleType", {roleTypeId: role})) denied("ROLE_INVALID", "Choose a role")
-    const admin = !!(access.systemAdmin && access.systemAdmin())
-    if (!admin && (role === "OrgInternal" || internal(party.partyId)))
+    if (access.systemAdmin && access.systemAdmin()) return role
+    if (role === "OrgInternal" || ofInternal)
         denied("ROLE_PROTECTED", "An internal organization's roles are a system administrator's")
-    if (admin) return {party, roleTypeId: role}
     const permission = roleKind(role)
     if (!permission) denied("ROLE_PROTECTED", "The " + role + " role is a system administrator's to change")
     if (!access.has(permission)) denied("PERMISSION_DENIED", "Changing the " + role + " role needs " + permission)
-    return {party, roleTypeId: role}
+    return role
 }
 // ensure#PartyRole as a person calls it (a screen, REST); Mantle's own callers (a hire, an onboarding, a new supplier)
 // and a call with no user pass (EntityLib.personCall).
 function requireAddRole(p) {
     if (!lib.personCall()) return {}
     requireRole(p.partyId, p.roleTypeId)
+    return {}
+}
+// A party as a person makes it (PartyServices create#Person, create#Organization, create#PersonCustomer and
+// create#PersonEmployee; Mantle's own callers and a call with no user pass): any user the service is open to makes one with no
+// role or as a customer, a supplier or a contact, and another role is given as ensure#PartyRole gives it. It is owned by one
+// of the user's organizations or by none, private to no one else, with no id at a payment gateway and merged into nothing.
+// The account it is made a contact of is one the user reads (accountPartyId), and an employer that is an internal organization
+// or a unit of one is the user's own, by a holder of PEOPLE_HR_EDIT (employerPartyId).
+const newPartyRoles = ["Customer", "Supplier", "Contact"]
+function requireNewParty(p) {
+    if (!lib.personCall()) return {}
+    const role = text(p.roleTypeId)
+    if (role && !newPartyRoles.includes(role)) requireRoleKind(role)
+    if (!blank(p.accountPartyId)) readable(p.accountPartyId)
+    if (!blank(p.employerPartyId)) {
+        const employerPartyId = readable(p.employerPartyId).partyId
+        const organizations = internalAbove(employerPartyId)
+        if (organizations.length && !access.systemAdmin()) {
+            if (!access.has("PEOPLE_HR_EDIT")) denied("PERMISSION_DENIED", "Employment by an internal organization needs PEOPLE_HR_EDIT")
+            if (!worksIn([employerPartyId, ...organizations]))
+                denied("PARTY_UNAVAILABLE", "Employer " + employerPartyId + " is not an organization of yours")
+        }
+    }
+    if (access.systemAdmin()) return {}
+    const owner = text(p.ownerPartyId)
+    if (owner && owner !== "_NA_" && !worksIn([owner]))
+        denied("PARTY_UNAVAILABLE", "Organization " + owner + " is not one of yours to own a party")
+    if (text(p.privateOwnerUserId) && text(p.privateOwnerUserId) !== ec.user.userId)
+        denied("PARTY_FIELD_RESTRICTED", "A personal contact is made by the user it belongs to")
+    for (const name of ["gatewayCimId", "mergedToPartyId"])
+        if (text(p[name])) denied("PARTY_FIELD_RESTRICTED", name + " is not given with a new party")
     return {}
 }
 function removeRole(p) {
@@ -286,10 +325,31 @@ function removeRole(p) {
     return {}
 }
 
-// remove#PartySetting: a setting of a party the user reads, removed by party administration (CONTACT_ADMIN)
+// A setting of a party (or of a relationship, for both its parties) as a person sets or removes it: by who may change the
+// party (requirePartyEdit: an internal organization's by its settings manager). A template's location (OrgTemplate*), which
+// is run as server script where the document is printed, is a system administrator's, and what People and Payroll set in
+// their own settings (PeopleSettings.js, PayrollObligations.js, each with its permission) is set there, or by one. An app's
+// service that checks its own permission calls with authorization disabled.
+function requireSettingEdit(p) {
+    if (!lib.personCall() || ec.artifactExecution.authzDisabled()) return {}
+    const relationship = blank(p.partyRelationshipId)
+        ? null
+        : one("mantle.party.PartyRelationship", {partyRelationshipId: p.partyRelationshipId})
+    if (relationship) for (const id of [relationship.fromPartyId, relationship.toPartyId]) requirePartyEdit(id)
+    else requirePartyEdit(p.partyId)
+    if (access.systemAdmin()) return {}
+    const partySettingTypeId = String(p.partySettingTypeId || "")
+    if (partySettingTypeId.startsWith("OrgTemplate"))
+        denied("PERMISSION_DENIED", "A template's location is a system administrator's to set")
+    if (/^(People|Payroll)/.test(partySettingTypeId))
+        denied("OWNER_SETTING", partySettingTypeId + " is set in the settings of People or Payroll, not here")
+    return {}
+}
+// remove#PartySetting: a setting of a party the user reads, removed by party administration (CONTACT_ADMIN) that may set it
 function removeSetting(p) {
     const party = readable(p.partyId)
     if (!access.has("CONTACT_ADMIN")) denied("PERMISSION_DENIED", "Removing a party's setting needs CONTACT_ADMIN")
+    requireSettingEdit(p)
     const key = {partyId: party.partyId, partySettingTypeId: text(p.partySettingTypeId)}
     if (!key.partySettingTypeId || !one("mantle.party.PartySetting", key))
         denied("SETTING_UNAVAILABLE", "The party has no such setting")
@@ -302,7 +362,8 @@ function setRepresentative(p) {
     const party = readable(p.partyId)
     if (!access.has("SUPPLIER_PROFILE_EDIT")) denied("PERMISSION_DENIED", "A vendor's representative needs SUPPLIER_PROFILE_EDIT")
     const repPartyId = text(p.repPartyId)
-    if (!repPartyId || !one("mantle.party.Party", {partyId: repPartyId})) denied("PARTY_UNAVAILABLE", "Choose an existing party")
+    if (!repPartyId) denied("PARTY_UNAVAILABLE", "Choose an existing party")
+    readable(repPartyId)
     const now = ec.user.nowTimestamp
     for (const row of rows("mantle.party.PartyRelationship", {
         relationshipTypeEnumId: "PrtRepresentative",
@@ -321,9 +382,22 @@ function setRepresentative(p) {
     return {partyRelationshipId: made.partyRelationshipId}
 }
 
-const entry = {createNote, updateNote, deleteNote, removeRole, requireAddRole, removeSetting, setRepresentative}
+const entry = {
+    createNote,
+    updateNote,
+    deleteNote,
+    removeRole,
+    requireAddRole,
+    requireNewParty,
+    requireSettingEdit,
+    removeSetting,
+    setRepresentative
+}
 ;({
     readable,
+    internalAbove,
+    worksIn,
+    newPartyRoles,
     requirePartyEdit,
     requireContactEdit,
     shipToContact,

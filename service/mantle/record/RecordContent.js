@@ -107,13 +107,15 @@ function folderOf(type, id) {
     if (!safe(registration.contentPath)) unavailable()
     return registration.contentPath
 }
+// An uploaded file's name as one name in its folder, whatever the upload called it.
+const fileName = name =>
+    String(name || "file")
+        .replace(/[\\/\x00-\x1f?#%:*"<>|]/g, "_")
+        .replace(/^\.+/, "")
+        .slice(0, 180) || "file"
 function pathFor(type, id, fileId, name) {
     if (!safe(id) || !safe(fileId)) unavailable()
-    const filename =
-        String(name || "file")
-            .replace(/[\\/\x00-\x1f?#%:*"<>|]/g, "_")
-            .replace(/^\.+/, "")
-            .slice(0, 180) || "file"
+    const filename = fileName(name)
     const root =
         ec.factory.getConfValue(
             ResourceReference.isTextFilename(filename) ? "mantle@content-root" : "mantle@content-large-root"
@@ -573,6 +575,7 @@ function verify(recordContentId) {
     verify,
     verifyImported,
     validLocation,
+    fileName,
     find: findFiles,
     findMany,
     lookup,

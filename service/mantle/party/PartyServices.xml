@@ -949,7 +949,11 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Create a UserAccount for a Party, and set EmailPrimary if applicable. A userGroupId is given through
             org.moqui.admin.AccessServices.store#Membership (ADMIN_ACCESS_MANAGE and its bundle rules) for a caller with
             authorization on, and must be of a type groupTypeEnumIdList names when it names any (SEC-ADM-91). A person's call
-            (EntityLib personCall) is refused another user's personal contact (RECORD_UNAVAILABLE).</description>
+            (EntityLib personCall) is refused another user's personal contact (RECORD_UNAVAILABLE) and, with authorization on,
+            needs ADMIN_IDENTITY_MANAGE, a party the user reads that has no account (ACCOUNT_EXISTS) and works for no
+            organization the user does not administer (IDENTITY_GLOBAL), and gives no password (PASSWORD_NOT_GIVEN; an instance
+            administrator may): the user sets one through the reset password reset#Password mails. A registration, an accepted
+            invitation, a staff account and other Mantle callers answer for themselves.</description>
         <in-parameters>
             <!-- NOTE: these are the same excludes as org.moqui.impl.UserServices.create#UserAccount -->
             <auto-parameters entity-name="moqui.security.UserAccount" include="nonpk"><exclude field-name="currentPassword"/>
@@ -988,6 +992,8 @@ along with this software (see the LICENSE.md file). If not, see
                 privacy rule of MANTLE_PRIVATE_CONTACT); Mantle's own callers beneath (an accepted invitation) check their own -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').partyVisible(partyId)">
                 <return error="true" message="RECORD_UNAVAILABLE: Party ${partyId} is not available"/></if>
+            <!-- a person's call needs an account administrator's right to this party (Identity.js requireNewAccount) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').requireNewAccount({partyId:partyId, newPassword:newPassword})</script>
 
             <!-- handle emailAddress, EmailPrimary -->
             <entity-find entity-name="mantle.party.contact.PartyContactMech" list="primaryEmailList">
@@ -1092,6 +1098,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="create" noun="Person">
+        <description>A new person. As a person calls it (a screen, REST), the role is Customer, Supplier or Contact, or one the
+            user may give (ensure#PartyRole's rule), and the party is owned by none or an organization of the user's and private
+            to no one else (PartyNotes.js requireNewParty); Mantle's own callers and a call with no user pass.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.party.Party"/>
             <auto-parameters entity-name="mantle.party.Person" include="nonpk"/>
@@ -1102,6 +1111,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="partyId"/></out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('requireNewParty', context)</script>
             <service-call name="create#mantle.party.Party" in-map="Object.assign({}, context, {partyTypeEnumId:'PtyPerson'})" out-map="context"/>
             <service-call name="create#mantle.party.Person" in-map="context"/>
             <if condition="roleTypeId"><service-call name="create#mantle.party.PartyRole" in-map="{partyId:partyId, roleTypeId:roleTypeId}"/></if>
@@ -1110,6 +1120,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="create" noun="PersonCustomer">
+        <description>A new customer with contact information, a card, the sales account they are a contact of and a user account.
+            As a person calls it, the role as create#Person's, an account the user reads, and the user account as
+            create#PartyUserAccount's (ADMIN_IDENTITY_MANAGE and no password).</description>
         <in-parameters>
             <!-- create#Person fields -->
             <parameter name="partyId"/>
@@ -1170,6 +1183,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="userId"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('requireNewParty', context)</script>
+            <set field="makesAccount" from="createUserAccount || (createUserAccount == null &amp;&amp; emailAddress &amp;&amp; newPassword)"/>
+            <if condition="makesAccount"><script>ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').requireNewAccount({newPassword:newPassword})</script></if>
             <service-call name="mantle.party.PartyServices.create#Person" in-map="context" out-map="context"/>
             <service-call name="mantle.party.ContactServices.store#PartyContactInfo" in-map="context" out-map="context"/>
             <if condition="cardNumber">
@@ -1184,13 +1200,17 @@ along with this software (see the LICENSE.md file). If not, see
                         relationshipTypeEnumId:'PrtContact', fromPartyId:partyId, toPartyId:accountPartyId,
                         fromRoleTypeId:'Contact', toRoleTypeId:'Account'}"/>
             </if>
-            <if condition="createUserAccount || (createUserAccount == null &amp;&amp; emailAddress &amp;&amp; newPassword)">
+            <if condition="makesAccount">
                 <service-call name="mantle.party.PartyServices.create#PartyUserAccount" in-map="context" out-map="context"/>
             </if>
         </actions>
     </service>
 
     <service verb="create" noun="PersonEmployee">
+        <description>A new employee with contact information, an employer and a user account. As a person calls it, the Employee
+            role and an employer that is an internal organization need PEOPLE_HR_EDIT, the employer one of the user's own
+            (PartyNotes.js requireNewParty), and the user account is as create#PartyUserAccount's. People's hire#Employee makes
+            the whole employment.</description>
         <in-parameters>
             <!-- create#Person fields -->
             <parameter name="pseudoId"/>
@@ -1244,9 +1264,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="userId"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('requireNewParty', context)</script>
+            <set field="makesAccount" from="createUserAccount || (createUserAccount == null &amp;&amp; emailAddress &amp;&amp; userGroupId)"/>
+            <if condition="makesAccount"><script>ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').requireNewAccount({newPassword:newPassword})</script></if>
             <service-call name="mantle.party.PartyServices.create#Person" in-map="context" out-map="context"/>
             <service-call name="mantle.party.ContactServices.store#PartyContactInfo" in-map="context" out-map="context"/>
-            <if condition="createUserAccount || (createUserAccount == null &amp;&amp; emailAddress &amp;&amp; userGroupId)">
+            <if condition="makesAccount">
                 <service-call name="mantle.party.PartyServices.create#PartyUserAccount" in-map="context" out-map="context"/>
             </if>
             <if condition="employerPartyId">
@@ -1258,6 +1281,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="create" noun="Organization">
+        <description>A new organization. As a person calls it, its role and its owner as create#Person's.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.party.Party"/>
             <auto-parameters entity-name="mantle.party.Organization" include="nonpk"/>
@@ -1266,11 +1290,16 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="partyId"/></out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('requireNewParty', context)</script>
             <service-call name="create#mantle.party.Party" in-map="Object.assign({}, context, {partyTypeEnumId:'PtyOrganization'})" out-map="context"/>
             <service-call name="create#mantle.party.Organization" in-map="context"/>
             <if condition="roleTypeId"><service-call name="create#mantle.party.PartyRole" in-map="{partyId:partyId, roleTypeId:roleTypeId}"/></if></actions>
     </service>
     <service verb="update" noun="PartyDetail">
+        <description>The descriptive fields of a party, its person or its organization. A person's call needs the right to change
+            the party, as its contact information (PartyNotes.js requirePartyEdit), and changes neither whose personal contact
+            it is, its owner organization, its kind, whether it is hidden, what it was merged into nor its gateway id
+            (PARTY_FIELD_RESTRICTED; PartyDetails.js says which service does).</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.party.Party" include="nonpk"/>
             <auto-parameters entity-name="mantle.party.Person" include="nonpk"/>
@@ -1280,6 +1309,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.party.Party" value-field="party"/>
             <if condition="party == null"><return error="true" message="Party ${partyId} not found"/></if>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/PartyDetails.js').execute('keepDecided', context))</script>
             <entity-set value-field="party" include="nonpk" set-if-empty="true"/>
             <entity-update value-field="party"/>
             <if condition="party.partyTypeEnumId == 'PtyPerson'">
@@ -1289,14 +1319,29 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <service verb="set" noun="PartyVisibility" allow-remote="false">
+        <description>Whether a party is hidden (disabled Y) and the organization that owns it (_NA_ for none: shared), each changed
+            only when given and different. By a contact administrator (CONTACT_ADMIN), for an organization they work in
+            (PARTY_UNAVAILABLE) and while no other organization has records with the party (DEPENDENCY_OTHER_ORGANIZATION); an
+            internal organization's and that of a party with a user account by a system administrator (PARTY_PROTECTED); never
+            one's own party (OWN_PARTY) nor a merged one shown again (PARTY_MERGED). PartyDetails.js.</description>
+        <in-parameters>
+            <parameter name="partyId" required="true"/>
+            <parameter name="disabled"/>
+            <parameter name="ownerPartyId"/>
+        </in-parameters>
+        <out-parameters><parameter name="changed" type="Boolean"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/PartyDetails.js').execute('setVisibility', context))</script></actions>
+    </service>
     <service verb="convert" noun="PartyToOrganization">
-        <description>Convert another type Party to an Organization type.
+        <description>Convert another type Party to an Organization type, by who may change the party (as update#PartyDetail).
             If organizationName not specified is generated from Person firstName, middleName, and lastName.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <auto-parameters entity-name="mantle.party.Organization" include="nonpk"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyDetails.js').execute('requireConvert', context)</script>
             <entity-find-one entity-name="mantle.party.Party" value-field="party" for-update="true"/>
             <if condition="party.partyTypeEnumId == 'PtyOrganization'">
                 <return message="Party ${party.pseudoId} is already an organization"/></if>
@@ -1312,13 +1357,14 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="convert" noun="PartyToPerson">
-        <description>Convert another type Party to a Person type.
+        <description>Convert another type Party to a Person type, by who may change the party (as update#PartyDetail).
             If firstName, lastName are not specified tries to split organizationName.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <auto-parameters entity-name="mantle.party.Person" include="nonpk"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyDetails.js').execute('requireConvert', context)</script>
             <entity-find-one entity-name="mantle.party.Party" value-field="party" for-update="true"/>
             <if condition="party.partyTypeEnumId == 'PtyPerson'">
                 <return message="Party ${party.pseudoId} is already a person"/></if>
@@ -1369,6 +1415,30 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('removeSetting', context)</script>
         </actions>
+    </service>
+    <service verb="create" noun="PartyRelationship" allow-remote="false">
+        <description>A relationship of two parties made by a person (Relationships.js): one that makes the from party an agent,
+            employee, member or representative of an internal organization through IdentityServices
+            store#OrganizationMembership, an organization's parent through store#OrganizationParent, a reporting line, a
+            team's membership or an account's manager by a holder of its own service's permission, and any other between two
+            parties the user reads. A service with a check of its own writes the row itself.</description>
+        <in-parameters><auto-parameters entity-name="mantle.party.PartyRelationship" include="nonpk"/></in-parameters>
+        <out-parameters><parameter name="partyRelationshipId"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Relationships.js').execute('create', context))</script></actions>
+    </service>
+    <service verb="update" noun="PartyRelationship" allow-remote="false">
+        <description>A change of a relationship by a person (Relationships.js), decided by the stored row: its kind and
+            parties stay (RELATIONSHIP_RESTRICTED), one with an internal organization that create#PartyRelationship gives to
+            IdentityServices is only ended (thruDate) and through it, an organization's parent is not changed here, and any
+            other needs what making it needs. A field left out keeps its value.</description>
+        <in-parameters>
+            <parameter name="partyRelationshipId" required="true"/>
+            <auto-parameters entity-name="mantle.party.PartyRelationship" include="nonpk"/>
+            <parameter name="expectedRevision"><description>The revision read, of a relationship with an internal organization; the
+                stored one when empty</description></parameter>
+        </in-parameters>
+        <out-parameters><parameter name="partyRelationshipId"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Relationships.js').execute('update', context))</script></actions>
     </service>
     <service verb="set" noun="VendorRepresentative" allow-remote="false">
         <description>A vendor's representative: a PrtRepresentative relationship from the person (Manager) to the vendor
@@ -1707,7 +1777,13 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- who writes a party's content, and which types: PartyContent.js -->
     <service verb="create" noun="PartyContent">
+        <description>A typed slot of a party (its photo, logo, the message on its invoices) or, of type PcntInternal,
+            PcntUserDefined or none, a file attached to it. A person's call attaches a file to a party they read, and gives a slot
+            by the right to change the party, of a type given here, the signatures and employment papers with their own
+            permission; its date and author are the call's. An organization's Constitution is not written here (PARTY_SLOT; see
+            ConstitutionServices).</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.party.PartyContent" include="nonpk">
                 <exclude field-name="contentLocation"/></auto-parameters>
@@ -1717,19 +1793,25 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="partyContentId"/></out-parameters>
         <actions>
             <!-- Generic uploads belong to the record. A typed slot, such as an invoice message or photo, keeps its own identity. -->
-            <if condition="!partyContentTypeEnumId || ['PcntInternal','PcntUserDefined'].includes(partyContentTypeEnumId)">
+            <set field="slots" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContent.js')"/>
+            <if condition="!partyContentTypeEnumId || slots.isUpload(partyContentTypeEnumId)">
                 <script><![CDATA[
+                    slots.requireUpload(partyId)
                     partyContentId = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js').create('mantle.party.Party', partyId,
                         {contentTypeEnumId:partyContentTypeEnumId || 'PcntUserDefined', contentFile, description, contentDate})
                 ]]></script>
                 <return/>
             </if>
-            <service-call name="create#mantle.party.PartyContent" in-map="context" out-map="context"/>
+            <script>slots.requireSlot(partyId, partyContentTypeEnumId)</script>
+            <service-call name="create#mantle.party.PartyContent" in-map="Object.assign(slots.given(context), {partyId:partyId})" out-map="context"/>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <service-call name="mantle.party.PartyServices.save#PartyContentFile" in-map="Object.assign({}, context, {typedSlotOnly:true})"/></if>
+                <service-call name="mantle.party.PartyServices.save#PartyContentFile"
+                        in-map="{partyContentId:partyContentId, partyId:partyId, contentFile:contentFile, typedSlotOnly:true}"/></if>
         </actions>
     </service>
     <service verb="update" noun="PartyContent">
+        <description>Changes a typed slot of a party or a file attached to it, by the rule of create#PartyContent for the slot's
+            type now and the one given; another user's attachment by who may change the party. The party of either stays.</description>
         <in-parameters>
             <parameter name="partyContentId" required="true"/><parameter name="recordContentId"/>
             <auto-parameters entity-name="mantle.party.PartyContent" include="nonpk">
@@ -1741,30 +1823,41 @@ along with this software (see the LICENSE.md file). If not, see
                 const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
                 const upload = files.lookup('mantle.party.Party', partyContentId)
                 const slot = ec.entity.find('mantle.party.PartyContent').condition('partyContentId', partyContentId).one()
+                slots = ec.resource.script('component://mr-mantle/service/mantle/party/PartyContent.js')
                 if (recordContentId && (recordContentId !== partyContentId || !upload)) throw new Error('CONTENT_UNAVAILABLE: Invalid attachment')
                 if (!recordContentId && slot && upload && slot.partyId === upload.recordId && !partyContentTypeEnumId)
                     throw new Error('CONTENT_AMBIGUOUS: Select the attachment or typed slot')
-                isUpload = !!recordContentId || !!upload && (!slot || ['PcntInternal','PcntUserDefined'].includes(partyContentTypeEnumId))
+                isUpload = !!recordContentId || !!upload && (!slot || slots.isUpload(partyContentTypeEnumId))
                 if (isUpload) {
-                    if (partyContentTypeEnumId && !['PcntInternal','PcntUserDefined'].includes(partyContentTypeEnumId))
+                    if (partyContentTypeEnumId && !slots.isUpload(partyContentTypeEnumId))
                         throw new Error('PARTY_SLOT: An upload cannot replace a typed party slot')
                     if (partyId && partyId !== upload.recordId) throw new Error('CONTENT_UNAVAILABLE: File does not belong to this party')
+                    slots.requireUploadChange(upload)
                     files.update('mantle.party.Party', upload.recordId, partyContentId, {contentFile, description, contentDate,
                         contentTypeEnumId:partyContentTypeEnumId || upload.contentTypeEnumId})
-                } else if (!slot || (partyId && slot.partyId !== partyId) || ['PcntInternal','PcntUserDefined'].includes(partyContentTypeEnumId)) {
+                } else if (!slot || (partyId && slot.partyId !== partyId) || slots.isUpload(partyContentTypeEnumId)) {
                     throw new Error('CONTENT_UNAVAILABLE: Choose the correct typed party slot')
+                } else {
+                    slots.requireSlot(slot.partyId, slot.partyContentTypeEnumId)
+                    if (partyContentTypeEnumId && partyContentTypeEnumId !== slot.partyContentTypeEnumId)
+                        slots.requireSlot(slot.partyId, partyContentTypeEnumId)
                 }
             ]]></script>
             <if condition="isUpload"><return/></if>
+            <set field="saved" from="null"/>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
                 <entity-find-one entity-name="mantle.party.PartyContent" value-field="partyContent"/>
-                <service-call name="mantle.party.PartyServices.save#PartyContentFile" out-map="context"
-                        in-map="Object.assign({}, context, {partyId:partyContent.partyId, saveContentLocation:false, typedSlotOnly:true})"/>
+                <service-call name="mantle.party.PartyServices.save#PartyContentFile" out-map="saved"
+                        in-map="{partyContentId:partyContentId, partyId:partyContent.partyId, contentFile:contentFile,
+                            saveContentLocation:false, typedSlotOnly:true}"/>
             </if>
-            <service-call name="update#mantle.party.PartyContent" in-map="context"/>
+            <service-call name="update#mantle.party.PartyContent"
+                    in-map="Object.assign(slots.given(context), {partyContentId:partyContentId}, saved?.contentLocation ? {contentLocation:saved.contentLocation} : {})"/>
         </actions>
     </service>
     <service verb="save" noun="PartyContentFile">
+        <description>The file of a typed slot, or with no slot of that id of a file attached to the party, by the rule of
+            update#PartyContent.</description>
         <in-parameters>
             <parameter name="partyContentId" required="true"/>
             <parameter name="partyId" required="true"/>
@@ -1778,12 +1871,18 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!typedSlotOnly &amp;&amp; typedSlot &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js').one('mantle.party.Party',partyId,partyContentId)">
                 <return error="true" message="Ambiguous party file. Choose the attachment or the typed slot."/>
             </if>
+            <set field="slots" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContent.js')"/>
             <if condition="!typedSlot">
+                <script><![CDATA[
+                    const attached = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js').one('mantle.party.Party', partyId, partyContentId)
+                    if (attached) slots.requireUploadChange(attached)
+                ]]></script>
                 <set field="contentLocation" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js').save('mantle.party.Party', partyId, partyContentId, contentFile)"/>
                 <return/>
             </if>
             <if condition="typedSlot.partyId !== partyId"><return error="true" message="The slot belongs to another party"/></if>
-            <set field="filename" from="contentFile.getName()"/>
+            <script>slots.requireSlot(partyId, typedSlot.partyContentTypeEnumId)</script>
+            <set field="filename" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js').fileName(contentFile.getName())"/>
             <if condition="ResourceReference.isTextFilename(filename)"><then>
                 <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content'"/>
             </then><else>
@@ -1832,6 +1931,11 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="store" noun="PartySetting">
+        <description>A setting of a party. A person's call needs the right to change the party (PartyNotes.js requireSettingEdit:
+            an internal organization's settings are its settings manager's, ADMIN_SETTINGS_MANAGE), a system administrator for a
+            template's location (OrgTemplate*), and leaves People's and Payroll's to their own settings (OWNER_SETTING). Mantle's
+            callers, a call with no user and an app's service that checks its own permission and disables authorization
+            pass.</description>
         <in-parameters>
             <parameter name="partySettingTypeId" required="true"/>
             <parameter name="partyId" required="true"/>
@@ -1839,6 +1943,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <service-call name="mantle.party.PartyServices.validate#PartySetting" in-map="context"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('requireSettingEdit', context)</script>
             <service-call name="store#mantle.party.PartySetting" in-map="context"/>
             <!-- a zone setting changes the zones found in this run (TimeZones.js) -->
             <if condition="partySettingTypeId.endsWith('TimeZone')">
@@ -1846,6 +1951,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="store" noun="PartyRelationshipSetting">
+        <description>A setting of a relationship; a person's call needs what store#PartySetting asks, for both parties.</description>
         <in-parameters>
             <parameter name="partySettingTypeId" required="true"/>
             <parameter name="partyRelationshipId" required="true"/>
@@ -1853,6 +1959,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <service-call name="mantle.party.PartyServices.validate#PartySetting" in-map="context"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('requireSettingEdit', context)</script>
             <service-call name="store#mantle.party.PartyRelationshipSetting" in-map="context"/>
         </actions>
     </service>
@@ -1874,6 +1981,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!new RegExp('^(?:' + partySettingType.validRegexp + ')$').test(settingValue)">
                     <return error="true" message="Value ${settingValue} is not valid"/></if>
             </else-if></if>
+            <!-- a template's location is run as server script where the document is printed: a component's file, whoever sets it -->
+            <if condition="partySettingTypeId.startsWith('OrgTemplate')">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/record/TemplateLocation.js').requireSetting(settingValue)</script></if>
             <!-- a time zone setting (OrganizationTimeZone, InsightsDisplayTimeZone) names a zone the server knows -->
             <if condition="partySettingTypeId.endsWith('TimeZone')
                     &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/party/TimeZones.js').isZone(settingValue)">

@@ -842,7 +842,10 @@ along with this software (see the LICENSE.md file). If not, see
             roles, relationships, documents and history move to the kept one. The guards are here, so every caller meets them
             (mantle/party/PartyMerge.js; design-drawers-commons §6, design-sales §4, X15; impl-sales P3): a caller that disabled
             authorization or runs as the system, a contact administrator (CONTACT_ADMIN), the owner of a personal contact merging
-            it, or, for an account of their organization, a Sales manager or administrator; two parties of one kind and one owner
+            it, or, for an account of their organization, a Sales manager or administrator; for anyone but the system never the
+            user's own party (OWN_PARTY) and, where either party has a user account, an account administrator who could be given
+            all it holds and administers each organization an account would gain (ACCOUNT_MERGE, IDENTITY_PRIVILEGED,
+            IDENTITY_ORGANIZATION); two parties of one kind and one owner
             organization; the merged party's opportunities and agreements of that organization only. Refusals carry reason codes
             (PERMISSION_DENIED, PARTY_KIND_MISMATCH, ORGANIZATION_MISMATCH, DEPENDENCY_OTHER_ORGANIZATION,
             DEPENDENCY_UNAVAILABLE); Marketing's (impl-marketing P19): an active automation enrollment, a live registration of an
