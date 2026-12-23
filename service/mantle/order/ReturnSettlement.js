@@ -684,7 +684,9 @@ function plan(p, lock) {
             denied("RETURN_ITEM_UNAVAILABLE", "Return item " + line.returnItemSeqId + " is not on return " + header.returnId)
         const quantity = line.quantity == null || line.quantity === "" ? row.eligibleQuantity : dec(line.quantity)
         if (quantity.compare(0) <= 0) continue
-        if (quantity.compare(row.eligibleQuantity) > 0)
+        const orderLine = lines[row.orderId + ":" + row.orderItemSeqId]
+        // three thirds of a box, billed apart, are all of its pieces
+        if (!orderLine.units.covers(row.eligibleQuantity, quantity))
             denied(
                 "CREDIT_CAP_EXCEEDED",
                 "Return item " + row.returnItemSeqId + " may be settled for " + quantityText(row.eligibleQuantity) + " more"
@@ -696,7 +698,6 @@ function plan(p, lock) {
             denied("RECEIPTLESS_REPLACE", "A replacement waits for the return; credit or refund without receipt")
         if (scope.supplierReturn && !row.originalInvoiceId)
             denied("CREDIT_CAP_EXCEEDED", "Return item " + row.returnItemSeqId + " was not billed; it needs no credit")
-        const orderLine = lines[row.orderId + ":" + row.orderItemSeqId]
         const {units, orderItem} = orderLine
         let amount, unitAmount, original
         if (response === "RrspReplace") {
@@ -1195,11 +1196,12 @@ function supplierCredits(out, planned, billingFields, result) {
 // return its open shipment is closed: cancelled with nothing received on it, else delivered.
 function completeSettled(out, planned) {
     const creditedStock = lineUnits.creditedOf(out.itemRows, standing(rows(RIB, {returnId: out.returnId})))
+    const unitsOf = lineUnits.ofReturnItems(out.itemRows)
     const closing = []
     for (const line of out.lineRows.filter(row => !row.parentItemSeqId)) {
         const item = one(RI, {returnId: out.returnId, returnItemSeqId: line.returnItemSeqId})
         const settled = creditedStock(item).add(dec(item.replacedQuantity))
-        if (settled.compare(dec(item.returnQuantity)) < 0) continue
+        if (!unitsOf(item).covers(settled, item.returnQuantity)) continue
         if (item.statusId === "ReturnApproved" && !planned.receiptless) continue
         closing.push(...rows(RI, {returnId: out.returnId, parentItemSeqId: item.returnItemSeqId}), item)
     }

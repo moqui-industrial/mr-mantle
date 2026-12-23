@@ -638,3 +638,25 @@ feature("a supplier return over a bill at no price is credited on the other bill
         item.statusId == "ReturnCompleted"
     }
 })
+
+// a box of six on three bills of 0.333333 of it each: together 0.999999, which is all six pieces
+feature("a box billed in thirds and sent back is credited for all of its pieces and complete", {
+    when() {
+        const six = prefix + "_bx6"
+        svc("create#moqui.basic.Uom", {uomId: six, abbreviation: "bx6", uomTypeEnumId: "UT_OTHER_MEASURE"})
+        svc("create#moqui.basic.UomConversion", {uomId: six, toUomId: "OTH_ea", conversionFactor: 6})
+        const source = received(1, {productId: prefix + "_PIECE", unitAmount: 10, quantityUomId: six, pieces: 6})
+        const billIds = billed(source, [[0.333333, 10], [0.333333, 10], [0.333333, 10]])
+        const sent = sentBack(source, 6, "RrspCredit")
+        return {
+            refused: credited(sent, billIds, 6.01),
+            credits: credited(sent, billIds, 6),
+            item: one("mantle.order.return.ReturnItem", {returnId: sent.returnId, returnItemSeqId: sent.returnItemSeqId})
+        }
+    },
+    then({refused, credits, item}) {
+        refused.includes("CREDIT_CAP_EXCEEDED")
+        credits == [[0, 3.33], [1, 3.33], [2, 3.33]]
+        item.statusId == "ReturnCompleted"
+    }
+})
