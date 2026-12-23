@@ -314,3 +314,8 @@ stores that contact for the party first. An order part, a shipment's route segme
 phone of their own party or facility only (`ADDRESS_UNAVAILABLE`, `CONTACT_UNAVAILABLE` for a return), or the phone their
 address names, and a facility's address names a phone or email address of the facility (`FACILITY_CONTACT_UNAVAILABLE`). A
 service of the component that is not beneath a Mantle one is a person's call too.
+
+A person's call of `PaymentMethodServices` needs the right to change the method (`service/mantle/account/PaymentMethodAccess.js`,
+[Accounting](AccountingImplementation.md)): a customer's or supplier's bank account `PAYMENT_EDIT` and `BANK_RECONCILE`, a
+card one of the sales or finance permissions. Give them to the groups of people who keep bank accounts through a screen of
+the component. `update#BankAccount` takes no `ownerPartyId`.

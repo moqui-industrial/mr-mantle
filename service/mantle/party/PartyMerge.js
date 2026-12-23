@@ -229,4 +229,8 @@ function mayDecideNotDuplicate(partyId, otherPartyId) {
     }
 }
 
-;({guard, check, guardNotDuplicate, mayDecideNotDuplicate})
+// The internal organizations with records of the party: its orders, returns, invoices, payments, opportunities and agreements.
+const organizationsWith = partyId =>
+    Array.from(new Set(counterparties(partyId).filter(isInternal).concat(dependencyOrganizations(partyId))))
+
+;({guard, check, guardNotDuplicate, mayDecideNotDuplicate, organizationsWith})

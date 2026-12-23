@@ -16,7 +16,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="get" noun="PartyContactInfo">
         <description>A party's contact information of each kind, by the contactMechId given or by purpose. A person's call (a screen,
-            REST, an app's service) is answered only what the party has, or had, or what the order or shipment named goes to,
+            REST, an app's service) is answered only what the party, one the user reads, has or had, or what the order or shipment named goes to,
             and no contact an employee keeps private that the user is not shown; the rest comes back empty (PartyContacts.js
             shownInfo). A Mantle service beneath reads the contact of its own record.</description>
         <in-parameters>

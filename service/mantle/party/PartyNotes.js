@@ -103,6 +103,17 @@ function readable(partyId) {
     }
     return party
 }
+// Whether the user reads the party: their own, or one readable answers.
+function reads(partyId) {
+    if (blank(partyId)) return false
+    if (String(partyId) === ec.user.userAccount?.partyId) return true
+    try {
+        return !!readable(partyId)
+    } catch (error) {
+        if (lib.reasonCode(error) === "PARTY_UNAVAILABLE") return false
+        throw error
+    }
+}
 // The internal organizations a party is or is a unit of: itself when internal, and each internal one up its current
 // PrtOrgRollup parents (child to parent, at most ten levels, as MapPlaces.rootOf reads them).
 function internalAbove(partyId) {
@@ -345,6 +356,7 @@ function setRepresentative(p) {
 const entry = {createNote, updateNote, deleteNote, removeRole, requireAddRole, removeSetting, setRepresentative}
 ;({
     readable,
+    reads,
     requirePartyEdit,
     requireContactEdit,
     requireMechEdit,

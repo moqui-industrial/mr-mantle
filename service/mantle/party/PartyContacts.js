@@ -7,9 +7,7 @@
 // restore and resolve ask it themselves). nameable says which are the party's. An employee's private contacts are left out of the same
 // answers and kept from the same changes, by PersonPrivacy.js. A Mantle service beneath reads and writes its own record's
 // address, which it has checked: a shipment's labels, an invoice, a payslip.
-const {denied, find, ms, active, personCall, reasonCode} = ec.resource.script(
-    "component://mr-mantle/service/mantle/ledger/EntityLib.js"
-)
+const {denied, find, ms, active, personCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {blank, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const periods = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
 const entity = "mantle.party.contact.PartyContactMech"
@@ -33,6 +31,7 @@ const kinds = {
     other: ["otherInfoString"]
 }
 const idFields = Object.keys(kinds).map(kind => kind + "ContactMechId")
+const partyNotes = () => ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
 const personPrivacy = () => ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js")
 const either = (fields, ids) =>
     ec.entity.conditionFactory.makeCondition(
@@ -43,19 +42,11 @@ const either = (fields, ids) =>
 // Of the parties, the organizations the user reads, whose address their people may have too.
 function sharingOrganizations(partyIds) {
     if (!partyIds.length || ec.user.hasPermission("PROJECT_CLIENT") || ec.user.hasPermission("EXTERNAL_USER")) return new Set()
-    const {readable} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
     const organizations = find("mantle.party.Party", {partyTypeEnumId: "PtyOrganization"}).condition("partyId", "in", partyIds)
     return new Set(
         Array.from(organizations.selectField("partyId").list())
             .map(row => row.partyId)
-            .filter(partyId => {
-                try {
-                    return !!readable(partyId)
-                } catch (error) {
-                    if (reasonCode(error) === "PARTY_UNAVAILABLE") return false
-                    throw error
-                }
-            })
+            .filter(partyNotes().reads)
     )
 }
 
@@ -140,7 +131,7 @@ function recordContacts({orderId, shipmentId}) {
 }
 
 // get#PartyContactInfo's answer to a person (its context): the fields to empty, those of each contact that is not the party's or
-// the order's or shipment's named, or that the user is not shown.
+// the order's or shipment's named, or that the user is not shown; for a party the user does not read, all but the record's.
 function shownInfo(p) {
     const answered = Object.keys(kinds).filter(kind => !blank(p[kind + "ContactMechId"]))
     if (!answered.length) return {}
@@ -148,7 +139,7 @@ function shownInfo(p) {
     const idOf = kind => String(p[kind + "ContactMechId"])
     const record = recordContacts(p)
     const privacy = personPrivacy().contactPrivacy([partyId])
-    const shown = shownOf(partyId, answered.map(idOf), privacy)
+    const shown = partyNotes().reads(partyId) ? shownOf(partyId, answered.map(idOf), privacy) : new Set()
     const out = {}
     for (const kind of answered) {
         const purposeId = p[kind + "ContactMechPurposeId"] || p[kind + "PartyContactMech"]?.contactMechPurposeId
@@ -165,9 +156,16 @@ const primaryEmail = partyId =>
     personPrivacy().contactPrivacy([partyId]).hides(partyId, "EmailPrimary") ? "EmailWork" : "EmailPrimary"
 
 // get#PartyContactInfoList's lists for a person: the rows of the party's contacts without those the user is not shown, and an
-// address without the phone number or email address it names when that is not one they are.
+// address without the phone number or email address it names when that is not one they are. Of a party the user does not read,
+// none.
 function shownLists(p) {
     const {partyId} = p
+    if (!partyNotes().reads(partyId))
+        return Object.fromEntries(
+            ["postalAddressList", "telecomNumberList", "emailAddressList", "webAddressList"]
+                .filter(name => p[name])
+                .map(name => [name, []])
+        )
     const privacy = personPrivacy().contactPrivacy([partyId])
     const rowsOf = (name, kind) =>
         p[name] ? Array.from(p[name]).filter(row => !privacy.hides(partyId, row[kind + "ContactMechPurposeId"])) : null
